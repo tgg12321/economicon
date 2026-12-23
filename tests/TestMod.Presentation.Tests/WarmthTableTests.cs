@@ -50,7 +50,7 @@ public class WarmthTableTests
 
         var table = readings.TableOf("Cells", ColumnWidths, RowHeight, FaceOfTheModsFont(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table);
         table.ScrollOffset = FirstCellShown * RowHeight;
         tree.LayOut(ColumnWidths[0] + ColumnWidths[1], RowsShown * RowHeight);
 

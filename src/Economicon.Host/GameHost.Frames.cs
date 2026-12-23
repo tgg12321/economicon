@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using Economicon.Render;
+
+namespace Economicon.Host;
+
+/// <summary>The frame path: one pump, one picture, and the completions it attributes.</summary>
+public sealed partial class GameHost
+{
+    /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
+    public FrameReport NextFrame(Rgba clear)
+    {
+        RequireOwner();
+        _driver?.CheckFault();
+        ForgetTheLastFrame();
+        _pumpStart = Stopwatch.GetTimestamp();
+        _events.NextFrame();
+        Bindings.Resolve(_events.Input, WhatTheInterfaceTook());
+        Report.HostFrame = _events.Input.Frame;
+        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
+        Report.ResponseFrame = null;
+        Report.Shown.Clear();
+        CountDroppedEvents();
+        if (_events.Input.WindowCloseRequested)
+        {
+            RequestStop();
+        }
+
+        if (!StopRequested)
+        {
+            _commands?.SubmitWhatWasPressed(Bindings);
+        }
+
+        BeginPicture(clear);
+        _drawing = true;
+        FrameReport report;
+        try
+        {
+            var frame = new ViewFrame(
+                _renderer, _events.Input, Bindings, Report,
+                _screen is null ? _displayScale : _screen.DisplayScale,
+                PixelSize);
+            foreach (var view in _views)
+            {
+                view.Draw(frame);
+            }
+        }
+        finally
+        {
+            _drawing = false;
+            // Finish even a partial picture so a failed draw never strands an open command buffer.
+            report = _renderer.EndFrame();
+            Report.Render = report;
+            RecordSubmission(report);
+        }
+
+        AttributeCompletedResponse(report);
+        return report;
+    }
+
+    // The per-frame numbers hold only what this frame did, unlike the totals beside them, so each one starts
+    // the frame at nothing and the views and the order queue add into them as the frame runs.
+    private void ForgetTheLastFrame()
+    {
+        Report.ResponseLatency = null;
+        Report.ResponseSubmission = null;
+        Report.RefusedOrders = 0;
+        Report.BindingChanges = 0;
+        Report.RowsCompared = 0;
+        Report.RowsRebuilt = 0;
+    }
+
+    private void BeginPicture(Rgba clear)
+    {
+        if (_screen is null)
+        {
+            _renderer.BeginFrame(_offscreen!, clear, clears: 1);
+        }
+        else
+        {
+            _renderer.BeginFrame(_screen, clear, clears: 1);
+        }
+    }
+
+    // Hold each submission's pump start and whether it carried the response to a press until its completion is attributed.
+    private void RecordSubmission(FrameReport report)
+    {
+        var slot = (int)(report.SubmittedFrame % _pumpStarts.Length);
+        _pumpStarts[slot] = _pumpStart;
+        _carriedResponse[slot] = Report.PumpedFrame is not null && Report.ResponseFrame == Report.HostFrame;
+    }
+
+    // The GPU finishes a frame well after the CPU has moved on, and an ordinary frame never waits for its own
+    // submission. A response's latency therefore ends at the completion of the submission that carried it, and
+    // is published on the first later frame that sees that submission complete.
+    private void AttributeCompletedResponse(FrameReport report)
+    {
+        while (_attributed < report.CompletedFrame)
+        {
+            _attributed++;
+            var slot = (int)(_attributed % _pumpStarts.Length);
+            if (_carriedResponse[slot])
+            {
+                Report.ResponseSubmission = _attributed;
+                Report.ResponseLatency = Stopwatch.GetElapsedTime(
+                    _pumpStarts[slot], _renderer.CompletedTimestamp(_attributed));
+                return;
+            }
+        }
+    }
+
+    private long _pumpStart;
+
+    /// <summary>Drain GPU work between frames and attribute the responses it completes. For measurement only.</summary>
+    public void WaitForFrame()
+    {
+        RequireOwner();
+        _renderer.WaitForSubmittedFrames();
+        if (Report.Render is { } render)
+        {
+            AttributeCompletedResponse(render);
+        }
+    }
+
+    /// <summary>Reads one of the last completed frame intervals, by the frame number the render report gives.</summary>
+    public TimeSpan CompletedFrameTime(long frame) => _renderer.CompletedFrameTime(frame);
+
+    /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
+    public void ReadPixels(Span<byte> pixels)
+    {
+        RequireOwner();
+        if (_screen is null)
+        {
+            _offscreen!.ReadPixels(pixels);
+        }
+        else
+        {
+            _screen.ReadPixels(pixels);
+        }
+    }
+}

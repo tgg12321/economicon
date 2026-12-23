@@ -12,6 +12,9 @@
          (work/m4-gpu-spike, question 3). -->
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The pictures for the owner hold the mod's own widget kind beside the engine's, which is the registry
+         the widget pictures are drawn through. -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The box font the other text tests lay out and rasterize, so what is drawn here is the same glyphs
@@ -21,6 +24,7 @@
     <Compile Include="../Economicon.UI.Tests/FontFiles.cs" Link="FontFiles.cs" />
     <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
     <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <Compile Include="../Economicon.UI.Tests/WrittenRows.cs" Link="WrittenRows.cs" />
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <Compile Include="../Economicon.Render.Tests/Uploads.cs" Link="Uploads.cs" />
@@ -29,6 +33,9 @@
     <!-- Reads a written atlas page back the way the PNG specification says it is laid out, without trusting
          the encoder that wrote it. -->
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- Finds the checkout the tests were built in, so the pictures a test writes for the owner land beside
+         the goal's own files rather than in the build output. -->
+    <Compile Include="../Economicon.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The committed real font, copied beside the tests so a read gets the same bytes on every machine and

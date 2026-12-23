@@ -6,10 +6,10 @@ namespace Economicon.UI;
 
 /// <summary>
 /// A table of a row source, laid out as cells of a fixed height in columns of caller-given widths, each with
-/// its value as text. Only the rows the area shows are laid out, so a source of ten thousand rows costs the
-/// same as one of fifty.
+/// its value as text, under a header per column where the caller gave the columns names. Only the rows the
+/// area shows are laid out, so a source of ten thousand rows costs the same as one of fifty.
 /// </summary>
-public sealed class TableWidget
+public sealed partial class TableWidget
 {
     /// <summary>
     /// Rows beyond the area's own: the row scrolled part way out at the top and the one part way in at the
@@ -27,6 +27,12 @@ public sealed class TableWidget
     private int _cellCount;
     private int _firstPositionLaidOut;
 
+    // What the table showed when it was last laid out, so that a layout in which none of it moved is skipped.
+    private int _laidOutAtScrollOffset = -1;
+    private int _laidOutAtRowCount = -1;
+    private int _laidOutAtReports = -1;
+    private int _laidOutAtOrderings = -1;
+
     /// <summary>A table of these rows, in these columns, with every row this high, in this face.</summary>
     /// <param name="rows">Where the cells read their values; one width per column of it.</param>
     /// <param name="columnWidths">The width of each column in logical units, in column order.</param>
@@ -35,6 +41,27 @@ public sealed class TableWidget
     /// <param name="pixelSize">The pixel size that text is laid out at.</param>
     public TableWidget(
         RowSource rows, ReadOnlySpan<int> columnWidths, int rowHeight, IFontFace face, int pixelSize)
+        : this(rows, columnWidths, rowHeight, face, pixelSize, [])
+    {
+    }
+
+    /// <summary>A table of these rows, under one header per column, in this face.</summary>
+    /// <param name="rows">Where the cells read their values; one width per column of it.</param>
+    /// <param name="columnWidths">The width of each column in logical units, in column order.</param>
+    /// <param name="rowHeight">The height of every row and of the header strip, in logical units.</param>
+    /// <param name="face">The face every cell's and every header's text is laid out in.</param>
+    /// <param name="pixelSize">The pixel size that text is laid out at.</param>
+    /// <param name="headers">
+    /// The name of each column, in column order, which a click on sorts the table by. Empty for a table with
+    /// no header strip at all, which is what a list of one column is.
+    /// </param>
+    public TableWidget(
+        RowSource rows,
+        ReadOnlySpan<int> columnWidths,
+        int rowHeight,
+        IFontFace face,
+        int pixelSize,
+        ReadOnlySpan<string> headers)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(face);
@@ -57,9 +84,12 @@ public sealed class TableWidget
             ArgumentOutOfRangeException.ThrowIfNegative(width, nameof(columnWidths));
         }
 
+        ThrowIfTheHeadersAreNotTheColumns(headers, rows.ColumnCount);
+
         Rows = rows;
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
+        BuildTheHeaders(headers, face, pixelSize);
         _cellText = new CellText(rows, face, pixelSize);
         _order = new RowOrder(rows);
         foreach (var width in _columnWidths)
@@ -177,74 +207,91 @@ public sealed class TableWidget
     }
 
     /// <summary>
-    /// Writes what the laid-out table draws into <paramref name="list"/>, after everything already in it: a
-    /// background quad and a box quad for every visible cell, then one glyph run per cell that has text, in
-    /// position then column order. Nothing is read from the source and no text is laid out again, so a frame that
-    /// draws without laying out costs only the writing.
+    /// Starts a layout of the screen this table is on, whether or not the table itself is laid out in it, so
+    /// that the counts of what was built report this layout and not the last one the table took part in.
     /// </summary>
-    /// <param name="list">The caller's draw list, with room for what this table needs.</param>
-    /// <param name="tints">The colours to draw in; a table has none of its own.</param>
-    /// <exception cref="ArgumentException">The list has too little room left for what the table draws.</exception>
-    public void WriteDrawList(UiDrawList list, TableTints tints)
+    internal void StartLayout()
     {
-        ArgumentNullException.ThrowIfNull(list);
-        var columns = _columnWidths.Length;
-        if (columns == 0)
-        {
-            return;
-        }
+        _cellText.StartLayout();
 
-        // Room for every kind is checked before anything is written, so a list too small for a table leaves
-        // no half-written frame behind. Glyphs are counted at the most a cell can hold, which is what the
-        // table's own buffers are sized at, so the check needs no look at the text.
-        var quads = RowsLaidOut * (1 + columns);
-        var runs = RowsLaidOut * columns;
-        var glyphs = runs * CellText.CharactersPerCell;
-        if (list.RoomForQuads < quads || list.RoomForGlyphRuns < runs || list.RoomForGlyphs < glyphs)
-        {
-            throw new ArgumentException(
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    "The draw list has room for {0} more quads, {1} more glyph runs and {2} more glyphs, "
-                        + "and this table needs {3}, {4} and {5}.",
-                    list.RoomForQuads,
-                    list.RoomForGlyphRuns,
-                    list.RoomForGlyphs,
-                    quads,
-                    runs,
-                    glyphs),
-                nameof(list));
-        }
-
-        WriteQuads(list, tints, columns);
-        WriteGlyphRuns(list, tints, columns);
+        // A screen whose table did not move is not laid out at all, and a count left over from the layout
+        // before it would read as work this frame did. The frame report adds these up over every view.
+        RowsRebuilt = 0;
     }
+
+    /// <summary>
+    /// Says that nothing this table built can be kept, however little its rows moved, so the next layout
+    /// reads and lays out the text of every cell again.
+    /// </summary>
+    internal void MakeEverythingStale()
+    {
+        _cellText.MakeEverythingStale();
+        MakeTheHeadersStale();
+    }
+
+    /// <summary>
+    /// Whether anything the table shows has moved since it was last laid out: its rows, the order they show
+    /// in, or where it is scrolled to. Neither the area it sits in nor the clip over it is asked about here:
+    /// the tree decides those, and calls this only to ask whether the table's own contents also moved.
+    /// </summary>
+    internal bool MustLayOutAgain() =>
+        _laidOutAtScrollOffset != ScrollOffset
+        || _laidOutAtRowCount != Rows.RowCount
+        || _laidOutAtReports != Rows.Reports
+        || _laidOutAtOrderings != _order.Orderings
+        || TheHeadersMustLayOutAgain();
 
     /// <summary>
     /// Lays the visible rows out in <paramref name="area"/>, which is where the tree put the table. Cell
     /// rectangles are in the tree's coordinates, so a drawer needs nothing but the cell.
     /// </summary>
-    internal void LayOut(LaidOutRect area)
+    internal void LayOut(LaidOutRect area, LaidOutRect clip)
+    {
+        var rowsBox = LayOutTheHeaders(area);
+
+        // Only the part of the table its clip reaches is worked on, so a table in a container narrower or
+        // shorter than itself costs what that container shows and not what the table's own box would hold.
+        var shown = rowsBox.IntersectedWith(clip);
+        var rowSlots = (shown.Height / RowHeight) + RowsBeyondTheArea;
+        EnsureRoomFor(rowSlots * _columnWidths.Length);
+        _cellText.EnsureRoomFor(rowSlots);
+
+        ScrollOffset = ClampedToTheSource(rowsBox.Height);
+        _cellCount = 0;
+        _firstPositionLaidOut = 0;
+        RowsLaidOut = 0;
+        if (shown.Height > 0)
+        {
+            LayOutTheRowsShown(rowsBox, shown);
+        }
+
+        ForgetARowTheSourceNoLongerHas();
+        _laidOutAtScrollOffset = ScrollOffset;
+        _laidOutAtRowCount = Rows.RowCount;
+        _laidOutAtReports = Rows.Reports;
+        _laidOutAtOrderings = _order.Orderings;
+    }
+
+    /// <summary>
+    /// Lays out the rows the clip shows, from the first one it reaches: how far the area's top is hidden
+    /// above the clip is scrolled away as far as the rows are concerned, so the rows above cost nothing.
+    /// </summary>
+    private void LayOutTheRowsShown(LaidOutRect area, LaidOutRect shown)
     {
         var columns = _columnWidths.Length;
-        var rowSlots = (area.Height / RowHeight) + RowsBeyondTheArea;
-        EnsureRoomFor(rowSlots * columns);
-        _cellText.EnsureRoomFor(rowSlots);
-        _cellText.StartLayout();
-
-        ScrollOffset = ClampedToTheSource(area.Height);
 
         // Rows are walked in the order the table shows, which a source that gained or lost rows rebuilds.
         var order = _order.Current();
-        var bottom = area.Y + area.Height;
+        var scrolled = ScrollOffset + shown.Y - area.Y;
+        var bottom = shown.Y + shown.Height;
         var cells = 0;
         var rows = 0;
         var reread = 0;
-        var firstPosition = ScrollOffset / RowHeight;
+        var firstPosition = scrolled / RowHeight;
         _firstPositionLaidOut = firstPosition;
         for (var position = firstPosition; position < order.Length; position++)
         {
-            var y = area.Y + ((position - firstPosition) * RowHeight) - (ScrollOffset % RowHeight);
+            var y = shown.Y + ((position - firstPosition) * RowHeight) - (scrolled % RowHeight);
             if (y >= bottom)
             {
                 break;
@@ -274,43 +321,6 @@ public sealed class TableWidget
         _cellCount = cells;
         RowsLaidOut = rows;
         RowsRebuilt = reread;
-    }
-
-    /// <summary>
-    /// Every row's background, then that row's cell boxes: the boxes are drawn over the background, and the
-    /// quads of one row are together so that a drawer can batch them.
-    /// </summary>
-    private void WriteQuads(UiDrawList list, TableTints tints, int columns)
-    {
-        for (var row = 0; row < RowsLaidOut; row++)
-        {
-            var first = _cells[row * columns].Rectangle;
-            list.AddQuad(new LaidOutRect(first.X, first.Y, _rowWidth, RowHeight), tints.RowBackground);
-            for (var column = 0; column < columns; column++)
-            {
-                list.AddQuad(_cells[(row * columns) + column].Rectangle, tints.CellBox);
-            }
-        }
-    }
-
-    /// <summary>
-    /// One run per cell that has glyphs, placed from the cell's top left corner, because a glyph's own y
-    /// already holds the baseline it sits on inside its cell.
-    /// </summary>
-    private void WriteGlyphRuns(UiDrawList list, TableTints tints, int columns)
-    {
-        for (var cell = 0; cell < RowsLaidOut * columns; cell++)
-        {
-            var laidOut = _cells[cell];
-            var glyphs = _cellText.GlyphsOf(laidOut.Position, laidOut.Column);
-            if (glyphs.Length == 0)
-            {
-                continue;
-            }
-
-            list.AddGlyphRun(
-                laidOut.Rectangle.X, laidOut.Rectangle.Y, _cellText.PixelSize, tints.Text, glyphs);
-        }
     }
 
     /// <summary>

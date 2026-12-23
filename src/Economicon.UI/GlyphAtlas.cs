@@ -35,6 +35,11 @@ public sealed class GlyphAtlas
     private readonly int[] _writtenFrom;
     private readonly int[] _writtenTo;
 
+    // Whether each page holds rows nobody has taken for the GPU yet. The frame thread reads it to know that
+    // a glyph it can draw is not on the GPU as the atlas holds it, and the range above cannot tell it that:
+    // two fields cannot be read as one, so a frame could catch a mark half made.
+    private readonly int[] _rowsWaiting;
+
     // The refill each page was last cleared by. Whoever sends a page to the GPU compares it against the
     // refill whose pixels have landed, so a page cleared under the GPU's copy of it is drawn from again only
     // once the cleared page itself has reached the GPU. Read on the frame thread, so both ways go through
@@ -77,6 +82,7 @@ public sealed class GlyphAtlas
         _pages = new AtlasPage[pageCount];
         _writtenFrom = new int[pageCount];
         _writtenTo = new int[pageCount];
+        _rowsWaiting = new int[pageCount];
         _pageRefill = new int[pageCount];
         Array.Fill(_writtenFrom, pageSize);
         for (var page = 0; page < pageCount; page++)
@@ -262,10 +268,29 @@ public sealed class GlyphAtlas
     /// </summary>
     internal int RefillOf(int page) => Volatile.Read(ref _pageRefill[page]);
 
+    /// <summary>
+    /// Whether this page holds rows that have not been given to the renderer yet, for the frame thread: a
+    /// glyph rasterized onto a page the GPU already has is drawn from it at once, so until the rows it wrote
+    /// are on their way the GPU still shows what the page held there before.
+    /// </summary>
+    internal bool HasRowsWaitingForTheGpu(int page) => Volatile.Read(ref _rowsWaiting[page]) != 0;
+
+    /// <summary>
+    /// Says that the rows taken from this page have been given to the renderer, so the wait on them is the
+    /// renderer's from now on. Called by the sender, on the thread that rasterizes, after the rows are handed
+    /// over and not when they are taken: between the two the frame thread may draw a glyph whose pixels are
+    /// nowhere yet.
+    /// </summary>
+    internal void RowsSentToTheGpu(int page) => Volatile.Write(ref _rowsWaiting[page], 0);
+
     private void MarkWritten(int page, int firstRow, int rows)
     {
         _writtenFrom[page] = Math.Min(_writtenFrom[page], firstRow);
         _writtenTo[page] = Math.Max(_writtenTo[page], firstRow + rows);
+
+        // Published after the rows themselves and before the glyph that wrote them is handed to the frame
+        // thread, so a frame that can draw that glyph can see its rows waiting.
+        Volatile.Write(ref _rowsWaiting[page], 1);
     }
 
     /// <summary>

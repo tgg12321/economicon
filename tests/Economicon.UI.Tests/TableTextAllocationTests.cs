@@ -47,7 +47,10 @@ public class TableTextAllocationTests
     private static readonly int[] ColumnWidths = [320, 320, 320, 320, 320, 320, 320, 320];
 
     private static readonly TableTints Tints = new(
-        new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255));
+        new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255),
+        new Rgba(100, 110, 120, 255),
+        new Rgba(130, 140, 150, 255),
+        new Rgba(160, 170, 180, 255));
 
     private TableLoadRows _rows = null!;
     private TableWidget _table = null!;
@@ -60,7 +63,7 @@ public class TableTextAllocationTests
         _rows = new TableLoadRows(Rows);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        Trees.WithTable(_tree, _table);
 
         // The buffers are the caller's, sized once for the most the area can show: one background quad and
         // one box quad per visible cell, a run per cell and the most glyphs a cell's text can hold.
@@ -180,7 +183,7 @@ public class TableTextAllocationTests
     private void ChangeRowsScrollARowAndWriteDrawList(int frame)
     {
         ChangeRowsScrollARowAndLayOut(frame);
-        _list.StartFrame();
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _table.WriteDrawList(_list, Tints);
     }
 

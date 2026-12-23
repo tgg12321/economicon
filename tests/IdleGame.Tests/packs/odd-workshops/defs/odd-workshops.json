@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Two workshop kinds a pack has bent out of shape: a digsite whose cost curve is steeper and starts from
+// nothing, and a pressworks nobody may ever own a second of. Together they are the proof that the curve and
+// the limit a kind is bought under are the pack's numbers and not the game's.
+[
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:digsite",
+    "patch": {
+      "startingCount": 0,
+      "costBase": 1000,
+      "costGrowth": 3.0,
+    },
+  },
+  {
+    "type": "idle:workshop-kind",
+    "id": "idle:pressworks",
+    "patch": {
+      "startingCount": 1,
+      "mostOwned": 1,
+    },
+  },
+]

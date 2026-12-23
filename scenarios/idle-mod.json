@@ -1,0 +1,40 @@
+{
+  "formatVersion": 3,
+  "name": "idle:play-the-mod",
+  "modules": [{ "id": "idle:game", "version": "1.0.0" }],
+  "packs": ["../samples/IdleGame/pack", "../samples/IdleGameMod/pack"],
+  "seed": 7,
+  "ticks": 400,
+  "slots": 1,
+  "settings": {
+    "checkpointInterval": 50,
+    "hitchBudgetMicroseconds": 13900,
+    "hitchLimit": 64,
+    "pageSize": 20,
+    "maximumEntities": 512,
+    "workerThreads": 2
+  },
+  "commands": [
+    { "slot": 0, "afterTick": 0, "type": "idle:switch-auto-sell", "payload": "0000000001" },
+    { "slot": 0, "afterTick": 0, "type": "idle:switch-auto-sell", "payload": "0100000001" },
+    { "slot": 0, "afterTick": 120, "type": "idle:buy-workshop", "payload": "00000000" },
+    { "slot": 0, "afterTick": 160, "type": "idle:buy-workshop", "payload": "00000000" },
+    { "slot": 0, "afterTick": 240, "type": "idle:buy-upgrade", "payload": "02000000" },
+    { "slot": 0, "afterTick": 320, "type": "idle:buy-workshop", "payload": "01000000" }
+  ],
+  "assertions": [
+    { "select": "idle:kinds/0/0", "expected": 3 },
+    { "select": "idle:kinds/0/1", "expected": 480 },
+    { "select": "idle:kinds/0/2", "expected": 4 },
+    { "select": "idle:kinds/1/0", "expected": 2 },
+    { "select": "idle:kinds/1/1", "expected": 576 },
+    { "select": "idle:kinds/1/3", "expected": 3 },
+    { "select": "idle:kinds/2/1", "expected": 75 },
+    { "select": "idle:kinds/2/2", "expected": 2 },
+    { "select": "idle:kinds/2/3", "expected": 4 },
+    { "select": "idle:upgrades/2/0", "expected": 1 },
+    { "select": "idle:sales/1/0", "expected": 136 },
+    { "select": "idle:sales/1/1", "expected": 7825 },
+    { "select": "idle:coins/0/0", "expected": 10421 }
+  ]
+}

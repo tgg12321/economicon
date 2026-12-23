@@ -246,6 +246,38 @@ public class TextDrawerTests
         });
     }
 
+    // A glyph rasterized onto a page the GPU already has is drawn from that page straight away, which is
+    // what keeps one new glyph from holding every glyph beside it back. Its own rows reach the GPU after the
+    // frame that drew it, so whoever waits for a settled picture has to be able to see that the page is not
+    // on the GPU as that glyph left it.
+    [Test]
+    public void Report_AGlyphRasterizedOntoAPageTheGpuHasAndNotSentYet_CountsThatPageWaiting()
+    {
+        var first = new LaidOutGlyph[1];
+        TextLayout.Of("A", _face, Size, TargetWidth, first);
+        DrawUntilThePagesHaveTheGlyphs(first.Length, () => DrawOneFrame(first, White));
+        var both = new LaidOutGlyph[2];
+        TextLayout.Of("AB", _face, Size, TargetWidth, both);
+
+        // The frame asks for the second glyph, the rasterizing places it on the page the first one settled
+        // on, and nobody sends the rows it wrote: the frame after it draws that glyph out of a page whose
+        // pixels there are still the nothing the atlas held.
+        DrawOneFrame(both, White);
+        RasterizeOnAThreadOfItsOwn();
+        DrawOneFrame(both, White);
+        var report = _drawer.Report;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GlyphsDrawn, Is.EqualTo(both.Length));
+            Assert.That(report.GlyphsPending, Is.Zero);
+            Assert.That(report.PagesWaitingForTheGpu, Is.EqualTo(1));
+        });
+
+        // The rows go on their way, so the page lets go of its texture when the fixture ends.
+        RasterizeAndSendOnAThreadOfItsOwn();
+    }
+
     [Test]
     public void MeshScene_GlyphsSpritesAndMeshesRespectKeysTiesAndPasses()
     {
@@ -555,6 +587,14 @@ public class TextDrawerTests
         var work = new ThreadOfItsOwn(() => written = _drawer.WritePages(folder));
         work.Join();
         return written;
+    }
+
+    // Rasterizing without sending, which is how a test holds a page's new rows back: a frame that draws a
+    // glyph whose rows nobody has taken yet sees the page as the GPU has it and not as the atlas holds it.
+    private void RasterizeOnAThreadOfItsOwn()
+    {
+        var work = new ThreadOfItsOwn(() => _supply.Rasterize());
+        work.Join();
     }
 
     // Rasterizing a glyph and sending a page are heavy one-off work the engine refuses on the thread that

@@ -4,4 +4,25 @@
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
     <Authors>Trenton Goins</Authors>
   </PropertyGroup>
+
+  <!--
+    What the engine ships, in one place: the mod SDK and the assemblies a mod compiles against. A package is
+    named after the project that produces it and takes its version from here, so renaming the engine is
+    renaming its projects. Every other project of the solution packs nothing.
+  -->
+  <PropertyGroup>
+    <EconomiconPackageVersion>0.1.0-alpha</EconomiconPackageVersion>
+    <EconomiconPackedProjects>;Economicon.Core;Economicon.Content;Economicon.Sim;Economicon.ModSdk;</EconomiconPackedProjects>
+    <IsPackable>$(EconomiconPackedProjects.Contains(';$(MSBuildProjectName);'))</IsPackable>
+    <PackageVersion>$(EconomiconPackageVersion)</PackageVersion>
+  </PropertyGroup>
+
+  <!--
+    A package carries the paths the compiler stored in it, and those name the machine that built it. Mapping
+    them to a root of their own is what ContinuousIntegrationBuild does, and only a pack needs it: an ordinary
+    build keeps the real paths, which is how a debugger finds the sources. dotnet pack is what sets _IsPacking.
+  -->
+  <PropertyGroup Condition="'$(_IsPacking)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
 </Project>

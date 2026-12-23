@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod.LateLibrary</RootNamespace>
+    <!-- A mod that registers a module is a simulation assembly, like the mods it stands beside. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core for the tier stamp the property asks for (ECON0001), Sim for the module API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The private library this mod ships with, which nothing of it touches until a host asks the module
+         what it depends on. -->
+    <ProjectReference Include="../TestLibrary.One/TestLibrary.One.csproj" />
+  </ItemGroup>
+</Project>

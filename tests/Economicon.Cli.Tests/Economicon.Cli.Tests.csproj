@@ -33,6 +33,14 @@
     <!-- The mod's own presentation side, whose floor view subscribes to the mod's publication by ID and
          reads it on a thread of its own (TestModPublicationTests). -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- The mod T9 runs through a pack of both shapes, with the private library it is built on. Neither is
+         referenced for its types and neither may land beside the tests: a library the run's own loader could
+         find there is one the pack's copy would never be read for. The target below puts both where only a
+         pack a test builds can carry them. -->
+    <ProjectReference Include="../../testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj"
+                     ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../testmods/TestLibrary.One/TestLibrary.One.csproj"
+                     ReferenceOutputAssembly="false" />
     <!-- The sample base pack: its def types are what the content verb's stage-(b) tests hand in, through the
          same public registry a mod's def type goes through. No engine project names it. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
@@ -47,4 +55,16 @@
     <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
              LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="PutTheLateLibraryModWhereOnlyAPackCanReachIt" AfterTargets="Build">
+    <MSBuild Projects="../../testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheLateLibraryMod" />
+    </MSBuild>
+    <MSBuild Projects="../../testmods/TestLibrary.One/TestLibrary.One.csproj" Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)">
+      <Output TaskParameter="TargetOutputs" ItemName="TheLibraryItIsBuiltOn" />
+    </MSBuild>
+    <Copy SourceFiles="@(TheLateLibraryMod);@(TheLibraryItIsBuiltOn)"
+          DestinationFolder="$(OutDir)latelibrary" />
+  </Target>
 </Project>

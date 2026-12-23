@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using NUnit.Framework;
@@ -45,7 +45,7 @@ public class TableRebuildTests
         _rows = new WrittenRows([_names, _stock, _prices]);
         _table = new TableWidget(_rows, ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        Trees.WithTable(_tree, _table);
     }
 
     [Test]
@@ -146,7 +146,7 @@ public class TableRebuildTests
         var table = new TableWidget(
             new WrittenRows([]), [], RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.WithTable(tree, table);
 
         tree.LayOut(AreaWidth, AreaHeight);
 
@@ -212,7 +212,39 @@ public class TableRebuildTests
         Assert.That(_table.RowsRebuilt, Is.EqualTo(1));
     }
 
+    [Test]
+    public void LayOut_AnotherRowTakingTheSlotOfOneThatChangedWhileItLeft_BuildsTheTextOfTheRowThatArrived()
+    {
+        LayOut();
+        _names[0] = "Barley";
+
+        // Row 0 is out of view once the table is scrolled to the end, and the last row takes over its slot.
+        _rows.Changed(0, 1);
+        _table.ScrollOffset = 3 * RowHeight;
+        LayOut();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(TextOfCell(5, 0), Is.EqualTo("Wool"));
+            Assert.That(RebuiltCells(), Does.Contain((5, 0)));
+        });
+    }
+
     private void LayOut() => _tree.LayOut(AreaWidth, AreaHeight);
+
+    /// <summary>The text the last layout laid out for a row and column, or what it did not lay the cell out.</summary>
+    private string TextOfCell(int row, int column)
+    {
+        foreach (var cell in _table.Cells)
+        {
+            if (cell.Row == row && cell.Column == column)
+            {
+                return _table.TextOf(cell).ToString();
+            }
+        }
+
+        return "that cell was not laid out";
+    }
 
     /// <summary>The cells of the last layout whose text it built, as row and column, in layout order.</summary>
     private (int Row, int Column)[] RebuiltCells()

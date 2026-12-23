@@ -53,6 +53,13 @@ public sealed partial class EngineSuite
     public int ArtLoadTexturesReady =>
         _artLoad is null ? 0 : _artLoad.ArtTextures.Count(texture => texture.IsReady);
 
+    /// <summary>
+    /// The scene the art loads over, the scenario's own unless a test asks for a smaller one: on a machine without
+    /// a GPU a full-size frame takes seconds, and the art arrives over hundreds of them.
+    /// </summary>
+    internal (int Sprites, int Width, int Height) ArtLoadScene { get; set; } =
+        (SpritesLoad.SceneSprites, SpritesLoad.SceneWidth, SpritesLoad.SceneHeight);
+
     private BenchmarkScenario ArtLoadScenario() =>
         new(ArtLoadName, ArtLoadWarmUpFrames, ArtLoadMeasuredFrames, ArtLoadBudget, StartArtLoad)
         {
@@ -96,7 +103,7 @@ public sealed partial class EngineSuite
     {
         DisposeEveryRenderScene();
         _artFiles ??= new GeneratedArt(ArtLoadTextures, ArtLoadTextureSide);
-        var load = new SpritesLoad(_artFiles.Ids, _artFiles.Source);
+        var load = new SpritesLoad(_artFiles.Ids, _artFiles.Source, ArtLoadScene);
         _artLoad = load;
         ReadWhereTheGarbageCollectorStands();
 

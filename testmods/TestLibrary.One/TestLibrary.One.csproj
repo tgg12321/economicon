@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Both builds of this library carry the same assembly name on purpose: a mod's private library, which
+         two packs may ship different versions of at the same time (goal m6-mod-loader, T6). Only the version
+         and what the library answers differ, so a test can tell which build a pack was handed. -->
+    <AssemblyName>TestLibrary</AssemblyName>
+    <RootNamespace>TestLibrary</RootNamespace>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <!-- No engine reference and no tier: a private library a mod carries need not know the engine at all,
+         which is the plainest shape of the thing the loader has to resolve out of the pack. -->
+  </PropertyGroup>
+</Project>

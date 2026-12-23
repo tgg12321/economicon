@@ -1,0 +1,142 @@
+<Project>
+  <!--
+    The rules a mod is built under, imported into its build by the package reference. A .targets, so that it
+    is imported after the mod's own project body and the tier the mod declares there is already known: an
+    item group of a .props imported above the body would see no tier at all.
+  -->
+
+  <!--
+    The tier the mod declares, as the engine spells it: L (lockstep), A (authority) or P (presentation, which
+    the sim never ticks and which therefore carries no tier stamp). MSBuild compares strings
+    case-insensitively, so each value is matched ordinally instead: 'l' is no member of SimTier, and a mod
+    that writes it has to be told so here rather than through the compiler's error about the generated stamp.
+    Unlike the engine's own projects, where a project with no tier is presentation by review
+    (quality/Economicon.props), a mod says which of the three it is: silence would otherwise build a mod the
+    sim ticks with none of the determinism rules on it and no stamp for the engine to read at load.
+  -->
+  <PropertyGroup>
+    <_EconomiconModTier Condition="$([System.String]::CompareOrdinal('$(EconomiconSimTier)', 'L')) == 0">L</_EconomiconModTier>
+    <_EconomiconModTier Condition="$([System.String]::CompareOrdinal('$(EconomiconSimTier)', 'A')) == 0">A</_EconomiconModTier>
+    <_EconomiconModTier Condition="$([System.String]::CompareOrdinal('$(EconomiconSimTier)', 'P')) == 0">P</_EconomiconModTier>
+  </PropertyGroup>
+
+  <!-- Before the compile, so the message is not read among a compile's own errors, and no build output of a
+       mod whose tier the engine cannot read is ever written. -->
+  <Target Name="EconomiconModNeedsATier" BeforeTargets="CoreCompile" Condition="'$(_EconomiconModTier)' == ''">
+    <Error Code="ECON0002"
+           Text="$(MSBuildProjectName) does not name a determinism tier the engine knows (EconomiconSimTier is '$(EconomiconSimTier)'). Set EconomiconSimTier in the project file to L (the sim ticks this mod and every machine must reach the same result), A (the sim ticks it on one machine) or P (it only draws, and the sim never ticks it)." />
+  </Target>
+
+  <!--
+    The stamp below is written into the generated assembly info, which the SDK writes only while
+    GenerateAssemblyInfo is on (Microsoft.NET.GenerateAssemblyInfo.targets: the GenerateAssemblyInfo target,
+    and the CoreGenerateAssemblyInfo it depends on, both run under that property alone). A modder who writes
+    their assembly attributes by hand turns it off, and the stamp would go with it: the mod would name a tier
+    the engine never reads at load and every determinism rule, each of which reads the tier off the
+    compilation, would judge it as presentation code. Nothing here can tell a hand-written stamp from none,
+    so the combination is refused and the modder told which property to put back. The property is defaulted
+    to true before any target runs, so anything but true here means the file is not written.
+  -->
+  <Target Name="EconomiconModNeedsTheGeneratedAssemblyInfo" BeforeTargets="CoreCompile"
+          Condition="('$(_EconomiconModTier)' == 'L' or '$(_EconomiconModTier)' == 'A') and '$(GenerateAssemblyInfo)' != 'true'">
+    <Error Code="ECON0004"
+           Text="$(MSBuildProjectName) names determinism tier $(_EconomiconModTier) but has GenerateAssemblyInfo set to '$(GenerateAssemblyInfo)'. The tier EconomiconSimTier names is stamped on the assembly through the generated assembly info, and the engine reads that stamp to know a mod is simulation code, so a mod the sim ticks cannot turn it off. Remove GenerateAssemblyInfo (or set it to true) and write any assembly attributes of your own as AssemblyAttribute items, or set EconomiconSimTier to P if the sim never ticks this project." />
+  </Target>
+
+  <!-- What nothing built on this engine may call, a mod no more than the engine itself. -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+
+  <!-- A mod the sim ticks (<EconomiconSimTier>L or A</EconomiconSimTier>) gets the determinism bans too. -->
+  <ItemGroup Condition="'$(_EconomiconModTier)' == 'L' or '$(_EconomiconModTier)' == 'A'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Sim.txt" />
+    <!--
+      The tier stamp, written exactly as quality/Economicon.props writes it for the engine's own projects:
+      [assembly: SimAssembly(SimTier.L)] in the generated assembly info. It is what tells the determinism
+      rules which tier they are judging - each of them reads it off the compilation it is given - and what
+      the engine reads at run time, so a mod cannot be simulation code to one and not to the other. The tier
+      goes in as the member name of the enum, which is why it is the value matched above and not the
+      modder's text.
+    -->
+    <AssemblyAttribute Include="Economicon.Core.SimAssemblyAttribute">
+      <_Parameter1>Economicon.Core.SimTier.$(_EconomiconModTier)</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!--
+    A mod is loaded from a folder, not run as a program, so its output has to hold every assembly it needs
+    beside it: a library project leaves package assemblies out of its output and lets the host resolve them
+    from the machine's package folder, which a game installation has no reason to have. The engine is the one
+    thing left out, and it is left out at the restore (Economicon.ModSdk.csproj): nothing here filters it, so
+    turning this on cannot bring a copy of the engine back.
+  -->
+  <PropertyGroup>
+    <CopyLocalLockFileAssemblies Condition="'$(CopyLocalLockFileAssemblies)' == ''">true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <!--
+    Where a mod's pack is written and where the build lays it out. A mod authors its pack exactly as a pack
+    with no code does - a manifest and files under it - in a pack/ folder beside the project, and the build
+    puts a copy of that folder beside the build output with the mod's assemblies added under code/. A project
+    with no pack/ folder lays out nothing: a mod of any size is several projects, and only one of them is the
+    pack.
+  -->
+  <PropertyGroup>
+    <_EconomiconModPackSource>$(MSBuildProjectDirectory)/pack/</_EconomiconModPackSource>
+    <_EconomiconModPackOut>$(OutDir)pack/</_EconomiconModPackOut>
+  </PropertyGroup>
+
+  <!--
+    After Build, so the assemblies the mod's output holds are the ones laid into the pack: the pack carries
+    whatever a game has to load beside the mod, which is the mod and the modder's own libraries and nothing
+    of the engine's (Economicon.ModSdk.csproj). It runs on every build, including one that compiled nothing,
+    because what the pack must no longer hold is as much a part of laying it out as what it must.
+  -->
+  <Target Name="EconomiconLayOutTheModsPack" AfterTargets="Build"
+          Condition="Exists('$(_EconomiconModPackSource)')">
+    <!-- A folder with no manifest is not a pack: nothing in it says which pack it is, and a game refuses it
+         at load. The modder is told here, where the folder they left the file out of is. -->
+    <Error Code="ECON0003"
+           Condition="!Exists('$(_EconomiconModPackSource)pack.json')"
+           Text="$(MSBuildProjectName) has a pack folder with no manifest in it. Write pack.json in '$(_EconomiconModPackSource)': it is the file that says which pack this is, and a game has no way to load a folder without one." />
+
+    <ItemGroup>
+      <_EconomiconModPackFile Include="$(_EconomiconModPackSource)**/*" />
+
+      <!-- The assemblies the build left in the output folder, rather than a list built from the references:
+           whatever a mod's build copies beside itself is what a game has to load beside it. -->
+      <_EconomiconModPackAssembly Include="$(OutDir)*.dll" />
+
+      <_EconomiconModPackLaid Include="@(_EconomiconModPackFile->'$(_EconomiconModPackOut)%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_EconomiconModPackLaid Include="@(_EconomiconModPackAssembly->'$(_EconomiconModPackOut)code/%(Filename)%(Extension)')" />
+
+      <!-- A pack is read as the files it holds, so a copy of a file the modder renamed or deleted is content
+           they removed still loading - and in a pack that overrides by ID, content that can beat what
+           replaced it. The pack folder is therefore mirrored, not added to. -->
+      <_EconomiconModPackStale Include="$(_EconomiconModPackOut)**/*" Exclude="@(_EconomiconModPackLaid)" />
+    </ItemGroup>
+
+    <Delete Files="@(_EconomiconModPackStale)" />
+    <Copy SourceFiles="@(_EconomiconModPackFile)"
+          DestinationFiles="@(_EconomiconModPackFile->'$(_EconomiconModPackOut)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_EconomiconModPackAssembly)"
+          DestinationFolder="$(_EconomiconModPackOut)code"
+          SkipUnchangedFiles="true" />
+
+    <ItemGroup>
+      <FileWrites Include="@(_EconomiconModPackLaid)" />
+    </ItemGroup>
+  </Target>
+
+  <PropertyGroup>
+    <!--
+      A banned call fails a mod's build rather than printing a warning it can scroll past. The engine reaches
+      the same place through TreatWarningsAsErrors, which is house style and does not travel to a mod: a
+      modder's own warnings stay their own business.
+    -->
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

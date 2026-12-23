@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Which key and which mouse button the scene answers. Nothing in code names them: a mod patches a binding
+// by its ID and the same press lands somewhere else.
+[
+  {
+    "type": "engine:input-binding",
+    "id": "sample.scene:recolour-on-a-key",
+    "action": "sample:scene-recolour",
+    "device": "keyboard",
+    "input": "Space"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "sample.scene:point-on-a-mouse-button",
+    "action": "sample:scene-point",
+    "device": "mouse",
+    "input": "Left"
+  }
+]

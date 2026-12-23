@@ -19,11 +19,26 @@ internal sealed class ScratchFolder : IDisposable
         return new ScratchFolder(path);
     }
 
+    /// <summary>
+    /// A new folder outside the checkout, removed on dispose. A project written here inherits nothing of the
+    /// repository's: no Directory.Build.props, no package versions, no global.json, as a modder's folder
+    /// anywhere on their disk inherits nothing.
+    /// </summary>
+    public static ScratchFolder CreateOutsideTheRepository()
+    {
+        var path = Path.Combine(
+            TempFolder.Path, "economicon-quality-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return new ScratchFolder(path);
+    }
+
+    /// <summary>The path of a file in this folder; <paramref name="fileName"/> may name a subfolder.</summary>
     public string PathOf(string fileName) => Path.Combine(Root, fileName);
 
     public string Write(string fileName, string content)
     {
         var file = PathOf(fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, content);
         return file;
     }

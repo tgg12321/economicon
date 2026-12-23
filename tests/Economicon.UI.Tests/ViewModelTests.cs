@@ -205,7 +205,7 @@ public class ViewModelTests
         WarmthView.TryPropertyNamed("Readings", out var property);
         var table = new TableWidget(view.Rows(property), [40, 40], 20, new FixedAdvanceFontFace(), 6);
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        Trees.TableIn(tree, WidgetTree.Root, table);
 
         tree.LayOut(80, 20);
 

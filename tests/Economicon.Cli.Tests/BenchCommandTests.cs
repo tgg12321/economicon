@@ -46,17 +46,17 @@ public class BenchCommandTests
 
     private static readonly Machine AnotherMachine = new("Fake CPU 2 GHz", "arm64", "macos", 8);
 
-    // The real reading, on the one machine no CPU model can be read from: an ARM64 machine that is not a Mac
-    // answers neither CPUID nor sysctl, and Machine.Of refuses it (questions.md, A12).
+    // The real reading, on the one machine no CPU model can be read from: Windows on ARM64 has no
+    // CPUID, sysctl or published ID register, and Machine.Of refuses it (questions.md, A12).
     private static readonly Func<BenchmarkHost> AHostWhoseMachineCannotBeRead =
         static () => new BenchmarkHost(
-            Machine.Of("arm64", "linux", 4, cpuIdLeaf: null, macOsCpuBrandString: null),
+            Machine.Of("arm64", "windows", 4, cpuIdLeaf: null, macOsCpuBrandString: null, linuxArmIdRegister: null),
             TestBench.AllowedProcessors,
             UnoptimisedAssembly: null);
 
     private const string CannotReadTheCpuModel =
-        "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers sysctl, "
-        + "and this machine is neither.";
+        "Cannot read the CPU model on windows arm64: an x86 processor answers CPUID, macOS answers sysctl "
+        + "and Linux on ARM64 publishes an ID register, and this machine is none of them.";
 
     [TestCase(false, false, 0)]
     [TestCase(true, false, 0)]

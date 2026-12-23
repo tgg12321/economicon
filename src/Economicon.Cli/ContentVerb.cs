@@ -11,6 +11,12 @@ internal enum ContentVerb
     /// <summary>Answer for one path over that load order: the pack it comes from and the ones it overrides.</summary>
     File,
 
+    /// <summary>
+    /// List the code packs of the set and what became of each assembly they name, before a module is made
+    /// from any of that code.
+    /// </summary>
+    Code,
+
     /// <summary>List the rules the set's defs carry, compiled, each beside where it was written.</summary>
     Rules,
 

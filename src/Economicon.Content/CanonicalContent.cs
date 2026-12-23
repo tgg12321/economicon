@@ -244,8 +244,32 @@ public sealed partial class CanonicalContent
             text.Truth(true);
         }
 
+        if (manifest.Assemblies.Length > 0)
+        {
+            WriteAssemblies(text, manifest.Assemblies);
+        }
+
         text.EndObject();
         return text.Done();
+    }
+
+    // In the order the manifest named them, which is the order they load in: sorting them here would write a
+    // pack back with a different load order than the one it ran under.
+    private static void WriteAssemblies(CanonicalText text, ImmutableArray<PackAssembly> assemblies)
+    {
+        text.Name(PackManifest.AssembliesField);
+        text.StartArray();
+        foreach (var assembly in assemblies)
+        {
+            text.StartObject();
+            text.Name(PackManifest.PathField);
+            text.Text(assembly.Path);
+            text.Name(PackManifest.RunsField);
+            text.Text(PackManifest.NameOf(assembly.Runs));
+            text.EndObject();
+        }
+
+        text.EndArray();
     }
 
     private static void WriteDependencies(CanonicalText text, ImmutableArray<PackDependency> dependencies)

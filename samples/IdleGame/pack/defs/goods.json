@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The goods the game trades: ore is dug, pressed into plates, and plates are assembled into tools. The three
+// prices are the market's floor, its resting point and its ceiling: the price of a good never leaves that
+// band, which is what keeps the coins a long run earns inside a whole number. A price left alone creeps back
+// to its resting point by a twentieth of the way each tick and wanders by about a hundredth of that point
+// either way, so a market that was sold down is worth waiting on but never still. Every unit sold pushes the
+// price of its good down by a step of its own, so selling a whole stock at once ends on the floor
+// (work/m7-idle-rules/progress.md, T1 and T3, the game's numbers).
+[
+  {
+    "type": "idle:good",
+    "id": "idle:ore",
+    "label": "ore",
+    "floorPrice": 1.0,
+    "restingPrice": 2.0,
+    "ceilingPrice": 4.0,
+    "recoveryRate": 0.05,
+    "driftSize": 0.02,
+    "saleImpact": 0.01
+  },
+  {
+    "type": "idle:good",
+    "id": "idle:plate",
+    "label": "plate",
+    "floorPrice": 6.0,
+    "restingPrice": 12.0,
+    "ceilingPrice": 24.0,
+    "recoveryRate": 0.05,
+    "driftSize": 0.1,
+    "saleImpact": 0.05
+  },
+  {
+    "type": "idle:good",
+    "id": "idle:tool",
+    "label": "tool",
+    "floorPrice": 20.0,
+    "restingPrice": 40.0,
+    "ceilingPrice": 80.0,
+    "recoveryRate": 0.05,
+    "driftSize": 0.4,
+    "saleImpact": 0.2
+  },
+]

@@ -1,3 +1,3 @@
-**Now:** The huge table is finished; screens that lay themselves out are next
+**Now:** Buttons, lists, tabs and tooltips are finished; keyboard control and typing are next
 **Health:** on-track
-**Updated:** 2026-12-22T08:22:42Z
+**Updated:** 2026-12-23T22:05:00Z

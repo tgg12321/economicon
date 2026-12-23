@@ -35,10 +35,9 @@ internal sealed class BindLoad : IDisposable
     // The columns a row shows: the entity it is, and every value it carries.
     private const int Columns = BindLoadModule.ValuesPerEntity + 1;
 
-    // The colours the table draws in, which a game or a mod reads from its own content: three greys, because
-    // nothing about a colour changes what a frame costs.
-    private static readonly TableTints Tints = new(
-        new Rgba(16, 16, 16, 255), new Rgba(32, 32, 32, 255), new Rgba(224, 224, 224, 255));
+    // The same greys the table load draws in: nothing about a colour changes what a frame costs, and one set
+    // of them across the load scenes says so.
+    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with { Table = TableLoad.Tints };
 
     private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
     private readonly MetricSampler _metrics = new(8);
@@ -77,7 +76,7 @@ internal sealed class BindLoad : IDisposable
         _table = _view.TableOf(
             nameof(BindLoadView.Values), columnWidths, RowHeight, new FixedAdvanceFace(), PixelSize);
         _tree = new WidgetTree();
-        _tree.AddTable(WidgetTree.Root, _table);
+        _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _table);
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold. One more row than the
@@ -235,8 +234,8 @@ internal sealed class BindLoad : IDisposable
     {
         _view.Values.Take(lease.Rows);
         _tree.LayOut(_width, _height);
-        _list.StartFrame();
-        _table.WriteDrawList(_list, Tints);
+        _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+        _tree.WriteDrawList(_list, Looks);
         frame.ReportBinding(_view.Values.ChangesApplied, _view.Values.RowsCompared, _table.RowsRebuilt);
     }
 }

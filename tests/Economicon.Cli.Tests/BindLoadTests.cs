@@ -169,7 +169,7 @@ public class BindLoadTests
     private static WidgetTree TheTreeOver(TableWidget table)
     {
         var tree = new WidgetTree();
-        tree.AddTable(WidgetTree.Root, table);
+        tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table);
         return tree;
     }
 

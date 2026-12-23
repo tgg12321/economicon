@@ -71,7 +71,9 @@ public sealed class TextDrawer : IDisposable
             {
                 var texture = Volatile.Read(ref _pages[page]);
                 if (texture is not null
-                    && (texture.IsCarryingAWrite || !MayDrawFrom(texture, page)))
+                    && (texture.IsCarryingAWrite
+                        || _supply.Atlas.HasRowsWaitingForTheGpu(page)
+                        || !MayDrawFrom(texture, page)))
                 {
                     waiting++;
                 }
@@ -243,6 +245,7 @@ public sealed class TextDrawer : IDisposable
             Expand(page, 0, PageSize, whole);
             _sendingRefill[page] = _supply.Atlas.RefillOf(page);
             Volatile.Write(ref _pages[page], _renderer.CreateTexture(PageSize, PageSize, whole));
+            _supply.Atlas.RowsSentToTheGpu(page);
             return;
         }
 
@@ -273,6 +276,7 @@ public sealed class TextDrawer : IDisposable
         Expand(page, firstRow, rows, colours);
         _renderer.WriteTexture(
             texture, firstRow, rows, colours.AsMemory(firstRow * BytesPerRow, rows * BytesPerRow));
+        _supply.Atlas.RowsSentToTheGpu(page);
     }
 
     // Whether a frame may draw from this page: it is on the GPU and the refill that last cleared it has

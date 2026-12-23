@@ -1,0 +1,172 @@
+{
+  "goal": "m5-widgets",
+  "outcomes": [
+    "**Every widget exists and is tested without a window.** Text, button, list, tabs, tooltip and checkbox are built, laid out, given injected pointer states and checked by state and by draw list. Cases: an empty list, a list longer than its box, one tab, a disabled button, text wider than its box, a tooltip at each screen corner (kept inside the window).",
+    "**Pointer events go to the right widget.** Tests cover hover enter and leave, press, release inside and outside, press and release in one frame, a drag off and back, the pointer leaving the window, losing window focus while pressed, the wheel over nested scroll areas (the innermost that can still scroll takes it), and a widget removed while hovered or pressed.",
+    "**The table answers clicks.** A click on a header sorts by that column and a second click reverses it. A click on a row selects it; the selection stays with the same source row through sorting and scrolling, and clears if the row goes.",
+    "**Each response is in the next frame's pixels.** In a running host on the software device, a test per widget injects the event and finds the change (hover, pressed, checked, new tab, new sort order, selected row, scrolled list) in the first frame begun after it. `ViewFrame.Respond()` marks that frame.",
+    "**The UI claims what it uses.** A test maps a mouse action to a command: over a widget that takes pointer input the click gives no order, beside it the click does. The wheel behaves the same. With no UI open the host behaves exactly as before.",
+    "**A mod registers its own widget type.** `TestMod.Presentation` registers one by `NamespacedId`, with its own measure, draw and pointer handling, through public API only. A test clicks it and checks its pixels. Registering an ID twice is an error naming the ID and both registrants; asking for an unknown ID names it and lists what exists.",
+    "**The frame path allocates nothing.** An allocation test on `widgets-load` at reduced size proves 0 bytes per warmed frame with hover moving and tooltips opening. Counts show hover re-lays out no widget unless its size changes.",
+    "The full gate is green in `economicon`, and in `tradegame-game` unchanged; CI is green on all three systems. The summary states full-gate time before and after, and lists every held measurement as open."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Register widget types by id with their own measure, draw and pointer handling, and build text and button on it",
+      "acceptance": [
+        "progress.md holds the widget-type decision record, written before the interface is fixed (goal.md, *Approach*, \"How a type plugs in\"): the question, at least two real options compared — an abstract class per type with state held in per-kind arrays against a delegate table — each judged against 2,000 widgets at 0 bytes per frame, few calls per widget, and a mod's type holding its own state, with numbers from an experiment run in this session, and the choice with its reason and its per-widget byte cost.",
+        "A widget type is registered under a `NamespacedId` in a registry built when the game starts (an object, never a static: goal.md, *Decisions already made*) and supplies its own measure, draw and pointer handling; engine types go through the same registry as a mod's. Registering an ID twice throws naming the ID and both registrants; asking for an unknown ID throws naming it and listing the registered IDs. Tests cover both messages.",
+        "`engine:text` and `engine:button` are registered through that registry and are checked by state and by draw list with no window, including text wider than its box and a disabled button that shows neither hover nor press (goal.md, *Done when* 1). Colours, sizes and the tooltip delay are parameters with neutral defaults held in one place, and no widget has a colour written into its draw code (goal.md, *Decisions already made*).",
+        "A widget keeps an identity that survives rebuilding the tree: the tree can be cleared and re-added, and a test proves hover, press and selection held across a rebuild never land on a different widget that took a freed index (goal.md, *Risks*, \"Widgets removed mid-press\").",
+        "`TestMod.Presentation` registers a widget type of its own with its own measure, draw and pointer handling through public API only, writing its own quads and glyph runs: `UiDrawList`'s add methods become public with their capacity rules documented, and `src/Economicon.UI/PublicAPI.Unshipped.txt` and the test mod's own `PublicAPI.Unshipped.txt` record the new surface (an agent change with a one-line reason in progress.md). Its pixels come in T7."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Route pointer events to the right widget: hover, press, click, capture and the wheel",
+      "acceptance": [
+        "From injected pointer states alone, with no host, a button reports hover enter and leave, press, release inside (a click) and release outside (no click), a press and release that fall in the same frame as one click that still shows the pressed look (goal.md, *Dependencies*, \"Two sources of press state\"), and a drag off the widget and back.",
+        "The pointer leaving the window, and the window losing focus while a widget is pressed, each end the press with no click, and a test proves the widget is left neither hovered nor pressed.",
+        "The wheel over nested scroll areas goes to the innermost one that can still scroll in that direction; an innermost area already at its end passes the wheel out to the next one that can. The rule chosen is recorded in progress.md (goal.md, *Agents decide*).",
+        "A widget removed while hovered or pressed drops that hover or press rather than moving it to whatever widget takes its index, and a later release produces no click.",
+        "Hover re-lays out nothing: a counter proves 0 widgets re-laid out for a frame in which only the hover moved, and an allocation test proves routing an event allocates 0 bytes (goal.md, *Risks*, \"Hover causing layout\")."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Give the host one input step that runs before commands are submitted and can claim the pointer",
+      "acceptance": [
+        "`GameHost.NextFrame` gains one optional input step, run after the pump and `Bindings.Resolve` and before `ActionCommands.SubmitWhatWasPressed`, that says whether the pointer is taken this frame, shaped so `m5-keyboard-text-entry` can claim the keyboard through the same step. The choice is recorded in questions.md as an assumption headed `A<n> (T3, <date>): Owner review:` because it settles how clicks behave in every game (goal.md, *Approach*, \"Claiming input\").",
+        "With no input step set the host behaves exactly as before: `tests/Economicon.Host.Tests` passes unchanged, including its response-latency measurements, and a test asserts the no-UI path still submits what was pressed (goal.md, *Done when* 5 and *Risks*).",
+        "With a mouse action mapped to a command, a click over a widget that takes pointer input submits no order while a click beside it does, and the wheel behaves the same way; both are proven by the orders the simulation received.",
+        "A press that began on the game stays with the game until it is released, even when the pointer moves over a widget meanwhile, and a press that began on a widget stays with the UI even when the pointer moves off it.",
+        "`src/Economicon.Host/PublicAPI.Unshipped.txt` records the step (an agent change with a one-line reason in progress.md), and `scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Build the list and the checkbox",
+      "acceptance": [
+        "`engine:list` lays out and draws only the rows its box reaches, through the table's own realization (visible rows + 2) and its change counts rather than a copy of them (goal.md, *Decisions already made*); a test proves the count of rows laid out for a list longer than its box.",
+        "An empty list lays out, draws nothing but itself, and takes a hover and a click without error (goal.md, *Done when* 1).",
+        "A list longer than its box scrolls by a set offset and by injected wheel input, and a click picks the row under the pointer, the right one after scrolling.",
+        "`engine:checkbox` draws unchecked and checked, a click toggles it and the new state is readable, and a disabled checkbox shows no hover and does not toggle.",
+        "Both types are registered through T1's registry and an allocation test proves 0 bytes per warmed frame for a screen holding both, hovering and clicking."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Build tabs and the tooltip",
+      "acceptance": [
+        "`engine:tabs` with one tab, and with several, lays out and draws its headers; a click on a header chooses that tab, the chosen tab is readable, and only the chosen tab's content is laid out and written to the draw list.",
+        "`engine:tooltip` opens only after a delay measured in time, read from a clock the test sets, and closes when the pointer leaves the widget it belongs to; the default delay is recorded in progress.md (goal.md, *Agents decide*).",
+        "A tooltip asked for at each of the four screen corners is placed wholly inside the window, proven by its rectangle at each corner; the placement rule is recorded in progress.md.",
+        "A tooltip is written to the draw list above everything else in the frame, proven by the order of the entries over a screen where it overlaps another widget.",
+        "Both types are registered through T1's registry and are checked by state and by draw list with no window."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Let the table answer clicks: sort by a header, select a row",
+      "acceptance": [
+        "A click on a column header sorts the table by that column through `TableWidget.SortBy`, and a second click on the same header reverses the direction; the direction a first click chooses is recorded in progress.md (goal.md, *Agents decide*).",
+        "A click on a row selects it and the selection is readable as the source row, not as a position on screen.",
+        "The selection stays with the same source row through sorting and through scrolling, proven by reading it back after each.",
+        "The selection clears when its source row goes from the row source, and a test proves nothing else becomes selected in its place.",
+        "Whether a click on the already-selected row clears the selection is decided, recorded in progress.md and proven by a test (goal.md, *Agents decide*)."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove every response lands in the next frame's pixels, in a running host, including the mod's own widget",
+      "acceptance": [
+        "In a running host on the software device, a test per widget injects the event and finds the change in the first frame begun after it — hover, pressed, checked, new tab, new sort order, selected row, scrolled list — with `ViewFrame.Respond()` marking that frame and `HostFrameReport` showing the response frame equal to the pumped frame (goal.md, *Done when* 4 and *Decisions already made*, \"Next frame\").",
+        "`TestMod.Presentation`'s own widget type from T1 is clicked in that host and a test checks its pixels change, through public API only (goal.md, *Done when* 6).",
+        "A picture of each widget at rest, hovered and pressed is written under `work/m5-widgets/pictures/`, with numbered text and the neutral default colours, and is rewritten byte-identically by its test so the summary can link them (goal.md, *How the owner will check it*).",
+        "The frame's JSON reports widgets laid out, glyph runs rebuilt, draw calls in the UI pass and hit tests per frame, and a test reads each of those four numbers back (goal.md, *Performance*; `.claude/rules/visibility.md`)."
+      ],
+      "depends": [
+        "T3",
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Add the widgets-load scene at reduced size and prove the frame path allocates nothing",
+      "acceptance": [
+        "`widgets-load` builds 2,000 widgets of every kind with the pointer hover moving every frame and a tooltip opening every 30 frames (goal.md, *Performance*), runs at reduced size in the test suite as `layout-load` does, and reports its counters as JSON.",
+        "An allocation test on the scene at reduced size proves 0 managed bytes per warmed frame, including the frames in which the hover moves and the tooltip opens (goal.md, *Done when* 7).",
+        "Counts over the scene show hover re-lays out no widget unless the widget's own size changes, and a test names the number for both cases.",
+        "A functional run of the scene at reduced size asserts the widget count, the rows and tabs laid out and the draw calls, and `scripts/check.ps1` is green with the scene in the fast tier."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Measure widgets-load on the owner's quiet PC and register it in the presentation bench suite",
+      "acceptance": [
+        "`widgets-load` is registered in the `presentation` suite of `econ bench` and `econ bench` runs it at full size on the owner's PC in Release at 2560×1440.",
+        "The measured median, 99th percentile and maximum are inside the budget (median ≤ 1 ms, p99 ≤ 6.9 ms, max ≤ 13.9 ms) with 0 bytes per frame, and a click's response arrives in the first frame begun after it; the numbers, the machine and the scenario go in progress.md.",
+        "The first baseline for the scene is recorded, and the summary no longer lists this scene's timings as open."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": "Held by goal.md, *Performance*: waits on the owner's PC being free for performance runs and on m4-frame-bench reaching main. Never counted as passed; the goal merges with these listed as open measurements."
+    },
+    {
+      "id": "T10",
+      "title": "Keep a press that starts in a frame which already carried a button transition with the interface",
+      "acceptance": [
+        "A pumped frame carrying more than one button transition keeps the new press. Three probes in `Economicon.UI.Tests`, each failing on `96b49e8a`: a frame with a press and its release together followed by a frame with a release reports the second click on the same widget (was -1); a frame carrying a release and another press while the button stays down leaves the widget pressed and makes its later release a click; and after such a frame the pointer dragged off the widget while still held keeps `PointerIsTaken` true.",
+        "The host no longer latches a still-held widget press onto the game (`src/Economicon.Host/GameHost.Input.cs`), proven by `NextFrame_APressBegunOnAWidgetInTheFrameOfAnEarlierClick_StaysWithTheInterface` in `tests/Economicon.Host.Tests` - move, press, release, press in one frame over the widget, then drag onto the game, and the game must not hold the mapped action. It is the mirror of the passing `NextFrame_APressBegunOnAWidgetAndDraggedOntoTheGame_GivesNoOrder` (goal.md *Approach*, \"Claiming input\"; T3 acceptance 4; *Done when* 5).",
+        "The hold is kept when the button is still down at the frame's end, in `WidgetTree.Pointer.cs` (`PressAndHover` after the whole-click-in-one-frame return, and `ReleaseOrDrag` when `WentDown && IsDown`). Each of the four probes fails when the fix is reverted.",
+        "`Economicon.UI.Tests` and `tests/Economicon.Host.Tests` are green with the probes added, and `pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

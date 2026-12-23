@@ -11,7 +11,7 @@ namespace Economicon.UI.Tests;
 /// write a cell's text width down as a number of whole units instead of adding advances up.
 /// </summary>
 /// <remarks>
-/// <see cref="BoxFontFace"/> is the face for tests that need glyphs of several widths and real kerning; this
+/// <c>BoxFontFace</c> is the face for tests that need glyphs of several widths and real kerning; this
 /// one exists for the opposite reason, that nothing about the text should change a measurement.
 /// </remarks>
 internal sealed class FixedAdvanceFontFace : IFontFace

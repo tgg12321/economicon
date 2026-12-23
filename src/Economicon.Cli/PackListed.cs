@@ -14,10 +14,15 @@ namespace Economicon.Cli;
 /// <param name="Reason">Why it sits where it does: a dependency, the ID tie-break or the player's order.</param>
 /// <param name="Follows">The pack it loads after when a dependency put it there, null otherwise.</param>
 /// <param name="CarriesCode">Whether it says it carries code. Its code is not loaded.</param>
+/// <param name="Assemblies">
+/// A page of the assemblies it says it carries, in the order its manifest names them, which is the order
+/// they load in. Empty when it carries no code.
+/// </param>
 internal sealed record PackListed(
     string Id,
     string Version,
     ImmutableArray<DependencyListed> Dependencies,
     string Reason,
     string? Follows,
-    bool CarriesCode);
+    bool CarriesCode,
+    AssemblyListing Assemblies);

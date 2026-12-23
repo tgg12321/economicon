@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using SDL;
+using static SDL.SDL3;
+
+namespace Economicon.Render;
+
+// The GPU objects a sprite queue draws through, all made once when the renderer is created: the engine's
+// sprite pipeline for each kind of pass, a sampler for each filter, and the buffers a frame's sprite records
+// are written into and read from.
+internal sealed unsafe partial class SpriteQueue
+{
+    private SDL_GPUGraphicsPipeline* CreatePipeline(bool scene)
+    {
+        // A pipeline keeps what it needs of its shaders, so they are released once it is made.
+        var vertex = GpuCommands.CreateShader(_app, VertexShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX, samplers: 0, uniformBuffers: 1);
+        try
+        {
+            var fragment = GpuCommands.CreateShader(_app, FragmentShader, SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT, samplers: 1, uniformBuffers: 0);
+            try
+            {
+                return CreatePipeline(vertex, fragment, scene);
+            }
+            finally
+            {
+                SDL_ReleaseGPUShader(_app.Device, fragment);
+            }
+        }
+        finally
+        {
+            SDL_ReleaseGPUShader(_app.Device, vertex);
+        }
+    }
+
+    private SDL_GPUGraphicsPipeline* CreatePipeline(SDL_GPUShader* vertex, SDL_GPUShader* fragment, bool scene)
+    {
+        var records = new SDL_GPUVertexBufferDescription
+        {
+            pitch = SpriteInstance.Bytes,
+            input_rate = SDL_GPUVertexInputRate.SDL_GPU_VERTEXINPUTRATE_INSTANCE,
+        };
+        var attributes = stackalloc SDL_GPUVertexAttribute[]
+        {
+            new() { location = 0, format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4 },
+            new()
+            {
+                location = 1,
+                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+                offset = SpriteInstance.TexCoordRectangleOffset,
+            },
+            new()
+            {
+                location = 2,
+                format = SDL_GPUVertexElementFormat.SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM,
+                offset = SpriteInstance.TintOffset,
+            },
+        };
+        var colourTarget = PremultipliedAlphaTarget();
+        var pipeline = new SDL_GPUGraphicsPipelineCreateInfo
+        {
+            vertex_shader = vertex,
+            fragment_shader = fragment,
+            vertex_input_state = new()
+            {
+                vertex_buffer_descriptions = &records,
+                num_vertex_buffers = 1,
+                vertex_attributes = attributes,
+                num_vertex_attributes = 3,
+            },
+            primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP,
+            depth_stencil_state = new()
+            {
+                enable_depth_test = scene,
+                compare_op = SDL_GPUCompareOp.SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
+            },
+            target_info = new()
+            {
+                color_target_descriptions = &colourTarget,
+                num_color_targets = 1,
+                has_depth_stencil_target = scene,
+                depth_stencil_format = scene ? OffscreenTarget.DepthFormat : default,
+            },
+        };
+        var created = SDL_CreateGPUGraphicsPipeline(_app.Device, &pipeline);
+        return created is not null ? created : throw GpuCommands.Failure("create the sprite pipeline");
+    }
+
+    // Premultiplied alpha: result = source + destination * (1 - source alpha), on the colour and on the alpha
+    // (work/m4-render-core/progress.md, T3).
+    internal static SDL_GPUColorTargetDescription PremultipliedAlphaTarget() => new()
+    {
+        format = OffscreenTarget.Format,
+        blend_state = new()
+        {
+            enable_blend = true,
+            src_color_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE,
+            dst_color_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+            color_blend_op = SDL_GPUBlendOp.SDL_GPU_BLENDOP_ADD,
+            src_alpha_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE,
+            dst_alpha_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+            alpha_blend_op = SDL_GPUBlendOp.SDL_GPU_BLENDOP_ADD,
+        },
+    };
+
+    private SDL_GPUSampler* CreateSampler(SDL_GPUFilter filter)
+    {
+        var sampler = new SDL_GPUSamplerCreateInfo
+        {
+            min_filter = filter,
+            mag_filter = filter,
+            mipmap_mode = SDL_GPUSamplerMipmapMode.SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
+            address_mode_u = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+            address_mode_v = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+            address_mode_w = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+        };
+        var created = SDL_CreateGPUSampler(_app.Device, &sampler);
+        return created is not null ? created : throw GpuCommands.Failure($"create the sprite sampler for {filter}");
+    }
+
+    // The staging buffer a frame's records are written into, and the vertex buffer the GPU reads them from.
+    // Dispose releases whichever of the two was made.
+    private void CreateInstanceBuffers(int spritesPerFrame)
+    {
+        var bytes = (uint)checked(spritesPerFrame * SpriteInstance.Bytes);
+        var upload = new SDL_GPUTransferBufferCreateInfo
+        {
+            usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+            size = bytes,
+        };
+        _staging = SDL_CreateGPUTransferBuffer(_app.Device, &upload);
+        if (_staging is null)
+        {
+            throw GpuCommands.Failure($"create a sprite staging buffer of {bytes} bytes");
+        }
+
+        var records = new SDL_GPUBufferCreateInfo
+        {
+            usage = SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX,
+            size = bytes,
+        };
+        _instances = SDL_CreateGPUBuffer(_app.Device, &records);
+        if (_instances is null)
+        {
+            throw GpuCommands.Failure($"create a sprite buffer of {bytes} bytes");
+        }
+    }
+}
