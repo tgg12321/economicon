@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with how each picture's time is counted
+**Now:** Each picture now keeps its own timing until the card reports it finished; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-22T21:40:00Z
+**Updated:** 2026-12-23T04:55:00Z

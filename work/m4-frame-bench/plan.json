@@ -24,7 +24,7 @@
         "Allocation.Measure covers the warmed frame path including input, view access, layout, submission, counters and capture bookkeeping, with reporting and serialization outside it; a controlled per-frame allocation and a controlled omitted completion each make a committed test fail."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Extends FramePass (src/Economicon.Cli/FramePass.cs) and its one caller ScenarioMeasurement.cs:82. Completion data comes from Renderer.CompletedFrameTime/CompletedTimestamp (src/Economicon.Render/Renderer.Frames.cs:161,177) through GameHost.CompletedFrameTime (src/Economicon.Host/GameHost.Frames.cs:116). FenceObservation carries the observer delay."
     },
