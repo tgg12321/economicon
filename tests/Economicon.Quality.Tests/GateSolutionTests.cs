@@ -49,7 +49,7 @@ public class GateSolutionTests
         {
             Assert.That(parts.SelectMany(part => part).Distinct(StringComparer.Ordinal), Is.EquivalentTo(solution));
             Assert.That(parts.SelectMany(part => part).Where(IsATestProject), Is.Unique);
-            Assert.That(parts, Has.All.Matches<List<string?>>(part => part.Exists(IsATestProject)));
+            Assert.That(parts, Has.All.Matches<List<string?>>(part => part is not null && part.Exists(IsATestProject)));
         });
     }
 
