@@ -45,7 +45,8 @@ public sealed record ScenarioMeasurement(
     public static ScenarioMeasurement Of(
         BenchmarkScenario scenario, TimeProvider time, TimeSpan? hitchThreshold = null)
     {
-        var pass = PassOf(scenario, time, hitchThreshold ?? scenario.Budget.Maximum);
+        var keepFramesOver = hitchThreshold ?? scenario.Budget.Maximum;
+        var pass = PassOf(scenario, time, keepFramesOver);
 
         // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
         // the scenario allows is proof that its ticks kept to it, and a scenario that allows nothing is this
@@ -63,7 +64,7 @@ public sealed record ScenarioMeasurement(
         // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
         // that really allocate allocate again on every one, so a second pass of the same ticks tells the two
         // apart and its count is the one reported (work/m1-measurement/progress.md, T21).
-        var second = PassOf(scenario, time, hitchThreshold ?? scenario.Budget.Maximum);
+        var second = PassOf(scenario, time, keepFramesOver);
         return pass with
         {
             AllocatedBytes = second.AllocatedBytes,
@@ -104,9 +105,9 @@ public sealed record ScenarioMeasurement(
 
         // Only the ticks that really ran: the slots a window that did not need its whole room left untouched
         // read as no time at all and would enter the statistics as the fastest ticks of the pass. Trimmed
-        // here rather than before the byte count, so the copy it takes is no tick's.
-        // The capture's own report is built here, after both byte readings: encoding what a hitch holds is
-        // not work any frame of the pass paid for (goal.md, reporting happens outside the frame path).
+        // here rather than before the byte count, so the copy it takes is no tick's. What the capture holds
+        // is encoded here too, after both byte readings: building it is not work any frame of the pass paid
+        // for (goal.md, reporting happens outside the frame path).
         return Summarize(
             measured == tickTimes.Length ? tickTimes : tickTimes[..measured],
             frequency,

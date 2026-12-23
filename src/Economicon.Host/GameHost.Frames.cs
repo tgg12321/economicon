@@ -27,26 +27,28 @@ public sealed partial class GameHost
             Pump();
         }
 
+        // Opened and closed by hand rather than with using, because the picture is begun inside this zone and
+        // only a picture that was begun may be ended: a frame that fails before that leaves this zone
+        // unrecorded and the submission below unrun, as it did before the frame recorded anything.
+        var views = OpenZone(FrameZones.Views);
+        BeginPicture(clear);
+        _drawing = true;
         FrameReport report;
         try
         {
-            using (OpenZone(FrameZones.Views))
+            var frame = new ViewFrame(
+                _renderer, _events.Input, Bindings, Report,
+                _screen is null ? _displayScale : _screen.DisplayScale,
+                PixelSize);
+            foreach (var view in _views)
             {
-                BeginPicture(clear);
-                _drawing = true;
-                var frame = new ViewFrame(
-                    _renderer, _events.Input, Bindings, Report,
-                    _screen is null ? _displayScale : _screen.DisplayScale,
-                    PixelSize);
-                foreach (var view in _views)
-                {
-                    view.Draw(frame);
-                }
+                view.Draw(frame);
             }
         }
         finally
         {
             _drawing = false;
+            views.Dispose();
             using (OpenZone(FrameZones.Submit))
             {
                 // Finish even a partial picture so a failed draw never strands an open command buffer.

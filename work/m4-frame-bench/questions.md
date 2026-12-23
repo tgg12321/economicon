@@ -132,3 +132,36 @@ way as one left out by `--only`. Iterating on one scene is `econ bench presentat
 or `econ bench engine-render --only engine-render:<scene>`, unchanged.
 **To change it later:** delete the check in `BenchSuites.BenchTheAcceptance` and
 `PresentationAcceptance.ScenesItWouldMiss`, and the two tests that cover them. Nothing else depends on it.
+
+## A7 (T6, 2026-12-23): Frame zones are recorded whenever `econ bench` measures, not behind a build switch
+**Question:** The goal asks that "in a dev build" an over-budget frame write its zones. What makes a build a
+dev build here: a compile-time switch, a run-time option, or the verb itself?
+**Options:** A `#if DEBUG` or an MSBuild constant, which keeps every byte of the capture out of a shipped
+game but also out of every Release measurement this epic takes, so the acceptance would prove the capture in a
+build nobody measures; a run-time option that switches the capture on, which leaves every default run with no
+diagnosis of its own hitches and one more thing to remember; or the verb, because `econ bench` is a developer
+tool that exists only to measure - no game ships it - and a game that wants the same thing hands its host a
+profiler itself (`GameHost.Profiler`), which is off by default.
+**Chosen:** the verb. Every `econ bench` pass of a drawn scenario records the frame's zones and keeps the
+frames over its budget; a game host records nothing until a game sets its profiler. Measured on the owner's
+PC: a frame that opens the host's three stages costs 199.4 ns of bookkeeping against 43.8 ns with nothing
+recorded, 0.003 % of a 6.9 ms frame, and `presentation:mesh-load` kept its 3 ms median budget and its zero
+bytes a frame with the capture on throughout.
+**To change it later:** gate `FramePass.CaptureHitchesOver` on whatever says the build is a dev build. The
+capture is one call from `ScenarioMeasurement.PassOf` and nothing else reaches it.
+
+## A8 (T6, 2026-12-23): A hitch is demonstrated by lowering what the capture keeps, not by delaying a frame
+**Question:** How does a run show the frame capture working on a machine whose frames all keep their budget,
+without changing the workload the acceptance measures?
+**Options:** A hook that makes a chosen frame slow - a sleep or a stall on the frame path - which produces a
+real over-budget frame but puts test-only code in the path every measured frame runs, which the repo's rules
+forbid; a scenario of its own whose budget is tiny, which would then fail its own suite for doing what it was
+built to do; or `--hitch-over <microseconds>`, which lowers only the line the capture keeps a frame at and
+leaves the scenario's own budget, and so its hitch count and its verdict, exactly as they were.
+**Chosen:** `--hitch-over`. The frame it captures really did pass the threshold it was given, the threshold is
+reported on every captured frame so no reader can mistake it for the budget, and the demonstration is a
+separate command from any acceptance run. Both numbers appear side by side in the report: a
+`presentation:mesh-load` pass with `--hitch-over 500` held 16 of 1,001 frames over 0.5 ms while reporting 0
+hitches against its own 13.9 ms maximum, and passed.
+**To change it later:** remove the option from `BenchOptions` and `Verbs`, and the threshold parameter from
+`ScenarioMeasurement.Of`; the capture then always reads the scenario's maximum.

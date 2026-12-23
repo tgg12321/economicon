@@ -882,3 +882,123 @@ no measured frame of any row allocated a byte on its frame thread.
 the host and two worlds would halve the cores the one its frames draw from has. Reversing it is one call in
 `PresentationAcceptance.AtTheAcceptancesShape`; what it costs is that every acceptance row's numbers now
 include the contention the epic means them to include.
+
+## 2026-12-23 - T6: an over-budget frame's own profiler zones
+
+**What changed.** A drawn scenario's over-budget frames now carry the CPU zones their own frame closed, in
+the report, through the profiler the engine already has.
+
+- `Economicon.Host.FrameZones` names the three stages of `GameHost.NextFrame` - the pump, the views and the
+  submission - and `GameHost.Profiler` (new, off by default) is where the frame path records them. A host
+  handed no profiler reads no clock for a zone and records nothing, which is every game until it asks.
+- `FramePass` owns the frame thread's profiler, opens one `frame` zone around every frame's whole CPU work,
+  and hands that profiler to its scene's host, so the host's three stages are recorded inside it.
+- `FrameHitches` (new) holds a frame's zones from its submission until its own GPU completion is observed:
+  one slot per submission the renderer may hold, 64 zones a slot, 16 captured frames, every array made once.
+  Nothing on the frame path allocates, whether a frame is retained or not.
+- `econ bench --json` carries `frameHitches` under each scenario: the threshold, how many frames passed it,
+  how many were captured, the captures and zones omitted, and per frame its submission number, shown tick,
+  GPU-inclusive interval, CPU frame time, time to submit, the latest completion when it was read, what it
+  drew, and its `cpuZones` with each zone's start, duration and nesting depth. The text report says the same
+  in one bounded line. The field is `cpuZones` and its doc says what it is not: the GPU's own work is in the
+  interval and nowhere else.
+- `--hitch-over <microseconds>` lowers only the line the capture keeps a frame at, never the scenario's
+  budget, its hitch count or its verdict (A8).
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 167.0s** (build 71.1s, fast tests 89.6s, guard 6.3s),
+  while other programs used 41 % of the PC.
+- The new checks, each of which fails when its own mechanism is reverted:
+  `NextFrame_WithAProfilerCapturing_RecordsThePumpTheViewsAndTheSubmission`,
+  `NextFrame_WithNoProfiler_RecordsNothingAndDrawsTheFrameAllTheSame`,
+  `NextFrame_WhoseViewThrows_StillRecordsTheSubmissionThatFinishedThePicture`,
+  `Report_AFrameWithinTheThreshold_HoldsNothingForIt`,
+  `Report_AFrameOverTheThreshold_HoldsItsOwnIdentityTimesAndEvidence`,
+  `Report_AFrameOverTheThreshold_HoldsItsCpuZonesInTheOrderAndNestingTheyRanIn`,
+  `Report_ZonesTheClockCannotTellApart_NestsThemByTheOrderTheyClosedIn`,
+  `Report_ACompletionObservedLate_HoldsItsOwnFramesZonesAndNotALaterFrames`,
+  `Report_MoreHitchesThanItHolds_CountsEveryOneAndSaysHowManyItOmitted`,
+  `Report_AFrameOfMoreZonesThanItHolds_CountsTheZonesItOmitted`,
+  `Tick_AWarmedFrameWhoseHitchIsRetained_AllocatesNothing`,
+  `CaptureHitchesOver_NotAskedFor_RecordsNoZonesAndHoldsNoHitches`,
+  `Of_AFrameOverTheScenariosMaximum_ReportsThatFramesOwnCpuZones`,
+  `Of_AHitchThresholdOfItsOwn_CapturesAgainstItAndLeavesTheScenariosHitchCountAlone`,
+  `Of_ATickScenarioThatDrawsNothing_ReportsNoFrameHitchesAtAll`,
+  `BenchJson_AFrameOverTheScenariosMaximum_CarriesThatFramesOwnCpuZones`,
+  `Bench_AFrameOverTheScenariosMaximum_SaysSoInOneLineOfTheTextReport`,
+  `Bench_AThresholdOfItsOwn_CapturesEveryFrameWithoutChangingTheHitchesItReports`,
+  `BenchJson_AScenarioThatDrawsNothing_CarriesNoFrameHitchesAtAll` and
+  `Bench_AThresholdThatIsNotAWholeNumberOfMicroseconds_IsAUsageError`.
+
+**Looked at through the CLI.** Two Release runs on the owner's PC while he used it.
+
+`econ bench presentation --only presentation:heaviest-world --json`, the capture at the scene's own 13.9 ms
+maximum: median 0.066 ms, 99th 0.477 ms, maximum 46.7 ms, **41 hitches, 0 bytes on the frame thread**, and the
+capture held 16 of those 41 frames with 25 omitted captures and 0 omitted zones. What the zones say is the
+point:
+
+| Frame | interval | CPU frame | pump | views | submit |
+|---|---|---|---|---|---|
+| 656 | 21.13 ms | 0.085 ms | 0.0004 ms | 0.032 ms | 0.053 ms |
+| 994 | 24.52 ms | 24.57 ms | 0.0005 ms | 0.349 ms | 24.22 ms |
+
+Frame 656 spent 85 microseconds on the CPU and 21 milliseconds between completions: that hitch is not the
+frame thread's. Frame 994 spent 24.2 of its 24.6 milliseconds in the submission, waiting for the GPU queue.
+Both are read straight off the report with no guessing, which is what this task exists for. (The 41 hitches
+are the busy PC; the quiet-window run is T10's.)
+
+`econ bench presentation --only presentation:mesh-load --hitch-over 500 --json`, the forced-hitch
+demonstration (A8): the scene **passed** - median 0.987 ms against its 3 ms, maximum 7.27 ms against its
+13.9 ms, **0 hitches, 0 bytes on the frame thread** - while the capture held 16 of the 1,001 frames over the
+0.5 ms threshold it was given and reported 985 omitted captures. The threshold the capture used is on every
+captured frame, so neither number can be read as the other.
+
+**Notes for review this change added.** Two, both the same kind: `src/Economicon.Host/PublicAPI.Unshipped.txt`
+declares `GameHost.Profiler` and `FrameZones` with its three names - the seam a game or a measuring pass
+records a frame's stages through - and the two usage-line constants in `BenchCommandTests` and
+`BenchJsonReportTests` were updated because the verb gained `--hitch-over`. No test was removed, skipped or
+loosened, and no budget moved.
+
+**Follow-ups.**
+- The capture keeps the first 16 over-budget frames of a pass and counts the rest, as the tick capture keeps
+  the first of its limit. On a long pass that means the earliest hitches rather than the worst ones. Keeping
+  the slowest sixteen instead would mean moving what is held while frames draw, which is why it was not done
+  here; a pass that wants a particular frame can narrow the window with `--hitch-over`.
+- The non-host scenes (`sprites-load`, `art-load`, `mesh-load`, `mesh-upload`, `text-load`) draw through the
+  renderer directly and so record one `frame` zone and no stages inside it. Their captures say what the whole
+  CPU frame cost and not which part; giving them zones of their own is a scene-by-scene follow-up.
+
+### Decision: how a frame's zones survive until its own completion is observed (T6, 2026-12-23)
+**Options:**
+- *A slot of its own for every submission, copied when the frame is submitted.* A frame time is the interval
+  between GPU completions, and the renderer retires a submission only once no more than
+  `RendererSettings.MostFramesInFlight` newer ones exist, so one slot more than that holds every submission
+  from the frame that made it until its own completion is consumed - the same bound `FramePass` already keeps
+  its evidence under, and the same fault guards both. The frame's records are copied into its slot as it is
+  submitted, so what a completion reads is that frame's own work whatever the frames after it did. Costs one
+  copy of a frame's records a frame and 4 slots x 64 records of memory.
+- *One ring, sized so the zones are still there when the completion arrives.* No copy at all: the capture
+  reads the profiler when the completion is consumed and works out what the ring lost from the closed counts,
+  which is exactly how the tick capture does it (`HitchCapture.ZonesLost`). But a tick's zones are read on the
+  thread that ran the tick, the moment it ends, and a frame's are read one to three frames later, so the ring
+  has to be large enough for every frame in flight at once and the association is an arithmetic claim rather
+  than a structure: a frame whose views open more zones than the ring holds eats the frames before it, and
+  the capture cannot tell whose records it is holding. goal.md's own risk list says bounded per-frame
+  retention must "preserve association and disclose lost diagnostics", which this does not.
+- *Hold every frame's zones and keep the ones a completion turns out to need.* The same as the first option
+  with no bound on the slots, which is what a 10,240-frame pass may not do: memory would grow with the pass.
+**Sources:** the renderer's own retirement bound and the fault the pass already raises on it
+(`src/Economicon.Cli/FramePass.cs`, `RendererSettings.MostFramesInFlight`, and SDL's own one-to-three allowed
+frames in flight cited there); the tick capture this is modelled on (`src/Economicon.Cli/HitchCapture.cs`) and
+the ring it reads (`src/Economicon.Core/ZoneRing.cs`); and two measurements of this branch on the owner's PC.
+How far behind its own frame a completion was read, from the runs above: `latestCompletionWhenRead` minus the
+frame was 0 to 2 on every one of the 32 captured frames, inside the 4 slots. What the bookkeeping costs, over
+1,000,000 frames of a pass driven by a fake GPU, Release: **199.4 ns a frame** with the capture on and a frame
+of four zones, **84.0 ns** with the capture on and the frame zone alone, **43.8 ns** with nothing recorded -
+so about 38 ns a zone for its two clock reads and the slot copy itself is in the noise. 199.4 ns is 0.003 %
+of a 6.9 ms frame, and `presentation:mesh-load` kept its median budget and its zero bytes with it on.
+**Chosen:** the slot a submission, with the capacities above. It is the only option that makes the
+association structural rather than arithmetic, it reuses the bound and the fault the pass already has, and
+its memory is 4 x 64 records in flight plus 16 x 64 held - about 40 KB - whatever the length of the pass.
+Reversing it is deleting `FrameHitches` and the one call to `CaptureHitchesOver`.

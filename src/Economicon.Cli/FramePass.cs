@@ -15,16 +15,16 @@ internal sealed class FramePass(
     Action drain,
     TimeProvider time)
 {
+    // What the whole CPU frame is recorded under: everything a frame does, the host's own stages among them
+    // (Economicon.Host.FrameZones), falls inside this one zone.
+    private const string FrameZone = "frame";
+
     // SDL allows between one and three frames pending on the GPU and defaults to two
     // (RendererSettings.FramesInFlight; wiki.libsdl.org/SDL3/SDL_SetGPUAllowedFramesInFlight), and the
     // renderer retires a submission before more than that many newer ones exist, so one slot more than the
     // most it allows holds every submission from the frame that made it until its own completion has been
     // consumed. A completion whose slot a newer frame has taken faults rather than reporting that frame's
     // numbers (progress.md, T1).
-    // What the whole CPU frame is recorded under: everything a frame does, the host's own stages among them
-    // (Economicon.Host.FrameZones), falls inside this one zone.
-    private const string FrameZone = "frame";
-
     private readonly FrameEvidence[] _inFlight = new FrameEvidence[RendererSettings.MostFramesInFlight + 1];
     private long _submitted;
     private long _first;
