@@ -20,7 +20,7 @@ public sealed partial class ThemeLibrary
     /// colour the engine draws with is (<see cref="Rgba"/>) while a colour picker and a style file show the
     /// straight channels.
     /// </summary>
-    public static Rgba? ColourOf(string written)
+    internal static Rgba? ColourOf(string written)
     {
         ArgumentNullException.ThrowIfNull(written);
 

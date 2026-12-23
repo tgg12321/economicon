@@ -17,7 +17,7 @@ public sealed partial class ThemeLibrary
     /// The largest size a style may set, in logical pixels: far past any screen a game runs on, and small
     /// enough that a size always fits the <see langword="int"/> the layout counts pixels in.
     /// </summary>
-    public const int LargestSize = 1 << 16;
+    internal const int LargestSize = 1 << 16;
 
     // The fields a fault is about, as a def file writes them: the loader keeps a field's place under the
     // name the file used, so an error points at the value and not only at the def.
@@ -82,8 +82,9 @@ public sealed partial class ThemeLibrary
             return;
         }
 
-        _themes = [.. themes.Select(static read => read.Theme).OrderBy(static theme => theme.Id)];
-        _styles = [.. styles.Select(static read => read.Style)];
+        _loaded = new Loaded(
+            [.. themes.Select(static read => read.Theme).OrderBy(static theme => theme.Id)],
+            [.. styles.Select(static read => read.Style)]);
     }
 
     private static PackTheme? TheTheme(BoundDef def, ThemeDef written, ICollection<ContentError> faults)

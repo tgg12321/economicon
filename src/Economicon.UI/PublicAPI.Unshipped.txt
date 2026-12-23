@@ -501,7 +501,6 @@ const Economicon.UI.FontLibrary.FontFileExtension = ".ttf" -> string!
 const Economicon.UI.FontLibrary.FontFolder = "fonts" -> string!
 const Economicon.UI.PackFontResult.NoFont = -1 -> int
 const Economicon.UI.TextLayout.LargestPixelSize = 512 -> int
-const Economicon.UI.ThemeLibrary.LargestSize = 65536 -> int
 const Economicon.UI.UiDrawList.GlyphPages = 1 -> int
 const Economicon.UI.UiDrawList.NoTexture = 0 -> int
 const Economicon.UI.UiScale.LargestPlayerMultiplier = 300 -> int
@@ -595,7 +594,6 @@ static Economicon.UI.TextFrameReportJson.Write(Economicon.UI.TextFrameReport rep
 static Economicon.UI.TextLayout.Of(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize, int wrapWidth, System.Span<Economicon.UI.LaidOutGlyph> glyphs, int? lineHeight = null) -> Economicon.UI.LaidOutText
 static Economicon.UI.ThemeDef.operator !=(Economicon.UI.ThemeDef? left, Economicon.UI.ThemeDef? right) -> bool
 static Economicon.UI.ThemeDef.operator ==(Economicon.UI.ThemeDef? left, Economicon.UI.ThemeDef? right) -> bool
-static Economicon.UI.ThemeLibrary.ColourOf(string! written) -> Economicon.Render.Rgba?
 static Economicon.UI.ThemeLibrary.StyleDefType.get -> Economicon.Core.NamespacedId
 static Economicon.UI.ThemeLibrary.ThemeDefType.get -> Economicon.Core.NamespacedId
 static Economicon.UI.TrueTypeFonts.Read(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!

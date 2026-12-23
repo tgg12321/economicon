@@ -22,7 +22,7 @@
         "progress.md records the def type IDs, field names, how a colour is written, which style fields exist and how theme, type and class form an ID."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
