@@ -37,6 +37,12 @@ internal sealed record ViewModelRefusal
     /// <summary>A bound command the build cannot give as the answer to a click.</summary>
     public const string CommandId = "ECON0136";
 
+    /// <summary>A bound list whose row type gives the lookup no column it can read.</summary>
+    public const string RowColumnsId = "ECON0137";
+
+    /// <summary>A field of a bound list's row that the generated lookup cannot reach.</summary>
+    public const string UnreachableRowFieldId = "ECON0138";
+
     private static readonly DiagnosticDescriptor Declaration = Describe(
         DeclarationId,
         "A [ViewModel] class's declaration is not one the build can write into",
@@ -86,6 +92,21 @@ internal sealed record ViewModelRefusal
         + "declared 'public void Name()': a click gives it by index and nothing comes back, because what the "
         + "simulation makes of an order reaches the screen through a publication.");
 
+    private static readonly DiagnosticDescriptor RowColumns = Describe(
+        RowColumnsId,
+        "A [Bound] list's row gives the lookup no column it can read",
+        "View model '{0}' binds the list '{1}' over row '{2}', which gives the lookup no column it can read: "
+        + "a column is a field of the row, of type long or Fixed64, one column each in the order they are "
+        + "declared. A property is not a column, because the build reads a row's columns by field; declare "
+        + "each of them as 'public long Name;'.");
+
+    private static readonly DiagnosticDescriptor UnreachableRowField = Describe(
+        UnreachableRowFieldId,
+        "A [Bound] list's row holds a field the lookup cannot read",
+        "Row '{0}' holds '{1}', which view model '{2}' cannot read: a row's columns are read from the class "
+        + "the list is bound on, so each column is a field that class can reach. Make it 'public long Name;', "
+        + "or leave it out of the row.");
+
     private ViewModelRefusal(
         DiagnosticDescriptor rule, SourcePlace where, string type, string about, string of)
     {
@@ -117,6 +138,17 @@ internal sealed record ViewModelRefusal
     /// <summary>A field of a row that no column can show, named with its type.</summary>
     public static ViewModelRefusal OfARowField(string row, ISymbol field, ITypeSymbol of) =>
         new(RowField, SourcePlace.Of(field), row, field.Name, of.ToDisplayString());
+
+    /// <summary>
+    /// A bound list whose row type has no column the lookup can read, reported where the list itself is
+    /// declared: the row type is what its author gave it, and no one field of the row is what to fix.
+    /// </summary>
+    public static ViewModelRefusal OfARowWithNoColumn(string type, ISymbol property, ITypeSymbol row) =>
+        new(RowColumns, SourcePlace.Of(property), type, property.Name, row.Name);
+
+    /// <summary>A row field of a column's type that the generated lookup cannot reach from the view model.</summary>
+    public static ViewModelRefusal OfAnUnreachableRowField(string type, string row, ISymbol field) =>
+        new(UnreachableRowField, SourcePlace.Of(field), row, field.Name, type);
 
     /// <summary>The second member to bind <paramref name="name"/>, which is where the error points.</summary>
     public static ViewModelRefusal OfANameTwice(string type, ISymbol member, string name) =>

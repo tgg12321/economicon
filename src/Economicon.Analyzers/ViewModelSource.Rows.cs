@@ -45,25 +45,21 @@ internal static partial class ViewModelSource
 
     // The comparison a take makes once per copy. It reads the row's members, never its bytes, so padding
     // between members cannot read as a change, and the loop lives in the generated class, so a row costs no
-    // call. A row type with no column has nothing that could differ.
+    // call. A row the lookup can read no column of is refused (ECON0137), so there is always a field to read.
     private static IEnumerable<string> MovedRowsOf(BoundProperty property) =>
     [
         "/// <inheritdoc/>",
         $"protected override void MarkRowsThatMoved(global::System.ReadOnlySpan<{property.Row}> was,",
         $"    global::System.ReadOnlySpan<{property.Row}> now, global::System.Span<bool> moved)",
         "{",
-        .. property.Columns.Length == 0
-            ? (IEnumerable<string>)["    moved.Clear();"]
-            : [
-                "    for (var row = 0; row < moved.Length; row++)",
-                "    {",
-                "        moved[row] =",
-                .. property.Columns.Select((column, index) => string.Concat(
-                    index == 0 ? "            " : "            || ",
-                    $"was[row].{column.Field} != now[row].{column.Field}",
-                    index == property.Columns.Length - 1 ? ";" : string.Empty)),
-                "    }",
-            ],
+        "    for (var row = 0; row < moved.Length; row++)",
+        "    {",
+        "        moved[row] =",
+        .. property.Columns.Select((column, index) => string.Concat(
+            index == 0 ? "            " : "            || ",
+            $"was[row].{column.Field} != now[row].{column.Field}",
+            index == property.Columns.Length - 1 ? ";" : string.Empty)),
+        "    }",
         "}",
     ];
 

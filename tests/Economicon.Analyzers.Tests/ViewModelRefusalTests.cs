@@ -9,8 +9,10 @@ namespace Economicon.Analyzers.Tests;
 /// would bind to a name the build never wrote and fail while the game runs: a declaration the build cannot
 /// write into (ECON0130), a bound property's declaration it cannot write (ECON0131), a bound property of a
 /// type it has no kind for (ECON0132), a row field no column can show (ECON0133), one name bound twice
-/// (ECON0134), and a view model in an assembly that holds simulation code (ECON0135). Each is a build error
-/// on the offending member's own line, naming the type and the member it is about.
+/// (ECON0134), a view model in an assembly that holds simulation code (ECON0135), a bound method a click
+/// could not give (ECON0136), a row the lookup can read no column of (ECON0137) and a row field it cannot
+/// reach (ECON0138). Each is a build error on the offending member's own line, naming the type and the
+/// member it is about.
 /// </summary>
 public class ViewModelRefusalTests
 {
@@ -133,6 +135,50 @@ public class ViewModelRefusalTests
 
         Assert.That(run.Reported, Is.Empty);
         Assert.That(run.Written, Has.Exactly(1).Items);
+    }
+
+    // A row's columns are its fields, so a row that declares them as properties is a list of no columns at
+    // all: the table binds, lays out no cell, reports no row as changed, and nothing says why.
+    [Test]
+    public void Generate_ARowWhoseColumnsAreProperties_NamesTheViewModelTheListAndTheRowWhereTheListIsDeclared()
+    {
+        var run = Generated(Rows("public long Degrees { get; set; }", alsoHolding: ""));
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0137"));
+        Assert.That(
+            run.Messages,
+            Does.Contain("'WarmthView'").And.Contain("'Readings'").And.Contain("'Reading'").And.Contain("field"));
+        Assert.That(run.Messages, Does.Contain("(16,"), "the line the list property is declared on");
+        Assert.That(run.Written, Is.Empty);
+    }
+
+    // The other rows the lookup can read no column of. Refusing them is what makes the generated comparison's
+    // arm for a row with no column unreachable, so no generated table can report no row as changed.
+    [TestCase("", TestName = "Generate_ARowWithNoMemberAtAll_IsRefused")]
+    [TestCase("private const long Most = 12;", TestName = "Generate_ARowOfNothingButAConstant_IsRefused")]
+    [TestCase("public static long Seen;", TestName = "Generate_ARowOfNothingButAStaticField_IsRefused")]
+    public void Generate_ARowTheLookupCanReadNoColumnOf_IsRefusedWhereTheListIsDeclared(string fields)
+    {
+        var run = Generated(Rows(fields, alsoHolding: ""));
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0137"));
+        Assert.That(run.Messages, Does.Contain("'Readings'").And.Contain("'Reading'"));
+        Assert.That(run.Written, Is.Empty);
+    }
+
+    // A column the generated class cannot reach would be read inside generated source, where the compiler's
+    // own CS0122 points at a line the author never wrote.
+    [TestCase("public long Entity;", TestName = "Generate_APrivateRowFieldBesideAColumn_IsRefused")]
+    [TestCase("", TestName = "Generate_APrivateRowFieldAsTheRowsOnlyField_IsRefused")]
+    public void Generate_ARowFieldTheLookupCannotRead_NamesTheRowTheFieldAndTheViewModel(string alsoHolding)
+    {
+        var run = Generated(Rows("private long Degrees;", alsoHolding));
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0138"));
+        Assert.That(run.Messages, Does.Contain("'Reading'").And.Contain("'Degrees'").And.Contain("'WarmthView'"));
+        Assert.That(run.Messages, Does.Contain("(9,18)"));
+        Assert.That(run.Written, Is.Empty);
+        Assert.That(run.Errors, Has.None.Contains("CS0122"));
     }
 
     [Test]

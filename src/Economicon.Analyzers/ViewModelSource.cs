@@ -44,7 +44,7 @@ internal static partial class ViewModelSource
                 type.Name, declared, null, [ViewModelRefusal.OfADeclaration(type.Name, declared, cannot)]);
         }
 
-        var (properties, commands, refuses) = ViewModelMembers.Of(type);
+        var (properties, commands, refuses) = ViewModelMembers.Of(type, found.SemanticModel.Compilation);
 
         // A view model with a refused member gets no file at all: one holding a lookup that member is missing
         // from is what a screen would bind against and fail on while the game runs.

@@ -33,7 +33,7 @@ internal static class ViewModelMembers
     public static (
         ImmutableArray<BoundProperty> Properties,
         ImmutableArray<BoundCommand> Commands,
-        ImmutableArray<ViewModelRefusal> Refuses) Of(INamedTypeSymbol type)
+        ImmutableArray<ViewModelRefusal> Refuses) Of(INamedTypeSymbol type, Compilation compilation)
     {
         var properties = ImmutableArray.CreateBuilder<BoundProperty>();
         var commands = ImmutableArray.CreateBuilder<BoundCommand>();
@@ -66,7 +66,8 @@ internal static class ViewModelMembers
                     commands.Add(new BoundCommand(name, Named(member)));
                 }
             }
-            else if (member is IPropertySymbol property && Read(type.Name, property, name, refuses) is { } read)
+            else if (member is IPropertySymbol property
+                && Read(type, property, name, compilation, refuses) is { } read)
             {
                 properties.Add(read);
             }
@@ -120,24 +121,40 @@ internal static class ViewModelMembers
     }
 
     private static BoundProperty? Read(
-        string type, IPropertySymbol property, string name, ImmutableArray<ViewModelRefusal>.Builder refuses)
+        INamedTypeSymbol view,
+        IPropertySymbol property,
+        string name,
+        Compilation compilation,
+        ImmutableArray<ViewModelRefusal>.Builder refuses)
     {
         // The kind is read first, so a property of a type the lookup cannot hold is reported as that and not
         // as whatever its declaration would also have had to be.
         if (KindOf(property.Type) is not { } kind)
         {
-            refuses.Add(ViewModelRefusal.OfAPropertyType(type, property, property.Type));
+            refuses.Add(ViewModelRefusal.OfAPropertyType(view.Name, property, property.Type));
             return null;
         }
 
         if (WhyItsValueCannotBeWritten(property, kind) is { } cannot)
         {
-            refuses.Add(ViewModelRefusal.OfAPropertyDeclaration(type, property, cannot));
+            refuses.Add(ViewModelRefusal.OfAPropertyDeclaration(view.Name, property, cannot));
             return null;
         }
 
         var declared = (PropertyDeclarationSyntax)property.DeclaringSyntaxReferences[0].GetSyntax();
         var row = kind == BoundKind.Rows ? ((INamedTypeSymbol)property.Type).TypeArguments[0] : null;
+        var refusedBefore = refuses.Count;
+        var columns = row is null
+            ? ImmutableArray<BoundColumn>.Empty
+            : ColumnsOf(row, view, compilation, refuses);
+
+        // A list of no column lays out no cell and reports no row as moved, which is a dead table and no
+        // error anywhere. A row whose own fields were refused just above already says which of them to fix.
+        if (row is not null && columns.IsEmpty && refuses.Count == refusedBefore)
+        {
+            refuses.Add(ViewModelRefusal.OfARowWithNoColumn(view.Name, property, row));
+            return null;
+        }
 
         return new BoundProperty(
             name,
@@ -147,7 +164,7 @@ internal static class ViewModelMembers
             property.SetMethod is not null,
             kind,
             row?.ToDisplayString(Declaration),
-            row is null ? [] : ColumnsOf(row, refuses));
+            columns);
     }
 
     // The generated part holds the value and is the property's only implementation, so what it writes has to
@@ -180,9 +197,14 @@ internal static class ViewModelMembers
     }
 
     // A row is a plain struct copied as bytes, so it can hold no text: each field is one column of numbers,
-    // and a field of any other type is a column a screen could not show.
+    // and a field of any other type is a column a screen could not show. An auto-property's backing field is
+    // left out with every other implicitly declared one, so a row that declares its columns as properties has
+    // no column at all, which is what the caller refuses.
     private static ImmutableArray<BoundColumn> ColumnsOf(
-        ITypeSymbol row, ImmutableArray<ViewModelRefusal>.Builder refuses)
+        ITypeSymbol row,
+        INamedTypeSymbol view,
+        Compilation compilation,
+        ImmutableArray<ViewModelRefusal>.Builder refuses)
     {
         var columns = ImmutableArray.CreateBuilder<BoundColumn>();
 
@@ -194,13 +216,19 @@ internal static class ViewModelMembers
             }
 
             var kind = KindOf(field.Type);
-            if (kind is BoundKind.Whole or BoundKind.FixedPoint)
+            if (kind is not (BoundKind.Whole or BoundKind.FixedPoint))
             {
-                columns.Add(new BoundColumn(Named(field), kind.Value));
+                refuses.Add(ViewModelRefusal.OfARowField(row.Name, field, field.Type));
+            }
+            else if (!compilation.IsSymbolAccessibleWithin(field, view))
+            {
+                // The generated rows class reads the field from inside the view model, so a field that class
+                // cannot reach would be CS0122 in generated source, on a line its author never wrote.
+                refuses.Add(ViewModelRefusal.OfAnUnreachableRowField(view.Name, row.Name, field));
             }
             else
             {
-                refuses.Add(ViewModelRefusal.OfARowField(row.Name, field, field.Type));
+                columns.Add(new BoundColumn(Named(field), kind.Value));
             }
         }
 

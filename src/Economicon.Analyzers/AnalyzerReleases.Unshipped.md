@@ -27,3 +27,5 @@ ECON0133 | ViewModel | Error | ViewModelGenerator, a [Bound] list's row holds a 
 ECON0134 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class binds one name twice
 ECON0135 | ViewModel | Error | ViewModelGenerator, a [ViewModel] class is in an assembly that holds simulation code
 ECON0136 | ViewModel | Error | ViewModelGenerator, a [Bound] method is not one the build can give as a command
+ECON0137 | ViewModel | Error | ViewModelGenerator, a [Bound] list's row gives the lookup no column it can read
+ECON0138 | ViewModel | Error | ViewModelGenerator, a [Bound] list's row holds a field the lookup cannot read

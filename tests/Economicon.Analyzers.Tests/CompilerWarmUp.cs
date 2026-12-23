@@ -147,8 +147,8 @@ public class CompilerWarmUp
 
     // And one view model for every refusal the generator makes but the one the tier earns, so the first
     // build error of each is worded here: a class declaration it cannot write into, a bound property's own
-    // declaration it cannot write, a property and a row field of types the lookup has no kind for, and one
-    // name bound twice.
+    // declaration it cannot write, a property and a row field of types the lookup has no kind for, a row that
+    // declares its columns as properties, a row field the lookup cannot reach, and one name bound twice.
     private const string RefusedViewModels = """
 
         [Economicon.UI.ViewModel]
@@ -182,6 +182,32 @@ public class CompilerWarmUp
         internal struct WarmUpTally
         {
             public bool Counted;
+        }
+
+        [Economicon.UI.ViewModel]
+        internal sealed partial class WarmUpReadoutView
+        {
+            [Economicon.UI.Bound]
+            public partial Economicon.UI.RowsOf<WarmUpReadout> Readouts { get; }
+        }
+
+        internal struct WarmUpReadout
+        {
+            public long Degrees { get; set; }
+        }
+
+        [Economicon.UI.ViewModel]
+        internal sealed partial class WarmUpHiddenView
+        {
+            [Economicon.UI.Bound]
+            public partial Economicon.UI.RowsOf<WarmUpHidden> Hiddens { get; }
+        }
+
+        internal struct WarmUpHidden
+        {
+            private long _degrees;
+
+            internal readonly long Degrees => _degrees;
         }
 
         [Economicon.UI.ViewModel]
