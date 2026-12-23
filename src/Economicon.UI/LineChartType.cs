@@ -23,5 +23,32 @@ internal sealed class LineChartType() : WidgetType(WidgetTree.LineChart)
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }
 
-    protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
+    // A chart answers the pointer only to fill its note with the reading under it: one that was given no
+    // note, or has drawn nothing yet, leaves the pointer to whatever is behind it.
+    protected internal override bool TakesPointer(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        return tree.StateOf<LineChartWidget>(widget).AnswersThePointer;
+    }
+
+    protected internal override void Hovered(WidgetTree tree, int widget, PointerFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        tree.StateOf<LineChartWidget>(widget).NoteTheReadingUnder(
+            frame.XInPixels, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget));
+    }
+
+    // The note belongs to the chart's widget, and it is told so at every layout rather than by whoever built
+    // the screen: a screen rebuilt hands the chart another widget, and a note of the wrong one never opens.
+    protected internal override bool StartLayout(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        var chart = tree.StateOf<LineChartWidget>(widget);
+        if (chart.Note is not null)
+        {
+            chart.Note.Owner = tree.HandleOf(widget);
+        }
+
+        return false;
+    }
 }

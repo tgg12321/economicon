@@ -30,6 +30,11 @@ public sealed partial class LineChartWidget
     private Rgba[] _colours = [];
     private int[] _drawnPerSeries = [];
 
+    // The reading of each series the note last said, so that a pointer resting on the same reading writes no
+    // note again, and the characters that note is written through.
+    private ChartPoint[] _noted = [];
+    private char[] _noteText = [];
+
     // The points every series reduced to, each series in its own span of 2 columns, and the pixels one of
     // them comes out at. Both are the chart's own buffers: a frame writes over what the last one held.
     private ChartPoint[] _reduced = [];
@@ -59,6 +64,14 @@ public sealed partial class LineChartWidget
     /// <summary>How many series the chart draws.</summary>
     public int SeriesCount => _series.Length;
 
+    /// <summary>
+    /// The note the chart fills with the reading under the pointer, or null where the chart answers the
+    /// pointer with nothing. A screen gives the chart a note of its own and adds it to the tree as a widget
+    /// of the <see cref="WidgetTree.Tooltip"/> kind; the chart writes what it says, one line a series, and
+    /// the tree opens, places and draws it as it does any other note.
+    /// </summary>
+    public TooltipWidget? Note { get; set; }
+
     /// <summary>What the chart cost the last frame it was written into a draw list.</summary>
     public ChartReport Report => _report;
 
@@ -76,8 +89,11 @@ public sealed partial class LineChartWidget
         Array.Resize(ref _series, _series.Length + 1);
         Array.Resize(ref _colours, _series.Length);
         Array.Resize(ref _drawnPerSeries, _series.Length);
+        Array.Resize(ref _noted, _series.Length);
+        Array.Resize(ref _noteText, _series.Length * LongestNoteLine);
         _series[^1] = series;
         _colours[^1] = colour;
+        _noted[^1] = NoReading;
         return _series.Length - 1;
     }
 

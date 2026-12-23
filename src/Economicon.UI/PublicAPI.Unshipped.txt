@@ -69,6 +69,8 @@ Economicon.UI.BarChartWidget
 Economicon.UI.BarChartWidget.BarChartWidget(Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.UI.BarChartWidget.BarCount.get -> int
 Economicon.UI.BarChartWidget.Colour.get -> Economicon.Render.Rgba
+Economicon.UI.BarChartWidget.Note.get -> Economicon.UI.TooltipWidget?
+Economicon.UI.BarChartWidget.Note.set -> void
 Economicon.UI.BarChartWidget.PlotIn(Economicon.UI.LaidOutRect box) -> Economicon.UI.LaidOutRect
 Economicon.UI.BarChartWidget.Report.get -> Economicon.UI.ChartReport
 Economicon.UI.BarChartWidget.Show(System.ReadOnlySpan<double> values, Economicon.Render.Rgba colour) -> void
@@ -383,6 +385,8 @@ Economicon.UI.LineChartWidget
 Economicon.UI.LineChartWidget.Add(Economicon.UI.ChartSeries! series, Economicon.Render.Rgba colour) -> int
 Economicon.UI.LineChartWidget.ColourOf(int series) -> Economicon.Render.Rgba
 Economicon.UI.LineChartWidget.LineChartWidget(Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.UI.LineChartWidget.Note.get -> Economicon.UI.TooltipWidget?
+Economicon.UI.LineChartWidget.Note.set -> void
 Economicon.UI.LineChartWidget.PlotIn(Economicon.UI.LaidOutRect box) -> Economicon.UI.LaidOutRect
 Economicon.UI.LineChartWidget.Report.get -> Economicon.UI.ChartReport
 Economicon.UI.LineChartWidget.SeriesAt(int series) -> Economicon.UI.ChartSeries!
@@ -920,6 +924,7 @@ virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) ->
 virtual Economicon.UI.WidgetType.ChildShown(Economicon.UI.WidgetTree! tree, int widget, out Economicon.UI.LaidOutRect box) -> int
 virtual Economicon.UI.WidgetType.Clicked(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void
 virtual Economicon.UI.WidgetType.DrawnOverEverything.get -> bool
+virtual Economicon.UI.WidgetType.Hovered(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void
 virtual Economicon.UI.WidgetType.MakeStale(Economicon.UI.WidgetTree! tree, int widget) -> void
 virtual Economicon.UI.WidgetType.StartLayout(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.TakeTheWheel(Economicon.UI.WidgetTree! tree, int widget, int notches, int stepInLogicalUnits) -> bool

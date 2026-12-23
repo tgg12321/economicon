@@ -25,12 +25,27 @@ namespace Economicon.UI;
 /// </remarks>
 public sealed class BarChartWidget
 {
+    /// <summary>
+    /// How many characters the note takes at worst: a value as short as it can be written and still read
+    /// back the same, which is 24 characters for the widest double there is.
+    /// </summary>
+    private const int LongestNote = 24;
+
+    /// <summary>What the chart notes while the pointer has been over no bar of it.</summary>
+    private const int NoBar = -1;
+
     private readonly ChartPlot _plot;
 
     private double[] _values = [];
     private int _count;
     private Rgba _colour;
     private ChartReport _report;
+
+    // The bar the note last said, and what it read then, so that a pointer resting on a bar nothing changed
+    // writes no note again, and the characters that note is written through.
+    private readonly char[] _noteText = new char[LongestNote];
+    private int _notedBar = NoBar;
+    private double _notedValue;
 
     /// <summary>A chart whose axis labels are drawn in this face at this pixel size.</summary>
     /// <param name="face">The face the labels are laid out and drawn in.</param>
@@ -49,6 +64,14 @@ public sealed class BarChartWidget
         get => _plot.Style;
         set => _plot.Style = value;
     }
+
+    /// <summary>
+    /// The note the chart fills with the value of the bar under the pointer, or null where the chart answers
+    /// the pointer with nothing. A screen gives the chart a note of its own and adds it to the tree as a
+    /// widget of the <see cref="WidgetTree.Tooltip"/> kind; the chart writes what it says and the tree opens,
+    /// places and draws it as it does any other note.
+    /// </summary>
+    public TooltipWidget? Note { get; set; }
 
     /// <summary>How many bars the chart draws.</summary>
     public int BarCount => _count;
@@ -182,6 +205,47 @@ public sealed class BarChartWidget
         }
 
         _report = _report with { PointsDrawn = _count };
+    }
+
+    /// <summary>
+    /// Whether the chart answers the pointer, which it does only to fill a note, and only once a frame has
+    /// drawn a bar for the pointer to be over. A chart answering nothing leaves the pointer to whatever is
+    /// behind it.
+    /// </summary>
+    internal bool AnswersThePointer => Note is not null && _report.PointsDrawn > 0;
+
+    /// <summary>
+    /// Fills the note with the value of the bar under the pointer, as the chart was given it. A pointer that
+    /// has not left the bar it was on, and a bar whose value has not moved, write no note again, so resting
+    /// on a chart allocates nothing.
+    /// </summary>
+    /// <param name="xInPixels">Where the pointer is across the window, in the pixels of the last layout.</param>
+    /// <param name="scale">The scale that layout was for, which is what puts the plot at its pixels.</param>
+    /// <param name="box">The box the layout gave the chart, which the plot is worked out from.</param>
+    internal void NoteTheBarUnder(int xInPixels, UiScale scale, LaidOutRect box)
+    {
+        var plotInPixels = scale.PixelsOf(PlotIn(box));
+        if (Note is null || _count == 0 || plotInPixels.Width < ChartPlot.SmallestSide)
+        {
+            return;
+        }
+
+        // A pointer over a gutter reads the bar nearest it, so the note of a chart the pointer is anywhere
+        // on is a value of that chart and never nothing. The axis along the bottom counts bars, so the whole
+        // part of what it reads at a pixel is the bar standing there.
+        var column = Math.Clamp(xInPixels - plotInPixels.X, 0, plotInPixels.Width - 1);
+        var bar = Math.Clamp((int)_plot.Across.ValueAt(column), 0, _count - 1);
+        if (bar == _notedBar && _notedValue.Equals(_values[bar]))
+        {
+            return;
+        }
+
+        _notedBar = bar;
+        _notedValue = _values[bar];
+
+        // The buffer holds the longest a value can be written as, so it cannot run out.
+        _ = _notedValue.TryFormat(_noteText, out var written, default, CultureInfo.InvariantCulture);
+        Note.Text.Text = new string(_noteText, 0, written);
     }
 
     private static void ThrowIfNotValuesAChartCouldDraw(ReadOnlySpan<double> values)

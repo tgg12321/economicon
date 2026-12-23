@@ -20,5 +20,32 @@ internal sealed class BarChartType() : WidgetType(WidgetTree.BarChart)
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }
 
-    protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
+    // A chart answers the pointer only to fill its note with the value under it: one that was given no note,
+    // or has drawn nothing yet, leaves the pointer to whatever is behind it.
+    protected internal override bool TakesPointer(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        return tree.StateOf<BarChartWidget>(widget).AnswersThePointer;
+    }
+
+    protected internal override void Hovered(WidgetTree tree, int widget, PointerFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        tree.StateOf<BarChartWidget>(widget).NoteTheBarUnder(
+            frame.XInPixels, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget));
+    }
+
+    // The note belongs to the chart's widget, and it is told so at every layout rather than by whoever built
+    // the screen: a screen rebuilt hands the chart another widget, and a note of the wrong one never opens.
+    protected internal override bool StartLayout(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        var chart = tree.StateOf<BarChartWidget>(widget);
+        if (chart.Note is not null)
+        {
+            chart.Note.Owner = tree.HandleOf(widget);
+        }
+
+        return false;
+    }
 }
