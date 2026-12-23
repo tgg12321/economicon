@@ -1691,3 +1691,9 @@ eight columns of table text and the overlay all in one frame, as the combined sc
 **Left of T10:** Q16's step 5, both full gates with their times (they need no quiet PC), and the heaviest-world reading.
 Also say in the entry why `text-load-refill` reports 76,000 bytes on the frame thread and no failure. Then T11.
 **Do not wait for online runs in a session.**
+
+**Merged `origin/main` in** (data binding, input, code fingerprint): the frame keeps its zones, and the pump inside them
+forgets the last frame's binding counts and counts dropped events, as main's does. **Tests changed because T10 stored the
+records:** `CommittedBaselinesTests` said the acceptance frame-load had none and that no entry names a shape. Every entry
+is now looked up under its own shape, the 67 shapeless ones are counted so none can go missing, and the acceptance
+entries must each name one. The two short scenes that still have no record keep their test.
