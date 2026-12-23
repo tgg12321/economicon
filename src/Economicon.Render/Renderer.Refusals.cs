@@ -12,12 +12,14 @@ public sealed unsafe partial class Renderer
 {
     private static void CheckTheSettings(RendererSettings settings)
     {
-        if (settings.FramesInFlight is < FewestFramesInFlight or > MostFramesInFlight)
+        if (settings.FramesInFlight is < RendererSettings.FewestFramesInFlight
+            or > RendererSettings.MostFramesInFlight)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(settings),
                 settings.FramesInFlight,
-                $"A renderer runs between {FewestFramesInFlight} and {MostFramesInFlight} frames in flight, the range SDL allows.");
+                $"A renderer runs between {RendererSettings.FewestFramesInFlight} and "
+                + $"{RendererSettings.MostFramesInFlight} frames in flight, the range SDL allows.");
         }
 
         if (settings.SpritesPerFrame < 1)

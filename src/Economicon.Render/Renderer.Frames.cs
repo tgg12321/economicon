@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
 
@@ -13,6 +14,7 @@ public sealed unsafe partial class Renderer
     private struct Slot
     {
         internal SDL_GPUFence* Fence;
+        internal long Unsignalled;
         internal long Finished;
         internal TimeSpan Elapsed;
     }
@@ -28,7 +30,14 @@ public sealed unsafe partial class Renderer
     private long _retired;
     private long _previousFinish;
     private TimeSpan _latestTime;
+    private FenceObservation _observation;
     private long _watcherBytes;
+
+    /// <summary>
+    /// Where each frame's time goes, off unless a diagnostic sets a trace on the renderer before its first
+    /// frame (<see cref="FenceTrace"/>). A traced frame also polls its own fence on the frame thread.
+    /// </summary>
+    public FenceTrace? Fences { get; set; }
 
     internal object WatcherGate => _gate;
 
@@ -54,11 +63,18 @@ public sealed unsafe partial class Renderer
             }
 
             ref var slot = ref _slots[Index(_observed)];
+
+            // The last moment this thread knew the fence was not signalled yet. Taken before each query, so a
+            // query that comes back signalled cannot place the signal earlier than it happened, and a watcher
+            // the OS took off its core leaves the gap it was away in the frame's delay.
+            var unsignalled = Stopwatch.GetTimestamp();
             while (!SDL_QueryGPUFence(_app.Device, slot.Fence))
             {
                 Thread.SpinWait(32);
+                unsignalled = Stopwatch.GetTimestamp();
             }
 
+            slot.Unsignalled = unsignalled;
             slot.Finished = Stopwatch.GetTimestamp();
             Volatile.Write(ref _watcherBytes, GC.GetAllocatedBytesForCurrentThread());
             lock (_gate)
@@ -71,6 +87,11 @@ public sealed unsafe partial class Renderer
 
     private void RetireThrough(long required)
     {
+        if (Fences is { } fences)
+        {
+            PollThrough(fences, required);
+        }
+
         long finished;
         lock (_gate)
         {
@@ -85,6 +106,23 @@ public sealed unsafe partial class Renderer
         Retire(finished);
     }
 
+    // When each fence was signalled as the frame thread itself first saw it, which the trace compares with the
+    // watcher's own observation. Only the frame thread releases a fence, so every fence above _retired is live.
+    private void PollThrough(FenceTrace fences, long required)
+    {
+        var last = Math.Min(required, _submitted);
+        for (var frame = _retired + 1; frame <= last; frame++)
+        {
+            ref var slot = ref _slots[Index(frame - 1)];
+            while (!SDL_QueryGPUFence(_app.Device, slot.Fence))
+            {
+                Thread.SpinWait(32);
+            }
+
+            fences.Polled(frame, Stopwatch.GetTimestamp());
+        }
+    }
+
     private void Retire(long finished)
     {
         while (_retired < finished)
@@ -94,6 +132,20 @@ public sealed unsafe partial class Renderer
             _latestTime = Stopwatch.GetElapsedTime(_previousFinish, slot.Finished);
             slot.Elapsed = _latestTime;
             _previousFinish = slot.Finished;
+            var delay = Stopwatch.GetElapsedTime(slot.Unsignalled, slot.Finished);
+            _observation = new FenceObservation(
+                _retired + 1,
+                delay,
+                _observation.Total + delay,
+                delay > _observation.Longest ? delay : _observation.Longest);
+            if (Fences is { } trace)
+            {
+                // A frame the watcher saw before the gate asked for it is retired with no poll of its own, so
+                // retiring it is the first time this thread sees it finished.
+                trace.Polled(_retired + 1, Stopwatch.GetTimestamp());
+                trace.Finished(_retired + 1, slot.Finished);
+            }
+
             SDL_ReleaseGPUFence(_app.Device, slot.Fence);
             _uploads.FrameFinished(index);
             _retired++;
@@ -117,13 +169,105 @@ public sealed unsafe partial class Renderer
     public void WaitForSubmittedFrames()
     {
         RetireThrough(_submitted);
-        _report.Completion(_retired, _latestTime);
+        _report.Completion(_retired, _latestTime, _observation);
     }
 
-    /// <summary>Stopwatch timestamp observed by the fence watcher for the latest retired frame, zero before the first.</summary>
-    public long CompletedTimestamp => _retired == 0 ? 0 : _previousFinish;
+    /// <summary>
+    /// Reads the stopwatch timestamp the fence watcher observed for one of the last FramesInFlight completed
+    /// frames, by the one-based frame number in <see cref="FrameReport.CompletedFrame"/>. A latency that ends
+    /// at a GPU completion belongs to the submission that carried it, which is not always the latest one.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The frame has not completed or has expired.</exception>
+    public long CompletedTimestamp(long frame)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(frame, Math.Max(0, _retired - _slots.Length));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(frame, _retired);
+        return _slots[Index(frame - 1)].Finished;
+    }
 
     internal delegate SDL_GPUFence* SubmitFrame(SDL_GPUCommandBuffer* commands);
+
+    private FrameReport RecordAndSubmit(SubmitFrame submit)
+    {
+        var target = ThrowIfNoFrameIsRunning();
+        var commands = _commands;
+        var presentTo = _presentTo;
+        _commands = null;
+        _target = null;
+        _presentTo = null;
+
+        // On the stack, so the frame's own numbers cost no allocation on the way to the report.
+        Span<PassReport> passes = stackalloc PassReport[SpriteQueue.PassCount];
+        int uploadedBytes;
+        try
+        {
+            uploadedBytes = Fill(commands, target, passes);
+            presentTo?.Present(commands);
+        }
+        catch
+        {
+            SDL_CancelGPUCommandBuffer(commands);
+            _sprites.Reset();
+            _uploads.FrameCancelled(Index(_submitted));
+            throw;
+        }
+
+        _sprites.Reset();
+
+        var cpuTimeToSubmit = Submit(commands, submit);
+        _report.Fill(
+            cpuTimeToSubmit,
+            target.Width,
+            target.Height,
+            _spritesSkipped,
+            uploadedBytes,
+            _loads?.TexturesPending ?? 0,
+            _loads?.TexturesLoaded ?? 0,
+            _loads?.TexturesFailed ?? 0,
+            passes);
+        return _report;
+    }
+
+    // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
+    // frame's sprite records first, then the passes in the order RenderPass declares them (design section
+    // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
+    private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
+    {
+        // Everything before this was queued by the caller's own draw calls and by the clear passes the frame
+        // began with; the trace splits the rest by the SDL calls that record it.
+        var queued = Stopwatch.GetTimestamp();
+        int uploadedBytes;
+        try
+        {
+            uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
+        }
+        catch (PlatformException error)
+        {
+            MeshFailed(error.Message);
+            throw;
+        }
+
+        var uploaded = Stopwatch.GetTimestamp();
+        _sprites.Upload(commands);
+        var drawn = Stopwatch.GetTimestamp();
+        var beginning = 0L;
+        var drawing = 0L;
+        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
+        {
+            var before = Stopwatch.GetTimestamp();
+            var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
+            var begun = Stopwatch.GetTimestamp();
+            passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
+            var drew = Stopwatch.GetTimestamp();
+            SDL_EndGPURenderPass(recording);
+            beginning += begun - before;
+            drawing += drew - begun;
+        }
+
+        Fences?.Recording(_submitted + 1, queued, uploaded, drawn, beginning, drawing, _sprites.TakeDrawTicks());
+        ReportMeshes(passes);
+        return uploadedBytes;
+    }
 
     internal FrameReport EndFrame(SubmitFrame submit)
     {
@@ -140,6 +284,7 @@ public sealed unsafe partial class Renderer
     private TimeSpan Submit(SDL_GPUCommandBuffer* commands, SubmitFrame submit)
     {
         var index = Index(_submitted);
+        var recorded = Stopwatch.GetTimestamp();
         var fence = submit(commands);
         if (fence is null)
         {
@@ -150,6 +295,7 @@ public sealed unsafe partial class Renderer
         }
 
         var submitted = Stopwatch.GetTimestamp();
+        Fences?.Submitted(_submitted + 1, _started, _acquired, recorded, submitted);
         _slots[index].Fence = fence;
         if (_submitted == 0)
         {
@@ -177,7 +323,7 @@ public sealed unsafe partial class Renderer
 
         Retire(finished);
         _report.Submission(_submitted, unfinished);
-        _report.Completion(_retired, _latestTime);
+        _report.Completion(_retired, _latestTime, _observation);
         return Stopwatch.GetElapsedTime(_started, submitted);
     }
 }

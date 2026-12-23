@@ -52,3 +52,8 @@ Economicon.Host.GameHost.WaitForFrame() -> void
 Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
 Economicon.Host.ViewFrame.DisplayScale.get -> float
 Economicon.Host.ViewFrame.SizeInPixels.get -> (int Width, int Height)
+Economicon.Host.GameHost.GpuDevice.get -> string?
+Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
+Economicon.Host.GameHost.Fences.set -> void
+Economicon.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
+Economicon.Host.HostFrameReport.ResponseSubmission.get -> long?
