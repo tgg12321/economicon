@@ -320,16 +320,22 @@ public sealed class BenchmarkScenario
     /// Whether a difference from the baseline stored under this name fails the row, which an acceptance suite
     /// sets for its own rows (<see cref="JudgedAgainstItsBaseline"/>). The scenario's own setting otherwise.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// Fewer measured ticks than this scenario's own, which would shorten the window it states.
-    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">No measured tick at all.</exception>
+    /// <remarks>
+    /// A suite may name a shorter window than the scenario's own, because the window is a fact about the
+    /// machine the scene was written for and not about the work it does: the same full-size scene measured
+    /// over fewer frames is what a machine with no GPU of its own can run in a night
+    /// (work/m4-frame-bench/progress.md, T9). A shorter window is a new identity either way, since
+    /// <paramref name="measuredUnder"/> names the frames it measured, so no run is read against a baseline of
+    /// a longer one.
+    /// </remarks>
     public BenchmarkScenario MeasuredAs(
         string name, int measuredTicks, TickBudget budget, Action before,
         Func<string>? lastTickJson = null, Func<IReadOnlyList<string>>? faults = null,
         Func<string>? measuredUnder = null, bool judgedAgainstItsBaseline = false)
     {
         ArgumentNullException.ThrowIfNull(before);
-        ArgumentOutOfRangeException.ThrowIfLessThan(measuredTicks, MeasuredTicks);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(measuredTicks);
 
         var start = _start;
         return new BenchmarkScenario(

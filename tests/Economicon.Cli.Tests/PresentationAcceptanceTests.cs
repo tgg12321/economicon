@@ -124,6 +124,55 @@ public class PresentationAcceptanceTests
         });
     }
 
+    /// <summary>
+    /// A nightly pass measures every row over the nightly window, whether the scene's own window is longer or
+    /// shorter, and keeps each scene's own warm-up: the machines the nightly runs on have no GPU and cannot
+    /// draw the owner's window in a night (<see cref="PresentationAcceptance.NightlyFrames"/>). Nothing else
+    /// about a scene moves, so a row whose work shrank with its window would fail here.
+    /// </summary>
+    [Test]
+    public void Scenarios_OfANightlyAcceptancePass_MeasureTheNightlyWindowAndKeepEachScenesOwnWarmUp()
+    {
+        using var acceptance = new PresentationAcceptance(nightly: true);
+        var origins = EveryDeclaredScene();
+
+        Assert.Multiple(() =>
+        {
+            foreach (var scenario in acceptance.Scenarios())
+            {
+                var origin = origins[SceneOf(scenario.Name)];
+                Assert.That(
+                    scenario.MeasuredTicks,
+                    Is.EqualTo(PresentationAcceptance.NightlyFrames),
+                    scenario.Name);
+                Assert.That(scenario.WarmUpTicks, Is.EqualTo(origin.WarmUpTicks), scenario.Name);
+                Assert.That(scenario.JudgedAgainstItsBaseline, Is.True, scenario.Name);
+            }
+        });
+    }
+
+    /// <summary>
+    /// A nightly row says the window it measured, so the baseline it is stored under is never the one the
+    /// owner's own longer window recorded. Without the frame count on the line the two passes of one scene
+    /// would share an identity and a nightly run would read the owner's numbers as its own history. The rows
+    /// read here are the two whose scene declares no shape of its own, because every other scene reads its
+    /// device for its own part of the line and has none until a pass has run.
+    /// </summary>
+    [TestCase("presentation-acceptance:sprites-load")]
+    [TestCase("presentation-acceptance:art-load")]
+    public void Scenarios_OfANightlyAcceptancePass_SayTheNightlyWindowInWhatTheyWereMeasuredUnder(string row)
+    {
+        using var acceptance = new PresentationAcceptance(nightly: true);
+
+        var shape = acceptance.Scenarios()
+            .Single(scenario => string.Equals(scenario.Name, row, StringComparison.Ordinal))
+            .MeasuredUnder!();
+
+        Assert.That(
+            shape,
+            Is.EqualTo($"{PresentationAcceptance.NightlyFrames} measured frames, beside the heaviest world"));
+    }
+
     // Every drawn scene of the inventory draws into the acceptance's own target, 2,560 by 1,440 offscreen,
     // which is each scene's own and not something the acceptance changes: the mesh field reaches it from its
     // hundred columns and rows (goal.md, *Performance*).

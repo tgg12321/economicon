@@ -24,8 +24,14 @@ namespace Economicon.Cli;
 /// the presentation suite's own rows.
 /// </param>
 /// <param name="traceFences">Whether the scenes trace every fence the GPU signals (<c>--trace-fences</c>).</param>
+/// <param name="nightly">
+/// Whether the pass is the nightly one (<c>econ bench --nightly</c>), which measures every scene of the
+/// inventory over <see cref="NightlyFrames"/> instead of <see cref="MeasuredFrames"/>. Nothing else about a
+/// scene changes: the same full-size workloads, the same frame, the same simulation beside it.
+/// </param>
 public sealed class PresentationAcceptance(
-    int framesInFlight = PresentationSuite.HostFramesInFlight, bool traceFences = false) : IDisposable
+    int framesInFlight = PresentationSuite.HostFramesInFlight, bool traceFences = false, bool nightly = false)
+    : IDisposable
 {
     /// <summary>The suite's name: the pack part of every scenario it measures.</summary>
     public const string Name = "presentation-acceptance";
@@ -36,6 +42,17 @@ public sealed class PresentationAcceptance(
     /// (<see cref="FrameLoad.Measured"/>).
     /// </summary>
     public const int MeasuredFrames = 10_240;
+
+    /// <summary>
+    /// The measured frames every drawn acceptance scene runs under the nightly policy. The machines the
+    /// nightly runs on have no GPU: every frame of the combined scene is rasterized on four shared cores, and
+    /// the whole inventory over the owner's window takes longer than a night. This window is a twentieth of
+    /// it, which keeps the whole inventory inside the job's own limit while every workload stays full size -
+    /// the sprites, the mesh instances, the glyphs, the frame's own 2,560 by 1,440 and the heaviest world
+    /// turning beside it (work/m4-frame-bench/progress.md, T9). A frame that allocates allocates on every
+    /// frame, so the zero-byte rule is as exact over this window as over the longer one.
+    /// </summary>
+    public const int NightlyFrames = 512;
 
     // The epic's frame: a game at 144 fps has 6.9 ms and no frame may take over twice it
     // (goal.md, *Performance*; design section 9). Every acceptance row is held to these and to whatever
@@ -160,7 +177,12 @@ public sealed class PresentationAcceptance(
         var itsOwnWorld = string.Equals(
             scene.Name, PresentationSuite.HeaviestWorldName, StringComparison.Ordinal);
 
-        var measuredFrames = MeasuredFrames > scene.MeasuredTicks ? MeasuredFrames : scene.MeasuredTicks;
+        // The nightly window flat, whether the scene's own is longer or shorter: it is the window of the pass
+        // and the identity its baseline is stored under says so (NightlyFrames). The owner's own pass never
+        // measures a scene over less than the scene asks for.
+        var measuredFrames = nightly
+            ? NightlyFrames
+            : MeasuredFrames > scene.MeasuredTicks ? MeasuredFrames : scene.MeasuredTicks;
         return scene.MeasuredAs(
             AcceptanceNameOf(scene.Name),
             measuredFrames,

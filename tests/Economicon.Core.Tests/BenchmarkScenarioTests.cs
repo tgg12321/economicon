@@ -218,4 +218,41 @@ public class BenchmarkScenarioTests
             },
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("value"));
     }
+
+    // A suite that measures somebody else's scene may name a shorter window than the scene states, because a
+    // window is a fact about the machine the scene was written for: the same full-size work over fewer ticks
+    // is what a machine without the GPU the scene expects can run (work/m4-frame-bench/progress.md, T9). The
+    // shorter window is a new identity, since what the pass was measured under says how many ticks it was.
+    [Test]
+    public void MeasuredAs_FewerTicksThanTheSceneStates_IsTheShorterWindowUnderTheNewName()
+    {
+        var scene = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 100, measuredTicks: 10_000, Budget, static _ => static _ => { });
+
+        var measured = scene.MeasuredAs(
+            "nightly:workshop", measuredTicks: 512, Budget, static () => { }, measuredUnder: () => "512 ticks");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(measured.MeasuredTicks, Is.EqualTo(512));
+            Assert.That(measured.MostMeasuredTicks, Is.EqualTo(512));
+
+            // The warm-up is the scene's own: a scene whose loading lands on a frame counted from its start
+            // would miss its own window under another warm-up.
+            Assert.That(measured.WarmUpTicks, Is.EqualTo(100));
+            Assert.That(measured.MeasuredUnder!(), Is.EqualTo("512 ticks"));
+        });
+    }
+
+    // No window at all measures nothing, whatever name it is measured under.
+    [Test]
+    public void MeasuredAs_NoMeasuredTickAtAll_ThrowsNamingTheWindow()
+    {
+        var scene = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { });
+
+        Assert.That(
+            () => scene.MeasuredAs("nightly:workshop", measuredTicks: 0, Budget, static () => { }),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("measuredTicks"));
+    }
 }

@@ -81,7 +81,9 @@ internal static class BenchSuites
     {
         var asked = BenchOptions.Of(suite, options[1..]);
         using var acceptance = new PresentationAcceptance(
-            asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight, asked?.TraceFences ?? false);
+            asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
+            asked?.TraceFences ?? false,
+            asked?.Nightly ?? false);
         var scenarios = acceptance.Scenarios();
 
         // A line the verb will refuse has no --only to read, and it is the verb that reports it as the usage
