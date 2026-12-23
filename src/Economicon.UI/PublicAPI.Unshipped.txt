@@ -345,6 +345,7 @@ Economicon.UI.ResolvedTheme.StyleClassOf(int style) -> string?
 Economicon.UI.ResolvedTheme.StyleOf(Economicon.Core.NamespacedId widget, string? styleClass) -> int
 Economicon.UI.ResolvedTheme.Theme.get -> Economicon.Core.NamespacedId
 Economicon.UI.ResolvedTheme.WidgetOf(int style) -> Economicon.Core.NamespacedId
+Economicon.UI.ResolvedThemeJson
 Economicon.UI.RowSource
 Economicon.UI.RowSource.FixedPoint(int row, int column) -> Economicon.Core.Fixed64
 Economicon.UI.RowSource.KindOf(int column) -> Economicon.UI.ColumnKind
@@ -632,6 +633,7 @@ static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont lef
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.ResolvedStyle.operator !=(Economicon.UI.ResolvedStyle left, Economicon.UI.ResolvedStyle right) -> bool
 static Economicon.UI.ResolvedStyle.operator ==(Economicon.UI.ResolvedStyle left, Economicon.UI.ResolvedStyle right) -> bool
+static Economicon.UI.ResolvedThemeJson.Write(Economicon.UI.ResolvedTheme! theme, System.IO.Stream! output) -> void
 static Economicon.UI.StyleDef.operator !=(Economicon.UI.StyleDef? left, Economicon.UI.StyleDef? right) -> bool
 static Economicon.UI.StyleDef.operator ==(Economicon.UI.StyleDef? left, Economicon.UI.StyleDef? right) -> bool
 static Economicon.UI.TableTints.operator !=(Economicon.UI.TableTints left, Economicon.UI.TableTints right) -> bool

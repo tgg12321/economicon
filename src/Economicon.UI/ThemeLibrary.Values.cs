@@ -172,7 +172,8 @@ public sealed partial class ThemeLibrary
         return null;
     }
 
-    private static string NameOf<TChoice>(TChoice choice)
+    // The one spelling of a choice: what a style file writes and what the resolved theme's JSON writes back.
+    internal static string NameOf<TChoice>(TChoice choice)
         where TChoice : struct, Enum => Enum.GetName(choice)!.ToLowerInvariant();
 
     private static IEnumerable<string> Named<TChoice>()
