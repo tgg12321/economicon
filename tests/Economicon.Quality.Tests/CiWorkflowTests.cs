@@ -140,6 +140,22 @@ public class CiWorkflowTests
         });
     }
 
+    // The log is the only place a reader without the artifact can see what the nightly measured, and a
+    // recording dispatch measures the inventory once per run of a baseline. The step that writes the reports
+    // and the step that prints them agree on one name only here, so a rename of either that left the other
+    // behind would print nothing and still be green.
+    [Test]
+    public void NightlyWorkflow_PrintsEveryPassItMeasured()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                LinesSaying("report-$run.json"), Is.Not.Empty, "the measurement writes a report a pass");
+            Assert.That(
+                LinesSaying("report-*.json"), Is.Not.Empty, "the log step reads every one of them");
+        });
+    }
+
     // The suite the drawn inventory is measured through, and the file a runner's own baselines live in, apart
     // from the owner's. Named here as text because the workflow names them as text.
     private const string PresentationAcceptanceSuite = "bench presentation-acceptance";

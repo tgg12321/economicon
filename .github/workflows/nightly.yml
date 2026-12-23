@@ -107,8 +107,9 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # Builds econ and measures the whole drawn inventory on a software driver; the limit only stops a run
-    # that hangs, and the step below has a tighter one of its own so its reports still upload.
-    timeout-minutes: 150
+    # that hangs, and the step below has a tighter one of its own so its reports still upload. A recording
+    # dispatch measures the inventory once per run of a baseline, so it is given room for all of them.
+    timeout-minutes: ${{ inputs.record-presentation-baselines && 350 || 150 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -145,37 +146,67 @@ jobs:
       # the owner's 65 entries are not read here and cannot be written.
       - name: Measure every drawn scene under the nightly policy
         id: measure
-        # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind.
-        timeout-minutes: 120
+        # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind. A recording
+        # dispatch measures the inventory as many times as a baseline takes, so it is given room for them.
+        timeout-minutes: ${{ inputs.record-presentation-baselines && 330 || 120 }}
         shell: pwsh
         env:
           RECORD: ${{ inputs.record-presentation-baselines }}
         run: |
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/nightly-presentation" | Out-Null
+          $directory = "$env:RUNNER_TEMP/nightly-presentation"
+          New-Item -ItemType Directory -Force $directory | Out-Null
           $record = if ($env:RECORD -eq 'true') { '--record' } else { $null }
-          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$env:RUNNER_TEMP/nightly-presentation/report.json"
-          # Beside the report, so a recording dispatch hands back the file its run wrote and the next
-          # dispatch starts from the one that was committed from it. Copied whether or not this run recorded:
-          # an artifact that is sometimes there is one a reader cannot tell apart from a step that failed.
-          Copy-Item benchmarks/runner-baselines.jsonl "$env:RUNNER_TEMP/nightly-presentation/" -ErrorAction SilentlyContinue
-      # The report in the log as well as in an artifact, whether the measurement passed or failed: whoever
-      # opens a red run came to see which scene moved. One line a scene first, because the object itself is
+          $recording = $null -ne $record
+          # A baseline is the median of several runs, each run has to be its own process, and the file that
+          # gathers them until the last one arrives is transient and never committed (BaselineRecording,
+          # .gitignore). So every run of a baseline happens here, in this one job: two dispatches would each
+          # start again from no runs at all. How many runs a baseline takes is the engine's to say and is read
+          # back from the first run's own report, so this file holds no second copy of that number.
+          $run = 1
+          while ($true) {
+            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly $record --baselines benchmarks/runner-baselines.jsonl --json > "$directory/report-$run.json"
+            $measured = $LASTEXITCODE
+            $report = Get-Content "$directory/report-$run.json" -Raw | ConvertFrom-Json
+            if (-not $recording) { break }
+            $takes = ($report.scenarios | ForEach-Object { $_.recorded.ofRuns } | Measure-Object -Maximum).Maximum
+            Write-Host "recorded run $run of $takes"
+            if ($run -ge $takes) { break }
+            $run++
+          }
+          # Beside the reports, so a recording dispatch hands back the file its runs wrote and the owner
+          # commits that one. Copied whether or not this run recorded: an artifact that is sometimes there is
+          # one a reader cannot tell apart from a step that failed.
+          Copy-Item benchmarks/runner-baselines.jsonl $directory -ErrorAction SilentlyContinue
+          # A judging run's verdict is the measurement's own exit code. A recording run's is whether every
+          # scene of the inventory came out of it with a baseline written: each of its passes reports the
+          # baseline it is recording as still missing, so their exit codes say nothing about recording.
+          if (-not $recording) { exit $measured }
+          $unrecorded = @($report.scenarios | Where-Object { $null -eq $_.recorded.baseline })
+          if ($unrecorded.Count -gt 0) {
+            Write-Host "no baseline was recorded for: $($unrecorded.scenario -join ', ')"
+            exit 1
+          }
+      # Every pass's report in the log as well as in an artifact, whether the measurement passed or failed:
+      # whoever opens a red run came to see which scene moved. One line a scene, because the object itself is
       # thousands of lines once every captured frame's zones are in it.
       - name: The report
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          $report = Get-Content "$env:RUNNER_TEMP/nightly-presentation/report.json" -Raw | ConvertFrom-Json
-          foreach ($scenario in $report.scenarios) {
-            $gpu = if ($scenario.gpuInclusiveFrames) { $scenario.gpuInclusiveFrames.medianNanoseconds } else { 'none' }
-            "{0,-8}{1}: median {2} ns, 99th {3} ns, maximum {4} ns, bytes {5}, GPU-inclusive median {6} ns" -f `
-              $(if ($scenario.passes) { 'ok' } else { 'FAILED' }), $scenario.scenario,
-              $scenario.medianNanoseconds, $scenario.percentile99Nanoseconds, $scenario.maximumNanoseconds,
-              $scenario.allocatedBytes, $gpu
-            foreach ($failure in $scenario.failures) { '        ' + $failure }
-            '        ' + $scenario.judged.baselineIdentity
+          foreach ($file in Get-ChildItem "$env:RUNNER_TEMP/nightly-presentation/report-*.json" | Sort-Object Name) {
+            Write-Host $file.Name
+            $report = Get-Content $file -Raw | ConvertFrom-Json
+            foreach ($scenario in $report.scenarios) {
+              $gpu = if ($scenario.gpuInclusiveFrames) { $scenario.gpuInclusiveFrames.medianNanoseconds } else { 'none' }
+              Write-Host ("{0,-8}{1}: median {2} ns, 99th {3} ns, maximum {4} ns, bytes {5}, GPU-inclusive median {6} ns" -f `
+                $(if ($scenario.passes) { 'ok' } else { 'FAILED' }), $scenario.scenario,
+                $scenario.medianNanoseconds, $scenario.percentile99Nanoseconds, $scenario.maximumNanoseconds,
+                $scenario.allocatedBytes, $gpu)
+              foreach ($failure in $scenario.failures) { Write-Host ('        ' + $failure) }
+              Write-Host ('        ' + $scenario.judged.baselineIdentity)
+            }
+            Write-Host "$($report.passed) passed, $($report.failed) failed"
           }
-          "$($report.passed) passed, $($report.failed) failed"
       - name: Upload the measurements
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
