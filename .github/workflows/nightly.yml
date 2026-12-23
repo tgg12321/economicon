@@ -72,3 +72,81 @@ jobs:
           # says so even on a run where econ failed before it could write a report.
           path: ${{ runner.temp }}/nightly
           if-no-files-found: error
+
+  # Every drawn scene the epic covers, on the three rendering arrangements the check workflow established
+  # (.github/ci-machines.ps1): Windows x64 on Direct3D 12 over the Microsoft Basic Render Driver, Linux x64
+  # on Vulkan over llvmpipe and macOS ARM64 on Metal over Apple's paravirtual device. None of the three has a
+  # GPU, so the interval between a frame's completions measures the driver and not the engine: the run is
+  # measured and judged by the nightly timing policy instead (`econ bench --nightly`), which times the CPU
+  # frame from its start to its submission less the wait a frame in flight put in it, reports the
+  # GPU-inclusive frames beside it and judges them by nothing, leaves the scenes' absolute budgets - the
+  # owner's own GPU's - reported and unjudged, and holds every row to this runner's own stored baseline by a
+  # looser pair of shares (work/m4-frame-bench/goal.md, "Nightly CI runs every presentation scene with a
+  # separate timing policy"). The every-push sample comparisons stay in the check workflow, untouched.
+  presentation:
+    strategy:
+      # Every platform is measured whatever another platform did: a red Linux must not hide what the Mac saw.
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # Builds econ and measures the whole drawn inventory on a software driver; the limit only stops a run
+    # that hangs, and the step below has a tighter one of its own so its reports still upload.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # econ refuses to measure a build the JIT did not optimise, so it is built the way a game ships it.
+      - name: Build econ
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      # econ owns the process's starting thread (Program.Main calls Run on it), which is where macOS allows a
+      # GPU device to be made at all; nothing here moves the pass to another thread.
+      #
+      # No --record and no --only: a scheduled run never writes a baseline, and the acceptance suite refuses
+      # a line that would leave a scene of its inventory out. The runner baselines are a file of their own, so
+      # the owner's 65 entries are not read here and cannot be written.
+      - name: Measure every drawn scene under the nightly policy
+        id: measure
+        # Tighter than the job's, so a run that hangs still leaves the step's artifacts behind.
+        timeout-minutes: 120
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/nightly-presentation" | Out-Null
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation-acceptance --nightly --baselines benchmarks/runner-baselines.jsonl --json > "$env:RUNNER_TEMP/nightly-presentation/report.json"
+      # The report in the log as well as in an artifact: whoever opens a red run came to see which scene moved,
+      # and it is written whether the measurement passed or failed.
+      - name: The report
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: Get-Content "$env:RUNNER_TEMP/nightly-presentation/report.json"
+      - name: Upload the measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-presentation-${{ matrix.os }}
+          path: ${{ runner.temp }}/nightly-presentation
+          if-no-files-found: error
+
+  # TEMPORARY (T9): the heaviest drawn scene alone, in plain text, so the log shows what one frame of it costs
+  # on each of the three software drivers. The measurements this job gathers are what the nightly window and
+  # the looser nightly shares above are sized from; it goes once they are recorded in progress.md.
+  presentation-probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build econ
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      - name: What one frame of the combined scene costs here
+        timeout-minutes: 45
+        shell: pwsh
+        run: dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation --nightly --only presentation:frame-load --baselines benchmarks/runner-baselines.jsonl
