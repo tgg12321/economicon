@@ -172,3 +172,39 @@ always agree. At a scale of one, which is most machines, everything is exact.
 
 **To change it later:** the draw list would need its lines in layout units and the renderer a scale to draw
 them at, and the two-points-a-column limit would have to be stated in some other unit.
+
+## A10 (T5, 2026-12-23): A bar chart shows one list of numbers, with the bars counted along the bottom
+
+**Question:** A bar chart draws a list rather than a history. What does it take in, and what does the axis
+along its bottom say?
+
+**Options:** A list of values with a name beside each bar, which would mean carrying text per bar, deciding
+how names are shortened when they do not fit, and a content decision about what those names are - none of
+which this goal asked for. Or a list of values alone, with the bars counted along the bottom as numbers, which
+the same axis code the line chart uses already draws.
+
+**Chosen:** a list of values alone, handed over with one colour for the whole chart (`Show`). The axis along
+the bottom counts bars: it runs from nothing to the number of bars, and each bar fills the space between its
+own place on it and the next, so a grid line falls on the left edge of the bar its label names. Because the
+axis rounds outwards to round numbers, a chart of 24 bars has an axis that runs to 25 and leaves a sliver of
+empty plot at its right; that is the axis telling the truth rather than the bars being stretched to fill it.
+
+**To change it later:** named bars would need text per bar, a rule for a name that does not fit, and an axis
+that is not a number line. Nothing drawn here would have to be undone; the across axis would be replaced.
+
+## A11 (T5, 2026-12-23): Bars take a gap from their own share of the plot, and never shrink below a unit
+
+**Question:** 200 bars in a chart 300 units wide leave each bar barely a unit. How are bars kept apart, and
+what happens when there is no room to keep them apart at all?
+
+**Options:** No gap at all, which makes a chart of a few bars read as one solid block. A gap in fixed units,
+which loses bars once the gap is wider than a bar's share. Or a gap taken out of each bar's own share, with a
+floor of one unit.
+
+**Chosen:** the gap comes out of the bar's own share (`BarGap`, one unit in the neutral style, which a theme
+sets), and a bar is never drawn narrower than one logical unit, which is at least one pixel at every display
+scale. A chart of 200 bars in 300 units therefore draws every bar, touching, with no gap; a chart of a dozen
+shows the gap. Where two bars would land on one unit, the second takes the next unit along rather than
+standing behind the first, so it is at most a unit from its own tick and never hidden.
+
+**To change it later:** a style field would go, or gain a rule; the placement is eight lines of one method.

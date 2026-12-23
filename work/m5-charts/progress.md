@@ -518,3 +518,83 @@ task (T3).
   per widget of the screen. A thousand-widget screen is a thousand reads a frame, which is nothing beside
   what it draws, but if drawing ever shows up in a profile this is the place to keep a list of the widgets
   that draw.
+
+## 2026-12-23 - T5: the bar chart
+
+`engine:bar-chart` is a widget kind like any other, drawn by `BarChartWidget`. It takes one list of values
+and a colour (`Show`), works its plot, both axes and their labels out from the box the layout gave it, and
+writes the plot and its grid, then one quad per value, then the labels. A bar reaches from its value to the
+zero line: up the plot for a positive value, down for a negative one, and one unit of bar for a reading of
+nothing, so nothing in the list is invisible. The value axis always reaches zero, so a bar is its share of
+the tallest rather than a sliver of a range that starts at 100.
+
+**The plot, the grid and the labels moved into `ChartPlot`,** which both chart kinds own one of. It holds the
+style, the tick and label buffers, works out both axes (`LayOutAxes`) and writes the grid and the labels. The
+line chart's drawing lost those three jobs and kept its own: reducing the series and writing them as lines.
+Nothing of the line chart's behaviour changed with the move - its 130 tests were green before the bar chart
+existed.
+
+**Evidence.** `GREEN in 239.9s` (build 133.7s, fast tests 100.9s, guard scan 5.3s) on a PC 44% busy with
+other programs. The tests that hold each acceptance item:
+
+- A widget kind that draws bars from the zero line: `BarChartDrawListTests` -
+  `Add_ABarChartGrowingInARow_IsGivenTheWholeScreenAndKnownByItsOwnId`,
+  `WidgetUnder_APointOverABarChart_FindsTheChart`,
+  `WriteDrawList_ABarChart_WritesThePlotThenItsGridThenTheBarsThenTheLabels`,
+  `WriteDrawList_APositiveAndANegativeValue_DrawsThemFromOneSharedZeroLine`,
+  `WriteDrawList_EveryValuePositive_StandsEveryBarOnTheSameFoot`,
+  `WriteDrawList_ValuesWellAboveZero_DrawsEachBarAsTallAsItsShareOfTheTallest`,
+  `WriteDrawList_AValueOfExactlyZero_StillDrawsABarOfItsOwn`.
+- 200 bars in a chart 300 logical units wide, at scales 1, 3/2 and 2: `ScaledBarChartTests` - all 200 drawn,
+  **every bar at least one physical pixel wide and one tall**, every one inside the plot, and no two on top
+  of each other. Reverting the one-unit floor turns three of these nine cases red.
+- Ticks and labels through the same code as the line chart, in one test over both:
+  `ChartLabelPlacementTests.WriteDrawList_AChartOfEitherKind_LabelsEveryGridLineAcrossThePlot(Line|Bar)`, and
+  beside it `..._PlaceTheirValueTicksAlike` and `..._WriteTheSameValueLabels`, which show a line chart and a
+  bar chart of the same range writing **the same grid rectangles and the same label glyphs**.
+- Pictures for the owner: `WrittenChartPictureTests` writes `work/m5-charts/pictures/line-chart.png` (three
+  generated series of 4,000 points) and `bar-chart.png` (24 values either side of zero) at 960x540 through
+  the real font, and checks each file decodes at that size with the chart's ink in it.
+- Allocates nothing: `BarChartFrameAllocationTests` - **0 bytes** over 500 measured frames of 200 bars handed
+  over again every frame, both for a steady chart and for one whose values keep rising past every tick.
+
+**Looked at it.** Opened both written pictures. The bar chart shows bars standing on the zero line, up and
+down, the grid on the labelled ticks and both axes' labels; the line chart shows three series sweeping the
+plot in their own colours with the labels in both gutters.
+
+**Two defects the pictures showed, each now fixed with a test that fails when the fix is reverted.**
+- The across labels did not name the bars under them: the bars filled the plot by index while the axis ran to
+  a rounded number past the last bar, so the line marked 5 stood somewhere inside bar 4. Bars are now placed
+  through the across axis, which counts bars (A10):
+  `WriteDrawList_ABarChart_StandsEachBarAtItsOwnPlaceOnTheAxisAcross`.
+- The highest value label was drawn half above the chart's own box, so the picture cut it in two. A value
+  label on the plot's top or bottom edge is now kept inside the box (this is `ChartPlot`, so it fixes the
+  line chart too): `WriteDrawList_AChartOfEitherKind_KeepsEvenItsHighestLabelInsideItsOwnBox(Line|Bar)`.
+
+**Decisions.** Recorded as A10 (a bar chart shows one list, with the bars counted along the bottom) and A11
+(bars take their gap from their own share and never shrink below a unit). Routine choices, one line each:
+`ChartReport` is reused for bars rather than given a type of its own, because the JSON an agent reads
+(`ChartReportJson`) then covers both kinds with no second writer; a bar chart holds one colour for the whole
+chart rather than one per bar, because a colour per bar is a content decision no part of this goal makes; the
+payload checks of the tree's three content kinds became one `ThrowIfNotOneOf`, because a third copy of the
+same six lines pushed `ThrowIfNotThePayloadOf` past the length the analyzer allows.
+
+**Notes for review this task added.** `src/Economicon.UI/PublicAPI.Unshipped.txt : changed (the declared
+public API)` - the 14 lines `BarChartWidget` and its members, `ChartStyle.BarGap`, `WidgetTree.BarChart` and
+`PayloadForBarChart` need; the build is red without them. The `src/Economicon.Render` note predates this task
+(T3).
+
+**Follow-ups noticed (not tasks).**
+- `UiDrawList.AddQuad`, `AddGlyphRun` and `AddPolyline` are still internal, so a mod writing its own widget
+  kind cannot draw into the list (noted in T4; T7 opens this up).
+- A bar chart of more bars than its plot has logical units still draws every bar, but bars then sit a unit or
+  two from their own ticks because each takes the next free unit. Nothing in this goal reaches it: the goal's
+  own case is 200 bars in 256 units of plot.
+- The pictures are written on every run of the fast tier, so a run on a machine whose GPU draws a pixel
+  differently leaves the two files changed in the working tree. Harmless, and it is what keeps the pictures
+  the owner reads up to date.
+- `Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` (`Economicon.Cli.Tests`, nothing to
+  do with charts) failed once on a run where other programs held 48% of the PC, reading past the end of the
+  socket, and passed on its own and in the next whole check. A socket test that depends on how the two ends
+  are scheduled is a flake waiting to happen on the owner's PC; worth a look from whoever owns the control
+  API next.

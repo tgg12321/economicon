@@ -163,8 +163,8 @@ public sealed class BarChartWidget
             // as a rounded width, so a grid line falls on the left edge of the bar its label names. Where
             // two places round to one unit the bar takes the next unit along instead: it is then a unit from
             // its tick, which is better than standing behind the bar before it.
-            var left = Math.Min(Math.Max(ChartPlot.LogicalOfPixels(places.PixelOf(bar), scale), taken + 1),
-                plot.Width - 1);
+            var place = ChartPlot.LogicalOfPixels(places.PixelOf(bar), scale);
+            var left = Math.Min(Math.Max(place, taken + 1), plot.Width - 1);
             var column = Math.Max(1, ChartPlot.LogicalOfPixels(places.PixelOf(bar + 1), scale) - left);
             var width = Math.Max(1, column - _plot.Style.BarGap);
             taken = left;

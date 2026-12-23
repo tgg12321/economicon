@@ -78,7 +78,7 @@
         "Writing a frame of a bar chart into the draw list allocates nothing."
       ],
       "depends": ["T2", "T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
