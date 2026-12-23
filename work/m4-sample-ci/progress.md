@@ -712,3 +712,20 @@ skipped, removed or renamed test, no loosened budget, no package, no process fil
   `NativeAotJob_CapturesAtTheOneRecordedSpecification` does. A step that passed its own `-Width` is caught
   only by the comparison's size mismatch - which the review proved does catch it - so the gap is in what the
   tests say, not in what CI does.
+
+**The full gate at finish, twice (A7 again).** `pwsh -NoProfile -File scripts/check.ps1 -Full` at `9be66bc8`:
+`RED in 1,202.1s` (build 103.2s ok, tests (all) 1,085.5s FAIL, guard scan 13.2s ok) and, re-run with no other
+check running, `RED in 1,110.5s` (build 59.2s, tests (all) 1,044.2s, guard scan 7.0s). Both are red on the
+thirteen build-spawning tests A7 names and nothing else of this goal's; no sample, capture, comparison,
+reference or workflow test failed in either. The adversary's own run, in its own worktree, was red on exactly
+the same thirteen. The second run also caught
+`PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame`, which ran 1,000 frames and
+landed 0 of 213 injected keys; it passes on its own in 44 ms, and this branch changes no file in
+`src/Economicon.Platform` or `tests/Economicon.Platform.WindowAndInput.Tests` (`git diff --name-only
+main...HEAD`), so it is another test this PC's load breaks, not this goal's. The second run was not in fact
+quiet: 56 `dotnet` processes were up by the time it finished, other lanes having started meanwhile.
+
+**Follow-up** `PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame` starves to
+zero keys in 1,000 frames when several builds run beside it. It belongs with the two-minute-limit follow-up
+above: the same goal that measures this PC's build time should decide what a window-pump test may assume about
+a loaded machine.
