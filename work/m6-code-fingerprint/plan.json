@@ -131,6 +131,36 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Test that a loaded save says the mod code changed",
+      "acceptance": [
+        "A CLI test runs a scenario over the committed code pack with `--load` of a save made on the other build of that mod, and asserts the printed line names the pack, the assembly's file and both hashes - the shape `CodePackReplayTests` uses for the replay refusal.",
+        "The test fails when `RunCommand.Say.SayWhetherTheSavesCodeChanged` is disabled: returning early on the difference, as the adversary's mutation did, turns it red (before this task that mutation left the whole CLI suite green at `Failed: 0, Passed: 1895`).",
+        "Loading a save made on the same build prints no such line, and the save is not refused for the changed code alone - the engine's existing rule for a changed module still decides.",
+        "progress.md quotes the output of both runs."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Show a save's recorded code, and that it changed, in JSON",
+      "acceptance": [
+        "`econ run --load --json` carries the save's recorded code beside `savedWith`, paged and totalled the way `savedWith` is, so an agent reads the hashes the save was made with without parsing prose.",
+        "In `--json` mode the changed-code verdict is a field, not only the text line: a save made on the other build reports what moved with the recorded and current hashes, the way the replay refusal's JSON already carries `\"what\":\"the pack code\"` with `recorded` and `here`.",
+        "A save made with no code pack, and a run with no `--load`, keep exactly the JSON they printed before: `RunSaveTests` and `SampleDataModSaveTests` pass unedited.",
+        "The goldens these shapes changed are re-recorded, each with its reason in progress.md, and progress.md quotes the new JSON for a save whose mod was rebuilt."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

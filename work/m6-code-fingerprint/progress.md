@@ -804,3 +804,71 @@ untouched, which is what the sample packs CI's native job reads are.
   hashes reach a tool through the fingerprint parts the refusal prints.
 - `econ inspect` loading a pack's code has no test of its own; it comes along the shared path and that path's
   existing tests are green. Worth one when a snapshot of a modded world is taken for something else.
+
+## Adversary round 1 (2026-12-23, commit f718f045)
+
+**Verdict: FIX FIRST.** Two findings, both real and both about the save path's last mile; everything else the
+adversary probed held, including the committed pack's pinned hash through four surfaces, folder-vs-zip
+equality, `--threads 1` against `--threads 8` giving byte-identical saves, the replay refusal in text and
+JSON, zero bytes per tick with a hashed code pack, and a code pack of the adversary's own loaded, rebuilt and
+stripped through pack folders alone.
+
+**Finding 1 (untested, becomes T9).** The one behaviour goal.md names as the owner's check - a save loaded
+after the mod was rebuilt saying so - has no automated test. `RunCommand.Say.cs:74`
+(`SayWhetherTheSavesCodeChanged`) can be disabled and the whole CLI suite still passes; the adversary proved
+it with a mutation (early `return` on the difference) that left `Failed: 0, Passed: 1895`.
+`grep -rn "since the save was made"` matches the write site and nothing in `tests/`. The engine-level test
+proves `TheCodeDifferenceFrom`, not that the CLI prints it. T3 and T7 made this a by-hand proof on purpose;
+that was the wrong call for the item the owner will check first.
+
+**Finding 2 (visibility, becomes T10).** The state this goal added to a save - which mod code it was made
+with - is inspectable from no verb as JSON. `econ run --load --json` prints `savedWith` (the save's packs)
+with no code beside it, `report.json` carries only the run's own `run.code`, `econ inspect` cannot read a
+save file, and in `--json` mode the changed-code line is printed nowhere at all. So an agent on the
+documented JSON path can see neither the save's recorded hashes nor that they moved, which the repo's
+"agents must be able to see everything" rule does not allow. The replay path already does this right
+(`"what":"the pack code"` with `recorded`/`here`), so the shape to copy exists.
+
+**The local full check was red on contention, not on the work.** Two full gates ran on this PC at once (this
+session's and the adversary's); eight cases failed, every one a `TimeoutException` on a 2-minute `dotnet
+build` or 5-minute `check.ps1` child in `BaseBuildCacheTests`, `PassBaselinesTests` and the Release
+`Economicon.Quality.Tests` setups - no assertion about this goal's behaviour. What was measured afterwards:
+
+- `dotnet test tests/Economicon.Quality.Tests -c Release` alone on a quiet machine: still
+  `Failed: 7, Passed: 364` in 19m31s, every failure the same child-process timeout. That fixture spawns many
+  `dotnet build` children in parallel, so running all 371 of its cases is itself the load.
+- The failing fixtures alone, same filter on both branches:
+  `--filter "FullyQualifiedName~BaseBuildCacheTests|FullyQualifiedName~PassBaselinesTests"` gives
+  `Passed: 10, Failed: 0` on `main` (ed12dca9, 2m2s) **and** on this branch (10m13s). So the cases pass on the
+  goal branch when they are not competing for the machine, and nothing this goal changed is under them: the
+  branch touches no file in `BaseBuildCache.cs`, `ChildProcess.cs` or either fixture.
+- CI's full check at the branch head f718f045 is green on all 12 jobs - including `quality (windows-latest)`,
+  which runs that same fixture, and `compare-trails`, whose new code-pack line compared three machines byte
+  for byte (run 51321876121).
+
+So the local red is this PC under two gates and a 371-case fixture, not a fault in the work. The full gate
+still has to come back green locally on a quiet machine before the goal is handed over; that run belongs to
+the session that finishes T9 and T10.
+
+**Notes the adversary cleared.** Every "Notes for review" line from the gate (three `PublicAPI.Unshipped.txt`
+files, four `.github/` files, the one replaced CI line) has its reason here; no process file, goal.md, test
+or budget was touched and no check was weakened.
+
+**Follow-ups it raised, not tasks (the goal's own use does not reach them):**
+- `ScenarioPeers.cs:142` hands the fingerprint an empty code part though the run did load the packs' code, so
+  a peered run's claims omit it. Harmless today (one process, no fingerprint printed, `--load`/`--save`/
+  `--snapshot` refused with `--peers`) and already logged under T4 - but the comment there, "a peered run
+  loads no pack code", is now false and is corrected in this session.
+- `ReloadPreparation` fingerprints reloaded content with an empty code part, so `reloads.last.fingerprint`
+  of a world whose packs brought code reads as no code loaded (already logged under T2).
+- `econ content validate --json` prints a `fingerprint` block with no `code` field, and for a pack whose code
+  will not load prints a number with an empty code part beside `ok:false` - honest only through the exit code.
+- `SessionStartClaim.Write`'s refusal above 256 assemblies has no test of its own; it matches the
+  `PeerGroup.Build` pattern and 257 assemblies is far past anything the repo reaches.
+- A save written between `m6-mod-loader` and this goal over a code pack (format version 1, packs recorded, no
+  code) now loads and says the mod code changed even when the mod is untouched. No released build can have
+  written such a file, so this stays a follow-up.
+- A6 - `econ content validate` now reporting a fault for a pack whose code will not load - is a plain
+  assumption rather than an `Owner review:` one; it is listed in the summary either way.
+
+**Nothing disagreed with.** Both findings are accepted as tasks; the rest are accepted as follow-ups above.
