@@ -156,3 +156,42 @@ rule that an agent can see whatever a feature adds.
 **To change it later:** delete one file and seven lines across two `PublicAPI.Unshipped.txt` files, plus the
 `--trace-fences` and `--frames-in-flight` options; the declarations are *unshipped*, so nothing outside the
 repo depends on them yet. Under an hour.
+
+## Q3 (finish-goal, 2026-12-23): Should the slow check get longer to finish its own practice builds?
+
+**Decision:** Should the thorough check allow its practice builds more than two minutes each?
+**Why it matters:** The thorough check cannot finish green on your PC, even when nothing else is running, so
+nobody can show you a clean thorough run and a real problem would be harder to spot among the same failures.
+**Choices:**
+- **Give the practice builds more time** (recommended): four or five minutes each instead of two. The check
+  starts passing on an idle PC, and the builds it is really testing are still checked.
+- **Make the check run fewer things at once**: also works, but the thorough check already takes twenty minutes
+  and this would make it noticeably longer.
+- **Leave it as it is**: the thorough run stays red on your PC for a reason that has nothing to do with the
+  work, and every goal from now on has to explain it to you again.
+**Recommendation:** One of these builds takes 85 seconds with the whole machine to itself, so a two-minute
+allowance was never going to survive the check running its other tests at the same time.
+
+**Question:** Should the two-minute subprocess timeouts in `Economicon.Quality.Tests.RunningCommand` and
+`Economicon.Cli.BaseBuildCache` (and the five-minute nested `check.ps1` one) be raised, or the slow tier's
+parallelism reduced, so that `scripts/check.ps1 -Full` can be green on this PC?
+**Context:** This blocks no task in this goal; it blocks the "`check.ps1 -Full` green here" item of this goal
+and of every goal after it. Two runs this session, both at `bbc1662a`-equivalent code: with 234 other `dotnet`
+processes on the PC, `RED in 2,085.7s` with 13 failures; with the PC genuinely idle (1 % CPU at the start),
+`RED in 1,249.3s` with 5. Every failure in both runs is `dotnet build ... was stopped after 00:02:00` or the
+five-minute nested-gate equivalent; not one is a rendering row, a budget, an allocation or an assertion about
+behaviour. The five that failed in the quiet run pass 5 of 5 when run alone, in 1 m 25 s — so one of these
+builds already uses 71 % of its allowance with the machine to itself, and the slow tier runs its other test
+projects beside it. A warm incremental Release build of the same project takes 20 s; the timeout is crossed by
+the cold restore in a fresh temp worktree plus the gate's own load.
+**Options:**
+- **Raise the timeouts** to four or five minutes (`tests/Economicon.Quality.Tests/RunningCommand.cs`,
+  `src/Economicon.Cli/BaseBuildCache.cs`): the smallest change, and these are liveness guards against a hung
+  build rather than speed budgets, so a larger number does not weaken what they check. It would let a build
+  that genuinely became slow go unnoticed for longer.
+- **Reduce the slow tier's parallelism** so these tests do not compete with the rest: keeps the two-minute
+  figure meaningful, but lengthens a gate that already runs about 21 minutes.
+- **Leave it**: the item cannot be met, and every goal's `finish-goal` re-discovers this.
+**Why this goal did not take it:** raising a limit so a red check goes green is the workflow's "weaken a check
+to get green", and `scripts/` and the quality tests' timeouts are not in this goal's scope. T7 flagged the same
+thing ("a goal that cares about gate time on a busy PC should raise them deliberately").

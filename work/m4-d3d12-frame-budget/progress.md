@@ -1017,3 +1017,41 @@ and at HEAD alike, so the budget is demonstrated on a quiet machine only; nothin
 future "144 fps while agents work" claim would not hold as stated. (2) The Done-when item asking for a green
 local `-Full` rests on CI plus the fast gate, not on a green local full run (see the gate note below).
 (3) HEAD's own CI run was still going when it checked.
+
+## finish-goal (2026-12-23): the two full-gate runs, and why the slow tier is red for no reason of this goal's
+
+Two `pwsh -NoProfile -File scripts/check.ps1 -Full` runs at this goal's final code, on this PC:
+
+| Run | Other `dotnet` processes | Build | Tests (all) | Guard scan | Result | Failures |
+|---|---|---|---|---|---|---|
+| Busy | 234 | 173.0s | 1,909.0s | 3.7s | `RED in 2,085.7s` | 13 |
+| Quiet (1 % CPU at the start) | 35, idle | 51.5s | 1,195.0s | 2.8s | `RED in 1,249.3s` | 5 |
+
+Every failure in both runs is a subprocess timeout, not an assertion: `dotnet build ... was stopped after
+00:02:00` in `BaseBuildCache.Run` and `Economicon.Quality.Tests.RunningCommand.WaitAsync`, plus (busy run
+only) the five-minute nested `check.ps1` one and two CLI control-stream flakes. None is a rendering row, a
+budget, an allocation, or any behaviour this goal touched. The guard scan is green in both and lists the same
+two notes, `src/Economicon.Host/PublicAPI.Unshipped.txt` and `src/Economicon.Render/PublicAPI.Unshipped.txt`
+(reasons in the T2 entry; they belong to the `FenceTrace` and `FenceObservation` declarations, kept
+deliberately by A4).
+
+**Why a quiet PC is not enough.** The five tests that failed in the quiet run pass 5 of 5 when run on their
+own: `dotnet test tests/Economicon.Quality.Tests -c Release --no-build --filter
+"FullyQualifiedName~EconsReleaseBuild|FullyQualifiedName~BaselinesCannotBeRead"` — `Passed! Failed: 0,
+Passed: 5, Duration: 1 m 25 s`. One of those builds therefore spends 71 % of its two-minute allowance with the
+whole machine to itself, and the slow tier runs its other test projects alongside it. A warm incremental
+Release build of the same project takes 20 s here (`dotnet build src/Economicon.Cli/Economicon.Cli.csproj
+--configuration Release --output tmp/timing-probe-a`, exit 0, 20 s), so what crosses the limit is the cold
+restore in a fresh temp worktree plus the gate's own parallelism. The limit is a liveness guard against a hung
+build, not a speed budget.
+
+**Not taken in this goal.** Raising it to get a red check green is the workflow's "weaken a check to get
+green", and neither `scripts/` nor the quality tests' timeouts are in this goal's scope. Parked as Q3 with the
+numbers above. The adversary reached the same conclusion independently, verifying each failure rather than
+accepting the claim, and still returned SHIP.
+
+**What the green evidence for this goal actually is:** the fast gate green at this commit; CI green on the last
+commit that changes code, `c3cb27bd`; `tests/Economicon.Cli.Rendering.Tests -c Release` 44 of 44 on both
+drivers; the full presentation suite 9 of 9 on the default driver with zero hitches and zero managed bytes,
+reproduced by the adversary in its own worktree; and `../tradegame-game`'s own `check.ps1 -Full` green in
+32.5 s against this worktree (T7).
