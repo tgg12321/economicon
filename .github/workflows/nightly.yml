@@ -35,8 +35,12 @@ on:
 
 jobs:
   bench:
-    # Everywhere but a branch pushed to try the presentation jobs alone (see the push trigger above).
-    if: ${{ !startsWith(github.ref, 'refs/heads/presentation-try/') }}
+    # Everywhere but a branch pushed to try the presentation jobs alone (see the push trigger above), and
+    # not in a dispatch asked for a runner's presentation baselines: that one measures the drawn inventory
+    # several times over and a reader waits on its logs, which an hour of comparing two commits only delays.
+    if: >-
+      ${{ !startsWith(github.ref, 'refs/heads/presentation-try/')
+      && !inputs.record-presentation-baselines }}
     runs-on: ubuntu-latest
     # Builds and measures two commits; the limit only stops a run that hangs.
     timeout-minutes: 180

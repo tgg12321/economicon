@@ -156,6 +156,17 @@ public class CiWorkflowTests
         });
     }
 
+    // A recording dispatch exists to hand back a runner's first baselines, and a run's logs are readable only
+    // once every job of it has finished. The engine comparison builds and measures two commits for over an
+    // hour and has nothing to say about a baseline, so it is left out of that dispatch exactly as it is left
+    // out of a presentation-try push; a guard lost here would make every recording window an hour longer
+    // before anybody could read what it measured.
+    [Test]
+    public void NightlyWorkflow_LeavesTheEngineComparisonOutOfARecordingDispatch()
+    {
+        Assert.That(JobNamed("bench"), Does.Contain($"&& !inputs.{TheRecordingInput}"));
+    }
+
     // The suite the drawn inventory is measured through, and the file a runner's own baselines live in, apart
     // from the owner's. Named here as text because the workflow names them as text.
     private const string PresentationAcceptanceSuite = "bench presentation-acceptance";
