@@ -135,6 +135,60 @@ internal sealed class WidgetStylingTests
         Assert.That(_tree.WidgetsLaidOutAgain, Is.EqualTo(_tree.Count));
     }
 
+    [Test]
+    public void LayOut_AColumnWhoseStyleSetsSpacing_PlacesItsChildrenByThatSpacing()
+    {
+        _tree.Restyle(Themes.Resolved(Themes.Style(
+            WidgetTree.Column,
+            """
+            "gap": { "pixels": 7 },
+            "padding": { "left": 3, "top": 5, "right": 3, "bottom": 0 }
+            """)));
+        var column = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Column), default);
+        var first = _tree.Add(column, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 10 });
+        var second = _tree.Add(column, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 10 });
+
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.Multiple(() =>
+        {
+            // The root is a column too, so the style's padding is taken off twice: once by the root and
+            // once by the column inside it.
+            Assert.That(_tree.RectangleOf(first).X, Is.EqualTo(6), "the style's left padding, twice");
+            Assert.That(_tree.RectangleOf(first).Y, Is.EqualTo(10), "the style's top padding, twice");
+            Assert.That(_tree.RectangleOf(second).Y, Is.EqualTo(10 + 10 + 7), "the style's gap under it");
+        });
+    }
+
+    [Test]
+    public void LayOut_AColumnTheScreenGaveAGapOfItsOwn_KeepsThatGapOverItsStyles()
+    {
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Column, "\"gap\": { \"pixels\": 7 }")));
+        var column = _tree.Add(
+            WidgetTree.Root, _tree.KindFor(WidgetTree.Column), new WidgetLayout { Gap = 2 });
+        _tree.Add(column, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 10 });
+        var second = _tree.Add(column, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 10 });
+
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.That(_tree.RectangleOf(second).Y, Is.EqualTo(12));
+    }
+
+    [Test]
+    public void Clear_AScreenRebuiltUnderATheme_StillDrawsItsRootFromThatTheme()
+    {
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Column, "\"gap\": { \"pixels\": 7 }")));
+
+        _tree.Clear();
+        _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 10 });
+        var second = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 10 });
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.That(_tree.RectangleOf(second).Y, Is.EqualTo(17), "the root column's own gap of 7");
+    }
+
     private static ResolvedTheme Resolved(string theme)
     {
         var themes = new ThemeLibrary();

@@ -55,6 +55,14 @@ internal struct Widget
     /// <summary>The layout in which this widget was last laid out, which is how a counter can name it.</summary>
     public int LaidOutAt;
 
+    /// <summary>
+    /// The layout the screen asked for, kept apart from <see cref="Layout"/> because a container's style
+    /// fills in what that layout leaves at nothing: a theme that changes has to lay the asked layout under
+    /// the new theme, not under what the last theme made of it.
+    /// </summary>
+    public WidgetLayout Asked;
+
+    /// <summary>What the widget is laid out by: the layout it asked for with its style filled into it.</summary>
     public WidgetLayout Layout;
     public LaidOutRect Rectangle;
 

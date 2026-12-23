@@ -266,7 +266,7 @@ public sealed partial class WidgetTree
         _widgets[widget] = new Widget
         {
             Kind = kind,
-            Layout = layout,
+            Asked = layout,
             Parent = parent,
             Serial = ++_serials,
             ShownChild = EveryChild,
@@ -274,6 +274,7 @@ public sealed partial class WidgetTree
             Style = StyleFor(kind, styleClass),
         };
         _states[widget] = state;
+        _widgets[widget].Layout = LaidOutUnderItsStyle(widget);
 
         ref var holder = ref _widgets[parent];
         if (holder.ChildCount == 0)
@@ -315,6 +316,11 @@ public sealed partial class WidgetTree
         };
         Count = 1;
         _drawnCount = 0;
+
+        // The root is built afresh above, so its style and the layout its style fills in are resolved again:
+        // a screen rebuilt under a theme is drawn in that theme, not in none.
+        _widgets[Root].Style = StyleFor(ColumnKind, null);
+        _widgets[Root].Layout = LaidOutUnderItsStyle(Root);
     }
 
     private void TakeIntoTheDrawn(int widget)

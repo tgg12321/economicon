@@ -28,6 +28,7 @@ public sealed partial class WidgetTree
         for (var widget = 0; widget < Count; widget++)
         {
             _widgets[widget].Style = StyleFor(_widgets[widget].Kind, _widgets[widget].StyleClass);
+            _widgets[widget].Layout = LaidOutUnderItsStyle(widget);
         }
 
         for (var drawn = 0; drawn < _drawnCount; drawn++)
@@ -78,6 +79,33 @@ public sealed partial class WidgetTree
     {
         ThrowIfNotAWidget(widget);
         return StyleFor(_widgets[widget].Kind, styleClass);
+    }
+
+    // A container has no kind of its own to read a style, so the spacing and the two choices of its style
+    // reach it through the layout, filling in what the screen asked nothing for: a gap of zero, a padding of
+    // nothing and an alignment left at its default all mean "whatever the look says" (WidgetLayout). Every
+    // other kind reads its own style itself, so a style's spacing is never taken off a widget twice.
+    private WidgetLayout LaidOutUnderItsStyle(int widget)
+    {
+        var asked = _widgets[widget].Asked;
+        var kind = _widgets[widget].Kind;
+        if (kind != RowKind && kind != ColumnKind && kind != ScrollKind)
+        {
+            return asked;
+        }
+
+        ref readonly var style = ref _theme.Style(_widgets[widget].Style);
+        return asked with
+        {
+            Gap = asked.Gap != 0 ? asked.Gap : style.Gap ?? 0,
+            Padding = asked.Padding != default ? asked.Padding : style.Padding ?? default,
+            MainAlignment = asked.MainAlignment != default
+                ? asked.MainAlignment
+                : style.MainAlignment ?? default,
+            CrossAlignment = asked.CrossAlignment != default
+                ? asked.CrossAlignment
+                : style.CrossAlignment ?? default,
+        };
     }
 
     private int StyleFor(int kind, string? styleClass) =>
