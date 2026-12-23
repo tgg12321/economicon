@@ -47,7 +47,8 @@ public class HeavyTicksTests
     /// <summary>
     /// One tick in every <see cref="HeavyEveryTicks"/> lasts at least the length the fixture was given, and
     /// the fixture keeps the tick it fell on and how long it really took, which is what the report lists. A
-    /// cadence read off the wrong number, or a wait that returned before its length, shows here.
+    /// cadence read off the wrong number, a wait that returned before its length, or a hold that began
+    /// before the cadence was started, shows here.
     /// </summary>
     [Test]
     public void Run_TheHeavyTicks_LastAtLeastTheirLengthAndKeepWhatTheyObserved()
@@ -60,6 +61,10 @@ public class HeavyTicksTests
         var observed = _heavy.Observed(beforeTheWindow);
         Assert.Multiple(() =>
         {
+            // The world's ten fill ticks fall on the cadence twice over, and none of them was held: a
+            // fixture that held before the cadence started would hold up a host's setup, and with a long
+            // enough hold would never let it finish.
+            Assert.That(beforeTheWindow, Is.Zero);
             Assert.That(observed, Has.Count.EqualTo(2));
             Assert.That(observed.Select(tick => tick.Tick % HeavyEveryTicks), Is.All.Zero);
             Assert.That(observed.Select(tick => tick.Duration), Is.All.GreaterThanOrEqualTo(length));
@@ -149,6 +154,9 @@ public class HeavyTicksTests
             world.Advance();
         }
 
+        // As a host does once the world is filled and playing: the fill's own ticks are setup, and holding
+        // one of them would hold up the setup rather than a frame (HeavyTicks.StartHoldingTicks).
+        _heavy.StartHoldingTicks();
         beforeTheWindow = _heavy.HeavyTicksFinished;
         return world;
     }

@@ -19,14 +19,15 @@ public class PresentationSuiteTests
     private const string InputFrame = "presentation:input-frame";
 
     [Test]
-    public void Scenarios_OfThePresentationSuite_IncludeInputMeshesTextAndAllHostRates()
+    public void Scenarios_OfThePresentationSuite_IncludeInputMeshesTextAllHostRatesAndTheHeaviestWorld()
     {
         using var presentation = new PresentationSuite();
 
         Assert.That(
             presentation.Scenarios().Select(scenario => scenario.Name),
             Is.EqualTo([InputFrame, "presentation:mesh-load", "presentation:mesh-upload", PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName,
-                "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused"]));
+                "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused",
+                PresentationSuite.HeaviestWorldName]));
     }
 
     // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's
@@ -205,6 +206,46 @@ public class PresentationSuiteTests
             // pressed and let go of in it, and the pad's stick is right over.
             Assert.That(produced, Does.Contain($"{{\"id\":\"{PresentationSuite.InputFrameActionPack}:back\",\"held\":false,\"pressed\":true,\"released\":true,\"value\":0}}"));
             Assert.That(produced, Does.Contain($"{{\"id\":\"{PresentationSuite.InputFrameActionPack}:steer-x\",\"held\":false,\"pressed\":false,\"released\":false,\"value\":1}}"));
+        });
+    }
+
+
+    /// <summary>
+    /// The heaviest-world scene states the epic's budget for a drawn acceptance scene, allows a frame no
+    /// byte, measures at least the 10,000 frames the acceptance asks for, and may go on past them until its
+    /// window has held a heavy tick and a snapshot (work/m4-frame-bench/goal.md, <c>Heaviest tick</c>). A
+    /// window stated as a count alone would pass on a machine whose frames outran the simulation's events.
+    /// </summary>
+    [Test]
+    public void HeaviestWorld_StatesTheEpicsBudgetAndAWindowThatCanWaitForItsEvents()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.HeaviestWorldName);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Percentile99, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(6.9)));
+            Assert.That(scenario.Budget.Maximum, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(13.9)));
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+            Assert.That(scenario.MayAllocate, Is.False);
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.MostMeasuredTicks, Is.GreaterThan(scenario.MeasuredTicks));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is null, Is.False);
+        });
+    }
+
+    // The eight simulation workers the goal names, counted the way the scheduler counts them, and the frame
+    // thread among none of them: the host's earlier rows run two workers, and inheriting that silently is
+    // what the goal's *Heaviest tick* forbids.
+    [Test]
+    public void HeaviestWorld_RunsTheEightWorkersCoreLoadIsMeasuredOn()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HeaviestWorldLoad.Workers, Is.EqualTo(EngineSuite.CoreLoadThreads));
+            Assert.That(HeaviestWorldLoad.Rate, Is.EqualTo(40));
+            Assert.That(HeaviestWorldLoad.HeavyEveryTicks, Is.EqualTo(100));
+            Assert.That(HeaviestWorldLoad.HeavyTickLength, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(50)));
         });
     }
 

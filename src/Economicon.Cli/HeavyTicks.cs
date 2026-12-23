@@ -43,6 +43,10 @@ internal sealed class HeavyTicks : IModule, ISystem, IPublicationWriter<long>, I
     private int _started;
     private int _finished;
 
+    // Written by the host's own thread before the measured frames and read by the simulation thread: a world
+    // is filled to size and reaches its first played tick before any tick of it is held (StartHoldingTicks).
+    private volatile bool _holding;
+
     /// <summary>
     /// A fixture that makes every <paramref name="everyTicks"/>th tick of the world last at least
     /// <paramref name="length"/>, and publishes column <paramref name="publishedColumn"/> of
@@ -118,10 +122,17 @@ internal sealed class HeavyTicks : IModule, ISystem, IPublicationWriter<long>, I
         builder.AddSystem(new SystemDeclaration(new NamespacedId("bench:heavy-tick"), SystemPhase.PostUpdate, this));
     }
 
+    /// <summary>
+    /// Lets the cadence start holding ticks. Called once the world is filled and its first tick is played:
+    /// the fill's ticks are the world's setup and a host waits for that first tick, so holding either of
+    /// them would hold up the setup rather than a frame.
+    /// </summary>
+    internal void StartHoldingTicks() => _holding = true;
+
     /// <summary>Holds the tick open for the fixture's length, on every tick of its cadence.</summary>
     public void Run(in SystemContext context)
     {
-        if (context.Tick % _everyTicks != 0)
+        if (!_holding || context.Tick % _everyTicks != 0)
         {
             return;
         }
@@ -150,7 +161,13 @@ internal sealed class HeavyTicks : IModule, ISystem, IPublicationWriter<long>, I
 
     public void Write(ReadOnlySpan<EntityId> ids, Span<long> rows) => throw new NotSupportedException();
 
-    /// <summary>Ends a heavy tick the simulation is inside, so a host that stops does not wait it out.</summary>
+    /// <summary>
+    /// Ends a heavy tick the simulation is inside, so a host that stops does not wait one out. Called before
+    /// the simulation thread is joined; the event itself is disposed after it, because a thread waiting on a
+    /// disposed one throws.
+    /// </summary>
+    internal void ReleaseAHeldTick() => _release.Set();
+
     public void Dispose()
     {
         _release.Set();

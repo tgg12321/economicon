@@ -87,13 +87,13 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
         });
         _host.Commands.Add(_jump, Id, writer => writer.WriteByte(1));
-        Until(() => _host.Tick > 0);
+        HostStart.Until(() => _host.Tick > 0);
         _host.QueueSpeed(rate);
-        Until(() => _host.TryReadSpeed(out _applied, out _scheduled));
+        HostStart.Until(() => _host.TryReadSpeed(out _applied, out _scheduled));
         if (rate != 0)
         {
             _armed = true;
-            Until(() => _entered.IsSet);
+            HostStart.Until(() => _entered.IsSet);
         }
 
         _tick = _host.Tick;
@@ -113,9 +113,8 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         _render.SpritesDrawn,
         _render.MeshInstancesDrawn);
 
-    // The renderer's own texel for filled rectangles reaches the GPU over a frame of its own, and a rectangle
-    // drawn before it arrives is skipped, so the run starts once one has been drawn. The frames that takes are
-    // the Startup the trace keeps room for.
+    // The frames the texel takes to reach the GPU are the Startup the trace keeps room for
+    // (HostStart.CarryTheRectangleTexelToTheGpu).
     private void OpenTheHost()
     {
         _host = new GameHost(
@@ -130,22 +129,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         InputFrameBindings.LoadInto(_host.Bindings);
-        var upload = new NamespacedId("bench:upload");
-        _host.OpenView(upload, frame =>
-        {
-            frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(Width, Height));
-            frame.Renderer.DrawRectangle(RenderPass.Overlays, Vector2.Zero, Vector2.One, new Rgba(255, 255, 255, 255));
-        });
-        Until(() => _host.NextFrame(default).SpritesDrawn > 0);
-        _host.CloseView(upload);
-    }
-
-    private static void Until(Func<bool> done)
-    {
-        if (!SpinWait.SpinUntil(done, 10000))
-        {
-            throw new TimeoutException("Host setup failed to reach the requested session state.");
-        }
+        HostStart.CarryTheRectangleTexelToTheGpu(_host, Width, Height);
     }
 
     private void Frame()
