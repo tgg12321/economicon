@@ -206,6 +206,30 @@ public class BadReplayTests
         });
     }
 
+    /// <summary>
+    /// The code part is bytes a replay carries like any other, so a count of assemblies larger than the
+    /// caller accepts is refused where it is read rather than turned into an array
+    /// (<see cref="Replays.CodedShape"/> is the one shape recorded over packs that brought code).
+    /// </summary>
+    [Test]
+    public void ReadFrom_OfAReplayNamingMoreCodeFilesThanTheCallersLimit_IsRefusedNamingTheLimitAndTheCode()
+    {
+        var bytes = Replays.CodedShape;
+        const int Limit = 1;
+
+        var refusal = Assert.Throws<ByteFormatException>(
+            () => Replays.ReadFrom(bytes, new ReplayReadLimits { MaxCodeFiles = Limit }))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal.What, Does.Contain("pack code"));
+            Assert.That(refusal.Offset, Is.EqualTo(Replays.CodeCountAt(bytes)));
+            Assert.That(
+                refusal.Message,
+                Does.Contain(string.Create(CultureInfo.InvariantCulture, $"over the limit of {Limit}")));
+        });
+    }
+
     // A count no file that size could hold is refused against the bytes left, not against the limit, so a
     // damaged number within the limit never makes room for packs the replay does not carry.
     [Test]
