@@ -819,3 +819,4 @@ virtual Economicon.UI.WidgetType.TakesFocus(Economicon.UI.WidgetTree! tree, int 
 ~override Economicon.UI.WidgetLayout.ToString() -> string
 ~override Economicon.UI.WidgetLooks.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLooks.ToString() -> string
+static Economicon.UI.TextLayout.PenAfter(System.ReadOnlySpan<char> text, Economicon.UI.IFontFace! face, int pixelSize) -> int

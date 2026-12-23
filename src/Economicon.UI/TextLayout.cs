@@ -33,6 +33,9 @@ public static class TextLayout
     /// </summary>
     public const int LargestPixelSize = 512;
 
+    /// <summary>No glyph went before, so the next one is not kerned, as <c>TextPen</c>'s own marker says.</summary>
+    private const int NoGlyphBefore = -1;
+
     /// <summary>
     /// Lays <paramref name="text"/> out and returns what it came to. The glyphs with coverage to draw are
     /// written to the front of <paramref name="glyphs"/>, in reading order; a buffer as long as
@@ -105,6 +108,46 @@ public static class TextLayout
         }
 
         return pen.Finish();
+    }
+
+    /// <summary>
+    /// Where the pen stands after <paramref name="text"/> on one line that never wraps, in pixels from that
+    /// line's left edge. This is how a character index becomes an x: a glyph <see cref="Of"/> writes carries
+    /// no character index and a space writes no glyph at all, so nothing in the glyph buffer can be read back
+    /// as "the pixel before character n", and <see cref="LaidOutText.Width"/> drops a space at the end of a
+    /// line while the pen stands past it.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16, read as one line: a line break in it is a glyph like any other.</param>
+    /// <param name="face">The font face, read for advances and kerning.</param>
+    /// <param name="pixelSize">The pixel size, from 1 to <see cref="LargestPixelSize"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="pixelSize"/> is outside 1 to <see cref="LargestPixelSize"/>.
+    /// </exception>
+    public static int PenAfter(ReadOnlySpan<char> text, IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pixelSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, LargestPixelSize);
+
+        var pen = 0;
+        var previousGlyph = NoGlyphBefore;
+        var index = 0;
+        while (index < text.Length)
+        {
+            var decoded = Rune.DecodeFromUtf16(text[index..], out var rune, out var characters);
+            var glyph = decoded == OperationStatus.Done ? face.GlyphFor(rune.Value) : face.MissingGlyph;
+
+            // Exactly what TextPen.Place does to the pen, for a space and for every other glyph alike:
+            // kerning against the glyph before, then the glyph's own advance. TextPenTests holds the two
+            // answers to each other over runs whose pairs kern both ways.
+            pen += previousGlyph == NoGlyphBefore ? 0 : face.Kerning(previousGlyph, glyph, pixelSize);
+            pen += face.MetricsOf(glyph, pixelSize).Advance;
+            previousGlyph = glyph;
+            index += characters;
+        }
+
+        return pen;
     }
 
     private static void Check(IFontFace face, int pixelSize, int wrapWidth, int? lineHeight)
