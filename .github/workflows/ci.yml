@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Every night on main, so the Mac checks run daily whether or not anything merged.
+  # Every night on main, with the Mac, which no pull request and no push to main waits for (owner, 2026-12-23).
   schedule:
     - cron: '40 7 * * *'
   # By hand on any branch: the way to have a Mac check a branch before it merges.
@@ -41,12 +41,13 @@ jobs:
       parts: ${{ steps.choose.outputs.parts }}
       systems: ${{ steps.choose.outputs.systems }}
       trails: ${{ steps.choose.outputs.trails }}
+      codetrails: ${{ steps.choose.outputs.codetrails }}
     steps:
       - uses: actions/checkout@v4
       - name: Choose the machines
         id: choose
         shell: pwsh
-        run: ./.github/ci-machines.ps1 -Ref $env:GITHUB_REF -EventName $env:GITHUB_EVENT_NAME -Outputs $env:GITHUB_OUTPUT
+        run: ./.github/ci-machines.ps1 -EventName $env:GITHUB_EVENT_NAME -Outputs $env:GITHUB_OUTPUT
 
   check:
     needs: machines
@@ -135,17 +136,28 @@ jobs:
       # data mod over it, each carrying the number and the three parts it is made of. Both commands are the
       # documented ones anybody can run by hand on any machine, so a machine that is not in CI can be
       # compared with CI. No pipe after either: the step fails on their own exit codes.
+      # -CodeOut writes one line more, into a file of its own: the committed pack that carries a mod's code,
+      # with the hash of the file its bytes became an assembly from. A file of its own because the native
+      # build below refuses a pack that carries code at all, so it has no such line to be compared over
+      # (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
       - name: Write the content fingerprints
         shell: pwsh
         run: |
           dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail $env:FINGERPRINT_TRAIL --out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
-          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll -Out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+          pwsh -NoProfile -File .github/sample-fingerprints.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll -Out "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt" -CodeOut "$env:RUNNER_TEMP/codefingerprint-${{ matrix.trail }}.txt"
           Get-Content -LiteralPath "$env:RUNNER_TEMP/fingerprint-${{ matrix.trail }}.txt"
+          Get-Content -LiteralPath "$env:RUNNER_TEMP/codefingerprint-${{ matrix.trail }}.txt"
       - name: Upload the content fingerprints
         uses: actions/upload-artifact@v7
         with:
           name: fingerprint-${{ matrix.trail }}
           path: ${{ runner.temp }}/fingerprint-${{ matrix.trail }}.txt
+          if-no-files-found: error
+      - name: Upload the code pack's content fingerprint
+        uses: actions/upload-artifact@v7
+        with:
+          name: codefingerprint-${{ matrix.trail }}
+          path: ${{ runner.temp }}/codefingerprint-${{ matrix.trail }}.txt
           if-no-files-found: error
       # What the fingerprints above cannot say: a number is the same on two machines whether or not either
       # read the packs soundly. This reads the rest of the report of both loads of the shipped packs - no
@@ -860,3 +872,22 @@ jobs:
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/fingerprints" -Expected ${{ needs.machines.outputs.trails }} -Reference "fingerprint-linux-x64.txt"
           -Required "samples:base-pack,samples:base-pack-and-data-mod"
+      # The committed pack that carries a mod's code, compared the same way but over the machines that load
+      # mod code: the native build refuses such a pack and writes no line for it, so it is not in this count.
+      # The line carries the hash of the file the pack's bytes became an assembly from, which is the part a
+      # machine would read differently if the hash were of anything but the bytes
+      # (work/m6-code-fingerprint/goal.md, *Done when*, "The same file gives the same fingerprint").
+      - name: Download every code pack fingerprint
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/codefingerprints
+          pattern: codefingerprint-*
+          merge-multiple: true
+      - name: The code pack's content fingerprint is the same bytes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/codefingerprints" -Expected ${{ needs.machines.outputs.codetrails }}
+          -Reference "codefingerprint-linux-x64.txt" -Required "testmods:code-pack"

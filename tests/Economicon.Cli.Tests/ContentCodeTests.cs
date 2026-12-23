@@ -72,6 +72,73 @@ public class ContentCodeTests
         });
     }
 
+    /// <summary>
+    /// The hash of every file of the pack whose bytes became an assembly, which is the code part of the
+    /// fingerprint a run over these packs takes (work/m6-code-fingerprint/goal.md, Done when, last item). A
+    /// private library no manifest names is in it too: its bytes ran, so a rebuild of it changes the run.
+    /// </summary>
+    [Test]
+    public void ContentCode_APackCarryingAModAndItsOwnLibrary_HashesEveryFileItsBytesBecameAnAssembly()
+    {
+        using var packs = PackFolder.Create();
+        var carrier = packs.PackCarryingItsOwnLibrary(
+            "carrier", TheLateLibraryMod, TheLibraryItIsBuiltOn);
+
+        var run = Run(["content", "code", carrier, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var hashed = Shown(report.RootElement.GetProperty("code"), 0).GetProperty("hashed");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(hashed.GetProperty("total").GetInt32(), Is.EqualTo(2));
+            Assert.That(hashed.GetProperty("skipped").GetInt32(), Is.Zero);
+            Assert.That(
+                PathsOf(hashed),
+                Is.EqualTo(new[] { PackFolder.LibraryPath, PackFolder.CodePath }),
+                "sorted by path, so neither the file system nor a thread can move it");
+            Assert.That(HashesOf(hashed), Is.All.Match("^0x[0-9A-F]{16}$"));
+            Assert.That(HashesOf(hashed)[0], Is.Not.EqualTo(HashesOf(hashed)[1]));
+        });
+    }
+
+    // A presentation assembly has no hash at all: a headless host never opens its file, so there are no
+    // bytes of it to hash and nothing of it is in the fingerprint either.
+    [Test]
+    public void ContentCode_APackWhoseScreensWereLeftAlone_HashesTheSimulationHalfAlone()
+    {
+        using var packs = PackFolder.Create();
+        var carrier = packs.PackCarryingBothHalves("carrier", TheModsAssembly);
+
+        var run = Run(["content", "code", carrier, "--json"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var hashed = Shown(report.RootElement.GetProperty("code"), 0).GetProperty("hashed");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(PathsOf(hashed), Is.EqualTo(new[] { PackFolder.CodePath }));
+        });
+    }
+
+    [Test]
+    public void ContentCode_WithoutJson_PrintsTheHashOfEveryFileItsBytesBecameAnAssembly()
+    {
+        using var packs = PackFolder.Create();
+        var carrier = packs.PackCarryingItsOwnLibrary(
+            "carrier", TheLateLibraryMod, TheLibraryItIsBuiltOn);
+
+        var run = Run(["content", "code", carrier]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(run.Output, Does.Contain("2 hashed files"));
+            Assert.That(run.Output, Does.Match($"{PackFolder.CodePath} 0x[0-9A-F]{{16}}"));
+            Assert.That(run.Output, Does.Match($"{PackFolder.LibraryPath} 0x[0-9A-F]{{16}}"));
+        });
+    }
+
     [Test]
     public void ContentCode_MoreCodePacksThanAPageHolds_PagesThemTheWayThePackListingDoes()
     {
@@ -182,6 +249,22 @@ public class ContentCodeTests
 
         Assert.That(run.ExitCode, Is.EqualTo(UsageError));
     }
+
+    /// <summary>
+    /// A mod built on a private library of its own, and that library, read from the folder the build staged
+    /// them in: neither lies beside these tests, so the only copy a load can reach is the pack's.
+    /// </summary>
+    private static byte[] TheLateLibraryMod =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "latelibrary", "TestMod.LateLibrary.dll"));
+
+    private static byte[] TheLibraryItIsBuiltOn =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "latelibrary", "TestLibrary.dll"));
+
+    private static string[] PathsOf(JsonElement hashed) =>
+        [.. hashed.GetProperty("shown").EnumerateArray().Select(file => file.GetProperty("path").GetString()!)];
+
+    private static string[] HashesOf(JsonElement hashed) =>
+        [.. hashed.GetProperty("shown").EnumerateArray().Select(file => file.GetProperty("hash").GetString()!)];
 
     private static JsonElement Shown(JsonElement listing, int index) =>
         listing.GetProperty("shown")[index];

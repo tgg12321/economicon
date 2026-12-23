@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # The machines one run of the check workflow uses. Every run has Windows, Linux x64 and Linux ARM64; the last is
-# the x64/ARM64 comparison (design section 5). macOS joins on main, which is after every merge and every night,
-# and in a run started by hand: hosted Macs are few, and a branch waited for one longer than for everything else
-# (owner, 2026-12-22).
+# the x64/ARM64 comparison (design section 5). macOS joins every night and in a run
+# started by hand: hosted Macs are few, and first branches and then merges waited for one longer than for everything
+# else (owner, 2026-12-22 and 2026-12-23). A fault only a Mac shows is seen within a day, not before a merge.
 #
 # `captures` is whether the machine renders the sample scene and so needs its reference pictures: the two
 # x64 systems and the Mac. Linux ARM64 is here for the x64/ARM64 comparison of the engine's numbers and has no
@@ -19,15 +19,15 @@
 # test runs, so its gate checks a solution filter that leaves the test projects that need a device out
 # (work/m4-gpu-spike/questions.md, Q3); the render smoke step checks that macOS draws.
 #
-#   ./.github/ci-machines.ps1 -Ref <git ref> -EventName <GitHub event> [-Outputs <GITHUB_OUTPUT file>]
+#   ./.github/ci-machines.ps1 -EventName <GitHub event> [-Outputs <GITHUB_OUTPUT file>]
 #
 # Prints, and writes to -Outputs: check (the check job's matrix), parts (the check-part job's), systems (the
-# multi-peer job's) and trails (how many trail files the comparing job waits for: one per machine here and the
-# native build's).
+# multi-peer job's), trails (how many trail files the comparing job waits for: one per machine here and the
+# native build's) and codetrails (how many of the code pack's fingerprint files it waits for: one per machine
+# here and none from the native build, which refuses a pack that carries code at all).
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$Ref,
     [Parameter(Mandatory)][string]$EventName,
     [string]$Outputs = ''
 )
@@ -42,7 +42,7 @@ $machines = @(
 $parts = foreach ($system in $machines.os) {
     foreach ($solution in 'gate-cli', 'gate-values') { [ordered]@{ os = $system; 'gate-solution' = ".github/$solution.slnf" } }
 }
-if ($Ref -ceq 'refs/heads/main' -or $EventName -ceq 'workflow_dispatch') {
+if ($EventName -cin 'schedule', 'workflow_dispatch') {
     $machines += [ordered]@{
         os = 'macos-latest'; trail = 'macos-arm64'; tests = 'All'; captures = $true
         'gate-solution' = '.github/macos-gate.slnf'
@@ -55,6 +55,7 @@ $lines = @(
     "parts=$(ConvertTo-Json -Compress -InputObject @($parts))"
     "systems=$(ConvertTo-Json -Compress -InputObject @($machines.os))"
     "trails=$($machines.Count + $nativeBuilds)"
+    "codetrails=$($machines.Count)"
 )
 $lines
 if ($Outputs) { $lines | Add-Content -LiteralPath $Outputs -Encoding utf8 }

@@ -22,7 +22,7 @@ public class CiMachinesTests
         "ubuntu-24.04-arm linux-arm64 Engine false .github/gate-rest.slnf",
     ];
 
-    private static readonly string[] MainMachines =
+    private static readonly string[] NightlyMachines =
         [.. BranchMachines, "macos-latest macos-arm64 All true .github/macos-gate.slnf"];
 
     // The three systems the goal's comparisons are asked for, and the three whose references are committed
@@ -45,24 +45,22 @@ public class CiMachinesTests
     /// <summary>The three systems the engine is built and tested on (design section 5).</summary>
     private static readonly string[] EverySystem = ["windows-latest", "ubuntu-latest", "macos-latest"];
 
-    [TestCase("refs/heads/goal/some-goal", "push")]
-    [TestCase("refs/pull/12/merge", "pull_request")]
-    [TestCase("refs/heads/goal/main", "push")]
-    public async Task CiMachines_OnABranch_AreWindowsAndBothLinuxProcessors(string gitRef, string eventName)
+    [TestCase("pull_request")]
+    [TestCase("push")]
+    public async Task CiMachines_OnAPullRequestOrAPush_AreWindowsAndBothLinuxProcessors(string eventName)
     {
-        var chosen = await CiMachines.ChooseAsync(gitRef, eventName);
+        var chosen = await CiMachines.ChooseAsync(eventName);
 
-        AssertChosen(chosen, BranchMachines, trails: "4");
+        AssertChosen(chosen, BranchMachines, trails: "4", codeTrails: "3");
     }
 
-    [TestCase("refs/heads/main", "push")]
-    [TestCase("refs/heads/main", "schedule")]
-    [TestCase("refs/heads/goal/some-goal", "workflow_dispatch")]
-    public async Task CiMachines_OnMainOrStartedByHand_HaveTheMacToo_RunningBothHalvesOfTheGate(string gitRef, string eventName)
+    [TestCase("schedule")]
+    [TestCase("workflow_dispatch")]
+    public async Task CiMachines_EveryNightOrStartedByHand_HaveTheMacToo_RunningBothHalvesOfTheGate(string eventName)
     {
-        var chosen = await CiMachines.ChooseAsync(gitRef, eventName);
+        var chosen = await CiMachines.ChooseAsync(eventName);
 
-        AssertChosen(chosen, MainMachines, trails: "5");
+        AssertChosen(chosen, NightlyMachines, trails: "5", codeTrails: "4");
     }
 
     [Test]
@@ -77,13 +75,13 @@ public class CiMachinesTests
     // (ModOutsideTheRepositoryTests), and it has to run on all three systems: a mod's build reads paths,
     // restores from a folder feed and stamps a tier, and each of those is a place one system differs from
     // another. Windows and Linux x64 get the quality half from the job of its own; the Mac runs both halves
-    // in its check job, which is the place this repo's CI gives the Mac - on main, every night and by hand -
+    // in its check job, which is the place this repo's CI gives the Mac - every night and by hand -
     // and the Mac's gate solution keeps the quality test project (GateSolutionTests). A system dropped from
     // either list, or a Mac that stopped running both halves, fails here with every other job still green.
     [Test]
     public async Task CiMachines_AndTheQualityJob_BuildAModOutsideTheRepositoryOnEverySystem()
     {
-        var chosen = await CiMachines.ChooseAsync("refs/heads/main", "push");
+        var chosen = await CiMachines.ChooseAsync("schedule");
 
         var bothHalves = Machines(chosen["check"])
             .Select(machine => machine.Split(' '))
@@ -105,7 +103,8 @@ public class CiMachinesTests
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private static void AssertChosen(Dictionary<string, string> chosen, string[] machines, string trails)
+    private static void AssertChosen(
+        Dictionary<string, string> chosen, string[] machines, string trails, string codeTrails)
     {
         var systems = machines.Select(machine => machine.Split(' ')[0]);
         Assert.Multiple(() =>
@@ -114,6 +113,10 @@ public class CiMachinesTests
             Assert.That(Machines(chosen["parts"]), Is.EqualTo(PartMachines));
             Assert.That(Values(JsonNode.Parse(chosen["systems"])!.AsArray()), Is.EqualTo(systems));
             Assert.That(chosen["trails"], Is.EqualTo(trails));
+
+            // One file per machine here and none from the native build: it refuses a pack that carries code,
+            // so counting it would wait for a file nobody writes.
+            Assert.That(chosen["codetrails"], Is.EqualTo(codeTrails));
         });
     }
 

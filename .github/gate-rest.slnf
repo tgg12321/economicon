@@ -36,6 +36,8 @@
       "testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj",
       "testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj",
       "testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj",
+      "testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj",
+      "testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj",
       "testmods/TestMod.Throws/TestMod.Throws.csproj",
       "testmods/TestLibrary.One/TestLibrary.One.csproj",
       "testmods/TestLibrary.Two/TestLibrary.Two.csproj",

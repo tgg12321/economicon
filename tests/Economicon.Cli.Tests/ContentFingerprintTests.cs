@@ -271,7 +271,7 @@ public class ContentFingerprintTests
         Assert.That(packs.Errors, Is.Empty, string.Join("; ", packs.Errors.Select(fault => fault.ToString())));
         var load = ContentLoad.Of(packs, defTypes, new RuleValueCatalogue([]));
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
-        var fingerprint = ContentFingerprint.Of(load, packs, defTypes, modules);
+        var fingerprint = ContentFingerprint.Of(load, packs, defTypes, modules, []);
         TestContext.Out.WriteLine($"{fingerprint} over {string.Join(", ", PacksIn(fingerprint))}");
         return fingerprint;
     }

@@ -41,6 +41,8 @@
     <Project Path="testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj" />
     <Project Path="testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" />
     <Project Path="testmods/TestMod.Throws/TestMod.Throws.csproj" />
+    <Project Path="testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj" />
+    <Project Path="testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj" />
     <Project Path="testmods/TestLibrary.One/TestLibrary.One.csproj" />
     <Project Path="testmods/TestLibrary.Two/TestLibrary.Two.csproj" />
   </Folder>

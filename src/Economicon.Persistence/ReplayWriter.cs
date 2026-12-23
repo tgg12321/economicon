@@ -121,7 +121,7 @@ public sealed class ReplayWriter : IDisposable
     {
         var head = new ByteWriter(ReplayFormat.HeadByteLimit);
         head.WriteRawBytes(ReplayFormat.Magic);
-        head.WriteByte(ReplayFormat.Version);
+        head.WriteByte(VersionOf(content));
         head.WriteUInt32(EngineInfo.SimulationVersion);
         head.WriteCount(modules.Count);
         foreach (var module in modules)
@@ -143,6 +143,7 @@ public sealed class ReplayWriter : IDisposable
             head.WriteInt32(pack.Version.Patch);
         }
 
+        WriteTheCode(head, content);
         head.WriteUInt64(content.ContentHash);
         head.WriteUInt64(inputs.Seed.Value);
         head.WriteInt32(inputs.ChunkSize);
@@ -157,6 +158,31 @@ public sealed class ReplayWriter : IDisposable
         head.WriteInt32(inputs.DefCount);
         _output.Write(head.Written);
     }
+
+    // Every assembly the run's packs brought, with the hash of the bytes it was loaded from: what tells one
+    // build of a mod from another under the same version. Written only where there is code, because a
+    // replay with none is written at the version before the part existed.
+    private static void WriteTheCode(ByteWriter head, ContentFingerprint content)
+    {
+        if (content.Code.IsEmpty)
+        {
+            return;
+        }
+
+        head.WriteCount(content.Code.Length);
+        foreach (var assembly in content.Code)
+        {
+            head.WriteText(assembly.PackId);
+            head.WriteText(assembly.Path);
+            head.WriteUInt64(assembly.Hash);
+        }
+    }
+
+    // A replay is written at the lowest version that can hold it, so one whose packs brought no code is the
+    // replay the version before the code part wrote, in every byte, and a game with no code mods sees
+    // nothing of this at all (goal.md, "Nothing moves without code mods").
+    private static byte VersionOf(ContentFingerprint content) =>
+        content.Code.IsEmpty ? (byte)ReplayFormat.VersionBeforeCode : (byte)ReplayFormat.Version;
 
     // The snapshot writes itself the way a save does, into chunks of this file: a reader joins the snapshot
     // chunks back into the bytes a saved world reads from, so one form serves a save and a replay.

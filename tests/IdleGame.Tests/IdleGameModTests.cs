@@ -165,7 +165,7 @@ internal sealed class IdleGameModTests
         var defTypes = ModuleDefTypes.Of(modules);
         var load = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(modules));
         return ContentFingerprint.Of(
-            load, packs, defTypes, [new FingerprintedModule(modules[0].Id, modules[0].Version)]);
+            load, packs, defTypes, [new FingerprintedModule(modules[0].Id, modules[0].Version)], code: []);
     }
 
     private static TDef Def<TDef>(DefDatabase defs, NamespacedId id)

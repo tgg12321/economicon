@@ -1,0 +1,166 @@
+{
+  "goal": "m6-code-fingerprint",
+  "outcomes": [
+    "The fingerprint lists, for each code pack, its simulation assemblies with a hash over the exact bytes that were loaded, private libraries included. Presentation assemblies are left out, as other presentation content is.",
+    "Nothing moves without code mods: every existing fingerprint, golden, save and replay fixture stays unedited and still loads.",
+    "Two builds of one mod with the same version give different fingerprints. The same file gives the same fingerprint on Windows, Linux and macOS (CI's fingerprint comparison covers a pack that carries code).",
+    "Saves: a save made with one build and loaded with the other follows the engine's existing rule for a changed module, and the message names the mod and says its code changed. A save whose code mod was removed is refused with the existing precise list.",
+    "Replays and sessions: a replay and a session start with different code are refused, naming the mod.",
+    "Single-machine worlds: a loaded tier A mod's world is refused at a two-peer session start, naming the mod's system, and the run report of that world says it is single-machine.",
+    "`econ content` and the run report print the code hashes; a test mod proves each item through a pack folder."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Hash the bytes every assembly of a code pack was loaded from",
+      "acceptance": [
+        "progress.md carries the decision record for the hash and the shape of a pack's code part: at least two real options compared against determinism, zero allocation, AOT and moddability, with the sources opened this session, and why the chosen one wins.",
+        "A load reports, for each code pack, every assembly it loaded with a hash over the exact bytes it was loaded from, the pack's own private libraries included, in an order that depends on neither the file system nor which thread asked first.",
+        "Two builds of one stand-in mod carrying the same module ID and version under the same file name give different hashes, and the same pack loaded twice - once as a folder, once as a zip - gives the same hashes.",
+        "A presentation assembly, whose file a headless host never opens, adds nothing to the part, and a pack carrying no code has no part at all.",
+        "progress.md records what hashing cost at load over the stand-in packs, measured, and a test shows the hashing allocates nothing once a world is ticking."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Carry the code part in the content fingerprint and its difference text",
+      "acceptance": [
+        "A load with no code pack gives exactly the fingerprint number it gave before this goal: the existing fingerprint tests, goldens and recorded sample fingerprints pass unedited.",
+        "Two loads of the same packs, one of them with a mod rebuilt at the same version, have different fingerprint numbers.",
+        "The first difference between two fingerprints names the pack whose code changed and says its code changed, and a code pack only one side loaded reads as that pack rather than as everything after it moving.",
+        "The fingerprint spelled out with its parts carries the code part, so a refusal says what each side ran without loading either side's packs.",
+        "A fingerprint built from parts alone - out of a save, off a joining peer's claim - takes the code part the same way, and its number is computed here rather than taken on trust."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Record the code part in saves and say what changed when a mod was rebuilt",
+      "acceptance": [
+        "progress.md carries the decision record for how the save file carries the code part while every save written before it still reads: the options, the choice and what it costs to change later. docs/formats/save-file.md records the layout.",
+        "Every existing save fixture and golden loads unedited, and a save written on content with no code pack holds the same bytes it held before.",
+        "A save made with one build of a code mod and loaded with the other follows the engine's existing rule for a changed module - it is not refused for that alone - and the message names the mod and says its code changed.",
+        "A save whose code mod was removed is refused with the existing precise list of the content it can no longer find.",
+        "questions.md carries an `Owner review:` entry saying, in the owner's own words, what the changed-code rule means for a player loading a save after a mod update."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Refuse a replay and a session start whose code differs",
+      "acceptance": [
+        "A replay head carries the code part, docs/formats/replay-file.md records it, and every existing replay fixture plays unedited.",
+        "A replay recorded with one build of a code mod and played with the other is refused, and the refusal names the mod and says its code changed.",
+        "A session start claim carries the code part inside the message limit a claim already has, and a two-peer start where one peer loaded other code is refused, naming the mod.",
+        "A claim whose code part is malformed, repeats a pack or runs past its bound is refused by the bounded reader the way every other malformed claim is, with no session built."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Refuse a loaded tier A mod's world for two peers and report it as single-machine",
+      "acceptance": [
+        "A world whose tier A system came from a pack's code is refused at a two-peer session start, and the refusal names that mod's system.",
+        "The run report of that world says it is single-machine and why, naming the system that makes it so, and the report of a lockstep-only world says it is not.",
+        "An agent can see it without a window: the run report's JSON carries it, and the report golden records the new shape with a reason in progress.md."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Print the code hashes from econ content and the run report",
+      "acceptance": [
+        "`econ content code` prints each assembly's hash, in its one-line output and in `--json`, inside the paging the listing already has.",
+        "progress.md records the decision on where `econ content validate` gets the code it fingerprints, and the number it prints for a set of packs equals the number a run on the same packs makes - no module is made to get it.",
+        "The run report lists each code pack with its assemblies and their hashes, beside the load cost it already reports.",
+        "The goldens these two shapes changed are re-recorded, each with its reason in progress.md."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove every item through a committed code pack folder and compare it across machines",
+      "acceptance": [
+        "progress.md carries the decision record for how a pack carrying code gives the same hash on Windows, Linux and macOS - a build's own bytes differ per machine - with the options and the choice.",
+        "A pack folder carrying a code mod loads through `econ content` and `econ run`, and the committed-pack sweep reads it in its place in the load order.",
+        "The owner's check is walked by hand and its output quoted in progress.md: a save loaded after the test mod was rebuilt, with the message naming the mod and saying its code changed.",
+        "CI's fingerprint comparison covers a pack that carries code, so a code hash that differs between Windows, Linux and macOS turns CI red.",
+        "The full check and the trail comparison are green with the new line in place."
+      ],
+      "depends": [
+        "T3",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Play a recorded run of a code pack back through econ replay",
+      "acceptance": [
+        "`econ replay --pack <folder>` over a pack that carries code loads that code, so the playback's module list and its code part are the ones the recording was made on, and a recording of a code mod plays to its last checkpoint.",
+        "A playback given the other build of that mod is refused naming the mod and both hashes, through the verb and not only in the engine.",
+        "`econ bisect` over two runs of a code pack reads their code the same way, or says plainly that it cannot.",
+        "A run of a pack that carries no code loads no assembly, and every existing replay and bisect test is green unedited."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Test that a loaded save says the mod code changed",
+      "acceptance": [
+        "A CLI test runs a scenario over the committed code pack with `--load` of a save made on the other build of that mod, and asserts the printed line names the pack, the assembly's file and both hashes - the shape `CodePackReplayTests` uses for the replay refusal.",
+        "The test fails when `RunCommand.Say.SayWhetherTheSavesCodeChanged` is disabled: returning early on the difference, as the adversary's mutation did, turns it red (before this task that mutation left the whole CLI suite green at `Failed: 0, Passed: 1895`).",
+        "Loading a save made on the same build prints no such line, and the save is not refused for the changed code alone - the engine's existing rule for a changed module still decides.",
+        "progress.md quotes the output of both runs."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Show a save's recorded code, and that it changed, in JSON",
+      "acceptance": [
+        "`econ run --load --json` carries the save's recorded code beside `savedWith`, paged and totalled the way `savedWith` is, so an agent reads the hashes the save was made with without parsing prose.",
+        "In `--json` mode the changed-code verdict is a field, not only the text line: a save made on the other build reports what moved with the recorded and current hashes, the way the replay refusal's JSON already carries `\"what\":\"the pack code\"` with `recorded` and `here`.",
+        "A save made with no code pack, and a run with no `--load`, keep exactly the JSON they printed before: `RunSaveTests` and `SampleDataModSaveTests` pass unedited.",
+        "The goldens these shapes changed are re-recorded, each with its reason in progress.md, and progress.md quotes the new JSON for a save whose mod was rebuilt."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}
