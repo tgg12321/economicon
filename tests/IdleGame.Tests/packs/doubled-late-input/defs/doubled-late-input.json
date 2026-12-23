@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The same good twice, in a recipe read after another recipe that takes that good once: the refusal has to
+// look only at the inputs of the recipe it is reading, not at every input read so far.
+[
+  {
+    "type": "idle:recipe",
+    "id": "idle:assemble",
+    "patch": {
+      "inputs": [
+        { "good": "idle:ore", "count": 1 },
+        { "good": "idle:ore", "count": 1 },
+      ],
+    },
+  },
+]

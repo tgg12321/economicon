@@ -98,5 +98,6 @@
          (work/m3-world-content/progress.md, T11). Its files travel with the binary too, so econ run and econ
          content reach a real pack wherever econ was published. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <ProjectReference Include="../../samples/IdleGame/IdleGame.csproj" />
   </ItemGroup>
 </Project>

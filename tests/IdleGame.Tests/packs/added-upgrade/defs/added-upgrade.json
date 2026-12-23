@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// An upgrade no C# knows about: a pack alone gives it a cost, a condition and an effect.
+[
+  {
+    "type": "idle:upgrade",
+    "id": "idlegame.added-upgrade:deeper-digging",
+    "label": "deeper digging",
+    "cost": 50,
+    "effects": [
+      { "target": "idle.run.output", "kind": "add", "value": "3", "when": "idle.work.ticks < 8" },
+    ],
+  },
+]

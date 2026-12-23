@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Starting over. Once a run has earned what one of these asks for, the player may clear the run away and
+// begin again, keeping the bonus for good: it is laid over the content's own numbers once for every time he
+// has taken it, so each run is built on everything the runs before it earned. The threshold is what a few
+// hundred ticks of a growing dig yields, and the bonus reaches the game through the same rule values an
+// upgrade's effects do (work/m7-idle-rules/progress.md, T5).
+[
+  {
+    "type": "idle:restart",
+    "id": "idle:new-venture",
+    "label": "new venture",
+    "threshold": 250,
+    "effects": [
+      { "target": "idle.run.output", "kind": "add", "value": "1" },
+    ],
+  },
+]

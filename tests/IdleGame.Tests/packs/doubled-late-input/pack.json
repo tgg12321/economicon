@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+{
+  "id": "idlegame.doubled-late-input",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle"],
+  "carriesCode": false
+}
