@@ -1,3 +1,3 @@
-**Now:** Typing and tabbing across the big screen costs nothing a frame; the last measurements wait on you
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-23T21:55:00Z
+**Updated:** 2026-12-23T22:10:00Z
