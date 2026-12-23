@@ -1,0 +1,119 @@
+{
+  "goal": "m7-idle-mods",
+  "outcomes": [
+    "**Data mod:** adds a good, a recipe, a workshop and an upgrade, changes one price, restyles one screen and adds a language, with no code.",
+    "**C# mod:** built outside the engine's source from the mod kit alone, it adds a system with its own store and command, a console command, and a screen bound to its own view model.",
+    "**Together:** both mods run at once, bots play 100,000 ticks with invariants on, and the hash is the same at 1, 2, 8 and 32 threads and on all three systems.",
+    "**Saves are honest:** a save made with the mods refuses to load without them, or loads under M3's stated rules, with a message naming the missing mod.",
+    "**Fingerprints differ** when a mod, its version or its code changes, so two players with different mods cannot join.",
+    "**No game or engine file names either mod**, checked by a test.",
+    "A driven test uses the mods' widgets by ID.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Make the data mod the example a modder copies, and prove it carries no code",
+      "acceptance": [
+        "A decision record in progress.md: whether the game's existing data mod grows into this goal's data mod or a second mod folder is added, at least two options compared against this goal's constraints, with what was read or run to judge them",
+        "The data mod's pack adds a good, a recipe, a workshop kind and an upgrade and changes one price, and a test proves the pack carries no code: its manifest says so and no file in it is an assembly",
+        "A readme in the mod's folder takes a modder from the game's own folder to that mod running, naming only the mod's own files and the commands that run it",
+        "`econ content validate` accepts the game's pack with the data mod over it, and a scenario run with the mod shows the mod's own good being made by the mod's own workshop"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Build the idle game's C# mod outside the solution from the mod kit alone",
+      "acceptance": [
+        "A decision record in progress.md: how the mod project is built, what it compiles against (the kit alone, or the game's own assembly beside it) and where the tests and CI read its built pack from, at least two options compared against this project's constraints, with the sources or measurements they were judged on",
+        "The mod project is in no solution and no solution filter and names no engine project, repository path or repository-only setting; a test proves it",
+        "A test builds the mod from the packed kit feed alone, and the built pack holds its manifest, its assembly under the pack's code folder and its own content files",
+        "`econ content validate` accepts the built pack beside the game's pack, and `econ content code` names the mod's assembly with its hash",
+        "A readme in the mod's folder takes a modder from an empty folder to that built pack and says plainly that a mod's code is not sandboxed"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Add the C# mod's store, the system that writes it and its own player command",
+      "acceptance": [
+        "The mod's module declares itself in its assembly, adds a table store of its own and a system that writes that store every tick, and brings a player command of its own that the game does not have",
+        "A run loading the game's pack and the mod together builds the world and ticks it, and `econ inspect` shows the mod's own store changing from tick to tick",
+        "An invalid use of the mod's command is refused with a rejection event and changes nothing",
+        "A warmed tick of that run allocates 0 bytes, with the number and the machine recorded in progress.md"
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Let the mod's own command be run from outside the game, and keep both mods unnamed by game and engine",
+      "acceptance": [
+        "A decision record in progress.md: how a mod's console command is reached while the game has no in-game console of its own, at least two options compared against this project's constraints, with what was read to judge them",
+        "A module registers a named command of its own, and a run of the game with the mod loaded answers that command from outside the running game with the mod's own result; any new public engine API is declared in that assembly's `PublicAPI.Unshipped.txt`, with the reason in progress.md",
+        "The command refuses a bad argument with a reason that names the command, and changes nothing",
+        "No file under `src/`, and no file of the game's own project or pack, names either mod, in a test that also proves the same search finds what it is pointed at"
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Run both mods together: bots for 100,000 ticks, one hash over thread counts and three systems",
+      "acceptance": [
+        "A scenario file runs the game's pack, the data mod and the C# mod together",
+        "Bots play 100,000 ticks of that scenario with every invariant on, in the slow tests, and the run always moves forward",
+        "That run gives the same state hash at 1, 2, 8 and 32 worker threads, and recording and replaying it gives the same hash",
+        "CI runs the scenario on Windows, Linux and macOS and compares what it printed byte for byte between them; progress.md says which CI file was changed and why",
+        "A warmed tick of that run, with both mods on, allocates 0 bytes"
+      ],
+      "depends": ["T1", "T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Keep saves and fingerprints honest with both mods on",
+      "acceptance": [
+        "A save made with both mods loaded, reopened with a mod missing, is refused or loads under the engine's stated rule for a missing pack, with a message naming the missing mod; progress.md records which rule applies and why",
+        "A save made with both mods loaded and reopened with both present carries on where it left off, reaching the same hash as the run that never stopped",
+        "The content fingerprint differs when the data mod's content changes, when a mod's version changes, and when the C# mod is rebuilt from the same source",
+        "Two peers whose mods differ are refused at the start of a shared game, with the mod that differs named"
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Restyle one of the game's screens and add a language, from the data mod alone",
+      "acceptance": [
+        "The data mod restyles one of the game's screens with no code, and a test checks the restyled values and that removing the mod restores the game's own look",
+        "The data mod adds a language, and a test reads that screen's texts in it, falling back to the game's own language where the mod has no text",
+        "The mod's readme says how a modder restyles a screen and adds a language"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": "waits on `m7-idle-game` and `m5-themes-text` reaching main"
+    },
+    {
+      "id": "T8",
+      "title": "Give the C# mod a screen of its own and drive both mods' widgets by ID",
+      "acceptance": [
+        "The C# mod adds a screen bound to its own view model, opened from the game's own screens, showing the mod's store",
+        "A driven test opens that screen and the data mod's restyled screen and uses their widgets by ID, with no graphics",
+        "A warmed frame with both mods on and the mod's screen open allocates 0 bytes, with the number and the machine recorded in progress.md"
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": "waits on `m7-idle-game`, `m5-data-binding` and `m5-ui-control` reaching main"
+    }
+  ]
+}
