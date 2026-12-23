@@ -67,13 +67,19 @@ public partial class GameHostTests
             new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
         screen.MoveTo(5, 5);
         screen.Settle();
-        Assert.That(screen.ColourAt(1, 1), Is.EqualTo(Looks.HoveredButtonFace), "hovered, not yet pressed");
+
+        // Inside the mark the press puts round the button it gives the keyboard to, which runs along its edges.
+        var insideTheFace = Looks.FocusMarkThickness + 1;
+        Assert.That(
+            screen.ColourAt(insideTheFace, insideTheFace),
+            Is.EqualTo(Looks.HoveredButtonFace),
+            "hovered, not yet pressed");
 
         screen.PressAt(5, 5);
 
         Assert.Multiple(() =>
         {
-            Assert.That(screen.ColourAt(1, 1), Is.EqualTo(Looks.PressedButtonFace));
+            Assert.That(screen.ColourAt(insideTheFace, insideTheFace), Is.EqualTo(Looks.PressedButtonFace));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -119,14 +125,19 @@ public partial class GameHostTests
         });
         screen.Settle();
         var second = tabs.HeaderOf(1);
-        Assert.That(screen.ColourAt(second.X, second.Y), Is.EqualTo(Looks.Tabs.Header), "a tab not chosen");
+
+        // Inside the mark the click puts round the widget it gives the keyboard to, which lies along the
+        // widget's own top edge and would otherwise be what this point reads.
+        var insideTheHeader = second.Y + Looks.FocusMarkThickness;
+        Assert.That(
+            screen.ColourAt(second.X, insideTheHeader), Is.EqualTo(Looks.Tabs.Header), "a tab not chosen");
 
         screen.ClickAt(second.X + 1, second.Y + 1);
 
         Assert.Multiple(() =>
         {
             Assert.That(tabs.Chosen, Is.EqualTo(1), "the click chose the second tab");
-            Assert.That(screen.ColourAt(second.X, second.Y), Is.EqualTo(Looks.Tabs.ChosenHeader));
+            Assert.That(screen.ColourAt(second.X, insideTheHeader), Is.EqualTo(Looks.Tabs.ChosenHeader));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -139,14 +150,18 @@ public partial class GameHostTests
             WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table));
         screen.Settle();
         var header = table.HeaderOf(1);
-        Assert.That(screen.ColourAt(header.X, header.Y), Is.EqualTo(Looks.Table.Header), "an unsorted header");
+
+        // Inside the mark the click puts round the table, which lies along the table's own top edge.
+        var insideTheHeader = header.Y + Looks.FocusMarkThickness;
+        Assert.That(
+            screen.ColourAt(header.X, insideTheHeader), Is.EqualTo(Looks.Table.Header), "an unsorted header");
 
         screen.ClickAt(header.X + 1, header.Y + 1);
 
         Assert.Multiple(() =>
         {
             Assert.That(table.SortedColumn, Is.EqualTo(1), "the click sorted by that column");
-            Assert.That(screen.ColourAt(header.X, header.Y), Is.EqualTo(Looks.Table.SortedHeader));
+            Assert.That(screen.ColourAt(header.X, insideTheHeader), Is.EqualTo(Looks.Table.SortedHeader));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -159,15 +174,18 @@ public partial class GameHostTests
             WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table));
         screen.Settle();
         var row = FirstRowOf(screen, table);
+
+        // Inside the mark the click puts round the table, which runs down the table's own left edge.
+        var insideTheRow = row.X + Looks.FocusMarkThickness + 1;
         Assert.That(
-            screen.ColourAt(row.X + 1, row.Y + 1), Is.EqualTo(Looks.Table.CellBox), "a row not picked");
+            screen.ColourAt(insideTheRow, row.Y + 1), Is.EqualTo(Looks.Table.CellBox), "a row not picked");
 
         screen.ClickAt(row.X + 1, row.Y + 1);
 
         Assert.Multiple(() =>
         {
             Assert.That(table.SelectedRow, Is.EqualTo(0), "the click picked the first row shown");
-            Assert.That(screen.ColourAt(row.X + 1, row.Y + 1), Is.EqualTo(Looks.Table.SelectedRow));
+            Assert.That(screen.ColourAt(insideTheRow, row.Y + 1), Is.EqualTo(Looks.Table.SelectedRow));
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }
@@ -295,6 +313,36 @@ public partial class GameHostTests
             Assert.That(root.GetProperty("uiDrawCalls").GetInt32(), Is.Positive, "the interface pass drew");
             Assert.That(root.GetProperty("hitTests").GetInt32(), Is.EqualTo(1), "one point was tested");
         });
+    }
+
+    /// <summary>
+    /// Which widget the keyboard belongs to, in the same JSON, so an agent running the host without a window
+    /// can see where a typed key would land (goal.md, <c>Performance</c>, JSON output).
+    /// </summary>
+    [Test]
+    public void NextFrame_AfterAClickOnAButton_ReportsThatButtonAsTheWidgetHoldingTheKeyboard()
+    {
+        using var screen = new WidgetScreen(static tree => tree.Add(
+            WidgetTree.Root,
+            tree.KindFor(WidgetTree.Button),
+            new WidgetLayout { Width = 20, Height = 10 },
+            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
+        screen.Settle();
+        var before = FocusedWidgetIn(screen.FrameJson());
+
+        screen.ClickAt(5, 5);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.EqualTo(WidgetTree.NoWidget), "nothing held the keyboard before the click");
+            Assert.That(FocusedWidgetIn(screen.FrameJson()), Is.EqualTo(screen.Widget));
+        });
+    }
+
+    private static int FocusedWidgetIn(string frame)
+    {
+        using var document = JsonDocument.Parse(frame);
+        return document.RootElement.GetProperty("focusedWidget").GetInt32();
     }
 
     /// <summary>The box of the first row of cells, which is the row under the table's own header strip.</summary>

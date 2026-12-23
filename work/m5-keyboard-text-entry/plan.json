@@ -36,7 +36,7 @@
         "The focused widget is drawn with a visible mark, proven by the draw list and by a numbered picture under `work/m5-keyboard-text-entry/pictures/`, and the frame's interface JSON reports which widget holds the focus (goal.md, *Performance*, JSON output)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

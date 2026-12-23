@@ -1,3 +1,3 @@
-**Now:** Typing, composition and the clipboard now reach the engine; 1 of 10 steps done
+**Now:** Tab now reaches every widget and marks the one it reaches; 2 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T15:09:00Z
+**Updated:** 2026-12-23T15:52:00Z

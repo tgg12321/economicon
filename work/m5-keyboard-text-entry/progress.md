@@ -227,3 +227,145 @@ which the public API analyzer makes a build error until they are declared.
   real-input-method check the summary already owes.
 - SDL also sends `SDL_EVENT_TEXT_EDITING_CANDIDATES`, the list an input method offers. Nothing in this goal
   shows candidates, so the pump ignores it; a game that wants to draw the candidate list itself would read it.
+
+### Decision: where the focus is kept, what a rebuild does to it, and what Tab does at a list or a table (T2, 2026-12-23)
+
+**The question.** A screen is cleared and built again every frame a game wants it to be, and the indexes are
+handed out again from the start. Something has to remember which widget the keyboard belongs to across that,
+and it must never come back as whichever widget took the index. Tab also has to have an answer at a list and
+a table, whose rows are not widgets of the tree at all.
+
+**Options for keeping it.**
+- *A `WidgetHandle` field beside the hovered and pressed ones* (chosen). `m5-widgets` settled the identity: a
+  handle is the index together with the number the tree gave that widget, counted up once per widget and
+  never handed out twice, and `WidgetOf` answers `NoWidget` for a handle whose widget is gone
+  (`src/Economicon.UI/WidgetHandle.cs:8`, `WidgetTree.cs:208`). The focus is the fourth thing a screen
+  remembers between frames after the hover, the press and the pointer's hold, and it is remembered the same
+  way, so "a widget removed while focused loses the focus" needs no code of its own.
+- *An index with a generation of the focus's own.* The same idea built twice, and two identities to keep in
+  step.
+- *A stable widget ID.* Those arrive with `m5-ui-control`; nothing in the tree has one yet, and inventing one
+  here would be the other goal's design made by this one.
+
+**What is answered as focused.** `Focused` is the handle's widget only while the keyboard can really reach
+it: its kind still takes the focus, and the screen still shows it. So a button disabled under the player's
+hands, and a widget in a tab he has just chosen away, both stop holding the keyboard without anything having
+to tell the tree so, which is the same rule the pointer already follows for a disabled button
+(`ButtonType.TakesPointer`). The handle itself is left alone, so a tab chosen back shows its widget focused
+again.
+
+**Options for the order.**
+- *Tree order, the order the screen reads in: a widget, then what it holds* (chosen). It is what the layout
+  and the draw already walk (`WidgetTree.Layout.cs`, `Descend`), so Tab visits the widgets in the order they
+  are drawn, and a kind that shows one child at a time hides the rest from Tab exactly as it hides them from
+  the layout, the draw and the hit test. The walk needs no stack and no array: the next widget is the first
+  child shown, else the next widget beside it, else the next beside the nearest widget above it.
+- *The order the widgets were added, which is the index order.* One forward scan, cheaper still, but wrong:
+  a table inside the chosen tab is added after the list that follows the tabs, and Tab would reach the list
+  first. The test
+  `FocusTheNext_OverAScreenOfEveryKind_VisitsWhatTakesFocusInTreeOrderAndWrapsAtTheEnd` is written on a
+  screen where the two orders differ, so it fails if the walk ever becomes an index scan.
+
+**What takes the focus.** A kind answers for itself, through `WidgetType.TakesFocus`, which is false unless
+the kind says otherwise - so a label and a container are not stops, a disabled button and checkbox are not
+stops while they are disabled, and a kind a mod registers is a stop the moment it says it is. This is a
+second question beside `TakesPointer` rather than the same one: a field that is read by the keyboard but not
+by the mouse, and a bar a mod draws that answers the mouse but holds no keys, are both reachable this way,
+and the two can differ per widget.
+
+**Tab at a list and at a table.** Each is one stop, not one stop per row: the rows are the widget's own, and
+a table of 10,000 rows would otherwise take 10,000 presses to walk past. goal.md already gives the rows to
+the arrow keys (*Done when* 2), so Tab enters the list, the arrows move inside it, and Tab leaves it for the
+next widget. The tabs widget is one stop too, for its strip of headers; what the chosen tab holds is the next
+stop along, which is how the keyboard gets into a tab's content without a key of its own.
+
+**Bringing the focus into view.** A widget a scroll container has taken out of sight is scrolled back by the
+least it takes, innermost container first. Moving the inner container's content moves the widget inside the
+outer one as well, so the box the next container up is measured against is carried down by however far the
+last one really moved, clamped to the range the last layout found. Measuring every container against the
+first box instead over-scrolls the outer ones, which the nested test
+(`Focus_AWidgetInAScrollContainerInsideAnother_ScrollsBothByTheLeastEachTakes`) catches: dropping that one
+line leaves the outer container at 40 where 20 brings the widget in.
+
+**What the mark looks like.** A pale blue two units thick, round all four edges of the widget, drawn after
+every widget and before whatever a kind draws over the whole frame, so a focused container is marked over
+the children inside it and a note opening over the screen still covers it. It is under the focused widget's
+own clip, so a focus a scroll container has taken out of sight shows nothing. Both the colour and the
+thickness are `WidgetLooks` values like every other, so a game or a theme passes its own, and a screen that
+marks the focus another way passes a thickness of nothing and gets no mark. Neutral colours are the
+engine's own test look, as goal.md asks of the pictures.
+
+**What a press does.** A press gives the keyboard to the widget it begins on, as every desktop does, and a
+press on something the keyboard cannot be given to - a label, a disabled button, the screen behind them -
+leaves the focus where it was rather than taking it away, so clicking a chart will not silence the field
+being typed in. The pointer leaving the window does not touch the focus either: the keyboard belongs to the
+screen, not to where the mouse is.
+
+## T2 (2026-12-23): the widget tree has a focus, a Tab order and a visible mark
+
+**What changed.** `WidgetTree` gained `Focused`, `IsFocused`, `TakesFocus`, `Focus`, `FocusTheNext` and
+`FocusThePrevious` (`WidgetTree.Focus.cs`), and `WidgetType` gained `TakesFocus`, which the button, the
+checkbox, the list, the table and the tabs answer. A press moves the focus (`WidgetTree.Pointer.cs`), and
+focusing a widget scrolls it back into view. The focused widget is drawn with a mark round its four edges,
+after every widget and before anything drawn over the whole frame, in `WidgetLooks.FocusMark` and
+`FocusMarkThickness`. `UiFrameReport` and its JSON carry `focusedWidget`, so an agent reading a frame sees
+where a typed key would land.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 121.3s` (build 22.0s, fast tests 90.8s,
+guard scan 8.5s; the 3 s per-test limit was not judged because other programs used 39% of the PC). 26 new
+tests. The ones that
+carry the task: `FocusTheNext_OverAScreenOfEveryKind_VisitsWhatTakesFocusInTreeOrderAndWrapsAtTheEnd` and
+`FocusThePrevious_FromNothingFocused_VisitsTheSameWidgetsBackwardsAndWrapsAtTheStart` (the order, both ways,
+with the wrap), `FocusTheNext_WithTheLabelTheDeadButtonAndTheHiddenButtonOnTheScreen_VisitsNoneOfThem`,
+`FocusTheNext_OnAnEmptyScreen_FocusesNothingWithoutError`,
+`Focused_AfterTheFocusedWidgetWasRemovedByARebuild_IsNoWidgetRatherThanWhatTookItsIndex`,
+`Focused_AWidgetDisabledWhileItHeldTheFocus_IsNoWidget`,
+`Focused_AWidgetInATabChosenAwayWhileItHeldTheFocus_IsNoWidget`,
+`ReportPointer_APressOnAWidgetThatTakesFocus_MovesTheFocusToIt`,
+`Focus_AWidgetBelowTheViewOfItsScrollContainer_ScrollsItUpIntoView`,
+`Focus_AWidgetAboveTheViewOfItsScrollContainer_ScrollsItBackTowardsTheTop`,
+`Focus_AWidgetInAScrollContainerInsideAnother_ScrollsBothByTheLeastEachTakes`,
+`WriteDrawList_TheFocusedWidget_PutsTheMarkRoundEachOfItsFourEdges`,
+`WriteDrawList_TheFocusOfAWidgetAScrollContainerHidesEntirely_PutsNoMarkInTheList`,
+`FocusTheNext_RoundAScreenOfAThousandWidgets_AllocatesNothing` (0 bytes over 2,000 moves on 1,000 widgets,
+after 20 warm-up moves) and
+`GameHostTests.NextFrame_AfterAClickOnAButton_ReportsThatButtonAsTheWidgetHoldingTheKeyboard`.
+
+The nested scroll test was checked against a mutation of the line it covers: dropping the carried-down box
+leaves the outer container scrolled to 40 instead of 20 and the test fails.
+
+**What I looked at, not only the tests.** The two pictures in `work/m5-keyboard-text-entry/pictures/`,
+written by `FocusPictureTests` and opened: `focus-on-the-button.png` shows the pale blue mark round the
+numbered button with the label, the checkbox and the list unmarked, and `focus-on-the-list.png` shows the
+same screen after two presses of Tab, with the mark round the list and the button plain again. The frame's
+JSON out of a running host, through the same writer a frame report uses, reads
+`{"widgetsLaidOut":0,"glyphRunsRebuilt":0,"uiDrawCalls":1,"hitTests":1,"focusedWidget":-1}` before the click
+and `"focusedWidget":1` after it.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: it declares the six members of the
+tree, the kind's `TakesFocus`, the two looks and the frame report's new field, which the public API analyzer
+makes a build error until they are declared. `UiFrameReportTests.Of_ATreeAndTheInterfacePass_...` and
+`Write_AFrameOfInterface_...` were renamed and extended because the report they check now carries a fifth
+field; both keep every assertion they had. Four host tests
+(`NextFrame_APressOnAButton_...`, `..._AClickOnATabHeader_...`, `..._AClickOnATableHeader_...`,
+`..._AClickOnATableRow_...`) read their pixel a mark's thickness further inside the widget: a click now
+gives the widget the keyboard, and the mark that follows lies along the very edge they used to sample. Every
+assertion is the one it was, at a point the mark does not cover. `WidgetPictureTests` reads its button's
+face the same way, and `work/m5-widgets/pictures/widgets-pressed.png` is written again: the picture that
+goal left shows a pressed button, and a pressed button now also holds the keyboard, so the mark belongs in
+it. The other two of that goal's pictures are unchanged.
+
+**The gate was red when the session opened, and not from this branch.** Two tests of
+`SampleScene.Run.Tests` failed because an earlier interrupted run had left the sample packs beside the test
+binaries renamed to `samples-aside`: the fixture moves that folder away for the length of one test and moves
+it back, and a run killed between the two leaves it moved. Renaming it back made all 44 pass. Follow-up: the
+fixture could put the folder back on set-up when it finds it moved, so an interrupted run does not leave the
+whole repository red for every session after it.
+
+**Follow-ups noticed, none of them this goal's.**
+- Nothing clears the focus by hand yet: `Cancel` leaving a field and a window losing the keyboard are T4's
+  and T6's, and each will want a way to say the screen holds nothing. The rule above means a screen that
+  simply stops showing the widget needs none.
+- A kind that shows one child at a time hides the rest from Tab through `ShownChild`, which the layout
+  fills in. A screen that has never been laid out reports every child shown, so the order is only right
+  after a layout. Every frame lays out before it reads keys, so nothing in the goal reaches it.
