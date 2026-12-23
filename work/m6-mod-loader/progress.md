@@ -838,3 +838,62 @@ Follow-ups noticed (not tasks):
   library it only sometimes needs pays for it at load. Nothing in the repo ships one.
 - `ContentPack.Read` after close is a fault, but `ContentPack.Files` still lists the closed pack's files; a
   host could enumerate a closed pack and get paths that no longer read.
+
+## 2026-12-23 - T10: a real engine assembly beside a mod, and the mod still gets the host's own
+
+The second of the three problems the final review found. *One engine* was proven only against a four-byte stub
+named `Economicon.Sim.dll`: a file no runtime could load, so the test could never tell "the host's copy won"
+from "the pack's copy was unloadable". The claim the goal makes needs a pack shipping a *real, readable*
+engine build.
+
+What changed (tests only; the loader needed no change, which is what the task set out to find out):
+- `New_WithRealEngineAssembliesStagedBesideTheMod_BindsTheModuleToTheHostsOwn` stages the host's own builds of
+  `Economicon.Sim.dll` and `Economicon.Core.dll` inside the pack beside the mod, loads the mod, makes its first
+  declared module, and asserts: the load itself is clean, the made module is the host's own `IModule` (a type
+  implements only the interface its own code was built against), its `Id` arrives as the host's `NamespacedId`,
+  and - asked the way the runtime asks when it binds one of the mod's references - the pack's own context
+  resolves both engine names to the very assembly instances the test is compiled against.
+- `Load_AnEngineAssemblyBesideTheMod_NeverOpensThePacksCopy` is the old stub test, renamed and given a real
+  staged assembly, with its narrower claim written at the top: it holds the pack's engine file with no sharing
+  for the whole load, so it proves the file is never opened - on the file, not on a flag the loader sets - and
+  it says in the test that it cannot show which copy won, because a loader that tried the pack's file and fell
+  back when the read failed would still pass it. The two sit beside each other and make the two halves of the
+  claim.
+
+The assertions are written without reflecting over the loaded type on purpose: `Type.GetInterfaces` and
+`Type.GetProperty` off `object.GetType()` are IL2075 errors in this repo, and the only ways to silence that are
+a suppression (forbidden to get green) or the trim-safe forms used here - `typeof(IModule).IsAssignableFrom`,
+which the loader itself already uses, and `AssemblyLoadContext.LoadFromAssemblyName`, which is the binder's own
+question. `Assembly.Location` is likewise IL3000, so the staged files are copied from `AppContext.BaseDirectory`.
+
+**The mutation (acceptance 2), run in this session:** `PackAssemblies.Load` changed from `=> null` to
+`=> FileNamed($"{assemblyName.Name}.dll") is { } path ? Take(path) : null`, so a pack's own file beats the
+host's. The new test went red at `Assert.That(loaded.Error, Is.Null)` - the mod's load is refused outright with
+`AssemblyNotStampedWithTier` on `code/TestMod.dll` ("this assembly carries no tier stamp"), because
+`SimAssemblyAttribute` is itself an engine type: once the mod is bound to the pack's `Economicon.Sim`, the
+host's `GetCustomAttribute<SimAssemblyAttribute>()` no longer finds the stamp the mod carries. That is exactly
+the two-of-every-engine-type fault the goal guards, surfacing at the first place the host reads a mod's
+metadata. `Declared_AModBuiltAgainstTheEngine_BindsToTheHostsOwnTypes` and the never-opened test stayed green
+under the mutation (no readable copy to prefer, and an unreadable one falls back), which is why the new test
+was needed. The mutation was reverted with `git checkout -- src/Economicon.Mods/PackAssemblies.cs`.
+
+Evidence:
+- `pwsh -NoProfile -File scripts/check.ps1` - **GREEN in 386.5s** (build 140.3s, fast tests 175.7s, guard
+  70.5s; the fast-test time limit was not judged, other programs used 51% of this PC).
+- `PackCodeTests` 18/18 green at this head; 1 failed under the mutation, 17 passed.
+- Looked at it through the CLI, not only the tests: staged a folder pack `testmod` carrying `code/mod.dll`
+  (the stand-in mod) *and* real `code/Economicon.Sim.dll` and `code/Economicon.Core.dll`, and ran
+  `econ run <scenario> --json` over it. `"pass":true`, 4 of 4 ticks, 2 systems, 1 code pack listed with its one
+  assembly, 0 errors, 0 failed assertions, 4 invariant checks clean. A pack shipping the engine runs exactly as
+  one that does not.
+
+Reason for the "Notes for review" line this session added: none. The guard scan reports the same eleven lines
+as at T9 and no new one; the renamed test (`Load_AnEngineAssemblyBesideTheMod_TakesTheHostsCopyAndNeverOpensThePacks`
+to `..._NeverOpensThePacksCopy`) is renamed because T10 splits its two claims in two, and the half it keeps is
+the narrower one its new name states.
+
+Follow-ups noticed (not tasks):
+- The staged engine copies are read from the test run's own output folder, so the pack ships the *same* build
+  the host runs. A genuinely stale build (an older engine with a member the mod's code no longer has) would
+  test the same path harder; building one would mean a second engine build in the test tree, which nothing
+  else needs.

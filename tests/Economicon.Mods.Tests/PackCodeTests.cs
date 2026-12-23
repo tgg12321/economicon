@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Text;
 using Economicon.Content;
 using Economicon.Content.Tests;
@@ -19,6 +21,11 @@ namespace Economicon.Mods.Tests;
 public sealed class PackCodeTests
 {
     private const string StandInMod = "TestMod";
+
+    /// <summary>The engine assemblies a mod is built on, which a pack may ship a stale build of.</summary>
+    private const string SimAssembly = "Economicon.Sim";
+
+    private const string CoreAssembly = "Economicon.Core";
 
     // The modules testmods/TestMod declares, in the order its declaration lists them, with the identity each
     // one is compiled with. A test that loads the mod gets these and nothing else; UndeclaredModule, which the
@@ -202,17 +209,62 @@ public sealed class PackCodeTests
         Assert.That(first.Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
     }
 
+    // The fault this whole goal is about: a pack shipping its own build of an engine assembly. If the loader
+    // read that copy, the mod's types would come from it and a run would hold two of every engine type. The
+    // files staged here are real, readable assemblies - the host's own builds - so a loader that preferred the
+    // pack's own file would load them and bind the mod to them rather than fail over a file it cannot read.
     [Test]
-    public void Load_AnEngineAssemblyBesideTheMod_TakesTheHostsCopyAndNeverOpensThePacks()
+    public void New_WithRealEngineAssembliesStagedBesideTheMod_BindsTheModuleToTheHostsOwn()
     {
         using var folder = TestFolder.Create();
         folder.WriteBytes(FileOf(StandInMod), File.ReadAllBytes(FilePathOf(StandInMod)));
-        folder.WriteBytes("code/Economicon.Sim.dll", [0x4D, 0x5A, 0x00, 0x00]);
+        StageTheHostsOwnBuildOf(folder, SimAssembly);
+        StageTheHostsOwnBuildOf(folder, CoreAssembly);
+        var code = new PackCode(OpenPack("shipstheengine", folder.Path));
 
-        // Held so no reader could get a byte of it: the host's copy is not merely preferred, the pack's file
-        // is never opened at all.
+        var loaded = code.Load(FileOf(StandInMod));
+
+        // The mod's own tier stamp is a type out of the engine, so a loader that served the pack's copy
+        // leaves the host reading for a stamp that is no longer the one the mod carries: the load refuses the
+        // mod here, before a module is ever made. Said out loud, because it is the first thing to go wrong.
+        Assert.That(loaded.Error, Is.Null, "the mod should load against the host's own engine");
+
+        var module = code.Declared(loaded).Modules[0].New();
+        var itsContext = AssemblyLoadContext.GetLoadContext(module.GetType().Assembly)!;
+
+        Assert.Multiple(() =>
+        {
+            // A type implements only the interface its own code was built against, so a module that is the
+            // host's own IModule was bound to the host's assembly, not to the copy staged beside it.
+            Assert.That(typeof(IModule).IsAssignableFrom(module.GetType()), Is.True);
+
+            // And the value type that interface names arrives as the host's own.
+            Assert.That(module.Id, Is.EqualTo(new NamespacedId("testmod:widgets")));
+
+            // Asked the way the runtime asks when it binds one of the mod's own references: out of the pack's
+            // own context, both engine names give the very assembly this test is compiled against.
+            Assert.That(
+                itsContext.LoadFromAssemblyName(new AssemblyName(SimAssembly)),
+                Is.SameAs(typeof(IModule).Assembly));
+            Assert.That(
+                itsContext.LoadFromAssemblyName(new AssemblyName(CoreAssembly)),
+                Is.SameAs(typeof(NamespacedId).Assembly));
+        });
+    }
+
+    // The narrower claim, and the only one that can be made about the file itself: the pack's copy is never
+    // opened. It is held with no sharing for the whole load, so a loader that read a byte of it would fail
+    // here. It cannot say which copy won - a loader that tried the pack's own file and fell back to the host's
+    // when that read failed would pass - which is what the test above is for.
+    [Test]
+    public void Load_AnEngineAssemblyBesideTheMod_NeverOpensThePacksCopy()
+    {
+        using var folder = TestFolder.Create();
+        folder.WriteBytes(FileOf(StandInMod), File.ReadAllBytes(FilePathOf(StandInMod)));
+        StageTheHostsOwnBuildOf(folder, SimAssembly);
+
         using var held = new FileStream(
-            folder.PathOf("code/Economicon.Sim.dll"),
+            folder.PathOf(FileOf(SimAssembly)),
             FileMode.Open,
             FileAccess.Read,
             FileShare.None);
@@ -305,6 +357,15 @@ public sealed class PackCodeTests
 
     /// <summary>Where a stand-in mod sits inside its pack: the path a manifest would carry.</summary>
     private static string FileOf(string assembly) => $"code/{assembly}.dll";
+
+    /// <summary>
+    /// Puts the host's own build of an engine assembly inside the pack, under the file name it carries: a
+    /// real, readable assembly, which is what a modder shipping a stale engine build beside a mod leaves.
+    /// </summary>
+    private static void StageTheHostsOwnBuildOf(TestFolder folder, string engine) =>
+        folder.WriteBytes(
+            FileOf(engine),
+            File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, $"{engine}.dll")));
 
     private static string PackFolderFor(string assembly) =>
         Path.Combine(AppContext.BaseDirectory, "packs", assembly);

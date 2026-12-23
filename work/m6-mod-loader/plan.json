@@ -159,7 +159,7 @@
         "The run still proves the pack's engine file was never opened, asserted on the file rather than on a flag the loader sets."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
