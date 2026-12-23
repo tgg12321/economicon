@@ -26,3 +26,35 @@ each push. A branch push starts nothing; that is intended. The local checks carr
   `m6-code-fingerprint` owns the content fingerprint. Keep line code in new files in `src/Economicon.Render`.
 - Two heavy checks at once have caused a false red: before `check.ps1 -Full`, look for another one running and wait.
   If a timing limit fails while the PC is busy, re-run alone before treating it as a fault. Never loosen it.
+
+## Planned 10 tasks (2026-12-22)
+
+**Why ten and not the eight goal.md sketches.** The approach's eight are kept as written; three of them are
+split or stand alone because three different outside things gate them, and a single blocked task would park
+work that can go on. `chart-load` with its allocation test and counts is its own task (T6) because it needs
+both chart kinds finished. The tooltip (T8, waits on `m5-widgets`), binding (T9, waits on `m5-data-binding`)
+and the held measurements (T10) each carry their own `blocked_by`, so whichever dependency lands first
+unblocks only its own task. Everything through T7 can be worked now.
+
+**What is on `main` and what is not.** `m5-layout-tree` is there: `WidgetTree` with `KindFor`/`IdOfKind`, a
+payload per widget, `UiDrawList` (quads, then glyph runs, each under a clip index), `UiDrawer`, `UiScale`,
+`TextLayout`/`TextDrawer`. `m5-widgets` (3 of 9 tasks) and `m5-data-binding` (6 of 9) are live branches, not
+on `main`; `m4-frame-bench` is 1 of 10. Publications are on `main` and already carry what T7 needs:
+`ViewLease.Tick` is the version marker that stops the same point being appended twice.
+
+**Order and risk.** The two risky parts come first and inside the task that uses the answer, as the plan
+skill asks. T1 opens with the reduction decision (1.6 million points read per frame if a full pass is kept).
+T3 opens with the line-form decision and the shader-tool question; it needs no spike of its own, because
+goal.md already names the fallback if `shadercross` cannot be built (one upright rectangle per pixel column,
+no new shader) and that fallback cannot stop the goal.
+
+**Files outside src/ these tasks will touch, each the agent's own change with a reason.** T3:
+`src/Economicon.Render/PublicAPI.Unshipped.txt`, `EngineShaders`, and - only if the shader form wins -
+three new committed files per shader stage under `Shaders/Compiled` (`.dxil`, `.spv`, `.msl`, the Metal file
+keeping its trailing blank line). T1, T2, T4, T5: `src/Economicon.UI/PublicAPI.Unshipped.txt`. T7 and T9:
+a `PublicAPI.Unshipped.txt` of its own in `testmods/TestMod.Presentation`. No process file is needed by any
+task.
+
+**Where the gate's "before" number comes from.** T1 records the full gate's time on this branch before any
+chart code lands, so the summary can state it before and after. No task re-runs the gates or waits on CI:
+`finish-goal` confirms the full check and CI once, at the end.
