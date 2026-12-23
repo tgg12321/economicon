@@ -526,3 +526,59 @@ the capture steps stay in the check job; keep one copy of the helpers both sides
 **T7's runs are started by the orchestrator.** A run by hand is the only one with a Mac. Commit the moved sprite on a
 throwaway branch `tmp/m4-sample-ci-moved-sprite`, push it, finish everything else T7 asks for, and then block T7 with
 "waits on the orchestrator starting the moved-sprite run". Its result will be written here and T7 unblocked.
+
+## 2026-12-23, T5: the Mac's two captures, its two references and the comparison that proved them
+
+**What changed** No code: the Mac's half of the check job, its two committed references and the tests that
+hold them were committed with the task's feature commit (19e2ca95), and this session closed the one thing
+left - the proof that the comparison runs and bites on a Mac - and recorded it. Q1 is answered in
+questions.md: the run by hand was started again on this branch and is green.
+
+**Evidence** `scripts/check.ps1` GREEN in 235.8s (build 146.7s, fast tests 81.9s, guard scan 7.1s; the 3s
+fast-test limit was not judged, other programs used 38% of this PC). The 32 tests that hold the Mac's half -
+`SampleCaptureStepsTests`, `SampleComparisonStepsTests`, `SampleReferenceTests`, `CiMachinesTests`,
+`GateSolutionTests` - pass. Run 51242771256 (`workflow_dispatch`, commit 6dadae8b, which has the references
+of 19e2ca95 behind it) is green in every job, Mac check job 158328786030:
+
+- `sample-macos-arm64-base  2560x1440 seed 1 variant base`, `tick 120 of 120 asked for, 4 frames on metal`,
+  `8 figures, 11 sprites, 3 glyphs, 2 packs`, `sha256 21a70e6f…9c4971 of 18735 bytes`.
+- `sample-macos-arm64-modded`, `tick 121 of 120 asked for, 4 frames on metal`,
+  `8 figures, 12 sprites, 3 glyphs, 4 packs`, `sha256 d65cb70d…301ecd of 18704 bytes`.
+- Both comparison steps: `Same against …/.github/sample-references/sample-macos-arm64-<variant>.png`,
+  `rule: exact-pixels, tolerance 0 per channel`, `measured: 0 of 3686400 pixels differ, largest channel
+  difference 0`.
+- Both uploads found 5 files each (picture, report, both streams, comparison report):
+  `sample-macos-arm64-base` (artifact 17634002846) and `sample-macos-arm64-modded` (17634122294).
+
+The two hashes the Mac printed are the hashes of the two committed references, so the pictures the Mac drew in
+this run are those files to the byte, and the comparison the goal asks for ran on a Mac against them.
+
+**What the Mac's pictures show** `gh run download` is outside the allowed command set, so the pictures opened
+are the committed references, which the run above proves are the Mac's own bytes. Base: a 2560x1440 near-black
+field with two diagonal runs of small squares in the top-left corner - red, green, blue, yellow, grey, blue -
+one repeated red square about three quarters of the way across the top, and `120` in small white text in the
+bottom-left corner. Modded: the same arrangement and the same eight figures, recoloured - the blue and most
+of the red squares are now crimson and pink, two green and two yellow squares remain, a small magenta square
+appears in the very top-right corner (the twelfth sprite the modded report counts, which the base does not
+have), and the corner text reads `121`. The two are plainly different pictures, and each matches its report:
+11 sprites and 2 packs at tick 120 against 12 sprites and 4 packs at tick 121.
+
+**Teeth** Two checks run in this session, each reverted at once. Deleting the modded capture step from the
+check job turned `CheckJob_CapturesBothSampleVariants_EachInAStepOfItsOwn` red, so a Mac job that silently
+dropped one of its two captures fails the quality checks. Setting the Mac's `captures` to `$false` in
+`ci-machines.ps1` turned five tests red - `CiMachines_ThatCaptureTheSampleScene_AreWindowsLinuxX64AndTheMac`,
+the three cases of `CiMachines_OnMainOrStartedByHand_HaveTheMacToo_RunningBothHalvesOfTheGate` and
+`SampleReferences_HoldNothingBeyondThosePicturesAndTheirProvenance` - so the Mac cannot be taken off the
+capture list, and its references cannot go missing, without the gate saying so. The solution filter cannot
+leave a variant out either: `MacGateFilter_HoldsEveryProjectOfTheSolution_ButTheTestsThatNeedAGpuDevice`
+holds the filter to every project of the solution but the seven test projects that need a GPU device, so both
+sample packs and the sample runner are always in it.
+
+**Notes for review** This session added none: it changed `questions.md`, `progress.md`, `plan.json` and
+`status.md` only.
+
+**Follow-ups** Two temporary branches from the capture work are still on GitHub
+(`tmp/m4-sample-ci-mac-capture`, `tmp/m4-sample-ci-mac-capture-2`); deleting a remote branch needs the owner.
+The Mac check job waited about 40 minutes for a hosted runner in this run, and an earlier dispatch was
+cancelled by that queue after 29 minutes; the Mac's part of a run is slow for that reason alone, not for
+anything the captures added (both captures and both comparisons together took 13 seconds).

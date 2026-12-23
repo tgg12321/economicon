@@ -119,7 +119,10 @@ hour, is what it needs.
 once; the Mac job's four capture and comparison steps then prove the comparison on a Mac before the merge.
 (b) The owner allows this session to push a temporary branch (or to run `gh workflow run`), and the agent
 proves it the same way it obtained the captures. (c) Accept the merge to `main` as the first Mac comparison.
-**Answer:** _(owner)_
+**Answer:** _(owner, 2026-12-23)_ (a). The run was started again by hand on this branch: run 51242771256
+(`workflow_dispatch`, commit 6dadae8b) is green in every job. Its Mac check job (158328786030) drew both
+pictures on Metal and both comparison steps printed `measured: 0 of 3686400 pixels differ` against the
+committed macOS ARM64 references, so the Mac comparison is proved before the merge.
 
 ## A6 (T6, 2026-12-23): The shipped build's pictures are named after it and checked beside the normal ones
 
