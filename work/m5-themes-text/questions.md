@@ -149,3 +149,24 @@ same digits everywhere. Measured at 0 bytes over 10,000 fills.
 
 **To change it later:** the value a caller hands over is part of the engine's declared surface, so a game
 calling it would have to change with it. The writing itself and the registration would not.
+
+## A6 (T5, 2026-12-23): A look can name a small picture beside its colours, sizes and font
+**Question:** How does a style name the picture a widget draws as its icon, and what happens when the
+picture or the font it names is not in any pack?
+
+**Options:**
+- *A style names its picture the same way it names its font, by ID, and a look-up before the first frame
+  turns both into what the drawing uses* (what I did): the picture lives in the pack at the path its ID
+  says, so a mod replaces it by shipping a file there, and a look that names a picture no pack holds is
+  refused at loading time with the file and line that named it.
+- *A style names no picture at all, and a widget holds its own*: nothing to refuse, but then a look cannot
+  change an icon without programming, which is the opposite of what this goal is for.
+- *The picture is asked for while a frame draws, and a missing one simply never appears*: no loading-time
+  refusal, and a wrong name would show as a silently blank corner instead of a message naming the file.
+
+**Chosen:** the first. It keeps pictures where every other piece of a look already lives, and a name that is
+wrong is a message about a pack rather than something missing on screen. No widget draws an icon yet; the
+looks can carry one from now on, and the widgets pick it up when they are styled.
+
+**To change it later:** the field is part of what a pack writes, so a look that names a picture would have to
+be rewritten; nothing else depends on it yet.

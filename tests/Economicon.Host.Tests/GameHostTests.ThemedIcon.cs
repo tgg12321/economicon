@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Render;
@@ -69,8 +70,27 @@ public partial class GameHostTests
             // committed box font; here the font's ID resolving to the number it was registered under is
             // what says a hosted game reaches the font the theme names.
             Assert.That(art.FontOf(table), Is.Not.EqualTo(PackFontResult.NoFont));
+
+            // And the same, read back as an agent reads it, with no window to look at.
+            var written = Styled(TheArtAsJson(theme, art), table);
+            Assert.That(written.GetProperty("icon").GetProperty("id").GetString(), Is.EqualTo(ThemesIcon));
+            Assert.That(written.GetProperty("icon").GetProperty("ready").GetBoolean(), Is.True);
+            Assert.That(
+                written.GetProperty("icon").GetProperty("failure").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(written.GetProperty("font").GetProperty("id").GetString(), Is.EqualTo(ThemesFont));
         });
     }
+
+    private static JsonDocument TheArtAsJson(ResolvedTheme theme, ThemeArt art)
+    {
+        using var output = new MemoryStream();
+        ThemeArtJson.Write(theme, art, output);
+        return JsonDocument.Parse(output.ToArray());
+    }
+
+    private static JsonElement Styled(JsonDocument written, int style) =>
+        written.RootElement.GetProperty("styles").EnumerateArray().Single(
+            each => each.GetProperty("style").GetInt32() == style);
 
     private static Rgba BehindTheIcon => new(32, 64, 128, 255);
 

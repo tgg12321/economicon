@@ -825,3 +825,5 @@ Economicon.UI.ThemeArt.FontOf(int style) -> int
 Economicon.UI.ThemeArt.IconOf(int style) -> Economicon.Render.ArtTexture?
 static Economicon.UI.ThemeArt.Of(Economicon.UI.ResolvedTheme! theme, Economicon.UI.FontLibrary! fonts, Economicon.Content.ContentLookup! files, Economicon.UI.IconSource! icons, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> Economicon.UI.ThemeArt!
 virtual Economicon.UI.IconSource.Invoke(Economicon.Core.NamespacedId icon) -> Economicon.Render.ArtTexture!
+Economicon.UI.ThemeArtJson
+static Economicon.UI.ThemeArtJson.Write(Economicon.UI.ResolvedTheme! theme, Economicon.UI.ThemeArt! art, System.IO.Stream! output) -> void

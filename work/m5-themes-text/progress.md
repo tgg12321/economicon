@@ -436,3 +436,87 @@ that line a registration falls on. (2) `FormatsNumbersItself` takes the library'
 the JSON but means an agent reading it while a load runs waits for the load; harmless today, worth a look if
 anything on a frame ever asks. (3) T3's follow-up (2) — a wording that leaves out one of the fallback's
 placeholders is not reported — is still open and still belongs to T8 or a follow-up.
+
+## 2026-12-23 — T5: Fonts and icons by ID, drawn through the host's art source
+
+A style now names a picture as well as a font (`icon`, beside `font`, checked to be a `pack:name` by the same
+stage), and `ThemeArt.Of(theme, fonts, files, icons, faults)` turns both IDs of every style of a resolved
+theme into what a frame draws with: `FontOf(style)` is the number the font's glyphs are asked for by (-1 where
+the style names none) and `IconOf(style)` the `ArtTexture` the renderer loaded by that ID (null where it names
+none). New in `src/Economicon.UI`: `ThemeArt`, `IconSource` (the delegate a host satisfies with
+`IRenderer.LoadTexture`), `ThemeArtJson`, `StyleField.Icon`, `Icon` on `StyleDef`, `PackStyle` and
+`ResolvedStyle`, and `FontLibrary.TryNumber` (internal). `PackArt.PathOf` became public so the UI checks a
+picture is in the packs at the one path the texture loader derives from an ID, rather than writing that path a
+second time. The committed pack now carries the font and the picture its plain table style names
+(`fonts/testpack.themes/body.ttf`, `art/testpack.themes/icon.png`).
+
+A style naming a font nothing registered is `missing-reference`, and one naming a picture no pack holds is
+the lookup's own kind (`file-not-in-pack`), each with the pack, file and line of the style def that named it
+and the ID in `Ids`. A faulted style keeps no font and no icon, so the theme resolves whole and the caller
+decides what to do with the faults, as `ThemeLibrary.Load` already leaves it.
+
+### Decision: how an icon ID that no pack holds becomes an error naming pack, file and line (T5, 2026-12-23)
+**Options:** (a) look the picture up in the load's packs first and ask the renderer only for one that is
+there; (b) ask the renderer for every icon and report what it failed with.
+**Sources:** the repo, opened in this session. `IRenderer.LoadTexture`
+(src/Economicon.Render/IRenderer.cs:111) hands back a handle at once and reads the file on the renderer's own
+loading thread; `ArtTexture.Failure` (src/Economicon.Render/ArtTexture.cs:37) is written by that thread, so
+(b) has nothing to report at the moment of the load and nothing a content fault could carry: the file's
+refusal reaches `PackArt.Refused` (PackArt.cs:45) with the pack and file, but never the line of the style
+that named the ID, and `tests/Economicon.Render.Tests/TextureLoadTests.cs:220` shows what (b) comes to - a
+texture left failed, the frames going on drawing and a line in the log. (a) uses the same `ContentLookup.Find`
+every pack file goes through, which is how a font from a pack is already refused
+(src/Economicon.UI/FontLibrary.Packs.cs:50-57).
+**Chosen:** (a). It is the only one that can name the pack, the file and the line a modder has to open, and
+it keeps a wrong name a fault of the load rather than a blank corner of the screen. The cost is one layered
+lookup per icon at theme-change time, which is the same lookup the renderer does a moment later.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 164.2s` (build ok, tests (fast) ok with the
+3s limit unjudged on a PC 36% busy, guard scan ok). 12 new tests. `ThemeArtTests` covers a style naming a
+registered font (the number and the face the library read), a style naming a font nothing registered (the
+kind, the ID, the pack, the file and the line, and no font left on the style), a style naming no font, a
+style naming a picture no pack holds (the same five, and no texture asked for at all), a style naming no
+icon, and a style number that is no style of the theme. `ThemeArtAllocationTests` holds `FontOf` and `IconOf`
+at 0 bytes over 10,000 measured reads after warm-up. `ThemeArtJsonTests` reads the written JSON back for a
+font that resolved, a font that did not, and a style that names neither.
+`GameHostTests.ThemedIcon_InAHostGivenItsPacksAsTheArtSource_LoadsByItsIdAndReachesTheGpu` is the acceptance
+item for a hosted game: a `GameHost` given `new PackArt(packs.Lookup).Open`, a view that looks the theme's art
+up with `frame.Renderer.LoadTexture`, and the icon arriving on the GPU with no failure, read back through
+`ThemeArtJson` as well as off the handle. `ThemeLoadTests` gained the icon of the committed pack's table and
+a malformed icon ID; `ResolvedThemeJsonTests` gained the icon as a written value and as an empty one.
+
+**What I looked at, not only the tests.** `econ` still has no UI def types in its registry (goal.md, *Missing
+on main*, left to `m5-layout-files`), so I printed `ThemeArtJson` for both themes of the committed pack from a
+throwaway test in a real host (since removed). The plain theme: style 0 and the column with no font and no
+icon; the table with font `testpack.themes:body` as number 0 and icon `testpack.themes:icon` `"ready":true`,
+`"failure":null`; the header class with the same two, which is the class taking them from the kind's own
+style. The dark theme, which sets neither, came out with the same font and icon under both table styles -
+the theme built on another reaching through to the picture beneath it. No faults in either.
+
+**Routine choices, one line each.** Chose a delegate (`IconSource`) over taking `IRenderer`: it is the one
+seam the lookup needs, the code-quality rule names a delegate for exactly that, and a presentation assembly
+then does not take a renderer to resolve a theme. Chose two parallel arrays with `FontOf`/`IconOf` over a
+`StyleArt` value per style: a struct of the two would have a default whose font is 0, which is a real font,
+and the two accessors read like `ResolvedTheme`'s own. Chose to put `StyleField.Icon` last in the enum rather
+than beside `Font`, so every other field keeps the number it has in the declared API and the file does not
+renumber under `m5-widgets` beside it; `ResolvedTheme.FieldCount` now counts from `Icon`. Chose to let a
+faulted style keep no font and no icon rather than refusing to build the art at all, which is how a faulted
+load already leaves the styles. Chose `ThemeArtJson` beside `ResolvedThemeJson` rather than widening that
+writer, because a caller without a renderer has no art to write and the font's own state is already in
+`FontLibraryJson`.
+
+**Notes for review, with reasons.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `ThemeArt`,
+`IconSource`, `ThemeArtJson`, `StyleField.Icon` and `Icon` on the three style records are the engine's API,
+since a game's host looks a theme's art up and its widgets draw with it. `src/Economicon.Render/PublicAPI.Unshipped.txt`
+changed: `PackArt.PathOf` went public so the UI can see a pack holds an icon's picture without writing the
+texture loader's path a second time. `tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj` gained the
+committed themes pack as content and links `ThemeDefs.cs` and `ThemeModule.cs` from the UI tests, because a
+hosted game needs the def types and the pack files to load a theme at all.
+
+**Follow-ups noticed.** (1) The committed themes pack's `body.ttf` is a box font, which only the test reader
+reads: a host that calls `FontLibrary.Load` on it leaves the font unreadable. T6 or T7 should add a real
+TrueType file to that pack (as `testpack-base-game-fonts` holds `real.ttf` beside `body.ttf`) before anything
+draws its text. (2) Two styles naming one icon each ask the icon source for it; the renderer answers with the
+same handle both times, so nothing is loaded twice, but the lookup does walk the packs once per style.
+(3) A fault names the line the style def starts on and not the line of the `font` or `icon` field itself,
+which is T2's follow-up (1) and the same cause: `PackStyle` keeps one place per def.

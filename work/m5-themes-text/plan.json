@@ -75,7 +75,7 @@
         "Reading a resolved font or icon per frame allocates 0 bytes."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
