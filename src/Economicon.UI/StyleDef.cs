@@ -51,6 +51,13 @@ public sealed record StyleDef
     /// <summary>The <c>pack:name</c> of the font the widget's text is drawn in.</summary>
     public string? Font { get; init; }
 
+    /// <summary>
+    /// The <c>pack:name</c> of the picture the widget draws as its icon, which the pack holds at the path
+    /// the texture loader derives from that ID. Text rather than a reference, for the reason
+    /// <see cref="Font"/> is.
+    /// </summary>
+    public string? Icon { get; init; }
+
     /// <summary>The size the widget's glyphs are asked for, in logical pixels.</summary>
     public PixelsDef? FontSize { get; init; }
 

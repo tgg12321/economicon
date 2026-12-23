@@ -25,22 +25,34 @@ internal static class ThemePacks
     internal static ContentLoad Loaded(ThemeLibrary themes, ImmutableArray<string> folders)
     {
         using var packs = PackSet.Open(folders);
-        return ContentLoad.Of(packs, DefTypes(), new RuleValueCatalogue([]), themes.Load);
+        return Loaded(themes, packs);
     }
+
+    /// <summary>
+    /// Loads packs the caller holds open, for a test that reads the packs' own files too: resolving a
+    /// theme's icons looks them up in the same packs the defs came from.
+    /// </summary>
+    internal static ContentLoad Loaded(ThemeLibrary themes, PackSet packs) =>
+        ContentLoad.Of(packs, DefTypes(), new RuleValueCatalogue([]), themes.Load);
+
+    /// <summary>
+    /// Writes one def file per pack into <paramref name="folder"/> and opens them, left open for the caller
+    /// to load and to look files up in. Every pack after the first depends on the first, as in
+    /// <see cref="Written(ThemeLibrary, TestFolder, ValueTuple{string, string}[])"/>.
+    /// </summary>
+    internal static PackSet Open(TestFolder folder, params (string Pack, string Defs)[] packs) =>
+        PackSet.Open(Folders(folder, packs));
+
+    /// <summary>One pack of defs, written and opened.</summary>
+    internal static PackSet Open(TestFolder folder, string defs) => Open(folder, (Pack, defs));
 
     /// <summary>
     /// Writes one def file per pack into <paramref name="folder"/> and loads them in the order given. Every
     /// pack after the first depends on the first, which is how a mod says it comes after what it patches.
     /// </summary>
     internal static ContentLoad Written(
-        ThemeLibrary themes, TestFolder folder, params (string Pack, string Defs)[] packs)
-    {
-        var folders = packs
-            .Select((each, at) => TestPacks.PackAt(
-                folder, each.Pack, at == 0 ? null : packs[0].Pack, ("defs/themes.json", each.Defs)))
-            .ToImmutableArray();
-        return Loaded(themes, folders);
-    }
+        ThemeLibrary themes, TestFolder folder, params (string Pack, string Defs)[] packs) =>
+        Loaded(themes, Folders(folder, packs));
 
     /// <summary>One pack of defs, written and loaded.</summary>
     internal static ContentLoad Written(ThemeLibrary themes, TestFolder folder, string defs) =>
@@ -51,4 +63,10 @@ internal static class ThemePacks
         themes.Styles.Single(style => string.Equals(style.Id.ToString(), id, StringComparison.Ordinal));
 
     private static DefTypeRegistry DefTypes() => ModuleDefTypes.Of(new ThemeModule());
+
+    private static ImmutableArray<string> Folders(TestFolder folder, (string Pack, string Defs)[] packs) =>
+        packs
+            .Select((each, at) => TestPacks.PackAt(
+                folder, each.Pack, at == 0 ? null : packs[0].Pack, ("defs/themes.json", each.Defs)))
+            .ToImmutableArray();
 }

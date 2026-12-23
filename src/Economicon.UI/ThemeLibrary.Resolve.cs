@@ -172,6 +172,7 @@ public sealed partial class ThemeLibrary
         Set(style.Foreground, style, from, StyleField.Foreground);
         Set(style.Accent, style, from, StyleField.Accent);
         Set(style.Font, style, from, StyleField.Font);
+        Set(style.Icon, style, from, StyleField.Icon);
         Set(style.FontSize, style, from, StyleField.FontSize);
         Set(style.Height, style, from, StyleField.Height);
         Set(style.Gap, style, from, StyleField.Gap);
@@ -197,6 +198,7 @@ public sealed partial class ThemeLibrary
         Foreground = from[(int)StyleField.Foreground]?.Foreground,
         Accent = from[(int)StyleField.Accent]?.Accent,
         Font = from[(int)StyleField.Font]?.Font,
+        Icon = from[(int)StyleField.Icon]?.Icon,
         FontSize = from[(int)StyleField.FontSize]?.FontSize,
         Height = from[(int)StyleField.Height]?.Height,
         Gap = from[(int)StyleField.Gap]?.Gap,

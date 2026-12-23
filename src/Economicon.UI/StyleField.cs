@@ -41,4 +41,10 @@ public enum StyleField
 
     /// <summary>How a container places its children across that direction.</summary>
     CrossAlignment,
+
+    // Added after the fields above and numbered after them, so a field that was here before keeps the
+    // number it had.
+
+    /// <summary>The picture the widget draws as its icon.</summary>
+    Icon,
 }

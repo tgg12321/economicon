@@ -30,6 +30,12 @@ public readonly record struct ResolvedStyle
     /// <summary>The font the widget's text is drawn in, by ID.</summary>
     public NamespacedId? Font { get; init; }
 
+    /// <summary>
+    /// The picture the widget draws as its icon, by ID. The texture it is loaded into is
+    /// <see cref="ThemeArt.IconOf"/>'s, looked up once per theme change.
+    /// </summary>
+    public NamespacedId? Icon { get; init; }
+
     /// <summary>The size the widget's glyphs are asked for, in logical pixels.</summary>
     public int? FontSize { get; init; }
 

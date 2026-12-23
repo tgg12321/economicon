@@ -70,6 +70,7 @@ Economicon.Render.OrthographicCamera.Zoom.init -> void
 Economicon.Render.PackArt
 Economicon.Render.PackArt.Open(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtFile
 Economicon.Render.PackArt.PackArt(Economicon.Content.ContentLookup! lookup) -> void
+static Economicon.Render.PackArt.PathOf(Economicon.Core.NamespacedId id) -> string!
 Economicon.Render.PassReport
 Economicon.Render.PassReport.Batches.get -> int
 Economicon.Render.PassReport.Batches.init -> void

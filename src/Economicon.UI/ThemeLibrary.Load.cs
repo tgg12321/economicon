@@ -29,6 +29,8 @@ public sealed partial class ThemeLibrary
 
     private const string FontField = "font";
 
+    private const string IconField = "icon";
+
     private const string BasedOnField = "basedOn";
 
     private const string PaddingField = "padding";
@@ -115,6 +117,7 @@ public sealed partial class ThemeLibrary
             Foreground = TheColour(def, "foreground", written.Foreground, faults),
             Accent = TheColour(def, "accent", written.Accent, faults),
             Font = written.Font is null ? null : TheId(def, FontField, written.Font, faults),
+            Icon = written.Icon is null ? null : TheId(def, IconField, written.Icon, faults),
             FontSize = ThePixels(def, "fontSize", written.FontSize, faults),
             Height = ThePixels(def, "height", written.Height, faults),
             Gap = ThePixels(def, "gap", written.Gap, faults),

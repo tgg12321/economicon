@@ -53,6 +53,7 @@ public class ThemeLoadTests
             Assert.That(table.Foreground, Is.EqualTo(new Rgba(27, 27, 27, 255)));
             Assert.That(table.Accent, Is.EqualTo(new Rgba(59, 110, 165, 255)));
             Assert.That(table.Font, Is.EqualTo(new NamespacedId("testpack.themes:body")));
+            Assert.That(table.Icon, Is.EqualTo(new NamespacedId("testpack.themes:icon")));
             Assert.That(table.FontSize, Is.EqualTo(14));
             Assert.That(table.Height, Is.EqualTo(22));
             Assert.That(table.Padding, Is.EqualTo(new Padding(8, 4, 8, 4)));
@@ -133,6 +134,7 @@ public class ThemeLoadTests
     [TestCase("\"mainAlignment\": \"middle\"", "is no 'mainAlignment' the engine names")]
     [TestCase("\"crossAlignment\": \"Stretch\"", "is no 'crossAlignment' the engine names")]
     [TestCase("\"styleClass\": \"\"", "A style class is a name")]
+    [TestCase("\"icon\": \"icon\"", "is no 'icon'")]
     public void Load_AValueTheEngineCannotRead_ReportsThePackFileAndLineOfThatValue(string written, string said)
     {
         using var folder = TestFolder.Create();

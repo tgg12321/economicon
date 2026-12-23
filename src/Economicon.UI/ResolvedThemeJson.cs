@@ -59,6 +59,7 @@ public static class ResolvedThemeJson
         WriteColour(writer, "foreground", resolved.Foreground, theme.SourceOf(style, StyleField.Foreground));
         WriteColour(writer, "accent", resolved.Accent, theme.SourceOf(style, StyleField.Accent));
         WriteText(writer, "font", resolved.Font?.ToString(), theme.SourceOf(style, StyleField.Font));
+        WriteText(writer, "icon", resolved.Icon?.ToString(), theme.SourceOf(style, StyleField.Icon));
         WriteSize(writer, "fontSize", resolved.FontSize, theme.SourceOf(style, StyleField.FontSize));
         WriteSize(writer, "height", resolved.Height, theme.SourceOf(style, StyleField.Height));
         WriteSize(writer, "gap", resolved.Gap, theme.SourceOf(style, StyleField.Gap));

@@ -19,7 +19,7 @@ public sealed class ResolvedTheme
     public const int NothingStyled = 0;
 
     // How many fields a style has, taken from the last of them, so the arrays and the enum cannot drift.
-    internal const int FieldCount = (int)StyleField.CrossAlignment + 1;
+    internal const int FieldCount = (int)StyleField.Icon + 1;
 
     private readonly ResolvedStyle[] _styles;
     private readonly NamespacedId[] _widgets;

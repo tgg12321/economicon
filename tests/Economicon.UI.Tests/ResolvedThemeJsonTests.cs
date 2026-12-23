@@ -72,6 +72,7 @@ public class ResolvedThemeJsonTests
             Assert.That(column.GetProperty("crossAlignment").GetProperty("value").GetString(), Is.EqualTo("stretch"));
             Assert.That(column.GetProperty("gap").GetProperty("value").GetInt32(), Is.EqualTo(6));
             Assert.That(table.GetProperty("font").GetProperty("value").GetString(), Is.EqualTo("testpack.themes:body"));
+            Assert.That(table.GetProperty("icon").GetProperty("value").GetString(), Is.EqualTo("testpack.themes:icon"));
             Assert.That(Inset(table.GetProperty("padding").GetProperty("value")), Is.EqualTo((8, 4, 8, 4)));
             Assert.That(table.GetProperty("background").GetProperty("value").GetString(), Is.EqualTo("#f0f0f0ff"));
         });
@@ -89,6 +90,7 @@ public class ResolvedThemeJsonTests
             Assert.That(column.GetProperty("background").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(column.GetProperty("padding").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(column.GetProperty("font").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(column.GetProperty("icon").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
 
