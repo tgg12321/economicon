@@ -28,6 +28,9 @@ internal sealed partial class WarmthView
     public partial RowsOf<Reading> Readings { get; }
 
     [Bound]
+    public partial RowsOf<Station> Stations { get; }
+
+    [Bound]
     public void Cool() => Warmth--;
 
     [Bound("warm")]
