@@ -750,3 +750,10 @@ that also builds outgrows its context.
 
 **Follow-up closed.** The `frames`/`spritesSkipped` follow-up above is now T8; `host.responseSubmission`
 belongs with it.
+
+**Follow-up: a second load-sensitive fast test.** The stop gate's fast run after the finish commits went red on
+`Call_CarryingATokenThatIsNotThisRuns_SaysTheTokenWasWhatWasWrong_AndExitsWithTheEngineCode`: 3.1s against the
+3s fast-test limit, with the gate itself noting other programs on 6% of the PC. It runs in 92-109 ms on its
+own (three runs), was last changed on `main` on 2026-12-15 (930447e4) and this branch touches no file near it,
+so it is the same load story as A7 and the window-pump test, in a third place. The fast gate was GREEN in
+94.8s ten minutes earlier on the same commit. It belongs with the goal that measures this PC's load.
