@@ -16,7 +16,7 @@ namespace Economicon.UI;
 /// <c>view.Rows</c>): a view model holding no property of a kind has no reader of it, so binding a widget to
 /// a kind it could never hold does not compile.
 /// </remarks>
-public sealed class BoundValues<TView>
+public sealed partial class BoundValues<TView>
     where TView : class, IBoundView
 {
     private readonly TView _view;
@@ -123,9 +123,16 @@ public sealed class BoundValues<TView>
 
     /// <summary>
     /// Writes the value of every bound property whose version moved into its widget, and answers how many
-    /// widgets it wrote into. A widget it left alone is not stale, so the next layout skips it.
+    /// widgets it wrote into. A widget it left alone is not stale, so the next layout skips it. Allocates
+    /// nothing.
     /// </summary>
-    public int Refresh() => RefreshedTexts() + RefreshedTruths();
+    /// <param name="tick">
+    /// The tick of the publication this frame is drawing, which is where a charted series puts the point it
+    /// records. A frame drawing a publication the charts already hold records none, and so does -1, the tick
+    /// before the world has published once. Widgets that are not charts pay it no attention.
+    /// </param>
+    public int Refresh(long tick) =>
+        RefreshedTexts() + RefreshedTruths() + AppendedPoints(tick) + ShownBarCharts();
 
     private int RefreshedTexts()
     {

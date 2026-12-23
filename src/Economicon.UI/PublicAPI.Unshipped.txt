@@ -87,14 +87,19 @@ Economicon.UI.BoundKind.Rows = 4 -> Economicon.UI.BoundKind
 Economicon.UI.BoundKind.Text = 0 -> Economicon.UI.BoundKind
 Economicon.UI.BoundKind.Truth = 3 -> Economicon.UI.BoundKind
 Economicon.UI.BoundKind.Whole = 1 -> Economicon.UI.BoundKind
+Economicon.UI.BoundFixedPoint
 Economicon.UI.BoundRows
 Economicon.UI.BoundText
 Economicon.UI.BoundTruth
+Economicon.UI.BoundWhole
 Economicon.UI.BoundValues<TView>
 Economicon.UI.BoundValues<TView>.BoundValues(TView! view) -> void
 Economicon.UI.BoundValues<TView>.Clicked(Economicon.UI.WidgetTree! tree, int widget) -> bool
 Economicon.UI.BoundValues<TView>.Gives(Economicon.UI.WidgetTree! tree, int widget, string! name, Economicon.UI.BoundCommand! give) -> void
-Economicon.UI.BoundValues<TView>.Refresh() -> int
+Economicon.UI.BoundValues<TView>.Charts(Economicon.UI.BarChartWidget! chart, string! name, int column, Economicon.Render.Rgba colour, Economicon.UI.BoundRows! rows) -> void
+Economicon.UI.BoundValues<TView>.Charts(Economicon.UI.ChartSeries! series, string! name, Economicon.UI.BoundFixedPoint! point) -> void
+Economicon.UI.BoundValues<TView>.Charts(Economicon.UI.ChartSeries! series, string! name, Economicon.UI.BoundWhole! whole) -> void
+Economicon.UI.BoundValues<TView>.Refresh(long tick) -> int
 Economicon.UI.BoundValues<TView>.Rows(string! name, Economicon.UI.BoundRows! rows) -> Economicon.UI.RowSource!
 Economicon.UI.BoundValues<TView>.Shows(Economicon.UI.CheckboxWidget! widget, string! name, Economicon.UI.BoundTruth! truth) -> void
 Economicon.UI.BoundValues<TView>.Shows(Economicon.UI.TextWidget! widget, string! name, Economicon.UI.BoundText! text) -> void
@@ -963,9 +968,11 @@ static Economicon.UI.WidgetTree.Text.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Tooltip.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTypes.Engine.get -> Economicon.Core.NamespacedId
 virtual Economicon.UI.BoundCommand.Invoke(int index) -> void
+virtual Economicon.UI.BoundFixedPoint.Invoke(int index) -> Economicon.Core.Fixed64
 virtual Economicon.UI.BoundRows.Invoke(int index) -> Economicon.UI.RowSource!
 virtual Economicon.UI.BoundText.Invoke(int index) -> string!
 virtual Economicon.UI.BoundTruth.Invoke(int index) -> bool
+virtual Economicon.UI.BoundWhole.Invoke(int index) -> long
 virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
 virtual Economicon.UI.WidgetType.ChildShown(Economicon.UI.WidgetTree! tree, int widget, out Economicon.UI.LaidOutRect box) -> int
 virtual Economicon.UI.WidgetType.Clicked(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void

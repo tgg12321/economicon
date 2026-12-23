@@ -33,7 +33,7 @@ public class BoundValuesTests
         _bound.Shows(widget, "Place", _view.Text);
         _view.Place = "Rimehold";
 
-        _bound.Refresh();
+        _bound.Refresh(tick: 0);
 
         Assert.That(widget.Text, Is.EqualTo("Rimehold"));
     }
@@ -56,7 +56,7 @@ public class BoundValuesTests
         _bound.Shows(widget, "Freezing", _view.Truth);
         _view.Freezing = true;
 
-        _bound.Refresh();
+        _bound.Refresh(tick: 0);
 
         Assert.That(widget.Checked, Is.True);
     }
@@ -69,9 +69,9 @@ public class BoundValuesTests
         _bound.Shows(text, "Place", _view.Text);
         _bound.Shows(checkbox, "Freezing", _view.Truth);
         _view.Place = "Rimehold";
-        _bound.Refresh();
+        _bound.Refresh(tick: 0);
 
-        Assert.That(_bound.Refresh(), Is.Zero);
+        Assert.That(_bound.Refresh(tick: 0), Is.Zero);
     }
 
     [Test]
@@ -81,10 +81,10 @@ public class BoundValuesTests
         var checkbox = new CheckboxWidget("Freezing", new FixedAdvanceFontFace(), PixelSize);
         _bound.Shows(text, "Place", _view.Text);
         _bound.Shows(checkbox, "Freezing", _view.Truth);
-        _bound.Refresh();
+        _bound.Refresh(tick: 0);
         _view.Freezing = true;
 
-        Assert.That(_bound.Refresh(), Is.EqualTo(1));
+        Assert.That(_bound.Refresh(tick: 0), Is.EqualTo(1));
     }
 
     // Acceptance of the task this was built for: a frame in which no bound property's version moved lays
@@ -100,10 +100,10 @@ public class BoundValuesTests
         tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Text), new WidgetLayout { Grow = 1 }, text);
         tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Checkbox), new WidgetLayout { Grow = 1 }, checkbox);
         _view.Place = "Rimehold";
-        _bound.Refresh();
+        _bound.Refresh(tick: 0);
         tree.LayOut(120, 60);
 
-        _bound.Refresh();
+        _bound.Refresh(tick: 0);
         tree.LayOut(120, 60);
 
         Assert.That(tree.WidgetsLaidOutAgain, Is.Zero);

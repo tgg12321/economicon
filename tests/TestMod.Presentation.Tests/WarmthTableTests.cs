@@ -94,7 +94,7 @@ public class WarmthTableTests
         var tree = new WidgetTree();
         tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Text), new WidgetLayout { Grow = 1 }, label);
         tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Checkbox), new WidgetLayout { Grow = 1 }, whole);
-        bound.Refresh();
+        bound.Refresh(tick: 0);
         tree.LayOut(ColumnWidths[0] + ColumnWidths[1], RowsShown * RowHeight);
 
         Assert.Multiple(() =>

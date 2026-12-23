@@ -40,7 +40,7 @@ internal sealed class BoundValuesAllocationTests
         _view.Place = "Rimehold";
         var written = -1;
 
-        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => written = _bound.Refresh());
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => written = _bound.Refresh(tick: 0));
 
         Assert.Multiple(() =>
         {
@@ -96,7 +96,7 @@ internal sealed class BoundValuesAllocationTests
                 // binding hands the widget the string itself and never builds one.
                 _view.Place = Places[run % Places.Length];
                 _view.Freezing = run % 2 == 0;
-                written = _bound.Refresh();
+                written = _bound.Refresh(tick: 0);
             });
 
         Assert.Multiple(() =>
