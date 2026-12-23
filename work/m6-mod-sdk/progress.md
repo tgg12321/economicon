@@ -873,3 +873,42 @@ passed. `ShippedPackagesTests` and `HouseStyleStaysOutOfAModsBuildTests` 39 pass
 `GREEN in 134.0s`, no new "Notes for review" line.
 
 **Both tasks:** no new notes for review, no process file touched, no test removed, skipped or loosened.
+
+## Adversary round 2 (2026-12-23, commit 885790e1)
+
+**Verdict: SHIP.** No findings. Round 2 confirmed only round 1's two fixes, each by reverting it in the
+adversary's own worktree and watching the new test fail.
+
+- **T9 confirmed.** With `EconomiconModNeedsTheGeneratedAssemblyInfo` deleted from
+  `Economicon.ModSdk.targets`, `ModOutsideTheRepositoryTests` went from 22 passed to `Failed: 1, Passed: 21`,
+  the failure being `SimulationModWritingItsOwnAssemblyInfo_FailsWithTheMessageNamingBothProperties` on all
+  three assertions (`Expected: not equal to 0 / But was: 0`, `Missing: < "ECON0004" >`) — the original
+  symptom, so the test catches the defect itself and not a side effect. Two probes beyond the goal's own
+  fixtures: tier **A** with the property off is refused with exactly `ECON0004` (the `or` branch is live),
+  and every pre-existing tier L/A fixture still builds, so the target does not fire on the unset default.
+- **T10 confirmed.** With the `<AdditionalFiles Include="...BannedSymbols.txt" />` line deleted,
+  `ModForcingACollectionOrSleeping_FailsWhateverTierItNames` failed on all three assertions and
+  `ModReadingTheWallClock_...` still passed (it rides the sim list) — the new test is now the only guard on
+  that line.
+- **Nothing new broken.** `f42eaa79..HEAD` touches only the targets file (+16, an additive target), the
+  out-of-repo test file (+118, new fixtures and one added `TestCase`, nothing removed, skipped, renamed or
+  loosened), `plan.json`, `progress.md` and `status.md`. Fast check `GREEN in 80.3s` in the adversary
+  worktree, the same nine "Notes for review" lines round 1 cleared and no new one. Guardrails clean; the
+  owner layer in `status.md` passes the style rules.
+
+**The local full gate is red again, for the same reason, and it is not this goal's.** `check.ps1 -Full` on
+this machine came back `RED in 1,032.5s`, all 24 failures the one shared `OneTimeSetUp` of the quality
+fixture stopping on `System.TimeoutException : git add --all was stopped after 00:01:00`. Round 1 measured
+the same red at merge-base `97c33a2c`. Run on its own, with nothing building beside it, the whole quality
+project came back `Failed: 1, Passed: 399` — every one of the goal's 24 mod-SDK tests green, the single
+failure `BaseBuildCacheTests.Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures`,
+again a child-process timeout, in a pre-existing CLI test this goal does not touch. CI on the branch head is
+the reference.
+
+**Follow-ups from round 2 (not tasks):**
+
+- The T9 error keys on `GenerateAssemblyInfo` alone. A modder setting one of the SDK's other assembly-info
+  properties is not covered, but none of those stops `CoreGenerateAssemblyInfo` writing the attribute, so no
+  stamp is lost.
+- The out-of-repo fixture now builds 13 mod projects in one `OneTimeSetUp`. Fine today; worth watching if
+  more fixtures are added, since each is a real restore and build into a fresh temp folder.
