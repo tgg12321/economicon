@@ -183,3 +183,25 @@ picture a capture takes?
 and the frame it is answered in inside one request, which is the only way the two can be the same frame.
 **To change it later:** one `ServedArgument`, the reading of it in the host's screenshot method, the serve's
 refusal and four tests; a client that never names `press` sees no difference.
+
+## Q1 (T9, 2026-12-23): Should the three-system check be started by hand on this branch now?
+**Decision:** Start the full check by hand on this goal's branch, so the Mac takes part?
+**Why it matters:** The Mac only joins a check that somebody starts by hand or that runs after a merge. Until one runs, nobody has seen the sample driven live on all three systems.
+**Choices:**
+- **Start one now** (recommended): About an hour of build-server time. The three systems are proven before the work reaches you, and anything only the Mac breaks is found and fixed here.
+- **Leave it to the merge**: Nothing to start. The Mac is first checked after the work has merged, so a break there lands on the main line and is fixed afterwards.
+**Recommendation:** The whole point of this work is that all three systems are proven. Finding a Mac break after the merge costs more than the hour.
+**Question:** The check workflow runs on a goal branch only when it is started by hand; the Mac joins the
+machine list only for that event or for main (`.github/ci-machines.ps1:48-54`, `.github/workflows/ci.yml:5-13`).
+T9 asks for the live-control proof on Windows x64, Linux x64 and macOS ARM64. Who starts that run?
+**Context:** Everything T9 builds is pushed and green locally: `.github/sample-control.ps1` with its tests,
+the four control steps and four comparison steps in the check job, the two uploads, and the served-picture
+program the job runs on every machine. The last two pushes are `aa9f1dfa` and `76fff7c0`. The run wanted is
+the `check` workflow, event `workflow_dispatch`, ref `goal/m4-control-screenshots`
+(`gh workflow run check --ref goal/m4-control-screenshots`), which is outside the `gh` set an agent may run.
+**Options:** (a) The orchestrator or the owner starts that one run and T9 reads its result: the controlled
+runs and their eight comparisons on Windows, Linux and the Mac, and the served-picture step on all four
+machines. (b) Wait for the goal's pull request: a pull request's machine list has no Mac, so this would
+prove two systems and leave the third to the merge. (c) Change which events bring the Mac in: that is the
+owner's rule from 2026-12-22, made because branches waited on hosted Macs.
+**Answer:** _(owner)_

@@ -1026,3 +1026,117 @@ surface.
   on the main thread on every machine). Deciding which of those two shapes to use is the next session's.
 
 **Follow-ups** (not tasks): the two from the session before this one still stand.
+
+### T9 (continued): the three-system check is wired; the run that proves it is the owner's to start (aa9f1dfa, 76fff7c0)
+
+**Where T9 stands.** Everything T9 asks for is built, and every part of it is green on this PC. The one thing
+left is a run of the check workflow on the build servers: a goal branch's pushes start nothing
+(`.github/workflows/ci.yml:5-13`, owner 2026-12-22), and the Mac joins a run only for `workflow_dispatch` or
+for main (`.github/ci-machines.ps1:48-54`). Starting one is outside the `gh` set an agent may run, so T9 is
+parked on Q1 with the exact run named, as the orchestrator note above says to.
+
+**What changed.**
+
+- `.github/sample-control.ps1`: CI's controlled run. It starts the sample with `--control` at the capture
+  specification (the two documented capture lines with `--capture <picture>` replaced by `--control <run
+  folder>`), waits for the connection file, and drives the run with the `econ` that ships, one process per
+  request: pause, a picture of the window frame, a picture of the scene's own view, ten steps, the tick, the
+  state hash, a run to a tick of the client's choosing, both pictures again, stop. It names the two pictures
+  of the held frame `sample-<system>-<arch>-control-<variant>.png` and
+  `sample-<system>-<arch>-controlview-<variant>.png`, so `sample-comparison.ps1 -Build control` and
+  `-Build controlview` hold each to the one reference committed for that machine and variant, and leaves the
+  report, every request with its reply, both streams and the pair taken after the run was driven on beside
+  them. It is red when the run served nothing, when a request was refused, when the held frame is of an
+  earlier tick than the references, when ten steps did not move ten ticks, when a run-to landed elsewhere,
+  when a picture is of the wrong size, or when the run complained.
+- `.github/workflows/ci.yml`: four control steps and four comparison steps in the check job on the machines
+  `matrix.captures` marks, every one of them `if: ${{ matrix.captures && !cancelled() }}` and bounded, before
+  every sample upload; two uploads of their own (`sample-<trail>-control-<variant>`), `if-no-files-found:
+  error`, carrying both pictures, both comparison reports, the difference pictures a failure leaves, the
+  report, the replies and both streams.
+- The served-picture cases now reach every system. They are `ServedScreenshotTests` in
+  `tests/Economicon.Cli.Rendering.Tests`: the registered view, the mod's own view (T8) and the two refusals
+  `econ serve` answers (T7, T9). They need a GPU device, which macOS makes only on a process's main thread
+  where no test runs, so that project is out of the macOS gate. It now has a `Main` of its own
+  (`ServedScreenshotTests.Smoke.cs`) and the check job runs it on every machine, unconditioned, as it already
+  runs the host's.
+- `Serving` (the test helper four projects share) no longer makes its own thread: it asks `ServeThread.For`
+  where a serve runs. Under a test runner that is a thread of its own, exactly as before; under the smoke
+  program `MainThreadServes` hands it the process main thread while the cases run on a thread. See the
+  decision record below.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 65.9s` (build 11.8 s, fast tests 48.2 s,
+guard scan 5.9 s; the 3 s fast limit was judged, other programs used 6 % of this PC).
+
+- `SampleControlTests` (slow tier, 4 cases, 46 s): `SampleControl_OfTheBaseVariant_HoldsAndKeepsWhatItDid`
+  and `SampleControl_OfTheModdedVariant_HoldsAndKeepsWhatItDid` drive the real sample through the real helper
+  and check the whole sequence, both pictures, the report and the replies file;
+  `SampleControl_WhenTheRunServesNothing_ExitsRed_AndKeepsBothStreams` and
+  `SampleControl_WhenAnEarlierRunsPicturesAreStillThere_ExitsRed_AndDoesNotReadThemAsThisRuns` cover the two
+  ways a step could go green having driven nothing.
+- `SampleControlStepsTests` (12 cases) and `ServedPictureStepsTests` (2) hold the workflow to those steps.
+  `SampleComparisonStepsTests` now reads the comparisons that name no build, so the capture comparisons stay
+  its subject and the controlled run's are the new file's; one line, because the task adds comparisons of a
+  second kind.
+- The bug each catches: a platform where live control is broken going green (the served-nothing case), a
+  comparison passing over a picture an earlier run left behind, a run pictured one way only, a held frame at
+  the wrong tick, steps that move no tick, and a control step that stopped running or ran on some machines.
+- `ServedScreenshotTests` still passes under the test runner (4 cases, Release), and
+  `Economicon.Cli.WithoutSdl.Tests` (8 cases), which links the same helper.
+
+**Looked at it, not only the tests.** Release build, both documented lines, through the real CI helpers:
+
+- `.github/sample-control.ps1 ... -Variant base` -> 19 requests answered, 4 frames on `direct3d12`, 8 figures,
+  3 glyphs, 2 packs; both pictures 2560x1440, sha256 `21a70e6f...`, 18,735 bytes each.
+- `... -Variant modded` -> the same, 4 packs; both pictures sha256 `d65cb70d...`, 18,704 bytes each. The run
+  was paused at tick 122, the held pictures show tick 121, the ten steps took it 123 to 132 with 18 frames
+  drawn, the state hash was `bc59cbbe92b4ca3b` (the same as the by-hand run of the session before this one),
+  `world:run-to --tick 137` landed on 137 and the pictures taken after it show tick 136.
+- `.github/sample-comparison.ps1` on all four pictures against the two committed Windows references:
+  **0 of 3,686,400 pixels differ** each time, exact pixels, tolerance 0. No reference was touched.
+- I opened the modded picture: eight figures in the mod's pink and crimson with its green and yellow accents,
+  the tick `121` written along the bottom left, and the magenta mark of the press in the top right corner -
+  a run answering an input, pictured by a client over the control API rather than by a capture.
+- I opened the served pictures the smoke program draws, decoded pixel by pixel: the registered view is 6x5
+  and red in every pixel (the view paints the whole picture it is given, at the size asked for, not the
+  host's); the mod's own view is 8x5 and holds the warmth its world published - `27` at the stove's own cell
+  (5,1), falling through `24`, `21`, `1e`, `1b` to `18` at the far column - and the picture taken before any
+  tick ran is black, which is the subscription starting empty. That is the mod's view drawn by the mod's own
+  code through the public module API, read back as a picture by a request any view answers.
+
+### Decision: how the served-picture cases reach macOS (T9, 2026-12-23)
+**Options:** (a) Put `tests/Economicon.Cli.Rendering.Tests` into the macOS gate filter: it fails there, because
+a GPU device is made only on the process main thread and a test never runs on one (work/m4-gpu-spike,
+questions Q3 and A5: "the Mac draws from a small test program but not from the automatic tests"). (b) Drive a
+real `econ serve` from a shell, as `sample-control.ps1` drives the sample: the shipped `econ` hands in no
+presentation views and a serve handed none builds no host and loads no graphics
+(`src/Economicon.Cli/Program.cs:86-100`), so there is nothing to picture until the mod loader exists (M6).
+(c) Give the project a `Main` that runs the four cases, as `tests/Economicon.Host.Tests` already does for the
+host's: the cases start a serve on a thread (`Serving`), so the device would still be made off the main
+thread and the Mac would still fail. (d) (c) with the threads the other way about: the cases run on a thread
+and each serve they start takes the main thread, which is where a shell runs one anyway.
+**Sources:** the repository's own finding, re-read this session: `work/m4-gpu-spike/questions.md` Q3 and A5,
+`tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj` ("Smoke entry point keeps GPU work on the process
+main thread on macOS") and its `Main` in `GameHostTests.Orders.cs`; `.github/ci-machines.ps1` and
+`.github/macos-gate.slnf` for what the Mac runs. The experiment: the smoke program runs the four cases in
+4.8 s and exits 0 on this PC, and exits non-zero printing the case's own failure when one is made to throw.
+**Chosen:** (d). It is the shape the repo already uses for the host, it is the only one that puts the device
+where macOS wants it, and it costs one seam: `Serving` asks `ServeThread.For` where its serve runs, which is
+a thread of its own under a test runner (unchanged, and what every fast test still gets) and the lent main
+thread under the smoke program. Four small types, all test-side; no production code knows about it.
+
+**Notes for review added by this task.** `.github/sample-control.ps1` (new, CI: the controlled run CI drives)
+and `.github/workflows/ci.yml` (CI: the control steps, their comparisons and their uploads, and the step that
+runs the served-picture cases as a program on every machine). The `gate-rest.slnf` and three
+`PublicAPI.Unshipped.txt` notes are earlier tasks' and the merge's, listed above. No test was removed,
+renamed or skipped; no setting, golden or budget changed.
+
+**What is left in T9.** One run of the check workflow started by hand on this branch, which is Q1. Everything
+else is in place: criteria 1 and 2 (the sample's `--control`, the client sequence, both picture modes, no
+silent skip), 3 (the eight comparisons, proven exact on this machine), 4 (the mod's view and the serve's
+rendering and refusal cases on every machine) and 5 (the uploads, no frame-time budget on software drivers,
+and the pictures opened and recorded above).
+
+**Follow-ups** (not tasks): the two from the earlier sessions still stand. New: `MainThreadServes.Lend` drains
+a serve nobody stopped by letting it go rather than ending it, because ending it means reaching it as a
+client; no case leaves one, and a case that did would leave a serve running until the program exits.
