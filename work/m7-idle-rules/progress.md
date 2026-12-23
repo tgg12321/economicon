@@ -779,3 +779,34 @@ timing run is where that gets separated from scheduler contention.
 **Notes for review.** Unchanged and both with reasons above: `.github/macos-gate.slnf` (the two new projects
 appended under T1), `src/Economicon.Content/PublicAPI.Unshipped.txt` (`DefDatabase.AllOf<TDef>()` made public
 under T1/T2, with its own test in `DefDatabaseTests`).
+
+## T10 (2026-12-23): the sample content check finds its data mod again
+The check of the shipped packs (`tests/Economicon.Quality.Tests/SampleValidationTests.cs`) found the sample
+data mod by the one thing that used to tell it apart - a sample folder with a manifest and no project - and
+T6's `samples/IdleGameMod` is a second folder of that shape, so `.Single(...)` threw in the static
+initializer and all 13 tests of the class failed with a `TypeInitializationException`. The finder now asks
+which pack a sample changes: the code-free samples whose manifest names the base pack above as a dependency,
+read with the engine's own `PackManifest.Read`. That is still a find on disk and names no sample data pack,
+so `SamplePackNamesTests` stays green.
+
+**Evidence.** Red first: with the old criterion widened to an array and `.Single()` kept, a filtered run of
+`SampleValidationTests` failed 14 of 14 on the same type-initializer throw. Green after the dependency
+filter: 14 of 14 passed (9 s). The new guard test
+`TheSamplesThatChangeTheBasePackWithoutCode_AreOnePack` was proved against a probe: a scratch
+`samples/ZzProbeMod/pack` declaring the base pack as its dependency and carrying no code made that one test
+fail and left the other 13 passing, which is the point of it - a third pack folder is a named failure, not a
+class that cannot initialize. The probe folder was deleted again. `check.ps1`: GREEN in 122.0s, with the two
+standing notes and no new one.
+
+**Looked at it, not only the tests.** Ran the CI step itself, `.github/sample-validation.ps1` over the built
+econ: both loads hold, the second over `samples/SampleBasePack/pack samples/SampleDataMod/pack` - the pack
+folder the finder now picks - with `pack sample.mod/1.0.0  follows-dependency after sample`, defs checked, 0
+content errors and a whole fingerprint.
+
+**Routine choices.** The data mod is the first match rather than the only one (`[0]`, not `.Single()`): a
+second mod of the base pack committed later is a real data mod to validate, so the class keeps working and
+the guard test is what says a choice has appeared. The base pack's ID is read off its manifest rather than
+spelled out, because the pack folder is already named in the class and its ID is not.
+
+**Follow-up (not a task).** The CI step still names both pack folders itself; that is CI's own documented
+command, and the scans `SamplePackNamesTests` runs do not reach `.github`.

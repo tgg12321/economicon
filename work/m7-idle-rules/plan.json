@@ -145,7 +145,7 @@
         "All 13 tests of `SampleValidationTests` pass in `check.ps1 -Full`, and CI on the branch head is green on Windows and macOS."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
