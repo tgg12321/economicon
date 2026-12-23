@@ -21,10 +21,14 @@ internal sealed class SessionStartClaimTests
     private const int FromPeer = 3;
     private const long AtTick = 7;
 
+    // The hash over the bytes one build of a mod's assembly was loaded from.
+    private const ulong TheFirstBuild = 0x0A77_196A_8F3F_31F7;
+
     [Test]
     public void Read_TheLargestClaimAPeerCanSend_ReadsEveryPartBackWithinTheLimit()
     {
-        var claim = Plays.TheHeaviestClaim(SessionStartClaim.MostPacks, SessionStartClaim.MostModules);
+        var claim = Plays.TheHeaviestClaim(
+            SessionStartClaim.MostPacks, SessionStartClaim.MostModules, SessionStartClaim.MostCodeFiles);
         var written = Written(claim);
 
         var claimed = SessionStartClaim.Read(written, FromPeer, AtTick);
@@ -38,8 +42,97 @@ internal sealed class SessionStartClaimTests
                 "a claim a peer may send has to fit one message of the transport");
             Assert.That(claimed.Packs, Has.Length.EqualTo(SessionStartClaim.MostPacks));
             Assert.That(claimed.Modules, Has.Length.EqualTo(SessionStartClaim.MostModules));
+            Assert.That(claimed.Code, Has.Length.EqualTo(SessionStartClaim.MostCodeFiles));
             Assert.That(claimed.ContentHash, Is.EqualTo(claim.ContentHash));
             Assert.That(claimed.Value, Is.EqualTo(claim.Value), "the number its parts add up to");
+        });
+    }
+
+    /// <summary>
+    /// A peer whose packs brought code claims every assembly with the hash of the bytes it was loaded from,
+    /// so the ordering peer sees which build of a mod the other is running and not only its version.
+    /// </summary>
+    [Test]
+    public void Read_AClaimOfAPeerWhosePacksBroughtCode_ReadsBackEveryAssemblyWithTheHashItWasLoadedFrom()
+    {
+        var claim = ContentFingerprint.Of(
+            [new FingerprintedPack("testpack.mod", new PackVersion(1, 0, 0))],
+            [],
+            [new FingerprintedCode("testpack.mod", "code/TestMod.dll", TheFirstBuild)],
+            contentHash: 0);
+
+        var claimed = SessionStartClaim.Read(Written(claim), FromPeer, AtTick);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(claimed.Code, Is.EqualTo(claim.Code), "the code its packs brought");
+            Assert.That(claimed.Value, Is.EqualTo(claim.Value), "the number its parts add up to");
+        });
+    }
+
+    [Test]
+    public void Read_AClaimWhoseCodeCountWasChanged_RefusesItNamingThePeerAndTheTick()
+    {
+        var written = Written(Plays.TheHeaviestClaim(packs: 0, modules: 0, codeFiles: 2));
+
+        // Behind the kind byte and counts of zero packs and zero modules, so the code count is next.
+        written[1 + (2 * sizeof(uint))] = 0xFF;
+
+        var refusal = Assert.Throws<ByteFormatException>(() => ReadOf(written));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain("Peer 3").And.Contain("tick 7"));
+            Assert.That(refusal.What, Does.Contain("claimed pack code"));
+        });
+    }
+
+    // The pack an assembly came from is a pack ID like any other, so a claim naming it as something no pack
+    // could be called is refused where the bytes are read rather than compared.
+    [Test]
+    public void Read_AClaimWhoseCodeNamesAPackIdThatIsNotOne_RefusesItNamingThePeerAndTheTick()
+    {
+        var writer = new ByteWriter(128);
+        writer.WriteByte(PeerMessage.SessionStartKind);
+        writer.WriteCount(0);
+        writer.WriteCount(0);
+        writer.WriteCount(1);
+        writer.WriteText("Not A Pack");
+        writer.WriteText("code/TestMod.dll");
+        writer.WriteUInt64(TheFirstBuild);
+        writer.WriteUInt64(0);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => ReadOf(writer.Written.ToArray()));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain("Peer 3").And.Contain("tick 7"));
+            Assert.That(refusal.Message, Does.Contain("is not a pack ID"));
+            Assert.That(refusal.What, Does.Contain("claimed pack code pack"));
+        });
+    }
+
+    // A path longer than a path inside a pack may be is not a path a loader could have read, so the claim
+    // is refused at its own bound rather than held as text no pack could hold.
+    [Test]
+    public void Read_AClaimWhoseCodePathIsLongerThanAPackAllows_RefusesItNamingThePeerAndTheTick()
+    {
+        var writer = new ByteWriter(SessionStartClaim.MostBytes);
+        writer.WriteByte(PeerMessage.SessionStartKind);
+        writer.WriteCount(0);
+        writer.WriteCount(0);
+        writer.WriteCount(1);
+        writer.WriteText("testpack.mod");
+        writer.WriteText(new string('z', ContentLimits.MaxPathLength + 1));
+        writer.WriteUInt64(TheFirstBuild);
+        writer.WriteUInt64(0);
+
+        var refusal = Assert.Throws<ByteFormatException>(() => ReadOf(writer.Written.ToArray()));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal!.Message, Does.Contain("Peer 3").And.Contain("tick 7"));
+            Assert.That(refusal.What, Does.Contain("claimed pack code file"));
         });
     }
 

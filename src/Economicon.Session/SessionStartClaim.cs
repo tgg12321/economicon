@@ -10,12 +10,13 @@ namespace Economicon.Session;
 /// <summary>
 /// What a peer tells the peer that orders the turns before the first tick: the content fingerprint of its
 /// run, which is the packs it loaded with their versions in load order, the modules it registered with their
-/// versions, and the hash over every resolved def. The ordering peer compares every claim with its own and
-/// refuses the game at the first part that differs, so a peer running other content or another build is
-/// caught at the start rather than as a drifted hash (design section 8).
+/// versions, every assembly those packs brought with the hash of the bytes it was loaded from, and the hash
+/// over every resolved def. The ordering peer compares every claim with its own and refuses the game at the
+/// first part that differs, so a peer running other content or another build - a mod rebuilt under its old
+/// version included - is caught at the start rather than as a drifted hash (design section 8).
 /// </summary>
 /// <remarks>
-/// One claim carries all three parts and is compared part by part, so one difference refuses once however
+/// One claim carries all four parts and is compared part by part, so one difference refuses once however
 /// many parts the fingerprint grows. Read with the bounded reader like every other message off a transport,
 /// because on a real network it comes from a peer nothing here controls (design section 11).
 /// </remarks>
@@ -34,9 +35,26 @@ internal static class SessionStartClaim
     /// </summary>
     internal const int MostPacks = 256;
 
+    /// <summary>
+    /// The most assemblies a claim says its packs brought: as many as its packs, which is what fits one
+    /// message of a session of the engine's own capacities beside everything else a claim carries. A save
+    /// and a replay allow four times as many, because neither is bounded by a message; a game that loads
+    /// more than this is refused where the claim is written rather than where it is read.
+    /// </summary>
+    internal const int MostCodeFiles = MostPacks;
+
     // A module takes its length, one character of text and its three version numbers at the very least, so a
     // claim cannot ask for an array larger than the message it came in. A pack entry is built the same way.
     private const int SmallestEntryBytes = sizeof(uint) + 1 + (3 * sizeof(int));
+
+    // The least one assembly of a claim takes: its pack's length and one character, its path's length and
+    // one character, and the hash of the bytes it was loaded from.
+    private const int SmallestCodeBytes = (2 * (sizeof(uint) + 1)) + sizeof(ulong);
+
+    // The most one assembly of a claim takes: a pack ID and a path inside that pack, each as long as one
+    // may be, with their lengths and the hash.
+    private const int LargestCodeBytes =
+        (2 * sizeof(uint)) + NamespacedId.MaxPackIdLength + ContentLimits.MaxPathLength + sizeof(ulong);
 
     // The most one module of a claim takes: an ID as long as an ID may be, with its length and its versions.
     private const int LargestModuleBytes = sizeof(uint) + NamespacedId.MaxLength + (3 * sizeof(int));
@@ -45,8 +63,10 @@ internal static class SessionStartClaim
     private const int LargestPackBytes = sizeof(uint) + NamespacedId.MaxPackIdLength + (3 * sizeof(int));
 
     /// <summary>
-    /// The most bytes a claim can take: the kind byte, the two counts, <see cref="MostPacks"/> packs and
-    /// <see cref="MostModules"/> modules whose IDs are each as long as an ID may be, and the content hash. A
+    /// The most bytes a claim can take: the kind byte, the three counts, <see cref="MostPacks"/> packs,
+    /// <see cref="MostModules"/> modules whose IDs are each as long as an ID may be,
+    /// <see cref="MostCodeFiles"/> assemblies named at the longest a pack ID and a path may be, and the
+    /// content hash. A
     /// message longer than this is refused before a single field of it is read, so what a peer sends is
     /// bounded whatever it says about itself; a session of the engine's own capacities carries more than this
     /// in one message (<see cref="PlaySessionBuilder.DefaultMessageByteLimit"/>), which the claim's tests pin.
@@ -55,6 +75,7 @@ internal static class SessionStartClaim
         sizeof(byte)
         + sizeof(uint) + (MostPacks * LargestPackBytes)
         + sizeof(uint) + (MostModules * LargestModuleBytes)
+        + sizeof(uint) + (MostCodeFiles * LargestCodeBytes)
         + sizeof(ulong);
 
     /// <summary>
@@ -70,6 +91,8 @@ internal static class SessionStartClaim
         ArgumentNullException.ThrowIfNull(fingerprint);
         RefuseMoreThanAClaimCarries("packs", fingerprint.Packs.Length, MostPacks, nameof(fingerprint));
         RefuseMoreThanAClaimCarries("modules", fingerprint.Modules.Length, MostModules, nameof(fingerprint));
+        RefuseMoreThanAClaimCarries(
+            "assemblies", fingerprint.Code.Length, MostCodeFiles, nameof(fingerprint));
 
         into.Clear();
         into.WriteByte(PeerMessage.SessionStartKind);
@@ -89,6 +112,17 @@ internal static class SessionStartClaim
             into.WriteInt32(module.Version.Major);
             into.WriteInt32(module.Version.Minor);
             into.WriteInt32(module.Version.Patch);
+        }
+
+        // Every assembly the peer's packs brought, with the hash of the bytes it was loaded from: what tells
+        // one build of a mod from another under the same version. Empty where no pack carried code, which
+        // costs the count alone and leaves such a claim the bytes it was before the part existed.
+        into.WriteCount(fingerprint.Code.Length);
+        foreach (var assembly in fingerprint.Code)
+        {
+            into.WriteText(assembly.PackId);
+            into.WriteText(assembly.Path);
+            into.WriteUInt64(assembly.Hash);
         }
 
         into.WriteUInt64(fingerprint.ContentHash);
@@ -160,9 +194,29 @@ internal static class SessionStartClaim
 
         var packs = ReadPacks(ref reader, message.Length);
         var modules = ReadModules(ref reader);
+        var code = ReadCode(ref reader);
         var contentHash = reader.ReadUInt64("claimed content hash");
         reader.ExpectEnd();
-        return ContentFingerprint.Of(packs, modules, [], contentHash);
+        return ContentFingerprint.Of(packs, modules, code, contentHash);
+    }
+
+    private static FingerprintedCode[] ReadCode(ref ByteReader reader)
+    {
+        var count = reader.ReadCount("claimed pack code", MostCodeFiles, SmallestCodeBytes);
+        var code = new FingerprintedCode[count];
+        for (var at = 0; at < count; at++)
+        {
+            code[at] = new FingerprintedCode(
+                reader.ReadPackId("claimed pack code pack"),
+
+                // A path inside a pack is bounded by what the content reader would accept: the path is
+                // named and compared, never opened, so what a reader owes it is a length it cannot grow
+                // past and valid text.
+                reader.ReadText("claimed pack code file", ContentLimits.MaxPathLength),
+                reader.ReadUInt64("claimed pack code hash"));
+        }
+
+        return code;
     }
 
     private static FingerprintedPack[] ReadPacks(ref ByteReader reader, int claimBytes)
