@@ -191,42 +191,31 @@ public class CiWorkflowTests
         {
             Assert.That(check, Does.Contain("include: ${{ fromJSON(needs.machines.outputs.check) }}"));
             Assert.That(check, Does.Contain("uses: ./.github/actions/gate with: tests: ${{ matrix.tests }} solution: ${{ matrix.gate-solution }}"));
+            Assert.That(JobNamed("check-cli"), Does.Contain("os: ${{ fromJSON(needs.machines.outputs.split) }}"));
+            Assert.That(JobNamed("check-cli"), Does.Contain("tests: Engine solution: .github/gate-cli.slnf"));
             Assert.That(quality, Does.Contain("os: [windows-latest, ubuntu-latest]"));
             Assert.That(quality, Does.Contain("uses: ./.github/actions/gate with: tests: Quality"));
         });
     }
 
-    // Branches run no Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
+    // A finished goal's pull request is the only full run its branch gets, so losing that trigger would merge work
+    // nothing checked; a push trigger wider than main brings back the runs nobody waits for. Pull requests run no
+    // Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
     [Test]
-    public void CheckWorkflow_RunsOnEveryPush_EveryNight_AndByHand()
+    public void CheckWorkflow_RunsOnEveryPullRequest_EveryPushToMain_EveryNight_AndByHand()
     {
         var triggers = CiWorkflow.Lines()
             .Where(line => string.Equals(line.File, "ci.yml", StringComparison.Ordinal))
             .Select(line => line.Text)
             .SkipWhile(text => !string.Equals(text, "on:", StringComparison.Ordinal))
-            .TakeWhile(text => !string.Equals(text, "env:", StringComparison.Ordinal))
+            .Skip(1)
+            .TakeWhile(text => text.Length == 0 || text[0] is ' ' or '#')
+            .Where(text => !text.TrimStart().StartsWith('#'))
             .Select(text => text.Trim());
 
-        Assert.That(triggers, Is.SupersetOf(["push:", "schedule:", "workflow_dispatch:"]));
-    }
-
-    // A pull request from this repo has the push run of the same commit, and a second one doubled every finished
-    // goal's wait. Every job that starts on its own must say so, or it would run twice; one that needs another job
-    // is skipped with it, unless a condition of its own starts it anyway, as the comparing job's does.
-    [Test]
-    public void CheckWorkflow_LeavesAPullRequestFromThisRepoToThePushRun()
-    {
-        const string PushOrFork =
-            "if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}";
-        var twice = CiWorkflow.JobsOf("ci.yml")
-            .Where(name => !JobNamed(name).Contains(" needs: ", StringComparison.Ordinal))
-            .Where(name => !JobNamed(name).Contains(PushOrFork, StringComparison.Ordinal));
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(twice, Is.Empty);
-            Assert.That(JobNamed("compare-trails"), Does.Contain("if: ${{ !cancelled() && needs.machines.result != 'skipped' }}"));
-        });
+        Assert.That(
+            string.Join(' ', triggers).Trim(),
+            Is.EqualTo("push: branches: [main] pull_request: schedule: - cron: '40 7 * * *' workflow_dispatch:"));
     }
 
     // The step is the script's exit code or it is nothing: a run ending in a pipe reports the last command's

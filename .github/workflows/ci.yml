@@ -1,8 +1,11 @@
 name: check
 
+# A goal's branch is pushed at every green step, and each push replaced the run of the one before it: 68 of 78 runs
+# were cancelled unread while finished work waited behind them. So a branch is run in full once it has a pull
+# request, which is when its goal is finished, or when somebody starts it by hand (owner, 2026-12-22).
 on:
   push:
-  # For forks alone: a branch of this repo has the push run of the same commit, so each job skips its pull request.
+    branches: [main]
   pull_request:
   # Every night on main, so the Mac checks run daily whether or not anything merged.
   schedule:
@@ -23,8 +26,7 @@ env:
   # Equality is what CI proves, not speed. Unset anywhere else, and the proofs then run the scenario's own
   # 100,000 entities.
   ECONOMICON_CI_ENTITIES: 10000
-# Agents push at every green step, so a branch's older run is superseded by its newer one; cancelling it keeps
-# the hosted queue short while several goals run at once.
+# A pull request's older run is superseded by its newer one; cancelling it keeps the hosted queue short.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -32,11 +34,11 @@ concurrency:
 jobs:
   # Which machines this run uses, and so how many trails the comparing job waits for: one place says both.
   machines:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       check: ${{ steps.choose.outputs.check }}
+      split: ${{ steps.choose.outputs.split }}
       systems: ${{ steps.choose.outputs.systems }}
       trails: ${{ steps.choose.outputs.trails }}
     steps:
@@ -148,11 +150,34 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File .github/sample-validation.ps1 -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
 
+  # The CLI's tests on Windows and Linux, whose check job leaves them out (.github/ci-machines.ps1).
+  check-cli:
+    needs: machines
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.machines.outputs.split) }}
+    runs-on: ${{ matrix.os }}
+    # The limit only stops a run that hangs.
+    timeout-minutes: 90
+    # As in the check job, for the reasons given there.
+    env:
+      VSTEST_CONNECTION_TIMEOUT: 300
+      ECONOMICON_CI_TIMEOUT_SCALE: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The gate, with main's gate script
+        uses: ./.github/actions/gate
+        with:
+          tests: Engine
+          solution: .github/gate-cli.slnf
+
   # The other half of the gate's tests, on machines of their own: they build and run whole copies of the repo one
   # after another, and in the check job they doubled its time (owner, 2026-12-22). The Mac runs them in its check
   # job. Linux ARM64 does not: they test the tools, and that machine is there for the engine's results.
   quality:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     strategy:
       fail-fast: false
       matrix:
@@ -184,7 +209,6 @@ jobs:
   # One machine, and not the matrix of the check job: a package carries the same build output wherever it was
   # packed, and the three systems already build and test those four projects in their own gates.
   packages:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-latest
     # 27 s of pack on the owner's PC from a cold checkout (work/m6-mod-sdk/progress.md, T8), and the hosted
     # runners take several times that on build work. The limit only stops a run that hangs.
@@ -248,7 +272,6 @@ jobs:
   # owner's PC against a 42 s Release build, so a matrix would pay for the build three times to run seconds of
   # tests side by side (work/m2-tooling-acceptance/progress.md, T9).
   full-size-acceptance:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-latest
     # Minutes, not the 3 s of tests: the Release build is most of it and the hosted runners are about ten times
     # slower than the owner's PC on this work (work/m1-acceptance/progress.md, T3). The limit only stops a run
@@ -280,7 +303,6 @@ jobs:
   # trim and AOT warnings are errors, and requires the native binary to print exactly what the
   # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.
   native-aot:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-latest
     # About 3 minutes a run on 2026-12-14.
     timeout-minutes: 30
@@ -476,9 +498,8 @@ jobs:
   compare-trails:
     needs: [machines, check, native-aot]
     # Not a skip, and no step of it is allowed to fail: when a producing job fails, this job still runs and
-    # reports the trail that never arrived, so "all equal" can never mean "nothing was compared". The one exception is a
-    # pull request the whole run leaves to the push run.
-    if: ${{ !cancelled() && needs.machines.result != 'skipped' }}
+    # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

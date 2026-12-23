@@ -58,15 +58,4 @@ internal static class CiWorkflow
         && text.Length > 2
         && text[2] is not (' ' or '#')
         && text.EndsWith(':');
-
-    /// <summary>The names of the jobs of one workflow file, in the order the file declares them.</summary>
-    public static string[] JobsOf(string file) =>
-    [
-        .. Lines()
-            .Where(line => string.Equals(line.File, file, StringComparison.Ordinal))
-            .Select(line => line.Text)
-            .SkipWhile(text => !string.Equals(text, "jobs:", StringComparison.Ordinal))
-            .Where(NamesAJob)
-            .Select(text => text.Trim().TrimEnd(':')),
-    ];
 }
