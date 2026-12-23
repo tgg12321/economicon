@@ -1,3 +1,3 @@
-**Now:** Testing what a loaded save says about a rebuilt mod; 9 of 10 steps done
+**Now:** All ten steps pass; running the final checks before handing the work over
 **Health:** on-track
-**Updated:** PLACEHOLDER
+**Updated:** 2026-12-23T14:36:25Z

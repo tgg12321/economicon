@@ -925,3 +925,77 @@ Both runs left exit code 0 and an empty error stream.
 mutation check above rebuilt the CLI without the line, and restoring the source does not rebuild the binary,
 so the "other build" load looked silent until `dotnet build src/Economicon.Cli` was run again. Rebuild after
 reverting a mutation before believing anything a hand-run verb prints.
+
+## T10 (2026-12-23): a save's recorded code, and what moved, as JSON
+
+`econ run --load --json` now carries two fields beside `savedWith`, so an agent on the documented JSON path
+reads which build of which mod the state came from without parsing the line a person reads
+(.claude/rules/visibility.md, the adversary's second finding):
+
+- `savedCode`: the code part of the save's content fingerprint, paged and totalled the way `savedWith` is
+  (`total`, `skipped`, `limit`, `shown`), each entry the pack, the file and the hash. Flat rather than grouped
+  by pack - unlike `report.json`'s `run.code` - so one page bounds the answer however many files one pack
+  brought, which is what paging is for.
+- `codeChanged`: the verdict, with the same three fields `ReplayRefusal` reports a refused playback by
+  (`what`, `recorded`, `here`), so a tool branching on a rebuilt mod reads one shape for a replay and a save
+  alike. Null where the save's code is this run's code.
+
+Both are null for a run that loaded no save. For a save whose packs brought no code, `savedCode` is a list of
+none (`total: 0`) rather than null: the save does say what it was made with, and a reader that saw null there
+could not tell it from a run that loaded nothing.
+
+New files: `src/Economicon.Cli/SavedCodeListing.cs`, `SavedCodeListed.cs`, `SavedCodeChanged.cs`.
+
+**Chose a flat page of files over `report.json`'s grouping by pack:** `savedWith` is one flat page of packs
+and this reads beside it; grouping would put a second, unbounded list inside each entry of a bounded one,
+which is the shape the visibility rule exists to prevent. Cheap to change later - nothing reads it yet.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 60.8s (build 10.2s, fast tests 46.1s, guard
+scan 4.5s; other programs used 19% of this PC). Four new cases in `Economicon.Cli.Tests.CodePackSaveTests`:
+`Run_LoadingASaveMadeOnTheOtherBuildOfItsMod_AsJson_CarriesTheSavesCodeAndWhatMoved`,
+`Run_LoadingASaveMadeOnTheBuildItIsRunningOn_AsJson_CarriesThatCodeAndNoVerdict`,
+`Run_WithNoSaveToLoad_LeavesTheRecordedCodeAndTheVerdictOutOfItsAnswer`,
+`Run_LoadingASaveOfPacksThatBroughtNoCode_ReportsNoRecordedCodeAndNoVerdict`. `RunSaveTests` and
+`SampleDataModSaveTests` pass unedited, which is the item that the JSON of a save with no code pack and of a
+run with no `--load` did not move.
+
+**No golden was re-recorded.** Nothing committed goldens the run summary: `RunPeersJson.verified.txt` and
+`RunRefusedJson.verified.txt` are a peered run and a refusal, neither of which carries these fields, and the
+fast and full suites are green with every `.verified.*` file as it stands. No "Notes for review" line was
+added.
+
+**Looked at.** The committed code pack as build one and a folder under the same pack ID and version carrying
+build two, through `dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll run ... --load ... --json`. The
+three fields of the answer for a save whose mod was rebuilt:
+
+```json
+{
+  "savedWith": { "total": 1, "skipped": 0, "limit": 20,
+                 "shown": [ { "id": "testrebuilt", "version": "1.0.0" } ] },
+  "savedCode": { "total": 1, "skipped": 0, "limit": 20,
+                 "shown": [ { "pack": "testrebuilt",
+                              "path": "code/TestMod.Rebuilt.dll",
+                              "hash": "0xB5AE85EE3F186417" } ] },
+  "codeChanged": {
+    "what": "the pack code",
+    "recorded": "pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0xB5AE85EE3F186417",
+    "here": "pack 'testrebuilt' file 'code/TestMod.Rebuilt.dll' 0x8FCC7774901E23EE"
+  }
+}
+```
+
+And a save of the sample base pack, which carries no code, loaded back into a run of it:
+
+```json
+{"savedWith":{"total":1,"skipped":0,"limit":20,"shown":[{"id":"sample","version":"1.0.0"}]},
+ "savedCode":{"total":0,"skipped":0,"limit":20,"shown":[]},
+ "codeChanged":null}
+```
+
+The number for build two differs from the one T9's entry quotes (`0x6493565E79CDC7EF`): that build is not
+committed, and a debug build of it is new bytes every time the repo is rebuilt. Only the committed pack's
+`0xB5AE85EE3F186417` is the same number everywhere, which is why it is the one CI compares.
+
+**Follow-up, not a task.** `econ replay --json` still has no field of its own for a code difference (T4's
+follow-up, raised again here): a playback's refusal carries the hashes, but a playback that holds says nothing
+about which build held it. The save path now does both; the replay path does one.
