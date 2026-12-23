@@ -1,3 +1,3 @@
-**Now:** Every push builds the mod kit and offers it for download; all 8 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-23T00:06:00Z
+**Updated:** 2026-12-23T00:12:00Z
