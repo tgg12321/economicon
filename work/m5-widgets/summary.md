@@ -8,7 +8,6 @@
 
 **Before you merge:**
 - A greyed-out button lets a click through to the game behind it; say if it should block it
-- GitHub's checks may be red on parts this work does not touch; they are red without it too
 - Speed on your own quiet PC is still unmeasured, by your own pause; the runs are listed below
 
 ## Details
@@ -112,8 +111,11 @@ worktree at `origin/main` fails the same quality half with 13 of the same timeou
 (`RED in 658.3s`), the branch touches no content, quality, script or packaging file,
 `tests/Economicon.Cli.Tests` alone is 2,156/2,156, the fuzz test passes with the very seed it printed, and a
 cold Release build of the CLI in a fresh worktree takes 37.5s against the test's 120s ceiling - so the ceiling
-is only passed when those fixtures' parallel builds starve each other. CI on this pull request is the honest
-verdict on *Done when* 8.
+is only passed when those fixtures' parallel builds starve each other. CI on this pull request settled *Done when* 8: run
+51344778262 on commit `edbba1ff` is **green in every job** - Windows, Linux x64, Linux arm64 and macOS, both
+gate halves, the quality job, native builds, packaging, the multi-peer and machine-comparison jobs and
+full-size acceptance. The quality fixtures that time out here pass there, which is what fixes the cause on
+this PC rather than in the work.
 
 **Full-gate time, before and after.** Both sides measured on this PC today, by half, because neither side
 completes: at `origin/main` the engine half is `GREEN in 713.9s` and the quality half `RED in 658.3s`

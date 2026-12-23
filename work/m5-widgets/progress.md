@@ -887,3 +887,16 @@ base-build fixtures cannot hold their 2-minute build ceiling on this PC when the
 raising a ceiling or serialising those fixtures is a check change and a performance budget, which is the
 owner's to decide (workflow doc, *Stop for the owner*). The honest verdict on *Done when* 8 stays CI on the
 pull request, as round 1 also said.
+
+## CI at the finish (2026-12-23): green on every system
+Pull request #72 on `edbba1ff`. Run 51344778262 is **success in every job**: both gate halves on
+windows-latest, ubuntu-latest and ubuntu-24.04-arm, the quality job, native AOT, packaging, the multi-peer and
+machine-comparison jobs, and full-size acceptance. The quality fixtures whose 2-minute build ceiling fails on
+the owner's PC pass there, which places the cause on this machine's parallel builds and not in the work. That
+is *Done when* 8 answered, as both adversary rounds said it would be. A branch push alone starts nothing since
+the owner's 2026-12-22 change, so the run is the pull request's; starting a run by hand is outside the allowed
+command set and the guard refused it, which is why no run exists for the heads before `edbba1ff`.
+
+The pull request's body is `summary.md` as it stood when the request was opened, which still named CI as the
+open verdict. Editing a pull request's body is also outside the allowed set, so the body was left as it is and
+the repository's own `summary.md` carries the green result; the owner sees it on the board and in the diff.
