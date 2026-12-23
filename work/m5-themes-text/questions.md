@@ -113,3 +113,39 @@ it visible without ever bringing a frame down.
 
 **To change it later:** three lines of the filling code and one test. Nothing in the file format, the def
 types or the packs changes, so this is cheap to reverse.
+
+## A4 (T4, 2026-12-23): A price shows only the digits that mean something, not ten places every time
+**Question:** How many decimal places does the engine's own writing of a price, rate or ratio show?
+
+**Options:**
+- *Every place that tells two values apart, with the trailing zeros left off* (what I did): a half shows as
+  "0.5", a third as "0.3333333333", a whole as "1". Nothing is lost: two different values never read alike.
+- *Ten places always*: a half shows as "0.5000000000". The same information, in a form nobody reads a price
+  in, and every number on screen is the same width.
+- *A fixed two places*: "0.50". The form money is read in, but it is a rounding, so two prices a hundredth
+  apart read alike and a rate below a hundredth reads as zero.
+
+**Chosen:** the first. A game that wants money in two places, grouped thousands, or a currency sign registers
+its own writing for its language, which is what this task built; the engine's own writing is the neutral one
+that loses nothing, as the goal's "the engine ships neutral defaults only" asks.
+
+**To change it later:** one short method and three tests. Nothing in the file format, the def types or the
+packs changes, and a game that registered its own writing is unaffected.
+
+## A5 (T4, 2026-12-23): A number handed to a line of text carries no decimal point of its own
+**Question:** How does code hand a number to a line of text, given that filling a line may not allocate?
+
+**Options:**
+- *A value that carries the number's eight bytes and whether they are a whole number or an exact fraction*
+  (what I did): the writing of the number happens where the line is filled, straight into its buffer, so
+  nothing is built on the way and no rounding happens before the language sees it.
+- *The caller turns the number into text first*: simple, but making that text allocates on every frame that
+  shows a changing number, which the goal's speed rules forbid.
+- *The caller hands a decimal number*: the nearest decimal number to an exact fraction is often a different
+  number, so a value could show different digits on different machines, which the engine's own rules forbid.
+
+**Chosen:** the first. It is the only one of the three that both allocates nothing per frame and shows the
+same digits everywhere. Measured at 0 bytes over 10,000 fills.
+
+**To change it later:** the value a caller hands over is part of the engine's declared surface, so a game
+calling it would have to change with it. The writing itself and the registration would not.

@@ -62,7 +62,7 @@
         "Formatting a number into a text's buffer allocates 0 bytes."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

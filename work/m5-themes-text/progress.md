@@ -359,3 +359,80 @@ is a case a translator reaches, so T8 or a follow-up should decide whether that 
 (3) `LoadedTextsJson` writes the wordings as the packs wrote them, not the parts they were parsed into, so a
 reader sees `{name}` rather than the slots; the parts are what a frame copies and seeing them would make a
 filling fault easier to chase.
+
+## 2026-12-23 — T4: Print numbers in text the same on every machine
+
+A number now goes into a text's buffer as a number, written there by the language in use. `TextNumber` carries
+either a whole number or a `Fixed64`, as the eight bytes it is made of plus which of the two it is;
+`TextValue` carries one of those instead of characters (`TextValue.Of(name, 42L)`,
+`TextValue.Of(name, price)`); `NumberText` is how a language writes one, and
+`TextLibrary.FormatNumbersOf(language, numbers)` puts a game's or a mod's own writing in use for a language,
+before or after the load that brings it, a later registration replacing an earlier one. The engine's own
+writing is culture-invariant and takes a fraction's digits from its raw count of steps through
+`Fixed64.TryFormat`, with the trailing zero places left off (A4). `Fill` resolves the writing from the
+published set it already read, as one array entry by the language's number, and formats into a
+stack buffer of 64 characters before copying into the caller's: a writing wanting more than that leaves the
+number out and counts the text as cut, as a text too long for its buffer already does.
+
+### Decision: how code hands a number to a text, given a frame may not allocate (T4, 2026-12-23)
+**Options:** (a) a value carrying the number's bits and which kind it is, written where the text is filled;
+(b) the caller formats to a `string` first, which is what T3 left as a follow-up; (c) the caller hands a
+`double`.
+**Sources:** the experiment in `TextAllocationTests.Fill_ANumberFilledOverAndOver_AllocatesNothing`: 0 bytes
+over 10,000 fills of a text with a `Fixed64` in it, after warm-up, through the `params ReadOnlySpan` path a
+frame uses. (b) cannot reach that: `long.ToString()` and `Fixed64.ToString()` each allocate a string per
+call, and `Fixed64.ToString` is written in terms of `TryFormat` for exactly that reason
+(src/Economicon.Core/Fixed64.Display.cs:35). (c) is ruled out by .claude/rules/determinism.md, "Tier L", and
+by the measurement in src/Economicon.Core/Fixed64.Display.cs:84: a double carries 53 significant bits where
+`Fixed64` carries 64, so `Fixed64.FromRaw(long.MaxValue)` is 2147483647.9999999998 while the nearest double
+to it is 2147483648 — a visibly different number, which
+`Fill_TheLargestExactFraction_WritesEveryPlaceThatTellsItApartFromTheWholeNumberAbove` now holds.
+**Chosen:** (a). It is the only option that is both allocation-free per frame and the same on every machine,
+and it keeps the rounding decision with the language rather than with the caller.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 80.0s` (build ok, tests (fast) ok with the
+3s limit judged, guard scan ok). 12 new tests. `TextNumberTests` covers a whole number and an exact fraction
+written while the culture's decimal separator is a comma and its negative sign a `!`, the largest exact
+fraction written to every place that tells it from the whole number above, a fraction with no fraction left,
+a registered writing in use for the language in use, the engine's writing left in use for every other
+language, a writing registered before the language's pack loaded, a second registration replacing the first,
+a number whose writing does not fit the buffer being cut and counted, and a null writing refused.
+`TextAllocationTests` holds a fill with a `Fixed64` in it at 0 bytes over 10,000 calls. `LoadedTextsJsonTests`
+reads `ownNumberFormat` back per language. The culture test was confirmed to catch the bug it is for: with
+`CultureInfo.InvariantCulture` taken off the whole-number path, it fails and the other nine pass.
+
+**What I looked at, not only the tests.** `econ` still has no UI def types in its registry (goal.md,
+*Missing on main*), so as in T3 I printed the loaded set through `LoadedTextsJson` and filled a row of
+numbers in both languages from a throwaway test (since removed). The JSON now carries
+`"ownNumberFormat": false` for `en` and `true` for `xx` after one registration. The engine's writing gave:
+`0`, `-1234567` and `-9223372036854775808` for whole numbers; `0`, `1`, `0.5`, `0.3333333333`, `-0.125`,
+`0.0000000002` (the smallest step), `2147483647.9999999998` (the largest) and `-2147483648` (the lowest) for
+exact fractions — each in its wording, with the slot where that language puts it. Choosing `xx` put the
+registered writing in use for all eleven and `en` put the engine's back.
+
+**Routine choices, one line each.** Chose a bool `IsExactFraction` on `TextNumber` over reusing
+`StoredValueKind`: that enum has seven members a text never carries, and a writing would have to answer for
+kinds it never sees. Chose to give a number's writing 64 characters of stack over sizing it to
+`Fixed64.LongestText` (22): the engine needs 22, and a language of its own adds grouping and signs, so the
+room is for the registration rather than for the engine. Chose to hoist that buffer above the loop over a
+wording's parts, since a `stackalloc` inside the loop would take its own room per part. Chose
+`FormatsNumbersItself` as a method over a property on `PackLanguage`: the registration is the library's
+state, not the pack's. Chose to let `TextValue`'s own constructor stay the characters case and the numbers
+arrive through `Of`, so T3's callers are unchanged. Chose to keep the engine's writing in a readonly field
+per library rather than a static: `PresentationArchitectureTests.PresentationAssembly_HasNoStaticFieldOfItsOwn`
+forbids a static field in a presentation assembly, and a method group converted per fill would allocate.
+
+**Notes for review, with reasons.** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `TextNumber`,
+`NumberText`, `TextLibrary.FormatNumbersOf`, `TextLibrary.FormatsNumbersItself` and `TextValue`'s two `Of`
+methods are the engine's API, since a game's code fills a text with a number and registers how its language
+writes one; `TextValue.Value` became `TextValue.Text` with `Number` beside it, which is the same change.
+`tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj` gained `PredefinedCulturesOnly=false`:
+`WhileTheCultureIs.WhereNumbersReadDifferently` makes a named culture, which `InvariantGlobalization`
+forbids without it, and the four other test projects that use it already ask for the same.
+
+**Follow-ups noticed.** (1) A registered writing cannot be taken off again, so a mod that is removed leaves
+its writing in use until the host makes a new library; T6 replaces whole sets and should say which side of
+that line a registration falls on. (2) `FormatsNumbersItself` takes the library's lock, which is right for
+the JSON but means an agent reading it while a load runs waits for the load; harmless today, worth a look if
+anything on a frame ever asks. (3) T3's follow-up (2) — a wording that leaves out one of the fallback's
+placeholders is not reported — is still open and still belongs to T8 or a follow-up.
