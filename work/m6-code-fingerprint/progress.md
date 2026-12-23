@@ -55,3 +55,11 @@ needed by any task.
 its fingerprint matches a run's (T6) - it reverses part of `m6-mod-loader`'s A2, which held that code is shown
 by `econ content code` alone; and how the save and replay heads carry the part while older files still read
 (T3, T4).
+
+**Gate note (planning session).** The fast check came back red before this plan was committed, on two
+`SampleScene.Run.Tests` failures that nothing in this goal touches: an earlier interrupted run had left the
+sample packs under that assembly's build output renamed to `samples-aside`, which is what
+`SampleSceneFailureTests` does for the length of one test and restores in its `finally`. With the folder still
+aside, that test's own `Directory.Move` is refused and every other run in the assembly loads no pack. Renaming
+it back made the check green in 102.5s with no source change. A follow-up, not a task: the fixture leaves the
+packs aside whenever its process is killed mid-test, and nothing puts them back on the next run.
