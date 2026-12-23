@@ -14,8 +14,8 @@ internal static class CiMachines
     /// <summary>Starting pwsh takes about a second; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
-    /// <summary>What the script handed GitHub for one ref and event, by output name.</summary>
-    internal static async Task<Dictionary<string, string>> ChooseAsync(string gitRef, string eventName)
+    /// <summary>What the script handed GitHub for one event, by output name.</summary>
+    internal static async Task<Dictionary<string, string>> ChooseAsync(string eventName)
     {
         using var folder = ScratchFolder.Create();
         var outputs = folder.PathOf("outputs.txt");
@@ -26,8 +26,6 @@ internal static class CiMachines
             "-NoProfile",
             "-File",
             Path.Combine(Worktree.Root, ".github", "ci-machines.ps1"),
-            "-Ref",
-            gitRef,
             "-EventName",
             eventName,
             "-Outputs",
@@ -46,7 +44,7 @@ internal static class CiMachines
     /// </summary>
     internal static async Task<string[]> TrailsThatCaptureAsync()
     {
-        var chosen = await ChooseAsync("refs/heads/main", "push");
+        var chosen = await ChooseAsync("schedule");
 
         return
         [

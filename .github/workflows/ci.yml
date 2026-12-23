@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Every night on main, so the Mac checks run daily whether or not anything merged.
+  # Every night on main, with the Mac, which no pull request and no push to main waits for (owner, 2026-12-23).
   schedule:
     - cron: '40 7 * * *'
   # By hand on any branch: the way to have a Mac check a branch before it merges.
@@ -47,7 +47,7 @@ jobs:
       - name: Choose the machines
         id: choose
         shell: pwsh
-        run: ./.github/ci-machines.ps1 -Ref $env:GITHUB_REF -EventName $env:GITHUB_EVENT_NAME -Outputs $env:GITHUB_OUTPUT
+        run: ./.github/ci-machines.ps1 -EventName $env:GITHUB_EVENT_NAME -Outputs $env:GITHUB_OUTPUT
 
   check:
     needs: machines
