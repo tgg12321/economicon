@@ -59,6 +59,9 @@ internal sealed class IdleWorld : IDisposable
 
     internal DefDatabase Defs { get; }
 
+    /// <summary>How many commands the ticks this world has advanced refused in all.</summary>
+    internal long Refusals { get; private set; }
+
     /// <summary>The game's own pack, with whatever packs a test loads after it, each named by its folder.</summary>
     internal static GameContent Content(params string[] folders)
     {
@@ -80,6 +83,21 @@ internal sealed class IdleWorld : IDisposable
         for (var tick = 0; tick < ticks; tick++)
         {
             World.Advance();
+            Refusals += World.RejectedCommandCount;
+        }
+    }
+
+    /// <summary>
+    /// Advances the world, letting <paramref name="play"/> send the commands of each tick before it runs:
+    /// how a host hands a bot the game.
+    /// </summary>
+    internal void Advance(int ticks, Action play)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            play();
+            World.Advance();
+            Refusals += World.RejectedCommandCount;
         }
     }
 
