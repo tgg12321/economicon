@@ -52,3 +52,7 @@ Economicon.Host.GameHost.WaitForFrame() -> void
 Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
 Economicon.Host.ViewFrame.DisplayScale.get -> float
 Economicon.Host.ViewFrame.SizeInPixels.get -> (int Width, int Height)
+Economicon.Host.TakeInput
+virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
+Economicon.Host.GameHost.InputStep.get -> Economicon.Host.TakeInput?
+Economicon.Host.GameHost.InputStep.set -> void

@@ -21,6 +21,7 @@ public sealed partial class GameHost : IDisposable
     private readonly OffscreenTarget? _offscreen;
     private readonly float _displayScale;
     private readonly List<(NamespacedId Id, DrawView Draw, Action? Close)> _views = [];
+    private TakeInput? _inputStep;
     private SimulationDriver? _driver;
     private ActionCommands? _commands;
 
@@ -35,6 +36,22 @@ public sealed partial class GameHost : IDisposable
 
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
     public InputBindings Bindings { get; } = new();
+
+    /// <summary>
+    /// The interface's one say over input, set between frames, run on every frame after the pump and before
+    /// the bindings resolve. With none set the host resolves and submits exactly as it would without an
+    /// interface at all.
+    /// </summary>
+    public TakeInput? InputStep
+    {
+        get => _inputStep;
+
+        set
+        {
+            RequireOwner();
+            _inputStep = value;
+        }
+    }
 
     /// <summary>
     /// Use a null title for offscreen rendering. Windows start hidden unless requested. A game hands
@@ -189,7 +206,7 @@ public sealed partial class GameHost : IDisposable
         Report.RefusedOrders = 0;
         _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
-        Bindings.Resolve(_events.Input);
+        Bindings.Resolve(_events.Input, WhatTheInterfaceTook());
         Report.HostFrame = _events.Input.Frame;
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
         Report.ResponseFrame = null;
@@ -242,6 +259,41 @@ public sealed partial class GameHost : IDisposable
 
         return report;
     }
+
+    // A press that began on the game stays with the game until the button comes up, however far over the
+    // interface the pointer travels meanwhile (goal.md of work/m5-widgets, "Claiming input").
+    private bool _pressedOnTheGame;
+
+    private TakenInput WhatTheInterfaceTook()
+    {
+        if (_inputStep is null)
+        {
+            return default;
+        }
+
+        var taken = _inputStep(_events.Input);
+        if (_pressedOnTheGame)
+        {
+            // The frame the button comes up in is still the game's: it is the release of its own press.
+            _pressedOnTheGame = AnyMouseButtonHeld(_events.Input);
+            return taken with { PointerIsTaken = false };
+        }
+
+        if (!taken.PointerIsTaken && AnyMouseButtonHeld(_events.Input))
+        {
+            _pressedOnTheGame = true;
+        }
+
+        return taken;
+    }
+
+    // Which buttons a mouse has is the machine's and not content, so naming all of them is naming the set.
+    private static bool AnyMouseButtonHeld(InputState input) =>
+        input.IsMouseButtonHeld(MouseButton.Left)
+        || input.IsMouseButtonHeld(MouseButton.Middle)
+        || input.IsMouseButtonHeld(MouseButton.Right)
+        || input.IsMouseButtonHeld(MouseButton.Extra1)
+        || input.IsMouseButtonHeld(MouseButton.Extra2);
 
     private long _pumpStart;
 

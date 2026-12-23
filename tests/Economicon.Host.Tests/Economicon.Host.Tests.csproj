@@ -14,6 +14,9 @@
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+    <!-- The claimed-input tests put a screen in front of the game and want a font whose metrics are whole
+         multiples of its pixel size, with no window and no pack behind it. -->
+    <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
     <!-- The sample game's own scene view, drawn here because this is where a GPU device exists on every OS
          the gate runs. Its pack travels with the reference, so the picture the view names is in the output. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />

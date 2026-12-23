@@ -257,3 +257,72 @@ the pointer because the methods they called are gone.
 middle button and horizontal wheels are not in this goal. The wheel walks up from the widget under the pointer
 each notch, which is a parent walk per notch rather than per frame; nothing this goal draws makes that
 measurable.
+
+## 2026-12-23 - T3: one input step, and the interface claims what it uses
+
+**What changed:** `GameHost.InputStep` is one optional `TakeInput` delegate, run after the pump and before
+`Bindings.Resolve`, answering a `TakenInput` value. `InputBindings.Resolve(input, taken)` then reads a binding
+on a mouse button or the wheel as though nothing touched it while `taken.PointerIsTaken`, and reads every other
+binding as always, so an action on both a key and the mouse still answers to its key. A press that began on the
+game is latched in the host (`_pressedOnTheGame`) and keeps the pointer until the button comes up, whatever the
+interface answers meanwhile; a press that began on a widget is the interface's by T2's capture rule.
+`WidgetTree.PointerIsTaken` is the screen's side of the answer: true when the last frame reported was over a
+widget that takes the pointer, or a widget is holding a press, including in the frame that press is released
+in. With no step set the host calls nothing and resolves exactly as before.
+
+The wheel became bindable, because nothing could bind it before and the goal's own acceptance is proven by the
+orders the simulation received: `device: mouse, input: WheelUp` or `WheelDown`, pressed in each frame the wheel
+turned that way, never held, with the notches as the action's value. Assumptions A7 (the step and where it
+runs) and A8 (the bindable wheel) record both, each headed `Owner review:`.
+
+**Departure from this plan's own wording:** `plan.json`'s T3 acceptance says the step runs "after the pump and
+`Bindings.Resolve`"; goal.md says only "after the pump and before `SubmitWhatWasPressed`". The step runs before
+`Resolve`, so the claim is applied in one place and every reader of a bound action - an order, a game's view,
+the frame's JSON - agrees by construction. Running it after `Resolve` would mean claiming at submission alone,
+which leaves a game's own view still reading the click as pressed. A7 has the options.
+
+**Evidence:** `GREEN` on the fast check (build 18.2s, fast tests 88.2s, guard scan 9.3s; the PC was 43% busy,
+so the fast-test limit was not judged), and green again after the last two edits. New tests:
+`GameHostTests.ClaimedInput` (9: a click and a wheel notch over the widget giving no order and beside it
+giving theirs, a press begun on the game dragged over the widget staying the game's until released, a press
+begun on the widget dragged onto the game giving nothing, the no-step path submitting wherever the pointer is,
+and an allocation test of a frame whose pointer moves and whose wheel turns through the step - 0 bytes).
+`InputBindingTests` gained four for the bindable wheel (pressed with its notches, the other way giving
+nothing, not pressed again in the frame after, the two name sets sharing no name) and one for the claim (the
+button and the wheel off, the keyboard untouched). `PointerRoutingTests` gained five for `PointerIsTaken`.
+`InputStateJsonTests` gained one for what a claimed frame looks like where an agent reads it.
+
+The latch was checked red before it was checked green: with `_pressedOnTheGame` disabled,
+`NextFrame_APressBegunOnTheGameAndDraggedOverAWidget_StaysWithTheGameUntilItIsReleased` fails and nothing else
+in the fixture does.
+
+**Looked at, not only the tests:** a claimed frame as the engine writes a frame's input anywhere one is looked
+at, printed from `InputStateJson.Write`:
+`{"frame":5,...,"mouse":{...,"wheelY":1,"held":["Left"],"pressed":["Left"],...},"actions":[{"id":"input-test:walk","held":true,"pressed":true,...}]}`
+- the button the player really held and the notch it really turned are in the frame's own state, and the only
+active action is the keyboard's. The pointer has no `econ` verb of its own yet (T7 proves a response in a
+running host's pixels; the UI tree as JSON is `m5-ui-control`), and `econ bench presentation --only
+presentation:input-frame` refuses a Debug build and is a timing run, which the performance pause holds.
+
+**Notes for review (reasons):**
+- `src/Economicon.Host/PublicAPI.Unshipped.txt` changed: the task adds `TakeInput` and `GameHost.InputStep`.
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed: the task adds `TakenInput`, the `MouseWheel`
+  names and the `taken` parameter of `Resolve`.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the task adds `WidgetTree.PointerIsTaken`.
+- `ModRebindingTests`'s `WhatIsBoundAfterTheMod` gained `zoom`: the test pack standing in for a game now binds
+  a wheel action too, and that test lists what the pack leaves bound after the mod patches it.
+- `tests/Economicon.Host.Tests` compiles `FixedAdvanceFontFace.cs` from the UI test project: the claimed-input
+  tests put a real screen in front of the game and want a font with no window and no pack behind it.
+
+**Follow-ups (not tasks):** a widget that takes no pointer input (plain text on a panel) lets a click through
+to the game, because `PointerIsTaken` asks whether the widget under the pointer answers it; a panel that blocks
+what is behind it is a property of a widget kind, and no kind in this goal is a panel. `TakenInput` carries the
+pointer alone, as the only thing claimed so far. The host latches a press on the game from any mouse button
+being held, not from the one the interface treats as the pointer's; with one button in `PointerFrame` (T2's
+follow-up) there is nothing yet to tell them apart.
+
+**The T1 flake again:** one of the four check runs of this session failed
+`DrawnTableLoadTests.RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing` on its other-threads
+assertion with 24 bytes, while other programs used 44% of this PC - the same test, the same count and the same
+symptom logged under T1 (2026-12-22). The fixture then passed on its own and the whole fast check passed again.
+Nothing in this task touches that path. T8's allocation work is where it is worth confirming.

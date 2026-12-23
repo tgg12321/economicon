@@ -87,3 +87,44 @@ would scroll different distances and the engine would need the platform to tell 
 **Chosen:** `WidgetLooks.WheelStep = 48`, three 16-unit lines, the step desktops have turned a notch into for
 decades. It sits beside the other numbers a kind draws by (A2), so a game or a mod passes its own.
 **To change it later:** one number in one looks value.
+
+## A7 (T3, 2026-12-22): Owner review: the interface gets one say over a frame's input, before the game reads any
+**Question:** How does the interface stop a click it answered from also acting on the game behind it, in a
+way the keyboard can later be claimed through unchanged?
+**Options:** One optional step on the host, run after the pump, that answers what the interface took of the
+frame, with the answer handed to `InputBindings.Resolve` so a claimed input reads as though nothing touched it
+(one place to claim, and everything downstream - a bound action, a submitted order, the frame's JSON - agrees
+by construction; the step must run before resolving, not after it as `plan.json` wrote); the same step, but the
+answer handed to `ActionCommands.SubmitWhatWasPressed` instead, so only orders are held back (lets the step run
+after resolving, but a game's own view would still read the click as pressed, and an action bound to both a key
+and the mouse needs the resolve pass to remember which binding pressed it); let the interface call the host to
+swallow events as it handles them (no new frame step, but the order of the frame then depends on where a game
+happens to draw its screen, which is exactly what a lockstep host cannot have).
+**Chosen:** the first. `GameHost.InputStep` is a `TakeInput` delegate answering a `TakenInput` value; the host
+runs it after the pump and before `Bindings.Resolve`, and bindings on a mouse button or the wheel then read as
+untouched while bindings on anything else are read as always, so an action on both a key and the mouse still
+answers to its key. `TakenInput` carries one member, `PointerIsTaken`; `m5-keyboard-text-entry` adds a second
+beside it and nothing that sets or reads one changes. With no step set the host does not call anything and
+resolves exactly as before. A press that began on the game is latched in the host and keeps the pointer until
+the button comes up, whatever the interface answers meanwhile; a press that began on a widget is the
+interface's by the capture rule of A5.
+**To change it later:** the claim is applied in one `foreach` in `Resolve` and one latch in the host. Moving it
+to submission instead would leave every reader of a bound action to claim for itself.
+
+## A8 (T3, 2026-12-22): Owner review: the wheel is bindable to an action, as a key or a button is
+**Question:** The goal says a claimed pointer holds back "mapped actions bound to mouse buttons or the wheel",
+but nothing could bind the wheel: a binding def named a key, a mouse button, a gamepad button or a stick.
+**Options:** Add the wheel to the binding devices, so a def writes `device: mouse, input: WheelUp` and the
+action is pressed in each frame the wheel turned that way, with how far it turned as the action's value (the
+wheel reaches a game the one way every other input does, and the claim then needs no second mechanism; it is a
+new name in pack data, so changing it later is a content break); leave the wheel unbindable and let a game read
+`InputState.WheelY` in its view, with the host hiding the wheel from a claimed frame (nothing new in content,
+but the wheel would be the one input a game cannot bind, a modder could not rebind it, and the engine would
+carry two ways of reading input); bind the wheel as an axis (no new kind, but an axis is a position held and a
+notch is an impulse, so a frame's turn would read as a stick pushed and left there).
+**Chosen:** the first. `MouseWheel.WheelUp` and `MouseWheel.WheelDown` join the mouse's names, the wheel is a
+binding kind of its own, and a wheel-bound action is pressed and never held. Without it the goal's own
+acceptance - that the wheel over a widget gives no order and beside it does - cannot be proven by the orders
+the simulation received.
+**To change it later:** the names are in pack data, so a pack that bound the wheel would have to be rewritten;
+the engine side is one name set, one binding kind and one branch of the read.
