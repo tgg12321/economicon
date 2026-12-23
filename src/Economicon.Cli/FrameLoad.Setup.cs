@@ -191,6 +191,7 @@ internal sealed partial class FrameLoad
         {
             if (WhatTheSceneIsMissing(report) is { Length: 0 })
             {
+                _setupFrames = frame;
                 return;
             }
 

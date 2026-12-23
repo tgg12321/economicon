@@ -172,6 +172,7 @@ internal sealed partial class FrameLoad
         json.WriteNumber("requestedRate", Rate);
         json.WriteNumber("appliedRate", _appliedRate);
         json.WriteBoolean("sessionPaused", _paused);
+        json.WriteNumber("setupFrames", _setupFrames);
         json.WriteNumber("warmUpFrames", this.WarmupFrames);
         json.WriteNumber("measuredFrames", _measuredFrames);
         json.WriteNumber("measuredFramesAsked", Measured);

@@ -115,6 +115,11 @@ public class FrameLoadScenarioTests
             Assert.That(buffers.GetProperty("publicationRows").GetInt32(),
                 Is.EqualTo(SampleSceneModule.DefaultFigures));
         });
+
+        // What the scene cost before it measured anything, in the log of whichever machine ran it: these are
+        // full-size frames, and on a machine with no GPU they are what the test spends its time on.
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{PresentationSuite.FrameLoadName}: ready after {load.SetupFrames} setup frames, then {MeasuredFramesDrivenByHand} measured"));
     }
 
     /// <summary>

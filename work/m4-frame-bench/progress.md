@@ -580,3 +580,13 @@ and the seam: 10,240 measured frames, `warmUpFrames` 512, `movingSprites` 100000
 allocated. Median 9.83 ms, 99th 90.3 ms, maximum 566.9 ms, 2,770 hitches, so the row still fails its budget on
 the PC while the owner uses it, exactly as the three passes recorded above; the quiet-machine run and the
 first baselines are T10's.
+
+**The report now says what a run cost before it measured.** `setupFrames`: the frames the scene took to be
+ready, before any warm-up. The acceptance scene is ready after **27** of them, so the full-size test spends 37
+full-size frames in all and a machine with no GPU can be judged by that number instead of by a timeout. The
+test writes the count to its own output too.
+
+**The branch gets no run of its own from here.** main's `4285919a` (owner, 2026-12-22) runs this workflow on
+`main`, on a pull request, nightly and by hand only: 68 of 78 branch runs were cancelled unread. So the fixes
+above are judged by the local checks and by the run the goal's pull request starts, not by a push. A later
+session should not wait for a run that a push no longer starts; starting one by hand is the owner's lever.

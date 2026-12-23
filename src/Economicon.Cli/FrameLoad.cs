@@ -95,6 +95,7 @@ internal sealed partial class FrameLoad : IDisposable
     private TextWorkThread? _work;
     private TextDrawer? _text;
     private FramePass? _pass;
+    private int _setupFrames;
     private FrameReport _render = null!;
     private OrthographicCamera _overlays;
     private int _appliedRate;
@@ -174,6 +175,12 @@ internal sealed partial class FrameLoad : IDisposable
     /// (work/m4-frame-bench/progress.md, T3).
     /// </summary>
     internal int WarmupFrames { get; init; } = Warmup;
+
+    /// <summary>
+    /// The frames the scene took to be ready to measure, before any warm-up: a machine with no GPU draws each
+    /// of them slowly, so what a run cost before it measured anything is in the report too.
+    /// </summary>
+    internal int SetupFrames => _setupFrames;
 
     /// <summary>The measured frames the pass has drawn.</summary>
     internal int MeasuredFrames => _measuredFrames;
