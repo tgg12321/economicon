@@ -783,3 +783,77 @@ failing on this PC while several agents build. It changes no check and no budget
 **Cleaning up.** Before a recursive delete, resolve the target to an absolute path, list what it holds and confirm it
 is the scratch folder you made. Pass that absolute path: never a bare glob, a variable that could be empty, or a
 delete after a `cd`. If it holds anything you do not recognise, leave it and say so.
+
+## 2026-12-23 (gate fix, before T8): the glyph thread's own waiting was on the allocation count
+
+The session opened with `check.ps1` **RED**: `ChartLoadTests.RunTick_FrameAfterFrameWhileEverySeriesGrows_AllocatesNothing`
+found **24 bytes** on "the other threads" over its ten frames, on a PC 37% busy with other programs. The test
+passed alone, passed as a whole fixture and passed over the whole rendering project, so it was reproducible
+only under load - exactly the shape `CLAUDE.md` calls wrong ("a check that only holds on an idle PC is wrong").
+
+**What it was.** `TextWorkThread` - the thread every text and interface scene hands its glyph work to, and one
+of the two threads that count against those scenes' zero-byte rule - waited for its next pass on a
+`ManualResetEventSlim`. That type spins before it blocks and creates its lock object lazily, on the thread
+that first has to block for real. On a quiet PC the spin always wins and nothing is ever allocated; under
+load the wait eventually blocks, and the lock object lands on the glyph thread's own allocation count. It is
+one-off, so it moved the count exactly once, at whatever moment the PC first got busy - before the
+measurement on a good day and inside it on a bad one.
+
+**Measured, not guessed** (a scratch probe, now deleted): a thread whose `ManualResetEventSlim.Wait()` won its
+spin a thousand times over allocated **0 bytes**; the first wait that truly blocked allocated **24 bytes**,
+and the three blocking waits after it **0 bytes** each. That is the failure's number to the byte.
+
+**The fix.** `_asked` is now an `AutoResetEvent` - a kernel event, which never allocates on a wait - and the
+"a pass was asked for while this one ran" fact that `_asked.IsSet` used to carry is a `_wanted` flag written
+before the event is signalled. The renderer's upload thread, the other thread these tests count, already waits
+on an `AutoResetEvent` for the same job (`TextureUploads._wake`, set from inside a frame), so this is the
+pattern the repo already uses on a frame path. `_idle` stays a `ManualResetEventSlim`: only setup waits on it
+(`UiScene.FillTheAtlas`, `TextLoad.WriteAtlasPages`, the cached run's setup), never a measured frame, and
+`ManualResetEventSlim.Set` cannot be the first to need the lock object.
+
+### Decision: how the glyph thread should wait for its next pass (gate fix, 2026-12-23)
+**Options:** (a) `ManualResetEventSlim` as it was - spins ~10 iterations before blocking, so a wake that
+arrives quickly costs no syscall, but its lazy lock object is 24 bytes on this thread the first time a wait
+blocks, at a moment nothing controls; (b) `AutoResetEvent` - a kernel event, `Set` and `WaitOne` are
+syscalls and allocate nothing, ever; (c) keep the slim event and force the lock into existence during
+construction - nothing public creates it, and the only way to force it is a wait that must block, which is a
+sleep in the constructor with a race left over (the thread may not have reached its first wait yet).
+**Sources:** the probe above (0 bytes spinning, 24 bytes on the first real block, 0 after); `TextureUploads`
+in `Economicon.Render`, where the upload thread already waits on an `AutoResetEvent` and a frame calls
+`Set` on it (`TextureUploads.Add(texture, duringFrame: true)`); `presentation:text-load` measured in Release
+on this PC after the change - median **1,199,900 ns** against a baseline of 1,455,200 ns (-17.5 %), 99th
+percentile **1,822,900 ns** against 2,929,900 ns (-37.8 %), **0 allocated bytes** against 0 allowed, over
+1,061 frames at 2560x1440 on direct3d12.
+**Chosen:** (b). The scenes wake this thread once a frame, so a syscall per frame is nothing against a 6.9 ms
+budget - the measurement above is faster than the stored baseline, not slower - and a thread whose waiting is
+itself on the allocation count has to wait in a way that cannot allocate at all, not one that usually
+doesn't. (c) trades a real defect for a sleep and a race; (a) is the defect.
+
+**Evidence.** `GREEN in 106.7s` (build 24.5s, fast tests 77.7s, guard scan 4.5s) on a PC **36% busy** - the
+same load the red run saw.
+
+- The test that catches it: `TextWorkThreadTests.BytesAllocated_OverPassesThatAllocateNothing_StaysWhereTheFirstPassLeftIt`
+  (new, `Economicon.Cli.Tests`) - 64 passes that allocate nothing, each asked for and waited out, must leave
+  the thread's reported bytes where the first pass left them. **Red at 24 bytes** against the old code and
+  green against the new, in 17-38 ms, so the flake is now a test that fails in a fixed time on an idle PC
+  instead of a gate that fails now and then on a busy one.
+- The tests it was failing: `ChartLoadTests`, `LayoutLoadTests` and `DrawnTableLoadTests` (16 tests, all
+  three scenes that use this thread) pass together, and the whole fast suite is green.
+
+**Looked at it.** `dotnet run -c Release --project src/Economicon.Cli -- bench presentation --only presentation:text-load --json`
+on this PC: `"allocatedBytes":0`, `"bytesAllowed":0`, `"hitches":0` over 1,061 frames at 2560x1440, with
+21,220,000 glyphs drawn from 2 fonts on direct3d12 (RTX 3090). That count is the frame thread's own plus the
+upload and glyph threads', so a real scene on the real GPU reports nothing on the thread this changed.
+(`chart-load` itself has no `econ` verb yet - registering it is T10, which is held - so `text-load` is the
+scene that drives this code from the CLI today.)
+
+**Notes for review this change added.** None: no settings, golden, public API or CI file was touched, and no
+test was removed, renamed or skipped. The three public-API notes the check still lists are T7's, already
+explained in that entry.
+
+**Follow-up noticed (not a task).** `Wake` resets `_idle` before it signals, and the thread sets `_idle` after
+a pass when nothing more is wanted, so a wake that lands between a pass finishing and that check can leave
+`_idle` set with a pass still pending, and a setup-time `WaitForThePassAskedFor` would return one pass early.
+Pre-existing and narrowed by this change (the flag is now written before the signal, where `_asked.IsSet` was
+written after it), and nothing but setup waits on `_idle`; settling it properly means counting passes asked
+for against passes run.
