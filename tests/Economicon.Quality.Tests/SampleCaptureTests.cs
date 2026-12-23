@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using NUnit.Framework;
 
@@ -80,7 +79,7 @@ public class SampleCaptureTests
 
         var held = await CaptureAsync(folder, variant, "dotnet", Sample);
 
-        var name = NameOfThisMachinesCapture(variant);
+        var name = ThisMachine.SampleNamed(variant);
         Assert.That(held.ExitCode, Is.EqualTo(Held), held.Output);
         using var report = JsonDocument.Parse(File.ReadAllText(folder.PathOf($"{name}.json")));
         var scene = report.RootElement;
@@ -137,7 +136,7 @@ public class SampleCaptureTests
 
         var refused = await CaptureAsync(folder, BaseVariant, "pwsh", standIn);
 
-        var name = NameOfThisMachinesCapture(BaseVariant);
+        var name = ThisMachine.SampleNamed(BaseVariant);
         Assert.Multiple(() =>
         {
             Assert.That(refused.ExitCode, Is.EqualTo(Refused), refused.Output);
@@ -155,7 +154,7 @@ public class SampleCaptureTests
     {
         using var folder = ScratchFolder.Create();
         var standIn = WriteStandIn(folder, "\"ok\":true", "\"ok\":true", writesAPicture: false, exitCode: Held);
-        var name = NameOfThisMachinesCapture(BaseVariant);
+        var name = ThisMachine.SampleNamed(BaseVariant);
         folder.Write($"{name}.png", "a picture an earlier capture left behind");
 
         var refused = await CaptureAsync(folder, BaseVariant, "pwsh", standIn);
@@ -200,7 +199,7 @@ public class SampleCaptureTests
             Assert.That(refused.ExitCode, Is.EqualTo(Refused), refused.Output);
             Assert.That(refused.Output, Does.Contain(says));
             Assert.That(
-                File.ReadAllText(folder.PathOf($"{NameOfThisMachinesCapture(BaseVariant)}.stderr.txt")),
+                File.ReadAllText(folder.PathOf($"{ThisMachine.SampleNamed(BaseVariant)}.stderr.txt")),
                 Does.Contain("stand-in stderr"),
                 "the run's standard error was not kept for the log");
         });
@@ -294,17 +293,6 @@ public class SampleCaptureTests
                 "-Height", Text(CaptureHeight),
                 "-TimeoutSeconds", Text(timeoutSeconds),
             ]);
-
-    /// <summary>
-    /// What this machine's capture of <paramref name="variant"/> is called. The names are the helper's own
-    /// doing, and they are what the downloadable evidence is read by, so the test spells them out.
-    /// </summary>
-    private static string NameOfThisMachinesCapture(string variant)
-    {
-        var system = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
-        var architecture = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
-        return $"sample-{system}-{architecture}-{variant}";
-    }
 
     private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 }
