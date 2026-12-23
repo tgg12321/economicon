@@ -97,6 +97,20 @@ internal sealed class IdleWorld : IDisposable
         stock.Write<long>(IdleModule.StockCount)[RowOf(Defs, good)] = count;
     }
 
+    /// <summary>How many units of <paramref name="good"/> the run's workshops have made.</summary>
+    internal long Made(NamespacedId good)
+    {
+        var stock = (TableStore)World.GetStore(IdleModule.Stock);
+        return stock.Read<long>(IdleModule.StockMade)[RowOf(Defs, good)];
+    }
+
+    /// <summary>How many units of <paramref name="good"/> the run's workshops have used as an input.</summary>
+    internal long Used(NamespacedId good)
+    {
+        var stock = (TableStore)World.GetStore(IdleModule.Stock);
+        return stock.Read<long>(IdleModule.StockUsed)[RowOf(Defs, good)];
+    }
+
     /// <summary>What a unit of <paramref name="good"/> sells for right now.</summary>
     internal Fixed64 Price(NamespacedId good)
     {
@@ -116,6 +130,9 @@ internal sealed class IdleWorld : IDisposable
 
     /// <summary>How many coins the game has.</summary>
     internal long Coins => ((TableStore)World.GetStore(IdleModule.Coins)).Read<long>(IdleModule.CoinCount)[0];
+
+    /// <summary>What the run has spent of the coins it earned.</summary>
+    internal long Spent => ((TableStore)World.GetStore(IdleModule.Coins)).Read<long>(IdleModule.CoinsSpent)[0];
 
     /// <summary>How many units of <paramref name="good"/> the game has sold over the whole run.</summary>
     internal long Sold(NamespacedId good)

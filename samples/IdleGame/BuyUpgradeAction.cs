@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
 using Economicon.Sim;
 
 namespace IdleGame;
@@ -34,8 +33,7 @@ internal sealed class BuyUpgradeAction(Upgrades upgrades, TableStore coins) : IA
 
     public void Apply(in SystemContext context, in Purchase input)
     {
-        var purse = coins.Write<long>(IdleModule.CoinCount);
-        purse[0] = DMath.Subtract(purse[0], upgrades.Cost(input.Row));
+        Purse.Spend(coins, upgrades.Cost(input.Row));
         upgrades.Buy(input.Row);
     }
 }

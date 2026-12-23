@@ -359,11 +359,11 @@ internal sealed class Workshops
     // it has, so a workshop can be fed by one worked earlier in the same tick, as on a single thread.
     private void ApplyChunk(int chunk)
     {
-        var stock = _stock.Write<long>(IdleModule.StockCount);
-        var made = _made.AsSpan(chunk * stock.Length, stock.Length);
-        for (var row = 0; row < stock.Length; row++)
+        var stock = new Ledger(_stock);
+        var made = _made.AsSpan(chunk * stock.Rows, stock.Rows);
+        for (var row = 0; row < made.Length; row++)
         {
-            stock[row] = DMath.Add(stock[row], made[row]);
+            stock.Make(row, made[row]);
         }
 
         var wanted = _wanted.AsSpan(chunk * _ticks.Length, _ticks.Length);
@@ -375,27 +375,25 @@ internal sealed class Workshops
 
     // How many of a kind's idle workshops the stock can pay to start, their inputs taken from it. The rest
     // over that wait, having taken nothing.
-    private long Start(Span<long> stock, int kind, long wanted)
+    private long Start(Ledger stock, int kind, long wanted)
     {
         var allowed = wanted;
         for (var input = _inputFirst[kind]; input < _inputLast[kind] && allowed > 0; input++)
         {
-            var afford = stock[_inputRow[input]] / _inputCount[input];
+            var afford = stock.Count(_inputRow[input]) / _inputCount[input];
             allowed = afford < allowed ? afford : allowed;
         }
 
         for (var input = _inputFirst[kind]; input < _inputLast[kind]; input++)
         {
-            stock[_inputRow[input]] =
-                DMath.Subtract(stock[_inputRow[input]], DMath.Multiply(allowed, _inputCount[input]));
+            stock.Use(_inputRow[input], DMath.Multiply(allowed, _inputCount[input]));
         }
 
         // A recipe of one tick is finished in the tick it starts, so its output lands here, in chunk order,
         // and none of its workshops is left part way through a run for the second pass to move on.
         if (_ticks[kind] == 1)
         {
-            stock[_outputRow[kind]] =
-                DMath.Add(stock[_outputRow[kind]], DMath.Multiply(allowed, _outputCount[kind]));
+            stock.Make(_outputRow[kind], DMath.Multiply(allowed, _outputCount[kind]));
             return 0;
         }
 

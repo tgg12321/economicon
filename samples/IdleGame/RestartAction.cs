@@ -34,7 +34,10 @@ internal sealed class RestartAction(
     public void Apply(in SystemContext context, in Purchase input)
     {
         stock.Write<long>(IdleModule.StockCount).Clear();
+        stock.Write<long>(IdleModule.StockMade).Clear();
+        stock.Write<long>(IdleModule.StockUsed).Clear();
         coins.Write<long>(IdleModule.CoinCount).Clear();
+        coins.Write<long>(IdleModule.CoinsSpent).Clear();
         sales.Write<long>(IdleModule.SoldCount).Clear();
         sales.Write<long>(IdleModule.EarnedCoins).Clear();
         upgrades.Forget();

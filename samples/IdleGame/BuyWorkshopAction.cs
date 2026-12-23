@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
 using Economicon.Sim;
 
 namespace IdleGame;
@@ -35,8 +34,7 @@ internal sealed class BuyWorkshopAction(Workshops workshops, TableStore coins) :
 
     public void Apply(in SystemContext context, in Purchase input)
     {
-        var purse = coins.Write<long>(IdleModule.CoinCount);
-        purse[0] = DMath.Subtract(purse[0], workshops.NextCost(input.Row));
+        Purse.Spend(coins, workshops.NextCost(input.Row));
         workshops.Buy(in context, input.Row);
     }
 }

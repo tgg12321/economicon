@@ -16,6 +16,17 @@ public sealed class IdleModule : IModule
     /// <summary>The column of <see cref="Stock"/> holding how many units of that good the game has.</summary>
     public const int StockCount = 0;
 
+    /// <summary>
+    /// The column of <see cref="Stock"/> tallying how many units of that good the run's workshops have made.
+    /// </summary>
+    public const int StockMade = 1;
+
+    /// <summary>
+    /// The column of <see cref="Stock"/> tallying how many units of that good the run's workshops have taken
+    /// as the input of a recipe.
+    /// </summary>
+    public const int StockUsed = 2;
+
     /// <summary>The column of <see cref="Prices"/> holding what a unit of that good sells for.</summary>
     public const int GoodPrice = 0;
 
@@ -27,6 +38,9 @@ public sealed class IdleModule : IModule
 
     /// <summary>The column of <see cref="Coins"/> holding how many coins the game has to spend.</summary>
     public const int CoinCount = 0;
+
+    /// <summary>The column of <see cref="Coins"/> tallying what the run has spent of what it earned.</summary>
+    public const int CoinsSpent = 1;
 
     /// <summary>The column of <see cref="Sales"/> holding how many units of that good the run has sold.</summary>
     public const int SoldCount = 0;
@@ -207,8 +221,8 @@ public sealed class IdleModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var goods = builder.Defs.AllOf<GoodDef>();
-        var stock = builder.AddTableStore(Stock, goods.Length, typeof(long));
-        var coins = builder.AddTableStore(Coins, 1, typeof(long));
+        var stock = builder.AddTableStore(Stock, goods.Length, typeof(long), typeof(long), typeof(long));
+        var coins = builder.AddTableStore(Coins, 1, typeof(long), typeof(long));
         var prices = builder.AddTableStore(Prices, goods.Length, typeof(Fixed64), typeof(Fixed64));
         var market = new Market(prices, goods);
         var sales = builder.AddTableStore(Sales, goods.Length, typeof(long), typeof(long));
