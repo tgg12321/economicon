@@ -18,12 +18,7 @@ public sealed partial class LineChartWidget
     private long _newestTick;
 
     /// <summary>The part of a chart's box the plot itself takes: the box inside the two label gutters.</summary>
-    public LaidOutRect PlotIn(LaidOutRect box) =>
-        new(
-            box.X + _style.ValueGutter,
-            box.Y,
-            Math.Max(0, box.Width - _style.ValueGutter),
-            Math.Max(0, box.Height - _style.TickGutter));
+    public LaidOutRect PlotIn(LaidOutRect box) => _plot.RectangleIn(box);
 
     /// <summary>
     /// Writes the chart into a frame of a draw list, in the box the layout gave it and under the clip of the
@@ -38,10 +33,7 @@ public sealed partial class LineChartWidget
 
         var plot = PlotIn(box);
         var plotInPixels = scale.PixelsOf(plot);
-        if (plot.Width < SmallestPlot
-            || plot.Height < SmallestPlot
-            || plotInPixels.Width < SmallestPlot
-            || plotInPixels.Height < SmallestPlot)
+        if (!ChartPlot.IsBigEnough(plot, plotInPixels))
         {
             return;
         }
@@ -51,52 +43,23 @@ public sealed partial class LineChartWidget
         if (_report.PointsDrawn == 0)
         {
             ThrowIfTheListHasNoRoom(list, 1, 0);
-            list.AddQuad(plot, _style.PlotBackground);
+            list.AddQuad(plot, _plot.Style.PlotBackground);
             return;
         }
 
-        var values = ChartAxis.Of(
-            _lowestValue, _highestValue, plotInPixels.Height, AxisDirection.Up, _style.TargetTicks);
-        var ticks = ChartAxis.Of(
-            _oldestTick, _newestTick, plotInPixels.Width, AxisDirection.Across, _style.TargetTicks);
-        var labelGap = scale.PixelsOf(_style.LabelGap);
-        var valueLabels = values.LayOutLabels(_valueTicks, _valueLabelText, _face, _pixelSize, labelGap);
-        var tickLabels = ticks.LayOutLabels(_tickTicks, _tickLabelText, _face, _pixelSize, labelGap);
-        var labelled = valueLabels.Kept + tickLabels.Kept;
+        _plot.LayOutAxes(_lowestValue, _highestValue, _oldestTick, _newestTick, plotInPixels, scale);
+        var labelled = _plot.LabelsKept;
         ThrowIfTheListHasNoRoom(list, 1 + labelled, labelled);
 
-        list.AddQuad(plot, _style.PlotBackground);
-        WriteTheGrid(list, scale, plot, valueLabels.Kept, tickLabels.Kept);
-        WriteTheSeries(list, scale, plot, plotInPixels, clip, values, ticks);
+        list.AddQuad(plot, _plot.Style.PlotBackground);
+        _plot.WriteTheGrid(list, scale, plot);
+        WriteTheSeries(list, scale, plot, plotInPixels, clip);
         list.ClipTo(clip);
-        WriteTheLabels(list, scale, box, plot, plotInPixels, valueLabels.Kept, tickLabels.Kept, labelGap);
-    }
-
-    // Each axis's own line is the grid line at its lowest tick, which is on the plot's edge and is always
-    // labelled: the thinning keeps the lowest tick and drops from there.
-    private void WriteTheGrid(UiDrawList list, UiScale scale, LaidOutRect plot, int values, int ticks)
-    {
-        for (var tick = 0; tick < values; tick++)
-        {
-            var down = LogicalOfPixels(_valueTicks[tick].Pixel, scale);
-            list.AddQuad(new LaidOutRect(plot.X, plot.Y + down, plot.Width, _style.GridWidth), _style.Grid);
-        }
-
-        for (var tick = 0; tick < ticks; tick++)
-        {
-            var along = LogicalOfPixels(_tickTicks[tick].Pixel, scale);
-            list.AddQuad(new LaidOutRect(plot.X + along, plot.Y, _style.GridWidth, plot.Height), _style.Grid);
-        }
+        _plot.WriteTheLabels(list, scale, box, plot, plotInPixels);
     }
 
     private void WriteTheSeries(
-        UiDrawList list,
-        UiScale scale,
-        LaidOutRect plot,
-        LaidOutRect plotInPixels,
-        LaidOutRect clip,
-        ChartAxis values,
-        ChartAxis ticks)
+        UiDrawList list, UiScale scale, LaidOutRect plot, LaidOutRect plotInPixels, LaidOutRect clip)
     {
         var inside = plot.IntersectedWith(clip);
         if (inside.Width == 0 || inside.Height == 0)
@@ -106,7 +69,9 @@ public sealed partial class LineChartWidget
         }
 
         list.ClipTo(inside);
-        var width = (float)_style.LineWidth * scale.Numerator / scale.Denominator;
+        var values = _plot.Values;
+        var ticks = _plot.Across;
+        var width = (float)_plot.Style.LineWidth * scale.Numerator / scale.Denominator;
         var segments = 0;
         for (var series = 0; series < _series.Length; series++)
         {
@@ -138,73 +103,6 @@ public sealed partial class LineChartWidget
 
         _report = _report with { Segments = segments };
     }
-
-    private void WriteTheLabels(
-        UiDrawList list,
-        UiScale scale,
-        LaidOutRect box,
-        LaidOutRect plot,
-        LaidOutRect plotInPixels,
-        int values,
-        int ticks,
-        int labelGap)
-    {
-        var metrics = _face.Metrics(_pixelSize);
-        var line = LogicalOfPixels(metrics.Ascent + metrics.Descent, scale);
-        var gutterInPixels = scale.PixelsOf(box.X + _style.ValueGutter) - scale.PixelsOf(box.X);
-
-        for (var tick = 0; tick < values; tick++)
-        {
-            // Right against the plot and centred on the tick, so the label reads as the value of the grid
-            // line beside it.
-            var laid = LayOutLabel(_valueTicks[tick], _valueLabelText);
-            var area = new LaidOutRect(
-                box.X,
-                plot.Y + LogicalOfPixels(_valueTicks[tick].Pixel, scale) - (line / 2),
-                _style.ValueGutter,
-                line);
-            // A label wider than the gutter starts at the gutter's own left edge, so that a chart whose
-            // style leaves too little room draws over its plot rather than over whatever is left of it.
-            ShiftTheGlyphs(laid.Count, Math.Max(0, gutterInPixels - labelGap - laid.Width));
-            list.AddGlyphRun(area, _pixelSize, _style.Labels, _glyphs.AsSpan(0, laid.Count));
-        }
-
-        for (var tick = 0; tick < ticks; tick++)
-        {
-            // Centred under its grid line, and never past either end of the plot, so the first and last
-            // labels stay inside the chart's own box.
-            var laid = LayOutLabel(_tickTicks[tick], _tickLabelText);
-            var area = new LaidOutRect(plot.X, plot.Y + plot.Height, plot.Width, _style.TickGutter);
-            var centred = _tickTicks[tick].Pixel - (laid.Width / 2);
-            ShiftTheGlyphs(laid.Count, Math.Clamp(centred, 0, Math.Max(0, plotInPixels.Width - laid.Width)));
-            list.AddGlyphRun(area, _pixelSize, _style.Labels, _glyphs.AsSpan(0, laid.Count));
-        }
-    }
-
-    private (int Count, int Width) LayOutLabel(AxisTick tick, char[] text)
-    {
-        var laid = TextLayout.Of(
-            text.AsSpan(tick.LabelStart, tick.LabelLength),
-            _face,
-            _pixelSize,
-            int.MaxValue / 2,
-            _glyphs);
-        return (laid.GlyphCount, laid.Width);
-    }
-
-    private void ShiftTheGlyphs(int count, int by)
-    {
-        for (var glyph = 0; glyph < count; glyph++)
-        {
-            _glyphs[glyph] = _glyphs[glyph] with { X = _glyphs[glyph].X + by };
-        }
-    }
-
-    // A pixel of the plot back in the logical units the grid and the labels are placed in. Exact where the
-    // display scales nothing; where it does not, a grid line can land a pixel from the data it marks, which
-    // is why the labels are placed from the same number as the grid rather than from the pixel.
-    private static int LogicalOfPixels(int pixels, UiScale scale) =>
-        ((pixels * scale.Denominator) + (scale.Numerator / 2)) / scale.Numerator;
 
     private void ReduceEverySeries(int columns)
     {

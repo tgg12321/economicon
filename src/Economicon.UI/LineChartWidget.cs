@@ -24,16 +24,7 @@ namespace Economicon.UI;
 /// </remarks>
 public sealed partial class LineChartWidget
 {
-    // A plot narrower or shorter than this has no room for an axis, which needs two pixels to span.
-    private const int SmallestPlot = 2;
-
-    private readonly IFontFace _face;
-    private readonly int _pixelSize;
-    private readonly AxisTick[] _valueTicks = new AxisTick[ChartAxis.LargestTickCount];
-    private readonly AxisTick[] _tickTicks = new AxisTick[ChartAxis.LargestTickCount];
-    private readonly char[] _valueLabelText = new char[ChartAxis.LargestTickCount * ChartAxis.LongestLabel];
-    private readonly char[] _tickLabelText = new char[ChartAxis.LargestTickCount * ChartAxis.LongestLabel];
-    private readonly LaidOutGlyph[] _glyphs = new LaidOutGlyph[ChartAxis.LongestLabel];
+    private readonly ChartPlot _plot;
 
     private ChartSeries[] _series = [];
     private Rgba[] _colours = [];
@@ -44,7 +35,6 @@ public sealed partial class LineChartWidget
     private ChartPoint[] _reduced = [];
     private Vector2[] _polyline = [];
 
-    private ChartStyle _style = ChartStyle.Neutral;
     private int _columns;
     private ChartReport _report;
 
@@ -53,15 +43,7 @@ public sealed partial class LineChartWidget
     /// <param name="pixelSize">The pixel size they are laid out at.</param>
     /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The pixel size is outside what text is laid out at.</exception>
-    public LineChartWidget(IFontFace face, int pixelSize)
-    {
-        ArgumentNullException.ThrowIfNull(face);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
-
-        _face = face;
-        _pixelSize = pixelSize;
-    }
+    public LineChartWidget(IFontFace face, int pixelSize) => _plot = new ChartPlot(face, pixelSize);
 
     /// <summary>
     /// How the chart is drawn. Set per chart, and per frame if a theme changes under it; the default is
@@ -70,12 +52,8 @@ public sealed partial class LineChartWidget
     /// <exception cref="ArgumentOutOfRangeException">A length or the tick target is outside its range.</exception>
     public ChartStyle Style
     {
-        get => _style;
-        set
-        {
-            value.ThrowIfNotAStyle(nameof(value));
-            _style = value;
-        }
+        get => _plot.Style;
+        set => _plot.Style = value;
     }
 
     /// <summary>How many series the chart draws.</summary>
