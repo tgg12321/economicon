@@ -188,6 +188,35 @@ public class FrameReportTests
     }
 
     [Test]
+    public void CompletedFrameTime_OfEveryFrameAfterTheFirst_EqualsTheGapBetweenGpuCompletions()
+    {
+        using var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        var times = new TimeSpan[6];
+        var completions = new long[times.Length];
+        var submits = new TimeSpan[times.Length];
+        for (var frame = 1; frame <= times.Length; frame++)
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            var report = renderer.EndFrame();
+            renderer.WaitForSubmittedFrames();
+            times[frame - 1] = renderer.CompletedFrameTime(frame);
+            completions[frame - 1] = renderer.CompletedTimestamp(frame);
+            submits[frame - 1] = report.CpuTimeToSubmit;
+        }
+
+        // Exact, not approximate: a frame time is the interval between two GPU completions and nothing else,
+        // so reporting the time the CPU spent submitting the frame in its place fails here on every frame.
+        for (var frame = 2; frame <= times.Length; frame++)
+        {
+            Assert.That(times[frame - 1],
+                Is.EqualTo(Stopwatch.GetElapsedTime(completions[frame - 2], completions[frame - 1])),
+                $"Frame {frame}");
+            Assert.That(times[frame - 1], Is.Not.EqualTo(submits[frame - 1]), $"Frame {frame}");
+        }
+    }
+
+    [Test]
     public void Recovery_ShutdownReleasesUnsubmittedRowsOnlyAfterTheUploaderStops()
     {
         var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
@@ -430,6 +459,41 @@ public class FrameReportTests
     }
 
     [Test]
+    public void Observation_OfEveryRetiredFrame_IsNoLongerThanThatFrameTimeAndSumsOverThePass()
+    {
+        using var renderer = new Renderer(_app, new RendererSettings(3, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+        var total = TimeSpan.Zero;
+        var longest = TimeSpan.Zero;
+        var frames = 6;
+        FrameReport? last = null;
+        for (var frame = 1; frame <= frames; frame++)
+        {
+            renderer.BeginFrame(target, White, clears: 1);
+            var report = renderer.EndFrame();
+            last = report;
+            renderer.WaitForSubmittedFrames();
+            var observation = report.Observation;
+            total += observation.Delay;
+            longest = observation.Delay > longest ? observation.Delay : longest;
+            // The watcher only starts on a frame once it has seen the frame before it, so whatever the
+            // observer adds is inside the frame time it would inflate.
+            Assert.Multiple(() =>
+            {
+                Assert.That(observation.Frames, Is.EqualTo(frame), $"Frame {frame}");
+                Assert.That(observation.Delay, Is.GreaterThanOrEqualTo(TimeSpan.Zero), $"Frame {frame}");
+                Assert.That(observation.Delay, Is.LessThanOrEqualTo(report.FrameTime), $"Frame {frame}");
+                Assert.That(observation.Total, Is.EqualTo(total), $"Frame {frame}");
+                Assert.That(observation.Longest, Is.EqualTo(longest), $"Frame {frame}");
+            });
+        }
+
+        TestContext.Out.WriteLine($"observation delay (us) mean {total.TotalMicroseconds / frames:F2}, longest {longest.TotalMicroseconds:F2}");
+        Assert.That(total, Is.GreaterThan(TimeSpan.Zero));
+        Assert.That(last!.Observation.Mean, Is.EqualTo(total / frames));
+    }
+
+    [Test]
     public void ToJson_OfAFrameReport_IsOneObjectThatParsesBackIntoEveryField()
     {
         var report = FrameOfSpritesInEveryDrawingPass();
@@ -448,6 +512,14 @@ public class FrameReportTests
             Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(root.GetProperty("frameTimeMilliseconds").GetDouble(), Is.EqualTo(frameTime).Within(1e-9));
             Assert.That(root.GetProperty("cpuTimeToSubmitMilliseconds").GetDouble(), Is.EqualTo(cpuTime).Within(1e-9));
+            var observation = root.GetProperty("fenceObservation");
+            Assert.That(observation.GetProperty("frames").GetInt64(), Is.EqualTo(report.Observation.Frames));
+            Assert.That(observation.GetProperty("delayMilliseconds").GetDouble(),
+                Is.EqualTo(report.Observation.Delay.TotalMilliseconds).Within(1e-9));
+            Assert.That(observation.GetProperty("meanDelayMilliseconds").GetDouble(),
+                Is.EqualTo(report.Observation.Mean.TotalMilliseconds).Within(1e-9));
+            Assert.That(observation.GetProperty("longestDelayMilliseconds").GetDouble(),
+                Is.EqualTo(report.Observation.Longest.TotalMilliseconds).Within(1e-9));
             Assert.That(root.GetProperty("targetWidth").GetInt32(), Is.EqualTo(TargetWidth));
             Assert.That(root.GetProperty("targetHeight").GetInt32(), Is.EqualTo(TargetHeight));
             Assert.That(root.GetProperty("drawCalls").GetInt32(), Is.EqualTo(5));
@@ -466,6 +538,24 @@ public class FrameReportTests
             Assert.That(
                 root.GetProperty("passes").EnumerateArray().Select(pass => pass.GetProperty("spritesDrawn").GetInt32()),
                 Is.EqualTo(SpritesPerPass));
+        });
+    }
+
+    [Test]
+    public void ToJson_OfAFrameReport_NamesTheBackendAndTheDeviceTheFrameWasDrawnOn()
+    {
+        var report = FrameOfSpritesInEveryDrawingPass();
+
+        using var parsed = JsonDocument.Parse(report.ToJson());
+
+        var root = parsed.RootElement;
+        Assert.Multiple(() =>
+        {
+            // The acceptance run of a drawn benchmark row has to show which driver drew it, and the only
+            // report a drawn row writes is this one (work/m4-d3d12-frame-budget/goal.md, *Visibility*).
+            Assert.That(root.GetProperty("backend").GetString(), Is.EqualTo(_app.GpuBackend));
+            Assert.That(root.GetProperty("device").GetString(), Is.EqualTo(_app.GpuDevice));
+            Assert.That(_app.GpuBackend, Is.Not.Null.And.Not.Empty);
         });
     }
 

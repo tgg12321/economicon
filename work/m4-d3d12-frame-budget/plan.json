@@ -1,0 +1,109 @@
+{
+  "goal": "m4-d3d12-frame-budget",
+  "outcomes": [
+    "**The miss is reproduced and explained.** Record the default-selected backend, SDL version, GPU and driver version, build, workload and process conditions. Reproduce the host rows without `SDL_GPU_DRIVER` or a programmatic driver override. Profile the missed frames and compare focused experiments against Vulkan. The decision record links SDL source or official documentation actually opened and identifies where the delay occurs, with measurements that support the conclusion.",
+    "**The engine cause is fixed.** Make the smallest change supported by that evidence in the platform, renderer or host path. Preserve correct pixels, resource lifetimes, SDL thread rules, zero managed allocations after warm-up and asynchronous ordinary host frames. Add a focused regression check that fails without the fix.",
+    "**Timing remains honest.** Frame statistics include GPU completion, not CPU submission alone. Input latency belongs to the particular frame containing the response. Preserve the host's one-frame attribution proof; changing its queue depth requires an equally strong correlation proof. No missed frames are discarded, averaged away or moved into warm-up to obtain a pass.",
+    "**Default Direct3D 12 passes.** On the owner's PC, Release, 2560x1440 offscreen, all four existing host rows pass with at least 128 warm-up and 1,024 measured frames each. A held simulation tick lasts at least 50 ms for running rows. Every existing drawn presentation benchmark row also passes its current workload, budgets and run length, with at least 1,000 measured frames. All report zero hitches and zero managed bytes per warmed frame. No environment, command or constructor override selects the backend; the reports confirm Direct3D 12.",
+    "**Vulkan keeps passing.** Repeat the same host and drawn presentation rows with Vulkan explicitly selected for comparison, at the same budgets. Keep the pixel and next-frame input checks green at every host speed and while paused.",
+    "**An external cause has a decision record.** If evidence places the cause in SDL or the graphics driver, provide a minimal reproducer, relevant source findings and measured alternatives. A significant workaround or dependency trade-off is decided and logged in `questions.md` as an **Owner review** assumption, with alternatives, consequences and reversal steps. External attribution alone does not satisfy the timing acceptance; only the owner may loosen a budget.",
+    "**Gates and handoff.** `pwsh scripts/check.ps1 -Full` is green here and in unchanged `../tradegame-game` built against this worktree. Existing three-OS rendering and NativeAOT CI checks remain green. `summary.md` gives exact commands, before/after numbers, selected backends, assumptions and full-gate time before/after, and tells `m4-frame-bench` to measure the default driver."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Reproduce the host misses on the default driver and record the machine",
+      "acceptance": [
+        "With no SDL_GPU_DRIVER set and no driver argument or constructor override, a Release bench pass runs the four host rows at 128 warm-up and 1,024 measured frames each and every row's JSON names direct3d12 as its backend.",
+        "The host row's report carries the GPU device name and the SDL version beside the backend, and a CLI rendering test reads both back off a pass.",
+        "progress.md records, with artifact paths to the run JSON, each row's median, 99th percentile, maximum, hitch count and managed bytes per warmed frame, plus the GPU and graphics-driver version, build configuration, workload and what else was running on the PC.",
+        "A row that exceeds 13.9 ms is repeated once with the PC quiet, and both runs are recorded, including any that passed."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Exposing the device name through GameHost adds a line to a declared public API file (src/Economicon.Host/PublicAPI.Unshipped.txt); give the reason in progress.md. App.SdlVersion and App.GpuDevice already exist (src/Economicon.Platform/App.cs:94,113)."
+    },
+    {
+      "id": "T2",
+      "title": "Attribute the missed frames to GPU execution, submission contention or delayed observation",
+      "acceptance": [
+        "progress.md holds a decision record that identifies where the delay occurs, with measurements of the submit return, the first direct fence poll that sees completion and the fence watcher's own timestamp, and links the SDL source or official documentation opened in that session.",
+        "A temporary per-frame diagnostic produces those three stamps for every measured frame and is readable as JSON from the bench command.",
+        "The same measurement is taken at one and at two frames in flight, so the one-slot CPU submit regression recorded by m4-frame-pacing is reproduced or ruled out on the host rows.",
+        "The diagnostic leaves a warmed frame at exactly zero managed bytes, proven by the existing renderer allocation tests.",
+        "The same rows are measured on Vulkan for comparison and both drivers' numbers are recorded side by side."
+      ],
+      "depends": ["T1"],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Leads to separate: SDL's D3D12_WaitForFences holds the device submit lock (work/m4-gpu-spike/progress.md, T6 record), and the watcher polls SDL_QueryGPUFence off the frame thread (src/Economicon.Render/Renderer.Frames.cs:41-70) while HostLoad runs one slot and drains every frame (src/Economicon.Cli/HostLoad.cs:51,122). src/Economicon.RenderSmoke accepts --gpu-driver and --clears and already reports per-frame submit and completion times."
+    },
+    {
+      "id": "T3",
+      "title": "Compare at least two remedies and choose the smallest the evidence supports",
+      "acceptance": [
+        "progress.md records a decision with at least two remedies measured against the host rows on direct3d12, their numbers including runs that failed, the sources opened and what reversing the chosen remedy would cost.",
+        "questions.md logs the choice as an assumption, its heading starting `Owner review:` when the trade-off is significant or costly to reverse.",
+        "If the evidence places the cause in SDL or the graphics driver, the record carries a minimal reproducer, the relevant source findings and the measured alternatives.",
+        "No budget is loosened and no existing baseline re-recorded: a remedy that would need either is parked for the owner instead, and the task says so."
+      ],
+      "depends": ["T2"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Make the engine fix and prove it with a focused regression check",
+      "acceptance": [
+        "The change is confined to the platform, renderer or host frame path, and the fast check is green.",
+        "A focused test fails when the fix is reverted and passes with it; a fast GPU test stays within the one-second fast-tier limit or is marked slow.",
+        "Warmed frames still allocate exactly zero managed bytes at one, two and three frames in flight, and the existing pixel, resource-lifetime and SDL-thread tests stay green.",
+        "An ordinary host frame that is not drained still does not wait on GPU completion, proven by a test.",
+        "The four host rows on the default driver are inside 13.9 ms with zero hitches in at least one recorded run, with the numbers in progress.md."
+      ],
+      "depends": ["T3"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Keep the timing honest and each response in its own frame",
+      "acceptance": [
+        "Frame statistics still measure the interval between GPU completions, proven by a test that fails if CPU submission time is reported in its place.",
+        "The fence observation delay is reported per pass in the benchmark JSON and recorded in progress.md for both drivers.",
+        "A host pass still faults when a response is attributed to a frame other than the one whose completion contained it, and every measured frame is counted, with none discarded, averaged away or moved into warm-up.",
+        "If any host row's queue depth changed, a test correlates each response to its own submission number across the outstanding frames and fails when that correlation is removed."
+      ],
+      "depends": ["T4"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Pass the default Direct3D 12 acceptance runs",
+      "acceptance": [
+        "With no environment, command or constructor override, the four host rows pass at 128 warm-up and 1,024 measured frames each, with zero hitches, zero managed bytes per warmed frame and a held tick of at least 50 ms on the running rows.",
+        "presentation:mesh-load, presentation:mesh-upload, presentation:text-load, presentation:text-refill and engine-render:sprites-load pass their current workloads, budgets and run lengths at their existing frame counts of at least 1,000 measured frames, with zero hitches and zero managed bytes.",
+        "Every report of those runs names direct3d12 as its backend.",
+        "progress.md gives the exact commands and, for every row, the median, 99th percentile and maximum before and after the fix."
+      ],
+      "depends": ["T4", "T5"],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Repeat the rows on Vulkan and keep the unchanged game green",
+      "acceptance": [
+        "The same host and drawn rows, with vulkan selected explicitly, stay inside the same budgets with zero hitches and zero managed bytes, and their reports name vulkan.",
+        "The pixel checks and the next-frame input response stay green at 10, 20 and 40 ticks per second and while paused, on both drivers.",
+        "The full check is green in ../tradegame-game built against this worktree with no file changed there, and the engine override is cleared afterwards.",
+        "progress.md records both drivers' commands and numbers side by side, the full-gate time before the fix, and that m4-frame-bench must measure the default driver."
+      ],
+      "depends": ["T6"],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

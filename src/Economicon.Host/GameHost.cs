@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -24,6 +23,9 @@ public sealed partial class GameHost : IDisposable
     private SimulationDriver? _driver;
     private ActionCommands? _commands;
 
+    private readonly long[] _pumpStarts;
+    private readonly bool[] _carriedResponse;
+    private long _attributed;
     private bool _drawing;
     private bool _disposed;
 
@@ -81,6 +83,10 @@ public sealed partial class GameHost : IDisposable
                 _screen = _renderer.CreateWindowTarget(_window);
             }
 
+            // One slot more than the frames in flight: the renderer retires a submission before that many newer
+            // ones exist, so a pump start is never overwritten before its completion has been attributed.
+            _pumpStarts = new long[settings.FramesInFlight + 1];
+            _carriedResponse = new bool[settings.FramesInFlight + 1];
             Injection = _window is null ? new InjectedInput() : new InjectedInput(_window);
             _logger.Write(LogLevel.Information, "Host started on thread {Thread}", _owner);
         }
@@ -180,98 +186,17 @@ public sealed partial class GameHost : IDisposable
         (_window ?? throw new InvalidOperationException("An offscreen host has no window.")).Resize(width, height);
     }
 
-    /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
-    public FrameReport NextFrame(Rgba clear)
-    {
-        RequireOwner();
-        _driver?.CheckFault();
-        Report.ResponseLatency = null;
-        Report.RefusedOrders = 0;
-        _pumpStart = Stopwatch.GetTimestamp();
-        _events.NextFrame();
-        Bindings.Resolve(_events.Input);
-        Report.HostFrame = _events.Input.Frame;
-        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
-        Report.ResponseFrame = null;
-        Report.Shown.Clear();
-        if (_events.Input.WindowCloseRequested)
-        {
-            RequestStop();
-        }
-
-        if (!StopRequested)
-        {
-            _commands?.SubmitWhatWasPressed(Bindings);
-        }
-
-        return DrawEveryView(clear);
-    }
-
-    // Each view draws into one frame, over a picture cleared to the same colour.
-    private FrameReport DrawEveryView(Rgba clear)
-    {
-        if (_screen is null)
-        {
-            _renderer.BeginFrame(_offscreen!, clear, clears: 1);
-        }
-        else
-        {
-            _renderer.BeginFrame(_screen, clear, clears: 1);
-        }
-
-        _drawing = true;
-        FrameReport report;
-        try
-        {
-            var frame = new ViewFrame(
-                _renderer, _events.Input, Bindings, Report,
-                _screen is null ? _displayScale : _screen.DisplayScale,
-                PixelSize);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
-        }
-        finally
-        {
-            _drawing = false;
-            // Finish even a partial picture so a failed draw never strands an open command buffer.
-            report = _renderer.EndFrame();
-            Report.Render = report;
-        }
-
-        return report;
-    }
-
-    private long _pumpStart;
-
     /// <summary>The graphics driver selected by SDL.</summary>
     public string? GpuBackend => _app.GpuBackend;
 
-    /// <summary>Drain GPU work between frames and attribute the last submission's response. For measurement only.</summary>
-    public void WaitForFrame()
-    {
-        RequireOwner();
-        _renderer.WaitForSubmittedFrames();
-        if (Report.Render is { } render && render.CompletedFrame == render.SubmittedFrame &&
-            Report.ResponseFrame == Report.HostFrame && Report.PumpedFrame == Report.HostFrame)
-        {
-            Report.ResponseLatency = Stopwatch.GetElapsedTime(_pumpStart, _renderer.CompletedTimestamp);
-        }
-    }
+    /// <summary>The name the graphics driver gives the device, for reports only: its form differs by driver.</summary>
+    public string? GpuDevice => _app.GpuDevice;
 
-    /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
-    public void ReadPixels(Span<byte> pixels)
+    /// <summary>Where each frame's time goes, off unless a diagnostic sets a trace before the first frame.</summary>
+    public FenceTrace? Fences
     {
-        RequireOwner();
-        if (_screen is null)
-        {
-            _offscreen!.ReadPixels(pixels);
-        }
-        else
-        {
-            _screen.ReadPixels(pixels);
-        }
+        get => _renderer.Fences;
+        set => _renderer.Fences = value;
     }
 
     /// <inheritdoc/>

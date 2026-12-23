@@ -27,8 +27,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     // The range SDL documents for frames in flight. SDL was seen to accept 99 without complaint, so the
     // range is judged here rather than left to it (work/m4-render-core/progress.md, T2).
-    private const int FewestFramesInFlight = 1;
-    private const int MostFramesInFlight = 3;
 
     private readonly App _app;
     private readonly JsonLinesLogger _logger;
@@ -49,7 +47,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     private readonly PassCameras _cameras = new();
 
-    private readonly FrameReport _report = new();
+    private readonly FrameReport _report;
 
     // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
     // started. No command buffer means no frame is running.
@@ -57,6 +55,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private OffscreenTarget? _target;
     private WindowTarget? _presentTo;
     private long _started;
+    private long _acquired;
     private int _spritesSkipped;
 
     internal SDL_GPUCommandBuffer* FrameCommands => _commands;
@@ -76,6 +75,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _app = app;
         _logger = log.CreateLogger(LogCategory);
+        _report = new FrameReport(app.GpuBackend, app.GpuDevice);
 
         if (!SDL_SetGPUAllowedFramesInFlight(app.Device, (uint)settings.FramesInFlight))
         {
@@ -147,6 +147,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         RetireThrough(_submitted - _slots.Length + 1);
         var started = Stopwatch.GetTimestamp();
         var commands = GpuCommands.Acquire(_app);
+        var acquired = Stopwatch.GetTimestamp();
         try
         {
             // A render pass with nothing drawn in it: the clear is what the pass does when it begins. Each
@@ -167,6 +168,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         _target = target;
         _presentTo = null;
         _started = started;
+        _acquired = acquired;
         _spritesSkipped = 0;
         _meshesSkipped = 0;
 
@@ -240,75 +242,6 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
     /// <inheritdoc/>
     public FrameReport EndFrame() => EndFrame(SDL_SubmitGPUCommandBufferAndAcquireFence);
-
-    private FrameReport RecordAndSubmit(SubmitFrame submit)
-    {
-        var target = ThrowIfNoFrameIsRunning();
-        var commands = _commands;
-        var presentTo = _presentTo;
-        _commands = null;
-        _target = null;
-        _presentTo = null;
-
-        // On the stack, so the frame's own numbers cost no allocation on the way to the report.
-        Span<PassReport> passes = stackalloc PassReport[SpriteQueue.PassCount];
-        int uploadedBytes;
-        try
-        {
-            uploadedBytes = Fill(commands, target, passes);
-            presentTo?.Present(commands);
-        }
-        catch
-        {
-            SDL_CancelGPUCommandBuffer(commands);
-            _sprites.Reset();
-            _uploads.FrameCancelled(Index(_submitted));
-            throw;
-        }
-
-        _sprites.Reset();
-
-        var cpuTimeToSubmit = Submit(commands, submit);
-        _report.Fill(
-            cpuTimeToSubmit,
-            target.Width,
-            target.Height,
-            _spritesSkipped,
-            uploadedBytes,
-            _loads?.TexturesPending ?? 0,
-            _loads?.TexturesLoaded ?? 0,
-            _loads?.TexturesFailed ?? 0,
-            passes);
-        return _report;
-    }
-
-    // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
-    // frame's sprite records first, then the passes in the order RenderPass declares them (design section
-    // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
-    private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
-    {
-        int uploadedBytes;
-        try
-        {
-            uploadedBytes = _uploads.UploadedBytesOf(commands, Index(_submitted));
-        }
-        catch (PlatformException error)
-        {
-            MeshFailed(error.Message);
-            throw;
-        }
-
-        _sprites.Upload(commands);
-        for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
-        {
-            var drawing = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
-            passes[pass] = _sprites.Draw(drawing, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
-            SDL_EndGPURenderPass(drawing);
-        }
-
-        ReportMeshes(passes);
-        return uploadedBytes;
-    }
 
     /// <summary>
     /// Stops the loading and upload threads and releases the GPU objects the renderer's frames draw with,
