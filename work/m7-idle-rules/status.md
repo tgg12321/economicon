@@ -1,3 +1,3 @@
-**Now:** Two bots play a hundred thousand ticks and the books add up; 7 of 9 steps done
+**Now:** Saved games pick up where they left off and missed time is caught up in slices
 **Health:** on-track
-**Updated:** 2026-12-23T00:58:02Z
+**Updated:** 2026-12-23T02:00:08Z

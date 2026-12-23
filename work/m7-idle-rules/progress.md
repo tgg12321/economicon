@@ -650,3 +650,79 @@ failed once under load ("Unable to read beyond the end of the stream" while stop
 passed on its own and in the next full fast run; it looks like a race in how a serve is stopped, in the CLI
 and not in this goal. `econ inspect` of a snapshot without the game's pack named fails with a store-size
 message rather than saying a pack is missing.
+
+## 2026-12-22 — T8: continue from a save, and catch missed time up in bounded slices
+
+`samples/IdleGame/CatchUp.cs` and `CatchUpProgress.cs` are the whole mechanism: a host that has just loaded a
+save hands the world, the number of ticks the game missed and the ticks a slice may hold to `CatchUp`, then
+calls `RunOneSlice` until it answers false. It lives in the game's own code over the public API, as A2 says,
+and touches nothing in the engine. `Progress` gives the ticks done of the ticks missed and the slices taken;
+the same three numbers go to `World.Metrics` as `idle:catch-up.ticks-done` and `idle:catch-up.slices-done` on
+the game's own `idle` meter, which is the channel the CLI already prints as JSON (see the decision record
+below). The test project gained a reference to `Economicon.Persistence`, because writing and reading a save is
+what the save-continuation test does.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 433.1s (build 219.5s, fast tests 185.5s,
+guard scan 27.5s) with the two standing notes and no new one; the PC was 53% busy, so the 3s fast-test limit
+was not judged. `tests/IdleGame.Tests`: ten `IdleCatchUpTests` and three `IdleSaveContinuationTests`, green in
+under a second each run. The catch-up tests cover the bound (10 ticks missed in slices of 4 is three slices and
+exactly 10 ticks), a catch-up of nothing, a call past the end, the hash of catching up against the hash of
+playing the ticks live, the same hash whatever a slice holds (1 against 7 over 21 ticks), the two series the
+CLI reads, and the two refusals (a slice of no ticks, fewer missed ticks than none). The save tests play 48
+ticks with the greedy bot, write the save, read it into a world built the same way, and then play 40 more:
+loaded and straight-through agree on the tick and the hash both the moment the save is read and after the 40
+ticks, whether those are played straight or caught up in slices of 9. Each hash test fails if the gauges are
+moved into a store: that is the experiment behind the decision record.
+
+**What I looked at.** Three throwaway scenarios off `scenarios/idle-restart.json`, all orders inside the first
+150 ticks: `econ run first.json --json --save mid.save` (160 ticks), `econ run whole.json --json` (320 ticks,
+never stopped) and `econ run after.json --json --load mid.save` (160 more ticks on top of the save, no orders
+of its own). All three pass with no broken rule. The loaded run's hash trail is identical to the never-stopped
+run's at every checkpoint it reaches — tick 200 `9216ee96f9d55bd8`, tick 250 `1eafebeeec5ab05d`, tick 300
+`f7d538e3a3c6493f` — and both end on 654 coins, 32 ore and 4 workshops standing. That is the save-continuation
+item shown from the CLI, not only from a test. Their `report.json` carries every `idle:` series with its least,
+last and greatest value, which is the array the catch-up's two gauges join.
+
+**Follow-ups (not tasks).** `econ run` has no option that makes a catch-up: a host does, so the two catch-up
+series appear in a `report.json` only for a run whose host ran one. An `econ` option that catches a loaded save
+up in slices would show it end to end from the command line, but it belongs to the engine's CLI rather than to
+this goal's `samples/` scope. The served-world stop race recorded under T7 is sharper now:
+`AnswerPatience` is 250 ms (`src/Economicon.Cli/ServedWorld.cs:26`), and when `host:stop` is served,
+`EndTheConnections` (lines 149–168) gives the stop caller's own client thread only that long to finish writing
+its answer before disposing the stream under it, which is why a busy PC turns it into "Unable to read beyond
+the end of the stream". Three `Economicon.Cli.Tests` failed that way on this task's first check run and passed
+on their own (24 of 24) and in every run since.
+
+**Notes for review.** The two standing notes are unchanged and both predate this task
+(`.github/macos-gate.slnf` from T1, `src/Economicon.Content/PublicAPI.Unshipped.txt` from T2); this task added
+none. No existing test changed.
+
+### Decision: how a catch-up reports its progress (T8, 2026-12-22)
+**Options:** (a) write the ticks done and the slices taken into a store of the game's own, or submit them as a
+command, so they ride the world's state; (b) write them as JSON lines through `World.Log`; (c) record them as
+two gauges on the game's own `idle` meter through `World.Metrics`; (d) teach the CLI to run the catch-up and
+report it from there.
+**Sources:** `src/Economicon.Sim/World.StateHash.cs` and the hash tests the goal already relies on — store and
+command state is hashed, so (a) would make a caught-up run's hash differ from the same ticks played live,
+which is exactly the equality T8 has to prove (`CatchUp_OfTheTicksMissed_GivesTheSameHashAsPlayingThemLive`,
+and the experiment behind it: the two hashes agree with the gauges in place and the gauges are not in the
+hash). `src/Economicon.Core/JsonLinesLog.cs:192-300` and `JsonLinesLogger.cs`: a template's holes are
+interpolated into the line's `message` string, so a log line cannot carry `ticksDone` as a typed JSON number —
+an agent would have to parse prose. `src/Economicon.Core/MetricSampler.cs:64` (`CreateMeter` works after
+`World.Build()`), `samples/IdleGame/Reporting.cs` (`idle:coins`, `idle:workshops.standing`,
+`idle:stock.<pack>.<name>` are already registered this way), and `src/Economicon.Cli/EngineSuite.*.cs` with the
+`report.json` of earlier tasks, which carries every registered series with its least, last and greatest value.
+questions.md A2 settles (d): the loop lives in the game's own code over the public API, not in the engine.
+**Chosen:** (c). The two gauges `idle:catch-up.ticks-done` and `idle:catch-up.slices-done` go to the same
+channel and the same reader as every other number this game publishes, so an agent sees a catch-up in the JSON
+it already reads, and the metric sampler is not part of the state hash, so catching up still lands on the state
+playing the ticks live lands on. A gauge is sampled as its tick closes, so each one is recorded with the count
+that will be true after the `Advance` it precedes; otherwise the last slice's finished count would never be
+seen. `CatchUpProgress` carries the same three numbers in process for a host that wants them between slices
+without reading metrics.
+
+**Routine choices.** A slice is bounded by a tick count given at construction (`ticksPerSlice`), and the last
+slice is shortened to what is left rather than overrunning, because T8's rule is that a catch-up never runs a
+tick more than was missed. The smaller of the two is taken with a comparison, not `Math.Min`: `System.Math` is
+banned in the simulation tier. The catch-up refuses a negative number of missed ticks and a slice of no ticks
+at construction, where a host's mistake is cheapest to see.

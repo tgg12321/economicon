@@ -121,7 +121,7 @@
         "The catch-up's slices and progress are visible as JSON from the CLI, so an agent can watch one without a window (outcome 8)."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
