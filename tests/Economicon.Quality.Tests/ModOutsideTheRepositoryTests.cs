@@ -27,6 +27,7 @@ public class ModOutsideTheRepositoryTests
     private const string OddTierProject = "odd-tier/OddTier.csproj";
     private const string NoGeneratedInfoProject = "no-generated-info/NoGeneratedInfo.csproj";
     private const string PresentationNoGeneratedInfoProject = "screen-no-generated-info/ScreenNoGeneratedInfo.csproj";
+    private const string ForcedCollectionProject = "collect/Collect.csproj";
     private const string RenamedContentProject = "renamed/Renamed.csproj";
     private const string PackWithNoManifestProject = "no-manifest/NoManifest.csproj";
 
@@ -35,6 +36,9 @@ public class ModOutsideTheRepositoryTests
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
 
     private static readonly string[] OnlyTheBannedSymbolError = ["RS0030"];
+
+    // Two calls off the list every assembly is held to, each reported under the same rule.
+    private static readonly string[] TheBannedSymbolErrorTwice = ["RS0030", "RS0030"];
 
     // What a mod's build output holds: the mod itself and the modder's own library, and no engine assembly.
     private static readonly string[] TheModAndItsPrivateLibrary = ["Harvest.dll", "Tally.dll"];
@@ -96,6 +100,7 @@ public class ModOutsideTheRepositoryTests
     private BuildResult _oddTier = null!;
     private BuildResult _noGeneratedInfo = null!;
     private BuildResult _presentationNoGeneratedInfo = null!;
+    private BuildResult _forcedCollection = null!;
     private BuildResult _packWithNoManifest = null!;
 
     /// <summary>
@@ -145,6 +150,8 @@ public class ModOutsideTheRepositoryTests
         _folder.Write(
             PresentationNoGeneratedInfoProject, ModProjectFile("P", writesItsOwnAssemblyInfo: true));
         _folder.Write("screen-no-generated-info/Share.cs", FloatingPointSource);
+        _folder.Write(ForcedCollectionProject, ModProjectFile("P"));
+        _folder.Write("collect/Collect.cs", ForcedCollectionSource);
         _folder.Write(PackWithNoManifestProject, ModProjectFile("L"));
         _folder.Write("no-manifest/Tally.cs", TallySource);
         _folder.Write("no-manifest/pack/data/harvest.json", ContentFile);
@@ -160,6 +167,7 @@ public class ModOutsideTheRepositoryTests
         _noGeneratedInfo = await DotnetBuild.RunAsync(_folder.PathOf(NoGeneratedInfoProject), BuildTimeout);
         _presentationNoGeneratedInfo = await DotnetBuild.RunAsync(
             _folder.PathOf(PresentationNoGeneratedInfoProject), BuildTimeout);
+        _forcedCollection = await DotnetBuild.RunAsync(_folder.PathOf(ForcedCollectionProject), BuildTimeout);
         _packWithNoManifest = await DotnetBuild.RunAsync(
             _folder.PathOf(PackWithNoManifestProject), BuildTimeout);
     }
@@ -210,6 +218,27 @@ public class ModOutsideTheRepositoryTests
                 _wallClock.Errors.Select(error => error.Message),
                 Has.All.Contains("'DateTime.Now'"),
                 _wallClock.Output);
+        });
+    }
+
+    [Test]
+    public void ModForcingACollectionOrSleeping_FailsWhateverTierItNames()
+    {
+        // The wall-clock case above covers the list a simulation tier adds; this is the list every assembly
+        // built on the engine is held to, and the only part of it that reaches a mod that only draws. The
+        // project is tier P for exactly that reason: the ban has to arrive with the SDK package itself and
+        // not with the tier.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_forcedCollection.ExitCode, Is.Not.Zero, _forcedCollection.Output);
+            Assert.That(
+                _forcedCollection.Errors.Select(error => error.Code),
+                Is.EqualTo(TheBannedSymbolErrorTwice),
+                _forcedCollection.Output);
+            Assert.That(
+                _forcedCollection.Errors.Select(error => error.Message),
+                Has.One.Contains("GC.Collect").And.One.Contains("Thread.Sleep"),
+                _forcedCollection.Output);
         });
     }
 
@@ -710,6 +739,28 @@ public class ModOutsideTheRepositoryTests
         """
         {
           "harvestedBy": "harvest"
+        }
+        """;
+
+    /// <summary>
+    /// A mod forcing a garbage collection and sleeping on the thread, which nothing built on this engine may
+    /// do: a collection is a frame's worth of hitch and a sleep is a wait on the clock instead of on the
+    /// thing being waited for.
+    /// </summary>
+    private static string ForcedCollectionSource =>
+        """
+        using System;
+        using System.Threading;
+
+        namespace Harvest;
+
+        public static class Collect
+        {
+            public static void Now()
+            {
+                GC.Collect();
+                Thread.Sleep(5);
+            }
         }
         """;
 
