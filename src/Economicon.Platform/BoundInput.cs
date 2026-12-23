@@ -7,6 +7,7 @@ internal enum BoundInput
 {
     Key,
     MouseButton,
+    MouseWheel,
     GamepadButton,
     GamepadAxis,
 }
