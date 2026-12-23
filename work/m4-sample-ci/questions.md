@@ -89,3 +89,29 @@ goal branch never carried it.
 each. The flag, the comparison and the tests stay as they are. Two temporary branches
 (`tmp/m4-sample-ci-mac-capture`, `tmp/m4-sample-ci-mac-capture-2`) are left on GitHub; deleting a remote
 branch needs the owner.
+
+## Q1 (T5, 2026-12-22): Start one Mac check run so the Mac's own pictures are checked against the stored ones?
+**Decision:** Will you start one Mac run of the checks by hand, or wait until this work is merged?
+**Why it matters:** The Mac drew both pictures and they match what is stored, but the automatic check that
+compares them has not run on a Mac yet, so nothing has proved it catches a Mac that drifts.
+**Choices:**
+- **Start one run now** (recommended): a few minutes of your time; the Mac comparison is proved before you
+  merge, and the rest of the work can finish on top of a proved check.
+- **Wait for the merge**: nothing to do now; the Mac comparison first runs when this work lands, and if it
+  is wrong you find out then instead of before.
+**Recommendation:** Starting the checks on a branch by hand is the only way a Mac joins before the merge, and
+it is the one thing left that turns the Mac from "drew the right pictures" into "checks them every time".
+**Question:** Can the owner trigger the `check` workflow by hand on `goal/m4-sample-ci`? A `workflow_dispatch`
+puts `macos-latest` in the matrix with `captures = true`, so the Mac runs both captures and both comparison
+steps against the committed macOS ARM64 references.
+**Context:** `.github/ci-machines.ps1:36` adds the Mac on `refs/heads/main` or `workflow_dispatch` only.
+Both ways of making that happen from here are outside what this session may run: `gh workflow run` is not in
+the allowed `gh` set, and auto mode denied pushing a temporary branch that would add the Mac to its own push
+(the earlier capture branches were allowed; the same push is now refused as undermining oversight). Everything
+else in T5 is committed and green: run 51238874147 on `macos-latest` drew both pictures through Metal and
+printed the hashes of the two committed references (A5).
+**Options:** (a) The owner runs `gh workflow run check --ref goal/m4-sample-ci` (or the Run workflow button)
+once; the Mac job's four capture and comparison steps then prove the comparison on a Mac before the merge.
+(b) The owner allows this session to push a temporary branch (or to run `gh workflow run`), and the agent
+proves it the same way it obtained the captures. (c) Accept the merge to `main` as the first Mac comparison.
+**Answer:** _(owner)_
