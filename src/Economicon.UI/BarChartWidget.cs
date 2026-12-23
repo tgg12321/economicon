@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using Economicon.Render;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// A bar chart of one list of values: a plot with a grid, a value axis up its left side and the position of
+/// each bar along its bottom, with every value drawn as an upright rectangle standing on the zero line, up
+/// for a positive value and down for a negative one.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A bar chart is a widget like any other: a leaf that takes the box its container gives it and works
+/// everything else out from that box as it is written into the draw list. It draws its frame - the plot, the
+/// grid and both axes' labels - through the same <see cref="ChartPlot"/> a line chart does, so the two place
+/// their ticks and labels alike; what differs is only what they draw inside the plot.
+/// </para>
+/// <para>
+/// A bar is a quad, which is drawn at the pixels the display scale puts its logical rectangle at. Every bar
+/// is at least one logical unit wide, so no bar of a long list disappears, and bars of a list longer than
+/// the plot has units overlap rather than reaching outside it.
+/// </para>
+/// </remarks>
+public sealed class BarChartWidget
+{
+    private readonly ChartPlot _plot;
+
+    private double[] _values = [];
+    private int _count;
+    private Rgba _colour;
+    private ChartReport _report;
+
+    /// <summary>A chart whose axis labels are drawn in this face at this pixel size.</summary>
+    /// <param name="face">The face the labels are laid out and drawn in.</param>
+    /// <param name="pixelSize">The pixel size they are laid out at.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The pixel size is outside what text is laid out at.</exception>
+    public BarChartWidget(IFontFace face, int pixelSize) => _plot = new ChartPlot(face, pixelSize);
+
+    /// <summary>
+    /// How the chart is drawn. Set per chart, and per frame if a theme changes under it; the default is
+    /// <see cref="ChartStyle.Neutral"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A length or the tick target is outside its range.</exception>
+    public ChartStyle Style
+    {
+        get => _plot.Style;
+        set => _plot.Style = value;
+    }
+
+    /// <summary>How many bars the chart draws.</summary>
+    public int BarCount => _count;
+
+    /// <summary>The colour every bar is drawn in.</summary>
+    public Rgba Colour => _colour;
+
+    /// <summary>What the chart cost the last frame it was written into a draw list.</summary>
+    public ChartReport Report => _report;
+
+    /// <summary>The part of a chart's box the plot itself takes: the box inside the two label gutters.</summary>
+    public LaidOutRect PlotIn(LaidOutRect box) => _plot.RectangleIn(box);
+
+    /// <summary>
+    /// Takes the values the chart draws from here on, in this colour, copying them into the chart's own
+    /// buffer. Called as often as the values change, including every frame: it allocates only when a list
+    /// longer than any before it arrives.
+    /// </summary>
+    /// <param name="values">One value per bar, in the order the bars are drawn.</param>
+    /// <param name="colour">The colour to draw them in, alpha premultiplied, as a sprite's tint is.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A value is not a number an axis could show.</exception>
+    public void Show(ReadOnlySpan<double> values, Rgba colour)
+    {
+        ThrowIfNotValuesAChartCouldDraw(values);
+
+        if (_values.Length < values.Length)
+        {
+            Array.Resize(ref _values, values.Length);
+        }
+
+        values.CopyTo(_values);
+        _count = values.Length;
+        _colour = colour;
+    }
+
+    /// <summary>The value a bar stands for, by its position in the list the chart was given.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The chart has no bar of that number.</exception>
+    public double ValueOf(int bar)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bar);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(bar, _count);
+        return _values[bar];
+    }
+
+    /// <summary>
+    /// Writes the chart into a frame of a draw list, in the box the layout gave it and under the clip of the
+    /// scroll containers above it. The bars are written under that clip cut down to the plot, so no bar
+    /// reaches the labels or anything outside the chart. Allocates nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The list has no room for what the chart draws.</exception>
+    internal void WriteDrawList(UiDrawList list, UiScale scale, LaidOutRect box, LaidOutRect clip)
+    {
+        list.ThrowIfNoFrameHasStarted();
+        _report = default;
+
+        var plot = PlotIn(box);
+        var plotInPixels = scale.PixelsOf(plot);
+        if (!ChartPlot.IsBigEnough(plot, plotInPixels))
+        {
+            return;
+        }
+
+        list.ClipTo(clip);
+        if (_count == 0)
+        {
+            ThrowIfTheListHasNoRoom(list, 1, 0);
+            list.AddQuad(plot, _plot.Style.PlotBackground);
+            return;
+        }
+
+        // The value axis of a bar chart always reaches zero: a bar stands on the zero line, so a chart whose
+        // values are all well above it still draws each bar as its share of the tallest.
+        var lowest = 0d;
+        var highest = 0d;
+        for (var bar = 0; bar < _count; bar++)
+        {
+            lowest = Math.Min(lowest, _values[bar]);
+            highest = Math.Max(highest, _values[bar]);
+        }
+
+        _plot.LayOutAxes(lowest, highest, 0, _count - 1, plotInPixels, scale);
+        var labelled = _plot.LabelsKept;
+        ThrowIfTheListHasNoRoom(list, 1 + labelled + _count, labelled);
+
+        list.AddQuad(plot, _plot.Style.PlotBackground);
+        _plot.WriteTheGrid(list, scale, plot);
+        WriteTheBars(list, scale, plot, clip);
+        list.ClipTo(clip);
+        _plot.WriteTheLabels(list, scale, box, plot, plotInPixels);
+    }
+
+    private void WriteTheBars(UiDrawList list, UiScale scale, LaidOutRect plot, LaidOutRect clip)
+    {
+        _report = new ChartReport(_count, _count, 0, 0);
+        var inside = plot.IntersectedWith(clip);
+        if (inside.Width == 0 || inside.Height == 0)
+        {
+            // Nothing of the plot is shown, so every bar would be thrown away a pixel at a time.
+            return;
+        }
+
+        list.ClipTo(inside);
+        var values = _plot.Values;
+        var zero = ChartPlot.LogicalOfPixels(values.PixelOf(0), scale);
+        for (var bar = 0; bar < _count; bar++)
+        {
+            // The bar's share of the plot, taken from two edges rather than from a rounded width, so the
+            // shares neither overlap nor leave a gap however the division falls.
+            var left = bar * plot.Width / _count;
+            var column = Math.Max(1, ((bar + 1) * plot.Width / _count) - left);
+            var width = Math.Max(1, column - _plot.Style.BarGap);
+
+            // A bar reaches from its value to the zero line, so a positive one grows up the plot and a
+            // negative one down it, and a reading of nothing is still one unit of bar.
+            var value = ChartPlot.LogicalOfPixels(values.PixelOf(_values[bar]), scale);
+            list.AddQuad(
+                new LaidOutRect(
+                    plot.X + left,
+                    plot.Y + Math.Min(value, zero),
+                    width,
+                    Math.Max(1, Math.Abs(value - zero))),
+                _colour);
+        }
+
+        _report = _report with { PointsDrawn = _count };
+    }
+
+    private static void ThrowIfNotValuesAChartCouldDraw(ReadOnlySpan<double> values)
+    {
+        foreach (var value in values)
+        {
+            if (!double.IsFinite(value) || Math.Abs(value) > ChartAxis.LargestValue)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(values),
+                    value,
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "A bar's value is a number no further from zero than {0}.",
+                        ChartAxis.LargestValue));
+            }
+        }
+    }
+
+    private static void ThrowIfTheListHasNoRoom(UiDrawList list, int quads, int runs)
+    {
+        var glyphs = runs * ChartAxis.LongestLabel;
+        if (list.RoomForQuads >= quads && list.RoomForGlyphRuns >= runs && list.RoomForGlyphs >= glyphs)
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "The draw list has room for {0} more quads, {1} more glyph runs and {2} more glyphs, and "
+                    + "this chart needs {3}, {4} and {5}.",
+                list.RoomForQuads,
+                list.RoomForGlyphRuns,
+                list.RoomForGlyphs,
+                quads,
+                runs,
+                glyphs),
+            nameof(list));
+    }
+}

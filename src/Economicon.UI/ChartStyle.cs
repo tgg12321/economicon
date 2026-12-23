@@ -27,6 +27,7 @@ public readonly record struct ChartStyle
         Labels = new Rgba(180, 180, 180, 255),
         LineWidth = 2,
         GridWidth = 1,
+        BarGap = 1,
         LabelGap = 4,
         ValueGutter = 44,
         TickGutter = 14,
@@ -49,6 +50,13 @@ public readonly record struct ChartStyle
     public int GridWidth { get; init; }
 
     /// <summary>
+    /// How many of the logical units a bar is given it leaves empty beside it, so that bars read as bars
+    /// rather than as one block. A bar is never narrower than one unit, however narrow its share of the plot,
+    /// so a chart of more bars than units drops the gap rather than losing a bar.
+    /// </summary>
+    public int BarGap { get; init; }
+
+    /// <summary>
     /// The fewest logical units to leave between a label and the plot, and between one label and the next,
     /// which is what decides how many of an axis's ticks keep a label.
     /// </summary>
@@ -68,13 +76,18 @@ public readonly record struct ChartStyle
     /// <exception cref="ArgumentOutOfRangeException">A length or the tick target is outside its range.</exception>
     internal void ThrowIfNotAStyle(string style)
     {
-        if (LineWidth <= 0 || GridWidth <= 0 || LabelGap < 0 || ValueGutter < 0 || TickGutter < 0)
+        if (LineWidth <= 0
+            || GridWidth <= 0
+            || LabelGap < 0
+            || BarGap < 0
+            || ValueGutter < 0
+            || TickGutter < 0)
         {
             throw new ArgumentOutOfRangeException(
                 style,
                 this,
-                "A chart's line and grid widths are above zero, and its label gap and its gutters are not "
-                    + "negative.");
+                "A chart's line and grid widths are above zero, and its label gap, its bar gap and its "
+                    + "gutters are not negative.");
         }
 
         if (TargetTicks is < ChartAxis.SmallestTargetTicks or > ChartAxis.LargestTargetTicks)

@@ -65,6 +65,16 @@ Economicon.UI.AxisTick.Pixel.get -> int
 Economicon.UI.AxisTick.Pixel.init -> void
 Economicon.UI.AxisTick.Value.get -> double
 Economicon.UI.AxisTick.Value.init -> void
+Economicon.UI.BarChartWidget
+Economicon.UI.BarChartWidget.BarChartWidget(Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.UI.BarChartWidget.BarCount.get -> int
+Economicon.UI.BarChartWidget.Colour.get -> Economicon.Render.Rgba
+Economicon.UI.BarChartWidget.PlotIn(Economicon.UI.LaidOutRect box) -> Economicon.UI.LaidOutRect
+Economicon.UI.BarChartWidget.Report.get -> Economicon.UI.ChartReport
+Economicon.UI.BarChartWidget.Show(System.ReadOnlySpan<double> values, Economicon.Render.Rgba colour) -> void
+Economicon.UI.BarChartWidget.Style.get -> Economicon.UI.ChartStyle
+Economicon.UI.BarChartWidget.Style.set -> void
+Economicon.UI.BarChartWidget.ValueOf(int bar) -> double
 Economicon.UI.ChartAxis
 Economicon.UI.ChartAxis.ChartAxis() -> void
 Economicon.UI.ChartAxis.Direction.get -> Economicon.UI.AxisDirection
@@ -127,6 +137,8 @@ Economicon.UI.ChartSeriesReport.PointsRead.get -> int
 Economicon.UI.ChartSeriesReport.PointsRead.init -> void
 Economicon.UI.ChartSeriesReportJson
 Economicon.UI.ChartStyle
+Economicon.UI.ChartStyle.BarGap.get -> int
+Economicon.UI.ChartStyle.BarGap.init -> void
 Economicon.UI.ChartStyle.ChartStyle() -> void
 Economicon.UI.ChartStyle.Equals(Economicon.UI.ChartStyle other) -> bool
 Economicon.UI.ChartStyle.Grid.get -> Economicon.Render.Rgba
@@ -505,6 +517,7 @@ Economicon.UI.WidgetTree.KindFor(Economicon.Core.NamespacedId id) -> int
 Economicon.UI.WidgetTree.KindOf(int widget) -> int
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels) -> void
 Economicon.UI.WidgetTree.LayOut(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale) -> void
+Economicon.UI.WidgetTree.PayloadForBarChart(Economicon.UI.BarChartWidget! chart) -> int
 Economicon.UI.WidgetTree.PayloadForChart(Economicon.UI.LineChartWidget! chart) -> int
 Economicon.UI.WidgetTree.PayloadForTable(Economicon.UI.TableWidget! table) -> int
 Economicon.UI.WidgetTree.PayloadOf(int widget) -> int
@@ -638,6 +651,7 @@ static Economicon.UI.UiScale.operator !=(Economicon.UI.UiScale left, Economicon.
 static Economicon.UI.UiScale.operator ==(Economicon.UI.UiScale left, Economicon.UI.UiScale right) -> bool
 static Economicon.UI.WidgetLayout.operator !=(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
 static Economicon.UI.WidgetLayout.operator ==(Economicon.UI.WidgetLayout left, Economicon.UI.WidgetLayout right) -> bool
+static Economicon.UI.WidgetTree.BarChart.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Column.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.LineChart.get -> Economicon.Core.NamespacedId
 static Economicon.UI.WidgetTree.Row.get -> Economicon.Core.NamespacedId

@@ -33,6 +33,9 @@ public sealed partial class WidgetTree
     /// <summary>A widget showing one of the line charts the tree holds.</summary>
     public static NamespacedId LineChart => new("engine:line-chart");
 
+    /// <summary>A widget showing one of the bar charts the tree holds.</summary>
+    public static NamespacedId BarChart => new("engine:bar-chart");
+
     /// <summary>
     /// A container that places its children top to bottom like a column, moves them up by how far it is
     /// scrolled, and clips them to its own content box.
@@ -45,12 +48,14 @@ public sealed partial class WidgetTree
     private const int TableKind = 2;
     private const int ScrollKind = 3;
     private const int LineChartKind = 4;
+    private const int BarChartKind = 5;
 
-    private readonly WidgetKinds _kinds = new(Row, Column, Table, Scroll, LineChart);
+    private readonly WidgetKinds _kinds = new(Row, Column, Table, Scroll, LineChart, BarChart);
     private Widget[] _widgets = new Widget[8];
     private TableWidget[] _tables = [];
     private int[] _tableWidgets = [];
     private LineChartWidget[] _charts = [];
+    private BarChartWidget[] _barCharts = [];
     private int[] _scrollOffsets = [];
     private int[] _descent = new int[16];
     private LaidOutRect[] _descentClips = new LaidOutRect[16];
@@ -199,6 +204,12 @@ public sealed partial class WidgetTree
                 _charts[_widgets[widget].Payload]
                     .WriteDrawList(list, _scale, _widgets[widget].Rectangle, ClipOf(widget));
             }
+            else if (_widgets[widget].Kind == BarChartKind)
+            {
+                ThrowIfThereAreNoPixelsYet();
+                _barCharts[_widgets[widget].Payload]
+                    .WriteDrawList(list, _scale, _widgets[widget].Rectangle, ClipOf(widget));
+            }
         }
     }
 
@@ -218,6 +229,15 @@ public sealed partial class WidgetTree
         Array.Resize(ref _charts, _charts.Length + 1);
         _charts[^1] = chart;
         return _charts.Length - 1;
+    }
+
+    /// <summary>Takes a bar chart into the tree and answers the payload a widget of that kind shows it by.</summary>
+    public int PayloadForBarChart(BarChartWidget chart)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        Array.Resize(ref _barCharts, _barCharts.Length + 1);
+        _barCharts[^1] = chart;
+        return _barCharts.Length - 1;
     }
 
     /// <summary>
@@ -274,36 +294,33 @@ public sealed partial class WidgetTree
                 nameof(payload));
         }
 
-        if (kind == LineChartKind)
+        if (kind == TableKind)
         {
-            if (payload == NoPayload)
-            {
-                throw new ArgumentException(
-                    $"A widget of kind {LineChart} shows a chart, so it needs the payload "
-                    + $"{nameof(PayloadForChart)} answered for one.",
-                    nameof(payload));
-            }
-
-            ArgumentOutOfRangeException.ThrowIfNegative(payload);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(payload, _charts.Length);
-            return;
+            ThrowIfNotOneOf(payload, _tables.Length, Table, nameof(PayloadForTable), "a table");
         }
-
-        if (kind != TableKind)
+        else if (kind == LineChartKind)
         {
-            return;
+            ThrowIfNotOneOf(payload, _charts.Length, LineChart, nameof(PayloadForChart), "a chart");
         }
+        else if (kind == BarChartKind)
+        {
+            ThrowIfNotOneOf(payload, _barCharts.Length, BarChart, nameof(PayloadForBarChart), "a chart");
+        }
+    }
 
+    // A kind that keeps something beside the tree needs the payload that something was taken in under, which
+    // is a number below how many of them the tree holds.
+    private static void ThrowIfNotOneOf(int payload, int held, NamespacedId kind, string takenIn, string what)
+    {
         if (payload == NoPayload)
         {
             throw new ArgumentException(
-                $"A widget of kind {Table} shows a table, so it needs the payload {nameof(PayloadForTable)} "
-                + "answered for one.",
+                $"A widget of kind {kind} shows {what}, so it needs the payload {takenIn} answered for one.",
                 nameof(payload));
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegative(payload);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(payload, _tables.Length);
+        ArgumentOutOfRangeException.ThrowIfNegative(payload, nameof(payload));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(payload, held, nameof(payload));
     }
 
     private void ThrowIfThereAreNoPixelsYet()
