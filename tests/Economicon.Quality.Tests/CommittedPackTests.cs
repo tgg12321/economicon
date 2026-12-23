@@ -50,6 +50,10 @@ public class CommittedPackTests
         "testpack.fonts-mod FollowsDependency testpack.fonts-base",
         "testpack.rebind IdTieBreak -",
         "testpack.z-mod IdTieBreak -",
+
+        // The one committed pack that carries code, which this sweep reads like any other: the loader places
+        // it by its ID and opens it, and what its assembly hashes to is CommittedCodePackTests.
+        "testrebuilt IdTieBreak -",
     ];
 
     [Test]
