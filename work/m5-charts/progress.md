@@ -962,3 +962,8 @@ their reason.
 which still has only a goal.md on `origin/main`; T10 (timing and the baseline) is held on the owner's pause
 on heavy performance work and on `m4-frame-bench`, which is in the same state. Checked against `origin/main`
 at 61bcbb12 on 2026-12-23. status.md is `stuck` until one of those lifts.
+
+## Orchestrator note: count other threads after the warm-up
+`ChartLoadTests` reads `BytesTheOtherThreadsAllocated` ahead of the warm-up frames. That order made three sister tests
+red online with 24 bytes a background thread allocates once. Use `Allocation.MeasureEveryThread(...)` as
+`LayoutLoadTests` and `DrawnTableLoadTests` on `main` do. The budget stays 0 bytes.
