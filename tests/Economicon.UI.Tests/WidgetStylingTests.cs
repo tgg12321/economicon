@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Render;
+using NUnit.Framework;
+
+namespace Economicon.UI.Tests;
+
+/// <summary>
+/// The style every widget of a screen is drawn from (goal work/m5-themes-text, T7): a tree carries the theme
+/// a host resolved, each widget carries the number of the style of its own kind and style class, and a new
+/// theme restyles the whole screen and lays it out again, because a theme sets sizes as well as colours.
+/// </summary>
+internal sealed class WidgetStylingTests
+{
+    private const string Plain = "testpack.themes:plain";
+    private const string Dark = "testpack.themes:dark";
+    private const int RowHeight = 20;
+    private const int PixelSize = 6;
+    private const int ScreenWidth = 200;
+    private const int ScreenHeight = 100;
+
+    private static readonly int[] ColumnWidths = [40];
+    private static readonly string[] Names = ["Grain", "Iron"];
+
+    private WidgetTree _tree = null!;
+
+    [SetUp]
+    public void SetUp() => _tree = new WidgetTree();
+
+    [Test]
+    public void StyleOf_AWidgetOfAScreenWithNoTheme_SetsNoFieldAtAll()
+    {
+        var table = TableIn(_tree);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.Theme.Theme, Is.EqualTo(ResolvedTheme.Nothing.Theme));
+            Assert.That(_tree.StyleNumberOf(table), Is.EqualTo(ResolvedTheme.NothingStyled));
+            Assert.That(_tree.StyleOf(table).Background, Is.Null);
+            Assert.That(_tree.StyleOf(table).Height, Is.Null);
+        });
+    }
+
+    [Test]
+    public void StyleOf_AWidgetOfAKindTheThemeStyles_IsThatKindsOwnStyle()
+    {
+        _tree.Restyle(Resolved(Plain));
+
+        var table = TableIn(_tree);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.StyleOf(table).Background, Is.EqualTo(new Rgba(240, 240, 240, 255)));
+            Assert.That(_tree.StyleOf(table).Height, Is.EqualTo(22));
+            Assert.That(_tree.StyleClassOf(table), Is.Null);
+        });
+    }
+
+    [Test]
+    public void StyleOf_AWidgetCarryingAStyleClass_IsThatClassOverItsKind()
+    {
+        _tree.Restyle(Resolved(Plain));
+
+        var table = TableIn(_tree, "header");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.StyleOf(table).Foreground, Is.EqualTo(new Rgba(0, 0, 0, 255)), "the class");
+            Assert.That(_tree.StyleOf(table).Height, Is.EqualTo(22), "the kind under it");
+            Assert.That(_tree.StyleClassOf(table), Is.EqualTo("header"));
+        });
+    }
+
+    [Test]
+    public void StyleOf_AWidgetWhoseKindTheThemeDoesNotStyle_SetsNoFieldAtAll()
+    {
+        _tree.Restyle(Resolved(Plain));
+
+        var text = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Text),
+            new WidgetLayout { Grow = 1 },
+            new TextWidget("stock", new FixedAdvanceFontFace(), PixelSize));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.StyleNumberOf(text), Is.EqualTo(ResolvedTheme.NothingStyled));
+            Assert.That(_tree.StyleOf(text).Foreground, Is.Null);
+        });
+    }
+
+    [Test]
+    public void Restyle_AThemeBuiltOnTheOneInUse_GivesEveryWidgetTheNewThemesStyle()
+    {
+        _tree.Restyle(Resolved(Plain));
+        var table = TableIn(_tree);
+
+        _tree.Restyle(Resolved(Dark));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.Theme.Theme, Is.EqualTo(new NamespacedId(Dark)));
+            Assert.That(_tree.StyleOf(table).Background, Is.EqualTo(new Rgba(27, 27, 27, 255)));
+        });
+    }
+
+    [Test]
+    public void Restyle_AThemeThatStylesTheScreen_LaysTheWholeScreenOutAgain()
+    {
+        var table = TableIn(_tree);
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        var sweeps = _tree.StaleSweeps;
+
+        _tree.Restyle(Resolved(Plain));
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.StaleSweeps, Is.EqualTo(sweeps + 1));
+            Assert.That(_tree.WidgetsLaidOutAgain, Is.EqualTo(_tree.Count), "every widget, table included");
+            Assert.That(table, Is.GreaterThan(WidgetTree.Root));
+        });
+    }
+
+    [Test]
+    public void Restyle_AThemeThatStylesNothingTheScreenShows_StillLaysItOutAgain()
+    {
+        TableIn(_tree);
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        _tree.Restyle(ResolvedTheme.Nothing);
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        Assert.That(_tree.WidgetsLaidOutAgain, Is.EqualTo(_tree.Count));
+    }
+
+    private static ResolvedTheme Resolved(string theme)
+    {
+        var themes = new ThemeLibrary();
+        var load = ThemePacks.Loaded(themes, ThemePacks.CommittedPack);
+        Assert.That(load.Errors, Is.Empty);
+        return themes.Resolve(new NamespacedId(theme));
+    }
+
+    private static int TableIn(WidgetTree tree, string? styleClass = null) =>
+        tree.Add(
+            Trees.BodyUnderTheRoot(tree),
+            tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Grow = 1 },
+            new TableWidget(
+                new WrittenRows([Names]), ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize),
+            styleClass);
+}

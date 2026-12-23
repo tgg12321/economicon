@@ -244,9 +244,11 @@ public sealed partial class WidgetTree
     /// <summary>
     /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's
     /// children must be added together: the tree keeps them in one span so that laying out reads them in
-    /// order.
+    /// order. The style class, where one is given, is the class this widget is drawn by over the plain style
+    /// of its kind: a name a game or a mod picks, such as <c>header</c>.
     /// </summary>
-    public int Add(int parent, int kind, WidgetLayout layout, object? state = null)
+    public int Add(
+        int parent, int kind, WidgetLayout layout, object? state = null, string? styleClass = null)
     {
         ThrowIfNotAWidget(parent);
         _types.ThrowIfNotAKind(kind);
@@ -268,6 +270,8 @@ public sealed partial class WidgetTree
             Parent = parent,
             Serial = ++_serials,
             ShownChild = EveryChild,
+            StyleClass = styleClass,
+            Style = StyleFor(kind, styleClass),
         };
         _states[widget] = state;
 

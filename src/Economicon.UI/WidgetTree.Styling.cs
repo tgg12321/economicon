@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.UI;
+
+// The look a screen is drawn in: the theme the tree carries and the style number each of its widgets reads
+// by. Resolving happens here, when a widget is added and when the theme changes; a frame only reads.
+public sealed partial class WidgetTree
+{
+    private ResolvedTheme _theme = ResolvedTheme.Nothing;
+
+    /// <summary>
+    /// The theme this screen is drawn in, which is <see cref="ResolvedTheme.Nothing"/> until a host gives it
+    /// one: then every widget draws in its own defaults.
+    /// </summary>
+    public ResolvedTheme Theme => _theme;
+
+    /// <summary>
+    /// Draws this screen in another theme: every widget's style is resolved again from its kind and style
+    /// class, and the whole screen is laid out again, because a theme sets sizes and spacing as well as
+    /// colours. A host calls this when a <see cref="PresentationSwitch"/> settles, never per frame.
+    /// </summary>
+    /// <param name="theme">The theme a host resolved, or <see cref="ResolvedTheme.Nothing"/> for none.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
+    public void Restyle(ResolvedTheme theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        _theme = theme;
+        for (var widget = 0; widget < Count; widget++)
+        {
+            _widgets[widget].Style = StyleFor(_widgets[widget].Kind, _widgets[widget].StyleClass);
+        }
+
+        MakeEverythingStale();
+    }
+
+    /// <summary>
+    /// What this widget is drawn with under the theme in use: an array read, safe to do per frame. A field
+    /// the theme sets nothing for reads as nothing, which is the widget's own default to fill in.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="widget"/> is no widget of this tree.</exception>
+    public ref readonly ResolvedStyle StyleOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return ref _theme.Style(_widgets[widget].Style);
+    }
+
+    /// <summary>
+    /// The number of the style the widget is drawn from, which is what
+    /// <see cref="ThemeArt.FontOf"/> and <see cref="ThemeArt.IconOf"/> are read by.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="widget"/> is no widget of this tree.</exception>
+    public int StyleNumberOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _widgets[widget].Style;
+    }
+
+    /// <summary>The style class the screen gave this widget, or nothing for the plain style of its kind.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="widget"/> is no widget of this tree.</exception>
+    public string? StyleClassOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _widgets[widget].StyleClass;
+    }
+
+    /// <summary>
+    /// The number of the style of one class of a widget's own kind, for a kind whose parts are styled apart
+    /// from the whole, as a table's header is. Asked when the widget is added or the theme changes, never
+    /// per frame: it looks a style up by text.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="widget"/> is no widget of this tree.</exception>
+    public int StyleNumberOf(int widget, string? styleClass)
+    {
+        ThrowIfNotAWidget(widget);
+        return StyleFor(_widgets[widget].Kind, styleClass);
+    }
+
+    private int StyleFor(int kind, string? styleClass) =>
+        _theme.StyleOf(_types.IdOfKind(kind), styleClass);
+}

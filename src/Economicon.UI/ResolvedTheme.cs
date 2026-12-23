@@ -21,6 +21,10 @@ public sealed class ResolvedTheme
     // How many fields a style has, taken from the last of them, so the arrays and the enum cannot drift.
     internal const int FieldCount = (int)StyleField.Icon + 1;
 
+    // The ID of the theme that styles nothing, which is no theme a pack can declare: a pack's themes are
+    // named by the pack they came from, and no pack is called engine.
+    private static NamespacedId NoTheme => new("engine:no-theme");
+
     private readonly ResolvedStyle[] _styles;
     private readonly NamespacedId[] _widgets;
     private readonly string?[] _classes;
@@ -42,6 +46,14 @@ public sealed class ResolvedTheme
         _classes = classes;
         _sources = sources;
     }
+
+    /// <summary>
+    /// The theme of a screen no host has given one: it styles nothing at all, so every widget reads
+    /// <see cref="NothingStyled"/> and draws in its own defaults. A screen drawn before any theme is
+    /// resolved, and a test that is not about themes, carry this one.
+    /// </summary>
+    public static ResolvedTheme Nothing =>
+        new(NoTheme, [default], [default], [null], new PackStyle?[FieldCount]);
 
     /// <summary>The theme this was resolved from, which is the ID a host picked.</summary>
     public NamespacedId Theme { get; }

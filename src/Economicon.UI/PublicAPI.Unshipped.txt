@@ -708,7 +708,14 @@ Economicon.UI.WidgetLooks.WheelStep.get -> int
 Economicon.UI.WidgetLooks.WheelStep.init -> void
 Economicon.UI.WidgetLooks.WidgetLooks() -> void
 Economicon.UI.WidgetTree
-Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null) -> int
+Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null, string? styleClass = null) -> int
+Economicon.UI.WidgetTree.Restyle(Economicon.UI.ResolvedTheme! theme) -> void
+Economicon.UI.WidgetTree.StyleClassOf(int widget) -> string?
+Economicon.UI.WidgetTree.StyleNumberOf(int widget) -> int
+Economicon.UI.WidgetTree.StyleNumberOf(int widget, string? styleClass) -> int
+Economicon.UI.WidgetTree.StyleOf(int widget) -> Economicon.UI.ResolvedStyle
+Economicon.UI.WidgetTree.Theme.get -> Economicon.UI.ResolvedTheme!
+static Economicon.UI.ResolvedTheme.Nothing.get -> Economicon.UI.ResolvedTheme!
 Economicon.UI.WidgetTree.ChildCountOf(int widget) -> int
 Economicon.UI.WidgetTree.ChildOf(int widget, int child) -> int
 Economicon.UI.WidgetTree.Clear() -> void
