@@ -99,7 +99,8 @@ public class PresentationArchitectureTests
             [
                 "Economicon.Authority", "Economicon.Content", "Economicon.Core",
                 "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
-                "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "IdleGame", "SampleBasePack",
+                "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "IdleGame", "IdleGameCodeMod",
+                "SampleBasePack",
                 "TestMod", "TestMod.Authority", "TestMod.BadDeclaration", "TestMod.LateLibrary",
                 "TestMod.NeedsLibrary", "TestMod.NeedsWithdrawn", "TestMod.NoDeclaration",
                 "TestMod.Rebuilt.One", "TestMod.Rebuilt.Two", "TestMod.Shelf", "TestMod.Throws",

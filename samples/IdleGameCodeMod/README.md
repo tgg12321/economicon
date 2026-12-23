@@ -1,0 +1,92 @@
+# The idle game's mod with code
+
+This is the example to copy when a mod needs **code**: a .NET project of your own, outside the engine's
+solution, that installs one package and produces a content pack with an assembly in it. The idle game's other
+example mod, beside this one, is files alone and needs none of this.
+
+## Mod code is not sandboxed
+
+**Code a mod carries runs with the game's permissions.** There is no sandbox and no permission list: a mod's
+assembly can read and write your files, open the network and start processes, exactly like the game itself.
+What the engine gives instead is knowing in advance - a pack has to say in its manifest that it carries code,
+and a game can list every pack that does, and every assembly each one brings, before a line of it runs. Only
+install a code mod you trust, and expect players of a game you mod to want the same.
+
+## What is here
+
+| File | What it is |
+|------|-----------|
+| `IdleGameCodeMod.csproj` | The project: the framework, the determinism tier, and the one package. |
+| `SalvageModule.cs` | The module: what the mod adds to a world of the idle game. |
+| `DeclaredModules.cs` | The one line naming the modules the loader may make from this assembly. |
+| `pack/pack.json` | The manifest: who the pack is, what it needs, and the assembly it carries. |
+| `pack/defs/goods.json` | The mod's own content, in data, read like any other pack's files. |
+
+## From an empty folder to a built pack
+
+**1. Get the mod kit.** `Economicon.ModSdk` is the one package a mod installs; everything else arrives with
+it. It is not on a public feed yet, so produce it from a checkout of the engine and keep the output folder:
+
+```
+dotnet pack Economicon.slnx --configuration Release --output <a folder of yours>
+```
+
+Then tell your own folder to restore from it, by writing a `NuGet.config` beside your project that adds that
+folder as a package source. Keep nuget.org in the list: the engine's own dependencies come from there.
+
+**2. Write the project.** Four lines matter, and they are all in `IdleGameCodeMod.csproj`:
+
+- `<TargetFramework>` - `net10.0`, the framework the engine is built for.
+- `<EconomiconSimTier>` - `L` if the simulation ticks your code and every machine must reach the same result
+  from it, `A` if it ticks on one machine only, `P` if your code only draws. There is no default: a build
+  that names none of the three stops and tells you so. The kit stamps the tier on the assembly, and the
+  engine reads that stamp at load.
+- `<PackageReference Include="Economicon.ModSdk" ...>` - the kit. It brings the engine to compile against,
+  the determinism rules your tier is held to (a banned call is a build error, not a warning), and the step
+  that lays your pack out. Add package and project references of your own freely; the build copies what they
+  produce into the pack beside your assembly.
+
+**3. Write the code.** A module names itself `yourpack:something`, says which modules must register before
+it, and adds its parts in `Register`. Declare the modules the loader may make in one line, as
+`DeclaredModules.cs` does: nothing is found by reflection, so a type you leave out is never made.
+
+**4. Write the pack.** A `pack/` folder beside the project, with `pack/pack.json` in it. A pack that carries
+code says so and names each assembly, at the path the build puts it at: a `code` folder, then the
+assembly's own file name. Content
+files of your own go under `pack/` at any path you like, as `pack/defs/goods.json` does here.
+
+**5. Build.**
+
+```
+dotnet build
+```
+
+The pack is laid out beside the build output, under `bin/Debug/net10.0/pack`: your `pack/` folder copied as
+it stands, with every assembly the build produced added under `code`. That folder is the mod - it is what
+you would hand a player, and nothing else of the build goes with it.
+
+## Check it, with the game's own tools
+
+Run these from the folder holding `econ`, with the folder the build laid out as the second pack. The first is
+the game this mod is for, which a player already has:
+
+```
+econ content validate samples/IdleGame/pack <your built pack>
+econ content code samples/IdleGame/pack <your built pack>
+```
+
+`validate` reads both packs, puts them in load order, checks every def of both against the fields its type
+declares and prints the fingerprint a run over them would take. `code` lists every pack that carries code,
+each assembly with the tier it was compiled under, and a hash of the bytes of every file that became one -
+which is what tells two builds of one mod under one version apart. Add `--json` to either for an answer a
+program can read.
+
+`docs/formats/pack-code.md` in the engine says the rest: every field of the manifest, what the loader does
+with an assembly, and every reason it refuses one.
+
+## Make it your own
+
+1. Copy this folder, rename the project and the pack folder's `id`.
+2. Give your module an ID under your pack's own name - the loader refuses one that is not.
+3. Change the assembly path in `pack/pack.json` to match your project's name.
+4. Build, then `econ content validate` your pack beside the game's. Fix what it names.

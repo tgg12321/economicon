@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The good this mod's code works on. A mod with code still keeps its numbers in data: the price band here is
+// content a player can change without touching the assembly beside it.
+[
+  {
+    "type": "idle:good",
+    "id": "idle.code:scrap",
+    "add": {
+      "label": "scrap",
+      "floorPrice": 0.5,
+      "restingPrice": 1.0,
+      "ceilingPrice": 2.0,
+      "recoveryRate": 0.05,
+      "driftSize": 0.01,
+      "saleImpact": 0.005
+    }
+  },
+]

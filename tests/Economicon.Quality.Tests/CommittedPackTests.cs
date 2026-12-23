@@ -36,7 +36,8 @@ public class CommittedPackTests
     /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
     /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6). A pack
     /// committed later belongs in this list, unless it is a sample data mod
-    /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
+    /// (<see cref="TheOrderWithTheSamplesDataMods"/>) or a pack a build lays out
+    /// (<see cref="IsNotLaidOutByABuild"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
@@ -161,9 +162,28 @@ public class CommittedPackTests
             .OrderBy(static manifest => manifest.Id, StringComparer.Ordinal),
     ];
 
-    /// <summary>Each committed pack as the loading call takes it: the folder its manifest sits in.</summary>
+    /// <summary>
+    /// Each committed pack that is a pack where it is committed, as the loading call takes it: the folder its
+    /// manifest sits in.
+    /// </summary>
     private static string[] PackFolders() =>
-        [.. Manifests().Select(manifest => Path.GetDirectoryName(manifest)!)];
+        [.. Manifests().Select(manifest => Path.GetDirectoryName(manifest)!).Where(IsNotLaidOutByABuild)];
+
+    /// <summary>
+    /// Whether the folder is a pack as it stands. A mod whose code is built from a project beside its pack
+    /// folder has no loadable pack committed at all: the mod kit mirrors that folder into the build output
+    /// and adds the assemblies under code/, so what is committed names an assembly it does not hold until a
+    /// build has run. The pack those files make is read where the build writes it, by the fixture that
+    /// builds the mod (<c>IdleGameCodeModBuildTests</c>); its manifest is still read here, by the test above.
+    /// </summary>
+    private static bool IsNotLaidOutByABuild(string pack) =>
+        Directory.GetParent(pack) is not { } beside
+        || !Directory
+            .EnumerateFiles(beside.FullName, "*.csproj")
+            .Any(static project => File.ReadAllText(project).Contains(TheModKit, StringComparison.Ordinal));
+
+    /// <summary>The package a project installs to have its pack laid out for it.</summary>
+    private const string TheModKit = "Economicon.ModSdk";
 
     private static bool IsNotThePackCommittedToFault(string folder) =>
         !string.Equals(Path.GetFileName(folder), TheFolderOfThePackCommittedToFault, StringComparison.Ordinal);
