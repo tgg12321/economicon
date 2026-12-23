@@ -20,6 +20,10 @@ public class ContentCodeTests
     // The tier the stand-in mod's assembly is stamped with, which the loader reads off the assembly itself.
     private const string Lockstep = "L";
 
+    // How many presentation assemblies the pack of the paging tests names beside its mod: more than any page
+    // of these tests holds, so what is printed is a page of them and not all of them.
+    private const int Screens = 40;
+
     /// <summary>
     /// The stand-in mod's assembly, built beside these tests. A pack carrying these bytes is a pack carrying
     /// a mod.
@@ -47,7 +51,7 @@ public class ContentCodeTests
             Assert.That(code.GetProperty("shown").GetArrayLength(), Is.EqualTo(1));
             Assert.That(pack.GetProperty("id").GetString(), Is.EqualTo("carrier"));
             Assert.That(pack.GetProperty("version").GetString(), Is.EqualTo("1.0.0"));
-            Assert.That(pack.GetProperty("assemblies").GetArrayLength(), Is.EqualTo(2));
+            Assert.That(pack.GetProperty("assemblies").GetProperty("total").GetInt32(), Is.EqualTo(2));
 
             var simulation = Assembly(pack, 0);
             Assert.That(simulation.GetProperty("path").GetString(), Is.EqualTo(PackFolder.CodePath));
@@ -108,6 +112,52 @@ public class ContentCodeTests
         });
     }
 
+    /// <summary>
+    /// A pack may name any number of assemblies, so the list under each code pack is a page of its own with
+    /// its total beside it, the way a def's fields are (.claude/rules/visibility.md): --limit bounds the
+    /// whole answer and not only how many packs it names.
+    /// </summary>
+    [Test]
+    public void ContentCode_APackNamingMoreAssembliesThanAPageHolds_PagesThemUnderTheirPack()
+    {
+        using var packs = PackFolder.Create();
+        var carrier = packs.PackCarryingManyAssemblies("carrier", TheModsAssembly, Screens);
+
+        var run = Run(["content", "code", carrier, "--json", "--limit", "3"]);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var assemblies = Shown(report.RootElement.GetProperty("code"), 0).GetProperty("assemblies");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(assemblies.GetProperty("total").GetInt32(), Is.EqualTo(Screens + 1));
+            Assert.That(assemblies.GetProperty("skipped").GetInt32(), Is.Zero);
+            Assert.That(assemblies.GetProperty("limit").GetInt32(), Is.EqualTo(3));
+            Assert.That(assemblies.GetProperty("shown").GetArrayLength(), Is.EqualTo(3));
+            Assert.That(Assembly(Shown(report.RootElement.GetProperty("code"), 0), 0)
+                .GetProperty("path").GetString(), Is.EqualTo(PackFolder.CodePath));
+        });
+    }
+
+    // The same bound for a person: the line over the assemblies says how many the pack names and which of
+    // them this page holds, so a reader is never left thinking a pack carries three.
+    [Test]
+    public void ContentCode_WithoutJsonAndMoreAssembliesThanAPageHolds_SaysHowManyThePackNamesAndPrintsAPage()
+    {
+        using var packs = PackFolder.Create();
+        var carrier = packs.PackCarryingManyAssemblies("carrier", TheModsAssembly, Screens);
+
+        var run = Run(["content", "code", carrier, "--limit", "3"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(run.Output, Does.Contain($"{Screens + 1} assemblies (showing 1 to 3)"));
+            Assert.That(run.Output, Does.Contain(PackFolder.ScreensPath(1)));
+            Assert.That(run.Output, Does.Not.Contain(PackFolder.ScreensPath(3)));
+        });
+    }
+
     [Test]
     public void ContentCode_APackSetCarryingNoCode_ListsNoPackAndExitsZero()
     {
@@ -137,7 +187,7 @@ public class ContentCodeTests
         listing.GetProperty("shown")[index];
 
     private static JsonElement Assembly(JsonElement pack, int index) =>
-        pack.GetProperty("assemblies")[index];
+        pack.GetProperty("assemblies").GetProperty("shown")[index];
 
     private static (int ExitCode, string Output, string Error) Run(string[] arguments)
     {

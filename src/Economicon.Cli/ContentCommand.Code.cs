@@ -28,9 +28,12 @@ internal static partial class ContentCommand
         {
             var pack = code.Shown[at];
             output.WriteLine($"  {code.Skipped + at + 1} {pack.Id} {pack.Version}");
-            foreach (var assembly in pack.Assemblies)
+            var carried = pack.Assemblies;
+            output.WriteLine($"    {Counted.Line(
+                carried.Total, "assembly", "assemblies", carried.Skipped, carried.Shown.Length)}");
+            foreach (var assembly in carried.Shown)
             {
-                output.WriteLine($"    {OneLineOf(assembly)}");
+                output.WriteLine($"      {OneLineOf(assembly)}");
             }
         }
     }

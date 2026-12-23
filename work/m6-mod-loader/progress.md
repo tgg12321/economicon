@@ -897,3 +897,50 @@ Follow-ups noticed (not tasks):
   the host runs. A genuinely stale build (an older engine with a member the mod's code no longer has) would
   test the same path harder; building one would mean a second engine build in the test tree, which nothing
   else needs.
+
+## 2026-12-23 - T11: Bound the assemblies a code pack listing prints
+
+The `assemblies` array nested inside each pack of `econ content code --json`, `econ content validate --json`
+and the `packs` block of `econ run --json` was unbounded: a manifest naming a hundred assemblies printed all
+hundred however small `--limit` was. It is now a page of its own with a total beside it, exactly as a def's
+`fields` already is (`FieldListing` inside `DefPrinted`, printed by `ContentCommand.Def.cs`).
+
+What changed:
+- `AssemblyListing` (new) and `CodeAssemblyListing` (new): `Total`, `Skipped`, `Limit`, `Shown`, each with a
+  static `Of(...)` doing the bounded walk, named and shaped like every other listing this tool prints.
+- `PackListed.Assemblies` and `CodePackListed.Assemblies` now hold those listings instead of a bare array;
+  `PackListing.Of` and `CodeListing.Of` build them with the same `skipped`/`limit` the outer list uses.
+- `WriteCode` prints the counted line over each pack's assemblies and then the page, indented under it.
+- `ContentCommand.OneLineOf(PackListed)` writes the page of assemblies on the pack's one line and then a
+  `+n` word for the ones it does not name, so that line is bounded too.
+- `Counted.Line` gained an overload taking the plural word, because "assemblys" is not a word.
+
+Chose the same `skipped`/`limit` for the nested list as for the outer one over a separate option for it: that
+is what `DefPrinted.Fields` already does, it needs no new flag, and `--limit` then bounds the whole answer,
+which is what the task asks. Cheap to change later if a per-list limit is ever wanted.
+
+Evidence:
+- `pwsh -NoProfile -File scripts/check.ps1` - **GREEN in 324.0s** (build 161.0s, fast tests 140.4s, guard
+  22.5s; the fast-test time limit was not judged, other programs used 50% of this PC).
+- New tests: `ContentCode_APackNamingMoreAssembliesThanAPageHolds_PagesThemUnderTheirPack`,
+  `ContentCode_WithoutJsonAndMoreAssembliesThanAPageHolds_SaysHowManyThePackNamesAndPrintsAPage`,
+  `Run_WithJsonOfAScenarioWhosePackNamesManyAssemblies_PagesThatPacksAssemblies`. Each was red before the
+  source change (the JSON ones on `assemblies` being an array, the text one on the missing counted line) and
+  names a pack with 40 or 10 presentation assemblies beside its mod, built by the new
+  `PackFolder.PackCarryingManyAssemblies`.
+- Looked at it through the CLI, not only the tests: staged a folder pack `manyscreens` carrying the stand-in
+  mod and eight presentation assemblies. `econ content code <pack> --limit 3` printed
+  `9 assemblies (showing 1 to 3)` with three under it; the same with `--json` gave
+  `"assemblies":{"total":9,"skipped":0,"limit":3,"shown":[...3 items...]}`; with no `--limit` all nine were
+  printed, so nothing is hidden by default. `econ content validate <pack> --limit 3` printed the pack's line
+  as `code:code/mod.dll@simulation,code/screens-0.dll@presentation,code/screens-1.dll@presentation,+6`.
+
+Reason for the "Notes for review" lines this session added: the two Cli golden files
+(`ContentValidate.SampleBasePack.Json.verified.txt`, `SampleDataMod.ValidateJson.verified.txt`) record the
+intended change of shape - `"assemblies":[]` became `"assemblies":{"total":0,"skipped":0,"limit":50,"shown":[]}`
+for the packs that carry no code. No other note is new.
+
+Follow-ups noticed (not tasks):
+- The nested page reuses the outer `--skip`, so `--skip 1` passes over the first pack *and* the first assembly
+  of every pack it shows. That is the behavior `DefPrinted.Fields` already has and nothing in the repo reaches
+  it; a per-list `--skip` would be the fix if it ever matters.

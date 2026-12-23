@@ -34,8 +34,7 @@ internal sealed record PackListing(int Total, int Skipped, int Limit, ImmutableA
                 NameOf(pack.Reason),
                 pack.Reason == PackOrderReason.FollowsDependency ? pack.Follows : null,
                 pack.Manifest.CarriesCode,
-                [.. pack.Manifest.Assemblies.Select(
-                    each => new AssemblyListed(each.Path, NameOf(each.Runs)))]));
+                AssemblyListing.Of(pack.Manifest.Assemblies, skipped, limit)));
         }
 
         return new PackListing(packs.Length, skipped, limit, shown.DrainToImmutable());

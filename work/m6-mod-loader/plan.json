@@ -171,7 +171,7 @@
         "The committed golden files of the printed shape record the change, with the reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

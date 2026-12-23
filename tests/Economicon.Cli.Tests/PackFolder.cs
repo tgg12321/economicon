@@ -159,6 +159,43 @@ internal sealed class PackFolder : IDisposable
         return PathOf(folderName);
     }
 
+    /// <summary>
+    /// One of the presentation assemblies a pack naming more than a page of a listing holds carries, under
+    /// its own number. A headless host never reads one of these, so what the file holds does not matter;
+    /// what the pack is for is how many assemblies its manifest names.
+    /// </summary>
+    public static string ScreensPath(int at) => FormattableString.Invariant($"code/screens-{at}.dll");
+
+    /// <summary>
+    /// A folder pack of this name carrying a mod and <paramref name="screens"/> presentation assemblies
+    /// beside it, which is what a pack naming more assemblies than one page of a listing holds looks like.
+    /// </summary>
+    public string PackCarryingManyAssemblies(string folderName, byte[] code, int screens)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+
+        var named = string.Join(", ", new[] { $$"""{ "path": "{{CodePath}}", "runs": "simulation" }""" }
+            .Concat(Enumerable.Range(0, screens).Select(at =>
+                $$"""{ "path": "{{ScreensPath(at)}}", "runs": "presentation" }""")));
+        Write($"{folderName}/pack.json", $$"""
+            {
+              "id": "{{folderName}}",
+              "version": "1.0.0",
+              "gameVersions": "(,)",
+              "dependencies": [],
+              "carriesCode": true,
+              "assemblies": [{{named}}]
+            }
+            """);
+        WriteBytes($"{folderName}/{CodePath}", code);
+        for (var at = 0; at < screens; at++)
+        {
+            WriteBytes($"{folderName}/{ScreensPath(at)}", "a screen this host never reads"u8.ToArray());
+        }
+
+        return PathOf(folderName);
+    }
+
     /// <summary>The same pack as a zip archive, which loading must read exactly as it reads a folder.</summary>
     public string Zip(string name, string manifest, params (string Path, string Text)[] files)
     {

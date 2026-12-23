@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
-
 namespace Economicon.Cli;
 
 /// <summary>
@@ -10,5 +8,5 @@ namespace Economicon.Cli;
 /// </summary>
 /// <param name="Id">The pack's ID, which every name its code brings is under.</param>
 /// <param name="Version">The pack's own version.</param>
-/// <param name="Assemblies">Its assemblies, in the order its manifest names them, which is their load order.</param>
-internal sealed record CodePackListed(string Id, string Version, ImmutableArray<CodeAssemblyListed> Assemblies);
+/// <param name="Assemblies">A page of its assemblies, in the order its manifest names them, their load order.</param>
+internal sealed record CodePackListed(string Id, string Version, CodeAssemblyListing Assemblies);

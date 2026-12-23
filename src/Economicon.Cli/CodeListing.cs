@@ -28,8 +28,7 @@ internal sealed record CodeListing(int Total, int Skipped, int Limit, ImmutableA
             shown.Add(new CodePackListed(
                 pack.Id,
                 pack.Version.ToString(),
-                [.. pack.Assemblies.Select(each => new CodeAssemblyListed(
-                    each.Path, PackListing.NameOf(each.Runs), each.Tier, each.Loaded, each.Skipped))]));
+                CodeAssemblyListing.Of(pack.Assemblies, skipped, limit)));
         }
 
         return new CodeListing(packs.Length, skipped, limit, shown.DrainToImmutable());

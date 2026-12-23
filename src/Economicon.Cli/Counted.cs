@@ -8,9 +8,13 @@ namespace Economicon.Cli;
 /// </summary>
 internal static class Counted
 {
-    public static string Line(long total, string thing, long skipped, int shown)
+    public static string Line(long total, string thing, long skipped, int shown) =>
+        Line(total, thing, thing + "s", skipped, shown);
+
+    /// <summary>The same line for a thing whose plural is not its name and an "s" ("assemblies").</summary>
+    public static string Line(long total, string one, string many, long skipped, int shown)
     {
-        var counted = FormattableString.Invariant($"{total} {thing}{(total == 1 ? string.Empty : "s")}");
+        var counted = FormattableString.Invariant($"{total} {(total == 1 ? one : many)}");
         if (shown == total)
         {
             return counted;

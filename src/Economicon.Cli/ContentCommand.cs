@@ -250,7 +250,7 @@ internal static partial class ContentCommand
     {
         var place = pack.Follows is { } follows ? $"{pack.Reason} {follows}" : pack.Reason;
         var needs = pack.Dependencies.IsEmpty ? "-" : string.Join(",", pack.Dependencies.Select(OneWordFor));
-        var code = pack.CarriesCode ? string.Join(",", pack.Assemblies.Select(OneWordFor)) : "no";
+        var code = pack.CarriesCode ? OneWordFor(pack.Assemblies) : "no";
         return $"{pack.Id} {pack.Version} {place} code:{code} needs:{needs}";
     }
 
@@ -258,6 +258,16 @@ internal static partial class ContentCommand
     // dependency's range is, after an '@'. A path may itself hold an '@', so what reads this takes the half
     // from the last one; the JSON form keeps the two apart and is what a tool should read.
     private static string OneWordFor(AssemblyListed assembly) => $"{assembly.Path}@{assembly.Runs}";
+
+    // The assemblies on the pack's line: the ones the page holds, then a "+n" for the ones it does not name,
+    // so a manifest naming a hundred of them cannot run the line off the screen. Every named one holds an
+    // '@', so nothing that reads this line can take the tail for one of them.
+    private static string OneWordFor(AssemblyListing assemblies)
+    {
+        var named = assemblies.Shown.Select(OneWordFor);
+        var rest = assemblies.Total - assemblies.Shown.Length;
+        return string.Join(",", rest == 0 ? named : named.Append(FormattableString.Invariant($"+{rest}")));
+    }
 
     /// <summary>
     /// One dependency on the pack's line: its ID alone when the manifest asked for no versions of it, and

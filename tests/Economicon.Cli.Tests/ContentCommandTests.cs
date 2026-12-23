@@ -80,7 +80,7 @@ public class ContentCommandTests
             // pack that carries code and names nothing a tool can see would be code nobody can account for.
             Assert.That(Assembly(Shown(packs, 1), 0).GetProperty("path").GetString(), Is.EqualTo(PackFolder.CodePath));
             Assert.That(Assembly(Shown(packs, 1), 0).GetProperty("runs").GetString(), Is.EqualTo("simulation"));
-            Assert.That(Shown(packs, 0).GetProperty("assemblies").GetArrayLength(), Is.Zero);
+            Assert.That(Shown(packs, 0).GetProperty("assemblies").GetProperty("total").GetInt32(), Is.Zero);
             Assert.That(Dependency(Shown(packs, 1), 0).GetProperty("id").GetString(), Is.EqualTo("base"));
             Assert.That(report.RootElement.GetProperty("errors").GetProperty("total").GetInt32(), Is.Zero);
         });
@@ -606,7 +606,7 @@ public class ContentCommandTests
         pack.GetProperty("dependencies")[index];
 
     private static JsonElement Assembly(JsonElement pack, int index) =>
-        pack.GetProperty("assemblies")[index];
+        pack.GetProperty("assemblies").GetProperty("shown")[index];
 
     private static string[] KindsReported(string output)
     {

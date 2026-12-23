@@ -26,6 +26,10 @@ public class ScenarioModPackTests
     // A second code pack of the same run, whose named assembly is not an assembly at all.
     private const string TheBrokenPack = "brokenmod";
 
+    // How many presentation assemblies the pack of the paging test names beside its mod: more than that
+    // scenario's page holds, so what the answer names is a page of them and not all of them.
+    private const int ScreensBesideTheMod = 10;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
 
     private RunsFolder _runs = null!;
@@ -41,7 +45,7 @@ public class ScenarioModPackTests
     {
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
-        var path = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
+        var path = scenarios.Write(DispatchScenario([packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)]));
 
         var exitCode = RunScenario(path, new ModuleCatalog(), out var output, out var error);
 
@@ -61,8 +65,8 @@ public class ScenarioModPackTests
     {
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
-        var fromThePack = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
-        var compiledIn = scenarios.Write(DispatchScenario());
+        var fromThePack = scenarios.Write(DispatchScenario([packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)]));
+        var compiledIn = scenarios.Write(DispatchScenario([]));
 
         var loaded = RunScenario(fromThePack, new ModuleCatalog(), out var loadedSaid, out var loadedError);
         var compiled = RunScenario(
@@ -88,8 +92,8 @@ public class ScenarioModPackTests
     {
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
-        var fromThePack = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
-        var compiledIn = scenarios.Write(DispatchScenario());
+        var fromThePack = scenarios.Write(DispatchScenario([packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)]));
+        var compiledIn = scenarios.Write(DispatchScenario([]));
 
         var loaded = RunScenario(fromThePack, new ModuleCatalog(), out var loadedSaid, out var loadedError);
         var compiled = RunScenario(
@@ -132,6 +136,38 @@ public class ScenarioModPackTests
         });
     }
 
+    /// <summary>
+    /// The packs block of a run's answer says which assemblies each pack it read carries, and a pack may
+    /// name any number of them, so that list is a page with its total beside it: the scenario's page size
+    /// bounds the whole answer and not only how many packs it names (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Run_WithJsonOfAScenarioWhosePackNamesManyAssemblies_PagesThatPacksAssemblies()
+    {
+        using var packs = PackFolder.Create();
+        using var scenarios = ScenarioFolder.Create();
+        var path = scenarios.Write(DispatchScenario(
+            [packs.PackCarryingManyAssemblies(ThePackCarryingIt, TheModsAssembly, ScreensBesideTheMod)],
+            pageSize: 2));
+
+        var exitCode = RunScenario(path, new ModuleCatalog(), out var output, out var error, "--json");
+
+        using var summary = JsonDocument.Parse(output);
+        var assemblies = summary.RootElement.GetProperty("packs")
+            .GetProperty("shown")[0].GetProperty("assemblies");
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, error), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(assemblies.GetProperty("total").GetInt32(), Is.EqualTo(ScreensBesideTheMod + 1));
+            Assert.That(assemblies.GetProperty("skipped").GetInt32(), Is.Zero);
+            Assert.That(assemblies.GetProperty("limit").GetInt32(), Is.EqualTo(2));
+            Assert.That(assemblies.GetProperty("shown").GetArrayLength(), Is.EqualTo(2));
+            Assert.That(
+                assemblies.GetProperty("shown")[0].GetProperty("path").GetString(),
+                Is.EqualTo(PackFolder.CodePath));
+        });
+    }
+
     // A pack that brings a module the binary was already built with: the run would hold two modules of one
     // ID, which no world can tell apart, and the pack's is not the host's to replace. Refused at load, with
     // the pack named, the way any other content fault of a pack is.
@@ -140,7 +176,7 @@ public class ScenarioModPackTests
     {
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
-        var path = scenarios.Write(DispatchScenario(packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)));
+        var path = scenarios.Write(DispatchScenario([packs.PackCarrying(ThePackCarryingIt, TheModsAssembly)]));
 
         var exitCode = RunScenario(
             path, new ModuleCatalog(() => new TestMod.DispatchModule()), out _, out var error);
@@ -161,9 +197,9 @@ public class ScenarioModPackTests
     {
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
-        var path = scenarios.Write(DispatchScenario(
+        var path = scenarios.Write(DispatchScenario([
             packs.PackCarrying(ThePackCarryingIt, TheModsAssembly),
-            packs.PackCarrying(TheBrokenPack, NotAnAssembly)));
+            packs.PackCarrying(TheBrokenPack, NotAnAssembly)]));
 
         var exitCode = RunScenario(path, new ModuleCatalog(), out _, out var error);
 
@@ -221,7 +257,7 @@ public class ScenarioModPackTests
 
     // The dispatch desk's own scenario, whose claims are what says the mod's system ran: a world where
     // nothing registered the module could not take its commands at all, let alone answer for the desk.
-    private static string DispatchScenario(params string[] packs) =>
+    private static string DispatchScenario(string[] packs, int pageSize = ScenarioSettings.DefaultPageSize) =>
         $$"""
         {
           "formatVersion": 3,
@@ -231,7 +267,7 @@ public class ScenarioModPackTests
           "seed": 7,
           "ticks": 4,
           "slots": 2,
-          "settings": { "checkpointInterval": 1 },
+          "settings": { "checkpointInterval": 1, "pageSize": {{pageSize}} },
           "commands": [
             { "slot": 0, "afterTick": 0, "type": "testmod:dispatch", "payload": "010000000400000000000000" },
             { "slot": 1, "afterTick": 1, "type": "testmod:dispatch", "payload": "010000000700000000000000" }
@@ -265,12 +301,17 @@ public class ScenarioModPackTests
         return JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "report.json"))).RootElement;
     }
 
-    private int RunScenario(string path, ModuleCatalog catalog, out string output, out string error)
+    private int RunScenario(
+        string path, ModuleCatalog catalog, out string output, out string error, params string[] more)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
         var exitCode = Program.Run(
-            ["run", path, "--runs", _runs.Path, "--threads", "1"], written, problems, new FakeClock(Now), catalog);
+            ["run", path, "--runs", _runs.Path, "--threads", "1", .. more],
+            written,
+            problems,
+            new FakeClock(Now),
+            catalog);
         output = written.ToString();
         error = problems.ToString();
         return exitCode;

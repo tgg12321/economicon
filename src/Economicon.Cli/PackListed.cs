@@ -15,8 +15,8 @@ namespace Economicon.Cli;
 /// <param name="Follows">The pack it loads after when a dependency put it there, null otherwise.</param>
 /// <param name="CarriesCode">Whether it says it carries code. Its code is not loaded.</param>
 /// <param name="Assemblies">
-/// The assemblies it says it carries, in the order its manifest names them, which is the order they load
-/// in. Empty when it carries no code.
+/// A page of the assemblies it says it carries, in the order its manifest names them, which is the order
+/// they load in. Empty when it carries no code.
 /// </param>
 internal sealed record PackListed(
     string Id,
@@ -25,4 +25,4 @@ internal sealed record PackListed(
     string Reason,
     string? Follows,
     bool CarriesCode,
-    ImmutableArray<AssemblyListed> Assemblies);
+    AssemblyListing Assemblies);
