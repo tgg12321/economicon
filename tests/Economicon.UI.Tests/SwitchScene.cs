@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Content.Tests;
+using Economicon.Core;
+using Economicon.Render;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+
+namespace Economicon.UI.Tests;
+
+/// <summary>
+/// A running interface the look and the wording of which can be switched: one pack holding both a theme's
+/// styles and a language's wordings, loaded through the one content load a game runs, the fonts those styles
+/// name registered and read, and a glyph supply over an atlas the test sizes. Frames are driven by hand
+/// (<see cref="Frame"/>), and the load of a switch runs on a thread the test can wait for.
+/// </summary>
+internal sealed class SwitchScene : IDisposable
+{
+    /// <summary>The pack these scenes write, which every ID below belongs to.</summary>
+    internal const string Pack = "testpack.themes";
+
+    internal const string Plain = "testpack.themes:plain";
+    internal const string Dark = "testpack.themes:dark";
+    internal const string Body = "testpack.themes:body";
+    internal const string Display = "testpack.themes:display";
+
+    private const int Padding = 1;
+    private const int PixelBudget = 64 * 1024;
+
+    private readonly TestFolder _folder;
+    private readonly JsonLinesLog _log;
+    private readonly FontFiles _files = new();
+    private ThreadOfItsOwn? _background;
+
+    /// <summary>Writes the pack, loads it, reads the fonts and opens the supply.</summary>
+    /// <param name="themeDefs">The theme and style defs, as a pack writes them.</param>
+    /// <param name="textDefs">The language and wording defs, as a pack writes them.</param>
+    /// <param name="fonts">The fonts the styles name, by ID, in the order they are numbered.</param>
+    /// <param name="lines">Where the log's lines go, or null to keep none.</param>
+    /// <param name="pageSize">How wide one atlas page is, which is how much the warming has room for.</param>
+    /// <param name="mostFramesAWarmingTakes">The bound the switch goes ahead at.</param>
+    internal SwitchScene(
+        string themeDefs,
+        string textDefs,
+        (string Id, IFontFace Face)[] fonts,
+        Stream? lines = null,
+        int pageSize = 256,
+        int mostFramesAWarmingTakes = 60)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+
+        _folder = TestFolder.Create();
+        _log = new JsonLinesLog(lines ?? Stream.Null, world: 1, LogLevel.Information);
+        Packs = TestPacks.Opened(
+            _folder, Pack, ("defs/themes.json", themeDefs), ("defs/texts.json", textDefs));
+        Themes = new ThemeLibrary();
+        Texts = new TextLibrary(_log.CreateLogger("engine:text"));
+        Load = ContentLoad.Of(
+            Packs,
+            ModuleDefTypes.Of(new ThemeModule()),
+            new RuleValueCatalogue([]),
+            Themes.Load,
+            Texts.Load);
+        Fonts = new FontLibrary(_files.Read, BoxFonts.LargestFontBytes, _log.CreateLogger("engine:text"));
+        foreach (var (id, face) in fonts)
+        {
+            Fonts.Register(new NamespacedId(id), _files.Of(face));
+        }
+
+        new ThreadOfItsOwn(() => Fonts.Load()).Join();
+        Atlas = new GlyphAtlas(pageSize, pageCount: 1, Padding);
+        Glyphs = new GlyphSupply(Atlas, Fonts, PixelBudget, _log.CreateLogger("engine:text"));
+        Content = new PresentationContent(Themes, Texts, Fonts, Packs.Lookup, NoIconIsAsked);
+        Switching = new PresentationSwitch(
+            Texts,
+            Fonts,
+            Glyphs,
+            mostFramesAWarmingTakes,
+            _log.CreateLogger("engine:ui"),
+            work => _background = new ThreadOfItsOwn(work));
+    }
+
+    internal PackSet Packs { get; }
+
+    internal ContentLoad Load { get; }
+
+    internal ThemeLibrary Themes { get; }
+
+    internal TextLibrary Texts { get; }
+
+    internal FontLibrary Fonts { get; }
+
+    internal GlyphAtlas Atlas { get; }
+
+    internal GlyphSupply Glyphs { get; }
+
+    internal PresentationContent Content { get; }
+
+    internal PresentationSwitch Switching { get; }
+
+    /// <summary>The font files of this scene, for a test that holds a read or registers a font of its own.</summary>
+    internal FontFiles Files => _files;
+
+    /// <summary>Waits for the load of the switch under way to finish on its own thread.</summary>
+    internal void WaitForTheLoad()
+    {
+        _background?.Join();
+        _background = null;
+    }
+
+    /// <summary>
+    /// One frame, in the order a host runs it: open the frame, draw (which asks for the glyphs drawn), move
+    /// the switch along, and rasterize what this frame's budget allows on a thread of its own. Answers
+    /// whether the switch put a new set in use in this frame.
+    /// </summary>
+    internal bool Frame(Action? draw = null)
+    {
+        Glyphs.StartFrame();
+        draw?.Invoke();
+        var switched = Switching.Advance();
+        new ThreadOfItsOwn(() => Glyphs.Rasterize()).Join();
+        return switched;
+    }
+
+    /// <summary>
+    /// Asks for the glyphs of <paramref name="text"/> as a widget drawing it would, and answers how many of
+    /// them the atlas holds. Called inside a <see cref="Frame"/>'s draw.
+    /// </summary>
+    internal int Drawn(int font, int pixelSize, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        Fonts.TryFace(font, out var face);
+        var there = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (face is not null && Glyphs.TryGet(font, pixelSize, face.GlyphFor(rune.Value), out _))
+            {
+                there++;
+            }
+        }
+
+        return there;
+    }
+
+    /// <summary>Drives frames until the switch puts a new set in use, and answers how many it took.</summary>
+    internal int FramesUntilItSwitches(int mostFrames, Action? draw = null)
+    {
+        for (var frame = 1; frame <= mostFrames; frame++)
+        {
+            if (Frame(draw))
+            {
+                return frame;
+            }
+        }
+
+        return 0;
+    }
+
+    public void Dispose()
+    {
+        _background?.Join();
+        Packs.Dispose();
+        _log.Dispose();
+        _folder.Dispose();
+    }
+
+    // No theme of these scenes names an icon, so being asked for one is the mistake a test would want to see.
+    private static ArtTexture NoIconIsAsked(NamespacedId icon) =>
+        throw new InvalidOperationException($"No texture should have been asked for, and '{icon}' was.");
+}

@@ -827,3 +827,32 @@ static Economicon.UI.ThemeArt.Of(Economicon.UI.ResolvedTheme! theme, Economicon.
 virtual Economicon.UI.IconSource.Invoke(Economicon.Core.NamespacedId icon) -> Economicon.Render.ArtTexture!
 Economicon.UI.ThemeArtJson
 static Economicon.UI.ThemeArtJson.Write(Economicon.UI.ResolvedTheme! theme, Economicon.UI.ThemeArt! art, System.IO.Stream! output) -> void
+Economicon.UI.PresentationContent
+Economicon.UI.PresentationContent.PresentationContent(Economicon.UI.ThemeLibrary! themes, Economicon.UI.TextLibrary! texts, Economicon.UI.FontLibrary! fonts, Economicon.Content.ContentLookup! files, Economicon.UI.IconSource! icons) -> void
+Economicon.UI.PresentationContent.Switching(Economicon.Core.NamespacedId theme, string! language) -> Economicon.UI.PresentationLoad!
+Economicon.UI.PresentationLoad
+Economicon.UI.PresentationSet
+Economicon.UI.PresentationSet.Art.get -> Economicon.UI.ThemeArt!
+Economicon.UI.PresentationSet.Art.init -> void
+Economicon.UI.PresentationSet.Language.get -> string!
+Economicon.UI.PresentationSet.Language.init -> void
+Economicon.UI.PresentationSet.PresentationSet() -> void
+Economicon.UI.PresentationSet.Theme.get -> Economicon.UI.ResolvedTheme!
+Economicon.UI.PresentationSet.Theme.init -> void
+Economicon.UI.PresentationSwitch
+Economicon.UI.PresentationSwitch.Advance() -> bool
+Economicon.UI.PresentationSwitch.Begin(Economicon.UI.PresentationLoad! load, Economicon.UI.UiScale scale) -> void
+Economicon.UI.PresentationSwitch.Faults.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.UI.PresentationSwitch.FramesTaken.get -> int
+Economicon.UI.PresentationSwitch.GlyphsToWarm.get -> int
+Economicon.UI.PresentationSwitch.GlyphsWarmed.get -> int
+Economicon.UI.PresentationSwitch.InUse.get -> Economicon.UI.PresentationSet?
+Economicon.UI.PresentationSwitch.PresentationSwitch(Economicon.UI.TextLibrary! texts, Economicon.UI.FontLibrary! fonts, Economicon.UI.GlyphSupply! glyphs, int mostFramesAWarmingTakes, Economicon.Core.JsonLinesLogger! logger, System.Action<System.Action!>? inTheBackground = null) -> void
+Economicon.UI.PresentationSwitch.Refills.get -> int
+Economicon.UI.PresentationSwitch.State.get -> Economicon.UI.SwitchState
+Economicon.UI.SwitchState
+Economicon.UI.SwitchState.Loading = 1 -> Economicon.UI.SwitchState
+Economicon.UI.SwitchState.Refused = 3 -> Economicon.UI.SwitchState
+Economicon.UI.SwitchState.Settled = 0 -> Economicon.UI.SwitchState
+Economicon.UI.SwitchState.Warming = 2 -> Economicon.UI.SwitchState
+virtual Economicon.UI.PresentationLoad.Invoke(System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> Economicon.UI.PresentationSet?
