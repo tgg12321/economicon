@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; the files-only mod first, then the one with code
+**Now:** The files-only mod is ready to copy, with a how-to; 1 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-23T20:38:59Z
+**Updated:** 2026-12-23T21:02:17Z

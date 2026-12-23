@@ -71,3 +71,82 @@ between that and building in the test and CI step; T5 then uses whatever T2 chos
 `.github/ci.yml` and `.github/sample-fingerprints.ps1` or `.github/sample-validation.ps1` under T5 (the new
 scenario and its cross-machine lines), and `src/Economicon.Sim/PublicAPI.Unshipped.txt` under T4. No task needs
 a process file.
+
+## T1 (2026-12-23): the data mod is the example a modder copies
+
+The mod the rules goal shipped is now a folder a modder can be handed: a readme beside its pack, and three
+tests that hold it to being files alone and the readme to being true.
+
+**What changed.** `samples/IdleGameMod/README.md`, new: what the mod is, its two files, the four operations a
+data mod has (add, replace, patch, remove), the one command that checks it, the one that plays it, and the
+four steps to make it your own. `tests/Economicon.Quality.Tests/IdleGameModPackTests.cs`, new: the committed
+manifest says it carries no code and declares no assembly; no file anywhere under the folder opens with the
+two bytes a PE image opens with, read over the bytes rather than the extension so a renamed assembly is found
+too; every path the readme names leads somewhere; the readme names both of the mod's own files and both
+commands. `tests/Economicon.Cli.Tests/IdleGameModValidateTests.cs`, new: the readme's first command through
+the shipped binary - the game's pack with the mod over it - exits 0, reads the defs, lists the two packs in
+load order with the mod following the game it depends on, and reports neither as carrying code.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 71.4s, no "Notes for review" lines.
+`IdleGameModPackTests` 5 passed, `Economicon.Cli.Tests --filter IdleGameMod` 3 passed.
+
+**What I looked at, not only the tests.**
+- `econ content validate samples/IdleGame/pack samples/IdleGameMod/pack --json` by hand: `ok` true,
+  `defsChecked` true, no errors, `idle` then `idle.mod` with `reason` `follows-dependency` and `follows`
+  `idle`, both `carriesCode` false, both with no assemblies.
+- `econ run scenarios/idle-mod.json`: "Ran 'idle:play-the-mod': 400 of 400 ticks of 7 systems, seed 7. Pass."
+  and "World built from 2 packs: idle 1.0.0, idle.mod 1.0.0". Every claim of the file passed.
+- The report's own numbers, to check which row is whose rather than trusting a comment: `econ content ids`
+  over the two packs gives the content slots (plate 2, gem 7, ore 12; pressworks 4, cutter 6, digsite 11), and
+  `DefDatabase.AllOf<TDef>` (src/Economicon.Content/DefDatabase.cs:165) walks slots in order, so the stores'
+  rows are plate, gem, ore and pressworks, cutter, digsite. The run's `idle:kinds/1/0` is 2 cutters standing
+  and `idle:sales/1` is 136 gems sold for 7,825 coins: the mod's own workshop making and selling the mod's own
+  good. Nothing but the mod's recipe makes a gem.
+
+### Decision: does this goal's data mod grow out of the game's existing mod, or is a second folder added? (T1, 2026-12-23)
+**Options:**
+- *Grow the mod the rules goal shipped.* Read this session: `samples/IdleGameMod/pack/defs/changes.json`
+  already adds a good, a recipe, a workshop kind and an upgrade, replaces four defs whole, patches four more
+  (a price ceiling among them) and removes four; `tests/IdleGame.Tests/IdleGameModTests.cs` already proves
+  each of those and that the fingerprint differs with the mod on; `scenarios/idle-mod.json` already plays it
+  for 400 ticks with every claim passing. What the goal asks for and the folder did not have was the readme,
+  the files-only proof, and the validate run. The restyle and the language cannot be built at all yet
+  (`m5-themes-text` is not on `main`), so they wait for T7 whichever folder they land in.
+- *Add a second data mod folder beside it.* Would duplicate all of the above, and two sample data mods that
+  both depend on `idle` change what `CommittedPackTests` records as the committed load order
+  (tests/Economicon.Quality.Tests/CommittedPackTests.cs:30, where the idle packs' places are already
+  explained by which mod sorts ahead of which). It buys nothing: the goal wants one data mod to read.
+
+**Sources:** the files above, all opened in this session; the two runs quoted under *What I looked at*.
+
+**Chosen:** grow the existing mod, which is what assumption A1 proposed at planning time and what the folder
+on disk supports. T1 added only what was missing.
+
+### Decision: where does the scenario that runs the data mod live? (T1, 2026-12-23)
+**Options:**
+- *Move it into the mod's folder* (`samples/IdleGameMod/scenarios/`), which is what the sample data mod does
+  (`samples/SampleDataMod/scenarios/pack-and-mod.json`) and what `src/Economicon.Cli/Economicon.Cli.csproj:43`
+  describes as the place for "the scenarios a sample pack ships of its own". The readme would then name only
+  the mod's own files. Against it: `.github/peered-scenarios.ps1:34` walks a folder and plays **every file
+  directly in** `scenarios/` as 2 and 4 peers, and `src/Economicon.Cli/Economicon.Cli.csproj:22` says the same
+  ("every file directly in scenarios/ is also played as peers and replayed by the NativeAOT build"). Moving
+  the file out of that folder drops it from the peer sweep - a check weakened to tidy a path, which is the
+  owner's call, not mine.
+- *Leave it at `scenarios/idle-mod.json`.* The readme names one file the game ships rather than one of the
+  mod's own. The precedent is already there: `scenarios/pack-mod-load.json` is an engine-tree scenario over
+  the sample data mod's pack (tests/Economicon.Cli.Tests/SampleDataModShippedScenarioTests.cs:34).
+
+**Sources:** `.github/peered-scenarios.ps1`, `src/Economicon.Cli/Economicon.Cli.csproj`,
+`samples/SampleDataMod/scenarios/pack-and-mod.json`, all read this session.
+
+**Chosen:** leave it where it is. Keeping the mod's run in the peered sweep is worth more than a tidier path
+in a readme, and the readme's run command names a file that ships beside the game anyway, so a modder still
+types one command and nothing of his own. If T4's work on "no game or engine file names either mod" wants the
+file moved, the peer sweep has to be taught the new folder in the same change.
+
+**Follow-ups noticed (not tasks).**
+- The readme says a code mod "has its own example"; that example is T2's and the readme does not link it yet.
+  Worth a line once T2 lands.
+- `IdleGameModScenarioTests` explains which store row is which good in prose. The rows are right (checked
+  above), but a reader has to trust the comment. A `econ inspect` over a saved run would show the IDs; not
+  worth a task.

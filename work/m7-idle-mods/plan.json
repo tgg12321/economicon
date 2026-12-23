@@ -21,7 +21,7 @@
         "`econ content validate` accepts the game's pack with the data mod over it, and a scenario run with the mod shows the mod's own good being made by the mod's own workshop"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
