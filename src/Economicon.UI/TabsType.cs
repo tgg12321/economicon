@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The <c>engine:tabs</c> kind: a strip of headers along the top of the widget, the chosen one in its own
+/// colour, and the chosen tab's own child widget filling what the strip leaves. A click on a header chooses
+/// that tab.
+/// </summary>
+internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
+{
+    protected internal override void LayOut(WidgetTree tree, int widget, LaidOutRect clip)
+    {
+        var tabs = tree.StateOf<TabsWidget>(widget);
+        ThrowIfTheTabsHaveNoContent(tree, widget, tabs);
+        tabs.LayOut(StripOf(tree, widget, tabs));
+    }
+
+    protected internal override void WriteDrawList(
+        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    {
+        var tabs = tree.StateOf<TabsWidget>(widget);
+        ThrowIfThereIsNoRoom(list, tabs);
+
+        var tints = looks.Tabs;
+        list.AddQuad(tabs.HeaderStrip, tints.Strip);
+        for (var tab = 0; tab < tabs.TabCount; tab++)
+        {
+            list.AddQuad(tabs.HeaderOf(tab), tab == tabs.Chosen ? tints.ChosenHeader : tints.Header);
+        }
+
+        for (var tab = 0; tab < tabs.TabCount; tab++)
+        {
+            var glyphs = tabs.GlyphsOf(tab);
+            if (glyphs.Length > 0)
+            {
+                list.AddGlyphRun(tabs.LabelBoxOf(tab), tabs.PixelSize, tints.Label, glyphs);
+            }
+        }
+    }
+
+    // A click on the header strip chooses a tab, so the tabs widget answers the pointer rather than letting
+    // the click fall through. The chosen tab's own content is drawn over it and is found first where the two
+    // overlap, so a button inside a tab still takes its own clicks.
+    protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
+
+    protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
+        tree.StateOf<TabsWidget>(widget).ChooseTheHeaderAt(tree, frame.XInPixels, frame.YInPixels);
+
+    protected internal override int ChildShown(WidgetTree tree, int widget, out LaidOutRect box)
+    {
+        var tabs = tree.StateOf<TabsWidget>(widget);
+        var content = tree.ContentBoxOf(widget);
+        var strip = StripOf(tree, widget, tabs).Height;
+        box = new LaidOutRect(content.X, content.Y + strip, content.Width, content.Height - strip);
+        return tabs.Chosen;
+    }
+
+    protected internal override bool StartLayout(WidgetTree tree, int widget) =>
+        tree.StateOf<TabsWidget>(widget).MustLayOutAgain();
+
+    protected internal override void MakeStale(WidgetTree tree, int widget) =>
+        tree.StateOf<TabsWidget>(widget).MakeEverythingStale();
+
+    // The strip takes the top of the content box, and all of it where the widget is shorter than the strip:
+    // a tabs widget squeezed to nothing shows its headers cut off rather than a tab laid out above them.
+    private static LaidOutRect StripOf(WidgetTree tree, int widget, TabsWidget tabs)
+    {
+        var content = tree.ContentBoxOf(widget);
+        return content with { Height = Math.Min(tabs.HeaderHeight, content.Height) };
+    }
+
+    private static void ThrowIfTheTabsHaveNoContent(WidgetTree tree, int widget, TabsWidget tabs)
+    {
+        if (tree.ChildCountOf(widget) == tabs.TabCount)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "Widget {0} shows {1} tabs and holds {2} children. A tabs widget holds the content of each "
+                    + "of its tabs as one child, in header order.",
+                widget,
+                tabs.TabCount,
+                tree.ChildCountOf(widget)));
+    }
+
+    // Room for the whole widget is checked before anything is written, so a frame too small for it leaves no
+    // half-written strip behind.
+    private static void ThrowIfThereIsNoRoom(UiDrawList list, TabsWidget tabs)
+    {
+        var quads = 1 + tabs.TabCount;
+        var glyphs = tabs.GlyphCount();
+        if (list.RoomForQuads >= quads
+            && list.RoomForGlyphRuns >= tabs.TabCount
+            && list.RoomForGlyphs >= glyphs)
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "The draw list has room for {0} more quads, {1} more glyph runs and {2} more glyphs, and "
+                    + "these tabs need {3}, {4} and {5}.",
+                list.RoomForQuads,
+                list.RoomForGlyphRuns,
+                list.RoomForGlyphs,
+                quads,
+                tabs.TabCount,
+                glyphs),
+            nameof(list));
+    }
+}

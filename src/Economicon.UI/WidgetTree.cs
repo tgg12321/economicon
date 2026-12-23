@@ -15,6 +15,12 @@ public sealed partial class WidgetTree
     /// <summary>The widget every screen starts with: a column holding everything else.</summary>
     public const int Root = 0;
 
+    /// <summary>
+    /// What <see cref="WidgetType.ChildShown"/> answers for a kind that shows all of a widget's children,
+    /// which every container does.
+    /// </summary>
+    public const int EveryChild = -1;
+
     // The kinds below are properties and not static fields: a presentation assembly holds no static state of
     // its own, so that one process can show many worlds.
 
@@ -40,6 +46,18 @@ public sealed partial class WidgetTree
     public static NamespacedId Checkbox => new("engine:checkbox");
 
     /// <summary>
+    /// A widget showing one <see cref="TabsWidget"/>: a strip of headers and, under it, the content of the
+    /// chosen tab, which is one of the widget's children.
+    /// </summary>
+    public static NamespacedId Tabs => new("engine:tabs");
+
+    /// <summary>
+    /// A widget showing one <see cref="TooltipWidget"/>: a note that opens over everything else once the
+    /// pointer has rested on the widget it belongs to.
+    /// </summary>
+    public static NamespacedId Tooltip => new("engine:tooltip");
+
+    /// <summary>
     /// A container that places its children top to bottom like a column, moves them up by how far it is
     /// scrolled, and clips them to its own content box.
     /// </summary>
@@ -63,6 +81,7 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+    private long _hoveredSince;
     private readonly FlexibleLayout _layout = new();
 
     /// <summary>A screen showing only the kinds the engine registers.</summary>
@@ -84,6 +103,7 @@ public sealed partial class WidgetTree
             Kind = ColumnKind,
             Parent = NoParent,
             Serial = ++_serials,
+            ShownChild = EveryChild,
             Changed = true,
         };
         Count = 1;
@@ -222,33 +242,6 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
-    /// Writes this screen into a frame of a draw list: every widget whose kind draws, in the order the
-    /// widgets were added, each under the clip of the scroll containers above it, so a child is drawn over
-    /// its parent. <paramref name="looks"/> is where every colour and size comes from; no kind holds one.
-    /// </summary>
-    public void WriteDrawList(UiDrawList list, WidgetLooks looks)
-    {
-        ArgumentNullException.ThrowIfNull(list);
-        var waiting = 0;
-        _descent[waiting] = Root;
-        _descentClips[waiting++] = _widgets[Root].Rectangle;
-        while (waiting > 0)
-        {
-            waiting--;
-            var widget = _descent[waiting];
-            var clip = _descentClips[waiting];
-            var type = _types.TypeOf(_widgets[widget].Kind);
-            if (type is not null)
-            {
-                list.ClipTo(clip);
-                type.WriteDrawList(this, widget, list, looks);
-            }
-
-            waiting = WithTheChildrenOf(widget, waiting, ClipForTheChildrenOf(widget, clip));
-        }
-    }
-
-    /// <summary>
     /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's
     /// children must be added together: the tree keeps them in one span so that laying out reads them in
     /// order.
@@ -274,6 +267,7 @@ public sealed partial class WidgetTree
             Layout = layout,
             Parent = parent,
             Serial = ++_serials,
+            ShownChild = EveryChild,
         };
         _states[widget] = state;
 
@@ -311,6 +305,7 @@ public sealed partial class WidgetTree
             Parent = NoParent,
             Serial = _widgets[Root].Serial,
             Rectangle = _widgets[Root].Rectangle,
+            ShownChild = EveryChild,
             Changed = true,
         };
         Count = 1;

@@ -24,10 +24,20 @@ public sealed partial class WidgetTree
     /// </summary>
     public bool PointerIsTaken { get; private set; }
 
+    /// <summary>
+    /// How long the pointer has rested on the widget it is over, in milliseconds of the clock the frames
+    /// reported here are timed by. The first frame a widget is hovered in answers zero, and so does a frame
+    /// in which nothing is hovered. A kind that waits for the pointer to rest - a tooltip - reads this; how
+    /// long it waits is a look and not the widget's own.
+    /// </summary>
+    public int MillisecondsHovered { get; private set; }
+
     public int ReportPointer(PointerFrame frame, WidgetLooks looks)
     {
         ThrowIfThereAreNoPixelsYet();
+        var hoveredBefore = _hovered;
         var clicked = PressAndHover(frame);
+        TimeTheHover(hoveredBefore, frame.AtMilliseconds);
         if (clicked != NoWidget)
         {
             // A widget only takes a press when its kind said it answers the pointer, so a clicked widget has
@@ -50,6 +60,28 @@ public sealed partial class WidgetTree
         _pressed = WidgetHandle.None;
         _holdingThePointer = WidgetHandle.None;
         PointerIsTaken = false;
+        MillisecondsHovered = 0;
+    }
+
+    // The clock is the frames' own, so a screen needs no clock of its own and a test sets the time by
+    // reporting a frame at it. A frame timed before the one before it counts as no time at all rather than
+    // as a tooltip that opens the moment the clock steps back.
+    private void TimeTheHover(WidgetHandle hoveredBefore, long at)
+    {
+        if (_hovered == WidgetHandle.None)
+        {
+            _hoveredSince = at;
+            MillisecondsHovered = 0;
+            return;
+        }
+
+        if (_hovered != hoveredBefore)
+        {
+            _hoveredSince = at;
+        }
+
+        var rested = at - _hoveredSince;
+        MillisecondsHovered = rested <= 0 ? 0 : (int)Math.Min(rested, int.MaxValue);
     }
 
     private int PressAndHover(PointerFrame frame)

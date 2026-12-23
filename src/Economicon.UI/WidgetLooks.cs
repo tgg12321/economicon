@@ -46,7 +46,17 @@ public readonly record struct WidgetLooks
             BoxSize = 14,
             Gap = 6,
         },
-        TooltipDelayInMilliseconds = 500,
+        Tabs = new TabTints(
+            new Rgba(26, 26, 26, 255),
+            new Rgba(44, 44, 44, 255),
+            new Rgba(58, 58, 58, 255),
+            new Rgba(222, 222, 222, 255)),
+        Tooltip = new TooltipLooks
+        {
+            Background = new Rgba(44, 44, 44, 255),
+            Text = new Rgba(222, 222, 222, 255),
+            DelayInMilliseconds = 500,
+        },
         WheelStep = 48,
     };
 
@@ -74,8 +84,9 @@ public readonly record struct WidgetLooks
 
     public CheckboxLooks Checkbox { get; init; }
 
-    /// <summary>How long the pointer rests on a widget before its tooltip shows.</summary>
-    public int TooltipDelayInMilliseconds { get; init; }
+    public TabTints Tabs { get; init; }
+
+    public TooltipLooks Tooltip { get; init; }
 
     /// <summary>
     /// How far one notch of the wheel moves a scroll container's content, in logical units. The neutral

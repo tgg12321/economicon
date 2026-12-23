@@ -64,6 +64,27 @@ public abstract class WidgetType
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) => false;
 
     /// <summary>
+    /// Which one of a widget's children this kind shows, for a kind that holds the content of several things
+    /// and shows one at a time, as tabs do, and <paramref name="box"/> the part of the widget that child is
+    /// laid out in. The tree lays out, draws and hit-tests the shown child alone; the rest cost one read
+    /// each. Every other kind answers <see cref="WidgetTree.EveryChild"/> and holds no children at all: only
+    /// a container lays several out.
+    /// </summary>
+    protected internal virtual int ChildShown(WidgetTree tree, int widget, out LaidOutRect box)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        box = tree.ContentBoxOf(widget);
+        return WidgetTree.EveryChild;
+    }
+
+    /// <summary>
+    /// Whether this kind is drawn over the whole frame, after every other widget and under the frame's own
+    /// area rather than the clips of the containers above it. A tooltip is: it must not be cut off by the
+    /// scroll container the widget it belongs to sits in, nor drawn under a widget written after it.
+    /// </summary>
+    protected internal virtual bool DrawnOverEverything => false;
+
+    /// <summary>
     /// Told to every widget of this kind as a layout of the screen starts, whether or not that layout reaches
     /// the widget. It answers true when the widget's own state has moved since the last layout, so the tree
     /// lays it out again even though its box stood still.

@@ -222,11 +222,11 @@ public sealed partial class WidgetTree
 
         if (holder.Kind != RowKind && holder.Kind != ColumnKind && holder.Kind != ScrollKind)
         {
-            throw new InvalidOperationException(
-                $"Widget {widget} is of kind {_types.IdOfKind(holder.Kind)}, which lays no children out. "
-                + $"Only {Row}, {Column} and {Scroll} do.");
+            ArrangeTheChildShown(widget, holder);
+            return;
         }
 
+        _widgets[widget].ShownChild = EveryChild;
         var reached = _layout.Arrange(
             _widgets,
             holder,
@@ -241,10 +241,45 @@ public sealed partial class WidgetTree
         }
     }
 
+    // A kind that is no container shows one of its children at a time: it says which and in what part of
+    // itself, and that child is placed there the way a column places an only child, so it keeps its own
+    // growing, shrinking and alignment.
+    private void ArrangeTheChildShown(int widget, Widget holder)
+    {
+        var shown = _types.TypeOf(holder.Kind)!.ChildShown(this, widget, out var box);
+        if (shown == EveryChild)
+        {
+            throw new InvalidOperationException(
+                $"Widget {widget} is of kind {_types.IdOfKind(holder.Kind)}, which lays no children out. "
+                + $"Only {Row}, {Column} and {Scroll} do.");
+        }
+
+        if (shown < 0 || shown >= holder.ChildCount)
+        {
+            throw new InvalidOperationException(
+                $"Widget {widget} is of kind {_types.IdOfKind(holder.Kind)} and shows its child {shown}, "
+                + $"and it holds {holder.ChildCount} children.");
+        }
+
+        _widgets[widget].ShownChild = shown;
+        var only = holder;
+        only.FirstChild = holder.FirstChild + shown;
+        only.ChildCount = 1;
+        _layout.Arrange(_widgets, only, box, alongX: false, scrollOffset: 0, out _);
+    }
+
     private int WithTheChildrenOf(int widget, int waiting, LaidOutRect clip)
     {
         var first = _widgets[widget].FirstChild;
         var children = _widgets[widget].ChildCount;
+        if (children > 0 && _widgets[widget].ShownChild != EveryChild)
+        {
+            // The children of a tab nobody chose are laid out, drawn and hit-tested as the tab itself is: not
+            // at all.
+            first += _widgets[widget].ShownChild;
+            children = 1;
+        }
+
         if (waiting + children > _descent.Length)
         {
             Array.Resize(ref _descent, (waiting + children) * 2);

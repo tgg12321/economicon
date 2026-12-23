@@ -36,4 +36,11 @@ public readonly record struct PointerFrame(int XInPixels, int YInPixels)
     /// content back towards its top.
     /// </summary>
     public int WheelNotches { get; init; }
+
+    /// <summary>
+    /// When this frame was, in milliseconds of whatever clock the host times its frames by. Only the
+    /// distance between two frames is read, by a widget that waits for the pointer to rest somewhere - a
+    /// tooltip - so the clock may start wherever the host likes as long as it only goes forwards.
+    /// </summary>
+    public long AtMilliseconds { get; init; }
 }

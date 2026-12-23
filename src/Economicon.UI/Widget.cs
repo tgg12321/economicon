@@ -33,6 +33,13 @@ internal struct Widget
     /// <summary>The widget holding this one, so a change can be marked from here up to the root.</summary>
     public int Parent;
 
+    /// <summary>
+    /// Which one of this widget's children the screen shows, or <see cref="WidgetTree.EveryChild"/> for all
+    /// of them, which every container answers. The layout asks the kind and leaves the answer here, so the
+    /// draw and a hit test read a number instead of asking again.
+    /// </summary>
+    public int ShownChild;
+
     /// <summary>The layout in which this widget was last laid out, which is how a counter can name it.</summary>
     public int LaidOutAt;
 
