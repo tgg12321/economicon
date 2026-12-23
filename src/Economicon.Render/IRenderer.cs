@@ -172,6 +172,26 @@ public interface IRenderer
     public void DrawRectangle(RenderPass pass, Vector2 position, Vector2 size, Rgba tint, int sortKey = 0);
 
     /// <summary>
+    /// Draws one line of <paramref name="width"/> world units through <paramref name="points"/>, joining each
+    /// point to the next, cut to the pass's clip and ordered among the pass's sprites and meshes by
+    /// <paramref name="sortKey"/>. A line needs no texture, so a caller draws one with nothing to load.
+    /// </summary>
+    /// <remarks>
+    /// Each segment reaches half a width past both of its ends, so two segments that meet both cover the
+    /// circle of the line's width around the point they meet at and no gap opens at the join, whatever the
+    /// angle. Two points in the same place are drawn as that circle alone.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="points"/> holds fewer than two points.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass draws nothing, the width is not above 0 and finite, or a point is not a pair of finite numbers.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, this frame gave that pass no camera, or the frame already holds as many segments
+    /// as <see cref="RendererSettings.LineSegmentsPerFrame"/> allows.
+    /// </exception>
+    public void DrawLine(RenderPass pass, ReadOnlySpan<Vector2> points, float width, Rgba tint, int sortKey = 0);
+
+    /// <summary>
     /// Takes one sprite for one of the frame's passes, drawn through the camera that pass was given. The frame
     /// draws its passes in <see cref="RenderPass"/>'s order, and within a pass draws the sprites from the
     /// lowest <see cref="Sprite.SortKey"/> to the highest, equal keys in the order they were given, however

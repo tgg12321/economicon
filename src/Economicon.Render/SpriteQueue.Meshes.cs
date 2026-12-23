@@ -10,8 +10,8 @@ namespace Economicon.Render;
 
 internal sealed unsafe partial class SpriteQueue
 {
-    // Each stable sort entry addresses either a sprite or the complement of a mesh index.
-    // Both streams stay dense even when every pair of neighbours changes pipeline.
+    // Each stable sort entry addresses its own stream's record, whose kind _kinds names. Every stream stays
+    // dense even when every pair of neighbours changes pipeline.
     private readonly int[] _slots;
     private readonly MeshDraw[] _meshes;
     private readonly MeshInstance[] _sorted;
@@ -25,6 +25,9 @@ internal sealed unsafe partial class SpriteQueue
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct MeshDraw(MeshVersion Version, MeshMaterial Material, bool Opaque, MeshInstance Instance);
 
+    // No pipeline bound yet in this pass, which is no kind of item.
+    private const int NoPipeline = -1;
+
     private static Vector4 Colour(Rgba c) => new Vector4(c.Red, c.Green, c.Blue, c.Alpha) / 255f;
 
     internal void Add(MeshVersion version, MeshMaterial material, Matrix4x4 transform, Rgba tint, int key)
@@ -37,8 +40,9 @@ internal sealed unsafe partial class SpriteQueue
         var opaque = material.Texture is null && material.Opacity == 1 &&
             tint.Alpha == 255 && material.Colour.Alpha == 255;
         _meshes[_meshCount] = new MeshDraw(version, material, opaque, new MeshInstance(transform, Colour(tint)));
-        _slots[_count + _meshCount] = ~_meshCount;
-        _keys[_count + _meshCount] = KeyOf(RenderPass.Scene, key);
+        _kinds[Items] = (byte)DrawnKind.Mesh;
+        _slots[Items] = _meshCount;
+        _keys[Items] = KeyOf(RenderPass.Scene, key);
         _itemsPerPass[(int)RenderPass.Scene]++;
         _meshCount++;
     }
@@ -48,10 +52,9 @@ internal sealed unsafe partial class SpriteQueue
         var next = 0;
         foreach (var index in _order.Drawn)
         {
-            var slot = _slots[index];
-            if (slot < 0)
+            if (_kinds[index] == (byte)DrawnKind.Mesh)
             {
-                _sorted[next++] = _meshes[~slot].Instance;
+                _sorted[next++] = _meshes[_slots[index]].Instance;
             }
         }
 
@@ -63,52 +66,121 @@ internal sealed unsafe partial class SpriteQueue
     {
         var (first, end) = _order.Of(which);
         var drawn = _order.Drawn;
-        var batches = 0;
-        var meshBatches = 0;
-        var meshes = 0;
-        // All meshes belong to Scene, the first nonempty pass.
-        var sprite = which > RenderPass.Scene ? first - _meshCount : first;
-        var bindSprites = true;
+        var counted = new Counted();
+
+        // Which pipeline is bound, as the kind of item that bound it, or none: a mesh binds one of its own, so
+        // the sprites or lines after it bind again.
+        var bound = NoPipeline;
         var batch = first;
         while (batch < end)
         {
-            var slot = _slots[drawn[batch]];
-            var after = batch + 1;
-            if (slot < 0)
+            var after = (DrawnKind)_kinds[drawn[batch]] switch
             {
-                after = DrawMesh(commands, pass, drawn, batch, end, meshes);
-                meshes += after - batch;
-                meshBatches++;
-                bindSprites = true;
-            }
-            else
-            {
-                if (bindSprites)
-                {
-                    _bindTicks += BindSprites(pass, commands, which, worldToClip);
-                    bindSprites = false;
-                }
-
-                var batched = _batchedBy[slot];
-                while (after < end && _slots[drawn[after]] >= 0 && SharesABatchWith(_batchedBy[_slots[drawn[after]]], batched))
-                {
-                    after++;
-                }
-
-                _drawCallTicks += DrawBatch(pass, batched, sprite, after - batch);
-                sprite += after - batch;
-            }
-
+                DrawnKind.Mesh => DrawMeshRun(pass, commands, drawn, batch, end, ref bound),
+                DrawnKind.Line => DrawLineRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
+                _ => DrawSpriteRun(pass, commands, which, worldToClip, drawn, batch, end, ref bound),
+            };
+            counted.Add((DrawnKind)_kinds[drawn[batch]], after - batch);
             batch = after;
-            batches++;
         }
 
-        return new PassReport(which, batches, batches, end - first - meshes)
+        return counted.Report(which);
+    }
+
+    // What one pass drew, counted as its batches are drawn, so the three kinds are summed in one place.
+    [StructLayout(LayoutKind.Auto)]
+    private struct Counted()
+    {
+        private int _batches;
+        private int _sprites;
+        private int _meshes;
+        private int _meshBatches;
+        private int _segments;
+        private int _lineBatches;
+
+        internal void Add(DrawnKind kind, int items)
         {
-            MeshInstancesDrawn = meshes,
-            MeshBatches = meshBatches,
-            MeshDrawCalls = meshBatches,
+            _batches++;
+            switch (kind)
+            {
+                case DrawnKind.Mesh:
+                    _meshes += items;
+                    _meshBatches++;
+                    break;
+
+                case DrawnKind.Line:
+                    _segments += items;
+                    _lineBatches++;
+                    break;
+
+                default:
+                    _sprites += items;
+                    break;
+            }
+        }
+
+        internal readonly PassReport Report(RenderPass which) => new(which, _batches, _batches, _sprites)
+        {
+            MeshInstancesDrawn = _meshes,
+            MeshBatches = _meshBatches,
+            MeshDrawCalls = _meshBatches,
+            LineSegmentsDrawn = _segments,
+            LineBatches = _lineBatches,
+            LineDrawCalls = _lineBatches,
         };
+    }
+
+    private int DrawMeshRun(
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, ReadOnlySpan<int> drawn, int batch, int end,
+        ref int bound)
+    {
+        var after = DrawMesh(commands, pass, drawn, batch, end, _places[batch]);
+        bound = NoPipeline;
+        return after;
+    }
+
+    // Every neighbouring segment of the pass is one draw call: all lines go through the one pipeline, and the
+    // clip travels in each segment's own record, so nothing but another kind of item ends the run.
+    private int DrawLineRun(
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip,
+        ReadOnlySpan<int> drawn, int batch, int end, ref int bound)
+    {
+        if (bound != (int)DrawnKind.Line)
+        {
+            _bindTicks += BindLines(pass, commands, which, worldToClip);
+            bound = (int)DrawnKind.Line;
+        }
+
+        var after = batch + 1;
+        while (after < end && _kinds[drawn[after]] == (byte)DrawnKind.Line)
+        {
+            after++;
+        }
+
+        _drawCallTicks += DrawLineBatch(pass, _places[batch], after - batch);
+        return after;
+    }
+
+    private int DrawSpriteRun(
+        SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip,
+        ReadOnlySpan<int> drawn, int batch, int end, ref int bound)
+    {
+        if (bound != (int)DrawnKind.Sprite)
+        {
+            _bindTicks += BindSprites(pass, commands, which, worldToClip);
+            bound = (int)DrawnKind.Sprite;
+        }
+
+        var batched = _batchedBy[_slots[drawn[batch]]];
+        var after = batch + 1;
+        while (after < end && _kinds[drawn[after]] == (byte)DrawnKind.Sprite
+            && SharesABatchWith(_batchedBy[_slots[drawn[after]]], batched))
+        {
+            after++;
+        }
+
+        _drawCallTicks += DrawBatch(pass, batched, _places[batch], after - batch);
+        return after;
     }
 
     private long BindSprites(
@@ -124,8 +196,8 @@ internal sealed unsafe partial class SpriteQueue
         int batch, int end, int meshes)
     {
         var after = batch + 1;
-        ref readonly var mesh = ref _meshes[~_slots[drawn[batch]]];
-        while (after < end && SameMesh(_slots[drawn[after]], mesh))
+        ref readonly var mesh = ref _meshes[_slots[drawn[batch]]];
+        while (after < end && SameMesh(drawn[after], mesh))
         {
             after++;
         }
@@ -138,14 +210,14 @@ internal sealed unsafe partial class SpriteQueue
         return after;
     }
 
-    private bool SameMesh(int slot, in MeshDraw first)
+    private bool SameMesh(int item, in MeshDraw first)
     {
-        if (slot >= 0)
+        if (_kinds[item] != (byte)DrawnKind.Mesh)
         {
             return false;
         }
 
-        ref readonly var next = ref _meshes[~slot];
+        ref readonly var next = ref _meshes[_slots[item]];
         return next.Version == first.Version && next.Material == first.Material && next.Opaque == first.Opaque;
     }
 }

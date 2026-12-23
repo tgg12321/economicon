@@ -366,3 +366,17 @@ static Economicon.Render.FenceObservation.operator ==(Economicon.Render.FenceObs
 ~override Economicon.Render.FenceObservation.ToString() -> string
 Economicon.Render.FrameReport.Backend.get -> string?
 Economicon.Render.FrameReport.Device.get -> string?
+Economicon.Render.FrameReport.LineBatches.get -> int
+Economicon.Render.FrameReport.LineDrawCalls.get -> int
+Economicon.Render.FrameReport.LineSegmentsDrawn.get -> int
+Economicon.Render.IRenderer.DrawLine(Economicon.Render.RenderPass pass, System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.PassReport.LineBatches.get -> int
+Economicon.Render.PassReport.LineBatches.init -> void
+Economicon.Render.PassReport.LineDrawCalls.get -> int
+Economicon.Render.PassReport.LineDrawCalls.init -> void
+Economicon.Render.PassReport.LineSegmentsDrawn.get -> int
+Economicon.Render.PassReport.LineSegmentsDrawn.init -> void
+Economicon.Render.Renderer.DrawLine(Economicon.Render.RenderPass pass, System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.RendererSettings.LineSegmentsPerFrame.get -> int
+Economicon.Render.RendererSettings.LineSegmentsPerFrame.init -> void
+const Economicon.Render.RendererSettings.DefaultLineSegmentsPerFrame = 65536 -> int
