@@ -70,9 +70,7 @@ public sealed partial class GameHost
     // about the world outside it before it draws anything.
     private void Pump()
     {
-        Report.ResponseLatency = null;
-        Report.ResponseSubmission = null;
-        Report.RefusedOrders = 0;
+        ForgetTheLastFrame();
         _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
         Bindings.Resolve(_events.Input, WhatTheInterfaceTook());
@@ -80,6 +78,7 @@ public sealed partial class GameHost
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
         Report.ResponseFrame = null;
         Report.Shown.Clear();
+        CountDroppedEvents();
         if (_events.Input.WindowCloseRequested)
         {
             RequestStop();
@@ -89,6 +88,18 @@ public sealed partial class GameHost
         {
             _commands?.SubmitWhatWasPressed(Bindings);
         }
+    }
+
+    // The per-frame numbers hold only what this frame did, unlike the totals beside them, so each one starts
+    // the frame at nothing and the views and the order queue add into them as the frame runs.
+    private void ForgetTheLastFrame()
+    {
+        Report.ResponseLatency = null;
+        Report.ResponseSubmission = null;
+        Report.RefusedOrders = 0;
+        Report.BindingChanges = 0;
+        Report.RowsCompared = 0;
+        Report.RowsRebuilt = 0;
     }
 
     private void BeginPicture(Rgba clear)
