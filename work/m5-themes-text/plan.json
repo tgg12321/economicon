@@ -103,7 +103,7 @@
         "The change is committed one widget at a time, so the keyboard lane's edits to lists, tabs and the table merge cleanly."
       ],
       "depends": ["T2", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -659,3 +659,75 @@ already read `WidgetTree.Table` from, so nothing here had to change.
 review" list is longer from here on: the merge brought in `m5-widgets`'s own notes (the CI workflow, the
 sample reference pictures and provenance, and the declared API of Content, Host, Platform, Render and
 TestMod.Presentation). Those are that goal's and were green on its own pull request.
+
+## 2026-12-23 — T7: every widget, the table and a mod's own kind drawn from the theme
+
+**What changed.** A widget now carries a style. `WidgetTree.Add` resolves the style number of a widget's kind
+and style class when the widget is added, `Restyle(ResolvedTheme)` re-resolves every widget and lays the whole
+screen out again, and `StyleOf(widget)` hands a drawing a `ref readonly ResolvedStyle`, which is an array read
+and nothing more (`src/Economicon.UI/WidgetTree.Styling.cs`). Every kind reads its colours, sizes and spacing
+from there: text (foreground, font size), button (surface, hovered, pressed as the accent, disabled surface
+and ink, padding, font size), checkbox (box, tick, label, box size, gap), list (background, row, picked row,
+ink, wheel step), tabs (strip, header, chosen header, ink), tooltip (background, ink, delay), the table (rows,
+cells, ink, picked row, and its header strip from the `header` style class) and containers (gap, padding,
+alignments, where the screen's author asked for none). The mod's warmth bar reads its track, fill and number
+the same way, by its own registered type ID.
+
+The looks records a caller used to hand in every frame are gone: `WidgetLooks`, `ListTints`, `TabTints`,
+`CheckboxLooks` and `TooltipLooks` are deleted, `WidgetType.WriteDrawList` and `WidgetTree.WriteDrawList` lost
+their `looks` parameter, `ReportPointer` lost it too, and `TableTints` is now internal plumbing between
+`TableType` and `TableWidget`. Where a theme styles nothing, a widget falls back to `NeutralLook`, a new
+public class holding exactly the values `WidgetLooks.Neutral` held, so the committed pictures do not churn.
+The style set grew by five fields a widget needs and a theme had no way to say: `hoveredSurface`,
+`disabledSurface`, `disabledForeground`, `wheelStep` and `delay` (`StyleField`, numbered after `Icon`).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 125.2s`. `dotnet test
+tests/Economicon.UI.Rendering.Tests`: 30 passed, including the new
+`Draw_TheSameScreenInTwoNeutralThemes_WritesAPictureOfEachAndTheyDiffer`, which writes
+`work/m5-themes-text/pictures/widgets-pale-theme.png` and `widgets-deep-theme.png`. `dotnet test
+tests/TestMod.Presentation.Tests`: 22 passed, including
+`WriteDrawList_ABarAThemeStylesByItsTypeId_PaintsItInThatStylesColours` (acceptance 2) and the ledger, which
+now takes a theme through `FloorLedger.Restyle` instead of handing tints in per frame. `dotnet test
+tests/Economicon.UI.Tests --filter Allocation`: 26 passed, 0 bytes over 2,000 measured frames, with the tabs,
+tooltip, list, checkbox and table fixtures now running under a theme, so the measurement covers styling
+(acceptance 4). New fixtures `WidgetStylingTests` (10) and `TableStylingTests` (6) cover resolution, restyling
+and the table's own tints.
+
+**Looked at it.** Opened both theme pictures and read them: every widget, the mod's own bar included, takes
+the theme's colours, and nothing on the screen keeps a colour of its own. `econ compare-pictures
+work/m5-themes-text/pictures/widgets-pale-theme.png work/m5-themes-text/pictures/widgets-deep-theme.png
+--json` answers `"pixelsDiffering":93148` of 288,000 and `"verdict":"PixelsDiffer"`, which is the CLI check the
+owner's step "edit a colour and see the picture change" rests on. A resolved theme is still not reachable from
+`econ` itself: the CLI registers no UI def types (T3 and T5 noted the same; T9 wires it).
+
+**Decisions.** Three are written up as assumptions A8, A9 and A10 in questions.md: interaction states as
+fields of one style rather than style classes a widget switches between; a style's font size is taken per
+widget while the font stays one per drawn screen, because a draw list's glyph run carries no font number
+(A9 is flagged for owner review); and a container takes its style's spacing only where the layout it was
+built with asked for none. Beside those: chose a style class for a composite's part (the table's header strip
+uses `header`, which the committed test pack already had) over a field per part, so a mod can style a part
+without a new engine field. Chose to keep `NeutralLook` public, because a host drawing a screen no theme
+styles has to know what the engine draws it in.
+
+**Notes for review, with reasons.** (1) Two tests renamed:
+`WriteDrawList_AButtonNothingTouches_PaintsItsFaceAndItsLabelInsideThePadding` →
+`...PaintsItsStylesSurfaceAndLabelInsideItsPadding` and
+`WriteDrawList_TextInABox_WritesOneRunAtItsBoxInTheLooksTextColour` →
+`...InItsStylesForeground`: both assert the same drawing, now against the style instead of the looks the test
+passed in; neither lost an assertion. (2) `src/Economicon.UI/PublicAPI.Unshipped.txt`: the looks records and
+`TableTints` are off the public API and `NeutralLook`, `MillisecondsDef`, the five new style fields,
+`WidgetTree.Restyle`/`Theme`/`StyleOf`/`StyleNumberOf`/`StyleClassOf` and the two `WriteDrawList` signatures
+are on it. (3) `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: `FloorLedger.Tints` is gone and
+`FloorLedger.Restyle` is there in its place. (4) `src/Economicon.Content/PublicAPI.Unshipped.txt` and
+`src/Economicon.Render/PublicAPI.Unshipped.txt` were changed by earlier tasks of this goal, not by T7.
+(5) Two `.csproj` files, `tests/Economicon.UI.Rendering.Tests` and `tests/TestMod.Presentation.Tests`, link the
+theme test helpers and reference `Economicon.Sim`, so a picture and a mod test build their themes through the
+same loading path the widget tests use.
+
+**Follow-ups noticed.** (1) A button still wraps its label at its content box rather than at a width the
+style sets; nothing in the repo asks a style for a wrap width yet. (2) `TableTextAllocationTests` measures
+`TableWidget.WriteDrawList` directly and still builds its own tints, which is the widget's own surface, not a
+styled screen. (3) The engine ships one accent, used as the pressed fill for a button and a checkbox; a theme
+that wants a pressed colour apart from its accent has no field for it. (4) The two theme pictures are written
+by a test, not by a CLI verb, so the owner's "edit a colour and see it change" step runs a test command until
+T9 gives `econ` a screen.
