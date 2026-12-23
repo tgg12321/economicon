@@ -118,3 +118,57 @@ smooth thing on the screen would look odd next to the rest.
 
 **To change it later:** the smoothing would go in the one small program that colours a line's pixels, which
 already has everything it needs to work out how far a pixel is from the line's edge. No other part changes.
+
+## A7 (T4, 2026-12-23): A chart works out everything it draws from the box the layout gave it
+
+**Question:** Where should a chart work out its plot, its axes and its labels - when the screen is laid out,
+or when the frame is drawn?
+
+**Options:** The tree could give a chart a turn during the layout, as it gives one to a table, and the chart
+could keep what it worked out until the next layout. Or the chart could be a plain leaf of the tree that
+takes its box like any other widget and works everything out as the frame is written.
+
+**Chosen:** the plain leaf. The goal asks for no special case for charts in the layout or the hit testing,
+and this is what gives it: the layout, the clipping and the hit testing know nothing about charts at all.
+What a frame then costs is one pass over the points the plot shows, which is what the reduction leaves, and
+a measured frame of four full series allocates nothing. The one thing that is not free is a change of size:
+a chart whose plot got wider reads its history once and may grow its buffers, which is the frame the window
+was resized in and not a steady one.
+
+**To change it later:** the chart would gain a method the tree calls while it arranges, and the tree a line
+in the one place tables already have one.
+
+## A8 (T4, 2026-12-23): A chart's value range follows what the plot shows, and a gap is bridged
+
+**Question:** What range do a chart's axes cover, and what happens where a series has no point?
+
+**Options:** The range could be fixed by the caller, follow the whole history, or follow the points the plot
+actually shows. A gap could break the line in two or be bridged by it.
+
+**Chosen:** the range follows the points the plot shows, and a gap is bridged. Following what is shown means
+a chart scrolled to a quiet stretch fills the plot with that stretch instead of flattening it against an old
+spike. Bridging a gap is what a chart that samples has to do: this chart draws at most two points a pixel
+column, so a series with fewer points than columns is nearly all gap, and breaking the line at every one
+would leave a row of dots rather than a line.
+
+**To change it later:** a fixed range would be two more numbers on the style and one branch where the axes
+are built. Breaking at gaps would be a second line per run of points, which the draw list already holds any
+number of.
+
+## A9 (T4, 2026-12-23): Owner review: a chart's lines are placed in pixels, everything else in layout units
+
+**Question:** A chart reduces its history to the pixel columns of its plot, but the rest of the interface is
+laid out in units that are the same at every display scale. Which does a chart draw in?
+
+**Options:** Everything in layout units, which would round the reduced points back and undo the work that
+keeps two points to a pixel column. Everything in pixels, which would put a chart's plot and grid on a
+different footing from every other widget. Or the split taken here.
+
+**Chosen:** the split. A line's points and its width travel to the renderer in pixels, as a glyph's position
+inside a run already does; the plot, the grid and the labels are placed in layout units like every other
+widget. The cost is that on a display that scales by a fraction a grid line can land a pixel away from the
+data it marks, which no reader can see; the labels are placed from the same number as the grid, so those two
+always agree. At a scale of one, which is most machines, everything is exact.
+
+**To change it later:** the draw list would need its lines in layout units and the renderer a scale to draw
+them at, and the two-points-a-column limit would have to be stated in some other unit.

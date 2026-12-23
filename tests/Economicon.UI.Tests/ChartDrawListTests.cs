@@ -255,6 +255,91 @@ internal sealed class ChartDrawListTests
     }
 
     [Test]
+    public void WriteDrawList_LabelsWiderThanTheirGutter_StillStartInsideTheChartsOwnBox()
+    {
+        // A value of many digits in a narrow gutter: the label is as wide as the chart leaves room for and
+        // then some, and must still not be drawn left of the chart.
+        _chart.Style = Style with { ValueGutter = 2 * PixelSize };
+        var series = new ChartSeries(Capacity, Plot.Width);
+        for (var tick = 0L; tick < 10; tick++)
+        {
+            series.Append(tick, tick * 1_000_000);
+        }
+
+        _chart.Add(series, Rising);
+
+        WriteAFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.GlyphRuns.Length, Is.GreaterThan(0), "the chart wrote labels");
+            Assert.That(_list.Glyphs.ToArray().Select(glyph => glyph.X), Is.All.GreaterThanOrEqualTo(0));
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_AChartNobodyGaveAStyle_DrawsItInTheNeutralOne()
+    {
+        var plain = new LineChartWidget(new FixedAdvanceFontFace(), PixelSize);
+        var tree = new WidgetTree();
+        Trees.WithChart(tree, plain);
+        var series = new ChartSeries(Capacity, 8);
+        for (var tick = 0L; tick < 10; tick++)
+        {
+            series.Append(tick, tick);
+        }
+
+        plain.Add(series, Rising);
+
+        tree.LayOut(ScreenWidth, ScreenHeight);
+        _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
+        tree.WriteDrawList(_list, default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.Style, Is.EqualTo(ChartStyle.Neutral));
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(ChartStyle.Neutral.PlotBackground));
+            Assert.That(_list.Polylines[0].Width, Is.EqualTo((float)ChartStyle.Neutral.LineWidth));
+            Assert.That(_list.Polylines[0].Tint, Is.EqualTo(Rising), "the colour the caller gave the series");
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_ASeriesAddedAfterAFrame_IsReducedToThePlotTheChartAlreadyHas()
+    {
+        TwoSeries();
+        WriteAFrame();
+        var late = new ChartSeries(Capacity, 2);
+        for (var tick = 0L; tick < 10; tick++)
+        {
+            late.Append(tick, tick);
+        }
+
+        _chart.Add(late, Rising);
+
+        WriteAFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(late.PlotColumns, Is.EqualTo(Plot.Width));
+            Assert.That(_list.Polylines.Length, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_AChartWhollyOutsideItsClip_WritesNoLineAtAll()
+    {
+        TwoSeries();
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
+
+        _chart.WriteDrawList(
+            _list, UiScale.One, new LaidOutRect(0, 0, ScreenWidth, ScreenHeight), default);
+
+        Assert.That(_list.Polylines.Length, Is.Zero);
+    }
+
+    [Test]
     public void Style_ALineWidthOfNothing_IsRefused() =>
         Assert.That(
             () => _chart.Style = Style with { LineWidth = 0 },

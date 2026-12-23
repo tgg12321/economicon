@@ -98,7 +98,14 @@ public sealed partial class LineChartWidget
         ChartAxis values,
         ChartAxis ticks)
     {
-        list.ClipTo(plot.IntersectedWith(clip));
+        var inside = plot.IntersectedWith(clip);
+        if (inside.Width == 0 || inside.Height == 0)
+        {
+            // Nothing of the plot is shown, so every segment would be thrown away a pixel at a time.
+            return;
+        }
+
+        list.ClipTo(inside);
         var width = (float)_style.LineWidth * scale.Numerator / scale.Denominator;
         var segments = 0;
         for (var series = 0; series < _series.Length; series++)
@@ -156,7 +163,9 @@ public sealed partial class LineChartWidget
                 plot.Y + LogicalOfPixels(_valueTicks[tick].Pixel, scale) - (line / 2),
                 _style.ValueGutter,
                 line);
-            ShiftTheGlyphs(laid.Count, gutterInPixels - labelGap - laid.Width);
+            // A label wider than the gutter starts at the gutter's own left edge, so that a chart whose
+            // style leaves too little room draws over its plot rather than over whatever is left of it.
+            ShiftTheGlyphs(laid.Count, Math.Max(0, gutterInPixels - labelGap - laid.Width));
             list.AddGlyphRun(area, _pixelSize, _style.Labels, _glyphs.AsSpan(0, laid.Count));
         }
 
@@ -240,13 +249,14 @@ public sealed partial class LineChartWidget
     private void MakeRoomFor(int columns)
     {
         var points = 2 * columns * _series.Length;
-        if (columns != _columns)
+        _columns = columns;
+
+        // Every series, not only when the width changed: one added since the last frame was built for a plot
+        // of its own and would otherwise reduce to that width in this chart's buffer. Resizing a series
+        // already this wide costs a comparison.
+        foreach (var series in _series)
         {
-            _columns = columns;
-            foreach (var series in _series)
-            {
-                series.Resize(columns);
-            }
+            series.Resize(columns);
         }
 
         if (_reduced.Length < points)

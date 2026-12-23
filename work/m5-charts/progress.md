@@ -437,3 +437,84 @@ is named too. `RendererWatchingWrites`, the stand-in renderer in `Economicon.UI.
   number is the GPU filling a great deal of overdrawn area on a loaded PC, not the CPU: at 3,200 rectangles
   it was 3.2 ms and at 800 it was 0.36 ms, which is not a straight line. It is not evidence about the frame
   budget either way; T10 takes the timings.
+
+## 2026-12-23 - T4: the line chart as a widget on the tree
+
+`engine:line-chart` is a widget kind like any other. `LineChartWidget` takes the box the layout gives it,
+works out its plot, both axes and their labels from that box, and writes three layers into the draw list:
+the plot and its grid as quads, every series as a line, the labels as glyph runs. The tree gained the kind,
+`PayloadForChart`, and a case in `WriteDrawList` beside the one tables already have; **nothing of charts is
+in the layout or the hit testing**, which is what the task asked. `UiDrawList` gained a line layer
+(`DrawPolyline`, `AddPolyline`, `LinePoints`) between its quads and its glyph runs, and `UiDrawer` draws it
+through `IRenderer.DrawLine`. `ChartStyle.Neutral` holds the colours, the line and grid widths, the label
+gap, the gutters and the tick target; a series carries its own colour, given with it to `Add`.
+
+**Evidence.** `GREEN in 100.9s` (build 57.3s, fast tests 39.8s, guard scan 3.8s), 130 tests in
+`Economicon.UI.Tests`. The tests that hold each acceptance item:
+
+- A widget like any other: `ChartWidgetTests` - `Add_AChartGrowingInARow_IsGivenTheWholeScreen`,
+  `Add_AChartBesideATableInARow_SharesTheRowWithIt`, `WidgetUnder_APointOverAChart_FindsTheChart`,
+  `WidgetUnder_APointOverThePartOfAChartAScrollContainerCutAway_FindsNothingOfIt`.
+- Plot, grid, both axes, several series, in layers, one batch each: `ChartDrawListTests` -
+  `WriteDrawList_AChartOfTwoSeries_WritesThePlotThenItsGridThenTheLinesThenTheLabels`,
+  `WriteDrawList_AGridLine_SpansThePlotAcrossOrUp`; and with a real GPU,
+  `ChartPictureTests.Draw_AChartOfThreeSeriesOverTheWholeScreen_DrawsEachLayerAsOneBatch` reads the frame
+  report: **3 batches in the interface pass** (quads, lines, glyphs), **1 line batch and 1 line draw call**
+  for three series, and the pass's segment count equal to the chart's own.
+- Colour, width and spacing as parameters with neutral defaults:
+  `WriteDrawList_AChartNobodyGaveAStyle_DrawsItInTheNeutralOne`,
+  `WriteDrawList_AChartOfTwoSeries_DrawsEachInItsOwnColourAtTheStylesWidth`.
+- Nothing outside a scroll container's clip:
+  `ChartPictureTests.Draw_AChartHalfOutOfAScrollContainer_DrawsNoPixelOfASeriesBelowIt` counts **zero**
+  pixels of the series colour below the container and more than zero inside it, with the plot proven to
+  reach below the container so an unclipped line would show there; and
+  `ChartWidgetTests.WriteDrawList_AChartHalfOutOfAScrollContainer_WritesItsLinesUnderTheContainersClipAndThePlot`.
+- Allocates nothing, and the JSON report: `ChartFrameAllocationTests` - **0 bytes** over 500 measured frames
+  of four full series of 2,000 points, appending to every one each frame, both for a steady chart and for
+  one whose values keep rising past every tick so the axis is laid out again every frame.
+  `ChartReportJsonTests` reads `pointsHeld`, `pointsRead`, `pointsDrawn` and `segments` back.
+- At a fractional display scale: `ScaledChartTests` at 1, 3/2 and 2 - the series reduce to the plot's own
+  pixel columns, no point lands outside them, and the line width scales.
+
+**Looked at it.** Rendered a 400x240 chart of three 4,000-point series offscreen and read the picture:
+plot, grid on the labelled ticks, labels in both gutters, three sine-like series in their own colours
+sweeping the plot with no gaps at the joins and cut cleanly at the plot's right edge. The scratch fixture
+that saved it is not committed.
+
+**Decisions.** Recorded as A7 (a chart works everything out from its box, with no turn during the layout),
+A8 (the value range follows the points the plot shows, and a gap is bridged) and A9, marked for owner
+review (a line's points and width travel in pixels while the plot, grid and labels are placed in layout
+units). Routine choices, one line each: the grid is drawn as quads rather than as lines, because an
+axis-aligned rectangle through the sprite path is crisp without thinking about which half of a pixel a
+line's edge falls on, and it keeps the quad layer and the line layer one batch each; each axis's own line
+is the grid line at its lowest tick, which the label thinning always keeps, so no extra quads are needed;
+a series of one point is written as a segment with both ends in the same place, which the renderer draws
+as the round end of a line, so one reading still shows.
+
+**Two bugs found reading the diff, each fixed with a test that fails when the fix is reverted.** A series
+added after the chart's first frame kept the plot width it was built with and reduced to that width inside
+the chart's buffer (`WriteDrawList_ASeriesAddedAfterAFrame_IsReducedToThePlotTheChartAlreadyHas`); every
+series is now resized every frame, which costs a comparison each. A chart whose clip showed none of its
+plot still wrote every segment for the renderer to throw away a pixel at a time
+(`WriteDrawList_AChartWhollyOutsideItsClip_WritesNoLineAtAll`). A third was found while designing the
+picture test: a label wider than its gutter was shifted to a negative offset and drawn left of the chart's
+own box (`WriteDrawList_LabelsWiderThanTheirGutter_StillStartInsideTheChartsOwnBox`); it now starts at the
+gutter's left edge.
+
+**Notes for review this task added.** `src/Economicon.UI/PublicAPI.Unshipped.txt : changed (the declared
+public API)` - the 82 lines `DrawPolyline`, the two new `UiDrawList` members and its five-buffer
+constructor, `ChartStyle`, `ChartReport`, `ChartReportJson`, `LineChartWidget` and `WidgetTree.LineChart`
+and `PayloadForChart` need; the build is red without them. The `src/Economicon.Render` note predates this
+task (T3).
+
+**Follow-ups noticed (not tasks).**
+- `UiDrawList.AddQuad`, `AddGlyphRun` and now `AddPolyline` are internal, so a mod writing its own widget
+  type cannot draw into the list through the public API. The goal's moddability item asks for exactly that
+  in T7; whatever T7 opens up should cover all three together, not lines alone.
+- A chart whose values are beyond what an axis shows, or whose range is vanishingly narrow beside its own
+  magnitude, throws out of `ChartAxis.Of` in the middle of a frame. `ChartAxis` has its own tests for both
+  refusals; nothing the goal reaches gets near them, so the chart does not catch or re-word them.
+- `WidgetTree.WriteDrawList` now walks every widget rather than only the tables, so drawing costs one read
+  per widget of the screen. A thousand-widget screen is a thousand reads a frame, which is nothing beside
+  what it draws, but if drawing ever shows up in a profile this is the place to keep a list of the widgets
+  that draw.
