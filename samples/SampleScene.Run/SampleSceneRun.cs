@@ -40,49 +40,17 @@ internal static class SampleSceneRun
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
 
-    // What the packs call themselves, which is how a load order names them.
-    private const string SamplePackId = "sample";
-    private const string SceneLookPackId = "sample.scene";
-    private const string DataModId = "sample.mod";
-    private const string SceneModId = "sample.scene.mod";
-
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
 
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
     public static string WindowTitle => "Economicon sample scene";
 
-    /// <summary>
-    /// Where the program's content sits: beside the program itself, never relative to the folder it was
-    /// started from, so a run from anywhere finds the same packs.
-    /// </summary>
-    public static string ContentRoot => Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack");
+    /// <inheritdoc cref="SamplePacks.BasePack"/>
+    public static string ContentRoot => SamplePacks.BasePack;
 
-    /// <summary>
-    /// The packs a run loads, in load order: the sample's own, then the one holding the look of the scene,
-    /// which patches nothing of the first and only says how the ground under a figure is drawn. A modded run
-    /// loads the sample's data mod last, so what it changes lands over both. The mod comes in two folders
-    /// because the scene's look does: each half changes the defs and files of the pack beside it.
-    /// </summary>
-    public static ImmutableArray<string> ContentRootsFor(bool modded) =>
-        modded
-            ? [ContentRoot, SceneLookPack, DataMod, SceneMod]
-            : [ContentRoot, SceneLookPack];
-
-    private static string SceneLookPack => Path.Combine(AppContext.BaseDirectory, "samples", "SampleScenePack");
-
-    private static string DataMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleDataMod", "pack");
-
-    private static string SceneMod => Path.Combine(AppContext.BaseDirectory, "samples", "SampleSceneModPack");
-
-    /// <summary>
-    /// The order a run loads its packs in. Dependencies alone leave the mod and the look of the scene equal,
-    /// and a run that asked for the mod wants what the mod replaces, so the mod is named last of all.
-    /// </summary>
-    private static ImmutableArray<string> LoadOrderFor(bool modded) =>
-        modded
-            ? [SamplePackId, SceneLookPackId, DataModId, SceneModId]
-            : [SamplePackId, SceneLookPackId];
+    /// <inheritdoc cref="SamplePacks.RootsFor"/>
+    public static ImmutableArray<string> ContentRootsFor(bool modded) => SamplePacks.RootsFor(modded);
 
     /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
@@ -182,7 +150,7 @@ internal static class SampleSceneRun
     private static PackSet OpenPacks(bool modded)
     {
         var roots = ContentRootsFor(modded);
-        var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded));
+        var packs = PackSet.Open(roots, playerOrder: SamplePacks.LoadOrderFor(modded));
         if (packs.Ok)
         {
             return packs;
