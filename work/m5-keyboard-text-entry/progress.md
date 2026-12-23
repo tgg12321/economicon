@@ -81,3 +81,86 @@ bindings and the pack) comes before T4 rather than after it.
 the `PublicAPI.Unshipped.txt` files of `Economicon.Platform` (T1), `Economicon.UI` (T2, T5, T6, T8) and
 `Economicon.Host` (T6), a new default-bindings data pack and a new test pack under `testmods/packs` (T3), and
 `TestMod.Presentation` with its own public API file (T9). No process file is needed by any task.
+
+### Decision: what the frame's ordered keyboard event buffer is, and who frees an injected text buffer (T1, 2026-12-23)
+
+**The question.** goal.md (*Approach*, "Order of events") says edits replay the frame's ordered buffer rather than
+the key sets, and that an overflow keeps the oldest events. Before the shape is written down: what one event is,
+how many the buffer holds, what happens when it overflows, and who owns the memory of an injected text event
+(*Risks*, "Injected text needs memory that outlives the push").
+
+**What the sources say.**
+
+- `SDL_TextInputEvent` is `{ type, reserved, timestamp, windowID, const char *text }` and `SDL_TextEditingEvent`
+  adds `Sint32 start, Sint32 length`, documented as "the position, in UTF-8 characters, where new typing will be
+  inserted" and "the number of UTF-8 characters that will be replaced by new typing", both -1 when the system did
+  not say (https://wiki.libsdl.org/SDL3/SDL_TextInputEvent, https://wiki.libsdl.org/SDL3/SDL_TextEditingEvent). So
+  the text is a pointer, not the fixed array SDL2 had, and an event is not self-contained.
+- `SDL_PushEvent` says only "The event is copied into the queue, and the caller may dispose of the memory pointed
+  to after SDL_PushEvent() returns", which is about the `SDL_Event` itself and says nothing about the string
+  (https://wiki.libsdl.org/SDL3/SDL_PushEvent). Neither event page says who owns the string.
+- The source settles it. `SDL_SendKeyboardText` and `SDL_SendEditingText` set `event.text.text =
+  SDL_CreateTemporaryString(text)`, and `SDL_CreateTemporaryString` is `return (const char *)SDL_FreeLater(
+  SDL_strdup(string));`, which registers the copy in the pushing thread's temporary-memory list. On the way into
+  the queue, `SDL_EVENT_TEXT_INPUT` and `SDL_EVENT_TEXT_EDITING` call `SDL_LinkTemporaryMemoryToEvent(event,
+  event->event.text.text)`, which *looks the pointer up in that list* and moves the entry onto the event; a
+  pointer that is not in the list is not linked and so is never freed by SDL. `SDL_PumpEventsInternal` then frees
+  the linked memory of old events ("Free any temporary memory from old events"). Sources read this session:
+  https://raw.githubusercontent.com/libsdl-org/SDL/main/src/events/SDL_keyboard.c (read in full) and
+  https://raw.githubusercontent.com/libsdl-org/SDL/main/src/events/SDL_events.c.
+- Two consequences. SDL's *own* text pointer is freed under us at the next pump, so the pump must copy the text
+  out while it reads the event, never keep the pointer. An *injected* pointer is ours: SDL frees nothing and
+  requires nothing, but the buffer must still be alive when the pump reads the event, which is after
+  `SDL_PushEvent` returns.
+- `SDL_StartTextInput(SDL_Window *)` turns the two events on for a window and "Text input events are not received
+  by default"; `SDL_TextInputActive(SDL_Window *)` reports whether they are on
+  (https://wiki.libsdl.org/SDL3/SDL_StartTextInput, https://wiki.libsdl.org/SDL3/SDL_TextInputActive). It gates
+  SDL's own generation only, so an injected text event arrives whether or not it is on and the pump has to apply
+  the same gate itself.
+- The binding exposes `SDL_StartTextInput`, `SDL_StopTextInput`, `SDL_TextInputActive`, `SDL_SetClipboardText`,
+  `Unsafe_SDL_GetClipboardText`, `SDL_HasClipboardText`, `SDL_malloc` and `SDL_free`, and no temporary-memory
+  call: `SDL_CreateTemporaryString` and `SDL_FreeLater` are not in ppy.SDL3-CS 2026.1002.1 (read the symbol
+  strings out of `SDL3-CS.dll`). Pushing text through SDL's own copying path is therefore not available to us.
+
+**What one event is.** A kind, and the little each kind carries: typed text and an input method's composition
+carry text, a key press and the system's repeat of a held key carry a `Key`, and a composition also carries the
+caret and the count of characters new typing replaces, as the system gave them. Four kinds, because the buffer
+has to be enough to replay an edit: goal.md's own read-back example is "a frame carrying `a`, Left, `b` reads
+back in that order", and a field that did not see the Left between the two characters would write `ab` where the
+player typed `ba`. Key *releases* stay out: nothing replays them, and the released key set already has them.
+
+**Options for the buffer's memory.**
+- *A struct per event in a fixed array, with the text in one shared `char` pool per frame* (chosen). The state is
+  one object the pump rewrites, as `InputState` already is, so a frame allocates nothing; an event is a value
+  with two offsets into the pool. A reader gets a `readonly ref struct` whose `Text` is a span of the pool, which
+  is honest about the lifetime: it is good until the next frame begins, as the rest of `InputState` is.
+- *A `string` per text event.* One allocation per typed character on the frame path, which the performance rule
+  forbids outright, and a string would outlive the frame and invite a reader to keep it.
+
+**How many it holds.** 64 events and 2,048 chars of text per frame. At 144 fps a frame is 6.9 ms: a person types
+under 20 characters a second, the system repeats a held key at tens a second, and only a handful of keys can be
+down, so a frame of real play carries single figures. The headroom is for an input method committing a sentence
+at once and for a frame that ran long. 2,048 chars is eight times the 256-character field limit this goal builds,
+so one commit can never be cut short by the pool. Together the two are about 3 KB, allocated once with the pump.
+
+**What happens when it overflows.** Either limit: keep the oldest events, drop the rest, count them in
+`EventsDropped`, and log one warning for the frame rather than one per dropped event. goal.md fixes the keeping
+rule; the count and the line are what make a drop visible to an agent rather than silent, and the JSON reports
+events received and events dropped (goal.md, *Performance*) while never carrying the text itself.
+
+**Who frees an injected text buffer.** Nobody frees it: the injection's text lives in an arena of the `App`'s
+own, a pinned managed block of 32 slots of 512 bytes, and a slot is claimed when text is injected and comes back
+when the pump has copied the text out of the event - including when the pump then drops the text because text
+input is not started, so a dropped event leaks no slot. The arena is pinned managed memory, so nothing has to be
+freed by hand and no `Dispose` is added to `InjectedInput`, and it is created on the first injection, so an App
+that never injects pins nothing. Claiming a slot when all 32 are out throws a `PlatformException` that says so,
+which is a real bound rather than a silent overwrite: 32 injected text events can be waiting for the pump at
+once, and a host pumps every frame.
+
+**Options for that.**
+- *A slot that comes back when the pump copies the text* (chosen). Exact: no buffer is reused while an event
+  that points at it is still in the queue. It costs the `App` one field and the pump one call.
+- *A ring with no return.* About 25 lines less, but the bound becomes a convention: the 65th text event injected
+  before a pump silently overwrites the first, and nothing can detect it.
+- *One allocation per injection, freed when the injector is disposed.* Also exact and simpler still, but it is a
+  leak by design: a tool injecting a million characters holds every one of them.
