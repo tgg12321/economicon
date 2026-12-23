@@ -57,7 +57,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Sample composition: samples/SampleScene.Presentation/SceneView.cs and samples/SampleScene.Run/SampleSceneRun.cs; load content: SpritesLoad.cs (100,000 sprites, 8 textures), MeshLoad.cs (25x20 quads = 1,000 triangles), TextLoad.cs (20,000 glyphs, 2,000 changing). Scene registration goes beside PresentationSuite.Scenarios()."
     },

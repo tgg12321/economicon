@@ -11,6 +11,7 @@ SampleScene.Presentation.PublishedSceneWriter.PublishedSceneWriter() -> void
 SampleScene.Presentation.PublishedSceneWriter.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
 SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
 SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<long> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.SamplePacks
 SampleScene.Presentation.SceneLook
 SampleScene.Presentation.SceneLook.<Clone>$() -> SampleScene.Presentation.SceneLook!
 SampleScene.Presentation.SceneLook.Deconstruct(out Economicon.Render.PackMaterials! Materials, out Economicon.UI.GlyphSupply! Glyphs, out int Font, out Economicon.UI.IFontFace! Face) -> void
@@ -49,10 +50,17 @@ SampleScene.Presentation.SceneView.SendGlyphsToTheGpu() -> int
 SampleScene.Presentation.SceneView.ShownTick.get -> long?
 SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.TextReport.get -> Economicon.UI.TextFrameReport
+const SampleScene.Presentation.SamplePacks.BasePackId = "sample" -> string!
+const SampleScene.Presentation.SamplePacks.DataModId = "sample.mod" -> string!
+const SampleScene.Presentation.SamplePacks.SceneLookPackId = "sample.scene" -> string!
+const SampleScene.Presentation.SamplePacks.SceneModId = "sample.scene.mod" -> string!
 override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
 override SampleScene.Presentation.SceneLook.GetHashCode() -> int
 override SampleScene.Presentation.SceneLook.ToString() -> string!
 override SampleScene.Presentation.SceneReadiness.GetHashCode() -> int
+static SampleScene.Presentation.SamplePacks.BasePack.get -> string!
+static SampleScene.Presentation.SamplePacks.LoadOrderFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
+static SampleScene.Presentation.SamplePacks.RootsFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
 static SampleScene.Presentation.SceneLook.operator !=(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
 static SampleScene.Presentation.SceneLook.operator ==(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
 static SampleScene.Presentation.SceneReadiness.operator !=(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool

@@ -39,6 +39,9 @@ internal sealed class MeshField : IDisposable
     private const int PixelsARow = 72;
     private const int TilesAStep = 5;
 
+    // The fewest tiles the field has on a side: four, so its four-colour key is on it at any size.
+    private const int FewestTiles = 4;
+
     private static readonly Rgba White = new(255, 255, 255, 255);
 
     private readonly Tile[] _tiles;
@@ -60,13 +63,40 @@ internal sealed class MeshField : IDisposable
     private Task? _geometry;
 
     /// <summary>
+    /// A field laid out over a <paramref name="width"/> by <paramref name="height"/> target: as many tiles
+    /// as cover it, which is the shape the combined frame draws beside content sized in pixels.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A target too small for four tiles on a side.</exception>
+    internal static MeshField OverPixels(int width, int height) =>
+        new(ColumnsOver(width), RowsOver(height));
+
+    /// <summary>How many instances a field laid out over that target draws, one a tile.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A target too small for four tiles on a side.</exception>
+    internal static int InstancesOver(int width, int height)
+    {
+        var columns = ColumnsOver(width);
+        var rows = RowsOver(height);
+        if (columns < FewestTiles || rows < FewestTiles)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(width),
+                $"{width} by {height}",
+                $"A tile of this field is {PixelsAColumn / TilesAStep} by {PixelsARow / TilesAStep} pixels "
+                + $"and the field is never fewer than {FewestTiles} of them on a side, so the target has to "
+                + "be larger than that.");
+        }
+
+        return checked(columns * rows);
+    }
+
+    /// <summary>
     /// A field of <paramref name="columns"/> by <paramref name="rows"/> tiles. No GPU resource is made here.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Fewer than four columns or four rows.</exception>
     internal MeshField(int columns, int rows)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(columns, 4);
-        ArgumentOutOfRangeException.ThrowIfLessThan(rows, 4);
+        ArgumentOutOfRangeException.ThrowIfLessThan(columns, FewestTiles);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rows, FewestTiles);
         this.Width = checked(columns * PixelsAColumn / TilesAStep);
         this.Height = checked(rows * PixelsARow / TilesAStep);
         this.Centre = new Vector2(this.Width, this.Height) / 2;
@@ -112,6 +142,12 @@ internal sealed class MeshField : IDisposable
     /// </summary>
     internal bool Ready =>
         _mesh is { IsReady: true } && _stripe is { IsReady: true } && _geometry is { IsCompleted: true };
+
+    /// <summary>
+    /// Whether the renderer is still carrying the field's geometry to the GPU. It refuses to release a mesh
+    /// it is writing to, so a caller that throws the field away this early draws frames until this clears.
+    /// </summary>
+    internal bool Pending => _mesh is not null && !this.Ready;
 
     /// <summary>
     /// Makes the field's mesh and line texture on <paramref name="renderer"/>, once, and asks for the
@@ -186,13 +222,20 @@ internal sealed class MeshField : IDisposable
     }
 
     /// <summary>How many sprites one frame of the field draws: the horizon line and the brackets.</summary>
-    internal static int SpritesAFrame => 1 + 8;
+    internal const int SpritesAFrame = 1 + 8;
+
+    /// <summary>How many sprites of that count the field draws into the scene pass: the horizon line.</summary>
+    internal const int SpritesInTheScenePass = 1;
 
     public void Dispose()
     {
         _stripe?.Dispose();
         _mesh?.Dispose();
     }
+
+    private static int ColumnsOver(int width) => width * TilesAStep / PixelsAColumn;
+
+    private static int RowsOver(int height) => height * TilesAStep / PixelsARow;
 
     private void Mark(IRenderer renderer, int x, int y, int width, int height) =>
         renderer.DrawSprite(RenderPass.Overlays, _stripe!, default,

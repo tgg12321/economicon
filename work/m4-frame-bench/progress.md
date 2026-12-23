@@ -315,3 +315,164 @@ only what the system does inside the tick changes.
 - The slowest save is 17 to 21 ms on the writing thread and the frame's worst case is milliseconds on a
   shared PC. Whether the two are the same event is T6's to answer, with the profiler zones of an over-budget
   frame.
+
+## 2026-12-23 - T3: Compose frame-load from the sample and all three load shapes
+
+`presentation:frame-load` draws the sample's own scene and all three load shapes in the same frame, offscreen
+at 2560 by 1440: 100,000 moving sprites over 8 textures, 10,008 instances of a 1,000-triangle mesh over 4
+materials, 20,000 glyphs of which 2,000 change, and the sample's 8 figures with the ground under them, its
+tick written over the lot. The sample is composed, not rebuilt: its packs, its look, its world, its session
+and its `SceneView` are the sample's own, opened as a view of the host, and the load content is a second view
+drawn after it into the same frame.
+
+**The extraction.** The three load scenes each owned an `App`, a renderer and a target, so none of them could
+draw into someone else's frame. Each kept its device and gave up its content: `SpriteField` (the positions,
+the steps, the 8 textures and the move-and-draw), `MeshField` (the tiles, the geometry, the mesh, the horizon
+line and the brackets) and `TextScreen` (the 525 runs of text, the counts and the layout). `SpritesLoad`,
+`MeshLoad` and `TextLoad` now hold one of each and are otherwise unchanged; all 33 of their tests, the
+full-size ones included, pass untouched.
+
+**Composition.** `FrameLoad` opens the sample's packs for the chosen variant, builds a `GameHost` over the
+caller's own buffers, reads the look of the scene out of those packs the way the sample's program does, opens
+the sample's view and then its own, and starts the sample's world on one worker through the host's loopback
+session at 40 ticks a second. The sample's view gives the scene and interface passes their cameras, so the
+load view gives only the overlays theirs. Every GPU resource is made on the frame the host first hands a
+renderer over, and the setup frames before the first measured one carry them in; a measured frame draws and
+never loads, waits or allocates. `FrameLoadBuffers.For` sizes the queue depth, the sprites and mesh instances
+a frame may hold, the upload bytes and the publication's buffers and rows, and every one of them is in the
+report.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 79.4s`. Tests:
+`FrameLoadGpu_OnePass_DrawsTheSampleAndAllThreeLoadsInEveryFrame` (the measured pass through the bench verb's
+own path), `FrameLoad_WhileTheWorldRuns_DrawsAPublicationThatMovesOn`,
+`FrameLoad_WithTheSessionPaused_KeepsDrawingTheTickItLastPublished`,
+`FrameLoad_InEitherStartupVariant_DrawsTheWholeSceneAndNamesTheVariant` for both variants, and
+`FrameLoad_WithASpriteBufferShortOfTheScene_FailsTheRunInsteadOfDrawingLess`.
+
+**What I looked at besides the tests.** `dotnet run -c Release --project src/Economicon.Cli -- bench
+presentation --only presentation:frame-load --json`, three passes on this PC (Ryzen 9 9950X3D, RTX 3090,
+SDL 3.5.0, `direct3d12`, offscreen 2560x1440, 2 frames in flight, cores 16-31 under the agent job, the
+owner's PC in use):
+
+| pass | measured frames | median | 99th | maximum | hitches | frame bytes |
+|------|-----------------|--------|------|---------|---------|-------------|
+| 1 | 10,240 | 9.76 ms | 80.6 ms | 944 ms | 2,335 | 0 |
+| 2 | 10,240 | 8.93 ms | 62.2 ms | 170 ms | 1,197 | 0 |
+| 3 | 10,240 | 10.60 ms | 83.7 ms | 570 ms | 2,809 | 0 |
+
+Every pass drew, in every one of its 10,240 measured frames, `movingSprites 100000` from `spriteTextures 8`,
+`figures 8`, `meshInstances 10008` over `meshMaterials 4` of `meshTrianglesAnInstance 1000`, and `glyphs
+20000` of which `changingGlyphs 2000`; `scenePassSprites 100009`, `overlayPassSprites 8` and `uiPassSprites
+20003` are the frame's own per-pass counts, so the whole inventory is in one frame and not summed from
+separate ones. `framesShortOfTheWholeScene 0`, `spritesSkipped 0`, `meshInstancesSkipped 0`,
+`framesWithNoPublicationTick 0`, `frameWaits 0`, `publicationWaits 0`, `simWaits 0`, `measuredCompletions`
+equal to `measuredFrames`, `variant base`, `packs ['sample', 'sample.scene']`, `appliedRate 40`, and the
+window's shown ticks ran 213 to 4,477, 441 to 4,059 and 178 to 3,523 - the views followed the session's own
+publications across thousands of ticks.
+
+**The frame is over budget on this shared PC, and that is reported, not hidden.** The row fails its own
+p99 of 6.9 ms in all three passes, with a median of 8.9 to 10.6 ms, and `econ bench` exits nonzero for it.
+Nothing was loosened: the budget is the epic's p99 of 6.9 ms and maximum of 13.9 ms, and the median limit is
+set to the same 6.9 ms, which the 99th percentile already binds. Two things are worth separating. The worst
+frames are the machine: the slowest frame's own CPU submission was 932 of its 944 ms, 168 of 170 ms and 568
+of 570 ms, which is a frame thread that lost its cores while the owner played. The median is not: 8.9 ms at
+best is over the 6.9 ms budget by half as much again as the busiest pass, and the three scenes' own recorded
+medians sum to 6.2 ms (sprites 3.75, mesh 0.98, text 1.46) before the sample is added, so a quiet window is
+unlikely to bring the combined frame inside 6.9 ms by itself. The acceptance run in a quiet window on the
+default backend is T10's, with T6's hitch zones to say where an over-budget frame went, and the default
+Direct3D 12 frame budget itself belongs to `m4-d3d12-frame-budget`. This row is the measurement those two
+need, and it says the combined frame does not hold 144 fps on this PC today.
+
+**Notes for review.**
+- `samples/SampleScene.Presentation/PublicAPI.Unshipped.txt`: declares `SamplePacks`, which names where the
+  sample's packs sit and the order each variant loads them in. It is the project that ships those folders
+  beside whatever draws the scene, and both the sample's own program and the combined frame now read the list
+  from it rather than each keeping a copy. (`src/Economicon.Core` and `src/Economicon.Host` are listed too;
+  they carry T1's and T2's changes and nothing of this task's.)
+- `tests` note "test removed or renamed:
+  `Scenarios_OfThePresentationSuite_IncludeInputMeshesTextAndAllHostRates`": the list it pins now has the
+  combined frame on it, so the test is
+  `...IncludeInputMeshesTextAllHostRatesTheHeaviestWorldAndTheCombinedFrame`. Its assertion is unchanged but
+  for the new name on the list.
+- `src/Economicon.Cli/Economicon.Cli.csproj`: references `samples/SampleScene.Presentation`, which is what
+  lets the acceptance compose the sample rather than rebuild it, and brings the sample's packs beside `econ`.
+  `econ` is not one of the headless projects the presentation reference ban covers: it already holds the
+  renderer (`PresentationArchitectureTests`).
+
+### Decision: how does the combined frame reach the sample's scene? (T3, 2026-12-23)
+**Question:** `frame-load` has to draw the sample's own composition from published data. The sample's scene
+lives in `samples/SampleScene.Presentation` and the program that composes it in `samples/SampleScene.Run`,
+neither of which `econ` referenced.
+
+**Options:**
+- *Rebuild the sample's scene inside the benchmark*, drawing figures, ground and a tick of its own from a
+  publication of its own. No new reference, and the benchmark would own every number it draws. It is the one
+  thing goal.md's *Decisions already made* rules out - "The sample and existing load scenes are inputs. Their
+  mechanisms and visual proofs are not rebuilt" - and a rebuilt scene would stop proving anything about the
+  scene a game actually ships.
+- *Reference `samples/SampleScene.Run`*, the program that already composes it. It is an executable whose
+  composition is wrapped around a command line, a capture clock and a window, none of which a benchmark
+  wants, and `econ` would link a second `Main`.
+- *Reference `samples/SampleScene.Presentation`* and compose it here (chosen): the view, the look record and
+  the published row type come from the sample, the pack list moves into the same assembly so the sample's own
+  program and the benchmark read one list, and the benchmark builds the host, the world and the session
+  itself - thirty lines that mirror what `SampleSceneRun.Start` does.
+
+**Sources:** goal.md's *Decisions already made* and the *frame-load* item ("Reuse the host and existing load
+implementations. Any small extraction needed for composition preserves their standalone tests and
+behaviour"); `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`, whose `HeadlessProjects` list
+does not hold `Economicon.Cli` and whose remarks say why - `econ bench` already draws, and what replaces the
+reference ban for it is `Economicon.Cli.WithoutSdl.Tests`, which proves what a non-drawing verb really loads;
+and `samples/SampleScene.Presentation/SampleScene.Presentation.csproj`, which already ships the sample's four
+pack folders beside anything that references it.
+
+**Chosen:** the third. It is the only one that draws the scene a game ships without linking a second program,
+and the architecture test that guards presentation references names `econ` nowhere. The whole extraction it
+needed was the pack list, which was duplicated nowhere else and is now read from one place.
+
+**To change it later:** a goal that wants `econ` free of the samples moves the composition into a benchmark
+project of its own that references both; the scene, the buffers and the report are unchanged, because
+`FrameLoad` already takes everything it draws as arguments.
+
+### Decision: how do the three load scenes come to draw into someone else's frame? (T3, 2026-12-23)
+**Question:** `sprites-load`, `mesh-load` and `text-load` each own an `App`, a renderer and an offscreen
+target and draw between their own `BeginFrame` and `EndFrame`. Only one `App` may exist in a process, so none
+of them can draw into the host's frame as it stands.
+
+**Options:**
+- *Give each scene a renderer it draws through*, passed in, keeping everything else as it is. The smallest
+  diff, but a scene would still own its own frame boundaries and its own camera for a pass the combined frame
+  has already given one, and `UseCamera` refuses a pass a second camera in one frame.
+- *Split each scene into the device it owns and the content it draws* (chosen): `SpriteField`, `MeshField` and
+  `TextScreen` hold the arrays, the GPU objects made from a handed-over `IRenderer`, and a draw that takes
+  one; the three loads keep their `App`, target, clear colour, picture writing and report and delegate the
+  drawing. The standalone scenes behave exactly as before, which their own tests say, and the combined frame
+  draws the same content from the same code.
+- *Copy the content into the combined frame.* No change to the three scenes at all, and two copies of every
+  number the budgets were measured at, which would drift apart on the first change to either.
+
+**Sources:** `src/Economicon.Render/IRenderer.cs`, whose `UseCamera` throws when a frame gives a pass a second
+camera, which is what rules the first option out; the recorded baselines the content must keep
+(`benchmarks/baselines.jsonl`: `presentation:mesh-load` 0.98 ms, `presentation:text-load` 1.46 ms,
+`engine-render:sprites-load` 3.75 ms); and the run of the three scenes' own tests after the split -
+`dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~SpritesLoad|~MeshLoad|~TextLoad"`,
+`Passed: 33, Failed: 0`, the full-size rows among them.
+
+**Chosen:** the split. It is the "small extraction needed for composition" the goal names, it leaves one copy
+of every number a budget was measured at, and the three scenes' tests pass unchanged, which is the evidence
+that it preserved their behaviour.
+
+**To change it later:** nothing has to be undone to add a fourth shape; a scene that wants its own device
+back keeps it, because the device never moved.
+
+**A red commit.** `b5f9c6b1` (the extraction) was pushed before the solution had been built: it carries the
+`SamplePacks` file and the reference to it without the declared-API line those need, so that one commit does
+not build. The commit after it is green. It is pushed, and the rules block rewriting pushed history, so it
+stays in the branch; the branch tip is green and CI judges the tip.
+
+**Follow-ups.**
+- The combined frame runs the sample's own world on one worker. The heaviest world beside every drawn scene
+  is T5's acceptance entry point, not this row's.
+- The scene reports no `--pictures` output. T5 decides what every scene saves.
+- `FrameLoad` reports the least sprites, instances and glyphs any measured frame drew and the most any of
+  them skipped, rather than a table per frame, which is A1's and A2's shape.

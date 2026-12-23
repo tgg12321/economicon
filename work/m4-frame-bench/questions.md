@@ -48,3 +48,27 @@ slowest frame.
 
 **To change it later:** a goal that wants a per-frame table sizes the frame pass's records to the measured
 count, as A1 says, and prints the shown tick beside each; nothing about the consumption rules changes.
+
+## A3 (T3, 2026-12-23): The measured combined frame composes the base packs; a check covers the mod too
+**Question:** goal.md asks the combined frame to preserve the sample's base and data-mod startup variants
+through the same composition and to record the selected variant in each report. Does the acceptance measure
+both, or one of them with a check over both?
+
+**Options:**
+- *Two measured scenarios, one a variant.* Everything the report says of one it says of the other, measured.
+  It doubles a 10,000-frame acceptance row for a difference the sample's own proofs already cover: the mod
+  replaces a picture, a font and a material, none of which changes how many sprites, instances or glyphs a
+  frame draws, so the second row's numbers would be the first row's with a different picture behind them.
+- *One measured scenario over the base packs, with the variant named in its report, and a focused check that
+  runs the composition both ways* (chosen). goal.md's own words are "record the selected variant in each
+  report and exercise both in a focused composition check", which reads as one selected variant a pass. The
+  check runs the whole composition at a quarter of the target on a side, drives frames by hand and asserts
+  both variants load their own packs in order and draw the whole scene.
+
+**Chosen:** the second. It is what goal.md asks for in words, it keeps the acceptance one row a scene, and
+the variant is a constructor argument of the composition, so a pass of the other is one line away. The
+sample's four mod-replacement proofs and its per-machine pictures stay the sample's own, which the same goal
+item asks for.
+
+**To change it later:** the suite registers a second scenario with the other variant and T8 gives it a
+baseline identity of its own; nothing in the composition changes, because it already takes the variant.
