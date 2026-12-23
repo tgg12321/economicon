@@ -30,7 +30,16 @@ internal static class PassLeft
             // of unlike windows apart and knows which baseline this one would be compared with
             // (goal.md, *Visibility*). A pass in this process is never the one that judges a build against
             // another build: that mode measures nothing here (BenchCommand.RunOnTheHost).
-            Judged = ScenarioJudged.Of(scenario, machine, judgedAgainstABuild: false, measuredUnder),
+            Judged = ScenarioJudged.Of(
+                scenario,
+                machine,
+                judgedAgainstABuild: false,
+                measuredUnder,
+                judgement.TimeBudgetsJudged,
+
+                // A nightly run holds every row to its own runner baseline, so the row says so whether or
+                // not the scenario itself declares it (ScenarioJudgement).
+                aBaselineDifferenceFailsTheRun: !judgement.TimeBudgetsJudged),
             ParallelWork = scenario.ParallelWork,
             LastTick = LastTickOf(scenario),
             Saves = SavesOf(scenario, time),

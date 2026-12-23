@@ -32,4 +32,21 @@ internal readonly record struct FrameEvidence(
     TimeSpan CpuFrameTime,
     int DrawCalls,
     int SpritesDrawn,
-    int MeshInstancesDrawn);
+    int MeshInstancesDrawn)
+{
+    /// <summary>
+    /// How much of <see cref="CpuFrameTime"/> the frame spent blocked at its start waiting for the oldest
+    /// frame in flight to complete (<see cref="Render.FrameReport.WaitedForAFrameInFlight"/>). It is the
+    /// GPU's time inside the CPU's frame, so a pass that judges the CPU frame takes it out
+    /// (<see cref="CpuFrameLessItsWait"/>).
+    /// </summary>
+    public TimeSpan WaitedForAFrameInFlight { get; init; }
+
+    /// <summary>
+    /// The CPU frame with the wait for a frame in flight taken out of it: what the frame itself cost the CPU,
+    /// whatever the driver underneath took to finish the frame before it. Never below zero, because the two
+    /// spans come from two clocks and the wait is a part of the frame, not a span measured beside it.
+    /// </summary>
+    public TimeSpan CpuFrameLessItsWait =>
+        CpuFrameTime > WaitedForAFrameInFlight ? CpuFrameTime - WaitedForAFrameInFlight : TimeSpan.Zero;
+}

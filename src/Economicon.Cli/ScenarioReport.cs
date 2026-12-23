@@ -104,6 +104,13 @@ internal sealed record ScenarioReport(
     public FrameHitchesReport? FrameHitches { get; init; }
 
     /// <summary>
+    /// What the intervals between the pass's own frames' completions came to, beside the CPU times it was
+    /// judged on. None for every pass but a nightly one, whose judged times are the CPU frames themselves
+    /// (<see cref="GpuInclusiveFrames"/>).
+    /// </summary>
+    public GpuInclusiveFrames? GpuInclusiveFrames { get; init; }
+
+    /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
     /// </summary>
@@ -135,6 +142,7 @@ internal sealed record ScenarioReport(
             AllocatedOnTheTickThread = judgement.Measurement.AllocatedOnTheTickThread,
             MedianLimit = judgement.MedianLimit,
             AddedCost = judgement.AddedCost,
+            GpuInclusiveFrames = judgement.Measurement.GpuInclusive,
         };
 
     /// <summary>
@@ -215,6 +223,13 @@ internal sealed record ScenarioReport(
         if (FrameHitches is { OverTheThreshold: > 0 } hitches)
         {
             output.WriteLine(ReasonIndent + TheFrameHitchLineOf(hitches));
+        }
+
+        // Beside the frame's own numbers, and said to be judged by nothing: a reader of a nightly run has to
+        // see what the driver took as well as what the engine took (GpuInclusiveFrames).
+        if (GpuInclusiveFrames is { } gpu)
+        {
+            output.WriteLine(ReasonIndent + gpu.TheLine());
         }
     }
 

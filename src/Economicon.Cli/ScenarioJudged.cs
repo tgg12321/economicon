@@ -24,6 +24,14 @@ internal sealed record ScenarioJudged(
     string BaselineIdentity,
     bool ABaselineDifferenceFailsTheRun)
 {
+    /// <summary>
+    /// Whether the three budgets above were judged, which every run but a nightly one does. A nightly run
+    /// reports them and holds the row to its own runner baseline instead, because the budgets are the
+    /// owner's GPU's and a hosted software driver is not held to them
+    /// (<see cref="ScenarioJudgement.TimeBudgetsJudged"/>).
+    /// </summary>
+    public bool TimeBudgetsJudged { get; init; } = true;
+
     // A nanosecond is a hundred of the ticks a TimeSpan counts, so the conversion is exact and nothing is
     // read through a culture, as every other time in the report is written.
     private const long NanosecondsATick = 1_000_000_000 / TimeSpan.TicksPerSecond;
@@ -38,7 +46,8 @@ internal sealed record ScenarioJudged(
     /// identity its baseline is stored under, and none for a scenario that declares no shape.
     /// </summary>
     public static ScenarioJudged Of(
-        BenchmarkScenario scenario, Machine machine, bool judgedAgainstABuild, string? measuredUnder = null)
+        BenchmarkScenario scenario, Machine machine, bool judgedAgainstABuild, string? measuredUnder = null,
+        bool timeBudgetsJudged = true, bool aBaselineDifferenceFailsTheRun = false)
     {
         ArgumentNullException.ThrowIfNull(scenario);
 
@@ -52,7 +61,10 @@ internal sealed record ScenarioJudged(
             measuredUnder is { } shape
                 ? $"{scenario.Name} on {machine} measured under {shape}"
                 : $"{scenario.Name} on {machine}",
-            judgedAgainstABuild || scenario.JudgedAgainstItsBaseline);
+            judgedAgainstABuild || aBaselineDifferenceFailsTheRun || scenario.JudgedAgainstItsBaseline)
+        {
+            TimeBudgetsJudged = timeBudgetsJudged,
+        };
     }
 
     // A budget of the longest time there is states no limit at all, and its nanoseconds would not fit in the

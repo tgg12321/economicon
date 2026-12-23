@@ -85,7 +85,11 @@ public sealed unsafe partial class Renderer
         }
     }
 
-    private void RetireThrough(long required)
+    // Retires every frame through `required`, and answers how long it had to block for them: the span it spent
+    // waiting on the watcher's signal, and nothing at all when the frames were already observed. A caller
+    // that judges its own CPU frame takes this span out of it, so only the span it really blocked may be
+    // counted (FrameReport.WaitedForAFrameInFlight).
+    private TimeSpan RetireThrough(long required)
     {
         if (Fences is { } fences)
         {
@@ -93,17 +97,25 @@ public sealed unsafe partial class Renderer
         }
 
         long finished;
+        var waited = TimeSpan.Zero;
         lock (_gate)
         {
-            while (_observed < required)
+            if (_observed < required)
             {
-                Monitor.Wait(_gate);
+                var blocked = Stopwatch.GetTimestamp();
+                while (_observed < required)
+                {
+                    Monitor.Wait(_gate);
+                }
+
+                waited = Stopwatch.GetElapsedTime(blocked);
             }
 
             finished = _observed;
         }
 
         Retire(finished);
+        return waited;
     }
 
     // When each fence was signalled as the frame thread itself first saw it, which the trace compares with the
@@ -217,6 +229,7 @@ public sealed unsafe partial class Renderer
         var cpuTimeToSubmit = Submit(commands, submit);
         _report.Fill(
             cpuTimeToSubmit,
+            _waited,
             target.Width,
             target.Height,
             _spritesSkipped,

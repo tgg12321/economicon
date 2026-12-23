@@ -96,7 +96,7 @@ internal static partial class BenchCommand
     // dictionary holds every scenario of the pass so far by name, and this one is added to it.
     private static ScenarioJudgement JudgementOf(
         BenchmarkScenario scenario, ScenarioMeasurement measurement, BaselineFile baselines, Machine machine,
-        string? measuredUnder, Dictionary<string, ScenarioMeasurement> measured)
+        string? measuredUnder, Dictionary<string, ScenarioMeasurement> measured, bool nightly)
     {
         var judgement = ScenarioJudgement.Of(
             scenario,
@@ -105,7 +105,8 @@ internal static partial class BenchCommand
             scenario.MedianLimit is { } limit ? measured.GetValueOrDefault(limit.OfScenario) : null,
             scenario.AddedCostLimit is { } allowance ? measured.GetValueOrDefault(allowance.OfScenario) : null,
             new BaselineShape(
-                measuredUnder, baselines.StoredUnderOtherShapes(machine, scenario.Name, measuredUnder)));
+                measuredUnder, baselines.StoredUnderOtherShapes(machine, scenario.Name, measuredUnder)),
+            nightly);
 
         // The first of a name, should a suite hold it twice: what a limit is read against is then the one a
         // reader finds first in the report.

@@ -180,7 +180,8 @@ internal static partial class BenchCommand
         var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
-            if (Measured(scenario, time, error, options.HitchOverMicroseconds) is not { } measurement
+            if (Measured(scenario, time, error, options.HitchOverMicroseconds, options.Nightly)
+                    is not { } measurement
                 || !ScenarioPictures.Written(scenario, options.Pictures, error))
             {
                 return ExitCode.EngineError;
@@ -190,7 +191,7 @@ internal static partial class BenchCommand
             // read: a scene knows the backend it drew on only once its device exists (T8).
             var measuredUnder = ShapeOf(scenario, measurement);
             var judgement = JudgementOf(
-                scenario, measurement, baselines, host.Machine, measuredUnder, measured);
+                scenario, measurement, baselines, host.Machine, measuredUnder, measured, options.Nightly);
             if (Reported(scenario, judgement, measuredUnder, options, recording, host, time, text, error)
                 is not { } reported)
             {
@@ -241,14 +242,16 @@ internal static partial class BenchCommand
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
     // (.claude/rules/code-quality.md).
     private static ScenarioMeasurement? Measured(
-        BenchmarkScenario scenario, TimeProvider time, TextWriter error, int? hitchOverMicroseconds)
+        BenchmarkScenario scenario, TimeProvider time, TextWriter error, int? hitchOverMicroseconds,
+        bool nightly)
     {
         try
         {
             return ScenarioMeasurement.Of(
                 scenario,
                 time,
-                hitchOverMicroseconds is { } over ? TimeSpan.FromMicroseconds(over) : null);
+                hitchOverMicroseconds is { } over ? TimeSpan.FromMicroseconds(over) : null,
+                nightly);
         }
         catch (Exception threw)
         {

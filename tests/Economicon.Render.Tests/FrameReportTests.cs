@@ -536,6 +536,55 @@ public class FrameReportTests
     }
 
     [Test]
+    public void WaitedForAFrameInFlight_OnTheFirstFrameOfARenderer_IsNoWaitAtAll()
+    {
+        // Nothing is in flight before the first frame, so its CPU frame holds no wait for the GPU: the
+        // number a nightly run subtracts from the CPU frame has to be zero where there was nothing to wait
+        // for, or every such frame reads as faster than it was (work/m4-frame-bench/goal.md, nightly CPU
+        // statistics).
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.FewestFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(TargetWidth, TargetHeight);
+
+        renderer.BeginFrame(target, White, clears: 1);
+        var report = renderer.EndFrame();
+
+        Assert.That(report.WaitedForAFrameInFlight, Is.EqualTo(TimeSpan.Zero));
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void WaitedForAFrameInFlight_WithOneFrameInFlightAndHeavyGpuWork_IsTheWaitTheCpuTimeToSubmitLeavesOut()
+    {
+        // With one frame allowed in flight, every frame after the first blocks in BeginFrame until the frame
+        // before it has completed, and that block is GPU time charged to the CPU frame. A nightly run on a
+        // software driver judges the CPU frame less this wait, so the renderer has to report it and keep it
+        // out of its own CPU time to submit (goal.md, "Judge CPU frame-start-to-submit statistics").
+        using var renderer = new Renderer(
+            _app,
+            new RendererSettings(
+                RendererSettings.FewestFramesInFlight, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame),
+            _log);
+        using var target = renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
+        OverdrawnFrame(target, renderer);
+
+        var second = OverdrawnFrame(target, renderer);
+        var waited = second.WaitedForAFrameInFlight;
+        var cpu = second.CpuTimeToSubmit;
+
+        TestContext.Out.WriteLine(
+            $"waited {waited.TotalMilliseconds:F3} ms for the frame in flight, CPU to submit {cpu.TotalMilliseconds:F3} ms");
+        Assert.Multiple(() =>
+        {
+            Assert.That(waited, Is.GreaterThan(TimeSpan.Zero));
+            Assert.That(cpu, Is.LessThan(waited));
+        });
+    }
+
+    [Test]
     public void ToJson_OfAFrameReport_IsOneObjectThatParsesBackIntoEveryField()
     {
         var report = FrameOfSpritesInEveryDrawingPass();
@@ -554,6 +603,9 @@ public class FrameReportTests
             Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
             Assert.That(root.GetProperty("frameTimeMilliseconds").GetDouble(), Is.EqualTo(frameTime).Within(1e-9));
             Assert.That(root.GetProperty("cpuTimeToSubmitMilliseconds").GetDouble(), Is.EqualTo(cpuTime).Within(1e-9));
+            Assert.That(
+                root.GetProperty("waitedForAFrameInFlightMilliseconds").GetDouble(),
+                Is.EqualTo(report.WaitedForAFrameInFlight.TotalMilliseconds).Within(1e-9));
             var observation = root.GetProperty("fenceObservation");
             Assert.That(observation.GetProperty("frames").GetInt64(), Is.EqualTo(report.Observation.Frames));
             Assert.That(observation.GetProperty("delayMilliseconds").GetDouble(),

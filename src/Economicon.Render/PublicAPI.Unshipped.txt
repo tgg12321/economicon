@@ -33,6 +33,7 @@ Economicon.Render.FrameReport.TexturesLoaded.get -> int
 Economicon.Render.FrameReport.TexturesPending.get -> int
 Economicon.Render.FrameReport.ToJson() -> string!
 Economicon.Render.FrameReport.UploadedBytes.get -> int
+Economicon.Render.FrameReport.WaitedForAFrameInFlight.get -> System.TimeSpan
 Economicon.Render.IRenderer
 Economicon.Render.IRenderer.BeginFrame(Economicon.Render.OffscreenTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void
 Economicon.Render.IRenderer.BeginFrame(Economicon.Render.WindowTarget! target, Economicon.Render.Rgba clearColour, int clears) -> void

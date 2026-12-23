@@ -56,6 +56,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     private WindowTarget? _presentTo;
     private long _started;
     private long _acquired;
+    private TimeSpan _waited;
     private int _spritesSkipped;
 
     internal SDL_GPUCommandBuffer* FrameCommands => _commands;
@@ -144,7 +145,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             throw new InvalidOperationException("A frame is already running: end it before beginning another.");
         }
 
-        RetireThrough(_submitted - _slots.Length + 1);
+        // The block that frees a slot is the GPU's time, spent inside the caller's CPU frame, so it is kept
+        // apart: a run that judges the CPU frame takes it out (FrameReport.WaitedForAFrameInFlight).
+        _waited = RetireThrough(_submitted - _slots.Length + 1);
         var started = Stopwatch.GetTimestamp();
         var commands = GpuCommands.Acquire(_app);
         var acquired = Stopwatch.GetTimestamp();

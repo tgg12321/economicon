@@ -44,6 +44,21 @@ public sealed record ScenarioMeasurement(
     public const string FrameCompletionIntervals = "frame completion intervals";
 
     /// <summary>
+    /// What a drawn scene is timed by under the nightly policy: the CPU frame from its start to its
+    /// submission, with the wait a frame in flight put in it taken out. A hosted software driver's
+    /// completion intervals measure the driver, so a nightly run judges the engine's own CPU work instead,
+    /// under an identity of its own (work/m4-frame-bench/goal.md, nightly CPU statistics).
+    /// </summary>
+    public const string TheCpuFrameLessItsWait = "CPU frame to submit, less the wait for a frame in flight";
+
+    /// <summary>
+    /// What the intervals between the pass's own frames' completions came to, beside the CPU times it was
+    /// judged on. None for a pass timed on those intervals, whose three times are these, and for a pass that
+    /// draws nothing.
+    /// </summary>
+    internal GpuInclusiveFrames? GpuInclusive { get; init; }
+
+    /// <summary>
     /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, using GPU completion intervals
     /// for frame passes and the host clock <paramref name="time"/> for other ticks. The times are the first
     /// pass's; the byte count is only reported once a second pass of the same ticks has read it too, except
@@ -56,11 +71,17 @@ public sealed record ScenarioMeasurement(
     /// is the line a hitch is counted at, unless the run names a lower one to demonstrate the capture on a
     /// machine that has no hitch of its own (<c>--hitch-over</c>). It never moves the hitch count.
     /// </param>
+    /// <param name="theCpuFrame">
+    /// Whether a drawn scene is timed on <see cref="TheCpuFrameLessItsWait"/> rather than on the intervals
+    /// between its frames' completions, which is the nightly policy (<c>--nightly</c>). A scenario that draws
+    /// nothing is timed on the host clock either way.
+    /// </param>
     public static ScenarioMeasurement Of(
-        BenchmarkScenario scenario, TimeProvider time, TimeSpan? hitchThreshold = null)
+        BenchmarkScenario scenario, TimeProvider time, TimeSpan? hitchThreshold = null,
+        bool theCpuFrame = false)
     {
         var keepFramesOver = hitchThreshold ?? scenario.Budget.Maximum;
-        var pass = PassOf(scenario, time, keepFramesOver);
+        var pass = PassOf(scenario, time, keepFramesOver, theCpuFrame);
 
         // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
         // the scenario allows is proof that its ticks kept to it, and a scenario that allows nothing is this
@@ -78,7 +99,7 @@ public sealed record ScenarioMeasurement(
         // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
         // that really allocate allocate again on every one, so a second pass of the same ticks tells the two
         // apart and its count is the one reported (work/m1-measurement/progress.md, T21).
-        var second = PassOf(scenario, time, keepFramesOver);
+        var second = PassOf(scenario, time, keepFramesOver, theCpuFrame);
         return pass with
         {
             AllocatedBytes = second.AllocatedBytes,
@@ -87,7 +108,7 @@ public sealed record ScenarioMeasurement(
     }
 
     private static ScenarioMeasurement PassOf(
-        BenchmarkScenario scenario, TimeProvider time, TimeSpan hitchThreshold)
+        BenchmarkScenario scenario, TimeProvider time, TimeSpan hitchThreshold, bool theCpuFrame)
     {
         var runTick = scenario.Start(time);
 
@@ -96,6 +117,8 @@ public sealed record ScenarioMeasurement(
         // is its measured ticks unless it extends them (BenchmarkScenario.MostMeasuredTicks).
         var tickTimes = new long[scenario.MostMeasuredTicks];
         var frames = runTick.Target as FramePass;
+
+        var gpuIntervals = TheIntervalsItAlsoKeeps(scenario, frames, theCpuFrame);
 
         // Before the warm-up, so every measured frame can be captured and the zones a warmed frame records
         // are inside the pass's own byte count (goal.md, capture bookkeeping allocates nothing).
@@ -130,8 +153,54 @@ public sealed record ScenarioMeasurement(
             onOtherThreads) with
         {
             FrameHitches = frames?.Hitches?.Report(),
-            TimingMetric = frames is null ? TheHostClock : FrameCompletionIntervals,
+            TimingMetric = TheMetricOf(frames, gpuIntervals),
+            GpuInclusive = GpuInclusiveOf(gpuIntervals, measured),
         };
+    }
+
+    // Room for the GPU-inclusive interval of every frame a nightly pass may measure, which the pass fills
+    // while the times it is judged on hold its CPU frames; none for every other pass. Made before the
+    // warm-up, as the tick times are, so no measured frame allocates (FramePass.TimeTheCpuFrame).
+    private static long[]? TheIntervalsItAlsoKeeps(
+        BenchmarkScenario scenario, FramePass? frames, bool theCpuFrame)
+    {
+        if (!theCpuFrame || frames is null)
+        {
+            return null;
+        }
+
+        var gpuIntervals = new long[scenario.MostMeasuredTicks];
+        frames.TimeTheCpuFrame(gpuIntervals);
+        return gpuIntervals;
+    }
+
+    // What the pass timed its ticks by: the host clock for a scenario that draws nothing, and for a drawn
+    // scene whichever of the two frame clocks the run asked for.
+    private static string TheMetricOf(FramePass? frames, long[]? gpuIntervals) => frames switch
+    {
+        null => TheHostClock,
+        _ when gpuIntervals is not null => TheCpuFrameLessItsWait,
+        _ => FrameCompletionIntervals,
+    };
+
+    // The GPU-inclusive intervals of a pass timed on its CPU frames, summarized by the rule the judged times
+    // are summarized by; none for a pass that was timed on those intervals itself.
+    private static GpuInclusiveFrames? GpuInclusiveOf(long[]? gpuIntervals, int measured)
+    {
+        if (gpuIntervals is null)
+        {
+            return null;
+        }
+
+        var intervals = measured == gpuIntervals.Length ? gpuIntervals : gpuIntervals[..measured];
+        for (var frame = 0; frame < intervals.Length; frame++)
+        {
+            intervals[frame] = Nanoseconds(intervals[frame], TimeSpan.TicksPerSecond);
+        }
+
+        Array.Sort(intervals);
+        return new GpuInclusiveFrames(
+            AtPercent(intervals, 50), AtPercent(intervals, 99), intervals[^1]);
     }
 
     // The measured ticks themselves, which answer with how many really ran.

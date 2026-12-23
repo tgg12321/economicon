@@ -30,6 +30,7 @@ internal sealed class FramePass(
     private long _first;
     private int _count;
     private FrameHitches? _hitches;
+    private long[]? _gpuIntervals;
 
     internal static Action<long> Bind(Action draw, Func<FrameReport> report, Renderer renderer, TimeProvider time) =>
         new FramePass(
@@ -51,6 +52,21 @@ internal sealed class FramePass(
 
     /// <summary>Measured completions consumed, each exactly once and in order.</summary>
     internal int Completions => _count;
+
+    /// <summary>
+    /// Times the measured frames on the CPU frame from its start to its submission, less the wait a frame in
+    /// flight put in it, and records the GPU-inclusive interval of each of them into
+    /// <paramref name="gpuIntervals"/> instead. The policy a nightly run on a hosted software driver is
+    /// measured under, where the interval between completions is the driver's speed and not the engine's
+    /// (work/m4-frame-bench/goal.md, nightly CPU statistics). Called before the warm-up, with room for every
+    /// frame the pass may measure, so no frame of the pass allocates.
+    /// </summary>
+    internal void TimeTheCpuFrame(long[] gpuIntervals)
+    {
+        ArgumentNullException.ThrowIfNull(gpuIntervals);
+
+        _gpuIntervals = gpuIntervals;
+    }
 
     /// <summary>
     /// The frame thread's profiler, which the pass opens <see cref="FrameZone"/> in around every frame: a
@@ -91,6 +107,7 @@ internal sealed class FramePass(
         // GPU-inclusive frame time measures.
         var cpuFrameTime = time.GetElapsedTime(started);
         var frame = submission() with { CpuFrameTime = cpuFrameTime };
+
         _submitted = frame.SubmittedFrame;
         _inFlight[(int)(_submitted % _inFlight.Length)] = frame;
         _hitches?.Submitted(_submitted, started);
@@ -130,7 +147,8 @@ internal sealed class FramePass(
                     $"Measured frame {frame} completed with no interval of its own."));
             }
 
-            times[_count] = interval.Ticks;
+            times[_count] = TimeOf(evidence, interval);
+
             _hitches?.Completed(frame, evidence, interval, latest);
             if (interval > SlowestFrameTime)
             {
@@ -147,6 +165,20 @@ internal sealed class FramePass(
         }
     }
 
+    // The clock this pass is timed on: the GPU-inclusive interval between this frame's completion and the
+    // one before it, or, under the nightly policy, the frame's own CPU time with the interval kept beside it
+    // for the report (TimeTheCpuFrame).
+    private long TimeOf(FrameEvidence evidence, TimeSpan interval)
+    {
+        if (_gpuIntervals is not { } gpu)
+        {
+            return interval.Ticks;
+        }
+
+        gpu[_count] = interval.Ticks;
+        return evidence.CpuFrameLessItsWait.Ticks;
+    }
+
     // A scene with no session of its own shows no publication tick; the renderer's report holds the rest.
     private static FrameEvidence EvidenceOf(FrameReport report) => new(
         report.SubmittedFrame,
@@ -155,5 +187,8 @@ internal sealed class FramePass(
         CpuFrameTime: default,
         report.DrawCalls,
         report.SpritesDrawn,
-        report.MeshInstancesDrawn);
+        report.MeshInstancesDrawn)
+    {
+        WaitedForAFrameInFlight = report.WaitedForAFrameInFlight,
+    };
 }

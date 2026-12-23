@@ -40,6 +40,15 @@ public sealed class FrameReport
     /// <summary>Fences still unsignalled when queried just after submission, including this frame.</summary>
     public int UnfinishedFrames { get; private set; }
 
+    /// <summary>
+    /// How long the frame blocked at its start waiting for the oldest frame in flight to complete, which is
+    /// GPU time inside the caller's own CPU frame and none of the renderer's
+    /// <see cref="CpuTimeToSubmit"/>. Zero for a frame that found a slot free. A run that judges the CPU
+    /// frame rather than the GPU-inclusive interval takes this out of it, so a slow driver cannot read as
+    /// slow CPU work (work/m4-frame-bench/goal.md, nightly CPU statistics).
+    /// </summary>
+    public TimeSpan WaitedForAFrameInFlight { get; private set; }
+
     internal void Submission(long frame, int unfinished)
     {
         SubmittedFrame = frame;
@@ -145,6 +154,7 @@ public sealed class FrameReport
             json.WriteNumber("unfinishedFrames", UnfinishedFrames);
             json.WriteNumber("frameTimeMilliseconds", FrameTime.TotalMilliseconds);
             json.WriteNumber("cpuTimeToSubmitMilliseconds", CpuTimeToSubmit.TotalMilliseconds);
+            json.WriteNumber("waitedForAFrameInFlightMilliseconds", WaitedForAFrameInFlight.TotalMilliseconds);
             json.WriteStartObject("fenceObservation");
             json.WriteNumber("frames", Observation.Frames);
             json.WriteNumber("delayMilliseconds", Observation.Delay.TotalMilliseconds);
@@ -184,6 +194,7 @@ public sealed class FrameReport
     /// <summary>Takes the frame that has just ended, over the frame the report held before.</summary>
     internal void Fill(
         TimeSpan cpuTimeToSubmit,
+        TimeSpan waitedForAFrameInFlight,
         int targetWidth,
         int targetHeight,
         int spritesSkipped,
@@ -194,6 +205,7 @@ public sealed class FrameReport
         ReadOnlySpan<PassReport> passes)
     {
         CpuTimeToSubmit = cpuTimeToSubmit;
+        WaitedForAFrameInFlight = waitedForAFrameInFlight;
         TargetWidth = targetWidth;
         TargetHeight = targetHeight;
         SpritesSkipped = spritesSkipped;

@@ -36,7 +36,7 @@ internal readonly record struct BenchOptions(
             }
 
             options = next;
-            rest = rest[(rest[0] is "--json" or "--record" or "--trace-fences" ? 1 : 2)..];
+            rest = rest[(rest[0] is "--json" or "--record" or "--trace-fences" or "--nightly" ? 1 : 2)..];
         }
 
         return options;
@@ -51,12 +51,24 @@ internal readonly record struct BenchOptions(
     /// </summary>
     internal int? HitchOverMicroseconds { get; init; }
 
+    /// <summary>
+    /// Whether the run is measured and judged by the nightly policy (<c>--nightly</c>): a drawn scene timed
+    /// on the CPU frame rather than on the intervals between its completions, its GPU-inclusive frames
+    /// reported beside and judged by nothing, the scenario's absolute time budgets reported and not judged,
+    /// and every row read against this runner's own baseline by the looser nightly shares
+    /// (<see cref="ScenarioJudgement"/>). The policy a hosted runner on a software driver is measured under
+    /// (work/m4-frame-bench/goal.md, "Nightly CI runs every presentation scene with a separate timing
+    /// policy").
+    /// </summary>
+    internal bool Nightly { get; init; }
+
     // A word starting with '-' is a missing value, so another option cannot become a scenario name.
     private static BenchOptions? ReadOption(ReadOnlySpan<string> rest, BenchOptions options) => rest switch
     {
         ["--json", ..] => options with { Json = true },
         ["--record", ..] => options with { Record = true },
         ["--trace-fences", ..] => options with { TraceFences = true },
+        ["--nightly", ..] => options with { Nightly = true },
         ["--frames-in-flight", var depth, ..] when int.TryParse(depth, CultureInfo.InvariantCulture, out var frames)
             && frames is >= RendererSettings.FewestFramesInFlight and <= RendererSettings.MostFramesInFlight =>
             options with { FramesInFlight = frames },
