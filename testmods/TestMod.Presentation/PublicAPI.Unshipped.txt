@@ -72,3 +72,22 @@ const TestMod.Presentation.FloorLedger.ColumnWidth = 32 -> int
 static TestMod.Presentation.FloorLedger.FontId.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.FloorLedger.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.FloorLedger.Tints.get -> Economicon.UI.TableTints
+TestMod.Presentation.WarmthTrend
+TestMod.Presentation.WarmthTrend.WarmthTrend(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log, System.ReadOnlyMemory<byte> file) -> void
+TestMod.Presentation.WarmthTrend.PointsHeld.get -> int
+TestMod.Presentation.WarmthTrend.Plot.get -> Economicon.UI.LaidOutRect
+TestMod.Presentation.WarmthTrend.Report.get -> Economicon.UI.ChartReport
+TestMod.Presentation.WarmthTrend.Text.get -> Economicon.UI.TextFrameReport
+TestMod.Presentation.WarmthTrend.Record(long tick, System.ReadOnlySpan<TestMod.Presentation.FloorCell> floor) -> bool
+TestMod.Presentation.WarmthTrend.Fill(System.ReadOnlySpan<Economicon.UI.ChartPoint> history) -> void
+TestMod.Presentation.WarmthTrend.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
+TestMod.Presentation.WarmthTrend.ReadItsFont() -> int
+TestMod.Presentation.WarmthTrend.RasterizeAndCarryGlyphs() -> int
+TestMod.Presentation.WarmthTrend.Paint(System.Span<byte> pixels) -> Economicon.Render.FrameReport!
+TestMod.Presentation.WarmthTrend.Dispose() -> void
+const TestMod.Presentation.WarmthTrend.Width = 192 -> int
+const TestMod.Presentation.WarmthTrend.Height = 96 -> int
+const TestMod.Presentation.WarmthTrend.TicksKept = 64 -> int
+static TestMod.Presentation.WarmthTrend.FontId.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.WarmthTrend.Background.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthTrend.Ink.get -> Economicon.Render.Rgba
