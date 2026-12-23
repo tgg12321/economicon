@@ -964,3 +964,56 @@ entries; they stand or fall with the `FenceTrace` decision below.
 - The full gate's two-minute subprocess timeouts (base build, Release build, nested `check.ps1`) are what fail
   first when the PC is shared. They are not speed budgets, so Q1's rule does not cover them; a goal that cares
   about gate time on a busy PC should raise them deliberately.
+
+## Adversary round 1 (2026-12-23)
+
+**Verdict: SHIP.** Reviewed at `13b212ed` in its own worktree. It reproduced the miss at the merge base
+`0ff69c45` (all four host rows failing: median 3.06-3.53 ms, p99 37-62 ms, maximum 129-251 ms, 24-44 hitches
+each, plus the latency fault), measured the whole presentation suite at HEAD on a quiet PC (9 of 9 rows pass,
+zero hitches, zero managed bytes, host medians 0.045-0.050 ms, maxima 3.18-3.77 ms), and ran an alternating
+driver A/B (vulkan, direct3d12, vulkan) on three rows, 9 of 9 passing. The two-driver acceptance therefore
+reproduces independently of this file.
+
+**Its one finding, fixed here.** Q2 in questions.md carried two `**Answer:**` blocks, and the stale first one
+told the owner "the budget is unchanged and is NOT met. T6 and T7 stay blocked", which the T6 and T7 runs
+disprove and which the correct block immediately below contradicts. The stale block is deleted. No code
+changed; no second review round is needed for it.
+
+**Its notes, and what each got.**
+- *`FenceTrace`'s keep-or-remove was never resolved, though nine entries said it must be.* Resolved as
+  assumption A4 above: it stays, off by default, because the `execute` tail Q2 leaves open is still live and
+  `m4-frame-bench` takes its baselines on the same default driver.
+- *A surviving mutation: changing `CompletedTimestamp(_attributed)` to `CompletedTimestamp(report.CompletedFrame)`
+  in `src/Economicon.Host/GameHost.Frames.cs:93` leaves all six `HostGpu` rows green, so no test pins a latency
+  to its own completion timestamp.* Agreed and recorded as a follow-up, not a task: the error is bounded and
+  one-directional (it reports a longer latency, never a shorter one), so it cannot turn a missed response into
+  a passing one, and the submission-number correlation that the goal's own acceptance rests on is separately
+  pinned by `PipelinedFramesAttributeEachResponseToItsOwnSubmission` and by the mutation below that does fail.
+- *`Renderer.CompletedTimestamp` can read a `slot.Finished` the watcher has just rewritten for a later frame
+  when `frame == _retired`.* Same reasoning: the race inflates the reported latency and never hides a miss.
+  Follow-up.
+- *`--frames-in-flight` and `--trace-fences` appear in no usage line.* Follow-up; they are agent-facing
+  diagnostics and `econ bench presentation --help` is the place for them.
+- *`Frame_AfterFrameOnTheSameTarget_AllocatesNothing` omits the `(3, true)` case; attaching a trace mid-run
+  reports one garbage frame; a traced run emits about 1 MB of JSON.* Follow-ups, none on a path the goal's own
+  use reaches.
+- *The host rows report `againstTheBaseline` of +50 % median and +530-590 % p99 against the stale pre-fix
+  baselines (down from +3,700 % before the fix).* Already a follow-up; re-recording a baseline is the owner's.
+- *CI never runs `bench presentation` (no GPU on the runners), so these budgets are enforced only locally.*
+  Pre-existing and outside this goal; `m4-frame-bench` owns it.
+
+**What it confirmed rather than took on trust.** That `Measured = 2048` dilutes nothing (a hitch count is
+absolute, a maximum is a maximum, 2,048 exceeds the goal's 1,024, and 128 warm-up plus a press every 16th
+measured frame is exactly the 128 presses the rows assert against 128 responses); that A3's replacement
+correlation proof is as strong as the drain it replaced, shown by shrinking the attribution rings from
+`FramesInFlight + 1` to `FramesInFlight`, which fails all six `HostGpu` rows with "A response was still
+unattributed when the next arrived."; that `MayAllocate` on `text-load-refill` predates the goal
+(`git show origin/main:src/Economicon.Cli/PresentationSuite.TextLoad.cs`); that `benchmarks/baselines.jsonl`
+is untouched and no process file changed; and that every failure in the red full gate is a subprocess timeout
+or a load flake rather than a rendering row, a budget or an allocation.
+
+**Its three risks.** (1) Every drawn and host maximum breaks 13.9 ms when this PC is busy, at the merge base
+and at HEAD alike, so the budget is demonstrated on a quiet machine only; nothing here regresses it, but a
+future "144 fps while agents work" claim would not hold as stated. (2) The Done-when item asking for a green
+local `-Full` rests on CI plus the fast gate, not on a green local full run (see the gate note below).
+(3) HEAD's own CI run was still going when it checked.

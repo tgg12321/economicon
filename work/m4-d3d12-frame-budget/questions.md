@@ -111,10 +111,6 @@ The same rows on Vulkan in the same windows peak at 1.51-8.39 ms. It is not a re
 pre-fix commit `82888504` `mesh-load` already peaked at 43.30 ms. No in-scope engine change was found for it,
 so the options above are still the whole set, and T6's acceptance cannot pass without an answer.
 
-**Answer:** Keep Direct3D 12 as the Windows default for now (owner, 2026-12-21: "if direct3D seems fine lets roll
-with that"), with Vulkan as the automatic backup and a player setting. The 2026-12-22 pause numbers are with the owner; the
-budget is unchanged and is NOT met. T6 and T7 stay blocked until the owner lifts the 2026-12-22 pause on heavy performance runs.
-
 **Answer (owner, 2026-12-21, confirmed by the quiet-PC runs of 2026-12-22):** Keep Direct3D 12 as the Windows
 default, with Vulkan as the automatic backup and a player setting (a later goal, not this one). On an idle PC
 the default driver passed every row in every run, so the remaining pauses came from machine load, not the
@@ -141,3 +137,22 @@ owner review because it changes what the four speed rows measure, not only how f
 **To change it later:** one constant (`PresentationSuite.HostFramesInFlight`) and a benchmark run; the
 attribution work stands either way, since it is what a game already relied on. Reverting it would put the rows
 back to failing on the default driver.
+
+## A4 (finish-goal, 2026-12-23): The per-frame fence trace stays in the renderer, off by default
+
+**Question:** `FenceTrace` (`src/Economicon.Render/FenceTrace.cs`) was built in T2 as a *temporary* per-frame
+diagnostic. Every task entry since repeated "remove it or keep it deliberately with the reason written down"
+without deciding. Should it be removed before merge, or kept?
+**Options:** (a) remove it and its seven `PublicAPI.Unshipped.txt` declarations, leaving the permanent
+`FenceObservation` per-pass summary T5 added; (b) keep it, off unless `Renderer.Fences`/`GameHost.Fences` is
+set and `econ bench presentation --trace-fences` asks for it.
+**Chosen:** (b), keep it. It is the only instrument that separates GPU execution, submission contention and
+delayed observation, which is the exact question Q2 leaves open: the `execute` tail inside SDL's Direct3D 12
+`SDL_DrawGPUPrimitives` is not fixed, it sits in code this repo does not own, and `m4-frame-bench` must take
+its baselines on that same default driver, so the next goal is likely to meet it again. Removing it would
+mean rebuilding it from the same SDL source reading. It costs nothing when off, a traced frame still allocates
+exactly zero managed bytes, and the adversary measured it as budget-clean. Keeping it also serves the repo's
+rule that an agent can see whatever a feature adds.
+**To change it later:** delete one file and seven lines across two `PublicAPI.Unshipped.txt` files, plus the
+`--trace-fences` and `--frames-in-flight` options; the declarations are *unshipped*, so nothing outside the
+repo depends on them yet. Under an hour.
