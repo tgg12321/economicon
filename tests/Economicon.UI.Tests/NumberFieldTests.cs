@@ -101,10 +101,12 @@ internal sealed class NumberFieldTests
         {
             CultureInfo.CurrentCulture = ACultureThatWritesADecimalComma();
 
-            field.ShowTheStep(Fixed64.FromRaw(-(1234L << 32) - (1L << 31)));
+            var value = Fixed64.FromRaw(-(1234L << 32) - (1L << 31));
+            field.ShowTheStep(value);
 
             Assert.That(field.Editable.Text.ToString(), Is.EqualTo("-1234.5"));
             Assert.That(field.Refusal, Is.EqualTo(NumberRefusal.None));
+            Assert.That(field.Step, Is.EqualTo(value), "the text read back as the value it was written from");
         }
         finally
         {
