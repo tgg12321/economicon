@@ -1589,3 +1589,81 @@ over nearly a whole fade, which is what a listener expects of a track that had a
 
 **Follow-up noticed.** What a mixer reports as playing (`PlayingSound`) still says nothing about a fade, so an
 agent reads the gain only through `heardAt` in the verb's JSON. Nothing in the repo needs more than that.
+
+## 2026-12-24 — T12: all four sound faults in one validate run
+
+Adversary round 1, finding 2, and the last half of goal.md's *Mistakes are caught at load*. A sound ID a pack
+declared twice is the content loader's own fault, found when the def files are read, and reading gated every
+check after it, so a pack holding all four sound faults reported the repeat alone and the other three waited
+for it to be fixed.
+
+**What changed.** The loader now carries one rule a reader of any def type can hold: *a check across the defs
+is told that every def it is handed is whole and resolved, and that every ID any pack mentioned answers one of
+them*. A name mentioned twice leaves both true — the repeat takes neither a place in the result nor an entry
+among the operations (`DefSet.Reading.TakenAlready`), so what is left is the set the pack would have had
+without it. Two calls carry it, both to the new `ContentError.NothingButANameTwice`: `DefSet.Of` resolves past
+a reading pass that found nothing else, and `ContentLoad.Complete` runs the attached checks when the faults in
+hand are nothing else. Every other fault — a def's own fields wrong, a parent missing or in a circle, a
+reference that answers nothing — leaves an ID answering nothing and still stops the checks, so no fault a run
+reports is a follow-on of another.
+
+`ContentLoad.Complete` was over the length limit with the extra lines, so the stage after the references moved
+into `ContentLoad.Checked`, which takes what the stages before it left as one `TheDefsBound` value. The check
+loop that was `AcrossTheDefs` lives there and now counts faults against what it was handed rather than against
+zero, so a first check still stops the ones after it when the builder already holds the name mentioned twice.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 161.5s`, no new notes for review. The run
+before it was red on `CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock`,
+which reads the real clock and ran while other programs used 47% of this PC; it passed on the next run and is
+nothing to do with this change (follow-up below). New tests, each shown red before the change:
+
+- `ContentValidate_OverAPackWithAllFourSoundFaults_ReportsAllFourWithTheirPackFileAndLine` (ContentValidateSoundTests)
+  asserts the whole list of four — kind, pack, file and line each — over a pack holding a missing sound file, a
+  file the engine cannot read, a sound naming an unknown bus, and one of those sounds declared a second time.
+  It replaces `ContentValidate_OverAPackDeclaringOneSoundIdTwice_ReportsThatAloneWithItsPackFileAndLine`, which
+  stated the behaviour this task changes (the only test rewritten; reason: the task changes that behaviour).
+- `Of_ADefIdWrittenTwiceInOnePack_StillRunsTheLaterStageOverTheDefThatBound`,
+  `Of_ADefIdWrittenTwiceAndADefFaultToo_ReportsBothAndKeepsTheLaterStageFromRunning` and
+  `Of_ADefIdWrittenTwiceAndAReferenceNamingNoDef_ReportsBothAndKeepsTheLaterStageFromRunning` (ContentLoadTests)
+  hold the rule itself over the sample def type, so it is stated for every def type and not only for sound.
+  The first fails with `later.Ran` false on the old gate; the last two fail if the gate is widened to let any
+  fault through, which is the mistake the rule is there to prevent.
+
+The existing content, sound and shipped-pack tests are unchanged and green, which is what proves `--json`
+still carries the four beside every other content fault, that the exit code is the one a faulted validate
+already gives, that a pack with no sound fault adds nothing, and that a duplicate of any other def type still
+reports what it reported before.
+
+**Looked at it.** A scratch pack of the four faults through the verb itself:
+`econ content validate packs/economicon.audio tmp/t12/sounds` answers `4 faults` and lists
+`binding sounds/defs/audio.json:5:1: def-id-twice-in-pack`, `checks sounds/defs/audio.json:2:53:
+file-not-in-pack`, `checks sounds/audio/sounds/garbled.wav: file-unreadable` and
+`checks sounds/defs/audio.json:4:106: field-out-of-range`, each naming the pack, the file and the line. The
+same pack on cea6ebb1 answered `1 fault`.
+
+### Decision: what a check may assume of a def set whose reading faulted (T12, 2026-12-24)
+**Options:** (a) *Leave the staging alone*, which is what T4 took: simple, and the *Done when* item is not met.
+(b) *Run the checks over the defs that did bind, whatever faulted.* One run reports the most, but on a reading
+fault the set is unresolved — no parent merged, no patch applied, no removal done — so a bus a patch declares
+is missing and every sound naming it is reported for a mistake it did not make: follow-on faults, which is
+exactly what the staging rule exists to prevent. (c) *Run the checks after a name mentioned twice and after
+nothing else*, which is what the two assumptions above state: it is the only one of the three that meets the
+goal item without ever reporting a follow-on, because the repeat is applied nowhere.
+**Sources:** the loader's own code, read in this session — `DefSet.Reading.TakenAlready`
+(src/Economicon.Content/DefSet.Reading.cs:175-205) drops the repeat before it takes a slot or an entry, and
+`DefSet.Of` (src/Economicon.Content/DefSet.cs:192-200) and `ContentLoad.Complete` are the two gates. The
+experiment is the three ContentLoadTests above: with (b) in place the reference test reports `MissingReference`
+*and* runs the check, where the rule chosen keeps the check out of it.
+**Chosen:** (c). It lands in `Economicon.Content`, a simulation-tier project every def type goes through, so
+what it costs is one sentence every def type now lives under rather than a special case for sound. Cheap to
+reverse: deleting the two `NothingButANameTwice` calls puts the old gate back.
+
+**Follow-ups noticed.**
+
+- `CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock` reads the real clock
+  with a tolerance of one stretch and fails on a busy PC (100 ms measured where 50 ± 50 ms was expected). The
+  owner games while agents work, so a fast test that only holds on an idle PC is one to widen or to move to
+  the slow tier. Nothing to do with sound.
+- The rules lane is still gated the old way: a pack that mentions a name twice has its rules left uncompiled,
+  so a rule-syntax fault in that pack waits for the repeat to be fixed. Nothing in the repo reaches it, and
+  widening it means deciding what a compiled rule may assume of such a set, which is its own question.

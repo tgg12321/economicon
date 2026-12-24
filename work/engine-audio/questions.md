@@ -76,31 +76,40 @@ otherwise be reported for a mistake it did not make; that is one line with its r
 **To change it later:** splitting them again is moving three lines out of `PackSounds.Load` and passing
 `mixer.Buses.Load` beside it at each of the four call sites.
 
-## A4 (T4, 2026-12-24): A sound ID written twice stops a validate run before the sound checks
-**Question:** One run over a pack holding all four sound faults was to report all four. A sound ID a pack
-declares twice is the content loader's own fault, found when the def files are read, and reading gates every
-check after it for every def type the engine has. Should that change?
+## A4 (T12, 2026-12-24): A sound named twice is reported beside every other sound fault of the run
+**Question:** One run over a pack holding all four sound faults is to report all four (goal.md, *Done when*).
+A sound ID a pack declares twice is the content loader's own fault, found when the def files are read, and
+reading gated every check after it for every def type the engine has. What may a check assume of a def set
+whose reading faulted, and does that gate change?
 
 **Options:**
-- **Leave the loader's staging alone** (taken). A run over a pack holding a missing sound file, a file the
-  engine cannot read and a sound naming an unknown bus reports all three with their pack, file and line
-  (`ContentValidate_OverAPackWithThreeSoundFaults_ReportsAllThreeWithTheirPackFileAndLine`). A pack that also
-  declares one sound ID twice reports that alone and runs no check, which is what the loader does for a
-  duplicate of any def type: a def whose identity is not knowable is in no state to be inherited from,
-  referred to or checked (src/Economicon.Content/ContentLoad.cs:122-128,
-  src/Economicon.Content/DefSet.cs:195-200). Both are covered by a test, so the behaviour is stated rather
-  than assumed.
-- **Let the checks run over the defs that did bind.** It would report all four in one run, but it changes the
-  content loader for every def type of the engine, not for sound, and a check would then run over a def set
-  the loader has already said it cannot vouch for. That is a change to the def system and not to sound.
+- **Let the checks run after a name mentioned twice, and after nothing else** (taken). A check is told two
+  things and no more: every def it is handed is whole and resolved, and every ID any pack mentioned answers
+  one of them. A name mentioned twice leaves both true, because the repeat is applied nowhere - it takes
+  neither a place in the result nor an entry among the operations
+  (`src/Economicon.Content/DefSet.Reading.cs:175-205`) - so what the checks see is the set the pack would
+  have had without the repeat, fully resolved. Every other fault breaks one of the two, and still stops the
+  checks: a def whose own fields are wrong, a parent that is missing or in a circle, or a reference that
+  answers nothing all leave an ID answering nothing, where a check would blame a def for a mistake the load
+  has already told. Two lines carry it: `DefSet.Of` resolves past a reading pass that found nothing else, and
+  `ContentLoad.Complete` runs the checks when the faults in hand are nothing else.
+- **Leave the staging alone** (what T4 took). A pack declaring one sound ID twice reported that alone and ran
+  no check, so the three sound faults waited for it to be fixed. Simple, and the *Done when* item is not met.
+- **Let the checks run over the defs that did bind, whatever faulted.** One run would report the most, but a
+  check would then run over an unresolved set - no parent merged, no patch applied, no removal done - where a
+  bus declared by a patch is missing and every sound naming it is reported for a mistake it did not make.
 - **Have the audio check find the duplicate itself.** Not available: the check is handed the merged defs,
   where a duplicate no longer exists.
 
-**Chosen:** leave the staging alone and report what it reports, with a test for each half.
+**Chosen:** the first. It is the one option that meets the goal's *Done when* item without ever reporting a
+fault that is a follow-on of another, and the rule it adds is a sentence a reader of any def type can hold:
+the checks see a whole, resolved set in which every ID answers. The cost it has is that the loader's choice of
+which of two same-named defs stands - the first - is now something a check reads, where before it was
+invisible; `ContentValidate_OverAPackWithAllFourSoundFaults_ReportsAllFourWithTheirPackFileAndLine` states it.
 
-**To change it later:** reporting all four in one run means changing `ContentLoad.Complete` to run the checks
-over `defs.Defs` when the reading lane faulted, and deciding there what a check may assume of a def set with
-a known fault - a question for the content system, not for sound.
+**To change it later:** putting the gate back is deleting the `ContentError.NothingButANameTwice` call in
+`DefSet.Of` and the one in `ContentLoad.Complete`, and the three tests in `ContentLoadTests` that hold the
+rule; the sound test would go back to reporting the name twice over alone.
 
 ## A5 (T4, 2026-12-24): What is playing is reachable from econ now and from the control API at T7
 **Question:** The JSON view was to be reachable from `econ` and from the control API the way the other

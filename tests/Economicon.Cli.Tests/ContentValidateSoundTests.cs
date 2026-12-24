@@ -31,9 +31,9 @@ internal sealed class ContentValidateSoundTests
         {"type":"engine:sound","id":"sounds:nobus","file":"garbled.wav","volume":1,"pitch":1,"loops":false,"bus":"sounds:nowhere"}
         """;
 
-    private const string TwiceDeclaredSound = """
-        {"type":"engine:sound","id":"sounds:twice","file":"garbled.wav","volume":1,"pitch":1,"loops":false}
-        """;
+    // The pack mentions one of the sounds above a second time, which is the fourth fault. The repeat is
+    // never applied, so the sound it repeats still reports its own fault once and no more.
+    private const string TheSameSoundAgain = MissingFileSound;
 
     private const string MissingFileTrack = """
         {"type":"engine:music","id":"sounds:gonemusic","file":"gone.ogg","volume":1,"loops":true}
@@ -53,6 +53,10 @@ internal sealed class ContentValidateSoundTests
     // The three faults one run over a pack holding all of them reports, by the loader's own kind names.
     private static readonly string[] TheThreeSoundFaults =
         ["file-not-in-pack", "file-unreadable", "field-out-of-range"];
+
+    // The four of goal.md, which one run reports together: the three above and the pack's own name twice.
+    private static readonly string[] TheFourSoundFaults =
+        [.. TheThreeSoundFaults, "def-id-twice-in-pack"];
 
     [Test]
     public void ContentValidate_OverAPackWithThreeSoundFaults_ReportsAllThreeWithTheirPackFileAndLine()
@@ -151,27 +155,32 @@ internal sealed class ContentValidateSoundTests
     }
 
     /// <summary>
-    /// A sound ID a pack declares twice is the loader's own fault, found when the defs are read, and reading
-    /// gates every check after it for every def type of the engine: a run over a pack holding it reports it
-    /// and runs no check, so the three faults above wait for it to be fixed
-    /// (work/engine-audio/questions.md, A4).
+    /// A sound ID a pack declares twice is the loader's own fault, found when the defs are read, and the
+    /// three faults above are found by a check that runs after them: one run reports all four, each with its
+    /// pack, its file and its line (goal.md, <em>Done when</em>, and work/engine-audio/questions.md, A4).
     /// </summary>
     [Test]
-    public void ContentValidate_OverAPackDeclaringOneSoundIdTwice_ReportsThatAloneWithItsPackFileAndLine()
+    public void ContentValidate_OverAPackWithAllFourSoundFaults_ReportsAllFourWithTheirPackFileAndLine()
     {
         using var packs = PackFolder.Create();
         var pack = SoundsPack(
-            packs, MissingFileSound, GarbledFileSound, UnknownBusSound, TwiceDeclaredSound, TwiceDeclaredSound);
+            packs, MissingFileSound, GarbledFileSound, UnknownBusSound, TheSameSoundAgain);
 
-        var fault = OneFault(pack);
+        var (exitCode, report) = Validated(pack);
 
+        var errors = report.GetProperty("errors");
         Assert.Multiple(() =>
         {
-            Assert.That(fault.GetProperty("kind").GetString(), Is.EqualTo("def-id-twice-in-pack"));
-            Assert.That(fault.GetProperty("pack").GetString(), Is.EqualTo("sounds"));
-            Assert.That(fault.GetProperty("path").GetString(), Is.EqualTo(DefsFile));
-            Assert.That(fault.GetProperty("line").GetInt32(), Is.Positive);
-            Assert.That(fault.GetProperty("message").GetString(), Does.Contain("sounds:twice"));
+            Assert.That(exitCode, Is.EqualTo(ExitCode.ContentFaults));
+            Assert.That(errors.GetProperty("total").GetInt32(), Is.EqualTo(4), errors.ToString());
+            Assert.That(Kinds(errors), Is.EquivalentTo(TheFourSoundFaults));
+            Assert.That(Where(errors), Is.EquivalentTo(new[]
+            {
+                ("def-id-twice-in-pack", "sounds", DefsFile, 5),
+                ("file-not-in-pack", "sounds", DefsFile, 2),
+                ("file-unreadable", "sounds", "audio/sounds/garbled.wav", 0),
+                ("field-out-of-range", "sounds", DefsFile, 4),
+            }));
         });
     }
 
@@ -190,6 +199,14 @@ internal sealed class ContentValidateSoundTests
 
     private static IEnumerable<string?> Kinds(JsonElement errors) =>
         errors.GetProperty("shown").EnumerateArray().Select(fault => fault.GetProperty("kind").GetString());
+
+    // Every fault of a run as a modder reads it: what it is, and the pack, the file and the line to look at.
+    private static IEnumerable<(string? Kind, string? Pack, string? Path, int Line)> Where(JsonElement errors) =>
+        errors.GetProperty("shown").EnumerateArray().Select(fault => (
+            fault.GetProperty("kind").GetString(),
+            fault.GetProperty("pack").GetString(),
+            fault.GetProperty("path").GetString(),
+            fault.GetProperty("line").GetInt32()));
 
     private static JsonElement OneFault(string pack)
     {
