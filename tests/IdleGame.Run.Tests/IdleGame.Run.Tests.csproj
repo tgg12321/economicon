@@ -1,11 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>IdleGame.Run.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The game's program, whose command line, report and failures these tests drive. Its pack arrives
          beside these binaries through its own references, so a run here finds content as the program does. -->
     <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />
+    <!-- The allocation counter the frame path's saving is measured with. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <!-- The assembly that declares SDL's own P/Invokes, which is where a resolver that refuses to load the
          native library is set. Already the engine's SDL package; nothing new. -->
     <PackageReference Include="ppy.SDL3-CS" />
