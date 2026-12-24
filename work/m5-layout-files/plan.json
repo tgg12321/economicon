@@ -210,6 +210,39 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Open and read a pack screen in time its widget count, so the 5,000-widget screen holds the frame budget",
+      "acceptance": [
+        "`econ bench engine --only engine:screen-open-under-load --json` reports no frame over 13.9 ms and the screen's first frame within 250 ms of the request, run in Release on this PC (goal.md, *Performance*). It reads 155,938,200 ns and 525 ms today. If one frame still cannot build 5,000 widgets inside the budget once the scans are indexed, the build is split across frames or moved off the frame thread; loosening the budget or re-recording a baseline around it is the owner's (workflow doc, *Stop for the owner*).",
+        "Opening no longer rescans the screen per holder: `ScreenLibrary.AddTheWidgets` (`src/Economicon.UI/ScreenLibrary.cs:127`) groups the screen's widgets by their holder once, and the load's per-widget scans (`TheWidgetNamed` in `src/Economicon.UI/ScreenLibrary.Load.cs`, the walk in `ScreenLibrary.Nesting.cs:40`) look their widget up by ID instead of walking the list.",
+        "A probe test fails when the fix is reverted: it opens a screen at two sizes a doubling apart and fails when the larger costs more than a constant factor above twice the smaller, with the sizes and the factor chosen so it holds while the PC is busy (workflow doc, *The owner games on this PC*).",
+        "progress.md records the cost of reading and of opening at 1,250, 2,500, 5,000 and 10,000 widgets before and after, from a run in this session, showing the cost per widget no longer grows with the screen.",
+        "Nothing else about the screen changes: the kind-by-kind, binding, data-mod and C# mod tests pass unchanged, and a warmed frame of the open screen still allocates 0 bytes."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Let the engine's own tool read the layout packs this goal committed, and name an unknown binding as one",
+      "acceptance": [
+        "`econ content validate testmods/packs/testpack-layout-base --json` exits 0 and lists the pack's screens with their pack, file and line, so goal.md's *How the owner will check it* works as it is written. It exits 1 with zero screens listed today, on `unknown-view-model: 'testpack.floor:warmth' ... Registered: none.`",
+        "A property no view model has is reported by `econ content validate` as its own fault kind with pack, file and line, rather than only as a screen naming a view model the run knows nothing of (goal.md, *Done when* 2, \"unknown binding\"), with the new kind recorded in `src/Economicon.Content/PublicAPI.Unshipped.txt` if it is a new one.",
+        "A test over every layout pack the repo commits asserts the verb's exit code and that its screens are listed, so a pack committed later that the tool cannot read fails rather than passing unnoticed.",
+        "`econ content validate testmods/packs/testpack-mod-screens` either reads the C# mod's own widget kind too, or progress.md records why a pack whose kinds come from its own code cannot be read by the tool and what the owner sees instead (T7's A-entry says such a kind is not among the ones a validate run knows).",
+        "What the tool now registers is recorded in progress.md, and A4 in questions.md is rewritten to what was chosen, since the review is what showed \"leave it knowing none\" was wrong for the goal's own use."
+      ],
+      "depends": [
+        "T4",
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -1230,3 +1230,97 @@ pinned to 16 -> 15.
 what econ prints, it works the same on every system the gate runs on (the override sits ahead of the
 platform split in `util.cpp`), and this test always starts the JIT build through `dotnet`, so no NativeAOT
 question arises. To change it later: drop one argument at one call site.
+
+## Adversary round 1 (2026-12-24): FIX FIRST
+
+The branch was handed over green: `pwsh -NoProfile -File scripts/check.ps1 -Full` at `0a8dd01f` is **GREEN in
+956.0s** (build 101.2s, tests (all) 839.5s, guard scan 15.3s) with the eleven notes and nothing else, and the
+adversary's own fast check in its worktree was green in 216.8s. Its verdict is **FIX FIRST** on three findings.
+Both of the blocking ones were re-run here before anything was written down, because a review that only one
+session has seen is not evidence.
+
+**1. The 5,000-widget screen blows the frame budget, and the cost grows faster than the screen (task: T14).**
+`econ bench engine --only engine:screen-open-under-load --json` in Release on this PC: maximum frame
+**155,938,200 ns against a budget of 13,900,000 ns**, one hitch, and the screen's first frame **525 ms after
+the request against the 250 ms goal.md allows**; `passed:0, failed:1`. The adversary's two passes read 128 ms
+and 135 ms with first frames of 409 ms and 622 ms, so the 9x to 11x gap is not this PC being busy. Its cause is
+measured, not guessed: opening at 1,250 / 2,500 / 5,000 / 10,000 widgets costs 9.0 / 51.6 / 181.5 / 659.3 ms,
+about 3.6x per doubling, because `ScreenLibrary.AddTheWidgets` (`src/Economicon.UI/ScreenLibrary.cs:127`)
+rescans every widget of the screen once per holder, and the load's `TheWidgetNamed`
+(`src/Economicon.UI/ScreenLibrary.Load.cs`) is a linear scan called per widget and per nesting level. Grouping
+the widgets by holder once took 5,000 widgets from 181.5 ms to 38.2 ms and 10,000 from 659.3 ms to 8.5 ms in
+the adversary's probe, so the scan is the whole of it. Warmed frames are linear and fine (0.3 ms at 5,000) and
+the zero-allocation proofs are untouched.
+
+This is *Done when* 6 ("Opening does not stall a frame") and goal.md's own *Performance* budget, at the goal's
+own size, in the scene the goal built: a task, not a follow-up. It is also why it must be fixed before T10
+rather than by it - T10 records a baseline, and a baseline recorded now would bake in a 150 ms hitch, after
+which the only move left is loosening a budget, which is not an agent's to make.
+
+**2. The five mistakes *Done when* 2 names are reported in two runs, not one, and an unknown binding is never
+named as one (owner question Q1, and T15 for the half that is ours).** A pack holding exactly the five faults
+the item lists reports two of them - the repeated widget ID and the value of the wrong type, both of the def
+stage - and only after those are fixed does a second run report the unknown widget kind, the unknown style
+class and the screen's view model. The test that stands for this item
+(`ContentValidateScreenTests.ContentValidate_APackOfFiveMistakesInOneLayout_ExitsOneAndReportsEveryOneOfThem`)
+uses five faults that all sit inside the layout stage, so nothing in the suite notices. Every one of the five
+does carry its pack, file and line and does exit 1; what fails is "all are reported in one run" for a pack that
+mixes the stages.
+
+The cause is the stage gate `ContentLoad.Complete`, which design section 7 gives every loading stage of the
+engine, and which A5 already recorded as an `Owner review:` assumption. Closing it means either changing that
+gate for every stage - a departure from the design doc - or restating the item in goal.md. Both are the
+owner's (workflow doc, *Stop for the owner*), so it is parked as **Q1** and no task guesses at it. The half
+that is ours is the binding: a property no view model has should be its own fault with its own line, which it
+can be once the tool knows a view model at all - that is T15.
+
+**3. Neither layout pack this goal committed can be read by `econ content validate` (task: T15).** Confirmed
+here: `econ content validate testmods/packs/testpack-layout-base --json` exits 1 with one fault,
+`unknown-view-model: 'testpack.floor:warmth' is no view model this game registered. Registered: none.`, and
+`presentation.screens` is `{"total":0,...,"shown":[]}`; `testpack-mod-screens` exits 1 on
+`unknown-widget-kind: 'testmod:warmth-bar'`. A bind-free pack lists correctly, so the T9 listing itself works -
+it is the goal's own packs the tool cannot read. That matters twice over: goal.md's *How the owner will check
+it* is exactly this command on exactly these packs, and *Done when* 5 asks the tool to list every screen with
+its pack. A4 chose to leave the tool knowing no view models and named the one-line change that would undo it
+(`src/Economicon.Cli/ContentCommand.cs`, `TheDefsOf`); the review is what shows that choice was wrong for the
+goal's own use, so T15 reverses it and A4 is rewritten when it does.
+
+**Nothing is disagreed with.** All three findings reproduce.
+
+**Notes the adversary read.** All eleven gate notes have a reason, and it judged that none hides a failure: the
+`IL2026` suppression is on an `AssemblyLoadContext.Load` override in a test, and the renamed SDL test is the
+same test with the screen check added. T12 and T13 were probed directly and both hold - the screen check really
+runs in a load context of its own and asserts the retained UI loaded there with no SDL, and `econ info`'s whole
+JSON line including the job-thread count is still compared exactly, with only the test changed.
+
+**Probes that held, worth knowing they were tried.** Registering a fifteenth engine widget kind with no file
+path fails the every-kind test with "Missing (1): engine:another-field". The committed data mods really move a
+widget four levels down by ID alone, patch, remove, add a screen, apply in load order, and report a clash as
+`OperationOnMissingDef` at the patching pack's line. `testmod:warmth-bar` is named by ID in the mod's own pack
+with its extra property under the mod's own def type, with no engine file naming either. Faults carry pack,
+file and line for every kind tried from the CLI. Screens publish sorted by ID and faults re-sort by pack, path,
+line and column with ordinal comparisons; nothing new reads a clock, a core count or a hash order. Zero bytes
+per warmed frame is measured over 2,000 frames with quads asserted drawn. All three new `--json` listings are
+bounded and page with `--skip/--limit`.
+
+**The derivation nobody had written down.** *Done when* 7's "`tradegame-game`'s gate passes unchanged" has no
+line in this file. The derivation: that repo is not on this machine, this branch changed nothing under
+`quality/` (the shared build and analyzer settings a game repo consumes) and removed no public member - every
+`PublicAPI.Unshipped.txt` line of this goal is an addition, and the two replacements (`ScreenBindings.Of`,
+`WidgetType.StateFrom`) have every call site inside this repo. So nothing a game repo compiles against moved.
+It is still the pull request's CI that proves it.
+
+**Follow-ups from the review (not tasks).**
+- A data mod that removes a container reports `widget-not-on-the-screen` against the *base game's* file rather
+  than the mod's, and the modder must remove every descendant by hand. The owner's line says "remove a panel".
+- A widget may be held by a kind that holds no children (a text widget inside a text widget) with no fault; it
+  is built and never laid out. A tooltip may name itself in `belongsTo` with no fault.
+- A widget dropped for its own fault produces a follow-on fault for each of its children, which is the thing
+  A5's staging argument says the engine avoids.
+- `ScreenLibrary._loaded` is a plain field written by the loading thread and read by the frame thread. The
+  bench scene publishes it safely through its own `volatile bool _read`; a game calling `Load` off-thread has
+  no barrier of its own.
+- The read stage is quadratic as well (164 ms at 5,000 widgets, 642 ms at 10,000), so `econ content validate`
+  gets slow on big packs even once the opening is fixed. T14 covers the read path for that reason.
+- The bench scene is `MayAllocate = true`, so no pass catches a steady-state allocation of a pack screen;
+  `ScreenBindingAllocationTests` and `ScreenChartAllocationTests` carry that proof instead.

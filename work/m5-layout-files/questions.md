@@ -1,7 +1,8 @@
 # Questions for the owner
 
-Nothing is waiting on you. Technical assumptions taken during the work are listed here as `A` entries as they
-are made, each with what was chosen and why; the ones marked `Owner review:` are the ones worth a look.
+One question is waiting on you, Q1 below. Technical assumptions taken during the work are listed here as `A`
+entries as they are made, each with what was chosen and why; the ones marked `Owner review:` are the ones
+worth a look.
 
 ## A1 (T1, 2026-12-23): Owner review: a screen is one file entry per widget, each naming the one that holds it
 **Question:** How does a layout file describe a screen's widgets, so that the same file works for the engine's
@@ -171,3 +172,33 @@ packs through that are refused now; tightening it to the theme would refuse pack
 fixture untouched.
 **To change it later:** `EconOfItsOwn` and the three asserts in `ValidateAPackOfScreens` would be rewritten;
 nothing in `src/` depends on it.
+
+## Q1 (T4, 2026-12-24): When a file has two sorts of mistake, should both come in one go?
+**Decision:** Should a file with two sorts of mistake report them all at once, or keep reporting the first sort first?
+
+**Why it matters:** You asked for every mistake in a file to be reported in one run. Some sorts are found before the rest, so a file with both takes two runs to clear.
+
+**Choices:**
+- **Keep it as it is** (recommended): A repeated name or a wrong sort of value is reported first, the rest in a second go. Some files take two goes to clear.
+- **Report everything at once**: Every mistake comes in one go, but some lines point at parts that could not be read through, so one mistake can read as several.
+
+**Recommendation:** Every mistake already names the mod, the file and the line, and still fails. Reporting on top of a file that could not be read through is how one mistake turns into a page of them.
+
+**What it is, technically.** Loading runs in stages and a stage runs only when every stage before it found
+nothing (`ContentLoad.Complete`, design section 7). A pack holding the five faults *Done when* 2 names - an
+unknown widget type, an unknown binding, an unknown style value, a duplicate widget ID and a value of the
+wrong type - reports the duplicate ID and the wrong type (the def stage) in one run, and the other three only
+once those are fixed. Every one of the five carries its pack, file and line and exits 1; what is not met is
+"all are reported in one run" for a pack that mixes stages. A5 above recorded the staging as an `Owner review:`
+assumption; the adversary round 1 (progress.md) is what showed the *Done when* wording says otherwise.
+
+**Why it is yours and not ours.** Both ways out are yours: changing the stage gate changes it for every
+loading stage of the engine, which departs from design section 7, and the other way is restating the *Done
+when* item in goal.md. Neither is an agent's (workflow doc, *Stop for the owner*).
+
+**What it costs either way.** Keeping it costs nothing; the gate is shared and already written. Changing it is
+one condition in `ContentLoad`, and then every stage of the engine reports over defs an earlier stage refused,
+which is the follow-on-fault behaviour design section 7 was written to prevent.
+
+**Not blocked on this.** T15 covers the half that is ours - an unknown binding getting its own fault with its
+own line - and T14 the performance finding. Only the exact wording of *Done when* 2 waits on you.
