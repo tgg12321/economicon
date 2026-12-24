@@ -18,6 +18,11 @@ public class ScreenWidgetKindTests
 
     private const string Screen = "testpack.screens:main";
 
+    private const string View = "testpack.screens:warmth";
+
+    // The reading rows below, ordered by their station column smallest first.
+    private static readonly int[] SmallestStationFirst = [1, 2, 0];
+
     // A scroll container holding one text field: the container the tree lays out itself and the kind that
     // reads nothing of the file at all, so the two of them need no property beyond kind and holder.
     private const string AScrollAndAField = """
@@ -335,6 +340,170 @@ public class ScreenWidgetKindTests
             Assert.That(load.Errors[0].Message, Does.Contain("widestLine"));
         });
     }
+
+    // A table of the two-column readings and a list of the one-column stations, each bound to the view
+    // model's own list property: the columns' kinds come from those rows, and the file gives each its width
+    // and the name a click on sorts the table by.
+    private const string ATableAndAList = """
+        [
+          { "type": "engine:screen", "id": "testpack.screens:main",
+            "view": "testpack.screens:warmth" },
+          { "type": "engine:widget", "id": "testpack.screens:readings",
+            "screen": "testpack.screens:main", "kind": "engine:table", "binding": "Readings",
+            "rowHeight": { "pixels": 18 },
+            "columns": [ { "header": "Station", "width": 90 }, { "header": "Degrees", "width": 60 } ] },
+          { "type": "engine:widget", "id": "testpack.screens:stations",
+            "screen": "testpack.screens:main", "kind": "engine:list", "binding": "Stations",
+            "rowHeight": { "pixels": 16 } }
+        ]
+        """;
+
+    [Test]
+    public void Build_APackOfATableOverABoundList_HoldsTheColumnsAndRowsTheEquivalentCodeBuilds()
+    {
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var load = ScreenPacks.Written(screens, folder, ATableAndAList);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+
+        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
+
+        var table = tree.StateOf<TableWidget>(tree.ChildOf(WidgetTree.Root, 0));
+        var area = new LaidOutRect(0, 0, 150, 100);
+        table.LayOut(area, area);
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.Rows, Is.SameAs(view.Readings), "the rows the view model's own list property holds");
+            Assert.That(table.RowHeight, Is.EqualTo(18));
+            Assert.That(table.HeaderOf(0).Width, Is.EqualTo(90), "the width the file gave the first column");
+            Assert.That(table.HeaderOf(1).Width, Is.EqualTo(60));
+            Assert.That(table.Rows.KindOf(0), Is.EqualTo(ColumnKind.Whole), "the kind the row's own field is");
+            Assert.That(table.Rows.KindOf(1), Is.EqualTo(ColumnKind.FixedPoint));
+            Assert.That(table.HeaderHeight, Is.EqualTo(18), "a header strip, which a click on sorts by");
+        });
+    }
+
+    [Test]
+    public void SortBy_AColumnOfATableAPackBuilt_OrdersItsRowsAsTheEquivalentCodeBuiltTableDoes()
+    {
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var load = ScreenPacks.Written(screens, folder, ATableAndAList);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
+        view.Readings.Take([Degrees(3, 20), Degrees(1, 5), Degrees(2, 9)]);
+        var table = tree.StateOf<TableWidget>(tree.ChildOf(WidgetTree.Root, 0));
+
+        table.SortBy(0, SortDirection.Ascending);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.SortedColumn, Is.Zero);
+            Assert.That(table.SortedRows.ToArray(), Is.EqualTo(SmallestStationFirst), "by the station column");
+        });
+    }
+
+    [Test]
+    public void Build_APackOfAListOverABoundList_HoldsTheOneColumnOfRowsTheEquivalentCodeBuilds()
+    {
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var load = ScreenPacks.Written(screens, folder, ATableAndAList);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+
+        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
+
+        var list = tree.StateOf<ListWidget>(tree.ChildOf(WidgetTree.Root, 1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(list.Rows, Is.SameAs(view.Stations));
+            Assert.That(list.RowHeight, Is.EqualTo(16));
+            Assert.That(list.Rows.ColumnCount, Is.EqualTo(1), "a list shows one column, as the code's does");
+        });
+    }
+
+    [Test]
+    public void Load_ATableWithOneColumnForARowOfTwo_ReportsThePackTheFileAndTheLine()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var aTableShortOfAColumn = ATableAndAList.Replace(
+            @"[ { ""header"": ""Station"", ""width"": 90 }, { ""header"": ""Degrees"", ""width"": 60 } ]",
+            @"[ { ""header"": ""Station"", ""width"": 90 } ]",
+            StringComparison.Ordinal);
+
+        var load = ScreenPacks.Written(screens, folder, aTableShortOfAColumn);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+            Assert.That(load.Errors[0].Message, Does.Contain("Readings").And.Contain("1").And.Contain("2"));
+        });
+    }
+
+    [Test]
+    public void Load_AListOverRowsOfTwoColumns_ReportsThatAListShowsOne()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var aListOverATablesRows = ATableAndAList.Replace(
+            @"""kind"": ""engine:list"", ""binding"": ""Stations""",
+            @"""kind"": ""engine:list"", ""binding"": ""Readings""",
+            StringComparison.Ordinal);
+
+        var load = ScreenPacks.Written(screens, folder, aListOverATablesRows);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+    }
+
+    [Test]
+    public void Load_ATableBoundToNoRowsAtAll_ReportsThatItReadsItsRowsFromAListProperty()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var aTableBoundToNothing = ATableAndAList.Replace(
+            @"""kind"": ""engine:table"", ""binding"": ""Readings""",
+            @"""kind"": ""engine:table""",
+            StringComparison.Ordinal);
+
+        var load = ScreenPacks.Written(screens, folder, aTableBoundToNothing);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingField));
+            Assert.That(load.Errors[0].Message, Does.Contain("binding"));
+        });
+    }
+
+    private static Reading Degrees(long station, long degrees) =>
+        new() { Entity = station, Degrees = Fixed64.FromRaw(degrees << 32) };
+
+    private static ViewModelTypes Views()
+    {
+        var views = new ViewModelTypes();
+        views.Register(
+            new NamespacedId("testpack.screens:screens"),
+            ViewModelType.Of<WarmthView>(new NamespacedId(View)));
+        return views;
+    }
+
+    private static ScreenBindings Bound(WarmthView view) =>
+        ScreenBindings.Of(
+            ViewModelType.Of<WarmthView>(new NamespacedId(View)),
+            new BoundValues<WarmthView>(view),
+            text: view.Text,
+            truth: view.Truth,
+            rows: view.Rows,
+            gives: view.Give);
 
     private static string Faults(ContentLoad load) =>
         string.Join("; ", load.Errors.Select(fault => fault.Message));

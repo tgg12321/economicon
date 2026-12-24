@@ -120,15 +120,16 @@ public sealed partial class ScreenLibrary
                 }
 
                 var type = _types.TypeOf(widget.Kind);
-                var at = tree.Add(
-                    into, widget.Kind, default, type?.StateFrom(widget.Written, face, pixelSize));
-                added[widget.Id] = at;
-                type?.Bind(tree, at, new WidgetBinding
+                var binding = new WidgetBinding
                 {
                     Screen = bindings,
                     Shown = widget.Written.Binding,
                     Given = widget.Written.Command,
-                });
+                };
+                var at = tree.Add(
+                    into, widget.Kind, default, type?.StateFrom(widget.Written, binding, face, pixelSize));
+                added[widget.Id] = at;
+                type?.Bind(tree, at, binding);
                 toFill.Enqueue(widget.Id);
             }
         }

@@ -41,6 +41,19 @@ public readonly record struct WidgetBinding
         }
     }
 
+    /// <summary>
+    /// The rows of the list property the file bound to this widget, for a kind built over them
+    /// (<see cref="WidgetType.StateFrom"/>) rather than given them afterwards: a table reads its columns off
+    /// its source as it is made, so the source has to be there first.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The file bound no list property to this widget.</exception>
+    public RowSource Rows() =>
+        Shown is { } name
+            ? TheScreen(name).RowsOf(name)
+            : throw new InvalidOperationException(
+                "This widget's kind shows rows and its file bound no list property to it, which a load "
+                + "reports rather than lets through.");
+
     /// <summary>Has a click on <paramref name="widget"/> give the command the file named on it.</summary>
     public void Gives(WidgetTree tree, int widget)
     {

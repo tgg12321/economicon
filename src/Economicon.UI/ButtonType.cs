@@ -51,7 +51,8 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 
     protected internal override bool GivesACommand => true;
 
-    protected internal override object? StateFrom(WidgetDef written, IFontFace face, int pixelSize)
+    protected internal override object? StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
         return new ButtonWidget(written.Text ?? "", face, pixelSize);

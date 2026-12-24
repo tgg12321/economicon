@@ -20,17 +20,20 @@ public sealed class ScreenBindings
 {
     private readonly Action<TextWidget, string>? _showsText;
     private readonly Action<CheckboxWidget, string>? _showsTruth;
+    private readonly Func<string, RowSource>? _rowsOf;
     private readonly Action<WidgetTree, int, string>? _gives;
 
     private ScreenBindings(
         NamespacedId view,
         Action<TextWidget, string>? showsText,
         Action<CheckboxWidget, string>? showsTruth,
+        Func<string, RowSource>? rowsOf,
         Action<WidgetTree, int, string>? gives)
     {
         View = view;
         _showsText = showsText;
         _showsTruth = showsTruth;
+        _rowsOf = rowsOf;
         _gives = gives;
     }
 
@@ -40,13 +43,15 @@ public sealed class ScreenBindings
     /// <summary>
     /// The bindings of a screen written against view model <typeparamref name="TView"/>: the values
     /// <paramref name="bound"/> keeps for it and the readers of the kinds that view model holds, each of
-    /// which is a method of the view model itself (<c>view.Text</c>, <c>view.Truth</c>, <c>view.Give</c>).
+    /// which is a method of the view model itself (<c>view.Text</c>, <c>view.Truth</c>, <c>view.Rows</c>,
+    /// <c>view.Give</c>).
     /// </summary>
     public static ScreenBindings Of<TView>(
         ViewModelType view,
         BoundValues<TView> bound,
         BoundText? text = null,
         BoundTruth? truth = null,
+        BoundRows? rows = null,
         BoundCommand? gives = null)
         where TView : class, IBoundView
     {
@@ -56,6 +61,7 @@ public sealed class ScreenBindings
             view.Id,
             text is null ? null : (widget, name) => bound.Shows(widget, name, text),
             truth is null ? null : (widget, name) => bound.Shows(widget, name, truth),
+            rows is null ? null : name => bound.Rows(name, rows),
             gives is null ? null : (tree, widget, name) => bound.Gives(tree, widget, name, gives));
     }
 
@@ -64,6 +70,9 @@ public sealed class ScreenBindings
 
     internal void Shows(CheckboxWidget widget, string name) =>
         (_showsTruth ?? throw NoReader(name, "truth")).Invoke(widget, name);
+
+    internal RowSource RowsOf(string name) =>
+        (_rowsOf ?? throw NoReader(name, "rows")).Invoke(name);
 
     internal void Gives(WidgetTree tree, int widget, string name) =>
         (_gives ?? throw NoReader(name, "command")).Invoke(tree, widget, name);

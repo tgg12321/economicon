@@ -105,4 +105,14 @@ public sealed record WidgetDef
     /// box of its own. Nothing written is no space at all.
     /// </summary>
     public PaddingDef? Padding { get; init; }
+
+    /// <summary>
+    /// The columns a table shows, in column order: one of these per column of the rows it is bound to, which
+    /// a load checks (<see cref="WidgetType.ColumnsShown"/>). A list needs none: it shows the one column its
+    /// rows have.
+    /// </summary>
+    public IReadOnlyList<ColumnDef>? Columns { get; init; }
+
+    /// <summary>How high every row of a kind that shows rows is, which a list and a table both read.</summary>
+    public PixelsDef? RowHeight { get; init; }
 }

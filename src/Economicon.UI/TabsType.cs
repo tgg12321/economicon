@@ -80,7 +80,8 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
             "A tabs widget keeps each header's label this far from the sides of its own header.");
     }
 
-    protected internal override object StateFrom(WidgetDef written, IFontFace face, int pixelSize)
+    protected internal override object StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
         return new TabsWidget(

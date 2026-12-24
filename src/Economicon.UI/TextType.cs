@@ -44,7 +44,8 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
         }
     }
 
-    protected internal override object? StateFrom(WidgetDef written, IFontFace face, int pixelSize)
+    protected internal override object? StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
 

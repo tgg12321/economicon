@@ -217,11 +217,21 @@ public abstract class WidgetType
     }
 
     /// <summary>
-    /// The state one widget of this kind keeps, built from the properties a layout file set on it. Called
-    /// only after a load that reported nothing, so what <see cref="ReportWhatItCannotUse"/> let through is
-    /// what arrives here. A kind the tree lays out itself keeps no state and answers nothing.
-    /// <paramref name="face"/> is the font the screen's text is measured and drawn in, at
-    /// <paramref name="pixelSize"/> logical pixels.
+    /// How many columns a widget of this kind shows, for a kind that shows rows in columns, or null for a
+    /// kind that shows none. A load checks it against the columns of the list property the file bound to the
+    /// widget, so a table short of a column, or a list bound to rows of several, is a fault of the pack and
+    /// never a screen that throws as it opens.
     /// </summary>
-    protected internal virtual object? StateFrom(WidgetDef written, IFontFace face, int pixelSize) => null;
+    protected internal virtual int? ColumnsShown(WidgetDef written) => null;
+
+    /// <summary>
+    /// The state one widget of this kind keeps, built from the properties a layout file set on it and from
+    /// the rows it was bound to (<see cref="WidgetBinding.Rows"/>), which a kind built over a source reads
+    /// here rather than in <see cref="Bind"/>. Called only after a load that reported nothing, so what
+    /// <see cref="ReportWhatItCannotUse"/> let through is what arrives here. A kind the tree lays out itself
+    /// keeps no state and answers nothing. <paramref name="face"/> is the font the screen's text is measured
+    /// and drawn in, at <paramref name="pixelSize"/> logical pixels.
+    /// </summary>
+    protected internal virtual object? StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize) => null;
 }

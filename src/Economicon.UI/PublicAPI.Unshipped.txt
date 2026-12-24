@@ -99,6 +99,14 @@ Economicon.UI.CheckboxWidget.Checked.set -> void
 Economicon.UI.CheckboxWidget.Enabled.get -> bool
 Economicon.UI.CheckboxWidget.Enabled.set -> void
 Economicon.UI.CheckboxWidget.Label.get -> Economicon.UI.TextWidget!
+Economicon.UI.ColumnDef
+Economicon.UI.ColumnDef.<Clone>$() -> Economicon.UI.ColumnDef!
+Economicon.UI.ColumnDef.ColumnDef() -> void
+Economicon.UI.ColumnDef.Equals(Economicon.UI.ColumnDef? other) -> bool
+Economicon.UI.ColumnDef.Header.get -> string!
+Economicon.UI.ColumnDef.Header.init -> void
+Economicon.UI.ColumnDef.Width.get -> long
+Economicon.UI.ColumnDef.Width.init -> void
 Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.FixedPoint = 2 -> Economicon.UI.ColumnKind
 Economicon.UI.ColumnKind.Text = 0 -> Economicon.UI.ColumnKind
@@ -249,6 +257,7 @@ Economicon.UI.IBoundView
 Economicon.UI.IBoundView.BoundCommandNames.get -> string!
 Economicon.UI.IBoundView.BoundPropertyNames.get -> string!
 Economicon.UI.IBoundView.BoundViewName.get -> string!
+Economicon.UI.IBoundView.ColumnsOf(int index) -> int
 Economicon.UI.IBoundView.KindOf(int index) -> Economicon.UI.BoundKind
 Economicon.UI.IBoundView.TryCommandNamed(string! name, out int index) -> bool
 Economicon.UI.IBoundView.TryPropertyNamed(string! name, out int index) -> bool
@@ -715,6 +724,7 @@ Economicon.UI.WidgetBinding.Equals(Economicon.UI.WidgetBinding other) -> bool
 Economicon.UI.WidgetBinding.Given.get -> string?
 Economicon.UI.WidgetBinding.Given.init -> void
 Economicon.UI.WidgetBinding.Gives(Economicon.UI.WidgetTree! tree, int widget) -> void
+Economicon.UI.WidgetBinding.Rows() -> Economicon.UI.RowSource!
 Economicon.UI.WidgetBinding.Screen.get -> Economicon.UI.ScreenBindings?
 Economicon.UI.WidgetBinding.Screen.init -> void
 Economicon.UI.WidgetBinding.Shown.get -> string?
@@ -728,6 +738,8 @@ Economicon.UI.WidgetDef.BelongsTo.get -> string?
 Economicon.UI.WidgetDef.BelongsTo.init -> void
 Economicon.UI.WidgetDef.Binding.get -> string?
 Economicon.UI.WidgetDef.Binding.init -> void
+Economicon.UI.WidgetDef.Columns.get -> System.Collections.Generic.IReadOnlyList<Economicon.UI.ColumnDef!>?
+Economicon.UI.WidgetDef.Columns.init -> void
 Economicon.UI.WidgetDef.Command.get -> string?
 Economicon.UI.WidgetDef.Command.init -> void
 Economicon.UI.WidgetDef.Equals(Economicon.UI.WidgetDef? other) -> bool
@@ -743,6 +755,8 @@ Economicon.UI.WidgetDef.Kind.get -> string!
 Economicon.UI.WidgetDef.Kind.init -> void
 Economicon.UI.WidgetDef.Padding.get -> Economicon.UI.PaddingDef?
 Economicon.UI.WidgetDef.Padding.init -> void
+Economicon.UI.WidgetDef.RowHeight.get -> Economicon.UI.PixelsDef?
+Economicon.UI.WidgetDef.RowHeight.init -> void
 Economicon.UI.WidgetDef.Screen.get -> string!
 Economicon.UI.WidgetDef.Screen.init -> void
 Economicon.UI.WidgetDef.StepRange.get -> Economicon.UI.StepRangeDef?
@@ -931,6 +945,9 @@ const Economicon.UI.WidgetTree.Root = 0 -> int
 override Economicon.UI.AtlasGlyph.GetHashCode() -> int
 override Economicon.UI.AtlasStatistics.GetHashCode() -> int
 override Economicon.UI.CheckboxLooks.GetHashCode() -> int
+override Economicon.UI.ColumnDef.Equals(object? obj) -> bool
+override Economicon.UI.ColumnDef.GetHashCode() -> int
+override Economicon.UI.ColumnDef.ToString() -> string!
 override Economicon.UI.DrawGlyphRun.GetHashCode() -> int
 override Economicon.UI.DrawQuad.GetHashCode() -> int
 override Economicon.UI.FontMetrics.GetHashCode() -> int
@@ -986,6 +1003,8 @@ static Economicon.UI.AtlasStatistics.operator ==(Economicon.UI.AtlasStatistics l
 static Economicon.UI.AtlasStatisticsJson.Write(Economicon.UI.AtlasStatistics statistics, System.IO.Stream! output) -> void
 static Economicon.UI.CheckboxLooks.operator !=(Economicon.UI.CheckboxLooks left, Economicon.UI.CheckboxLooks right) -> bool
 static Economicon.UI.CheckboxLooks.operator ==(Economicon.UI.CheckboxLooks left, Economicon.UI.CheckboxLooks right) -> bool
+static Economicon.UI.ColumnDef.operator !=(Economicon.UI.ColumnDef? left, Economicon.UI.ColumnDef? right) -> bool
+static Economicon.UI.ColumnDef.operator ==(Economicon.UI.ColumnDef? left, Economicon.UI.ColumnDef? right) -> bool
 static Economicon.UI.DrawGlyphRun.operator !=(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
 static Economicon.UI.DrawGlyphRun.operator ==(Economicon.UI.DrawGlyphRun left, Economicon.UI.DrawGlyphRun right) -> bool
 static Economicon.UI.DrawQuad.operator !=(Economicon.UI.DrawQuad left, Economicon.UI.DrawQuad right) -> bool
@@ -1030,7 +1049,7 @@ static Economicon.UI.PointerFrame.operator !=(Economicon.UI.PointerFrame left, E
 static Economicon.UI.PointerFrame.operator ==(Economicon.UI.PointerFrame left, Economicon.UI.PointerFrame right) -> bool
 static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
-static Economicon.UI.ScreenBindings.Of<TView>(Economicon.UI.ViewModelType! view, Economicon.UI.BoundValues<TView!>! bound, Economicon.UI.BoundText? text = null, Economicon.UI.BoundTruth? truth = null, Economicon.UI.BoundCommand? gives = null) -> Economicon.UI.ScreenBindings!
+static Economicon.UI.ScreenBindings.Of<TView>(Economicon.UI.ViewModelType! view, Economicon.UI.BoundValues<TView!>! bound, Economicon.UI.BoundText? text = null, Economicon.UI.BoundTruth? truth = null, Economicon.UI.BoundRows? rows = null, Economicon.UI.BoundCommand? gives = null) -> Economicon.UI.ScreenBindings!
 static Economicon.UI.ScreenDef.operator !=(Economicon.UI.ScreenDef? left, Economicon.UI.ScreenDef? right) -> bool
 static Economicon.UI.ScreenDef.operator ==(Economicon.UI.ScreenDef? left, Economicon.UI.ScreenDef? right) -> bool
 static Economicon.UI.ScreenLibrary.ScreenDefType.get -> Economicon.Core.NamespacedId
@@ -1104,6 +1123,7 @@ virtual Economicon.UI.WidgetType.BelongsToAnotherWidget.get -> bool
 virtual Economicon.UI.WidgetType.Bind(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.WidgetBinding binding) -> void
 virtual Economicon.UI.WidgetType.ChildShown(Economicon.UI.WidgetTree! tree, int widget, out Economicon.UI.LaidOutRect box) -> int
 virtual Economicon.UI.WidgetType.Clicked(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void
+virtual Economicon.UI.WidgetType.ColumnsShown(Economicon.UI.WidgetDef! written) -> int?
 virtual Economicon.UI.WidgetType.Compose(Economicon.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text, int caret) -> bool
 virtual Economicon.UI.WidgetType.DrawnOverEverything.get -> bool
 virtual Economicon.UI.WidgetType.Edit(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.EditAction action, Economicon.Platform.Clipboard! clipboard) -> bool
@@ -1113,7 +1133,7 @@ virtual Economicon.UI.WidgetType.Navigate(Economicon.UI.WidgetTree! tree, int wi
 virtual Economicon.UI.WidgetType.ReportWhatItCannotUse(Economicon.UI.WrittenWidget written) -> void
 virtual Economicon.UI.WidgetType.ShowsBoundValue.get -> Economicon.UI.BoundKind?
 virtual Economicon.UI.WidgetType.StartLayout(Economicon.UI.WidgetTree! tree, int widget) -> bool
-virtual Economicon.UI.WidgetType.StateFrom(Economicon.UI.WidgetDef! written, Economicon.UI.IFontFace! face, int pixelSize) -> object?
+virtual Economicon.UI.WidgetType.StateFrom(Economicon.UI.WidgetDef! written, Economicon.UI.WidgetBinding binding, Economicon.UI.IFontFace! face, int pixelSize) -> object?
 virtual Economicon.UI.WidgetType.TakeThePointer(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame, Economicon.UI.WidgetLooks looks) -> void
 virtual Economicon.UI.WidgetType.TakeTheWheel(Economicon.UI.WidgetTree! tree, int widget, int notches, int stepInLogicalUnits) -> bool
 virtual Economicon.UI.WidgetType.TakesFocus(Economicon.UI.WidgetTree! tree, int widget) -> bool

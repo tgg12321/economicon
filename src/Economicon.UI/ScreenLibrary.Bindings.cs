@@ -93,7 +93,41 @@ public sealed partial class ScreenLibrary
                 ContentErrorKind.WrongFieldType,
                 $"View model {view.ViewName}'s bound property {shown} holds {holds}, and a widget of kind "
                     + $"'{_types.IdOfKind(widget.Kind)}' shows {kind}."));
+            return;
         }
+
+        ReportColumnsThatAreNotTheRows(def, widget, view, property, shown, faults);
+    }
+
+    // A widget showing rows shows them in a fixed number of columns, and the rows it is bound to have their
+    // own: a table one column short, or a list bound to rows of several, would throw as the screen opened,
+    // which is exactly what a load is for (.claude/rules/moddability.md).
+    private void ReportColumnsThatAreNotTheRows(
+        BoundDef def,
+        PackWidget widget,
+        ViewModelType view,
+        int property,
+        string shown,
+        ICollection<ContentError> faults)
+    {
+        if (_types.TypeOf(widget.Kind)?.ColumnsShown(widget.Written) is not { } shows)
+        {
+            return;
+        }
+
+        var holds = view.ColumnsOf(property);
+        if (shows == holds)
+        {
+            return;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(BindingField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.WrongFieldType,
+            $"A widget of kind '{_types.IdOfKind(widget.Kind)}' shows {shows} "
+                + $"{(shows == 1 ? "column" : "columns")}, and view model {view.ViewName}'s bound property "
+                + $"{shown} holds rows of {holds}."));
     }
 
     private void ReportTheCommand(

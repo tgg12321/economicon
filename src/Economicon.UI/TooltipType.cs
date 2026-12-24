@@ -96,7 +96,8 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         ReportThePaddingItCannotUse(written, note.Padding);
     }
 
-    protected internal override object StateFrom(WidgetDef written, IFontFace face, int pixelSize)
+    protected internal override object StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
         return new TooltipWidget(
