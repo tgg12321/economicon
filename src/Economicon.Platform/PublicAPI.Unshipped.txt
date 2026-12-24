@@ -367,6 +367,7 @@ Economicon.Platform.ActionCommands
 Economicon.Platform.ActionCommands.ActionCommands(Economicon.Platform.CommandSubmission! submit, int payloadByteLimit) -> void
 Economicon.Platform.ActionCommands.Add(Economicon.Core.NamespacedId action, Economicon.Core.NamespacedId commandType, Economicon.Platform.CommandPayloadWriter! payload) -> void
 Economicon.Platform.ActionCommands.Count.get -> int
+Economicon.Platform.ActionCommands.Submit(Economicon.Core.NamespacedId action) -> void
 Economicon.Platform.ActionCommands.SubmitWhatWasPressed(Economicon.Platform.InputBindings! bindings) -> void
 Economicon.Platform.CommandPayloadWriter
 Economicon.Platform.CommandSubmission

@@ -100,6 +100,14 @@ public sealed class ListWidget
     public LaidOutRect RectangleOf(LaidOutCell row) =>
         new(_box.X, row.Rectangle.Y, _box.Width, RowHeight);
 
+    /// <summary>
+    /// The text of a row the last layout laid out, in invariant culture. The span is the list's own buffer:
+    /// the next layout writes over it.
+    /// </summary>
+    /// <param name="row">A row of <see cref="RowsShown"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The last layout did not lay that row out.</exception>
+    public ReadOnlySpan<char> TextOf(LaidOutCell row) => _table.TextOf(row);
+
     /// <summary>The glyphs of a row's text, placed from the top left corner of <see cref="RectangleOf"/>.</summary>
     public ReadOnlySpan<LaidOutGlyph> GlyphsOf(LaidOutCell row) => _table.GlyphsOf(row);
 

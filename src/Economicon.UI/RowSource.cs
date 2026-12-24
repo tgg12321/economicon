@@ -60,9 +60,10 @@ public abstract class RowSource
     internal int Reports { get; private set; }
 
     /// <summary>
-    /// How often the row has been reported changed, or zero for a row no report has ever covered.
+    /// How often the row has been reported changed, or zero for a row no report has ever covered. A widget
+    /// over these rows, the engine's or a mod's, reads it to tell a row that moved from one that stood still.
     /// </summary>
-    internal int ChangeCountOf(int row) => row < _changeCounts.Length ? _changeCounts[row] : 0;
+    public int ChangeCountOf(int row) => row < _changeCounts.Length ? _changeCounts[row] : 0;
 
     /// <summary>
     /// Says that the values of <paramref name="rows"/> rows from <paramref name="firstRow"/> may have moved,

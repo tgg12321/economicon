@@ -1,0 +1,168 @@
+{
+  "goal": "m5-data-binding",
+  "outcomes": [
+    "**The generator writes the view model.** A partial type marked with one attribute gets properties found by name and by index with their kind (text, whole number, `Fixed64`, truth), a change version for each, commands by name, and list properties usable as a table's `RowSource`. Generator tests compare the generated source, and prove that an edit elsewhere does not regenerate it. No reflection; the build games ship as compiles without a trimming or AOT warning.",
+    "**Misuse is a build error.** Each refusal (unsupported property type, two names alike, type not partial, and every other the generator makes) has a diagnostic ID in `AnalyzerReleases.Unshipped.md`, points at the offending line, and has a test.",
+    "**View models follow publications without waiting.** With the simulation on its own thread, a test shows changed values on the first frame begun after the publication and reports only rows whose values changed, including when the frame skipped ticks and when rows are added or removed. `ReaderWaits` and `SimWaits` stay 0.",
+    "**Widgets bind by name.** Text, checkbox, list and table bind to properties by name; an unchanged value causes no layout work, by count; an unknown name or a wrong kind is an error naming the view model, the name asked for and the names it has. File and line come with layout files.",
+    "**A button's command arrives.** An injected click on a bound button queues its command through `GameHost.QueueOrder` in the first frame begun after the click, and a test reads the effect from a later publication. A full queue is reported in `HostFrameReport.RefusedOrders`, not thrown out of the click.",
+    "**Outbound events reach the frame.** Events published in several ticks between two frames all arrive, in tick and publish order, exactly once, each with its tick. When the fixed buffer is full the simulation does not wait: the overflow is counted in the host's report and logged once per episode. A test covers `CommandRejected`.",
+    "**A mod generates its own view model.** `TestMod.Presentation` marks a view model over `FloorModule.WarmthView`, binds a table to it, and a test reads the mod's values from the laid-out cells.",
+    "**No allocation, and counts hold.** Allocation tests on a small `bind-load` prove 0 bytes per tick and per frame after warm-up; rows re-laid out equal the changed visible rows. The full gate is green in `economicon` and in `tradegame-game` unchanged; CI is green on all three systems. The summary states full-gate time before and after, and lists every held measurement as open."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike the view-model attribute and generator: one property and one command found by name",
+      "acceptance": [
+        "progress.md holds the decision record for the attribute and the shape of the generated lookup, written before the generator: at least two real options for how a widget resolves a name once to an index and then reads a value per frame (for example a generated switch over ordinal name comparisons against a generated table of entries, or generated per-property accessor methods), each compared against this goal's constraints (no reflection, nothing allocated or looked up by string per frame, AOT, a mod's assembly generating the same way, readability), with the sources opened in the session and the generated-source size or microbenchmark behind the choice.",
+        "A partial type in a test compilation marked with the new attribute from `Economicon.UI`, holding one whole-number property and one command, gets generated members that answer the property's index from its name, the property's value and kind from its index, and the command's index from its name; a test reads all four, and an unknown name is answered as not found rather than thrown from the lookup.",
+        "A generator test compares the whole generated source of that type with a committed golden file, and a caching test proves that adding an unrelated file to the compilation leaves every output cached, in the shape `ByteFormatGeneratorCachingTests` uses.",
+        "The generated code builds with no trim or AOT warning (both analyzers are build errors in every project through `quality/Economicon.props`), and progress.md records `scripts/check.ps1` wall time measured before and after the generator exists, as the evidence on the generator-slows-every-build risk.",
+        "The attribute is declared in `src/Economicon.UI/PublicAPI.Unshipped.txt` and the generator's diagnostic category and first IDs are entered in `src/Economicon.Analyzers/AnalyzerReleases.Unshipped.md` and in `tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs`, each with a one-line reason in progress.md."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Generate the full lookup: kinds, indices, change versions, commands and list properties",
+      "acceptance": [
+        "A marked type whose properties cover text, whole number, `Fixed64` and truth gets every one of them found by name and by index with its kind, and a test reads each kind's value back through the lookup; a property renamed by the attribute's own argument is found under the given name and not under the declared one, and names are compared by ordinal.",
+        "Every property has a change version that moves when presentation sets a new value and stays where it is when the value set equals the one held, proved by a test per kind.",
+        "Commands are found by name and by index, under the same renaming rule, and a test over a type holding several commands reads each one's index.",
+        "A list property declared on the marked type appears as a property whose value derives from `RowSource`, with the column count and the kind of each column taken from the row type, and a test builds a `TableWidget` over it and reads a cell.",
+        "Generator tests compare the whole generated source of a type covering all of the above with a committed golden file, and T1's caching test is extended to that type, so an edit elsewhere still regenerates nothing."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Refuse misuse with diagnostics that point at the line",
+      "acceptance": [
+        "The generator refuses a property of a type the view model has no kind for, two properties or two commands whose names are alike, a type that is not partial or whose declaration it cannot write into, and a type in an assembly with a simulation tier (`<EconomiconSimTier>` L or A), each as a build error on the offending property, command or declaration's own line.",
+        "Every refusal the generator makes has its own diagnostic ID listed in `src/Economicon.Analyzers/AnalyzerReleases.Unshipped.md` with its category and severity, is present in `tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs`, and a test asserts its ID, its message and the line it reported.",
+        "A refused type produces the refusal and no generated file, and a test proves the build error comes back from cache rather than being made again when an unrelated file changes.",
+        "Each refusal's message names the type and the member it is about, so the build output says what to fix without opening the generator, proved by a test reading the message."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Hand outbound events from the simulation thread to the frame",
+      "acceptance": [
+        "progress.md holds the decision record for the hand-over: at least two real options for carrying outbound events from the simulation thread to the frame (for example a fixed-capacity single-producer single-consumer ring the frame drains, against a swapped pair of buffers), compared against this goal's constraints (neither thread waits, nothing allocated per tick or per frame, the span of `WorldEvent<T>.OutboundLastTick` never outlives its tick), with the chosen capacity and its default and why.",
+        "`SessionPort` takes an optional callback the game's composition code supplies, run on the simulation thread after each completed tick, which copies out of `WorldEvent<T>.OutboundLastTick`; a test proves nothing keeps that span past the next advance. `src/Economicon.Host/PublicAPI.Unshipped.txt` records the new API, with a one-line reason in progress.md.",
+        "Events published in several ticks between two frames all reach the frame, in tick and then publish order, exactly once, each carrying the tick it was published in; a test drives several ticks per frame and frames with no tick at all.",
+        "A full buffer never makes the simulation wait: the overflow is counted in `HostFrameReport` and logged once per episode, proved by a test that fills the buffer and reads both the count and the single log line.",
+        "A test subscribes to `CommandRejected` as an outbound event and reads a rejection on the frame after the tick that rejected the command."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Fill a view model from a publication and report the rows that changed",
+      "acceptance": [
+        "progress.md holds the decision record for finding changed rows: comparing row bytes on the frame thread against marking rows in the `IPublicationWriter<T>` on the simulation thread, and any third option considered, compared against this goal's constraints and budgets, with a short local microbenchmark's numbers for 10,000 rows by 8 columns (bytes compared and time, stating that the PC was busy), how a mark made on the simulation side survives a skipped tick, and how padding bytes are kept from reading as a change.",
+        "With the simulation on its own thread, a view model over a publication shows that publication's values on the first frame begun after it, and the hand-over's `ReaderWaits` and `SimWaits` are 0 after the run.",
+        "Only rows whose values changed are reported changed through `RowSource.ReportChanged`, by count, including when the frame skipped ticks (several publications between two frames) and when a run changes scattered rows; a row whose values did not move is never reported.",
+        "Rows added and removed shift positions: changes are reported by position and are correct in both cases, a test covers a publication that grows and one that shrinks, each row's entity ID stays readable so a later goal can hold a selected row, and progress.md records how many extra rows reporting by position costs for the goal's shape.",
+        "A row type with padding bytes between its members reports no change when no member's value moved."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Generate a mod's view model and prove bind-load allocates nothing",
+      "acceptance": [
+        "`testmods/TestMod.Presentation` marks a view model of its own, in a file of its own, over `FloorModule.WarmthView`, binds a table to its list property, and a test reads the mod's published values out of the laid-out cells, through the engine's public API only.",
+        "A `bind-load` scene in the shape of goal.md's *Performance* (a view model of 10,000 rows by 8 columns published from 10,000 entities, 1,000 rows changed per tick), run at a small size in the test suite with the simulation on its own thread, has allocation tests proving 0 bytes per tick and 0 bytes per frame after warm-up.",
+        "A test asserts that the rows re-laid out in a frame equal the changed visible rows, with the view at the top, the middle and the end of the scene's rows.",
+        "View-model changes applied per frame, rows compared and rows re-laid out are readable as JSON through the engine's existing frame report path, and progress.md says which command was run to look at them and what it showed.",
+        "A NativeAOT publish of `econ` (`dotnet publish src/Economicon.Cli -c Release -p:PublishAot=true`, as CI's native-aot job runs it) completes with no trim or AOT warning, with a generated view model in a published assembly."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Bind text, checkbox, list and table widgets by name",
+      "acceptance": [
+        "A text widget, a checkbox, a list and a table each bind to a view-model property by name and show the published value, proved by reading the laid-out cells or text of each.",
+        "A frame in which no bound property's change version moved does no layout work for the bound widgets, by count.",
+        "Binding a name the view model does not have is an error whose message names the view model, the name asked for and the names it has, proved by a test reading the message.",
+        "Binding a name of the wrong kind for the widget is an error naming the view model, the name, the kind the widget needs and the kind the property has.",
+        "A widget bound to a list property follows rows added and removed between frames, proved by reading its cells before and after."
+      ],
+      "depends": [
+        "T2",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Send a bound button's command to the simulation and read its effect",
+      "acceptance": [
+        "An injected click on a button bound to a view model's command queues that command through `GameHost.QueueOrder` in the first frame begun after the click, proved by a test reading the queued order.",
+        "A test drives the world on past that tick and reads the command's effect out of a later publication through the view model.",
+        "A click made while the order queue is full is counted in `HostFrameReport.RefusedOrders` and nothing is thrown out of the click, proved by a test that fills the queue first.",
+        "A frame that clicks a bound button allocates nothing, proved by an allocation test."
+      ],
+      "depends": [
+        "T4",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Measure bind-load on the owner's PC and record its baseline",
+      "acceptance": [
+        "`bind-load` is registered in the `presentation` suite of `econ bench` in a partial file of its own, its JSON reporting the simulation's added cost per tick, the frame's cost when it takes a publication, frame waits, rows compared and rows re-laid out.",
+        "A full-size pass on the owner's PC in Release meets every budget in goal.md's *Performance* unchanged (simulation added cost median at most 0.5 ms and 0 bytes, frame taking a publication median at most 0.5 ms and 0 bytes, the frame waits 0 times, rows re-laid out equal to the changed visible rows), with the numbers in progress.md.",
+        "The scenario's first baseline is recorded, and progress.md states the margin left against the 0.5 ms the row comparison was sized against."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the owner's PC being free for performance runs, and on m4-frame-bench reaching main for the presentation suite's bench path"
+    },
+    {
+      "id": "T10",
+      "title": "Refuse a bound list whose row type gives the lookup no column it can read",
+      "acceptance": [
+        "A `[Bound]` list whose row type declares its columns as auto-properties (`public long Degrees { get; set; }`), so the generator finds no field it can read, is refused as a build error on the list property's own line, with its own diagnostic ID listed in `src/Economicon.Analyzers/AnalyzerReleases.Unshipped.md` and present in `tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs`; the message names the view model, the list property and the row type and says what a column has to be. A test asserts the ID, the message and the line.",
+        "A row type whose columns are fields the generated nested class cannot reach (private or protected) is refused the same way, so no view model ever produces `CS0122` inside generated source. A test over such a row type reads the refusal and asserts no generated file compiles with an inaccessible member.",
+        "A refused row type produces the refusal and no generated file; the generator's `MarkRowsThatMoved` arm that clears every row is reachable only from a row type with no member at all, or is removed with the refusal taking its place, proved by a test.",
+        "The golden generated source and the caching test still hold, `testmods/TestMod.Presentation` and every view model in the repo still build, and the full gate is green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

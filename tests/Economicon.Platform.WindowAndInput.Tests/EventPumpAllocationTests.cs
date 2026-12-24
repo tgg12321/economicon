@@ -234,6 +234,22 @@ public class EventPumpAllocationTests(LogLevel level)
         });
     }
 
+    // The same command given by a screen rather than by a key: a click on a bound button submits it outright,
+    // through the same map and the same payload buffer, so that frame writes nothing new either.
+    [Test]
+    public void Submit_ACommandGivenByAScreenEveryFrame_AllocatesNothing()
+    {
+        _submitted = 0;
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => _commands.Submit(Give));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(_submitted, Is.EqualTo(WarmUpFrames + MeasuredFrames), "every frame gave the command");
+        });
+    }
+
     // A device that only ever reports the same thing sends nothing, so the pad's button and stick move with
     // the frame number: every measured frame carries a real button and axis event.
     private void InjectAFrameOfPlay(int frame)

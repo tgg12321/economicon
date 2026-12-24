@@ -1380,3 +1380,8 @@ no process file touched.
 **CI.** No online run exists for this branch and none can be started from here: since the owner's change of
 2026-12-22 the check workflow runs on a pull request, on `main`, nightly or by hand, and `gh workflow run` is
 outside the set an agent may use. CI therefore runs when the pull request opens, which is after T11 and T12.
+
+## Orchestrator note (2026-12-23): main merged in; T11 and T12 are next
+`origin/main` (d02e9376, data binding) is merged in. Do T11 and T12, both small, in one session if they fit. The second
+review round is started by the orchestrator once they pass; T10 stays open as goal.md allows. **Do not wait for an online
+run in a session.**
