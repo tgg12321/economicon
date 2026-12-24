@@ -336,3 +336,99 @@ would allocate; the panel of T5 and T7 should read it when it opens and when a t
 also what the 0-bytes-per-frame budget needs. `world:tunables` answers a page and not the whole list where a
 world has more tunables than the page size; `total` and `next` say so, as every other answer of this engine
 does.
+
+## 2026-12-24, T4: Pause, step and change speed through the host's own controls
+
+`Economicon.DevTools.TimeControls` is the tools' time controls over one game host: `Pause`, `Resume`,
+`StepOneTick` and `ChangeSpeedTo`, each answering the tick the run was left at, with `Speed`, `TicksPerSecond`
+and `Paused` to read back. Every one of them goes through the host's own `QueueSpeed`/`TryReadSpeed` and
+`QueueStep`/`TryReadStep`, so nothing in the tools advances a world and a held run stays held. A speed set
+while the run is held changes nothing in the host there and then: the run stays at the boundary, and letting
+it go is what runs it at the new speed.
+
+**Changed:** `src/Economicon.DevTools/TimeControls.cs` (new) with its declared public API;
+`src/Economicon.Host/SimulationDriver.cs` takes 1 to 1000 ticks a second rather than only 10, 20 or 40, and
+reads its interval in whole clock ticks instead of whole milliseconds; `GameHost.QueueSpeed`'s summary says
+so. Tests: `tests/Economicon.DevTools.Tests` (new project) and one case added to
+`tests/Economicon.Host.Tests/GameHostTests.Speed.cs`.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 177.7s (build 38.0s, fast tests 132.4s,
+guard scan 7.2s); the 3s fast-test limit went unjudged because other programs held 56% of this PC. The tests,
+each against one criterion: `ChangeSpeedTo_WhileHeld_LeavesTheRunHeld_AndPacesItAtThatSpeedOnceItGoesOn`,
+five cases, one per speed (criteria 1, 3 and 4: the ladder is what the host's own schedule is held to, the
+speed reads back, and the change neither resumed the run nor ran a tick);
+`PauseStepAndResume_EachAnswerTheTickTheRunWasLeftAt` (criterion 2);
+`StepOneTick_RunsExactlyOneTick_AndLeavesTheRunHeldThroughTheTimeThatFollows` (criterion 4: five seconds pass
+after the step and the next pause still names the tick the step reached);
+`ChangeSpeedTo_OutsideTheSpeedsTheToolsOffer_IsRefusedAndChangesNothing`, two cases (criterion 3's refusal);
+`StepOneTick_OfARunThatIsNotHeld_IsRefusedWithTheReason`; and
+`QueueSpeed_OfARateTheScheduleCannotKeep_IsRefusedWithThatRate` for the host's new range. The bugs they
+catch: a speed change that resumes a held run or runs a tick; a speed that is clamped instead of refused; a
+resume that goes back to 20 ticks a second rather than the speed that was chosen; a step that runs more than
+one tick or leaves the run going; a control that answers a tick the run was never at; and the rounding the
+interval change fixes - with whole milliseconds, 80 ticks a second became 12 ms and the fastest speed's first
+tick ran before its interval was up, which that case fails on.
+
+**Looked at, not only tested:** started the sample with a control folder (`--control`, 320x240) and drove it
+over the shipped client. `world:tick` answered tick 1; `world:pause` `{"tick":1,"paused":true}`; two
+`world:step` calls `{"tick":2,"paused":true}` and `{"tick":3,"paused":true}`; `world:tick` confirmed tick 3
+with no frame lost; `world:resume` `{"tick":3,"paused":false}` and a later `world:pause`
+`{"tick":150,"paused":true}`, so the run went on at its schedule after the interval change. `host:stop` ended
+it. The tools' own controls are not in a program yet - a game's program adds them (T6) - so this run is the
+evidence that the host controls they sit on still answer as they did.
+
+### Decision: what each of the speeds 1 to 5 means, and whether those rates are data or code (T4, 2026-12-24)
+**Options:**
+- *A doubling ladder of 5, 10, 20, 40 and 80 ticks a second, held in the tools' code, with the host widened to
+  take any rate from 1 to 1000* (chosen). Speed 3 is the host's own 20 ticks a second, so the ladder is a
+  quarter of normal up to four times it. Prior art spells a game's speed as a multiplier over a fixed tick
+  rate rather than as an interval of its own: a fixed-timestep loop keeps the per-tick step constant and
+  changes how often it runs (the write-ups below; Minecraft's own logic runs at 20 ticks a second, which is
+  the rate this engine already defaults to). The measurement that decided the widening is this session's own:
+  with the driver's `1000 / rate` whole-millisecond interval, 80 ticks a second came out as 12 ms rather than
+  12.5, and the fastest speed's first tick ran before its interval was up; reading the interval in whole clock
+  ticks instead gives 12.5 ms exactly and leaves 10, 20 and 40 at the 100, 50 and 25 ms they already were.
+- *Keep the host's closed set and build the ladder out of 0, 10, 20 and 40.* No host change, but the set holds
+  three rates and five speeds need five, so two would have to repeat or the goal's own item would not be met.
+- *Five rates that each divide 1000 into whole milliseconds (2, 5, 10, 20, 40).* No interval change needed,
+  but the top speed is then the host's own normal rate, so no speed is faster than today's default and the
+  ladder is not a multiplier over normal.
+- *The ladder as pack data from the start.* The tools have no pack of their own until T5, and a ladder read
+  from data before the host took any rate could name one the host refuses. Code now, one array in one place,
+  is cheaper to move into that pack than a half-wired data path is to unpick.
+**Sources:** read this session: `src/Economicon.Host/SimulationDriver.cs:169-200, 272-290` (the rate the
+schedule accepts and the interval it waits), `work/m4-game-host/questions.md` A5 (the 10, 20 and 40 the host
+has offered since, whose own note says changing the rates means updating the host, the waiting rule and the
+timing tests), `work/m4-d3d12-frame-budget/goal.md:20,67` (the frame maxima measured at 10, 20 and 40 ticks a
+second and paused). On fixed-timestep loops and how a speed control sits on one, the web search of this
+session returned [upgrade your timestep](https://lotusspring.substack.com/p/upgrade-your-timestep) (a
+timescale over a fixed step, 1.0 being normal) and the
+[Minecraft Community Edition game loop](https://www.mintlify.com/Minecraft-Community-Edition/client/core/game-loop)
+(logic at 20 ticks a second with the frame interpolating between them); neither page was opened, so they are
+cited as the search returned them and nothing of them is quoted here. No source names a 1 to 5 ladder, so the
+ladder itself rests on the measurement above and on this engine's own normal rate.
+**Chosen:** 5, 10, 20, 40 and 80 ticks a second, in the tools' code, with the host taking 1 to 1000.
+**To change it later:** one array on `TimeControls` and, if a rate outside 1 to 1000 is ever wanted, the two
+constants on `SimulationDriver`. The five pacing cases name the interval each speed means, so a changed
+ladder changes those numbers and nothing else.
+
+**Routine choices (one line each).** Chose a wait that spins and then sleeps (`SpinWait.SpinOnce`) over a bare
+`Thread.Yield` loop: the owner plays a game on this PC while agents work (CLAUDE.md), and yielding alone holds
+a core the simulation thread may want. Chose to bound the host's rates at 1 to 1000 ticks a second over
+accepting any positive number: the simulation thread waits in whole milliseconds, so a faster rate cannot be
+paced. Chose to let the tools' controls wait for the host's answer, as a client driving a windowed run already
+does (`src/DrivenHost/DrivenTicks.cs`), over answering later: a console entry writes one answer when it runs.
+Chose a test project of its own for the tools, in the gate's list of those that need a GPU device, because a
+game host makes a renderer even with no window.
+
+**Notes for review this change added (one line each).** `.github/gate-rest.slnf`: the tools' new test project
+joins the gate part the other tests that need a GPU device run in, and is left out of the macOS one for the
+same reason. `src/Economicon.DevTools/PublicAPI.Unshipped.txt`: the tools' time controls are the first public
+type of that assembly, so every member of them is declared there.
+
+**Follow-ups (not tasks).** The controls wait on the frame thread, which a windowed game must not do for a
+whole tick interval: T5's screen should hand in what to do while waiting, as `DrivenTicks` hands in its own
+drawing. No control API method sets a speed yet (`world:pause`, `world:resume` and `world:step` already
+exist); T5 and T7 put the tools' panel behind the screen control API, which is where an agent reaches them.
+The frame maxima the owner's PC measured cover 10, 20 and 40 ticks a second, not 80: T9's baseline run should
+include the fastest speed.

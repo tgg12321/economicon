@@ -9,6 +9,14 @@ namespace Economicon.Host;
 
 internal sealed partial class SimulationDriver : IDisposable
 {
+    // The rate that holds a run where it is rather than naming ticks a second at all.
+    private const int Paused = 0;
+
+    // The rates a schedule can keep. The simulation thread waits in whole milliseconds, so an interval under
+    // one of them cannot be paced; anything slower than one tick a second is a pause with extra steps.
+    private const int SlowestTicksPerSecond = 1;
+    private const int FastestTicksPerSecond = 1000;
+
     private readonly JsonLinesLogger _logger;
     private readonly JobScheduler _jobs;
     private readonly SessionPort _session;
@@ -161,7 +169,7 @@ internal sealed partial class SimulationDriver : IDisposable
     internal void QueueSpeed(int rate)
     {
         CheckFault();
-        var invalid = rate is not (0 or 10 or 20 or 40);
+        var invalid = rate != Paused && rate is < SlowestTicksPerSecond or > FastestTicksPerSecond;
         if (_stopping || invalid || _requested - _collected == _controls.Length)
         {
             Interlocked.Increment(ref _rejected);
@@ -173,7 +181,8 @@ internal sealed partial class SimulationDriver : IDisposable
 
             if (invalid)
             {
-                throw new ArgumentOutOfRangeException(nameof(rate), rate, "Expected 0, 10, 20 or 40 ticks per second.");
+                throw new ArgumentOutOfRangeException(nameof(rate), rate, string.Create(CultureInfo.InvariantCulture,
+                    $"Expected {Paused} to pause, or {SlowestTicksPerSecond} to {FastestTicksPerSecond} ticks per second."));
             }
 
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
@@ -263,7 +272,10 @@ internal sealed partial class SimulationDriver : IDisposable
 
     private void RunOnSchedule(int rate, ref long start)
     {
-        var interval = TimeSpan.FromMilliseconds(1000 / rate);
+        // Whole clock ticks and not whole milliseconds: a rate that does not divide a second into whole
+        // milliseconds (80 ticks a second is 12.5 of them) would otherwise be rounded down to a shorter
+        // interval and run faster than it was asked to.
+        var interval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / rate);
         var now = _clock.GetTimestamp();
         var remaining = interval - _clock.GetElapsedTime(start, now);
         if (remaining > TimeSpan.Zero)
@@ -306,7 +318,7 @@ internal sealed partial class SimulationDriver : IDisposable
                 {
                     RunAStep(ref start);
                 }
-                else if (rate == 0)
+                else if (rate == Paused)
                 {
                     _wake.WaitOne();
                 }

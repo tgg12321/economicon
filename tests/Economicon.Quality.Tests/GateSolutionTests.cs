@@ -26,6 +26,7 @@ public class GateSolutionTests
         "tests/Economicon.RenderSmoke.Tests/Economicon.RenderSmoke.Tests.csproj",
         "tests/Economicon.Cli.Rendering.Tests/Economicon.Cli.Rendering.Tests.csproj",
         "tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj",
+        "tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj",
         "tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj",
         "tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj",
     ];

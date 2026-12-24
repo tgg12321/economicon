@@ -73,6 +73,7 @@
     <Project Path="tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj" />
     <Project Path="tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj" />
+    <Project Path="tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj" />
     <Project Path="tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj" />

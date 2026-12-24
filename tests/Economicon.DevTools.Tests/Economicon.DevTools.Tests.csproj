@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.DevTools.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The tools open over a game host, so the time controls are tested against a real one: offscreen, with
+         no window, which still needs the GPU device every machine the gate runs has
+         (tests/Economicon.Quality.Tests/GateSolutionTests.cs names this project among those). -->
+    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+  </ItemGroup>
+</Project>

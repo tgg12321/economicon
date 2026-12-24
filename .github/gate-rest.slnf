@@ -63,6 +63,7 @@
       "tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj",
       "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj",
       "tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj",
+      "tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj",
       "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",
       "tests/IdleGame.Tests/IdleGame.Tests.csproj",
       "tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj",
