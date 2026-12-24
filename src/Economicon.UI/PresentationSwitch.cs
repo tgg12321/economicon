@@ -151,6 +151,10 @@ public sealed partial class PresentationSwitch
         _faults = [];
         _loaded = null;
         _toWarm = [];
+
+        // What the load before this one threw belongs to that switch: left here it would be thrown out of
+        // this switch's first frame, naming a theme the game is no longer switching to.
+        Volatile.Write(ref _failure, null);
         Volatile.Write(ref _glyphsToWarm, 0);
         Volatile.Write(ref _glyphsWarmed, 0);
         Volatile.Write(ref _framesTaken, 0);

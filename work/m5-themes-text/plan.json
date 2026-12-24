@@ -167,7 +167,7 @@
         "The frames a switch takes are still counted and reported as before, and the existing switch tests, the hosted switch test and the 0-byte frame tests stay green."
       ],
       "depends": ["T11"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -179,7 +179,7 @@
         "The existing tests that a frame reports a refused load, and that a switch after a consumed throw starts over, both stay green."
       ],
       "depends": ["T11"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

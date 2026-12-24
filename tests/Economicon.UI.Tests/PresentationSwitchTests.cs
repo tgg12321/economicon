@@ -205,6 +205,28 @@ public class PresentationSwitchTests
         });
     }
 
+    [Test]
+    public void Begin_AfterALoadThatThrewWithNoFrameInBetween_ThrowsNothingOutOfTheNewSwitch()
+    {
+        // The host loop reaches this: the frame that sees the refusal begins the next switch itself, so the
+        // throw of the load that was refused must not be waiting for that switch's first frame.
+        using var scene = Scene();
+        scene.Switching.Begin(
+            scene.Content.Switching(new NamespacedId("testpack.themes:no-such-theme"), "en"), UiScale.One);
+        scene.WaitForTheLoad();
+
+        scene.Switching.Begin(
+            scene.Content.Switching(new NamespacedId(SwitchScene.Plain), "en"), UiScale.One);
+        scene.WaitForTheLoad();
+        var frames = scene.FramesUntilItSwitches(MostFrames);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(frames, Is.GreaterThan(0), "the good switch finished, throwing nothing");
+            Assert.That(scene.Switching.InUse!.Theme.Theme.ToString(), Is.EqualTo(SwitchScene.Plain));
+        });
+    }
+
     private static SwitchScene Scene() =>
         new(SwitchDefs.Themes, SwitchDefs.Texts, SwitchDefs.Fonts(), mostFramesAWarmingTakes: MostFrames);
 

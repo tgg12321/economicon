@@ -1073,3 +1073,54 @@ hold it yet when you get there, merge `goal/m5-charts` instead (the same commits
 - Beyond the conflicts: `LineChartType`, `BarChartType` and `WarmthSparkType` still take looks, and six test files build
   a `TooltipLooks`. `ChartStyle` is the charts' own style record: its colours are what the theme should set.
 The second review round then covers T12 and T13, and reads T14's diff. **Do not wait for online runs in a session.**
+
+## 2026-12-24, T12: the bound a warming is given counts only the frames that warm
+`Advance` counted every frame since `Begin` against `_mostFramesAWarmingTakes`, so a load slower than the
+bound reached its first warming frame with the budget already spent and published the new set with none of
+its glyphs warmed (adversary F1). A second count, `_warmingFramesTaken`, starts at the first frame that warms
+and is what the bound is compared against; `FramesTaken` still counts the whole switch and is reported as
+before. The field is the frame thread's alone (written in `Begin` and `Advance`, read nowhere else), so it
+needs no `Volatile` unlike the counters the JSON report reads.
+
+New test `Advance_FramesDrawnWhileTheLoadStillRuns_DoNotCountAgainstTheFramesAWarmingIsAllowed`: a bound of
+5, the load held on a gate while 5 frames are drawn, then released. Red before the fix with
+`GlyphsWarmed` 0 of 6, green after, and it also pins that `FramesTaken` is still 5 + the warming's frames.
+Reverting the three-line fix turns it red again. The 21 other switch tests, including
+`Advance_AWarmingTheAtlasHasNoRoomFor_GoesAheadAfterTheFramesItIsAllowed` (still 6 frames, still logs
+"after 6") and the hosted switch test, stayed green.
+
+**Looked at it, not only the tests.** Drove the scene by hand with the load held and wrote
+`PresentationSwitchJson` out at both points: during the held load
+`{"state":"loading","framesTaken":5,"glyphsToWarm":0,...}`, and after the release
+`{"state":"settled","framesTaken":7,"glyphsToWarm":6,"glyphsWarmed":6,"refills":0,"inUse":{"theme":"testpack.themes:dark",...}}`,
+with the log line "Switched to theme testpack.themes:dark and language xx after 7 frames, 6 of 6 glyphs
+warmed" and no "Warming ran out of frames" line. Before the fix that switch published 0 of 6 warmed.
+
+Check: `GREEN in 128.6s` (build 42.5s, fast tests 79.6s, guard scan 6.4s). No new "Notes for review" line.
+
+## 2026-12-24, T13: a switch starts with no failure left over from the one before it
+`Begin` reset `_faults`, `_loaded`, `_toWarm` and the counters but not `_failure`, so a load that threw was
+re-thrown out of the *first frame of the next switch*, naming a theme the game was no longer switching to
+(adversary F2). `Begin` now writes `_failure` back to null with the rest. One line.
+
+New test `Begin_AfterALoadThatThrewWithNoFrameInBetween_ThrowsNothingOutOfTheNewSwitch`: begins a switch to a
+theme no pack declares, waits for that load, begins a good switch with no frame in between, and drives
+frames. Red before the fix with the `ArgumentException` naming `no-such-theme` coming out of
+`FramesUntilItSwitches`; green after. The two existing tests it must not break,
+`Advance_AfterALoadThatThrew_ThrowsItOnTheFrameThread` and
+`Begin_AfterALoadThatThrew_StartsOverAndSwitches`, both stayed green.
+
+No race in the clearing: the background thread writes `_failure` *before* it moves the state to `Refused`, and
+`Begin` refuses outright while the state is `Loading` or `Warming`, so a `Begin` that gets through has
+already seen the write it is clearing.
+
+**Looked at it, not only the tests.** Drove a bad load and then a good switch by hand with no frame between
+them and wrote the JSON at both points: after the bad load
+`{"state":"refused","framesTaken":0,...,"inUse":null}`, and after the good switch
+`{"state":"settled","framesTaken":2,"glyphsToWarm":3,"glyphsWarmed":3,"inUse":{"theme":"testpack.themes:plain",...}}`,
+with the ordinary "Switched to theme testpack.themes:plain" line and nothing thrown. Before the fix the good
+switch's first frame threw.
+
+Check: `GREEN in 131.0s` (build 58.8s, fast tests 62.2s, guard scan 10.0s). No new "Notes for review" line.
+
+Next: T14 (merge the charts in and style them), the last open task besides the held T10.
