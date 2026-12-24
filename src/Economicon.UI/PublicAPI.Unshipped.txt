@@ -390,6 +390,15 @@ Economicon.UI.IFontFace.Metrics(int pixelSize) -> Economicon.UI.FontMetrics
 Economicon.UI.IFontFace.MetricsOf(int glyph, int pixelSize) -> Economicon.UI.GlyphMetrics
 Economicon.UI.IFontFace.MissingGlyph.get -> int
 Economicon.UI.IFontFace.Rasterize(int glyph, int pixelSize, System.Span<byte> coverage, int stride) -> void
+Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.Covered = 4 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.Disabled = 3 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.Hidden = 2 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.NoSuchWidget = 1 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.None = 0 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.TakesNoFocus = 6 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.TakesNoKeyboard = 7 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.TakesNoPointer = 5 -> Economicon.UI.InputRefusal
 Economicon.UI.LaidOutCell
 Economicon.UI.LaidOutCell.Baseline.get -> int
 Economicon.UI.LaidOutCell.Baseline.init -> void
@@ -850,10 +859,12 @@ Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout la
 Economicon.UI.WidgetTree.ChildCountOf(int widget) -> int
 Economicon.UI.WidgetTree.ChildOf(int widget, int child) -> int
 Economicon.UI.WidgetTree.Clear() -> void
+Economicon.UI.WidgetTree.Click(string! id, Economicon.UI.WidgetLooks looks, long atMilliseconds) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.ClipOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.ContentBoxOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.Count.get -> int
 Economicon.UI.WidgetTree.Focus(int widget) -> void
+Economicon.UI.WidgetTree.Focus(string! id) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.FocusNothing() -> void
 Economicon.UI.WidgetTree.FocusTheNext() -> bool
 Economicon.UI.WidgetTree.FocusThePrevious() -> bool
@@ -891,6 +902,7 @@ Economicon.UI.WidgetTree.TakesFocus(int widget) -> bool
 Economicon.UI.WidgetTree.TakesPointer(int widget) -> bool
 Economicon.UI.WidgetTree.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
+Economicon.UI.WidgetTree.TypeInto(string! id, System.ReadOnlySpan<char> text) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.WidgetOf(Economicon.UI.WidgetHandle handle) -> int
 Economicon.UI.WidgetTree.WidgetOf(string! id) -> int
 Economicon.UI.WidgetTree.WidgetTree() -> void
