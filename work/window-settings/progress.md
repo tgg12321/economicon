@@ -604,3 +604,16 @@ listing and reset each, and T7 decides whether that is worth one verb. Nothing r
 holds for a mod that is not loaded, because nothing has declared it to reset - a player who wants those gone
 deletes the file. A settings screen that wants its own order has each setting's declaration in the listing
 to order by, but nothing orders by anything but the ID yet.
+
+**Seen again on a loaded PC (not this task's doing).** Two whole gate runs after T6 was committed went red on
+tests far from anything it touches, each passing on its own, and the run after each was green; the owner was
+using most of the machine throughout (the check reported 53% and 65% of this PC going to other programs).
+- `Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` (`ServeCommandTests`), which T4
+  already saw once, failed reading past the end of the stream. The test sends a 32 KB unknown method so that
+  the host is still writing the answer when the stop arrives, then gives the serve 400 ms to end before
+  reading the answer back. On a machine this loaded the write and the teardown can both finish inside that
+  window, and the client then finds the connection closed. This is the second sighting, so it reads as a
+  timing assumption in the test rather than chance; worth a look from whoever next touches the control API.
+- `NextFrame_TheFocusMovedOffAFieldByTab_TakesTheCaretOutOfThatFramesPixels` (`GameHostTests`) could not
+  create a D3D12 device at all: "Not enough memory resources are available". The owner's game had the GPU.
+  Nothing in the engine can fix that; it is what a test needing a real device costs on a PC being played on.
