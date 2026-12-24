@@ -178,7 +178,7 @@ internal sealed class ScrollContainerTests
 
         // Only the first quad is in both containers: the second is left of the outer container's padding and
         // the third is below the part of the inner container the outer one leaves visible.
-        Assert.That(list.Quads.ToArray(), Is.EqualTo(new[] { new DrawQuad(inside, Ink, 1, UiDrawList.NoTexture) }));
+        Assert.That(list.Quads.ToArray(), Is.EqualTo(new[] { new DrawQuad(inside, Ink, 1, UiDrawList.NoTexture, UiDrawList.TheScreen) }));
     }
 
     [Test]

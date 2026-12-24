@@ -195,7 +195,7 @@ internal sealed partial class FrameLoad
         _view.Open(_host, world);
         _host.OpenView(LoadView, DrawTheLoad);
         var session = OnePlayerSession.Over(world, null);
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
     // Frames and glyph passes in turn until every texture, the geometry and the whole atlas are on the GPU

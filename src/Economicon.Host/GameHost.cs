@@ -36,6 +36,13 @@ public sealed partial class GameHost : IDisposable
     /// <summary>Queue input for the next pump while the host is alive.</summary>
     public InjectedInput Injection { get; }
 
+    /// <summary>
+    /// Whether the host has asked the system for text on its window, which it does while the interface says
+    /// a field is being typed in (<see cref="TakenInput.TextIsBeingTyped"/>). A host with no window has
+    /// nothing to ask, and reads false whatever its interface says.
+    /// </summary>
+    public bool TextInputStarted => _window?.TextInputStarted ?? false;
+
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
     public InputBindings Bindings { get; } = new();
 
@@ -104,7 +111,7 @@ public sealed partial class GameHost : IDisposable
             // ones exist, so a pump start is never overwritten before its completion has been attributed.
             _pumpStarts = new long[settings.FramesInFlight + 1];
             _carriedResponse = new bool[settings.FramesInFlight + 1];
-            Injection = _window is null ? new InjectedInput() : new InjectedInput(_window);
+            Injection = _window is null ? new InjectedInput(_app) : new InjectedInput(_window);
             _logger.Write(LogLevel.Information, "Host started on thread {Thread}", _owner);
         }
         catch
@@ -196,6 +203,10 @@ public sealed partial class GameHost : IDisposable
     private (int Width, int Height) PixelSize =>
         _screen is null ? (_offscreen!.Width, _offscreen.Height) : (_screen.Width, _screen.Height);
 
+    // What a view is told about the display: the window's own reading where there is a window, and otherwise
+    // what the host was told at construction. A picture of a view is drawn for the same display as a frame.
+    private float DisplayScale => _screen is null ? _displayScale : _screen.DisplayScale;
+
     /// <summary>Requests a new logical window size. The next frame uses the actual pixel size.</summary>
     public void Resize(int width, int height)
     {
@@ -277,10 +288,14 @@ public sealed partial class GameHost : IDisposable
 
     private void Release()
     {
+        // Captures first: one still being written reads the target it was taken from and the device itself.
+        _captures?.Dispose();
+
         // Drain GPU submissions before releasing the target. Construction may have failed partway.
         _renderer?.Dispose();
         _screen?.Dispose();
         _offscreen?.Dispose();
+        _viewPicture?.Dispose();
         _window?.Dispose();
         _app.Dispose();
     }

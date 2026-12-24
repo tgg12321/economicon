@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Session;
+
 namespace Economicon.Cli.Tests;
 
 /// <summary>

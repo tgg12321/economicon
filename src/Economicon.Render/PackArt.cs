@@ -38,7 +38,11 @@ public sealed class PackArt(ContentLookup lookup)
         return new ArtFile(file.Pack.Pack, path, new ReadOnlyMemoryStream(read.Bytes));
     }
 
-    private static string PathOf(NamespacedId id) => $"art/{id.Pack}/{id.Name}.png";
+    /// <summary>
+    /// The file a texture of this ID is read from: the art folder, the pack that names the texture, and the
+    /// texture's name. What a caller checks a pack holds before it asks the renderer for the texture.
+    /// </summary>
+    public static string PathOf(NamespacedId id) => $"art/{id.Pack}/{id.Name}.png";
 
     // The fault keeps its kind, pack and file; only the sentence grows, to name the texture that wanted the
     // file and the path its ID asked for, which a lookup fault does not carry a pack for.

@@ -8,7 +8,7 @@ is serving, one file more: `control.json`, which says where that world can be re
 {
   "formatVersion": 1,
   "runId": "20261215-140322-9f3ac1",
-  "endpoint": "pipe://economicon-20261215-140322-9f3ac1",
+  "endpoint": "pipe://economicon-20261215-140322-9f3ac1-Qk7mZ2vA",
   "token": "9Hk2mQ7tZ1xV4bN8cR0pS6wY3dL5fJ7gA2eU9iO1kT4"
 }
 ```
@@ -17,7 +17,7 @@ is serving, one file more: `control.json`, which says where that world can be re
 |-------|------------|
 | `formatVersion` | The version of this format. 1 today; raised when the shape of the file changes. |
 | `runId` | The run folder's own ID, so a client that was handed the file alone still knows which run it names. |
-| `endpoint` | Where to connect: `pipe://<name>` for a named pipe on Windows, `tcp://127.0.0.1:<port>` for a loopback socket elsewhere. The name or port is the run's own, so two serves on one machine never share one. |
+| `endpoint` | Where to connect: `pipe://<name>` for a named pipe on Windows, `tcp://127.0.0.1:<port>` for a loopback socket elsewhere. The name or port is this serve's own, so two serves on one machine never share one, even where their run folders are named alike: the pipe name is the run's name and then 8 base64url characters of this serve's, and the port is whichever the operating system gave. A client reads the address out of this file; it never builds one from the run id. |
 | `token` | This run's token, which every request must carry in its `Token` header. 32 random bytes written as 43 base64url characters, made afresh for every serve. |
 
 ## What it means that the file is there

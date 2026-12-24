@@ -12,6 +12,9 @@
          (work/m4-gpu-spike, question 3). -->
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- Themes reach these pictures as pack content: a theme is resolved out of def files through the content
+         loader, which is the only way a game or a mod has one (work/m5-themes-text, T7). -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <!-- The pictures for the owner hold the mod's own widget kind beside the engine's, which is the registry
          the widget pictures are drawn through. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
@@ -25,6 +28,14 @@
     <Compile Include="../Economicon.UI.Tests/BoxFontFile.cs" Link="BoxFontFile.cs" />
     <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
     <Compile Include="../Economicon.UI.Tests/WrittenRows.cs" Link="WrittenRows.cs" />
+    <!-- Writing, loading and resolving a theme the way the layout tests do, so a picture is drawn from the
+         same style defs a modder's pack would ship. -->
+    <Compile Include="../Economicon.UI.Tests/Themes.cs" Link="Themes.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <Compile Include="../Economicon.Render.Tests/Uploads.cs" Link="Uploads.cs" />

@@ -368,3 +368,49 @@ static Economicon.Render.FenceObservation.operator ==(Economicon.Render.FenceObs
 ~override Economicon.Render.FenceObservation.ToString() -> string
 Economicon.Render.FrameReport.Backend.get -> string?
 Economicon.Render.FrameReport.Device.get -> string?
+Economicon.Render.CapturedFrame
+Economicon.Render.CapturedFrame.CapturedFrame() -> void
+Economicon.Render.CapturedFrame.CapturedFrame(string! Path, int Width, int Height, System.Exception? Failure) -> void
+Economicon.Render.CapturedFrame.Deconstruct(out string! Path, out int Width, out int Height, out System.Exception? Failure) -> void
+Economicon.Render.CapturedFrame.Equals(Economicon.Render.CapturedFrame other) -> bool
+Economicon.Render.CapturedFrame.Failure.get -> System.Exception?
+Economicon.Render.CapturedFrame.Failure.init -> void
+Economicon.Render.CapturedFrame.Height.get -> int
+Economicon.Render.CapturedFrame.Height.init -> void
+Economicon.Render.CapturedFrame.Path.get -> string!
+Economicon.Render.CapturedFrame.Path.init -> void
+Economicon.Render.CapturedFrame.Width.get -> int
+Economicon.Render.CapturedFrame.Width.init -> void
+Economicon.Render.FrameCaptured
+Economicon.Render.FrameCaptures
+Economicon.Render.FrameCaptures.BytesTheCaptureThreadAllocated.get -> long
+Economicon.Render.FrameCaptures.Capacity.get -> int
+Economicon.Render.FrameCaptures.CapturesInFlight.get -> int
+Economicon.Render.FrameCaptures.CapturesWritten.get -> int
+Economicon.Render.FrameCaptures.Dispose() -> void
+Economicon.Render.FrameCaptures.FrameCaptures(Economicon.Platform.App! app, int capacity, Economicon.Render.PictureDestination? destination = null) -> void
+Economicon.Render.FrameCaptures.ThreadThatWroteTheLastCapture.get -> int
+Economicon.Render.FrameCaptures.TryCapture(Economicon.Render.OffscreenTarget! target, string! path, Economicon.Render.FrameCaptured? captured = null) -> bool
+Economicon.Render.FrameCaptures.TryCaptureTheFrameShown(Economicon.Render.WindowTarget! window, string! path, Economicon.Render.FrameCaptured? captured = null) -> bool
+Economicon.Render.FrameCaptures.WaitForEveryCapture() -> void
+static Economicon.Render.PackArt.PathOf(Economicon.Core.NamespacedId id) -> string!
+override Economicon.Render.CapturedFrame.GetHashCode() -> int
+static Economicon.Render.CapturedFrame.operator !=(Economicon.Render.CapturedFrame left, Economicon.Render.CapturedFrame right) -> bool
+static Economicon.Render.CapturedFrame.operator ==(Economicon.Render.CapturedFrame left, Economicon.Render.CapturedFrame right) -> bool
+virtual Economicon.Render.FrameCaptured.Invoke(Economicon.Render.CapturedFrame frame) -> void
+~override Economicon.Render.CapturedFrame.Equals(object obj) -> bool
+~override Economicon.Render.CapturedFrame.ToString() -> string
+Economicon.Render.FrameReport.LineBatches.get -> int
+Economicon.Render.FrameReport.LineDrawCalls.get -> int
+Economicon.Render.FrameReport.LineSegmentsDrawn.get -> int
+Economicon.Render.IRenderer.DrawLine(Economicon.Render.RenderPass pass, System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.PassReport.LineBatches.get -> int
+Economicon.Render.PassReport.LineBatches.init -> void
+Economicon.Render.PassReport.LineDrawCalls.get -> int
+Economicon.Render.PassReport.LineDrawCalls.init -> void
+Economicon.Render.PassReport.LineSegmentsDrawn.get -> int
+Economicon.Render.PassReport.LineSegmentsDrawn.init -> void
+Economicon.Render.Renderer.DrawLine(Economicon.Render.RenderPass pass, System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Economicon.Render.Rgba tint, int sortKey = 0) -> void
+Economicon.Render.RendererSettings.LineSegmentsPerFrame.get -> int
+Economicon.Render.RendererSettings.LineSegmentsPerFrame.init -> void
+const Economicon.Render.RendererSettings.DefaultLineSegmentsPerFrame = 65536 -> int

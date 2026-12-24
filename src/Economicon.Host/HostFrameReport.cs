@@ -22,23 +22,10 @@ public sealed class HostFrameReport
     /// <summary>One-based pump count.</summary>
     public long HostFrame { get; internal set; }
 
-    /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
-    public long? PumpedFrame { get; internal set; }
-
     /// <summary>
-    /// The frame a view reported a visible response in, null without one. A response to a press is in the
-    /// frame that press was pumped in; one to the pointer moving or the wheel turning is in a frame with no
-    /// press at all, so this can name a frame <see cref="PumpedFrame"/> does not.
-    /// </summary>
-    public long? ResponseFrame { get; internal set; }
-
-    /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
-    public int RefusedOrders { get; internal set; }
-
-    /// <summary>
-    /// The publication tick every view shown this frame drew, null where no view showed one or two views
-    /// showed different ticks. Read it with the frame it belongs to: a measurement that keeps a frame's
-    /// numbers past the next pump copies this out with them.
+    /// The tick every view on this frame showed, null where no view drew one or they showed different ticks.
+    /// A screenshot answers it beside the picture, so the pixels can be tied to the state they stand for;
+    /// a measurement that keeps a frame's numbers past the next pump copies this out with them.
     /// </summary>
     public long? PublicationTick
     {
@@ -61,6 +48,19 @@ public sealed class HostFrameReport
             return common;
         }
     }
+
+    /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
+    public long? PumpedFrame { get; internal set; }
+
+    /// <summary>
+    /// The frame a view reported a visible response in, null without one. A response to a press is in the
+    /// frame that press was pumped in; one to the pointer moving or the wheel turning is in a frame with no
+    /// press at all, so this can name a frame <see cref="PumpedFrame"/> does not.
+    /// </summary>
+    public long? ResponseFrame { get; internal set; }
+
+    /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
+    public int RefusedOrders { get; internal set; }
 
     /// <summary>Row values this frame's views applied from the newest publication, over every view.</summary>
     public int BindingChanges { get; internal set; }

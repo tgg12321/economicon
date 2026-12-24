@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Session;
 using Economicon.Sim;
 
@@ -49,4 +50,11 @@ internal sealed partial class ScenarioRun
     /// to it but the run's own ticks.
     /// </summary>
     public World World => _world;
+
+    /// <summary>
+    /// The run's own log, for the parts of a host that write into it rather than answering a client: what a
+    /// graphics device and a drawn frame report goes into the run folder's log beside everything else the
+    /// run wrote, so an agent reads one file to see what a serve did (.claude/rules/visibility.md).
+    /// </summary>
+    public JsonLinesLog Log => _log;
 }

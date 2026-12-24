@@ -9,7 +9,7 @@ namespace Economicon.UI.Tests;
 /// <summary>
 /// What one frame of interface did, as four numbers an agent can read without a window: the widgets it laid
 /// out again, the glyph runs it built again, the draw calls its pass issued and the hit tests the pointer
-/// cost it (goal.md of work/m5-widgets, <c>Performance</c>).
+/// cost it (goal.md of work/m5-widgets, <c>Performance</c>), beside the widget the keyboard belongs to.
 /// </summary>
 public class UiFrameReportTests
 {
@@ -72,7 +72,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AFrameInWhichThePointerOnlyMoved_CountsTheOneTestItMade()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         Assert.Multiple(() =>
         {
@@ -89,7 +89,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AFrameTurningTheWheel_CountsTheWheelsOwnTestToo()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 });
 
         Assert.That(_tree.HitTests, Is.EqualTo(2));
     }
@@ -97,9 +97,9 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_ASecondPointerFrame_CountsThatFrameAlone()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1) { WheelNotches = 1 });
 
-        _tree.ReportPointer(new PointerFrame(2, 2), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(2, 2));
 
         Assert.That(_tree.HitTests, Is.EqualTo(1));
     }
@@ -107,7 +107,7 @@ public class UiFrameReportTests
     [Test]
     public void HitTests_AWidgetAskedForByHand_CountsThatTestWithTheFramesOwn()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         _tree.WidgetUnder(1, 1);
 
@@ -115,15 +115,30 @@ public class UiFrameReportTests
     }
 
     [Test]
-    public void Of_ATreeAndTheInterfacePass_ReadsTheFourNumbersOfTheFrame()
+    public void Of_ATreeAndTheInterfacePass_ReadsWhatTheFrameCostAndNothingFocused()
     {
-        _tree.ReportPointer(new PointerFrame(1, 1), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1));
 
         var report = UiFrameReport.Of(_tree, new PassReport(RenderPass.Ui, DrawCalls: 3, Batches: 2, SpritesDrawn: 7));
 
         Assert.That(
             report,
-            Is.EqualTo(new UiFrameReport(WidgetsLaidOut: 3, GlyphRunsRebuilt: 2, UiDrawCalls: 3, HitTests: 1)));
+            Is.EqualTo(new UiFrameReport(
+                WidgetsLaidOut: 3,
+                GlyphRunsRebuilt: 2,
+                UiDrawCalls: 3,
+                HitTests: 1,
+                FocusedWidget: WidgetTree.NoWidget)));
+    }
+
+    [Test]
+    public void Of_ATreeWhoseButtonHasTheKeyboard_ReadsThatWidgetAsTheFocusedOne()
+    {
+        _tree.Focus(_button);
+
+        var report = UiFrameReport.Of(_tree, new PassReport(RenderPass.Ui, DrawCalls: 1, Batches: 1, SpritesDrawn: 1));
+
+        Assert.That(report.FocusedWidget, Is.EqualTo(_button));
     }
 
     [Test]
@@ -136,9 +151,10 @@ public class UiFrameReportTests
     }
 
     [Test]
-    public void Write_AFrameOfInterface_WritesEachOfTheFourNumbersBack()
+    public void Write_AFrameOfInterface_WritesEachNumberAndTheFocusedWidgetBack()
     {
-        var report = new UiFrameReport(WidgetsLaidOut: 3, GlyphRunsRebuilt: 2, UiDrawCalls: 4, HitTests: 1);
+        var report = new UiFrameReport(
+            WidgetsLaidOut: 3, GlyphRunsRebuilt: 2, UiDrawCalls: 4, HitTests: 1, FocusedWidget: 2);
 
         using var json = new MemoryStream();
         UiFrameReportJson.Write(report, json);
@@ -151,6 +167,7 @@ public class UiFrameReportTests
             Assert.That(root.GetProperty("glyphRunsRebuilt").GetInt32(), Is.EqualTo(2));
             Assert.That(root.GetProperty("uiDrawCalls").GetInt32(), Is.EqualTo(4));
             Assert.That(root.GetProperty("hitTests").GetInt32(), Is.EqualTo(1));
+            Assert.That(root.GetProperty("focusedWidget").GetInt32(), Is.EqualTo(2));
         });
     }
 }

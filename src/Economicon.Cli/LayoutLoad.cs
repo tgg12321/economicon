@@ -94,7 +94,7 @@ public sealed class LayoutLoad : IDisposable
         var sprites = (rowSlots * (1 + TableColumns))
             + (rowSlots * TableColumns * TableWidget.CharactersPerCell);
 
-        _scene = UiScene.Of(name, widthInPixels, heightInPixels, sprites);
+        _scene = UiScene.Of(name, widthInPixels, heightInPixels, sprites, UiScene.NoLines);
         try
         {
             _rows = new TableLoadRows(TableRows, TableColumns);
@@ -219,7 +219,7 @@ public sealed class LayoutLoad : IDisposable
     {
         _tree.LayOut(_widthInPixels, _heightInPixels, _scale);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = TableLoad.Tints });
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, _scale);
         _frame++;
         _framesRun++;

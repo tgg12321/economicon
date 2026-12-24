@@ -15,9 +15,20 @@ public sealed unsafe class InjectedInput
 {
     private readonly SDL_WindowID _window;
 
-    /// <summary>Targets the process event queue without a window, for offscreen hosts.</summary>
-    public InjectedInput()
+    // Text's memory lives in an arena the App owns, whether or not there is a window to send it to.
+    private readonly App _app;
+
+    /// <summary>
+    /// Targets the process event queue without a window, which is what an offscreen host has. Text injected
+    /// this way names no window and so reaches the frame whatever the system would have done with it: there
+    /// is no window for the system to start text input on, and the interface decides where the text lands.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="app"/> is null.</exception>
+    public InjectedInput(App app)
     {
+        ArgumentNullException.ThrowIfNull(app);
+
+        _app = app;
     }
 
     /// <summary>Creates injection for a window, on the thread that window belongs to.</summary>
@@ -28,6 +39,7 @@ public sealed unsafe class InjectedInput
         // Read once, here, so that injecting needs nothing of the window's own thread afterwards: SDL takes
         // a pushed event from any thread, and a frame loop pumping is not a reason for a tool to wait.
         _window = window.Id;
+        _app = window.Owner;
     }
 
     /// <summary>Injects the window being asked to close, as its close button does.</summary>
@@ -57,6 +69,60 @@ public sealed unsafe class InjectedInput
     /// at its own pace while a key stays down, and they are not new presses.
     /// </summary>
     public void RepeatKey(Key key) => PushKey(key, SDL_EventType.SDL_EVENT_KEY_DOWN, repeat: true);
+
+    /// <summary>
+    /// Injects text the system made of the keys, as typing with text input started does. The window only
+    /// carries it while it is taking text, as it does for the system's own.
+    /// </summary>
+    /// <param name="text">What was typed, which may be one character or a whole input method's commit.</param>
+    /// <exception cref="PlatformException">
+    /// The text is longer than a text slot holds, or every slot is still waiting for the pump.
+    /// </exception>
+    public void TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var injected = new SDL_Event
+        {
+            text = new SDL_TextInputEvent
+            {
+                type = SDL_EventType.SDL_EVENT_TEXT_INPUT,
+                windowID = _window,
+                text = TheArena.Claim(text),
+            },
+        };
+
+        Push(&injected, SDL_EventType.SDL_EVENT_TEXT_INPUT);
+    }
+
+    /// <summary>
+    /// Injects an input method's text in progress, as composing with text input started does. The caret and
+    /// what new typing replaces are what the method would say; -1 for either says it said nothing.
+    /// </summary>
+    /// <param name="text">The composition so far, which replaces whatever the last one said.</param>
+    /// <param name="caret">Where in it new typing goes, in characters, or -1.</param>
+    /// <param name="replaced">How many characters new typing replaces, or -1.</param>
+    /// <exception cref="PlatformException">
+    /// The text is longer than a text slot holds, or every slot is still waiting for the pump.
+    /// </exception>
+    public void ComposeText(string text, int caret, int replaced)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var injected = new SDL_Event
+        {
+            edit = new SDL_TextEditingEvent
+            {
+                type = SDL_EventType.SDL_EVENT_TEXT_EDITING,
+                windowID = _window,
+                text = TheArena.Claim(text),
+                start = caret,
+                length = replaced,
+            },
+        };
+
+        Push(&injected, SDL_EventType.SDL_EVENT_TEXT_EDITING);
+    }
 
     /// <summary>
     /// Injects the mouse arriving at a place in the window, having moved there by the given amount. The
@@ -114,6 +180,10 @@ public sealed unsafe class InjectedInput
 
         Push(&injected, SDL_EventType.SDL_EVENT_MOUSE_WHEEL);
     }
+
+    // Text is the one injection whose event points at memory rather than carrying it, so it is the one that
+    // needs the App the queue belongs to.
+    private InjectedText TheArena => _app.InjectedText;
 
     private void PushKey(Key key, SDL_EventType type, bool repeat)
     {

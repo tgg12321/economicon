@@ -42,6 +42,10 @@
          packs both in a checkout and beside the binaries. -->
     <Content Include="../../samples/*/scenarios/*.json" LinkBase="samples"
              CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own interface keys, which ship as an ordinary data pack: the typing scene resolves its
+         keys through it exactly as a game's load order does, so no file here names a key (goal.md of
+         m5-keyboard-text-entry, *Approach*, "Default keys"). -->
+    <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
@@ -50,6 +54,13 @@
          a run through Program.Run and a catalog alone, and their tests reach them here
          (work/m2-run-reports/progress.md, T2). -->
     <InternalsVisibleTo Include="Economicon.Cli.Tests" />
+    <!-- The serve tests that need a GPU device live in a project of their own (the macOS gate leaves it
+         out), and they drive a serve with the same helpers the others do: the client that ships, over the
+         connection file in a run folder (work/m4-control-screenshots/progress.md, T7). -->
+    <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
+    <!-- And the serve tests for a machine that cannot render, which drive a serve with those same helpers
+         while SDL is unloadable (work/m4-control-screenshots/progress.md, T7). -->
+    <InternalsVisibleTo Include="Economicon.Cli.WithoutSdl.Tests" />
     <!-- EconProcessTests reads the one verb table to say which commands an unknown verb is answered with,
          so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
     <!-- The host row's test reads the presses a measured pass must answer, so the number it asserts is the
@@ -58,6 +69,10 @@
          a GPU, so they live in the rendering test project (work/m5-data-binding/progress.md, T6). -->
     <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />
+    <!-- The sample's control tests drive its served run with the client that ships, so what a developer and CI
+         reach the sample with is what the test reaches it with
+         (work/m4-control-screenshots/progress.md, T9). -->
+    <InternalsVisibleTo Include="SampleScene.Control.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />

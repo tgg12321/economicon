@@ -83,7 +83,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             throw GpuCommands.Failure($"allow {settings.FramesInFlight} frames in flight");
         }
 
-        _sprites = new SpriteQueue(app, settings.SpritesPerFrame, settings.MeshInstancesPerFrame);
+        _sprites = new SpriteQueue(
+            app, settings.SpritesPerFrame, settings.MeshInstancesPerFrame, settings.LineSegmentsPerFrame);
         _uploads = new TextureUploads(app, settings.UploadBytesPerFrame, settings.FramesInFlight);
         if (art is not null)
         {
@@ -203,6 +204,21 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             _rectangles,
             new Material(TextureFilter.Nearest),
             new Sprite(position, size, WholeTexel, tint, sortKey));
+
+    /// <inheritdoc/>
+    public void DrawLine(RenderPass pass, ReadOnlySpan<Vector2> points, float width, Rgba tint, int sortKey = 0)
+    {
+        ThrowIfNoFrameIsRunning();
+        ThrowIfThePassDrawsNothing(pass);
+        CheckTheLine(points, width);
+        if (!_cameras.Has(pass))
+        {
+            throw new InvalidOperationException(
+                $"The {pass} pass was given no camera this frame: a pass is given its camera before the first line drawn into it.");
+        }
+
+        _sprites.AddLine(pass, points, width, tint, sortKey);
+    }
 
     /// <inheritdoc/>
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite)

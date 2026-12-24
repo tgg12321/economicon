@@ -84,6 +84,23 @@ public static class Program
     }
 
     /// <summary>
+    /// Runs one command line with the given clock, the modules a scenario may name, and the presentation
+    /// views a served world can be asked for a picture of. Until the mod loader exists (M6), this is where a
+    /// mod's views are handed in, as its module is handed in beside them; the <c>econ</c> binary hands in
+    /// none, and a serve that was handed none builds no host and loads no graphics.
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog,
+        params ReadOnlySpan<OpenViews> views)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+
+        return Dispatch(
+            args,
+            TheHost(output, error, time) with { Catalog = catalog, Presentation = views.ToArray() });
+    }
+
+    /// <summary>
     /// Runs one command line with the given clock, a way to read the host a baseline is looked up under, and
     /// benchmark scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's
     /// scenario is handed in, as a mod's module is handed to <c>diag</c>.

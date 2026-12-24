@@ -1,3 +1,3 @@
-**Now:** Screens that show live game values is finished; keyboard control and typing are next
+**Now:** The look and wording of screens is finished; screens described in mod files is next
 **Health:** on-track
-**Updated:** 2026-12-23T22:20:00Z
+**Updated:** 2026-12-24T07:35:00Z

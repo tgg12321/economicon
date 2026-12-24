@@ -230,7 +230,7 @@ internal sealed partial class HeaviestWorldLoad(int framesInFlight, int heavyEve
         // No command log: this world's modules register no command type, so a log would record nothing and
         // what a tick pays for the session is the turn alone (EngineSuite.CoreLoadInSession.cs).
         var session = OnePlayerSession.Over(_world, null);
-        return new SessionPort(() => AdvanceAndSave(session), session.Submit, () => session.Tick);
+        return new SessionPort(() => AdvanceAndSave(session), session.Submit, () => session.Tick, _world.StateHashNow);
     }
 
     /// <summary>

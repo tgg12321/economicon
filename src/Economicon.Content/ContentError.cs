@@ -90,6 +90,9 @@ public sealed record ContentError
         "file-is-not-an-assembly",
         "code-needs-a-missing-member",
         "module-threw-when-made",
+        "text-worded-twice-in-one-language",
+        "malformed-placeholder",
+        "placeholder-the-fallback-lacks",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

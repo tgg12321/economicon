@@ -108,6 +108,23 @@ public class CallCommandTests
         });
     }
 
+    // A windowed game host holds a run that is going on, so it answers a pause and a resume; a served world
+    // runs only when it is asked to and has nothing to hold. Both are in the client's vocabulary all the
+    // same, so a call of one reaches for a host instead of being turned back as a name nothing answers.
+    [TestCase("world:pause")]
+    [TestCase("world:resume")]
+    public void Call_OfAMethodOnlyAGameHostAnswers_ReachesForARun_AndIsNoUsageError(string method)
+    {
+        var exitCode = TheBinary(["call", method, "--runs", _runs.Path], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError), error);
+            Assert.That(error, Does.Contain("No world is being served").And.Contain(_runs.Path));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
     [Test]
     public void Call_WithRunNamingAFolderThatIsNotThere_SaysSoAndExitsWithTheUsageCode()
     {
@@ -345,7 +362,7 @@ public class CallCommandTests
 
     // Every name the list holds, asked of a world that is really being served: a listing is a promise, and
     // a method named here that the host does not answer would break it.
-    [TestCaseSource(typeof(ServedMethods), nameof(ServedMethods.Names))]
+    [TestCaseSource(typeof(ServedMethods), nameof(ServedMethods.NamesAServedWorldAnswers))]
     public void Call_OfAMethodItLists_IsAnsweredByAServedWorld(string method)
     {
         using var scenarios = ScenarioFolder.Create();

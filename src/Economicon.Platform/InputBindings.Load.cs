@@ -32,6 +32,8 @@ public sealed partial class InputBindings
 
     private const string InputField = "input";
 
+    private const string ModifiersField = "modifiers";
+
     /// <summary>
     /// Reads the binding defs of a load into this table, as a loading stage: a def whose action is not named
     /// <c>pack:name</c>, or whose device or input names nothing the engine has, is reported with the pack,
@@ -47,20 +49,22 @@ public sealed partial class InputBindings
         _actions = [];
         _state = [];
         _bindings = [];
+        _byInput = [];
         if (defs.IsDefaultOrEmpty)
         {
             return;
         }
 
         var reported = faults.Count;
-        var read = new List<(NamespacedId Action, BoundInput Kind, int Code)>();
+        var read = new List<(NamespacedId Action, BoundInput Kind, int Code, KeyModifier Modifiers)>();
         foreach (var def in defs)
         {
             if (def.Value is InputBindingDef binding
                 && TryReadTheAction(def, binding, faults, out var action)
-                && TryReadTheInput(def, binding, faults, out var what))
+                && TryReadTheInput(def, binding, faults, out var what)
+                && TryReadTheModifiers(def, binding, faults, out var modifiers))
             {
-                read.Add((action, what.Kind, what.Code));
+                read.Add((action, what.Kind, what.Code, modifiers));
             }
         }
 
@@ -74,8 +78,50 @@ public sealed partial class InputBindings
         _bindings =
         [
             .. read.Select(binding => new Binding(
-                Array.BinarySearch(_actions, binding.Action), binding.Kind, binding.Code)),
+                Array.BinarySearch(_actions, binding.Action), binding.Kind, binding.Code, binding.Modifiers)),
         ];
+
+        // The order a frame walks the bindings in: every binding on one input together, the one naming the
+        // most modifiers first, so the longest match held is the first the walk meets. The declared order
+        // of _bindings is left alone, because that is the order a pack wrote and what TryKey answers from.
+        _byInput =
+        [
+            .. Enumerable.Range(0, _bindings.Length).OrderBy(at => _bindings[at].Kind)
+                .ThenBy(at => _bindings[at].Code)
+                .ThenByDescending(at => _bindings[at].ModifierCount)
+                .ThenBy(at => at),
+        ];
+    }
+
+    // A modifier a def names is one of a closed set, so the fault names the whole set rather than an example.
+    private bool TryReadTheModifiers(
+        BoundDef def, InputBindingDef binding, ICollection<ContentError> faults, out KeyModifier modifiers)
+    {
+        modifiers = KeyModifier.None;
+        if (binding.Modifiers is not { Length: > 0 } named)
+        {
+            return true;
+        }
+
+        foreach (var name in named)
+        {
+            var found = Array.FindIndex(
+                _modifierNames, pair => string.Equals(pair.Name, name, StringComparison.Ordinal));
+            if (found < 0)
+            {
+                faults.Add(Fault(
+                    def,
+                    ModifiersField,
+                    $"'{name}' is no modifier the engine reads. A modifier is "
+                        + $"{string.Join(", ", _modifierNames[..^1].Select(pair => $"'{pair.Name}'"))} or "
+                        + $"'{_modifierNames[^1].Name}'."));
+                return false;
+            }
+
+            modifiers |= _modifierNames[found].Modifier;
+        }
+
+        return true;
     }
 
     // Every name of an input enum but the one standing for an input the engine does not name, as the name

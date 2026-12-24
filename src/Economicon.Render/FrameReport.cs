@@ -116,6 +116,15 @@ public sealed class FrameReport
     /// <summary>How many sprites the whole frame drew.</summary>
     public int SpritesDrawn { get; private set; }
 
+    /// <summary>How many line segments the whole frame drew (<see cref="IRenderer.DrawLine"/>).</summary>
+    public int LineSegmentsDrawn { get; private set; }
+
+    /// <summary>How many runs of neighbouring line segments the whole frame drew.</summary>
+    public int LineBatches { get; private set; }
+
+    /// <summary>How many times the whole frame told the GPU to draw line segments.</summary>
+    public int LineDrawCalls { get; private set; }
+
     /// <summary>
     /// How many bytes of texture and mesh uploads this frame carried to the GPU, which is at most the renderer's
     /// per-frame share of an upload (<see cref="RendererSettings.UploadBytesPerFrame"/>).
@@ -168,23 +177,12 @@ public sealed class FrameReport
             WriteMesh(json, _passes[(int)RenderPass.Scene]);
             json.WriteNumber("spritesDrawn", SpritesDrawn);
             json.WriteNumber("spritesSkipped", SpritesSkipped);
+            WriteLines(json, LineSegmentsDrawn, LineBatches, LineDrawCalls);
             json.WriteNumber("uploadedBytes", UploadedBytes);
             json.WriteNumber("texturesPending", TexturesPending);
             json.WriteNumber("texturesLoaded", TexturesLoaded);
             json.WriteNumber("texturesFailed", TexturesFailed);
-            json.WriteStartArray("passes");
-            foreach (var pass in _passes)
-            {
-                json.WriteStartObject();
-                json.WriteString("pass", NameOf(pass.Pass));
-                json.WriteNumber("drawCalls", pass.DrawCalls);
-                json.WriteNumber("batches", pass.Batches);
-                WriteMesh(json, pass);
-                json.WriteNumber("spritesDrawn", pass.SpritesDrawn);
-                json.WriteEndObject();
-            }
-
-            json.WriteEndArray();
+            WriteThePasses(json);
             json.WriteEndObject();
         }
 
@@ -214,16 +212,52 @@ public sealed class FrameReport
         TexturesLoaded = texturesLoaded;
         TexturesFailed = texturesFailed;
         passes.CopyTo(_passes);
+        TotalThePasses();
+    }
 
+    // What the frame drew across all of its passes, summed once the passes are in.
+    private void TotalThePasses()
+    {
         DrawCalls = 0;
         Batches = 0;
         SpritesDrawn = 0;
+        LineSegmentsDrawn = 0;
+        LineBatches = 0;
+        LineDrawCalls = 0;
         foreach (var pass in _passes)
         {
             DrawCalls += pass.DrawCalls;
             Batches += pass.Batches;
             SpritesDrawn += pass.SpritesDrawn;
+            LineSegmentsDrawn += pass.LineSegmentsDrawn;
+            LineBatches += pass.LineBatches;
+            LineDrawCalls += pass.LineDrawCalls;
         }
+    }
+
+    private void WriteThePasses(Utf8JsonWriter json)
+    {
+        json.WriteStartArray("passes");
+        foreach (var pass in _passes)
+        {
+            json.WriteStartObject();
+            json.WriteString("pass", NameOf(pass.Pass));
+            json.WriteNumber("drawCalls", pass.DrawCalls);
+            json.WriteNumber("batches", pass.Batches);
+            WriteMesh(json, pass);
+            json.WriteNumber("spritesDrawn", pass.SpritesDrawn);
+            WriteLines(json, pass.LineSegmentsDrawn, pass.LineBatches, pass.LineDrawCalls);
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
+    }
+
+    private static void WriteLines(Utf8JsonWriter json, int segments, int batches, int drawCalls)
+    {
+        json.WriteNumber("lineSegmentsDrawn", segments);
+        json.WriteNumber("lineBatches", batches);
+        json.WriteNumber("lineDrawCalls", drawCalls);
     }
 
     private static void WriteMesh(Utf8JsonWriter json, PassReport pass)

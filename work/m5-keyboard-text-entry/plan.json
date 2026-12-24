@@ -1,0 +1,199 @@
+{
+  "goal": "m5-keyboard-text-entry",
+  "outcomes": [
+    "**Focus reaches every widget.** Tab and Shift+Tab visit each enabled widget once, in tree order, and wrap. Tests cover disabled and hidden widgets, an empty screen, a widget removed while focused, a click that moves focus, and a focused widget scrolled out of view, which is scrolled back in. The focused widget is visibly marked.",
+    "**Keys work inside widgets.** Arrows, Home, End and Page keys move through lists, tabs and tables of 10,000 rows, holding a key repeats, and the row reached is on screen. Activate presses a button, toggles a checkbox and sorts by a focused header. Cancel leaves a field.",
+    "**Navigation keys are binding defs.** A data pack supplies the defaults, and a data mod in `testmods/packs` rebinds one by a patch, with no engine file naming it. A binding may name modifiers; every existing binding file loads and behaves as before.",
+    "**The platform reports text.** Typed text, composition and key repeats arrive in `Economicon.Platform` in the order they happened, with injection for each and no SDL type in a public signature. Clipboard text can be read and written. Tests never touch the PC's real clipboard.",
+    "**The text field edits correctly.** Caret, selection by keys and by mouse, select all, copy, cut, paste, word steps, and a length limit up to 256 characters. Cases: characters outside the basic plane, combining marks, paste over the limit, line breaks in pasted text, text wider than the field, and focus lost during composition.",
+    "**The number field holds a valid number.** It parses and shows `long` and `Fixed64` the same way in every system language, enforces a range, and refuses letters and overflow without losing what was typed.",
+    "**Typing stays in the field, and shows at once.** In a running host, a typed character and a focus move are in the pixels of the first frame begun after the event. A key bound to a command gives no order while a field has focus and does give one after. An allocation test proves 0 bytes per warmed frame while typing and moving focus; copy and paste may allocate.",
+    "The full gate is green in `economicon`, and in `tradegame-game` unchanged; CI is green on all three systems. The summary states full-gate time before and after, and lists every held measurement as open."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Report text, composition, key repeats and the clipboard in Economicon.Platform",
+      "acceptance": [
+        "progress.md holds the decision record for the ordered per-frame event buffer, written before the shape is fixed: what one event is, how many the buffer holds, what happens when it overflows, and who owns the memory of an injected text event (goal.md, *Approach*, \"Order of events\"; *Risks*, \"Injected text needs memory that outlives the push\"), with the sources read this session.",
+        "`InputState` reports the frame's typed text, composition updates and key repeats as one ordered, fixed-size buffer read back in arrival order, with no SDL type in a public signature: a frame carrying `a`, Left, `b` reads back in that order.",
+        "`InjectedInput` injects typed text, a composition update and a key repeat, each readable in order and each surviving the pump, which copies the text rather than keeping the pointer SDL pushed; text reaches the state only while text input is started for a window, which the window starts and stops.",
+        "Clipboard text is read and written through an object the host owns, with an in-memory version that every test uses, so no test touches the PC's real clipboard (goal.md, *Risks*, \"Tests and the owner's clipboard\").",
+        "`InputState.HasPress` counts a frame that received only text or only a repeat, an overflow is counted and logged once, `InputStateJson` reports events received and events dropped and never the text itself, and `src/Economicon.Platform/PublicAPI.Unshipped.txt` records the additions with a one-line reason in progress.md."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Give the widget tree focus, a Tab order and a visible focus mark",
+      "acceptance": [
+        "progress.md holds the decision record for how focus is stored and how it survives the tree being rebuilt, using the identity m5-widgets settled so focus never jumps to the widget that took an index, and for how Tab enters and leaves a list or a table (goal.md, *Agents decide*; *Risks*, \"Focus after a rebuild\").",
+        "Tab and Shift+Tab visit each enabled widget once in tree order and wrap at both ends; disabled and hidden widgets are skipped; an empty screen takes both without error.",
+        "A widget removed while focused loses the focus rather than passing it to whatever takes its index, and a click on a widget that takes focus moves the focus to it.",
+        "A focused widget scrolled out of view is scrolled back into view by the scroll container it sits in, proven by that container's offset before and after.",
+        "The focused widget is drawn with a visible mark, proven by the draw list and by a numbered picture under `work/m5-keyboard-text-entry/pictures/`, and the frame's interface JSON reports which widget holds the focus (goal.md, *Performance*, JSON output)."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Put modifiers on bindings and ship the default navigation keys as a data pack",
+      "acceptance": [
+        "progress.md holds the decision record for the modifier field's shape, the names of the modifiers, the one name standing for the usual shortcut key, and which keys the navigation defaults bind; each is logged in questions.md as an `Owner review:` assumption (goal.md, *Approach*, \"Modifiers\" and \"Default keys\"; *Agents decide*).",
+        "`InputBindingDef` takes an optional list of modifiers: left and right keys count the same, a binding naming more modifiers wins over one naming fewer on the same key so Shift+Tab does not also fire Tab, and a binding without the field fires whatever else is held, as today.",
+        "Every binding file already in the repo loads and behaves as before, proven by the existing binding tests passing unchanged.",
+        "The default navigation bindings ship as an ordinary data pack in this repository under its own pack ID, with no engine source file naming a navigation key, and a test loads it through the ordinary pack path a game would use.",
+        "A data mod in `testmods/packs` rebinds one navigation key by a patch, adds one binding and removes one, and a test proves the rebound key acts and the key it replaced does not (goal.md, *Moddability*)."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Navigate inside the list, tabs and the table by keys, with activate",
+      "acceptance": [
+        "progress.md holds the decision record for how a navigation action reaches `Economicon.UI`, which holds no reference to `Economicon.Platform` and so cannot read an `InputState`, for the action IDs the navigation actions are named by, and for whether arrows wrap (goal.md, *Agents decide*).",
+        "Arrows, Home, End, Page Up and Page Down move through a list, through tabs and through a table of 10,000 rows, and the row reached is laid out on screen, proven by its rectangle inside the box.",
+        "Holding a navigation key repeats the move, driven by the platform's own repeats from T1 rather than by a timer of the interface's own.",
+        "Activate presses the focused button, toggles the focused checkbox and sorts by the focused table header, each proven by the widget's own state.",
+        "Navigating a table of 10,000 rows re-lays out only the rows its box shows, proven by the layout counter, and an allocation test proves 0 bytes per warmed frame while navigating."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Build the text editing model: caret, selection, word steps and the 256-unit limit",
+      "acceptance": [
+        "progress.md holds the decision record for how a caret position becomes an x on screen, given that `TextLayout` carries no character index per glyph and writes no glyph for a space, and for what one caret step is over a combining mark and over a character outside the basic plane (goal.md, *Risks*, \"Clusters\"), written after reading what the layout actually reports.",
+        "A buffer of at most 256 UTF-16 units, allocated once when the model is built, holds the text; the caret moves by character, by word and to each end; keys extend a selection; select all selects everything.",
+        "Copy, cut and paste go through T1's clipboard object: a paste that would pass the limit keeps what fits and refuses the rest, and line breaks in pasted text never put a second line in a field that shows one.",
+        "A caret step never lands inside a character outside the basic plane or between a base character and its combining mark, proven by a test over each.",
+        "Text wider than the field scrolls so that the caret stays in view, proven by the offset the model reports, and the model is tested with no window and allocates nothing per edit."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Put the text field on the tree, select with the mouse, and claim the keyboard",
+      "acceptance": [
+        "A text field is registered through the widget registry the engine's other kinds use, takes focus, draws its text, caret and selection, and its text and changed flag are readable from its state (goal.md, *Shared at the same time*, the data-binding hand-off).",
+        "A press places the caret where it landed, a drag extends the selection, a release ends it and a double-click selects a word, each proven with no window.",
+        "Cancel leaves the focused field and the field loses the focus, and focus lost mid-drag ends the selection drag rather than leaving it live.",
+        "While a text field has focus no mapped action bound to a keyboard key is submitted; while another widget has focus only the keys navigation used are held back; with nothing focused the game gets every key; and a key held since before the field took focus stays with the game until it is released (goal.md, *Approach*, \"Claiming\"). `TakenInput` and the host's input step record the keyboard in their `PublicAPI.Unshipped.txt` files with a one-line reason in progress.md.",
+        "A numbered picture of the field with a selection, in neutral colours, is written under `work/m5-keyboard-text-entry/pictures/`."
+      ],
+      "depends": [
+        "T2",
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Prove typing, composition and paste in a running host reach the next frame's pixels",
+      "acceptance": [
+        "In a running host on the software device, a typed character and a focus move are both in the pixels of the first frame begun after the event, proven per `HostFrameReport` as m5-widgets proved its pointer responses.",
+        "The host starts text input on its window while a field holds the focus and stops it when the focus leaves, and an offscreen host with no window neither starts it nor fails.",
+        "An injected composition shows what is being composed inside the field and commits it as text, and focus lost during composition leaves the field with no half-composed text in it.",
+        "A paste from the in-memory clipboard reaches the field in the running host, and a key bound to a command gives the game no order while a field holds the focus and does give one once it does not.",
+        "An allocation test proves 0 bytes per warmed frame while typing and moving the focus in the host; copy and paste may allocate."
+      ],
+      "depends": [
+        "T1",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Build the number field",
+      "acceptance": [
+        "progress.md holds the decision record for the one plain form a number field reads and writes for `long` and for `Fixed64`, and for how a refused number is marked (goal.md, *Decisions already made*, \"Numbers do not follow the system language\"; *Agents decide*).",
+        "The number field parses and shows `long` and `Fixed64` identically whatever the system language, proven by tests running under at least two cultures.",
+        "A range is enforced: a value outside it is refused and what was typed stays in the field.",
+        "Letters and a number too large for its type are refused without losing what was typed, and the refusal is readable from the field's state.",
+        "A numbered picture of a refused number, in neutral colours, is written under `work/m5-keyboard-text-entry/pictures/`."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Add the typing scene at small size, prove nothing allocates, and let a mod's widget take focus",
+      "acceptance": [
+        "A typing scene types into a text field and moves the focus across the 2,000 widgets of the `widgets-load` screen, built the way that scene is, and a functional run at reduced size asserts the widgets built, the characters typed and the focus moves made.",
+        "An allocation test on the scene at reduced size proves 0 managed bytes per warmed frame while typing and moving the focus.",
+        "The scene's JSON reports the focused widget, events received, events dropped and glyph runs rebuilt per frame, and never the typed or clipboard text, proven by a test over the JSON (goal.md, *Performance*).",
+        "`TestMod.Presentation` registers a widget kind that takes focus, receives navigation actions and reads text events through the same public interface the engine's own fields use, and a test drives it by keys alone (goal.md, *Moddability*)."
+      ],
+      "depends": [
+        "T4",
+        "T7",
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Measure the typing scene on the owner's quiet PC and register it in the presentation suite",
+      "acceptance": [
+        "The typing scene is registered in the `presentation` suite of `econ bench` and run at full size over 2,000 widgets on the owner's quiet PC, in Release at 2560x1440.",
+        "At that size the typed character and the focus move are still in the first frame begun after the event, and the scene reports 0 bytes per frame.",
+        "The scene's first baseline is recorded, and the summary no longer lists this scene's measurements as open."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": "Held by goal.md, *Performance*: waits on the owner lifting the pause on heavy performance work and on m4-frame-bench reaching main. Never counted as passed; the goal merges with these listed as open measurements."
+    },
+    {
+      "id": "T11",
+      "title": "Clear the composition when a view shows a value in a field",
+      "acceptance": [
+        "EditableText.Show clears the composition it is replacing, so no composition range survives text that is gone; the number field, which shows through the same call, is covered by the same change.",
+        "A test shows a value into a field while an input method is composing and then commits the composition: the field holds the shown value followed by the committed text, with no exception (adversary round 1, finding 1: Probe_AViewShowsAValueWhileAMethodComposes_ThenTheMethodCommits).",
+        "A test empties the field while an input method is composing and then takes the focus away and lays out: the field is empty and the abandon throws nothing (adversary round 1, finding 1: Probe_AViewEmptiesTheFieldWhileAMethodComposes_ThenTheFocusLeaves).",
+        "A model-only test covers the same at the EditableText level: compose, Show a longer value, abandon, insert, and the text is the shown value with the insert on the end.",
+        "Each new test fails when the fix is reverted."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Test the caret coming back into view through the widget tree",
+      "acceptance": [
+        "A test drives a focused text field holding text wider than its box through the tree: the text is scrolled off, the caret moves to the start, and after the next layout the field scrolls back so the caret is in view (adversary round 1, finding 2: Probe_TheCaretMovedToTheStartOfTextWiderThanTheField_ScrollsItBackIntoView).",
+        "The test fails when the caret term is dropped from TextFieldWidget.Stale, which 957 Economicon.UI tests survived at cbb6e209; progress.md records that mutation and the result.",
+        "The same move is also driven by its bound key, so the player path is covered, not only the model call."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

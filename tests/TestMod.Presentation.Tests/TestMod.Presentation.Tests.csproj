@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>TestMod.Presentation.Tests</RootNamespace>
+    <!-- A background collection charges this thread bytes nobody allocated, which the engine's allocation
+         measurement refuses outright, so the mod's allocation tests need it off as every other test project
+         that measures does. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The stand-in presentation mod. A test project of its own because it needs a GPU device, which the
@@ -9,6 +13,12 @@
          It is also the only test project that may reach the mod: Economicon.Render.Tests is held to
          reaching the engine's own projects alone. -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- A theme reaches the mod's own widget kind as pack content, which is loaded through the content
+         loader and its def type registry (work/m5-themes-text, T7). -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The engine's allocation measurement, which the mod's own widget kinds are held to as the engine's
+         own are (performance rule). -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test helpers the engine's own test projects already own, compiled in rather than copied: a thread of
@@ -20,6 +30,14 @@
     <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
+    <!-- Writing, loading and resolving a theme the way the engine's own widget tests do, so the mod's kind is
+         styled through the same path a modder's pack takes. -->
+    <Compile Include="../Economicon.UI.Tests/Themes.cs" Link="Themes.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
     <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
     <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

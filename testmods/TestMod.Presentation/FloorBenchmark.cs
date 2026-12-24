@@ -186,7 +186,8 @@ public sealed class FloorBenchmark : IDisposable
                     return true;
                 },
                 TakesNoOrder,
-                () => world.Tick);
+                () => world.Tick,
+                world.StateHashNow);
         });
         Until(() => host.Tick > 0);
         host.QueueSpeed(TicksPerSecond);

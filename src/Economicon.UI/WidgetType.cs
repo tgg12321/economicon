@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Platform;
 
 namespace Economicon.UI;
 
@@ -32,19 +33,77 @@ public abstract class WidgetType
     protected internal abstract int LayOut(WidgetTree tree, int widget, LaidOutRect clip);
 
     /// <summary>
-    /// Writes the widget into a frame of a draw list, in the colours and sizes of <paramref name="looks"/>.
-    /// The clip is already set to the area the widget is drawn inside. A type that writes more than the list
-    /// has room for must say so rather than write half of itself: check
+    /// Writes the widget into a frame of a draw list, in the colours and sizes of its own style
+    /// (<see cref="WidgetTree.StyleOf"/>), and in the engine's neutral look where the theme in use sets a
+    /// field nothing. The clip is already set to the area the widget is drawn inside. A type that writes more
+    /// than the list has room for must say so rather than write half of itself: check
     /// <see cref="UiDrawList.RoomForQuads"/> and its neighbours first.
     /// </summary>
-    protected internal abstract void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks);
+    protected internal abstract void WriteDrawList(WidgetTree tree, int widget, UiDrawList list);
 
     /// <summary>
-    /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
-    /// disabled button shows neither hover nor press.
+    /// Whether this widget answers the pointer at all: false means it is never hovered, pressed or clicked,
+    /// which is what a label and a disabled button both answer. Whether the pointer then goes on to what is
+    /// behind the widget is <see cref="BlocksPointer"/>'s to say.
     /// </summary>
     protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
+
+    /// <summary>
+    /// Whether this widget keeps the pointer from whatever is behind it, a widget under it and the game
+    /// alike. A widget that takes the pointer always should, and does unless its kind says otherwise; a kind
+    /// that can be disabled answers true for a disabled widget too, so a click on a greyed-out button does
+    /// nothing at all rather than landing in the game.
+    /// </summary>
+    protected internal virtual bool BlocksPointer(WidgetTree tree, int widget) => TakesPointer(tree, widget);
+
+    /// <summary>
+    /// Whether this widget can hold the keyboard: false leaves it out of the order Tab walks and out of
+    /// reach of the navigation keys, which is what a label and a disabled button both answer. A kind that
+    /// takes the focus is drawn with the focus mark around it while it holds it.
+    /// </summary>
+    protected internal virtual bool TakesFocus(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// Whether this kind reads the keyboard itself while it holds the focus, which is what a field a player
+    /// types into answers: every key is then the interface's, so no action a pack bound to a key reaches the
+    /// game behind the screen. A kind the keyboard only navigates - a button, a list, a table - answers
+    /// false, and then only the keys navigation itself used are held back from the game.
+    /// </summary>
+    protected internal virtual bool TakesTheKeyboard(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// Offered one navigation action while this widget holds the focus: an arrow, Home, End, a page key,
+    /// activating it or leaving it, whichever key the player's bindings put each on. A kind answers true when
+    /// the action is its own, which keeps the key inside the widget, and false to leave it to the host. A
+    /// kind with nothing to navigate - a label, a button that only activates - answers false to the rest.
+    /// Called once per key event, the system's repeats of a held key among them, so a kind needs no timer.
+    /// </summary>
+    protected internal virtual bool Navigate(WidgetTree tree, int widget, NavigationAction action) => false;
+
+    /// <summary>
+    /// Offered the text the system made of the player's keys, while this widget holds the keyboard and reads
+    /// it itself (<see cref="TakesTheKeyboard"/>). A kind answers true when it took the text. One call per
+    /// text event of a frame, in the order they happened, so an input method committing a whole sentence and
+    /// a single letter arrive the same way. A kind the keyboard only navigates never sees this.
+    /// </summary>
+    protected internal virtual bool Type(WidgetTree tree, int widget, ReadOnlySpan<char> text) => false;
+
+    /// <summary>
+    /// Offered what an input method has composed so far, which replaces whatever that method last composed in
+    /// this widget; empty text ends the composition with none of it left behind. <paramref name="caret"/> is
+    /// where in it new typing goes, in UTF-16 units, or -1 when the method said nothing. A kind that shows no
+    /// composition leaves this alone, and then an input method's text reaches it only once it is committed.
+    /// </summary>
+    protected internal virtual bool Compose(
+        WidgetTree tree, int widget, ReadOnlySpan<char> text, int caret) => false;
+
+    /// <summary>
+    /// Offered one editing action while this widget holds the keyboard: selecting with the arrows, a word
+    /// step, deleting, or the clipboard, whichever key the player's bindings put each on. A kind answers true
+    /// when the action is its own. Called once per key event, the system's repeats of a held key among them.
+    /// </summary>
+    protected internal virtual bool Edit(
+        WidgetTree tree, int widget, EditAction action, Clipboard clipboard) => false;
 
     /// <summary>
     /// Told that a click landed on this widget: the pointer was pressed on it and released over it again,
@@ -53,6 +112,28 @@ public abstract class WidgetType
     /// that answers no click leaves this alone.
     /// </summary>
     protected internal virtual void Clicked(WidgetTree tree, int widget, PointerFrame frame)
+    {
+    }
+
+    /// <summary>
+    /// Told that the pointer is over this widget, in every frame it is reported over it, with the frame it
+    /// was reported in: this is where a kind that answers where the pointer is - a chart, which reads the
+    /// point under it - works out what it shows. It is told before the frame is laid out, so what it works
+    /// out here reaches the pixels of that same frame. A kind that cares only that it is hovered reads
+    /// <see cref="WidgetTree.IsHovered"/> instead and leaves this alone.
+    /// </summary>
+    protected internal virtual void Hovered(WidgetTree tree, int widget, PointerFrame frame)
+    {
+    }
+
+    /// <summary>
+    /// Offered the pointer while this widget holds the press that began on it: the frame that press began
+    /// in, every frame it is still down, and the frame it comes up in, which
+    /// <paramref name="frame"/> is read for. This is how a kind that follows the pointer itself - a field
+    /// dragging a selection out - sees the whole press; a kind that answers only a finished click leaves
+    /// this alone and takes <see cref="Clicked"/> instead.
+    /// </summary>
+    protected internal virtual void TakeThePointer(WidgetTree tree, int widget, PointerFrame frame)
     {
     }
 
@@ -92,6 +173,16 @@ public abstract class WidgetType
     /// lays it out again even though its box stood still.
     /// </summary>
     protected internal virtual bool StartLayout(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// Told that the widget's style has been resolved again, because it was added or the screen's theme
+    /// changed. A kind whose parts are styled apart from the whole, as a table's header strip is, looks up
+    /// the style numbers of those classes here and keeps them, so a frame reads them out of an array rather
+    /// than looking one up by text.
+    /// </summary>
+    protected internal virtual void Restyled(WidgetTree tree, int widget)
+    {
+    }
 
     /// <summary>
     /// Throws away whatever the widget cached of the last layout, because something no mark can describe

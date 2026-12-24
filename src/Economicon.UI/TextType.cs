@@ -4,17 +4,22 @@ using System.Globalization;
 
 namespace Economicon.UI;
 
-/// <summary>The <c>engine:text</c> kind: a run of text wrapped inside the box the tree gave the widget.</summary>
+/// <summary>
+/// The <c>engine:text</c> kind: a run of text wrapped inside the box the tree gave the widget, in the
+/// colour and at the size the style of its kind and class sets, and in the engine's neutral ink and its own
+/// size where the theme sets neither.
+/// </summary>
 internal sealed class TextType() : WidgetType(WidgetTree.Text)
 {
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
-        tree.StateOf<TextWidget>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        var text = tree.StateOf<TextWidget>(widget);
+        text.DrawAt(tree.StyleOf(widget).FontSize);
+        text.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var text = tree.StateOf<TextWidget>(widget);
         if (text.LaidOut.GlyphCount == 0)
@@ -23,7 +28,11 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
         }
 
         ThrowIfThereIsNoRoom(list, text.LaidOut.GlyphCount);
-        list.AddGlyphRun(tree.ContentBoxOf(widget), text.PixelSize, looks.Text, text.Glyphs);
+        list.AddGlyphRun(
+            tree.ContentBoxOf(widget),
+            text.PixelSize,
+            tree.StyleOf(widget).Foreground ?? NeutralLook.Text,
+            text.Glyphs);
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;

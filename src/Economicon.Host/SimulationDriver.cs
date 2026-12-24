@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Economicon.Host;
 
-internal sealed class SimulationDriver : IDisposable
+internal sealed partial class SimulationDriver : IDisposable
 {
     private readonly JsonLinesLogger _logger;
     private readonly JobScheduler _jobs;
@@ -23,6 +23,7 @@ internal sealed class SimulationDriver : IDisposable
     private int _rejected;
     private long _tick;
     private long _waiting = -1;
+
     private Exception? _fault;
     private bool _observed;
 
@@ -242,17 +243,14 @@ internal sealed class SimulationDriver : IDisposable
     }
 
     /// <summary>Run one tick if the session can, and carry what it published out to the frame.</summary>
-    private void Advance(TimeSpan interval, long now, ref long start)
+    private bool TryRunOneTick()
     {
         if (!_session.TryAdvance())
         {
             Volatile.Write(ref _waiting, Tick);
-            _wake.WaitOne(1);
-            return;
+            return false;
         }
 
-        var finished = _clock.GetTimestamp();
-        start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
         Volatile.Write(ref _waiting, -1);
         var closed = _session.Tick() - 1;
 
@@ -260,6 +258,29 @@ internal sealed class SimulationDriver : IDisposable
         // already in the buffer. Tick is the tick the session runs next, so the one that closed is one behind.
         _session.TakeEvents?.Invoke(closed);
         Volatile.Write(ref _tick, closed + 1);
+        return true;
+    }
+
+    private void RunOnSchedule(int rate, ref long start)
+    {
+        var interval = TimeSpan.FromMilliseconds(1000 / rate);
+        var now = _clock.GetTimestamp();
+        var remaining = interval - _clock.GetElapsedTime(start, now);
+        if (remaining > TimeSpan.Zero)
+        {
+            _wake.WaitOne((int)Math.Ceiling(remaining.TotalMilliseconds));
+            return;
+        }
+
+        if (TryRunOneTick())
+        {
+            var finished = _clock.GetTimestamp();
+            start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
+        }
+        else
+        {
+            _wake.WaitOne(1);
+        }
     }
 
     private void Run()
@@ -280,22 +301,19 @@ internal sealed class SimulationDriver : IDisposable
                 }
 
                 ApplyPending(ref rate, ref start);
-                if (rate == 0)
+                AnswerStateHash();
+                if (Volatile.Read(ref _stepping) > 0)
+                {
+                    RunAStep(ref start);
+                }
+                else if (rate == 0)
                 {
                     _wake.WaitOne();
-                    continue;
                 }
-
-                var interval = TimeSpan.FromMilliseconds(1000 / rate);
-                var now = _clock.GetTimestamp();
-                var remaining = interval - _clock.GetElapsedTime(start, now);
-                if (remaining > TimeSpan.Zero)
+                else
                 {
-                    _wake.WaitOne((int)Math.Ceiling(remaining.TotalMilliseconds));
-                    continue;
+                    RunOnSchedule(rate, ref start);
                 }
-
-                Advance(interval, now, ref start);
             }
         }
         catch (Exception cause)

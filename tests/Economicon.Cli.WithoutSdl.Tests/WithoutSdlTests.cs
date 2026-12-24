@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Runtime.InteropServices;
 using Economicon.Benchmarks;
 using Economicon.Platform;
 using NUnit.Framework;
@@ -15,8 +14,8 @@ namespace Economicon.Cli.WithoutSdl.Tests;
 /// really loads rather than what a project file says.
 /// </summary>
 /// <remarks>
-/// A project of its own because <see cref="NativeLibrary.SetDllImportResolver"/> can be set once for an
-/// assembly and holds for the whole process: every test that draws would fail beside these.
+/// A project of its own because <see cref="SdlMadeUnloadable"/> holds for the whole process: every test that
+/// draws would fail beside these.
 /// </remarks>
 [NonParallelizable]
 public class WithoutSdlTests
@@ -25,13 +24,6 @@ public class WithoutSdlTests
     private const int Ok = 0;
 
     private static readonly TimeSpan BenchmarkTickTimeout = TimeSpan.FromSeconds(30);
-
-    [OneTimeSetUp]
-    public void MakeSdlUnloadable() =>
-        NativeLibrary.SetDllImportResolver(
-            typeof(SDL.SDL3).Assembly,
-            (library, _, _) => throw new DllNotFoundException(
-                $"This test made '{library}' unloadable: nothing but a rendering verb may reach SDL."));
 
     // The negative control: without it every test below would pass on a process that can load SDL perfectly
     // well and prove nothing at all.

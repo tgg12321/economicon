@@ -24,6 +24,12 @@ public sealed class UiScene : IDisposable
     /// <summary>The one font a scene draws in: every scene here draws its text in the same face.</summary>
     public const int Font = 0;
 
+    /// <summary>
+    /// What a scene that draws no lines asks for: the renderer's line buffers are made once, at the size it
+    /// is given, and it will not be given none.
+    /// </summary>
+    public const int NoLines = 1;
+
     // The engine's own per-frame rasterizing budget (work/m4-text/progress.md, T5), and a page that holds the
     // letters, digits and signs an interface draws at the sizes these scenes use.
     private const int PixelBudgetPerFrame = 65_536;
@@ -50,18 +56,21 @@ public sealed class UiScene : IDisposable
     private FrameReport? _lastFrame;
     private TextFrameReport _lastText;
 
-    private UiScene(string name, int width, int height, int sprites)
+    private UiScene(string name, int width, int height, int sprites, int lineSegments)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(sprites, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(lineSegments, 1);
 
         _width = width;
         _height = height;
         _app = new App();
         (_log, _renderer, _target, _text, Drawer, Face) =
-            BuildTheScene(_app, name, width, height, sprites);
+            BuildTheScene(_app, name, width, height, sprites, lineSegments);
         _work = new TextWorkThread(() => _text.SendGlyphsToTheGpu());
+        Keyboard = new EventPump(_app);
+        Injection = new InjectedInput(_app);
     }
 
     // Everything the scene draws with, made together and released together.
@@ -75,7 +84,8 @@ public sealed class UiScene : IDisposable
 
     // SDL is process-wide and a half-built scene would hold it for good, so whatever was made before a
     // failure is released here rather than waiting for a caller that has no object to dispose.
-    private static Parts BuildTheScene(App app, string name, int width, int height, int sprites)
+    private static Parts BuildTheScene(
+        App app, string name, int width, int height, int sprites, int lineSegments)
     {
         JsonLinesLog? log = null;
         Renderer? renderer = null;
@@ -90,7 +100,10 @@ public sealed class UiScene : IDisposable
                 new RendererSettings(
                     RendererSettings.DefaultFramesInFlight,
                     sprites,
-                    RendererSettings.DefaultUploadBytesPerFrame),
+                    RendererSettings.DefaultUploadBytesPerFrame)
+                {
+                    LineSegmentsPerFrame = lineSegments,
+                },
                 log);
             target = renderer.CreateOffscreenTarget(width, height);
             var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, logger);
@@ -118,18 +131,32 @@ public sealed class UiScene : IDisposable
 
     /// <summary>
     /// A scene drawing into a <paramref name="width"/> by <paramref name="height"/> offscreen target, whose
-    /// renderer holds <paramref name="sprites"/> quads and glyphs a frame, on a GPU device of its own.
+    /// renderer holds <paramref name="sprites"/> quads and glyphs and <paramref name="lineSegments"/> line
+    /// segments a frame, on a GPU device of its own. A scene that draws no lines still asks for one segment:
+    /// the renderer's line buffers are made once, at the size it is given.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A target or a buffer that cannot be drawn into.</exception>
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
-    public static UiScene Of(string name, int width, int height, int sprites) =>
-        new(name, width, height, sprites);
+    public static UiScene Of(string name, int width, int height, int sprites, int lineSegments) =>
+        new(name, width, height, sprites, lineSegments);
 
     /// <summary>The face the scene's text is laid out and drawn in.</summary>
     public IFontFace Face { get; }
 
     /// <summary>What puts a draw list on the screen.</summary>
     public UiDrawer Drawer { get; }
+
+    /// <summary>
+    /// The keyboard and mouse of the scene's window-less app, pumped by whichever scene drives its own input.
+    /// A scene that pumps nothing leaves its input state empty, which costs it nothing.
+    /// </summary>
+    public EventPump Keyboard { get; }
+
+    /// <summary>
+    /// What a scene sends its own keys, text and pointer through, so a measured frame answers an event that
+    /// went the whole way round the system rather than a call straight into the screen.
+    /// </summary>
+    public InjectedInput Injection { get; }
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>
     public string? GpuBackend => _app.GpuBackend;

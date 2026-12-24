@@ -32,6 +32,7 @@ public sealed partial class TableWidget
         }
 
         _selectedRow = row;
+        HeaderIsFocused = false;
     }
 
     /// <summary>
@@ -72,10 +73,12 @@ public sealed partial class TableWidget
                 && tree.PixelsOf(RowBackgroundOf(cell)).Contains(xInPixels, yInPixels))
             {
                 _selectedRow = cell.Row;
+                HeaderIsFocused = false;
                 return;
             }
         }
 
         _selectedRow = NoRow;
+        HeaderIsFocused = false;
     }
 }
