@@ -35,12 +35,17 @@ internal static class ReportJson
     private const string GraphicsDevice = "graphicsDevice";
     private const string GraphicsDriver = "graphicsDriver";
 
-    internal static void WriteFacts(Utf8JsonWriter json, CrashFacts facts)
+    /// <summary>
+    /// What the run had loaded. A pack id, a version and a fingerprint are the run's own text and a mod may
+    /// have put anything in them, so each goes through <paramref name="privateText"/> as the rest of a report
+    /// does.
+    /// </summary>
+    internal static void WriteFacts(Utf8JsonWriter json, CrashFacts facts, PrivateText privateText)
     {
-        json.WriteString(Game, facts.Game);
-        WriteVersions(json, Mods, facts.Mods);
-        WriteVersions(json, Packs, facts.Packs);
-        json.WriteString(ContentFingerprint, facts.ContentFingerprint);
+        json.WriteString(Game, privateText.ReplacedIn(facts.Game));
+        WriteVersions(json, Mods, facts.Mods, privateText);
+        WriteVersions(json, Packs, facts.Packs, privateText);
+        json.WriteString(ContentFingerprint, privateText.ReplacedIn(facts.ContentFingerprint));
     }
 
     internal static CrashFacts FactsIn(JsonElement written) => new()
@@ -51,14 +56,19 @@ internal static class ReportJson
         ContentFingerprint = TextIn(written, ContentFingerprint),
     };
 
-    internal static void WriteMachine(Utf8JsonWriter json, MachineFacts machine)
+    /// <summary>
+    /// The machine the run was on. Every fact here is read from the machine itself, and a system that puts
+    /// its own name in one of them - a graphics driver that names the host - must not leave it in a report,
+    /// so each goes through <paramref name="privateText"/> too.
+    /// </summary>
+    internal static void WriteMachine(Utf8JsonWriter json, MachineFacts machine, PrivateText privateText)
     {
         json.WriteStartObject(Machine);
-        json.WriteString(System, machine.System);
-        json.WriteString(Processor, machine.Processor);
-        json.WriteString(Memory, machine.Memory);
-        json.WriteString(GraphicsDevice, machine.GraphicsDevice);
-        json.WriteString(GraphicsDriver, machine.GraphicsDriver);
+        json.WriteString(System, privateText.ReplacedIn(machine.System));
+        json.WriteString(Processor, privateText.ReplacedIn(machine.Processor));
+        json.WriteString(Memory, privateText.ReplacedIn(machine.Memory));
+        json.WriteString(GraphicsDevice, privateText.ReplacedIn(machine.GraphicsDevice));
+        json.WriteString(GraphicsDriver, privateText.ReplacedIn(machine.GraphicsDriver));
         json.WriteEndObject();
     }
 
@@ -93,7 +103,8 @@ internal static class ReportJson
             ? number
             : null;
 
-    private static void WriteVersions(Utf8JsonWriter json, string name, ImmutableArray<VersionedId> loaded)
+    private static void WriteVersions(
+        Utf8JsonWriter json, string name, ImmutableArray<VersionedId> loaded, PrivateText privateText)
     {
         json.WriteStartArray(name);
 
@@ -104,8 +115,8 @@ internal static class ReportJson
             foreach (var one in loaded)
             {
                 json.WriteStartObject();
-                json.WriteString(Id, one.Id);
-                json.WriteString(Version, one.Version);
+                json.WriteString(Id, privateText.ReplacedIn(one.Id));
+                json.WriteString(Version, privateText.ReplacedIn(one.Version));
                 json.WriteEndObject();
             }
         }

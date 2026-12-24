@@ -184,6 +184,18 @@ public sealed class CrashGuard : IDisposable
     }
 
     /// <summary>
+    /// Keeps <paramref name="secret"/> out of every report this run writes: a run hands over the token its
+    /// control listener is guarded with, and anything else it holds that a report must not carry. The
+    /// folders and names of the machine itself are kept out without being handed over (goal.md, "Private by
+    /// default").
+    /// </summary>
+    public void KeepOutOfReports(string secret)
+    {
+        ArgumentNullException.ThrowIfNull(secret);
+        _report.KeepOut(secret);
+    }
+
+    /// <summary>
     /// Tells the guard the run wrote a save at <paramref name="path"/>. It becomes the way back a report
     /// names, unless the world has already faulted: a save of a state that has broken would send the player
     /// straight back into it, so it is refused here and the last good one stays (goal.md).

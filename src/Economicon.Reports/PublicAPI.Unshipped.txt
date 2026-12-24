@@ -110,3 +110,6 @@ override Economicon.Reports.RunThatDidNotEnd.GetHashCode() -> int
 override Economicon.Reports.RunThatDidNotEnd.ToString() -> string!
 static Economicon.Reports.RunThatDidNotEnd.operator !=(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool
 static Economicon.Reports.RunThatDidNotEnd.operator ==(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool
+Economicon.Reports.CrashGuard.KeepOutOfReports(string! secret) -> void
+Economicon.Reports.ReportedPath
+static Economicon.Reports.ReportedPath.OnThisMachine(string! named) -> string!

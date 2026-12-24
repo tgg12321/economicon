@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Reports;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -159,7 +160,8 @@ public class CrashSmokeTests
     {
         var run = await RunAsync("frame");
 
-        var reported = TheOneReportLeftBehind().GetProperty("lastGoodSave").GetString();
+        var reported = ReportedPath.OnThisMachine(
+            TheOneReportLeftBehind().GetProperty("lastGoodSave").GetString()!);
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.EqualTo(EngineError));
@@ -269,7 +271,10 @@ public class CrashSmokeTests
             Assert.That(run.ExitCode, Is.EqualTo(EngineError));
             Assert.That(
                 File.ReadAllText(TheSave), Is.EqualTo(Economicon.CrashSmoke.Program.SaveContents));
-            Assert.That(TheOneReportLeftBehind().GetProperty("lastGoodSave").GetString(), Is.EqualTo(TheSave));
+            Assert.That(
+                ReportedPath.OnThisMachine(
+                    TheOneReportLeftBehind().GetProperty("lastGoodSave").GetString()!),
+                Is.EqualTo(TheSave));
             Assert.That(Directory.GetFiles(_reports), Is.EqualTo(new[] { TheSave }));
         });
     }
@@ -383,7 +388,9 @@ public class CrashSmokeTests
             Assert.That(
                 report.GetProperty("game").GetString(),
                 Is.EqualTo(Economicon.CrashSmoke.Program.VersionOfThisProgram));
-            Assert.That(report.GetProperty("lastGoodSave").GetString(), Is.EqualTo(TheSave));
+            Assert.That(
+                ReportedPath.OnThisMachine(report.GetProperty("lastGoodSave").GetString()!),
+                Is.EqualTo(TheSave));
             Assert.That(
                 File.ReadAllLines(Path.Combine(TheOneReportFolder(), log)),
                 Has.Length.EqualTo(TickReached),

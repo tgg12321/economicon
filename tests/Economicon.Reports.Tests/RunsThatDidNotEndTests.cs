@@ -55,7 +55,10 @@ public class RunsThatDidNotEndTests
             Assert.That(report.GetProperty("contentFingerprint").GetString(), Is.EqualTo("3f9c1a"));
             Assert.That(
                 report.GetProperty("machine").GetProperty("processor").GetString(), Is.EqualTo("a processor"));
-            Assert.That(report.GetProperty("lastGoodSave").GetString(), Is.EqualTo(TheSave));
+            Assert.That(
+                PrivateText.Resolved(report.GetProperty("lastGoodSave").GetString()!),
+                Is.EqualTo(TheSave),
+                "the way back is named under a root, and a reader on this machine puts it back");
             Assert.That(
                 guard.RunsThatDidNotEnd[0].LastGoodSave,
                 Is.EqualTo(TheSave),

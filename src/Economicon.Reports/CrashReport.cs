@@ -64,6 +64,7 @@ internal sealed class CrashReport : IDisposable
     private readonly RecentLines? _recentLog;
     private readonly ReportTimeLimit _limit;
     private readonly Func<string, Stream> _newFileInTheReport;
+    private readonly PrivateText _private;
     private readonly CrashManifest _manifest;
 
     /// <summary>
@@ -92,8 +93,18 @@ internal sealed class CrashReport : IDisposable
         // better than losing that. A run leaves this as it is.
         _newFileInTheReport = newFileInTheReport
             ?? (path => new FileStream(path, FileMode.CreateNew, FileAccess.Write));
-        _manifest = new CrashManifest(tickReached);
+
+        // Read while the process is still well, as the machine's own facts are: a report must not have to
+        // ask the operating system anything (PrivateText).
+        _private = PrivateText.OfThisMachine();
+        _manifest = new CrashManifest(tickReached, _private);
     }
+
+    /// <summary>
+    /// Keeps <paramref name="secret"/> out of every report from now on: a run hands over the token its
+    /// control listener is guarded with, or anything else it holds that a report must not carry.
+    /// </summary>
+    internal void KeepOut(string secret) => _private.AlsoNever(secret);
 
     /// <summary>
     /// Writes one report under the reports folder and answers the folder it made.
@@ -171,12 +182,14 @@ internal sealed class CrashReport : IDisposable
             using var from = new FileStream(
                 logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var end = TheEndOf(from);
-            using (var to = _newFileInTheReport(path))
+            using (var to = new WithoutPrivateText(_newFileInTheReport(path), _private))
             {
                 to.Write(end);
             }
 
-            return new LogTailCopy(end.Length, NotWritten: null);
+            // What the file holds, which is what a reader of the report sees: a path or a name the run had
+            // logged is shorter or longer once it is replaced.
+            return new LogTailCopy(FileLength(path), NotWritten: null);
         }
         catch (Exception failed)
         {
@@ -223,7 +236,7 @@ internal sealed class CrashReport : IDisposable
         try
         {
             RecentLinesKept? kept;
-            using (var file = _newFileInTheReport(path))
+            using (var file = new WithoutPrivateText(_newFileInTheReport(path), _private))
             {
                 kept = _recentLog.TryCopyTo(file, _limit.RecentLog);
             }
@@ -294,9 +307,12 @@ internal sealed class CrashReport : IDisposable
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
-            using var to = _newFileInTheReport(path);
-            from.CopyTo(to);
-            return new CommandLogCopy(from.Length, NotCopied: null);
+            using (var to = new WithoutPrivateText(_newFileInTheReport(path), _private))
+            {
+                from.CopyTo(to);
+            }
+
+            return new CommandLogCopy(FileLength(path), NotCopied: null);
         }
         catch (Exception failed)
         {
@@ -305,6 +321,20 @@ internal sealed class CrashReport : IDisposable
             // manifest says why rather than leaving a reader to guess (see FileName).
             Delete(path);
             return new CommandLogCopy(Bytes: 0, failed.Message);
+        }
+    }
+
+    // What a file of the report came to, read back rather than counted as it was written: what a report says
+    // about its own files is what a reader will find in them.
+    private static long FileLength(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch (IOException)
+        {
+            return 0;
         }
     }
 

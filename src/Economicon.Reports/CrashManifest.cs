@@ -45,17 +45,20 @@ internal sealed class CrashManifest : IDisposable
     private const int BufferBytes = 64 * 1024;
 
     private readonly Func<long> _tickReached;
+    private readonly PrivateText _private;
     private readonly EngineBuild _engine;
     private readonly ArrayBufferWriter<byte> _rendered;
     private readonly Utf8JsonWriter _json;
 
     /// <summary>
     /// Takes the one thing the manifest asks the run for as it is written: <paramref name="tickReached"/>,
-    /// the tick the simulation had reached.
+    /// the tick the simulation had reached. Everything the manifest writes that came from outside the report
+    /// goes through <paramref name="privateText"/> first, while it is still a string and not yet JSON.
     /// </summary>
-    internal CrashManifest(Func<long> tickReached)
+    internal CrashManifest(Func<long> tickReached, PrivateText privateText)
     {
         _tickReached = tickReached;
+        _private = privateText;
         _engine = EngineBuild.OfThisEngine();
         _rendered = new ArrayBufferWriter<byte>(BufferBytes);
         _json = new Utf8JsonWriter(_rendered, ReportJson.Options);
@@ -69,7 +72,7 @@ internal sealed class CrashManifest : IDisposable
         CrashedRun run, string thread, Exception error, RecentLogCopy? log, CommandLogCopy? commands)
     {
         Start(_engine, run, uncleanExit: false);
-        _json.WriteString("thread", thread);
+        _json.WriteString("thread", _private.ReplacedIn(thread));
         WriteTick(_json);
         WriteRecentLog(_json, log);
         WriteCommandLog(_json, commands);
@@ -110,9 +113,9 @@ internal sealed class CrashManifest : IDisposable
         _json.WriteNumber("formatVersion", FormatVersion);
         _json.WriteBoolean("uncleanExit", uncleanExit);
         engine.WriteTo(_json, "engine");
-        ReportJson.WriteFacts(_json, run.Facts);
-        ReportJson.WriteMachine(_json, run.Machine);
-        _json.WriteString("lastGoodSave", run.LastGoodSave);
+        ReportJson.WriteFacts(_json, run.Facts, _private);
+        ReportJson.WriteMachine(_json, run.Machine, _private);
+        _json.WriteString("lastGoodSave", _private.ReplacedIn(run.LastGoodSave));
     }
 
     private ReadOnlySpan<byte> Finished()
@@ -122,12 +125,15 @@ internal sealed class CrashManifest : IDisposable
         return _rendered.WrittenSpan;
     }
 
-    private static void WriteError(Utf8JsonWriter json, Exception error, int depth)
+    private void WriteError(Utf8JsonWriter json, Exception error, int depth)
     {
         json.WriteStartObject();
         json.WriteString("type", error.GetType().FullName);
-        json.WriteString("message", error.Message);
-        json.WriteString("stack", error.StackTrace);
+        json.WriteString("message", _private.ReplacedIn(error.Message));
+
+        // A stack trace holds the file and line of every frame whose build left them behind, and those are
+        // the paths of the machine the engine was built on.
+        json.WriteString("stack", _private.ReplacedIn(error.StackTrace));
 
         var inner = InnerErrorsOf(error);
         if (depth == 0)
@@ -159,7 +165,7 @@ internal sealed class CrashManifest : IDisposable
         _ => ReadOnlyCollection<Exception>.Empty,
     };
 
-    private static void WriteCommandLog(Utf8JsonWriter json, CommandLogCopy? copy)
+    private void WriteCommandLog(Utf8JsonWriter json, CommandLogCopy? copy)
     {
         if (copy is not { } commands)
         {
@@ -171,7 +177,7 @@ internal sealed class CrashManifest : IDisposable
         if (commands.NotCopied is { } reason)
         {
             json.WriteNull("file");
-            json.WriteString("notCopied", reason);
+            json.WriteString("notCopied", _private.ReplacedIn(reason));
         }
         else
         {
@@ -182,7 +188,7 @@ internal sealed class CrashManifest : IDisposable
         json.WriteEndObject();
     }
 
-    private static void WriteRecentLog(Utf8JsonWriter json, RecentLogCopy? copy)
+    private void WriteRecentLog(Utf8JsonWriter json, RecentLogCopy? copy)
     {
         if (copy is not { } log)
         {
@@ -194,7 +200,7 @@ internal sealed class CrashManifest : IDisposable
         if (log.Kept is not { } lines)
         {
             json.WriteNull("file");
-            json.WriteString("notWritten", log.NotWritten);
+            json.WriteString("notWritten", _private.ReplacedIn(log.NotWritten));
             json.WriteEndObject();
             return;
         }
@@ -209,7 +215,7 @@ internal sealed class CrashManifest : IDisposable
     // The end of the run's own log file, copied into the report of a run that did not end. A process that
     // was killed left nothing in memory, so its log file is all the log there can be; the manifest says how
     // much of it reached the report, or why none did.
-    private static void WriteTheEndOfTheRunsOwnLog(Utf8JsonWriter json, LogTailCopy? copy)
+    private void WriteTheEndOfTheRunsOwnLog(Utf8JsonWriter json, LogTailCopy? copy)
     {
         if (copy is not { } log)
         {
@@ -221,7 +227,7 @@ internal sealed class CrashManifest : IDisposable
         if (log.NotWritten is { } reason)
         {
             json.WriteNull("file");
-            json.WriteString("notWritten", reason);
+            json.WriteString("notWritten", _private.ReplacedIn(reason));
         }
         else
         {

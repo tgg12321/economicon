@@ -498,7 +498,10 @@ public class CrashReportTests
         Assert.Multiple(() =>
         {
             Assert.That(reported.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
-            Assert.That(reported.GetProperty("notCopied").GetString(), Does.Contain(gone));
+            Assert.That(
+                PrivateText.Resolved(reported.GetProperty("notCopied").GetString()!),
+                Does.Contain(gone),
+                "the reason names the file, under the root a report names folders by");
             Assert.That(File.Exists(Path.Combine(written, CrashReport.CommandLogFileName)), Is.False);
             Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(1309));
         });
