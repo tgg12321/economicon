@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -40,14 +40,15 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     // A click on a list picks a row, so the list answers the pointer rather than letting the click fall
     // through to the container behind it, whether or not the click lands on a row.
     /// <summary>
-    /// Reports the row the list has picked, as a row of its source and not a place on the screen, and how
-    /// many rows that source holds.
+    /// Reports the row the list has picked, as a row of its source and not a place on the screen, how many
+    /// rows that source holds, and where the rows are scrolled to.
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
         var list = tree.StateOf<ListWidget>(widget);
         state.Write("selectedRow", list.SelectedRow);
         state.Write("rowCount", list.Rows.RowCount);
+        state.Write("scrollOffset", list.ScrollOffset);
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text;
@@ -87,7 +87,22 @@ internal sealed class ReportedStateTests
         table.Select(1);
         var widget = Added(WidgetTree.Table, table);
 
-        Assert.That(TheStateOf(widget), Is.EqualTo("selectedRow=1 rowCount=2"));
+        Assert.That(
+            TheStateOf(widget),
+            Is.EqualTo("selectedRow=1 rowCount=2 scrollOffset=0 sortedColumn=-1 sortedDirection=ascending"));
+    }
+
+    [Test]
+    public void Take_ATableSortedByItsSecondColumnLargestFirst_ReportsThatColumnAndThatDirection()
+    {
+        var table = new TableWidget(
+            new WrittenRows(TwoRowsOfTwo), TwoColumnWidths, RowHeight, Face, PixelSize);
+        table.SortBy(1, SortDirection.Descending);
+        var widget = Added(WidgetTree.Table, table);
+
+        Assert.That(
+            TheStateOf(widget),
+            Is.EqualTo("selectedRow=-1 rowCount=2 scrollOffset=0 sortedColumn=1 sortedDirection=descending"));
     }
 
     [Test]
@@ -96,7 +111,20 @@ internal sealed class ReportedStateTests
         var widget = Added(
             WidgetTree.List, new ListWidget(new WrittenRows(TwoRowsOfOne), RowHeight, Face, PixelSize));
 
-        Assert.That(TheStateOf(widget), Is.EqualTo("selectedRow=-1 rowCount=2"));
+        Assert.That(TheStateOf(widget), Is.EqualTo("selectedRow=-1 rowCount=2 scrollOffset=0"));
+    }
+
+    [Test]
+    public void Take_AScrollContainerHoldingMoreThanItShows_ReportsWhereItIsScrolledAndHowFarItCanGo()
+    {
+        var scroll = _tree.Add(
+            WidgetTree.Root, _tree.KindFor(WidgetTree.Scroll), new WidgetLayout { Height = RowHeight });
+        _tree.Add(scroll, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = 3 * RowHeight });
+        _tree.ScrollTo(scroll, RowHeight);
+        _tree.LayOut(Screen, Screen);
+        _copy.Take(_tree, Frame);
+
+        Assert.That(TheStateOf(scroll), Is.EqualTo("scrollOffset=20 scrollLimit=40"));
     }
 
     [Test]

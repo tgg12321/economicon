@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -43,12 +43,23 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
-    /// Has a widget's kind report the state an agent reads it by into <paramref name="state"/>. A container,
-    /// which the tree lays out itself and no kind serves, reports nothing.
+    /// Has a widget's kind report the state an agent reads it by into <paramref name="state"/>. A container
+    /// the tree lays out itself and no kind serves reports nothing of its own, bar a scroll container, whose
+    /// offset belongs to the tree.
     /// </summary>
     internal void WriteTheStateOf(int widget, ReportedState state)
     {
         ThrowIfNotAWidget(widget);
+
+        // A scroll container has no kind of its own, and where its content stands is the tree's state and not
+        // a widget's, so the tree reports it: without it an agent that scrolled by ID could not see where the
+        // container came to rest, nor how much further it can go.
+        if (_widgets[widget].Kind == ScrollKind)
+        {
+            state.Write("scrollOffset", _widgets[widget].ScrollOffset);
+            state.Write("scrollLimit", _widgets[widget].ScrollLimit);
+        }
+
         _types.TypeOf(_widgets[widget].Kind)?.WriteState(this, widget, state);
     }
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -19,14 +19,17 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     // A click on a header sorts the table by that column, so the table answers the pointer rather than
     // letting the click fall through to the container behind it, wherever on the table it lands.
     /// <summary>
-    /// Reports the row the table has picked, as a row of its source and not a place on the screen, and how
-    /// many rows that source holds.
+    /// Reports the row the table has picked, as a row of its source and not a place on the screen, how many
+    /// rows that source holds, where the rows are scrolled to, and the column and direction it is sorted by.
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
         var table = tree.StateOf<TableWidget>(widget);
         state.Write("selectedRow", table.SelectedRow);
         state.Write("rowCount", table.Rows.RowCount);
+        state.Write("scrollOffset", table.ScrollOffset);
+        state.Write("sortedColumn", table.SortedColumn);
+        state.Write("sortedDirection", table.SortedDirection == SortDirection.Ascending ? "ascending" : "descending");
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
