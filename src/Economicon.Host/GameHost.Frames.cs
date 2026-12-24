@@ -115,4 +115,11 @@ public sealed partial class GameHost
 
     /// <summary>Reads one of the last completed frame intervals, by the frame number the render report gives.</summary>
     public TimeSpan CompletedFrameTime(long frame) => _renderer.CompletedFrameTime(frame);
+
+    /// <summary>
+    /// How many frames the renderer keeps in flight, which is also how many of the latest completed intervals
+    /// <see cref="CompletedFrameTime"/> still holds. A caller collecting every interval reads them at least
+    /// that often, and can say which of them have gone rather than asking for one that has.
+    /// </summary>
+    public int FramesInFlight => _pumpStarts.Length - 1;
 }

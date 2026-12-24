@@ -334,6 +334,58 @@ public sealed class HostControlTests
         });
     }
 
+    // What the owner's PC acceptance is read from (work/m4-control-screenshots/goal.md): every picture's own
+    // answer says what it cost, from the accepted request to the file being closed, and the longest GPU frame
+    // the run completed while it was written. Without it a run proves a picture but says nothing about
+    // whether frames kept their budget while it was taken.
+    [Test]
+    public void MethodsFor_Screenshot_ReportsWhatTakingItCost()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var answer = JsonDocument.Parse(Answer(run, "world:screenshot")).RootElement;
+
+        TestContext.Out.WriteLine(answer.ToString());
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.GetProperty("tookMilliseconds").GetDouble(), Is.GreaterThan(0), "what it took");
+            Assert.That(
+                answer.GetProperty("longestFrameMilliseconds").GetDouble(),
+                Is.GreaterThanOrEqualTo(0),
+                "the longest frame");
+            Assert.That(answer.GetProperty("framesTimed").GetInt32(), Is.GreaterThanOrEqualTo(0), "frames timed");
+            // Nothing a one-frame-at-a-time reader can lose: the run reads each completion as it draws.
+            Assert.That(answer.GetProperty("framesUntimed").GetInt32(), Is.Zero, "frames left untimed");
+        });
+    }
+
+    // A 2560x1440 picture takes long enough to write that the run draws frames while it is written, and a
+    // report that timed none of them would say nothing about the frame budget during the very capture the
+    // owner's PC acceptance is about. Slow, because only the full size is written slowly enough.
+    [Test]
+    [Category("Slow")]
+    public void MethodsFor_Screenshot_OfAViewAtTheSizeAGameRunsAt_TimesTheFramesDrawnWhileItIsWritten()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        run.Host.OpenView(Panel, _ => { });
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var answer = JsonDocument.Parse(
+            Answer(run, "world:screenshot", $$"""{"view":"{{Panel}}","width":2560,"height":1440}""")).RootElement;
+
+        TestContext.Out.WriteLine(answer.ToString());
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.GetProperty("framesTimed").GetInt32(), Is.GreaterThan(0), "frames timed");
+            Assert.That(answer.GetProperty("framesUntimed").GetInt32(), Is.Zero, "frames left untimed");
+            Assert.That(
+                answer.GetProperty("longestFrameMilliseconds").GetDouble(), Is.GreaterThan(0), "the longest frame");
+        });
+    }
+
     [Test]
     public void MethodsFor_Stop_EndsTheHostAndSaysSo()
     {

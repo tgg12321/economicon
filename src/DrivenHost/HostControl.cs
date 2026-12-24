@@ -9,7 +9,6 @@
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
-using Economicon.Render;
 using Economicon.Session;
 
 namespace Economicon.DrivenHost;
@@ -125,23 +124,23 @@ internal static class HostControl
                 ticks.Press(press);
             }
 
-            var written = asked is { } view
+            var taking = asked is { } view
                 ? ticks.Screenshot(file, view.View, view.Width, view.Height)
                 : ticks.Screenshot(file);
-            WriteThePicture(result, tick, asked?.View, pressing, written);
+            WriteThePicture(result, tick, asked?.View, pressing, taking);
         };
     }
 
     // What a client is told about the picture it asked for: the tick the run was at, what was drawn and
-    // pressed for it, the frame it holds and where the file is.
+    // pressed for it, the frame it holds, where the file is, and what taking it cost the run.
     private static void WriteThePicture(
         Utf8JsonWriter result,
         long tick,
         NamespacedId? view,
         NamespacedId? pressed,
-        (CapturedFrame Picture, long Frame, long? ShownTick) written)
+        Screenshotted taking)
     {
-        var (picture, frame, shownTick) = written;
+        var (picture, frame, shownTick, took, longestFrame, framesTimed, framesUntimed) = taking;
         result.WriteStartObject();
         result.WriteNumber("tick", tick);
         WriteIdOrNull(result, "view", view);
@@ -162,6 +161,14 @@ internal static class HostControl
 
         // Read from the file itself, so an answer only says a picture is there once it is complete.
         result.WriteNumber("bytes", new FileInfo(picture.Path).Length);
+
+        // What the owner's PC timing acceptance is read from: a second for the file and no stalled frame
+        // while it is written (work/m4-control-screenshots/goal.md). Answered with every picture, so the
+        // evidence is beside the capture it belongs to rather than in a report written at the end.
+        result.WriteNumber("tookMilliseconds", took.TotalMilliseconds);
+        result.WriteNumber("longestFrameMilliseconds", longestFrame.TotalMilliseconds);
+        result.WriteNumber("framesTimed", framesTimed);
+        result.WriteNumber("framesUntimed", framesUntimed);
         result.WriteEndObject();
     }
 

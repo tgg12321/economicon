@@ -15,6 +15,7 @@
          them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
     <Compile Include="../DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
     <Compile Include="../DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />

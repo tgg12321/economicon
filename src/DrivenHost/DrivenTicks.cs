@@ -39,6 +39,11 @@ internal sealed class DrivenTicks
     // so stepping is refused until a pause has named one.
     private long _pausedAt = -1;
 
+    // The last GPU completion the frame thread has been told of, which is what a capture measures its frames
+    // from. Read off each frame's own report rather than from the host: the renderer keeps one report and
+    // writes the next frame into it, so a number wanted later is taken when the frame ends.
+    private long _completedFrame;
+
     /// <summary>Drives the frames of one host, clearing each it draws on its own to one colour.</summary>
     /// <param name="host">The host whose frames this drives.</param>
     /// <param name="clear">What every frame it draws on its own is cleared to.</param>
@@ -69,7 +74,7 @@ internal sealed class DrivenTicks
     /// <summary>Draw one frame and pump the window's events.</summary>
     public void Draw(Rgba colour)
     {
-        _host.NextFrame(colour);
+        _completedFrame = _host.NextFrame(colour).CompletedFrame;
         FramesDrawn++;
         _drewAFrame?.Invoke();
     }
@@ -149,9 +154,11 @@ internal sealed class DrivenTicks
     /// Write the frame the run is showing to <paramref name="path"/> and answer that picture with the
     /// identity of the frame it holds. No frame is drawn for it, and frames go on while it is written.
     /// </summary>
-    public (CapturedFrame Picture, long Frame, long? ShownTick) Screenshot(string path)
+    public Screenshotted Screenshot(string path)
     {
         var capture = new Capture();
+        var frames = new FramesWhileCapturing(_host, _completedFrame);
+        var accepted = Stopwatch.GetTimestamp();
         if (!_host.TryCaptureFrame(path, capture.Took, out var frame))
         {
             throw StillBeingWritten();
@@ -160,7 +167,7 @@ internal sealed class DrivenTicks
         // Read before another frame is drawn: the host keeps one report and writes each frame into it, so the
         // tick the captured frame showed is only there until the next frame submits.
         var shownTick = _host.Report.PublicationTick;
-        return (WaitForTheFile(capture, path), frame, shownTick);
+        return WaitForTheFile(capture, path, accepted, frames, frame, shownTick);
     }
 
     /// <summary>
@@ -168,17 +175,20 @@ internal sealed class DrivenTicks
     /// <paramref name="path"/>, and answers it with the frame it submitted and the tick that view drew.
     /// The run's frames go on while the file is written; the window's views are left as they were.
     /// </summary>
-    public (CapturedFrame Picture, long Frame, long? ShownTick) Screenshot(
-        string path, NamespacedId view, int width, int height)
+    public Screenshotted Screenshot(string path, NamespacedId view, int width, int height)
     {
         var capture = new Capture();
+        var frames = new FramesWhileCapturing(_host, _completedFrame);
+        var accepted = Stopwatch.GetTimestamp();
         return !_host.TryCaptureView(view, width, height, _clear, path, capture.Took, out var frame, out var shownTick)
             ? throw StillBeingWritten()
-            : (WaitForTheFile(capture, path), frame, shownTick);
+            : WaitForTheFile(capture, path, accepted, frames, frame, shownTick);
     }
 
-    // The frames that carry a capture's download along are drawn here, so the one wait serves either kind.
-    private CapturedFrame WaitForTheFile(Capture capture, string path)
+    // The frames that carry a capture's download along are drawn here, so the one wait serves either kind,
+    // and the frames it draws are the ones the capture is charged with.
+    private Screenshotted WaitForTheFile(
+        Capture capture, string path, long accepted, FramesWhileCapturing frames, long frame, long? shownTick)
     {
         var waited = Stopwatch.StartNew();
         while (!capture.Written)
@@ -190,15 +200,60 @@ internal sealed class DrivenTicks
             }
 
             Draw(_clear);
+            frames.Read(_completedFrame);
         }
 
-        return capture.Picture.Failure is null
-            ? capture.Picture
-            : throw new IOException($"the screenshot at {path} could not be written.", capture.Picture.Failure);
+        if (capture.Picture.Failure is not null)
+        {
+            throw new IOException($"the screenshot at {path} could not be written.", capture.Picture.Failure);
+        }
+
+        return new Screenshotted(
+            capture.Picture,
+            frame,
+            shownTick,
+            Stopwatch.GetElapsedTime(accepted),
+            frames.Longest,
+            frames.Timed,
+            frames.Untimed);
     }
 
     private static InvalidOperationException StillBeingWritten() =>
         new("a screenshot of this run is still being written.");
+
+    // The GPU completion intervals of the frames drawn while one capture was in progress, which is the
+    // evidence that a capture does not stall the drawing. The renderer keeps only its last FramesInFlight
+    // intervals, so they are read after every frame the run draws, which is often enough for all of them: at
+    // most that many retire between two frames. A capture's own submission can push one interval out all the
+    // same, and one pushed out is counted rather than read, so a record with a hole in it says so.
+    private sealed class FramesWhileCapturing(GameHost host, long completedBefore)
+    {
+        private long _read = completedBefore;
+
+        internal TimeSpan Longest { get; private set; }
+
+        internal int Timed { get; private set; }
+
+        internal int Untimed { get; private set; }
+
+        internal void Read(long completed)
+        {
+            var oldest = completed - host.FramesInFlight;
+            if (_read < oldest)
+            {
+                Untimed += (int)(oldest - _read);
+                _read = oldest;
+            }
+
+            while (_read < completed)
+            {
+                _read++;
+                var elapsed = host.CompletedFrameTime(_read);
+                Longest = elapsed > Longest ? elapsed : Longest;
+                Timed++;
+            }
+        }
+    }
 
     // The capture thread hands the picture over here; a field of its own rather than a local, so both kinds
     // of screenshot wait the same way.
