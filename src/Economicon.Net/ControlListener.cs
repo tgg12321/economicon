@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Text;
 using System.Globalization;
 using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 
 namespace Economicon.Net;
@@ -31,6 +33,10 @@ namespace Economicon.Net;
 public sealed class ControlListener : IDisposable
 {
     private const string PipeScheme = "pipe://";
+
+    // What makes a pipe name this listener's own: 48 bits, written as 8 base64url characters, so that no two
+    // listeners on one machine ever ask for the same name.
+    private const int AddressBytes = 6;
 
     // Room for a handful of requests or answers of the size a method's arguments and results take, so the
     // usual exchange never waits on the other side's reads. See NewPipeInstance.
@@ -84,14 +90,19 @@ public sealed class ControlListener : IDisposable
     public IReadOnlyList<string> AccessRuleIdentities { get; }
 
     /// <summary>
-    /// Starts listening under <paramref name="name"/>, as a named pipe of that name where the operating
-    /// system limits one to the current user and as a loopback socket where it does not.
+    /// Starts listening on an address of its own named after <paramref name="name"/>, as a named pipe where
+    /// the operating system limits one to the current user and as a loopback socket where it does not. The
+    /// address is this listener's and no other's, whatever name it is given: two listeners of one pipe name
+    /// would share that name rather than collide, and Windows hands a connecting client whichever instance
+    /// of a shared name is waiting, so clients of two hosts named alike would reach each other's host
+    /// (work/m4-control-screenshots/progress.md, T11). A client is told the address, in the control API's
+    /// case by the connection file, and never builds it from the name.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty or only whitespace.</exception>
     public static ControlListener Start(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return OperatingSystem.IsWindows() ? StartOnPipe(name) : StartOnLoopback();
+        return OperatingSystem.IsWindows() ? StartOnPipe(name + "-" + ThisListenersOwn()) : StartOnLoopback();
     }
 
     /// <summary>
@@ -200,6 +211,10 @@ public sealed class ControlListener : IDisposable
             // Everything the client sent after the request that ended the connection goes nowhere.
         }
     }
+
+    // Random, not the host's own secret: a pipe name is there for any process on the machine to read.
+    private static string ThisListenersOwn() =>
+        Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(AddressBytes));
 
     [SupportedOSPlatform("windows")]
     private static ControlListener StartOnPipe(string name)

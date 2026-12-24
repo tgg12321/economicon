@@ -15,9 +15,11 @@ namespace Economicon.Session;
 /// </summary>
 public sealed class ControlServer : IDisposable
 {
-    // The pipe is named after the run: two serves on one machine would otherwise ask the operating system
-    // for the same name, and a client could not tell which of the two worlds it had reached
-    // (work/m2-control-api/progress.md, T1).
+    // The pipe is named after the run, and the listener makes an address of its own out of that name: a
+    // game host is given its run folder on its command line, so two hosts can be serving out of folders of
+    // the same name, and two listeners of one pipe name would share it rather than collide
+    // (ControlListener.Start). The run id a client attaches by stays the run folder's name
+    // (work/m4-control-screenshots/questions.md, A2); only the address is the serve's own.
     private const string PipeNamePrefix = "economicon-";
 
     /// <summary>

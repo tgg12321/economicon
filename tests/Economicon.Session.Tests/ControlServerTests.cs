@@ -19,6 +19,15 @@ internal sealed class ControlServerTests
 {
     private const string RunId = "20261222-000000-abc123";
 
+    // The name two run folders of different parents share. A game host is given its run folder on its
+    // command line, so this is what two hosts serving out of a folder named the same have: the run id is the
+    // folder's own name (questions.md, A2), and it says which run it is, not which address it answers on.
+    private const string SharedLeafName = "20261224-000000-aaa111";
+
+    // Enough asks that a client landing on the wrong run of two would have done so: a pipe shared by two
+    // listeners hands a connection to whichever instance is waiting, so one ask in two finds the wrong world.
+    private const int AsksThatWouldFindTheWrongRun = 20;
+
     private string _folder = null!;
     private StringWriter _error = null!;
 
@@ -254,6 +263,36 @@ internal sealed class ControlServerTests
     }
 
     [Test]
+    public void Serve_ForTwoRunsWhoseFoldersShareALeafName_AnswersTheRunWhoseConnectionFileTheClientRead()
+    {
+        var first = Path.Combine(_folder, "a", SharedLeafName);
+        var second = Path.Combine(_folder, "b", SharedLeafName);
+        using var firstServer = NewServerSaying(first, "first");
+        using var secondServer = NewServerSaying(second, "second");
+        var firstHost = ServingOutOf(firstServer, first);
+        var secondHost = ServingOutOf(secondServer, second);
+        var firstPublished = ConnectionFile.ReadFrom(first)!;
+        var secondPublished = ConnectionFile.ReadFrom(second)!;
+
+        var answers = WhatRepeatedAsksAnswer(firstPublished);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstPublished.Endpoint, Is.Not.EqualTo(secondPublished.Endpoint));
+            Assert.That(firstPublished.RunId, Is.EqualTo(secondPublished.RunId), "the run id is the folder's own name");
+            Assert.That(answers, Is.All.Contain("\"result\":\"first\""));
+        });
+
+        firstServer.EndTheServe();
+        secondServer.EndTheServe();
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstHost.Join(TimeSpan.FromSeconds(5)), Is.True, "the first serve did not end");
+            Assert.That(secondHost.Join(TimeSpan.FromSeconds(5)), Is.True, "the second serve did not end");
+        });
+    }
+
+    [Test]
     public void Serve_WhenItHasEnded_LeftTheTokenInNothingButTheConnectionFile()
     {
         using var server = NewServer(out _);
@@ -310,16 +349,43 @@ internal sealed class ControlServerTests
     private static BackgroundAsk AskedInTheBackground(Stream connection, string token, string method) =>
         new(connection, token, method);
 
-    private Thread ServingOn(ControlServer server)
+    private Thread ServingOn(ControlServer server) => ServingOutOf(server, _folder);
+
+    private static Thread ServingOutOf(ControlServer server, string runFolder)
     {
         var host = new Thread(server.Serve) { IsBackground = true, Name = "control server test host" };
         host.Start();
-        var published = Path.Combine(_folder, ConnectionFile.Name);
+        var published = Path.Combine(runFolder, ConnectionFile.Name);
         Assert.That(
             SpinWait.SpinUntil(() => File.Exists(published), TimeSpan.FromSeconds(5)),
             Is.True,
             "the serve never published where it can be reached");
         return host;
+    }
+
+    // A server of this run and no other: the one method it answers says which run it is, so an answer names
+    // the world the client reached.
+    private ControlServer NewServerSaying(string runFolder, string whichRun)
+    {
+        _ = Directory.CreateDirectory(runFolder);
+        return new ControlServer(
+            runFolder,
+            SharedLeafName,
+            _error,
+            [("play:which-run", (in ControlRequest _, Utf8JsonWriter result) => result.WriteStringValue(whichRun))],
+            ControlServer.DefaultRequestCapacity);
+    }
+
+    private static List<string> WhatRepeatedAsksAnswer(ConnectionFile published)
+    {
+        var answers = new List<string>(AsksThatWouldFindTheWrongRun);
+        for (var ask = 0; ask < AsksThatWouldFindTheWrongRun; ask++)
+        {
+            using var connection = ControlClients.ConnectTo(published.Endpoint);
+            answers.Add(connection.Asks(published.Token, "play:which-run"));
+        }
+
+        return answers;
     }
 
     private sealed class BackgroundAsk
