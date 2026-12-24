@@ -30,7 +30,7 @@ public class IdleGameArgumentsTests
             [
                 "--ticks", "3", "--seed", "7", "--size", "640x360", "--report", "run.json",
                 "--saves", "slots", "--autosave-seconds", "30", "--save-slot", "2",
-                "--load", "1", "--away-cap-seconds", "600",
+                "--load", "1", "--away-cap-seconds", "600", "--screen", "idle.screens:market",
             ],
             out var error);
 
@@ -39,7 +39,8 @@ public class IdleGameArgumentsTests
             Assert.That(error, Is.Empty);
             Assert.That(
                 arguments,
-                Is.EqualTo(new IdleGameArguments(3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600)));
+                Is.EqualTo(new IdleGameArguments(
+                    3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600, "idle.screens:market")));
         });
     }
 
@@ -62,6 +63,9 @@ public class IdleGameArgumentsTests
     [TestCase("--away-cap-seconds", "-1")]
     [TestCase("--away-cap-seconds", "604801")]
     [TestCase("--away-cap-seconds", "overnight")]
+    [TestCase("--screen", "workshops")]
+    [TestCase("--screen", "idle.screens:")]
+    [TestCase("--screen", ":workshops")]
     [TestCase("--colour", "red")]
     public void Parse_OfAValueARunDoesNotTake_NamesThatOptionAndTheUsage(string option, string value)
     {

@@ -53,7 +53,7 @@ public class IdleGameRunTests
             Assert.That(report.GetProperty("visible").GetBoolean(), Is.False);
             Assert.That(
                 report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
-                Is.EqualTo(["idle", "idle.look"]).AsCollection);
+                Is.EqualTo(["idle", "idle.look", "idle.screens"]).AsCollection);
             Assert.That(report.GetProperty("gpuBackend").GetString(), Is.Not.Empty);
             Assert.That(
                 report.GetProperty("host").GetProperty("hostFrame").GetInt64(),

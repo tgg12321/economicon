@@ -10,6 +10,7 @@ using Economicon.Persistence;
 using Economicon.Render;
 using Economicon.Session;
 using Economicon.Sim;
+using Economicon.UI;
 using IdleGame.Presentation;
 using Microsoft.Extensions.Logging;
 
@@ -43,6 +44,26 @@ internal sealed class IdleGameRun : IDisposable
     // (src/Economicon.Cli/IdleGameLoad.cs).
     private const int ChunkSize = CoreLoadModule.ScenarioChunkSize;
 
+    // What the screens are read and drawn with. The atlas holds one page wide enough for the two sizes the
+    // theme names at the one font it names; the pixel budget is a frame's share of rasterizing, which runs
+    // off the thread that draws; and a switch of the look may take up to a second of frames to warm.
+    private const int LargestFontBytes = 4 * 1024 * 1024;
+    private const int AtlasPageSize = 1024;
+    private const int GlyphPixelsPerFrame = 4096;
+    private const int MostFramesAWarmingTakes = 60;
+
+    // How many frames a run draws at its end while the atlas's last rows reach the GPU. A write lands a
+    // frame or two after it is given (Economicon.Render, Texture), so this bounds a GPU that has stopped
+    // answering altogether rather than a page that is simply in flight.
+    private const int MostFramesAnAtlasPageTakesToLand = 60;
+
+    /// <summary>
+    /// The one font the screens' theme names, which is the first and only one registered from the packs, so
+    /// it is numbered zero. The text a frame draws is drawn from the number the theme's own style gives
+    /// (<see cref="GameScreens"/>); this is the face the widgets measure their text with until it does.
+    /// </summary>
+    private const int TheOnlyFont = 0;
+
     /// <summary>
     /// The earliest tick a frame can have drawn the game at. Before the world's first publication a frame is
     /// handed a lease of tick -1 with no rows at all (<see cref="ViewLease{T}"/>), which is a frame that drew
@@ -55,6 +76,8 @@ internal sealed class IdleGameRun : IDisposable
     private readonly PackSet _packs;
     private readonly GameHost _host;
     private readonly WorkshopsView _workshops;
+    private readonly GameScreens _screens;
+    private readonly ScreenLoadingThread _loading;
     private readonly GameReadings _readings;
     private readonly PriceHistory _prices;
     private readonly SaveSlots _slots;
@@ -72,17 +95,22 @@ internal sealed class IdleGameRun : IDisposable
     private int _spriteDrawCalls;
     private int _patches;
     private int _patchDrawCalls;
+    private int _screenSprites;
+    private int _screenDrawCalls;
 
     private IdleGameRun(
         JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, WorkshopsView workshops,
-        GameReadings readings, PriceHistory prices, SaveSlots slots, SavedGames saves, string contentRoot,
-        IdleGameArguments arguments, CarriedOn carriedOn)
+        GameScreens screens, ScreenLoadingThread loading, GameReadings readings, PriceHistory prices,
+        SaveSlots slots, SavedGames saves, string contentRoot, IdleGameArguments arguments,
+        CarriedOn carriedOn)
     {
         _log = log;
         _metrics = metrics;
         _packs = packs;
         _host = host;
         _workshops = workshops;
+        _screens = screens;
+        _loading = loading;
         _readings = readings;
         _prices = prices;
         _slots = slots;
@@ -126,18 +154,23 @@ internal sealed class IdleGameRun : IDisposable
     public bool StopRequested => _host.StopRequested;
 
     /// <summary>
-    /// Whether the run has played what it was asked for: its world has reached <paramref name="ticks"/> and a
-    /// frame has drawn every workshop the game published, each on its own patch of yard. Reaching the tick is
-    /// not enough, because the picture and the yard's geometry arrive in the background and no frame waits
-    /// for them (design section 4.2): a run that stopped on the tick alone would report a picture its frames
-    /// had never finished. Costs nothing and waits for nothing.
+    /// Whether the run has played what it was asked for: its world has reached <paramref name="ticks"/>, a
+    /// frame has drawn every workshop the game published, each on its own patch of yard, and the screen over
+    /// them has been drawn in its own look with every glyph its words asked for. Reaching the tick is not
+    /// enough, because the picture, the yard's geometry and the screen's glyphs all arrive in the background
+    /// and no frame waits for them (design section 4.2): a run that stopped on the tick alone would report a
+    /// picture its frames had never finished and a screen whose words had not been rasterized yet. A screen
+    /// of no words asks for no glyph, so it is played as soon as its look is on it. Costs nothing and waits
+    /// for nothing.
     /// </summary>
     public bool HasPlayed(long ticks) =>
         _host.Tick >= ticks
         && _workshops.ShownTick is >= FirstPublishedTick
         && _workshops.Ready
         && _sprites == _workshops.Drawn
-        && _patches == _workshops.Drawn;
+        && _patches == _workshops.Drawn
+        && _screens.LookInUse is not null
+        && _screens.GlyphsPending == 0;
 
     /// <summary>
     /// Opens the game as <paramref name="arguments"/> asks for, with its pack read out of
@@ -156,13 +189,18 @@ internal sealed class IdleGameRun : IDisposable
         var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(capacity: 8);
         var packs = OpenThePacks(contentRoot);
-        var (defs, rules, materials, fingerprint) = TheContent(packs);
+        var (defs, rules, materials, look, fingerprint) = TheContent(packs, log);
 
         // The look is read here, on the thread that opened the packs, and the view is handed the table it
         // resolves a material from: reading packs is heavy one-off work and never belongs on the thread that
         // draws (design section 4.2).
         var workshops = new WorkshopsView(
             MostWorkshops, PublicationHandover<long>.MinimumBufferCount, materials);
+
+        // Before the window and the world: a line that named a screen no pack declares is refused here, where
+        // the only things to give up are the packs and the log, rather than after a GPU device and a
+        // simulation have been started for a run that can show nothing.
+        var screen = TheScreenAskedFor(look, arguments.Screen, packs, metrics, log);
 
         var readings = TheReadings(defs);
         var prices = new PriceHistory();
@@ -177,11 +215,20 @@ internal sealed class IdleGameRun : IDisposable
         // made: from here a click on a bound button, and a key bound to the same action, queue one order.
         readings.MapCommands(host.Commands);
 
-        // Last of the views, so the frame records the price of a publication the views before it have taken.
+        // After the views the screen's numbers come from, so a frame draws the publication they have just
+        // taken, and before the screen itself, which is drawn over the yard.
         host.OpenView(PriceChart, frame => frame.ReportBinding(
             prices.Record(readings.ShownTick) ? 1 : 0, rowsCompared: 0, rowsRebuilt: 0));
+
+        // The screen is built out of the pack before the first frame and on this thread, which is where the
+        // packs were read: building one reads the loaded defs and never belongs on the thread that draws.
+        var screens = new GameScreens(look, readings);
+        screens.Show(screen);
+        screens.Open(host);
+        look.Switching.Begin(look.Content.Switching(GameScreens.Dusk, GameScreens.Language), UiScale.One);
+        var loading = new ScreenLoadingThread(() => screens.SendGlyphsToTheGpu());
         return new IdleGameRun(
-            log, metrics, packs, host, workshops, readings, prices, slots, saves!,
+            log, metrics, packs, host, workshops, screens, loading, readings, prices, slots, saves!,
             TheContentRootUnder(contentRoot), arguments, carriedOn);
     }
 
@@ -202,17 +249,30 @@ internal sealed class IdleGameRun : IDisposable
         var drawn = _host.NextFrame(Background);
         this.Frames++;
 
+        // Asked for, never waited for: the glyphs this frame wanted are rasterized and carried to the GPU on
+        // the loading thread, and the next frames draw them once that thread has caught up. Setting the
+        // event allocates nothing, so a frame may ask on every pass.
+        _loading.Wake();
+
         // Copied out rather than kept: the renderer refills one report every frame, so the numbers of this
-        // one are gone as soon as the next frame ends.
-        _sprites = drawn.SpritesDrawn;
-        _spriteDrawCalls = drawn.DrawCalls - drawn.MeshDrawCalls - drawn.LineDrawCalls;
-        _patches = drawn.MeshInstancesDrawn;
-        _patchDrawCalls = drawn.MeshDrawCalls;
+        // one are gone as soon as the next frame ends. The scene's own pass and not the whole frame, because
+        // the screen drawn over the yard reaches the GPU as sprites of the interface pass.
+        var scene = drawn.Passes[(int)RenderPass.Scene];
+        _sprites = scene.SpritesDrawn;
+        _spriteDrawCalls = scene.DrawCalls - scene.MeshDrawCalls - scene.LineDrawCalls;
+        _patches = scene.MeshInstancesDrawn;
+        _patchDrawCalls = scene.MeshDrawCalls;
+        var ui = drawn.Passes[(int)RenderPass.Ui];
+        _screenSprites = ui.SpritesDrawn;
+        _screenDrawCalls = ui.DrawCalls;
         return drawn;
     }
 
     /// <summary>Asks the run to stop. The frame loop leaves at the frame it is on.</summary>
     public void RequestStop() => _host.RequestStop();
+
+    /// <summary>What the run has on screen and the screen itself, which is how it is read and driven.</summary>
+    public GameScreens Screens => _screens;
 
     /// <summary>
     /// Asks for a save of <paramref name="slot"/>, taken at the next tick boundary and written on the
@@ -317,6 +377,16 @@ internal sealed class IdleGameRun : IDisposable
                 _readings.ChosenGood,
                 (double)_readings.ShownPrice,
                 _prices.PointsHeld),
+            new ScreenShown(
+                _screens.Screen?.ToString(),
+                _screens.LookInUse?.ToString(),
+                _screens.LanguageInUse,
+                _screens.Widgets,
+                _screens.GlyphsDrawn,
+                _screens.GlyphsPending,
+                _screenSprites,
+                _screenDrawCalls,
+                _screens.TreeAsJson(this.Frames)),
             Saves(),
             Away());
 
@@ -367,11 +437,33 @@ internal sealed class IdleGameRun : IDisposable
         // stops the simulation whose tick boundaries hand that copy over.
         _saves.Dispose();
 
+        // The loading thread next, and the screens' atlas pages after it: a pass carries pages to the GPU,
+        // and the pages are textures of the host's own renderer, so both go before the host below.
+        _loading.Dispose();
+        DrawUntilTheAtlasPagesHaveLanded();
+        _screens.Dispose();
+
         // The host next: it stops the simulation that reads the packs' content and writes to the log.
         _host.Dispose();
         _packs.Dispose();
         _metrics.Dispose();
         _log.Dispose();
+    }
+
+    // Draws frames until the glyph atlas is carrying nothing to the GPU, which is what lets its pages be
+    // given up: a page whose rows are still in flight refuses, because a frame the GPU has not finished may
+    // be reading those pixels (Economicon.Render, Texture.Dispose). The loading thread has stopped by the
+    // time this runs, so no new rows are written and the count only falls. A run that drew its last frame
+    // moments after the atlas was refilled is the case this is here for: the frames below are the ones it
+    // would have drawn had it played on.
+    private void DrawUntilTheAtlasPagesHaveLanded()
+    {
+        for (var frame = 0;
+            frame < MostFramesAnAtlasPageTakesToLand && _screens.PagesWaitingForTheGpu > 0;
+            frame++)
+        {
+            _host.NextFrame(Background);
+        }
     }
 
     // What a run carried on from, gathered in Open and handed to the constructor whole: what the clock made
@@ -390,9 +482,12 @@ internal sealed class IdleGameRun : IDisposable
     // The window the frames are drawn into, hidden and taking the keyboard from nothing.
     private static GameHost TheHost(JsonLinesLog log, PackSet packs, IdleGameArguments arguments)
     {
-        // Room for every workshop a game stands, which is the most sprites one frame of it draws.
+        // Room for every workshop a game stands and for the screen drawn over them: a quad and a glyph of
+        // the interface reach the GPU as sprites of the same frame.
         var renderer = new RendererSettings(
-            FramesInFlight: 2, MostWorkshops, RendererSettings.DefaultUploadBytesPerFrame);
+            FramesInFlight: 2,
+            MostWorkshops + GameScreens.MostSprites,
+            RendererSettings.DefaultUploadBytesPerFrame);
         return new GameHost(
             log,
             renderer,
@@ -411,13 +506,23 @@ internal sealed class IdleGameRun : IDisposable
     /// <summary>Where the pack that holds the look of the workshops sits under a content folder.</summary>
     private static string TheLookRootUnder(string contentRoot) => Path.Combine(contentRoot, "IdleGameLook");
 
+    /// <summary>Where the pack that holds the game's screens sits under a content folder.</summary>
+    private static string TheScreensRootUnder(string contentRoot) =>
+        Path.Combine(contentRoot, "IdleGameScreens");
+
     // The packs the game plays out of, or a failure naming where they were looked for and what was wrong
-    // with them: nothing else the run does makes sense without its content. The look is a pack of its own
-    // over the game's, because a load that runs the simulation alone registers no material def type
-    // (samples/IdleGameLook/pack.json).
+    // with them: nothing else the run does makes sense without its content. The look and the screens are
+    // packs of their own over the game's, because a load that runs the simulation alone registers neither a
+    // material nor a screen def type (samples/IdleGameLook/pack.json,
+    // samples/IdleGameScreens/pack.json).
     private static PackSet OpenThePacks(string contentRoot)
     {
-        ImmutableArray<string> roots = [TheContentRootUnder(contentRoot), TheLookRootUnder(contentRoot)];
+        ImmutableArray<string> roots =
+        [
+            TheContentRootUnder(contentRoot),
+            TheLookRootUnder(contentRoot),
+            TheScreensRootUnder(contentRoot),
+        ];
         var packs = PackSet.Open(roots);
         if (packs.Ok)
         {
@@ -433,13 +538,26 @@ internal sealed class IdleGameRun : IDisposable
     // Everything the packs say, read once on the thread that opened them: the defs and rules the world is
     // built from, the material defs a frame draws the yard with, and the fingerprint of the lot, which is
     // what a save of this game records so a load can say what it was saved with and what it needs.
-    private static (DefDatabase Defs, CompiledRules Rules, PackMaterials Materials, ContentFingerprint Fingerprint)
-        TheContent(PackSet packs)
+    private static (DefDatabase Defs, CompiledRules Rules, PackMaterials Materials, ScreenLook Look,
+        ContentFingerprint Fingerprint) TheContent(PackSet packs, JsonLinesLog log)
     {
-        IModule[] modules = [new IdleModule(), new IdleLookModule()];
+        IModule[] modules = [new IdleModule(), new IdleLookModule(), new IdleScreensModule()];
         var defTypes = ModuleDefTypes.Of(modules);
         var materials = new PackMaterials();
-        var content = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(modules), materials.Load);
+        var themes = new ThemeLibrary();
+        var texts = new TextLibrary(log.CreateLogger("engine:text"));
+        var screens = new ScreenLibrary(new WidgetTypes(), TheViewModelsTheScreensRead());
+
+        // The look and the wording stages run before the screens', because a layout names the style classes
+        // and the texts they declare and the screens' own stage checks a name against them.
+        var content = ContentLoad.Of(
+            packs,
+            defTypes,
+            ModuleRuleValues.Of(modules),
+            materials.Load,
+            themes.Load,
+            texts.Load,
+            screens.Load);
         if (!content.Ok)
         {
             throw new InvalidOperationException(
@@ -456,7 +574,102 @@ internal sealed class IdleGameRun : IDisposable
             defTypes,
             [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))],
             []);
-        return (content.Database!, content.Rules, materials, fingerprint);
+        return (
+            content.Database!,
+            content.Rules,
+            materials,
+            TheLookOfTheScreens(packs, log, themes, texts, screens),
+            fingerprint);
+    }
+
+    // The view models the screens' layouts may name, which is the one this game has. A screen's view and
+    // every binding of its widgets is checked against these when the layout loads, so a name the view model
+    // has not is a fault of the pack rather than a widget that opens showing nothing.
+    private static ViewModelTypes TheViewModelsTheScreensRead()
+    {
+        var views = new ViewModelTypes();
+        views.Register(new NamespacedId("idle.screens:screens"), ViewModelType.Of<GameReadings>(GameScreens.View));
+        return views;
+    }
+
+    // Everything the screens are styled, worded and drawn with, read on the thread that opened the packs: the
+    // font the theme's styles name is registered and read here, and the switch that carries a look onto the
+    // screen is given a thread of its own to load on.
+    private static ScreenLook TheLookOfTheScreens(
+        PackSet packs, JsonLinesLog log, ThemeLibrary themes, TextLibrary texts, ScreenLibrary screens)
+    {
+        var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));
+        var presentation = new PresentationContent(themes, fonts, packs.Lookup, NoIconIsAsked);
+        var faults = new List<ContentError>();
+        var registered = presentation.RegisterTheFontsTheStylesName(faults);
+        if (faults.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The fonts the idle game's theme names could not be read: "
+                + string.Join("; ", faults.Select(fault => fault.Message)));
+        }
+
+        // One font, so the number the face is read by is zero and one draw list draws the whole screen.
+        if (registered != 1)
+        {
+            throw new InvalidOperationException(
+                $"The idle game's theme names {registered} fonts, and its screens are drawn from one.");
+        }
+
+        ScreenLoadingThread.Once(() => fonts.Load());
+        if (!fonts.TryFace(TheOnlyFont, out var face))
+        {
+            throw new InvalidOperationException(
+                $"The idle game's font '{GameScreens.BodyFont}' was registered but could not be read.");
+        }
+
+        var glyphs = new GlyphSupply(
+            new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
+            fonts,
+            GlyphPixelsPerFrame,
+            log.CreateLogger("engine:text"));
+        return new ScreenLook
+        {
+            Screens = screens,
+            Texts = texts,
+            Content = presentation,
+            // The load of a switch runs where the engine puts it by default, off the thread that draws: a
+            // game that owns a thread for it would have to keep that thread idle for the one switch this
+            // game makes (PresentationSwitch).
+            Switching = new PresentationSwitch(
+                texts, fonts, glyphs, MostFramesAWarmingTakes, log.CreateLogger("engine:ui")),
+            Glyphs = glyphs,
+            Face = face,
+        };
+    }
+
+    // Nothing the game's theme styles names an icon, so being asked for one means a style of some pack named
+    // one and the game has no renderer to read it with outside a frame. The switch catches what its load
+    // throws and throws it again on the thread that draws, so this is a fault a run reports rather than a
+    // thread that dies quietly (PresentationSwitch.Advance).
+    private static ArtTexture NoIconIsAsked(NamespacedId icon) =>
+        throw new InvalidOperationException(
+            $"A style of the idle game's theme names icon '{icon}', and the game draws no themed icons.");
+
+    // The screen the line asked for, checked against the screens the load published: which screens there are
+    // is the pack's to say, so a line naming one no pack declares is told what there is.
+    private static NamespacedId TheScreenAskedFor(
+        ScreenLook look, string asked, PackSet packs, MetricSampler metrics, JsonLinesLog log)
+    {
+        if (look.Screens.Screens.FirstOrDefault(
+            screen => string.Equals(screen.Id.ToString(), asked, StringComparison.Ordinal)) is { } found)
+        {
+            return found.Id;
+        }
+
+        // What was opened before the packs were read is given up on the way out, so a refused line leaves no
+        // window, thread or file handle of a run that never opened.
+        var declared = string.Join(", ", look.Screens.Screens.Select(screen => screen.Id.ToString()));
+        packs.Dispose();
+        metrics.Dispose();
+        log.Dispose();
+        throw new InvalidOperationException(
+            $"The idle game's packs declare no screen called '{asked}'. They declare: {declared}.");
     }
 
     // Starts the simulation and gives back the saving it built and what the run carries on from. The time

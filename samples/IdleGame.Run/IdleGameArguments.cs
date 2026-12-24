@@ -19,6 +19,7 @@ namespace IdleGame.Run;
 /// <param name="SaveSlot">The slot the run saves to once it has played, or null to save none by hand.</param>
 /// <param name="LoadSlot">The slot the run carries a saved game on from, or null to start a new game.</param>
 /// <param name="AwayCapSeconds">The longest absence the game carries on for, or zero to carry none on.</param>
+/// <param name="Screen">The <c>pack:name</c> of the screen the run shows, as the base pack's layout names it.</param>
 internal sealed record IdleGameArguments(
     long Ticks,
     int Seed,
@@ -29,14 +30,21 @@ internal sealed record IdleGameArguments(
     int AutosaveSeconds = IdleGameArguments.DefaultAutosaveSeconds,
     int? SaveSlot = null,
     int? LoadSlot = null,
-    int AwayCapSeconds = TimeAway.DefaultCapSeconds)
+    int AwayCapSeconds = TimeAway.DefaultCapSeconds,
+    string Screen = IdleGameArguments.DefaultScreen)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: IdleGame.Run [--ticks <whole number>] [--seed <whole number>]"
         + " [--size <width>x<height>] [--report <file.json>] [--saves <folder>]"
         + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>] [--load <slot>]"
-        + " [--away-cap-seconds <whole number, 0 for none>]";
+        + " [--away-cap-seconds <whole number, 0 for none>] [--screen <pack:name>]";
+
+    /// <summary>
+    /// The screen a run shows when the line names none: the workshops, which is what a new game opens on.
+    /// The ID is the base pack's own, so a pack that renames the screen renames what a line asks for.
+    /// </summary>
+    public const string DefaultScreen = "idle.screens:workshops";
 
     /// <summary>
     /// How many ticks of the game a run plays when the line does not name a number: one, which is what shows
@@ -117,6 +125,7 @@ internal sealed record IdleGameArguments(
         "--report" or "--saves" or "--autosave-seconds" or "--save-slot" =>
             ReadWhereItsFilesGo(option, value, ref arguments),
         "--load" or "--away-cap-seconds" => ReadWhatIsCarriedOn(option, value, ref arguments),
+        "--screen" => ReadTheScreen(value, ref arguments),
         _ => $"The option '{option}' is not one a run takes.",
     };
 
@@ -185,6 +194,20 @@ internal sealed record IdleGameArguments(
             default:
                 return $"--away-cap-seconds needs a whole number from 0 to {TimeAway.LongestCapSeconds}. Got: '{value}'.";
         }
+    }
+
+    // The screen the run shows. Which screens there are is the pack's to say and not this program's, so the
+    // value is read for the shape of an ID here and checked against the screens the load published in the
+    // run itself, which is where the list of them is.
+    private static string? ReadTheScreen(string value, ref IdleGameArguments arguments)
+    {
+        if (value.Split(':') is not [{ Length: > 0 }, { Length: > 0 }])
+        {
+            return $"--screen needs a screen's ID written as <pack>:<name>. Got: '{value}'.";
+        }
+
+        arguments = arguments with { Screen = value };
+        return null;
     }
 
     // An option's value and not the next option: a missing value would otherwise be read as one. A negative

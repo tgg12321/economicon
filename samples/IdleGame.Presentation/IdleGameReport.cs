@@ -30,6 +30,10 @@ namespace IdleGame.Presentation;
 /// What the game's screens were showing: the tick the numbers came from, the purse, how much content there
 /// is to show, and what the price chart holds.
 /// </param>
+/// <param name="Screen">
+/// What the run had on screen: which of the base pack's screens was on view, the look and wording it was
+/// drawn in, and the whole widget tree, so an agent reads a screen without a window.
+/// </param>
 /// <param name="Saves">
 /// What the run's saving came to: where the slots live, how often the game saves itself, how many saves
 /// were written and what every slot holds.
@@ -57,6 +61,7 @@ public sealed record IdleGameReport(
     string Host,
     WorkshopsDrawn Workshops,
     ReadingsShown Readings,
+    ScreenShown Screen,
     SavesShown Saves,
     TimeAwayShown Away)
 {
@@ -93,6 +98,7 @@ public sealed record IdleGameReport(
             json.WriteBoolean("played", this.Played);
             this.Workshops.Write(json, "workshops");
             this.Readings.Write(json, "readings");
+            this.Screen.Write(json, "screen");
             this.Saves.Write(json, "saves");
             this.Away.Write(json, "timeAway");
 

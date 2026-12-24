@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The look the idle game's screens are drawn in. Every colour, font and spacing on a screen is here and
+// none of them is written in the game's code: a mod that patches one of these styles changes the picture.
+[
+  { "type": "engine:ui-theme", "id": "idle.screens:dusk" },
+
+  // The panel and the rows inside it: the spacing between children and how they are set out.
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-column",
+    "theme": "idle.screens:dusk", "widget": "engine:column",
+    "background": "#14141e", "surface": "#1e2030", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "hoveredSurface": "#2a2d42",
+    "font": "idle.screens:body", "fontSize": { "pixels": 14 },
+    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch"
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-row",
+    "theme": "idle.screens:dusk", "widget": "engine:row",
+    "background": "#14141e", "surface": "#1e2030", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "hoveredSurface": "#2a2d42",
+    "font": "idle.screens:body", "fontSize": { "pixels": 14 },
+    "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch"
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-text",
+    "theme": "idle.screens:dusk", "widget": "engine:text",
+    "background": "#14141e", "surface": "#1e2030", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "hoveredSurface": "#2a2d42",
+    "font": "idle.screens:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 28 },
+    "padding": { "left": 4, "top": 4, "right": 4, "bottom": 4 }
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-button",
+    "theme": "idle.screens:dusk", "widget": "engine:button",
+    "background": "#14141e", "surface": "#263150", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "hoveredSurface": "#31406a",
+    "disabledSurface": "#202232", "disabledForeground": "#6a6c80",
+    "font": "idle.screens:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 32 },
+    "padding": { "left": 10, "top": 6, "right": 10, "bottom": 6 }
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-table",
+    "theme": "idle.screens:dusk", "widget": "engine:table",
+    "background": "#14141e", "surface": "#1b1d2b", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "hoveredSurface": "#2a2d42",
+    "disabledSurface": "#202232", "disabledForeground": "#6a6c80",
+    "font": "idle.screens:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 24 },
+    "padding": { "left": 6, "top": 3, "right": 6, "bottom": 3 }
+  },
+  // The price chart: the plot behind the line, the grid across it and the ink of its axis labels.
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-line-chart",
+    "theme": "idle.screens:dusk", "widget": "engine:line-chart",
+    "background": "#101520", "surface": "#101520", "foreground": "#aab0c0",
+    "accent": "#7fd4a8", "hoveredSurface": "#1b2130", "grid": "#2b3542",
+    "font": "idle.screens:body", "fontSize": { "pixels": 12 }
+  },
+  // The mark round the widget holding the keyboard, which belongs to the screen and not to any widget kind.
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-focus-mark",
+    "theme": "idle.screens:dusk", "widget": "engine:focus-mark",
+    "accent": "#7fd4a8", "thickness": { "pixels": 2 }
+  }
+]

@@ -15,7 +15,7 @@ public class IdleGameReportTests
     private static IdleGameReport AReport(int frames = 8, long requested = 4, long tick = 12) =>
         new("/content/IdleGame/pack", ["idle"], Seed: 1, Width: 640, Height: 360, Visible: false, frames,
             requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""", TheWorkshopsDrawn,
-            TheReadingsShown, TheSavesShown, TheTimeAwayShown);
+            TheReadingsShown, TheScreenShown, TheSavesShown, TheTimeAwayShown);
 
     /// <summary>A frame that drew three workshops, each on its own patch of yard, in one batch of each.</summary>
     private static WorkshopsDrawn TheWorkshopsDrawn =>
@@ -26,6 +26,14 @@ public class IdleGameReportTests
     private static ReadingsShown TheReadingsShown =>
         new(ShownTick: 11, Purse: 250, Goods: 3, Kinds: 3, Upgrades: 3, Bought: 1, ShownGood: 0,
             ShownPrice: 7.5, PricePoints: 11);
+
+    /// <summary>
+    /// What the screen showed: which of the packs' screens was on view, the look and language it was drawn
+    /// in, and the widget tree itself, which goes into the report as it stands.
+    /// </summary>
+    private static ScreenShown TheScreenShown =>
+        new("idle.screens:market", "idle.screens:dusk", Language: "en", Widgets: 9, GlyphsDrawn: 74,
+            GlyphsPending: 0, Sprites: 96, DrawCalls: 3, Tree: """{"frame":8,"total":9}""");
 
     /// <summary>
     /// What the saving came to: where the slots live, how often the game saves itself, and what two of the
@@ -119,6 +127,45 @@ public class IdleGameReportTests
             Assert.That(shown.GetProperty("shownPrice").GetDouble(), Is.EqualTo(7.5));
             Assert.That(shown.GetProperty("pricePoints").GetInt32(), Is.EqualTo(11));
         });
+    }
+
+    /// <summary>
+    /// What the screen adds to the report: the screen on view by its ID, the look and the language it was
+    /// drawn in, what its text cost the GPU, and the widget tree written through whole, so an agent reads
+    /// the screen a player would see and aims a click by ID without a window (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void ToJson_OfARunShowingAScreen_NamesItAndCarriesItsWidgetTreeWhole()
+    {
+        using var json = JsonDocument.Parse(AReport().ToJson());
+
+        var shown = json.RootElement.GetProperty("screen");
+        Assert.Multiple(() =>
+        {
+            Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:market"));
+            Assert.That(shown.GetProperty("look").GetString(), Is.EqualTo("idle.screens:dusk"));
+            Assert.That(shown.GetProperty("language").GetString(), Is.EqualTo("en"));
+            Assert.That(shown.GetProperty("widgets").GetInt32(), Is.EqualTo(9));
+            Assert.That(shown.GetProperty("glyphsDrawn").GetInt32(), Is.EqualTo(74));
+            Assert.That(shown.GetProperty("glyphsPending").GetInt32(), Is.Zero);
+            Assert.That(shown.GetProperty("sprites").GetInt32(), Is.EqualTo(96));
+            Assert.That(shown.GetProperty("drawCalls").GetInt32(), Is.EqualTo(3));
+            Assert.That(shown.GetProperty("tree").GetProperty("total").GetInt32(), Is.EqualTo(9));
+        });
+    }
+
+    // A run that has shown no screen yet has no tree to write, and null is what a reader is given rather
+    // than an empty object it would have to tell from a screen of no widgets.
+    [Test]
+    public void ToJson_OfARunThatHasLaidOutNoScreen_WritesTheTreeAsNull()
+    {
+        var report = AReport() with { Screen = TheScreenShown with { Tree = null } };
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.That(
+            json.RootElement.GetProperty("screen").GetProperty("tree").ValueKind,
+            Is.EqualTo(JsonValueKind.Null));
     }
 
     // A run whose world published nothing showed no numbers either, so the tick they came from is null.

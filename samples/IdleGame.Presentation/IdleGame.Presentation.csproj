@@ -31,5 +31,23 @@
          (samples/IdleGameLook/pack.json). -->
     <Content Include="../IdleGameLook/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/IdleGameLook/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The pack that holds the game's screens, their look and their wording, shipped beside the binaries the
+         same way. It is a pack of its own and not part of the look above because the engine's own tool knows
+         these seven def types and knows no material def type, so a pack holding both could not be read by
+         `econ content validate` (work/m7-idle-game/progress.md, T6). -->
+    <Content Include="../IdleGameScreens/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the screens' theme names, on the path the font library derives from an ID, and its licence
+         beside it. It is the one font the repository holds (src/Economicon.Cli/fonts), linked rather than
+         copied so the bytes exist once; the Apache-2.0 notice has to travel with them. -->
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/fonts/idle.screens/body.ttf" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/fonts/idle.screens/body-LICENSE.txt" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/fonts/idle.screens/body-README.md" />
   </ItemGroup>
 </Project>
