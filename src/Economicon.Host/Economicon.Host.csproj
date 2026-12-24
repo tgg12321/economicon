@@ -5,5 +5,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
+    <!-- The mixer and the sound device a frame pumps (GameHost.Audio.cs). The frame of a host making no
+         sound names no type of it, so a run that plays nothing loads none of it
+         (Economicon.Cli.WithoutAudio.Tests). -->
+    <ProjectReference Include="../Economicon.Audio/Economicon.Audio.csproj" />
   </ItemGroup>
 </Project>

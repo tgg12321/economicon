@@ -55,6 +55,9 @@ public abstract partial class SoundDevice : IDisposable
     private long _underrunFrames;
     private bool _runningDry;
 
+    // Only the frame thread writes and reads this, inside Pump, so it needs no Volatile of its own.
+    private long _blocksMixed;
+
     /// <summary>A device that says what becomes of it to <paramref name="log"/>, or to nothing at all.</summary>
     protected SoundDevice(JsonLinesLogger? log = null) => _log = log;
 
@@ -82,6 +85,13 @@ public abstract partial class SoundDevice : IDisposable
     /// device runs dry.
     /// </summary>
     public int Ahead => (int)((Volatile.Read(ref _mixed) - Volatile.Read(ref _taken)) / Mixer.Channels);
+
+    /// <summary>
+    /// Blocks of <see cref="BlockFrames"/> the frame thread has mixed for this device. A frame of a game at
+    /// 144 fps mixes one or none, so this counting up over a run is how a host or an agent sees that the
+    /// mixer is really being asked for sound rather than standing still (.claude/rules/visibility.md).
+    /// </summary>
+    public long BlocksMixed => _blocksMixed;
 
     /// <summary>
     /// Opens the machine's default playback device and starts it taking <paramref name="mixer"/>'s samples on
@@ -303,6 +313,7 @@ public abstract partial class SoundDevice : IDisposable
             var at = (int)(_mixed % RingSamples);
             _mixer!.Render(_ahead.AsSpan(at, BlockFrames * Mixer.Channels));
             Volatile.Write(ref _mixed, _mixed + (BlockFrames * Mixer.Channels));
+            _blocksMixed++;
         }
     }
 

@@ -16,6 +16,7 @@ Economicon.Host.GameHost.InputStep.get -> Economicon.Host.TakeInput?
 Economicon.Host.GameHost.InputStep.set -> void
 Economicon.Host.GameHost.NextFrame(Economicon.Render.Rgba clear) -> Economicon.Render.FrameReport!
 Economicon.Host.GameHost.OpenEvents<T>(Economicon.Core.NamespacedId id, int capacity = 1024) -> Economicon.Host.OutboundEvents<T>!
+Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer, Economicon.Audio.SoundDevice! device) -> bool
 Economicon.Host.GameHost.OpenView(Economicon.Core.NamespacedId id, Economicon.Host.DrawView! draw) -> void
 Economicon.Host.GameHost.OpenView<T>(Economicon.Core.NamespacedId id, Economicon.Core.IViewBuffer<T>! buffer, System.Action! subscribe, System.Action! unsubscribe, System.Action<Economicon.Host.ViewFrame, Economicon.Host.ViewLease<T>>! draw, bool interpolate = false) -> void
 Economicon.Host.GameHost.QueueOrder(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
@@ -43,12 +44,30 @@ Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
 Economicon.Host.HostFrameReport.ResponseSubmission.get -> long?
 Economicon.Host.HostFrameReport.RowsCompared.get -> int
 Economicon.Host.HostFrameReport.RowsRebuilt.get -> int
+Economicon.Host.HostFrameReport.Sound.get -> Economicon.Host.SoundFrame?
 Economicon.Host.HostFrameReport.ToJson() -> string!
 Economicon.Host.OutboundEvents<T>
 Economicon.Host.OutboundEvents<T>.Take(long tick, System.ReadOnlySpan<T> published) -> void
 Economicon.Host.OutboundEvents<T>.TryRead(out long tick, out T payload) -> bool
 Economicon.Host.SessionPort
 Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Action<long>? takeEvents = null) -> void
+Economicon.Host.SoundFrame
+Economicon.Host.SoundFrame.BlocksMixed.get -> long
+Economicon.Host.SoundFrame.BlocksMixed.init -> void
+Economicon.Host.SoundFrame.Deconstruct(out int VoicesPlaying, out long VoicesRefused, out long BlocksMixed, out long FramesPlayed, out int FramesAhead, out long Underruns) -> void
+Economicon.Host.SoundFrame.Equals(Economicon.Host.SoundFrame other) -> bool
+Economicon.Host.SoundFrame.FramesAhead.get -> int
+Economicon.Host.SoundFrame.FramesAhead.init -> void
+Economicon.Host.SoundFrame.FramesPlayed.get -> long
+Economicon.Host.SoundFrame.FramesPlayed.init -> void
+Economicon.Host.SoundFrame.SoundFrame() -> void
+Economicon.Host.SoundFrame.SoundFrame(int VoicesPlaying, long VoicesRefused, long BlocksMixed, long FramesPlayed, int FramesAhead, long Underruns) -> void
+Economicon.Host.SoundFrame.Underruns.get -> long
+Economicon.Host.SoundFrame.Underruns.init -> void
+Economicon.Host.SoundFrame.VoicesPlaying.get -> int
+Economicon.Host.SoundFrame.VoicesPlaying.init -> void
+Economicon.Host.SoundFrame.VoicesRefused.get -> long
+Economicon.Host.SoundFrame.VoicesRefused.init -> void
 Economicon.Host.SubmitOrder
 Economicon.Host.TakeInput
 Economicon.Host.ViewFrame
@@ -68,7 +87,12 @@ Economicon.Host.ViewLease<T>.Rows.get -> System.ReadOnlySpan<T>
 Economicon.Host.ViewLease<T>.Tick.get -> long
 Economicon.Host.ViewLease<T>.ViewLease() -> void
 const Economicon.Host.GameHost.DefaultEventCapacity = 1024 -> int
+override Economicon.Host.SoundFrame.GetHashCode() -> int
+static Economicon.Host.SoundFrame.operator !=(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
+static Economicon.Host.SoundFrame.operator ==(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
 virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.Host.GameHost.TextInputStarted.get -> bool
+~override Economicon.Host.SoundFrame.Equals(object obj) -> bool
+~override Economicon.Host.SoundFrame.ToString() -> string

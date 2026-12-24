@@ -124,6 +124,7 @@ Economicon.Audio.SoundDef.Volume.get -> Economicon.Core.Fixed64
 Economicon.Audio.SoundDef.Volume.init -> void
 Economicon.Audio.SoundDevice
 Economicon.Audio.SoundDevice.Ahead.get -> int
+Economicon.Audio.SoundDevice.BlocksMixed.get -> long
 Economicon.Audio.SoundDevice.Dispose() -> void
 Economicon.Audio.SoundDevice.Play(Economicon.Audio.Mixer! mixer) -> bool
 Economicon.Audio.SoundDevice.Played.get -> long

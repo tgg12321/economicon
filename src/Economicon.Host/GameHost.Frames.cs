@@ -15,25 +15,7 @@ public sealed partial class GameHost
         _driver?.CheckFault();
         ForgetTheLastFrame();
         _pumpStart = Stopwatch.GetTimestamp();
-        _events.NextFrame();
-        var taken = WhatTheInterfaceTook();
-        AskTheSystemForText(taken.TextIsBeingTyped);
-        Bindings.Resolve(_events.Input, taken);
-        Report.HostFrame = _events.Input.Frame;
-        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
-        Report.ResponseFrame = null;
-        Report.Shown.Clear();
-        CountDroppedEvents();
-        if (_events.Input.WindowCloseRequested)
-        {
-            RequestStop();
-        }
-
-        if (!StopRequested)
-        {
-            _commands?.SubmitWhatWasPressed(Bindings);
-        }
-
+        PumpTheInterface();
         BeginPicture(clear);
         _drawing = true;
         FrameReport report;
@@ -57,8 +39,39 @@ public sealed partial class GameHost
             RecordSubmission(report);
         }
 
+        // After the views, so a sound a view started in answer to this frame's events is in the samples this
+        // frame mixes, and after the picture was submitted, so the GPU works while the frame thread mixes.
+        if (_sounding)
+        {
+            PumpTheSound();
+        }
+
         AttributeCompletedResponse(report);
         return report;
+    }
+
+    // Everything the frame reads before a view draws: the system's events, the input state they make, the
+    // bindings they resolve and the orders a press submits.
+    private void PumpTheInterface()
+    {
+        _events.NextFrame();
+        var taken = WhatTheInterfaceTook();
+        AskTheSystemForText(taken.TextIsBeingTyped);
+        Bindings.Resolve(_events.Input, taken);
+        Report.HostFrame = _events.Input.Frame;
+        Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
+        Report.ResponseFrame = null;
+        Report.Shown.Clear();
+        CountDroppedEvents();
+        if (_events.Input.WindowCloseRequested)
+        {
+            RequestStop();
+        }
+
+        if (!StopRequested)
+        {
+            _commands?.SubmitWhatWasPressed(Bindings);
+        }
     }
 
     // The per-frame numbers hold only what this frame did, unlike the totals beside them, so each one starts
