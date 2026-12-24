@@ -62,7 +62,7 @@ an unattended session stops them ten minutes later and their work is lost.
 ## 4. Verify
 - `pwsh -NoProfile -File scripts/check.ps1` (the fast check) must be green. The full check runs on CI, on the
   goal's pull request; run it here only when the task added or changed slow tests, and then run
-  just those (`dotnet test tests/<Project> --filter "FullyQualifiedName~<Name>"`). If CI reports a red full
+  just those (`dotnet test tests/<Project> -m:8 --filter "FullyQualifiedName~<Name>"`). If CI reports a red full
   check from an earlier push, fixing it comes first.
 - Check each acceptance criterion against a test that proves it.
 - Look at what you built, not only at the tests: run it through the `econ` CLI or the control API (a scenario,

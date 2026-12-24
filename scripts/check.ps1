@@ -35,6 +35,10 @@ $nested = [Environment]::GetEnvironmentVariable($NestedGateVariable) -eq '1'
 $BusyPcShare = 0.10
 . (Join-Path $PSScriptRoot 'machine-load.ps1')
 $FastHangTimeout = '5m'
+# How many programs MSBuild may build with or run test projects in at once. Its default is one per processor, 32 on
+# the owner's PC, and each holds about 40 MB until the command ends: with six agents working the PC ran out of
+# memory. Owner decision, 2026-12-24. Other dotnet commands take the same number as -m:8 (CLAUDE.md).
+$BuildHelpers = [math]::Min(8, [Environment]::ProcessorCount)
 $MaxSourceFileLines = 400
 
 $repo = [System.IO.Path]::GetFullPath((git rev-parse --show-toplevel).Trim())
@@ -88,7 +92,7 @@ function Invoke-Git([string[]]$Arguments) {
 # ---------------------------------------------------------------------------------------------------------
 function Test-Build {
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
-    $output = dotnet build $Solution -c $configuration --nologo -v q -clp:NoSummary 2>&1
+    $output = dotnet build $Solution "-m:$BuildHelpers" -c $configuration --nologo -v q -clp:NoSummary 2>&1
     $ok = $LASTEXITCODE -eq 0
     Write-Step 'build' $ok $timer
     if (-not $ok) {
@@ -163,7 +167,7 @@ function Test-Suite {
         $runOk = $true
         foreach ($pass in $passes) {
             $filter = if ($Full) { $pass } else { "TestCategory!=Slow&$pass" }
-            $testArgs = @('test', $Solution, '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
+            $testArgs = @('test', $Solution, "-m:$BuildHelpers", '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
                 '--logger', 'trx', '--results-directory', $resultsDir, '--filter', $filter)
             if (-not $Full) { $testArgs += @('--blame-hang-timeout', $FastHangTimeout) }
             $output += & dotnet @testArgs 2>&1

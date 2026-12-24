@@ -8,7 +8,7 @@ description: The red-green-refactor cycle every code change follows. Use wheneve
 Repeat for each small behavior (minutes, not hours, per cycle):
 
 1. **Red.** Write one test for the next behavior. Run only that test:
-   `dotnet test <test project> --filter "FullyQualifiedName~<TestName>"`.
+   `dotnet test <test project> -m:8 --filter "FullyQualifiedName~<TestName>"`.
    It must fail, and for the right reason (an assertion about the missing behavior, not a typo or a missing
    file). Keep the failure message: it goes in the commit message or progress note. A test that was never seen
    failing is not accepted. For a bug fix, the red test reproduces the bug.

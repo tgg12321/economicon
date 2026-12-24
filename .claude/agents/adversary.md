@@ -35,7 +35,7 @@ Work in your own throwaway worktree so the goal branch is never touched. From th
 2. Read the full change: `git diff $(git merge-base HEAD origin/main)..HEAD --stat`, then the diff itself, then
    the surrounding code.
 3. Run `pwsh -NoProfile -File scripts/check.ps1`, and the slow tests of what the goal changed
-   (`dotnet test tests/<Project> -c Release --filter TestCategory=Slow`). Anything red is your first finding. The full check
+   (`dotnet test tests/<Project> -m:8 -c Release --filter TestCategory=Slow`). Anything red is your first finding. The full check
    runs on CI, on the pull request, and nothing merges until it is green.
 
 ## Attack
