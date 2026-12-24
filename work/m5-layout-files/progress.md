@@ -861,8 +861,11 @@ the per-series field path (`series[0].binding`) buys.
   property of it is left out of the binding pass (`ScreenLibrary.Load.cs:179`). That is T4's shape, not this
   task's: faults of different widgets still all arrive in one run, which is what the test shows.
 
-**Notes for review, with reasons.** The merge's own notes keep their reasons in the entries of the goals that
-made them. This task added one:
+**Notes for review, with reasons.** With the merge committed, the check's note list is four lines. Two came in
+from `main` and keep their reasons in the goals that made them: the renamed
+`EconInfoAndEconBenchEngine_LoadNoSdl_...` test and `ViewModelGenerator.WarmthView.verified.txt`, neither of
+which this branch touched. `src/Economicon.Content/PublicAPI.Unshipped.txt` is T4's, with its reason in that
+entry. The fourth is this task's:
 - `src/Economicon.UI/PublicAPI.Unshipped.txt`: the three new def records, the four `WidgetDef` fields, the two
   `WidgetBinding.Charts` calls, `NeutralLook.PlotInk`, `WidgetType.ColumnReadOfTheRows`, the two new optional
   parameters on `ScreenBindings.Of`, and the three colour parameters that became `Rgba?`. No member was
@@ -876,3 +879,7 @@ made them. This task added one:
   a `chartStyle` record on `StyleDef` would be where it goes.
 - `econ` registers no view models, so a chart pack cannot be loaded clean by the engine's own tool - the same
   follow-up T6 and T7 left, for the same reason.
+- A field a widget's kind does not read is ignored rather than reported: `series` on a text widget loads
+  clean, as `headers` on one already does (`TabsType.cs:63`, and no kind sweeps for fields of other kinds).
+  Not this task's: every kind reports only its own fields, which is the shape T1 chose. A sweep over the
+  fields each kind declares would close it for every kind at once.
