@@ -42,6 +42,13 @@ internal sealed class IdleGameRun : IDisposable
     // (src/Economicon.Cli/IdleGameLoad.cs).
     private const int ChunkSize = CoreLoadModule.ScenarioChunkSize;
 
+    /// <summary>
+    /// The earliest tick a frame can have drawn the game at. Before the world's first publication a frame is
+    /// handed a lease of tick -1 with no rows at all (<see cref="ViewLease{T}"/>), which is a frame that drew
+    /// no game rather than a game with nothing in it.
+    /// </summary>
+    private const long FirstPublishedTick = 0;
+
     private readonly JsonLinesLog _log;
     private readonly MetricSampler _metrics;
     private readonly PackSet _packs;
@@ -88,6 +95,20 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>Whether the run has been asked to stop, by its own frame count or by its window closing.</summary>
     public bool StopRequested => _host.StopRequested;
+
+    /// <summary>
+    /// Whether the run has played what it was asked for: its world has reached <paramref name="ticks"/> and a
+    /// frame has drawn every workshop the game published, each on its own patch of yard. Reaching the tick is
+    /// not enough, because the picture and the yard's geometry arrive in the background and no frame waits
+    /// for them (design section 4.2): a run that stopped on the tick alone would report a picture its frames
+    /// had never finished. Costs nothing and waits for nothing.
+    /// </summary>
+    public bool HasPlayed(long ticks) =>
+        _host.Tick >= ticks
+        && _workshops.ShownTick is >= FirstPublishedTick
+        && _workshops.Ready
+        && _sprites == _workshops.Drawn
+        && _patches == _workshops.Drawn;
 
     /// <summary>
     /// Opens the game as <paramref name="arguments"/> asks for, with its pack read out of

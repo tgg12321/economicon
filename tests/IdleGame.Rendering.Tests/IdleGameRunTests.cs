@@ -107,6 +107,34 @@ public class IdleGameRunTests
     }
 
     /// <summary>
+    /// The fewest ticks a line can ask for, which is where a run would otherwise report a picture it never
+    /// finished: the picture and the yard's geometry reach the GPU in the background, so the loop draws on
+    /// until the workshops are all there rather than stopping on the frame the world reached its tick.
+    /// </summary>
+    [Test]
+    public void Run_AskedForTheFewestTicks_DrawsEveryWorkshopBeforeItReportsWhatItDrew()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(["--ticks", "1", "--size", SmallWindow], output, error);
+
+        using var json = JsonDocument.Parse(output.ToString());
+        var drawn = json.RootElement.GetProperty("workshops");
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+            Assert.That(drawn.GetProperty("ready").GetBoolean(), Is.True, "a resource was still missing");
+
+            // Not the empty lease of tick -1 a frame is handed before the world's first publication.
+            Assert.That(drawn.GetProperty("shownTick").GetInt64(), Is.Not.Negative);
+            Assert.That(drawn.GetProperty("workshops").GetInt32(), Is.EqualTo(TheWorkshopsANewGameStandsWith));
+            Assert.That(drawn.GetProperty("sprites").GetInt32(), Is.EqualTo(TheWorkshopsANewGameStandsWith));
+            Assert.That(drawn.GetProperty("patches").GetInt32(), Is.EqualTo(TheWorkshopsANewGameStandsWith));
+        });
+    }
+
+    /// <summary>
     /// A run whose world cannot reach the ticks it was asked for gives up rather than drawing for ever, and
     /// says how far it got. Without the bound a gate or a script would hang on a world that cannot tick.
     /// </summary>
@@ -127,6 +155,20 @@ public class IdleGameRunTests
             Assert.That(JsonDocument.Parse(output.ToString()).RootElement.GetProperty("played").GetBoolean(),
                 Is.False);
         });
+    }
+
+    /// <summary>
+    /// Reaching the tick a line asked for is not having played it: the picture and the yard's geometry reach
+    /// the GPU in the background, so a run that stopped on the tick alone would report a picture no frame had
+    /// finished drawing. Until a frame has drawn the workshops, the run has not played what it was asked for.
+    /// </summary>
+    [Test]
+    public void HasPlayed_OfARunThatReachedItsTickBeforeAnyFrameDrewTheWorkshops_IsFalse()
+    {
+        using var game = IdleGameRun.Open(ASmallGame(ticks: 1), IdleGameRun.BesideTheProgram);
+
+        Assert.That(
+            game.HasPlayed(ticks: 0), Is.False, "a run counted a picture no frame had drawn as played");
     }
 
     /// <summary>

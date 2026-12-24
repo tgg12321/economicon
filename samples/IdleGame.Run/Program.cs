@@ -95,10 +95,11 @@ internal static class Program
     }
 
     // Draws frame after frame until the run is asked to stop, which this loop asks for itself once the world
-    // has reached the tick the line named. The world runs at its own rate on its own thread, so the frames
-    // here are what a player would see while it does; a window closed from outside asks for the stop first,
-    // and the loop leaves on that frame. The wait bounds a world that cannot tick at all, which would
-    // otherwise leave a run of a script or a gate hanging for ever.
+    // has reached the tick the line named and a frame has drawn the game it reached. The world runs at its
+    // own rate on its own thread, so the frames here are what a player would see while it does; a window
+    // closed from outside asks for the stop first, and the loop leaves on that frame. The wait bounds a world
+    // that cannot tick at all, and a picture whose resources never arrive, either of which would otherwise
+    // leave a run of a script or a gate hanging for ever.
     private static IdleGameReport Play(IdleGameArguments arguments, string content, TimeSpan longestPlay)
     {
         using var game = IdleGameRun.Open(arguments, content);
@@ -106,7 +107,7 @@ internal static class Program
         while (!game.StopRequested)
         {
             game.Frame();
-            if (game.Tick >= arguments.Ticks || waited.Elapsed >= longestPlay)
+            if (game.HasPlayed(arguments.Ticks) || waited.Elapsed >= longestPlay)
             {
                 game.RequestStop();
             }
