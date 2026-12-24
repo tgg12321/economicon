@@ -78,7 +78,7 @@
         "A stopped catch-up can be saved and carried on from, and the run reports the ticks missed, run and left as JSON."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

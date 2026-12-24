@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Testing;
 using IdleGame.Run;
 using NUnit.Framework;
 
@@ -240,6 +241,33 @@ public class CarryingOnFromASaveTests
         Assert.That(hash, Is.EqualTo(played));
     }
 
+    /// <summary>
+    /// A frame drawn while the game is catching up allocates nothing on the thread that draws. The catch-up
+    /// asks for its slices from that thread, once a frame, so a slice that allocated would make a garbage
+    /// collection in the middle of a catch-up of tens of thousands of ticks
+    /// (.claude/rules/performance.md, *Nothing allocates per tick or per frame*).
+    /// </summary>
+    [Test]
+    public void Frame_WhileTheGameCatchesUp_AllocatesNoBytesOnTheThreadThatDraws()
+    {
+        ASavedGame();
+        PutTheSaveDownFor(TimeSpan.FromSeconds(600));
+        using var game = ARunCarryingItOn(TimeAway.DefaultCapSeconds);
+        WarmedFrame.Warm(game);
+
+        var bytes = Allocation.Measure(warmUpRuns: 32, measuredRuns: 64, _ => game.Frame());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bytes, Is.Zero);
+
+            // What was measured, so frames drawn after the catch-up had ended can never be read as frames
+            // drawn while it ran: the ten minutes put down above are far more ticks than these frames ask for.
+            Assert.That(game.CatchingUpStill, Is.True, "the catch-up ended before the frames were measured");
+            Assert.That(game.TicksCaughtUp, Is.GreaterThan(0), "no measured frame ran a slice");
+        });
+    }
+
     /// <summary>Where the game's pack is read from, which is the one beside the test's own binaries.</summary>
     private static string Content => IdleGameRun.BesideTheProgram;
 
@@ -311,7 +339,7 @@ public class CarryingOnFromASaveTests
     private static void StopTheCatchUpOnceItHasRunASlice(IdleGameRun game)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (game.Away().TicksRun == 0 && waited.Elapsed < LongestCatchUp)
+        while (game.TicksCaughtUp == 0 && waited.Elapsed < LongestCatchUp)
         {
             game.Frame();
         }

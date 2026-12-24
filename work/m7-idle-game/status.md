@@ -1,3 +1,3 @@
-**Now:** The game saves itself to slots while it plays; 4 of 10 steps done
+**Now:** The game picks a save up again and carries on the time away; 5 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T20:36:10Z
+**Updated:** 2026-12-24T22:13:00Z

@@ -65,9 +65,6 @@ internal sealed class CatchingUp
     /// <summary>How far the catch-up has got: the ticks run of the ticks missed, and the slices it took.</summary>
     public CatchUpProgress Progress => new(_ticksRun, _ticksMissed, _slicesRun);
 
-    /// <summary>The ticks the game missed that have not been run, which a stop leaves standing.</summary>
-    public long TicksLeft => _ticksMissed - _ticksRun;
-
     /// <summary>Whether the catch-up was asked to stop before it had run every tick the game missed.</summary>
     public bool Stopped => _stopped;
 

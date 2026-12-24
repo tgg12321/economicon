@@ -234,6 +234,13 @@ internal sealed class IdleGameRun : IDisposable
     public void StopCatchingUp() => _catchingUp?.Stop();
 
     /// <summary>
+    /// How many of the ticks the game missed have been run. Read once a frame by the loop that draws, so it
+    /// counts rather than gathering a report: a frame of this game allocates nothing
+    /// (.claude/rules/performance.md).
+    /// </summary>
+    public long TicksCaughtUp => _catchingUp?.Progress.TicksDone ?? 0;
+
+    /// <summary>
     /// Asks the simulation for the hash of its state at its next tick boundary, running no tick for it, so a
     /// run can be compared with another without any other thread reading stores a tick is changing.
     /// </summary>
@@ -484,6 +491,10 @@ internal sealed class IdleGameRun : IDisposable
             jobs => TheGame(
                 log, metrics, defs, rules, jobs, host, workshops, readings, slots, fingerprint, arguments,
                 out saves, out refused));
+
+        // The rate this game plays at, named here rather than left to whatever the host schedules by
+        // default: TimeAway counts the missed ticks at this rate, so the two must be the same number.
+        host.QueueSpeed(TimeAway.TicksPerSecond);
 
         // After the simulation has started and before the first frame: the catch-up pauses the schedule, so
         // the only ticks that run are the ones the game really missed. A game that was away no time at all,

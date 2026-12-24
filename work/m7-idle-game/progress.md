@@ -659,3 +659,100 @@ says so where an agent reads it.
   only holds on an idle PC is against the rule the owner set for agents working while he plays
   (`docs/agents/workflow.md`), so it is worth his eye: the clock test could assert what it is really about,
   that real time passed at all, rather than how much.
+
+## 2026-12-24 - T5: carrying the game on for the time it was away
+
+A run now picks a saved game up again. `--load <slot>` restores that slot into the world on the thread that
+owns it, before any view has published anything, and gives the session the save was taken in back to the
+session playing it. The time away is worked out on the thread that opened the run, never inside a tick: the
+slot's own file says when the game was put down, the wall clock says what time it is now, and `TimeAway`
+turns the two into whole ticks, capped. `CatchingUp` then asks the simulation for those ticks 200 at a time
+with the schedule paused, so the only ticks that run are the ones the game missed, the frames go on being
+drawn while they run, and a stop leaves whole slices of whole ticks behind it. `TimeAwayShown` puts the slot,
+the absence, the cap and the ticks missed, run and left into the report as JSON.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 350.7s (build, fast tests, guard scan). New tests: 9 in
+`IdleGame.Run.Tests` (`TimeAwayTests`: a minute of ticks, part of a tick, the cap, a clock set back, a cap of
+nothing, a cap of less than nothing), 3 more in `IdleGameReportTests` (the time away as JSON, a new game's
+nulls, a refused slot), 6 more `[TestCase]`s in `IdleGameArgumentsTests`, and 8 in
+`IdleGame.Rendering.Tests/CarryingOnFromASaveTests`: the ticks of a few seconds run and reported, the cap's
+ticks and no more past the cap, nothing at all with the clock standing before the save, a stop leaving whole
+slices run and the rest owed, a stopped game saved and picked up where it stopped, a slot holding nothing
+refused by name with the game playing on, no bytes allocated by a frame drawn while it catches up, and the
+hash equality the feature rests on. The last is `[Category("Slow")]` and was run on its own: `caught up 41
+ticks in 1 slices to tick 46: b66d1bad2678b1f5 against b66d1bad2678b1f5 played live` - the same state hash as
+the same save played those ticks at the game's own rate, compared at the same tick because the simulation
+answers a hash with the tick it took it at.
+
+**What I looked at.** The program itself, twice. A real game played 6 ticks and saved to slot 1 at tick 8 (996
+bytes); its file put back half an hour, `--load 1` reported `ticksMissed 36769, ticksRun 36769, ticksLeft 0,
+slices 184` and reached tick 36,777 with 978 frames drawn while it caught up. Put back two hours against the
+default hour cap, it reported `ticksRun 72000, slices 360`, reached tick 72,008, drew 4,674 frames and the
+whole process took 19.3 s on a PC other programs were using - so the cap's own catch-up is seconds, not
+minutes, and the frames never stopped.
+
+### Decision: how the missed ticks reach the world (T5, 2026-12-24)
+**Options:**
+- *`CatchUp` from `samples/IdleGame`*, which m7-idle-rules built and the plan above expected T5 to wrap. It
+  calls `World.Advance()` itself, and only the thread that owns the world may do that. In a run that thread
+  is the simulation's, and it advances through `PlaySession.TryAdvance`
+  (`src/Economicon.Session/PlaySession.cs:196-226`), which gathers the tick's turn, submits it and records
+  its commands. Advancing the world beneath the session would leave the command log short of those ticks and
+  the ordering peer behind its world, so a replay of the run would not play the same game.
+- *The host's own step control*, `GameHost.QueueStep` / `TryReadStep`
+  (`src/Economicon.Host/GameHost.Steps.cs`, `SimulationDriver.Steps.cs:81-96`), asked for from the thread
+  that draws and run on the simulation's thread through the same `TryRunOneTick` the schedule uses
+  (`SimulationDriver.cs:285-320`: a step is taken before the schedule and one tick per loop pass). Nothing is
+  skipped and nothing is duplicated; a catch-up tick is an ordinary tick of the game.
+- *A thread of the game's own running `CatchUp`*, with the simulation paused. Two threads advancing one world
+  is a race whatever the pause says, and the host offers no handover for it.
+**Sources:** the repo, read this session: the three files above, and
+`src/Economicon.Host/SimulationDriver.cs:161-185` (the speed control ring, 16 deep, which is what lets the
+schedule be paused and started again around a catch-up).
+**Chosen:** the second. `CatchingUp` asks for 200 ticks at a time from `Frame`, collects the answer a frame
+later and asks for the next, with `QueueSpeed(0)` while it runs and the game's own rate again when it ends.
+The frame thread never waits: it queues and polls, and the ticks run on the simulation's thread, which is
+what makes 4,674 frames fall inside a catch-up of 72,000 ticks. The equality this buys is proved by
+`CarryOn_ForTheTicksItMissed_ReachesTheHashOfTheSameGamePlayedLive`.
+
+### Decision: how long an absence the game carries on for (T5, 2026-12-24)
+**Options:** an hour, a night of eight hours, or ten minutes. The ticks are really run, so the cap is a wait
+at load, not a number in a file.
+**Sources:** the measurement above, run this session (an hour of absence is 72,000 ticks and about 15 s of a
+busy PC, with the frames still coming), and work/m7-idle-rules/progress.md's own timing run, which puts a
+tick of the game at its normal size at a 135 us median on the owner's quiet PC - 9.7 s for the same 72,000.
+**Chosen:** an hour (`TimeAway.DefaultCapSeconds`), with `--away-cap-seconds` for a line, a gate or an agent
+that wants another. Eight hours would be 576,000 ticks and minutes of waiting; ten minutes would be under
+three seconds but hardly worth coming back for. Logged for the owner as A4, because what a returning player
+gets is his to reverse.
+
+**Routine choices, one line each.** Chose 200 ticks a slice: at the measured 135 us a tick that is about 27 ms,
+long enough that the simulation's thread is never left idle between slices even at 60 frames a second, and
+short enough that a stop lands within a few frames. Chose to count the missed ticks in the clock's own units
+(`TimeSpan.Ticks * 20 / TimeSpan.TicksPerSecond`) rather than through seconds as a fraction: part of a tick is
+not a tick, and no floating point reaches the number the world runs. Chose to keep reporting what the clock
+really said (`awaySeconds`) beside the capped tick count, so a player away for a week can be told apart from
+one away for an hour. Chose to name the game's own rate with `QueueSpeed(TimeAway.TicksPerSecond)` as the run
+opens rather than leaning on the host's default of 20, because the time away is counted at that rate and the
+two must be the same number. Chose to restart the program loop's give-up clock at every tick a catch-up runs:
+what that wait bounds is a world that cannot tick at all, and a catch-up of the whole cap takes longer than
+it. Chose `IdleGameRun.TicksCaughtUp`, a plain count, for that loop rather than the report it would otherwise
+gather every frame, because a frame of this game allocates nothing.
+
+**Reasons for this change's "Notes for review" lines.**
+- `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: the drawing side gained `TimeAwayShown`, what a
+  run made of the time away, and the report gained a member for it, so a project with the public API analyzer
+  declares them; the report's old constructor and deconstructor lines went with the member. The other seven
+  lines the scan prints are T1's and T4's and are unchanged by this task.
+
+**Follow-ups noticed (not this goal's work unless a *Done when* item needs them).**
+- `samples/IdleGame/CatchUp` and its two `idle:catch-up.*` gauges are now reached only by
+  `IdleGame.Tests`: the running game catches up through the host's step control instead, for the reason
+  recorded above, and reports its progress in its own JSON. Either the engine should offer a host a way to run
+  a session's ticks that a game can drive, or m7-acceptance should decide whether the game still needs two
+  catch-ups.
+- The speed controls `CatchingUp` queues are never collected with `TryReadSpeed`. Two per run against a ring
+  of 16 is safe, but a later task that queues speeds itself (a pause button, a fast-forward) has to collect
+  them or the ring fills and `QueueSpeed` throws.
+- Nothing yet lets a player choose a slot to load from inside the window: `--load` is the line's. The screens
+  task is where a slot becomes something to click.

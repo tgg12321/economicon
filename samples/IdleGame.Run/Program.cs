@@ -106,9 +106,19 @@ internal static class Program
         var waited = Stopwatch.StartNew();
         var savesWanted = arguments.SaveSlot is null ? 0 : 1;
         var askedForTheSave = false;
+        var caughtUp = 0L;
         while (!game.StopRequested)
         {
             game.Frame();
+
+            // A catch-up of the whole cap is tens of thousands of ticks and takes seconds of real time, so
+            // the wait below starts again at every tick it runs: what it bounds is a world that cannot tick
+            // at all, and a catch-up that is getting on with it is not that.
+            if (game.TicksCaughtUp != caughtUp)
+            {
+                caughtUp = game.TicksCaughtUp;
+                waited.Restart();
+            }
 
             // The catch-up as well as the ticks the line asked for: a run that carried a saved game on has
             // not played the game it was asked for until the time it was away has been run.

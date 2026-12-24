@@ -72,3 +72,30 @@ proved in T10, whose second acceptance item is already this same sentence.
 
 **To change it later:** nothing would have to be rebuilt - the test keeps both stretches' longest frames and
 prints them, so asserting the absolute limit instead is one assertion, on a PC quiet enough to hold it.
+
+## A4 (T5, 2026-12-24): Owner review: a game carries on for at most an hour of the time it was away
+**Question:** How long an absence should the game carry on for, given that the missed ticks are really run?
+**Options:** A catch-up runs the missed ticks for real, twenty a tick-second, so the cap is what a player
+waits at load. Measured on this PC while it was busy: a full hour of absence is 72,000 ticks, caught up in
+about 15 seconds, with 4,674 frames drawn while it ran. A night of eight hours would be 576,000 ticks and a
+wait of minutes; ten minutes would be a wait under three seconds but almost no progress to come back to.
+**Chosen:** an hour, as the default, with `--away-cap-seconds` naming another on the line. It is the longest
+absence whose catch-up stays in seconds rather than minutes at the game's normal size, the frames go on being
+drawn throughout, and the player can stop it and keep what it has run. goal.md hands the cap to agents
+(*Agents decide*); this is logged for review because a different cap changes what a returning player gets.
+**To change it later:** one number (`TimeAway.DefaultCapSeconds`); nothing is rebuilt and no save changes.
+
+## A5 (T5, 2026-12-24): The missed ticks are run through the game's session, not straight onto the world
+**Question:** How do the missed ticks reach the world: through `CatchUp`, which the game's rules already
+hold, or through the host's own step control?
+**Options:** `CatchUp` advances a `World` directly, which only the thread that owns the world may do; in the
+running game that thread is the simulation's and it advances through the play session, which gathers and
+records every tick's turn. Advancing the world beneath the session would leave the command log short of those
+ticks and the ordering peer behind its world, so a replay of the run would no longer play the same game -
+the one thing goal.md's wall-clock decision asks for. Asking the host for exactly the missed ticks
+(`GameHost.QueueStep`) runs them through the same session as every other tick of the game.
+**Chosen:** the host's step control, a slice of 200 ticks at a time from the thread that draws, with the
+schedule paused while it runs so the only ticks that run are the ones the game missed. `CatchUp` stays what
+m7-idle-rules built it as: the catch-up for a host that owns its world outright, which that goal's tests use.
+**To change it later:** the slicing is 60 lines (`CatchingUp`); the alternative needs the engine to let a
+host run a session's ticks from outside its own thread, which it does not.
