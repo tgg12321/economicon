@@ -172,6 +172,68 @@
       ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges"
+    },
+    {
+      "id": "T11",
+      "title": "Let a caller come back to a track that is still fading out",
+      "acceptance": [
+        "Cross-fading to a track whose voice is still fading out brings that voice back up instead of leaving it to die: a test cross-fades A to B and then B back to A inside the fade, renders past the fade's end and asserts A is still playing and is the only music playing. It fails on cd663767 (adversary round 1, finding 1: `playing` comes back empty for `--music many:t0 --music many:t1 --music many:t0`).",
+        "A three-track round trip (A to B to C to A inside the fades) ends with A alone playing, with a test over the rendered mix.",
+        "`PackMusic.Play` of a track that is mid fade-out leaves it playing rather than handing back a dying voice, with its own test.",
+        "The recovery has no step in the samples: the voice resumes from the gain it had reached, not from silence or from full scale, and a test asserts the samples across the moment it is asked for again. progress.md records the shape it comes back in and why; `Mixer.Streaming.Fading`, dead today, is either used by this or deleted.",
+        "Cross-fading, playing and the recovery still allocate exactly 0 bytes, with the existing allocation tests extended rather than duplicated."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Report all four sound faults in one validate run",
+      "acceptance": [
+        "`econ content validate` over a pack set holding a missing sound file, a file whose format the engine cannot read, a sound naming an unknown bus and a sound ID declared twice reports all four in one run, each with its pack, its file and its line, and a test asserts the whole list. This is goal.md, *Done when*, 'all in one run' and plan.json T4's own fourth item; today the duplicate is reported alone (adversary round 1, finding 2).",
+        "The faults keep the kinds and the shape they have now: `--json` carries all four beside every other content fault and the exit code is the one a faulted validate already gives, proved by the existing tests staying green.",
+        "What a check may assume of a def set whose reading faulted is written down in progress.md as a decision record, with the options and the choice, because the change lands in `Economicon.Content`, a simulation-tier project that every def type goes through.",
+        "A pack with no sound faults still adds no fault and no new output, and a duplicate of any other def type still reports what it reports today: the existing content and shipped-pack tests stay green, unchanged.",
+        "questions.md A4, which stood in for this item, is rewritten to say what was built instead, or removed with a line in progress.md saying so. If making the item true cannot be done without weakening a check or a test, that is a question for the owner (`Q`), not a quiet departure."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Fault a music def that names a bus no pack holds",
+      "acceptance": [
+        "A pack holding music defs and no bus defs is reported at load, with the pack, the file and the line of each track whose bus no pack holds, the way a sound def naming no known bus already is; a test over `econ content validate` asserts it. Today such a pack validates clean and then plays nothing (adversary round 1, finding 3).",
+        "The music stage is skipped only when the bus load actually faulted, so a broken bus tree still does not blame the tracks, with a test for both halves.",
+        "A music-only data pack loaded beside the engine's own audio pack still plays, proving the fix did not make the engine's buses a requirement of the pack rather than of the load.",
+        "A test asserts the message names the bus, the pack, the file and the line, as the sound twin's does."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Test the samples a streamed track is resampled to",
+      "acceptance": [
+        "A test asserts the samples a track recorded below the mixer's rate is played at, over at least a thousand output frames and not frame 0 alone, against the straight line between the file's own frames. The path carries all of this goal's own content: the committed `tone-long.ogg` and the sample's `theme.ogg` are 22,050 Hz, where the chime pair at 48 kHz leaves the code doing nothing (adversary round 1, finding 4).",
+        "The test fails when the interpolation is replaced by nearest neighbour (`frame[channel] = _previous[channel]`), which leaves all 164 audio tests green today; progress.md records that mutation and the readings on both sides of it.",
+        "A test covers a rate above the mixer's as well as below, so the step larger than one is read too.",
+        "Where the test finds the conversion wrong rather than untested, it is fixed, and progress.md says what was wrong."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

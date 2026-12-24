@@ -1463,3 +1463,68 @@ on all three systems on the pull request.
 - Follow-up: both tests above read a machine fact across a window in which it may change. Each would be
   steadier read once (a job-thread count the child reports back, a save window forced to collect), and both
   predate this goal.
+
+### Adversary round 1 (2026-12-24, over cd663767): FIX FIRST
+
+The review re-ran the fast check (`GREEN in 155.7s`), the slow tiers of the host, platform and sample-content
+tests, the whole audio suite (164 passed) and `econ bench engine --only engine:sound-frame` (median 94,100 ns,
+0 bytes, 0 hitches). It found no process file touched, no suppression, no skipped or removed test, and read
+the notes for review as matching this file. It read the two machine-sensitive `-Full` failures above as
+correctly judged, and confirmed the a61b1410 expectation change still asserts the exact load order and totals.
+
+Four findings, all taken as tasks (T11 to T14 below); the review's eleven notes are follow-ups at the end of
+this entry.
+
+1. **Cross-fading back to a track that is still fading out leaves nothing playing** (`PackMusic.CrossFadeTo`,
+   also `Play`). "Already playing" is read as "nothing to do", so the fade-out the previous cross-fade started
+   on that track is never cancelled and the track the caller just asked for dies. Shown through the verb:
+   `econ audio ... --music many:t0 --music many:t1 --music many:t0 --device dummy --render 120000 --json`
+   answers `"playing":[]`. A *Done when* item ("cross-fades into another") is not met for a caller who comes
+   back. → **T11**.
+2. **All four sound faults are not reported in one run.** goal.md, *Done when*: "reports a missing file, an
+   unreadable format, an unknown bus and a duplicate ID with pack, file and line, all in one run"; plan.json
+   T4 carried the same words and was marked passing with assumption A4 in their place. A pack holding all four
+   reports the duplicate alone. Agreed: this is the goal's own item, not an implementation choice, so it is a
+   task and not an assumption. → **T12**.
+3. **A pack of music and no buses validates clean and then plays nothing.** `PackMusic.Load` returns early when
+   the bus tree is empty, and with no bus defs at all `PackSounds.Load` has no sound def to fault either, so the
+   load succeeds and every track is dropped. The same mistake in a sound def is reported. A music-only mod pack
+   is the content this hits. → **T13**.
+4. **The rate conversion a streamed track goes through has no test on its samples**, and it is the path all of
+   this goal's own content takes (the committed `tone-long.ogg` and the sample's `theme.ogg` are 22,050 Hz;
+   only the chime pair is 48 kHz, where the step is 1 and the code does nothing). Replacing the interpolation
+   with nearest-neighbour leaves all 164 audio tests green. → **T14**.
+
+No finding was disagreed with.
+
+### Follow-ups the review noticed (not tasks)
+
+- The Ogg decoder allocates about 132 KB per second of decoded sound on its own thread (7,915,520 bytes for
+  60 s of `tone-long.ogg`); WAV streaming allocates 0 over the same measurement. The frame thread stays at 0,
+  which is what the budget is about. Worth reading the collection count in T10's ten-minute run, and the
+  NVorbis 1.0.0 bump already noted at T5 cuts it to about a third.
+- `engine:sound-frame` holds its budget with about 6% of headroom on this PC under load, and its cost is
+  exactly linear in voices (65 to 1,040 voices: 151 to 2,364 microseconds median).
+- `econ audio --music <id> --render N` with no `--device` always reports total starvation, because the mix
+  runs far faster than real time and the decoder can never keep up. The verb's help should say so, or the
+  next agent reads it as a defect.
+- `PackMusic.Load` opens every music def at load, each with its own thread and 256 KB ring, played or not
+  (64 tracks: 0.64 s and 64 threads). Fine at this size; a game with a large soundtrack wants opening
+  deferred to first play.
+- A music track inside a zip pack is held whole in memory as compressed bytes, so "without being decoded whole
+  into memory" holds literally only for folder packs. Already in the remark; the zip streaming follow-up at T5
+  is where it would be closed.
+- A second content load with voices playing is documented as needing them stopped first and nothing enforces
+  it: a stale `Bus` handle answers full volume, so a hot reload could escape a muted master. Nothing in the
+  repo reaches it.
+- A silent run of the sample never hands `SceneSounds.Load` to the content load, so a broken sound file in the
+  sample's own packs is caught only in a run with `--sound`.
+- `Streaming.AddTo` can answer "still playing" for one extra block and count one spurious starvation when a
+  fade runs out in the same block the decoder runs dry in. The counts only.
+- **For the owner, before merging:** goal.md's last *Done when* item is "the full check is green on all three
+  systems, and `tradegame-game`'s check passes unchanged". The three systems are the pull request's own CI.
+  `tradegame-game` lives in another checkout, which an agent may not write to, so nobody here has run it: the
+  only engine file it imports that this goal changes is `quality/Packages.props`, which gains one package
+  entry it does not use, and `Economicon.Core` is untouched. The summary must list it as a check by hand.
+- A5 (the control API half of the JSON view waits for a host that owns a mixer) and A4 (which T12 now
+  replaces) both belong in the summary's Details.
