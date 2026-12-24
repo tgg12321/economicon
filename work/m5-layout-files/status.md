@@ -1,3 +1,3 @@
-**Now:** Both busy-PC checks hold now; the whole test run is green and ready for review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-24T16:10:13Z
+**Updated:** 2026-12-24T18:05:00Z
