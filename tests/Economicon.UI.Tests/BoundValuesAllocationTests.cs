@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Render;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -18,6 +19,10 @@ internal sealed class BoundValuesAllocationTests
     private const int PixelSize = 6;
     private const int WarmUpFrames = 20;
     private const int MeasuredFrames = 2_000;
+    private const int PlotColumns = 64;
+    private const int PointsKept = 128;
+    private const int DegreesColumn = 1;
+    private const int Bars = 8;
 
     private static readonly string[] Places = ["Rimehold", "Stonewater"];
 
@@ -40,7 +45,7 @@ internal sealed class BoundValuesAllocationTests
         _view.Place = "Rimehold";
         var written = -1;
 
-        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => written = _bound.Refresh());
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => written = _bound.Refresh(tick: 0));
 
         Assert.Multiple(() =>
         {
@@ -70,7 +75,7 @@ internal sealed class BoundValuesAllocationTests
             _ =>
             {
                 var clicked = tree.ReportPointer(
-                    new PointerFrame(1, 1) { WentDown = true, WentUp = true }, WidgetLooks.Neutral);
+                    new PointerFrame(1, 1) { WentDown = true, WentUp = true });
                 given = _bound.Clicked(tree, clicked);
             });
 
@@ -96,13 +101,51 @@ internal sealed class BoundValuesAllocationTests
                 // binding hands the widget the string itself and never builds one.
                 _view.Place = Places[run % Places.Length];
                 _view.Freezing = run % 2 == 0;
-                written = _bound.Refresh();
+                written = _bound.Refresh(tick: 0);
             });
 
         Assert.Multiple(() =>
         {
             Assert.That(allocated, Is.Zero);
             Assert.That(written, Is.EqualTo(2), "both bound widgets were written into");
+        });
+    }
+
+    // A chart is read on the frame path like any other bound widget, and every frame of a running game
+    // publishes a new value into it: the series records a point and the bar chart reads a whole list of rows,
+    // so neither the point nor the read may reach the heap once the buffers have grown to the list's length.
+    [Test]
+    public void Refresh_FramesOfChartDataAfterWarmUp_AllocatesNothing()
+    {
+        var series = new ChartSeries(PointsKept, PlotColumns);
+        var bars = new BarChartWidget(new FixedAdvanceFontFace(), PixelSize);
+        _bound.Charts(series, "Warmth", _view.Whole);
+        var degrees = new Reading[Bars];
+        _view.Readings.Take(degrees);
+        _bound.Charts(bars, "Readings", DegreesColumn, new Rgba(0, 200, 0, 255), _view.Rows);
+        var written = -1;
+
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            run =>
+            {
+                _view.Warmth = run;
+                for (var bar = 0; bar < degrees.Length; bar++)
+                {
+                    degrees[bar] = new Reading { Entity = bar, Degrees = run + bar };
+                }
+
+                _view.Readings.Take(degrees);
+                written = _bound.Refresh(run);
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(written, Is.EqualTo(2), "the series recorded a point and the bar chart was written");
+            Assert.That(series.PointsHeld, Is.EqualTo(PointsKept), "and the ring filled and wrapped");
+            Assert.That(bars.BarCount, Is.EqualTo(Bars));
         });
     }
 }

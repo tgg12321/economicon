@@ -209,7 +209,7 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
         {
             _tree.LayOut(_area.Width, _area.Height);
             _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-            _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+            _tree.WriteDrawList(_list);
             _framesOfTheScreen++;
         }
     }
@@ -340,7 +340,7 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
         _widgetsBuilt = _tree.Count - 1;
         _tree.LayOut(_area.Width, _area.Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
         _openedAt = _time.GetTimestamp();
     }
 

@@ -28,6 +28,14 @@ public readonly record struct RendererSettings(int FramesInFlight, int SpritesPe
     /// <summary>Maximum scene mesh instances per frame. Default covers the engine's 10,000-instance workload.</summary>
     public int MeshInstancesPerFrame { get; init; } = 10_000;
 
+    /// <summary>
+    /// How many line segments one frame may hold (<see cref="IRenderer.DrawLine"/>). The buffers for them are
+    /// made once, at this size, so a frame allocates nothing; a segment past it is refused. The default
+    /// covers 16 series reduced to two points a pixel column across a 1920-pixel plot, which is the chart
+    /// load the engine's frame budget is stated at, with room over.
+    /// </summary>
+    public int LineSegmentsPerFrame { get; init; } = DefaultLineSegmentsPerFrame;
+
     /// <summary>One frame in flight, the fewest a renderer runs: the frame thread waits for every frame.</summary>
     public const int FewestFramesInFlight = 1;
 
@@ -46,6 +54,11 @@ public readonly record struct RendererSettings(int FramesInFlight, int SpritesPe
     /// costs 4 MB of staging and 4 MB of GPU memory.
     /// </summary>
     public const int DefaultSpritesPerFrame = 100_000;
+
+    /// <summary>
+    /// 65,536 line segments, which costs 2.6 MB of staging and 2.6 MB of GPU memory.
+    /// </summary>
+    public const int DefaultLineSegmentsPerFrame = 65_536;
 
     /// <summary>
     /// 2 MB, measured to cost a frame of the engine's own sprite load about a twentieth of its budget

@@ -120,7 +120,7 @@ public partial class GameHostTests
             1,
             1,
             1,
-            static _ => new SessionPort(static () => false, static (_, _, _) => 0, static () => 0));
+            static _ => new SessionPort(static () => false, static (_, _, _) => 0, static () => 0, static () => 0));
         host.Commands.Add(LoadCrates, new NamespacedId("test:load"), static payload => payload.WriteByte(1));
         host.QueueSpeed(0);
         host.NextFrame(default);
@@ -191,8 +191,7 @@ public partial class GameHostTests
                     WentDown = input.WasMouseButtonPressed(MouseButton.Left),
                     WentUp = input.WasMouseButtonReleased(MouseButton.Left),
                     IsDown = input.IsMouseButtonHeld(MouseButton.Left),
-                },
-                WidgetLooks.Neutral);
+                });
             if (_bound.Clicked(_tree, clicked))
             {
                 Clicks++;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Render;
 
 namespace Economicon.UI;
 
@@ -18,33 +19,43 @@ namespace Economicon.UI;
 /// </remarks>
 public sealed class ScreenBindings
 {
+    private readonly ViewModelType _view;
     private readonly Action<TextWidget, string>? _showsText;
     private readonly Action<CheckboxWidget, string>? _showsTruth;
     private readonly Func<string, RowSource>? _rowsOf;
     private readonly Action<WidgetTree, int, string>? _gives;
+    private readonly Action<ChartSeries, string>? _chartsWhole;
+    private readonly Action<ChartSeries, string>? _chartsFixedPoint;
+    private readonly Action<BarChartWidget, string, int, Rgba?>? _chartsRows;
 
     private ScreenBindings(
-        NamespacedId view,
+        ViewModelType view,
         Action<TextWidget, string>? showsText,
         Action<CheckboxWidget, string>? showsTruth,
         Func<string, RowSource>? rowsOf,
-        Action<WidgetTree, int, string>? gives)
+        Action<WidgetTree, int, string>? gives,
+        Action<ChartSeries, string>? chartsWhole,
+        Action<ChartSeries, string>? chartsFixedPoint,
+        Action<BarChartWidget, string, int, Rgba?>? chartsRows)
     {
-        View = view;
+        _view = view;
         _showsText = showsText;
         _showsTruth = showsTruth;
         _rowsOf = rowsOf;
         _gives = gives;
+        _chartsWhole = chartsWhole;
+        _chartsFixedPoint = chartsFixedPoint;
+        _chartsRows = chartsRows;
     }
 
     /// <summary>The view model these bindings read, which is the one the screen's file names.</summary>
-    public NamespacedId View { get; }
+    public NamespacedId View => _view.Id;
 
     /// <summary>
     /// The bindings of a screen written against view model <typeparamref name="TView"/>: the values
     /// <paramref name="bound"/> keeps for it and the readers of the kinds that view model holds, each of
     /// which is a method of the view model itself (<c>view.Text</c>, <c>view.Truth</c>, <c>view.Rows</c>,
-    /// <c>view.Give</c>).
+    /// <c>view.Give</c>, <c>view.Whole</c>, <c>view.FixedPoint</c>).
     /// </summary>
     public static ScreenBindings Of<TView>(
         ViewModelType view,
@@ -52,17 +63,24 @@ public sealed class ScreenBindings
         BoundText? text = null,
         BoundTruth? truth = null,
         BoundRows? rows = null,
-        BoundCommand? gives = null)
+        BoundCommand? gives = null,
+        BoundWhole? whole = null,
+        BoundFixedPoint? point = null)
         where TView : class, IBoundView
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(bound);
         return new ScreenBindings(
-            view.Id,
+            view,
             text is null ? null : (widget, name) => bound.Shows(widget, name, text),
             truth is null ? null : (widget, name) => bound.Shows(widget, name, truth),
             rows is null ? null : name => bound.Rows(name, rows),
-            gives is null ? null : (tree, widget, name) => bound.Gives(tree, widget, name, gives));
+            gives is null ? null : (tree, widget, name) => bound.Gives(tree, widget, name, gives),
+            whole is null ? null : (series, name) => bound.Charts(series, name, whole),
+            point is null ? null : (series, name) => bound.Charts(series, name, point),
+            rows is null
+                ? null
+                : (chart, name, column, colour) => bound.Charts(chart, name, column, colour, rows));
     }
 
     internal void Shows(TextWidget widget, string name) =>
@@ -76,6 +94,25 @@ public sealed class ScreenBindings
 
     internal void Gives(WidgetTree tree, int widget, string name) =>
         (_gives ?? throw NoReader(name, "command")).Invoke(tree, widget, name);
+
+    /// <summary>
+    /// Has <paramref name="series"/> record the property called <paramref name="name"/>, through the reader
+    /// of whichever of the two exact numbers the view model holds it as. The load already proved the name is
+    /// one of the view model's and that it holds a number, so the kind is read here rather than asked for.
+    /// </summary>
+    internal void Charts(ChartSeries series, string name)
+    {
+        _view.TryPropertyNamed(name, out var property);
+        var reader = _view.KindOf(property) == BoundKind.Whole ? _chartsWhole : _chartsFixedPoint;
+        (reader ?? throw NoReader(name, "number")).Invoke(series, name);
+    }
+
+    /// <summary>
+    /// Has <paramref name="chart"/> stand one bar for each row of the list property called
+    /// <paramref name="name"/>, reading column <paramref name="column"/> of it.
+    /// </summary>
+    internal void Charts(BarChartWidget chart, string name, int column, Rgba? colour) =>
+        (_chartsRows ?? throw NoReader(name, "rows")).Invoke(chart, name, column, colour);
 
     // The load already proved the view model has a member of that name and kind, so a missing reader is the
     // game's own wiring: whoever built these bindings left out the reader that member is read through.

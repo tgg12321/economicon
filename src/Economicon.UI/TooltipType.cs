@@ -6,8 +6,8 @@ namespace Economicon.UI;
 
 /// <summary>
 /// The <c>engine:tooltip</c> kind: a note drawn over everything else in the frame once the pointer has rested
-/// on the widget the tooltip belongs to. It takes no pointer of its own, so it never stands between the
-/// pointer and whatever it is over.
+/// on the widget the tooltip belongs to for the delay its style sets, in the colours that style gives it. It
+/// takes no pointer of its own, so it never stands between the pointer and whatever it is over.
 /// </summary>
 internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
 {
@@ -27,11 +27,11 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         return 1;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var tooltip = tree.StateOf<TooltipWidget>(widget);
-        if (!tooltip.IsOpen(tree, looks))
+        ref readonly var style = ref tree.StyleOf(widget);
+        if (!tooltip.IsOpen(tree, style.Delay ?? NeutralLook.TooltipDelay))
         {
             return;
         }
@@ -48,11 +48,14 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
             TextType.ThrowIfThereIsNoRoom(list, glyphs);
         }
 
-        list.AddQuad(tooltip.Box, looks.Tooltip.Background);
+        list.AddQuad(tooltip.Box, style.Background ?? NeutralLook.TooltipBackground);
         if (glyphs > 0)
         {
             list.AddGlyphRun(
-                tooltip.TextBox(), tooltip.Text.PixelSize, looks.Tooltip.Text, tooltip.Text.Glyphs);
+                tooltip.TextBox(),
+                tooltip.Text.PixelSize,
+                style.Foreground ?? NeutralLook.Text,
+                tooltip.Text.Glyphs);
         }
     }
 

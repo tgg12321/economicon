@@ -768,3 +768,111 @@ those entries; `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` is T5's n
 - A widget kind whose properties the engine has no name for now needs a def type of its own; a kind that only
   wants one extra number pays for a record, a serializer context and a module. If several kinds ever want
   that, a shared way for a mod to declare one is the thing to look at, not a field on `WidgetDef`.
+
+## Orchestrator note (2026-12-24): a merge of main is IN PROGRESS here; do T11 first
+- `origin/main` (themes, charts, `m4-control-screenshots`, disabled widgets blocking the pointer) is merged into this
+  worktree and **staged but not committed** (`MERGE_HEAD` is set). Every conflict is resolved and the solution builds.
+  **Do not abort or reset the merge.** A copy is kept at the local ref `refs/backup/layout-files-merge`.
+- One test is red, and rightly: `Build_OneWidgetOfEveryKindTheEngineRegisters...` now finds `engine:line-chart` and
+  `engine:bar-chart`, which no layout file can build. *Done when* item 1 says every engine widget kind, so that is T11,
+  added at the end of the plan. **Do T11 before T8 and T9**; when the fast check is green, commit the merge and T11
+  together (`git commit` finishes the merge), and push.
+- `check.ps1`'s guard scan is red about owner files while a merge is uncommitted (they look changed). If that is all
+  that is left, and each named file equals `origin/main`'s, commit and run the check again.
+- What the merge reconciled: the new fault kinds of this goal are numbered 76 to 84, after the three themes brought;
+  `WidgetTree.Clear` lives in `WidgetTree.Screen.cs` and styles the root again; `WidgetLooks` is gone;
+  `BoundValues.Refresh` takes the publication's tick; `ModuleCatalog` lists `PresentationDefsModule` and
+  `ScreenDefsModule`, which T8 makes one.
+- `WidgetTree.Add` takes `styleClass` as its fifth argument. `m5-ui-control` adds `string? id` after it: always name both.
+  A widget opened from a file should later carry its def's ID; whichever goal reaches `main` second does that.
+
+## 2026-12-24: T11 - a line chart and a bar chart from a layout file
+
+**What changed.** Both chart kinds now build from a pack, which closes the first *Done when* item's "for every
+engine widget kind" against the two kinds the merge of `main` brought. A line chart is written with how long a
+history it keeps and a list of series, each naming a view model property and, if it likes, a colour; a bar
+chart is written with the list property its bars stand for, which column of those rows a bar is, and a colour.
+Four new fields on `WidgetDef` (`series`, `pointsHeld`, `column`, `colour`) and three new def records
+(`SeriesDef`, `PointsDef`, `ColumnIndexDef`, each a record because a def file has no optional number - the T1
+decision). `LineChartType.Written.cs` and `BarChartType.Written.cs` hold each kind's `ReportWhatItCannotUse`
+and `StateFrom`, as `TextFieldType.Written.cs` does for the fields. One new hook on `WidgetType`,
+`ColumnReadOfTheRows`, for a kind that reads one column of rows of several: `ColumnsShown` could not serve,
+because it is checked for equality with the bound rows' column count and a bar chart reads one of many.
+
+`ScreenBindings` gained the two number readers (`whole`, `point`) and the chart calls behind them, so a
+file-built chart goes down the same `BoundValues.Charts` a code-built one does; it now keeps the
+`ViewModelType` itself rather than only its ID, because picking the whole-number or the fixed-point reader for
+a series means knowing which kind that property holds. `WidgetBinding` gained `Charts` for each chart kind.
+
+**Colours written in the file or left to the theme.** A colour left out is the accent of the chart's own
+resolved style, over `NeutralLook.PlotInk` where no theme sets one, read through the new `ChartPlot.Ink` -
+the same `Over(own, neutral, themed)` idiom the plot background, the grid and the labels already use, so a
+theme that changed reaches a series in the same frame it reaches the plot behind it. The three colour
+parameters on the widgets' own API (`LineChartWidget.Add`, `BarChartWidget.Show`, `BoundValues.Charts`) became
+`Rgba?` rather than gaining an overload each: `Rgba` converts to `Rgba?` implicitly, so every code-built
+caller compiles unchanged, and "or left to the theme" is visible in the type instead of in a second member.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build ok, and
+`Build_OneWidgetOfEveryKindTheEngineRegisters_BuildsEveryOneOfThemFromTheFile` passes with both chart kinds in
+its pack and nothing loosened in it. Six tests in the new `ScreenChartTests`:
+`Build_APackWritingALineChartOfTwoSeries_RecordsBothPropertiesAsPublicationsArrive`,
+`Build_APackWritingABarChartOverAListProperty_StandsOneBarForEachRowOfTheColumnItNames`,
+`Build_AChartWrittenWithNoColour_DrawsItInTheAccentOfTheThemesStyleForItsKind`,
+`Load_ALineChartWithNoSeriesAndNoHistory_ReportsBothOfThemAtTheirOwnWidget`,
+`Load_ABarChartWithNoListAndNoColumn_ReportsBothOfThemAtTheirOwnWidget` and
+`Load_APackWhoseChartsAreWrongInFiveWays_ReportsAllFiveOfThemInOneRun`. Two in the new
+`ScreenChartAllocationTests`: `Frame_WarmedFramesOfAnOpenPackScreenOfCharts_AllocateNothing` (2,000 warmed
+frames of a screen holding both charts, 0 bytes) and
+`Refresh_PublicationsReachingAPackScreensCharts_AllocateNothing` (0 bytes with a point appended to each series
+and the bar chart's rows read again every frame, rings already full).
+
+Each test was checked to catch what it is for, by breaking the code and watching it fail: with the series'
+`binding.Charts` call taken out, the two-series test fails; with `ColourOf` reading `NeutralLook.PlotInk`
+instead of the plot's themed ink, the colour test fails; with the series-kind check widened to let text
+through, and separately with the column range read as `reads <= holds`, the five-ways test fails. The
+every-kind test is the one that was already failing when this task started.
+
+**What I looked at, not only the tests.** `econ content validate` over a scratch pack. A line chart written to
+keep no readings at all and with a series colour of `lime`, beside a bar chart written with neither a list nor
+a column, gives four faults in one run and exit 1, each at its own line and column:
+`checks scratch.charts/defs/screens.json:5:19: field-out-of-range: A line chart keeps from 1 to 1048576
+readings of each of its series, and this one is written to keep 0.`,
+`6:50: wrong-field-type: 'lime' is no colour...`, and two `missing-field` at the bar chart's own line for its
+`binding` and its `column`. A clean pack whose screen names no view model reports each series' binding
+separately, at `6:30` and `6:76` - two series on one line, each pointed at where it was written, which is what
+the per-series field path (`series[0].binding`) buys.
+
+**Decisions.** Mostly routine, one line each:
+- Chose `Rgba?` parameters over an overload per widget call: see above. Reversible either way.
+- Chose four fields on `WidgetDef` over a def type per chart kind, which is T1's decision carried on: the
+  union is what the engine's kinds use, and a per-kind def type stays open to a mod (T7).
+- Chose a plot of one column as what a series starts at, named `ColumnsUntilTheFirstLayout`, over a width in
+  the file: the chart narrows every series to its own plot as it draws (`LineChartWidget.Drawing.cs`), so a
+  width written in the file would never be drawn with. No field for a modder to get wrong.
+- Chose a longest history of 2^20 readings. A ring is allocated at load and a mod asking for more is asking
+  for memory rather than for a chart; the number is named and easy to raise.
+- Chose *not* to check at load that a bar chart's column holds a number rather than text, after looking for
+  where a text column could come from: the view model generator refuses a row field of any type but `long` and
+  `Fixed64` outright (`ViewModelMembers.cs:203-234`), so every column of a bound `RowsOf<T>` is a number and no
+  layout file can reach `BoundValues.Charts`'s text-column throw. Checking it would have meant a new
+  `ColumnKindOf` on `IBoundView` and in the generator for a case nothing can write. What a file *can* get
+  wrong - a column those rows have not - is checked, and has its test.
+- The two bad colours of the five-ways pack sit on charts of their own, because a widget whose kind refused a
+  property of it is left out of the binding pass (`ScreenLibrary.Load.cs:179`). That is T4's shape, not this
+  task's: faults of different widgets still all arrive in one run, which is what the test shows.
+
+**Notes for review, with reasons.** The merge's own notes keep their reasons in the entries of the goals that
+made them. This task added one:
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: the three new def records, the four `WidgetDef` fields, the two
+  `WidgetBinding.Charts` calls, `NeutralLook.PlotInk`, `WidgetType.ColumnReadOfTheRows`, the two new optional
+  parameters on `ScreenBindings.Of`, and the three colour parameters that became `Rgba?`. No member was
+  removed and no caller's source had to change.
+- `tests/Economicon.UI.Tests/ScreenWidgetKindTests.cs`: its `Bound` helper now hands over the view model's two
+  number readers, because the every-kind pack it loads holds a line chart. Nothing in the test was loosened.
+
+**Follow-ups.**
+- A chart's geometry (line width, bar gap, gutters, how many ticks an axis aims for) is still only settable in
+  code, through `ChartStyle`. Nothing in *Done when* asks for it and the theme already carries every colour;
+  a `chartStyle` record on `StyleDef` would be where it goes.
+- `econ` registers no view models, so a chart pack cannot be loaded clean by the engine's own tool - the same
+  follow-up T6 and T7 left, for the same reason.

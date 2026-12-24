@@ -132,4 +132,29 @@ public record WidgetDef
 
     /// <summary>How high every row of a kind that shows rows is, which a list and a table both read.</summary>
     public PixelsDef? RowHeight { get; init; }
+
+    /// <summary>
+    /// The series a line chart draws, in the order it draws them: one of these per property of the screen's
+    /// view model the chart records. A chart of no series has nothing to show, which a load reports.
+    /// </summary>
+    public IReadOnlyList<SeriesDef>? Series { get; init; }
+
+    /// <summary>
+    /// How many of the newest readings a kind that keeps a history keeps, which is what a line chart reads:
+    /// every series of one holds this many points.
+    /// </summary>
+    public PointsDef? PointsHeld { get; init; }
+
+    /// <summary>
+    /// Which column of the rows this widget is bound to it reads, for a kind that reads one of them rather
+    /// than all of them, which is what a bar chart stands its bars for.
+    /// </summary>
+    public ColumnIndexDef? Column { get; init; }
+
+    /// <summary>
+    /// The one colour a kind drawn in a colour of its own is drawn in, written as <c>#rrggbb</c> or
+    /// <c>#rrggbbaa</c>, or nothing to leave it to the theme. A line chart writes a colour per series
+    /// (<see cref="SeriesDef.Colour"/>) rather than this one.
+    /// </summary>
+    public string? Colour { get; init; }
 }

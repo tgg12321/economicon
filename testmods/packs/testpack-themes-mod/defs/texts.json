@@ -1,0 +1,9 @@
+[
+  // The wording of one of the base pack's texts, in the default language. A patch over the text def is how a
+  // mod rewords a line without touching the language it belongs to or the ID a screen says it by.
+  {
+    "type": "engine:ui-text",
+    "id": "testpack.themes:plain-line.en",
+    "patch": { "value": "Test text one, reworded by a mod." }
+  }
+]

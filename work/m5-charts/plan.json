@@ -1,0 +1,204 @@
+{
+  "goal": "m5-charts",
+  "outcomes": [
+    "**The renderer draws lines.** Width is in logical units, joined segments leave no gap at any angle, and lines sort with sprites and text in the UI pass. Offscreen picture tests cover flat, upright, steep and shallow lines at scales 1, 1.5 and 2, on all three systems in CI.",
+    "**Lines stay in their plot.** A test draws lines that leave the plot on every side and finds no changed pixel outside it, also when the chart sits partly outside a scroll area.",
+    "**Reduction is exact where it matters.** Each series gives at most two points per pixel column, and every column's minimum and maximum survive. A seeded test compares the incremental result with a full pass after every append, over wrap-around, resize, spikes one point wide, and empty, one-point, constant and negative series.",
+    "**Axes read correctly.** Ticks fall on round values, labels never overlap, and digits are the same in every system language. Cases: a range of zero, a range across zero, very large and very small values.",
+    "**Bars are correct.** Bars start at zero, go down for negative values, and 200 bars fit a narrow chart without one vanishing.",
+    "**Charts follow published data and answer the pointer.** A line chart appends one point per new publication and never the same one twice; a bar chart shows a list property. The hover tooltip gives the exact values of the nearest point or bar in the first frame begun after the pointer moved. `TestMod.Presentation` charts a series of its own through public API only.",
+    "**The frame path allocates nothing.** An allocation test on `chart-load` at reduced size proves 0 bytes per warmed frame while every series grows. Counts give points held, points drawn, segments and draw calls.",
+    "The full gate is green in `economicon`, and in `tradegame-game` unchanged; CI is green on all three systems. The summary states full-gate time before and after, and lists every held measurement as open."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Build the series ring and its incremental reduction to two points a pixel column",
+      "acceptance": [
+        "progress.md holds the reduction decision: point-anchored fixed buckets against a minimum/maximum pyramid, each with the points read per frame measured at 16 series of 100,000 points with one point appended per frame, the sources opened in that session, and the choice with its reason. It also records the full gate's time on this branch before any chart code, as the summary's 'before' number.",
+        "A series holds a fixed ring of points, each carrying the tick it came from; appending past the end drops the oldest and keeps the newest, a caller can fill the ring from a history of its own in one call, and appending allocates nothing.",
+        "Reducing a series to a plot of a given number of physical pixel columns gives at most two points per column and keeps every column's minimum and maximum, at display scales 1, 1.5 and 2.",
+        "A seeded test compares the incremental reduction with a full pass after every append and finds them equal, over wrap-around, a resize of the plot, spikes one point wide, and empty, one-point, constant and negative series.",
+        "The series reports points held, points read and points drawn, and a JSON writer in Economicon.UI prints them."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Place axis ticks and labels and map values to pixels",
+      "acceptance": [
+        "Ticks fall on round values (1, 2 or 5 times a power of ten), with a test case each for a range of zero, a range across zero, a very large range and a very small one.",
+        "Labels are thinned until no two overlap at the pixel size and plot width they are laid out for, measured through TextLayout, and the chart reports how many ticks were dropped.",
+        "Labels show the same digits under a non-English system language, proved by a test that sets the culture, because they are formatted culture-invariantly.",
+        "A value maps to a physical pixel inside the plot at display scales 1, 1.5 and 2, with the lowest and highest values of the range on the plot's edges and the mapping reversible to within a pixel.",
+        "Laying ticks and labels out again after the range changes allocates nothing per frame, including a series that keeps setting new maxima."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Give the renderer a clipped, ordered line primitive",
+      "acceptance": [
+        "progress.md holds two decision records: the line form (an instanced segment shader, thin meshes through the existing mesh pipeline, one upright rectangle per pixel column) judged on draw calls, allocation, how sparse series and slopes look, and whether the pinned shader tool could be built; and the clipping method (segments cut on the CPU against a scissor per batch) with the draw-call count behind it. Both with the sources opened in that session and the choice with its reason.",
+        "The renderer draws a line of a given width in logical units through a list of points in RenderPass.Ui, and joined segments leave no gap at the join at any angle.",
+        "Offscreen picture tests cover flat, upright, steep and shallow lines at display scales 1, 1.5 and 2, and run inside the gate on Windows, Linux and macOS.",
+        "Lines sort with sprites and text by sort key within the UI pass: a line given a key between two rectangles' comes out between them in the picture.",
+        "A line that leaves the clip on each of the four sides changes no pixel outside it, and the frame report counts the segments and the draw calls the lines took."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Draw the line chart as a widget on the tree",
+      "acceptance": [
+        "engine:line-chart is a widget kind the tree lays out, hit-tests and writes to the draw list like any other, with no special case for charts in the layout or hit-testing code.",
+        "One chart writes its plot area, grid, both axes with their labels and several series, in layers (grid, then lines, then labels) so each layer stays one batch, proved by the batch count in the frame report.",
+        "Series colour, line width and label spacing are parameters with neutral defaults that a caller sets per chart without touching draw code.",
+        "A chart sitting partly outside a scroll container draws no line pixel outside that container's clip.",
+        "Writing a frame of a chart into the draw list allocates nothing, and the chart's JSON report gives points held, points read, points drawn and segments."
+      ],
+      "depends": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Draw the bar chart",
+      "acceptance": [
+        "engine:bar-chart is a widget kind that draws its bars as quads from the zero line, upwards for positive values and downwards for negative ones.",
+        "200 bars in a chart 300 logical units wide all appear: every bar covers at least one physical pixel column at display scales 1, 1.5 and 2.",
+        "A bar chart places its ticks and labels through the same code as the line chart, proved by one test that runs over both.",
+        "A picture test writes out a line chart and a bar chart of generated values for the owner to look at.",
+        "Writing a frame of a bar chart into the draw list allocates nothing."
+      ],
+      "depends": [
+        "T2",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Build the chart-load scene with its allocation test and counts",
+      "acceptance": [
+        "chart-load exists as a scene in the test suite: 16 line series of 100,000 points with one point appended to each every frame, plus a bar chart of 200 bars.",
+        "An allocation test proves 0 bytes per warmed frame of the scene at reduced series size while every series goes on growing.",
+        "The scene reports points held, points read, points drawn, segments and draw calls in the UI pass, and a run at full series size shows at most two points drawn per series per physical pixel column.",
+        "progress.md records, in bytes, what a series of 100,000 points takes with its reduction data, measured rather than calculated.",
+        "The reduced-size functional run is in the fast tier and the full-size counting run is marked slow."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Append from publications and chart a mod's own series",
+      "acceptance": [
+        "A line chart appends one point for a publication whose tick is newer than its last point's and never the same tick twice; publications the frame thread skipped leave no point, and the point carries its own tick so the axis spacing stays true.",
+        "A chart's history is presentation state: a test shows it is never saved, hashed or sent to the simulation, and that a chart starts empty after a load until the game fills it.",
+        "TestMod.Presentation builds a chart, adds a series of a value it publishes itself and draws it, through public API only.",
+        "A test drives the mod's chart over several publications and finds exactly the values those publications carried, in tick order.",
+        "A point's value as published survives reduction: over a pixel column whose minimum and maximum are both other points, the series still answers the published value of the point asked for."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Answer the pointer with a hover tooltip",
+      "acceptance": [
+        "Pointing at a line chart shows a tooltip with the exact values of the nearest point, through the tooltip and pointer routing m5-widgets owns.",
+        "Pointing at a bar chart shows the exact value of the bar under the pointer.",
+        "The tooltip is in the first frame begun after the pointer moved, proved by a test that moves the pointer and draws one frame.",
+        "progress.md records which point counts as nearest and how the tooltip is laid out, each with its reason.",
+        "A picture test writes out a chart with its tooltip open, and hovering allocates nothing per frame."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Bind chart series to published properties",
+      "acceptance": [
+        "A line chart's series is bound to a published property by name and appends that property's value on each new publication.",
+        "A bar chart shows a list property: one bar per element, in the list's own order, growing and shrinking with it.",
+        "A publication whose version has not changed appends nothing to a bound series.",
+        "TestMod.Presentation binds a chart to a view model of its own by name, through public API only.",
+        "Binding a frame of chart data allocates nothing."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Time chart-load on the owner's PC and record its baseline",
+      "acceptance": [
+        "chart-load is timed on the owner's PC in Release at 2560x1440 and its median, 99th percentile and maximum are inside the budget in goal.md, with the numbers and how busy the PC was in progress.md.",
+        "chart-load is a scenario of econ bench's presentation suite with its first baseline recorded."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "held: the owner's pause on heavy performance work, and the presentation suite waits on m4-frame-bench reaching main"
+    },
+    {
+      "id": "T11",
+      "title": "Open the draw list's line primitive to a mod's own widget kind",
+      "acceptance": [
+        "`UiDrawList.AddPolyline` and the room checks a caller needs for it are public, as `AddQuad`, `AddGlyphRun` and `RoomForQuads` already are, and declared in `src/Economicon.UI/PublicAPI.Unshipped.txt`.",
+        "A widget kind defined outside `Economicon.UI` draws a line into the draw list through public API only, and a test in `TestMod.Presentation` (or its test project) proves it, so the probe the review wrote would now compile.",
+        "A picture or draw-data test shows the mod-drawn line where it was asked for, clipped to its widget like an engine chart's lines.",
+        "Drawing the mod's line allocates nothing per frame."
+      ],
+      "depends": [
+        "T4",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Draw a chart's tooltip over its lines, not under them",
+      "acceptance": [
+        "A tooltip opened over a line chart is drawn over the chart's series: a test counts the series' pixels inside the open note's box and finds none, with a series laid flat where the note opens.",
+        "The test fails when the fix is reverted.",
+        "Sprites, lines and text still sort with each other in the UI pass as T3 requires, proved by the existing order tests staying green.",
+        "A bar chart's tooltip is covered by the same rule, and the committed tooltip picture is rewritten with a series that crosses the note's band so the picture shows the fix.",
+        "Hovering still allocates nothing per frame."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

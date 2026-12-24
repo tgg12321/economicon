@@ -136,7 +136,7 @@
         "T4"
       ],
       "passes": false,
-      "blocked_by": "waits on m5-themes-text reaching main"
+      "blocked_by": null
     },
     {
       "id": "T9",
@@ -149,7 +149,7 @@
         "T1"
       ],
       "passes": false,
-      "blocked_by": "waits on m5-themes-text reaching main"
+      "blocked_by": null
     },
     {
       "id": "T10",
@@ -163,6 +163,22 @@
       ],
       "passes": false,
       "blocked_by": "Held by goal.md, *Performance*: waits on the owner lifting the 2026-12-22 pause on heavy performance runs and on a quiet window the orchestrator arranges. Never counted as passed; the goal merges with these listed as open measurements."
+    },
+    {
+      "id": "T11",
+      "title": "Build a line chart and a bar chart from a layout file",
+      "acceptance": [
+        "A layout file builds an engine:line-chart and an engine:bar-chart, with what each shows bound by name to the screen's view model (a line chart's series, a bar chart's list and the column its bars stand for) and its colours written in the file or left to the theme, matching the equivalent code-built screen after the same publications.",
+        "Build_OneWidgetOfEveryKindTheEngineRegisters_BuildsEveryOneOfThemFromTheFile passes with both chart kinds in its pack; the test itself is not loosened.",
+        "A chart written with nothing to show, an unknown binding, a binding or column of the wrong kind, or a colour that is not one is a load error naming pack, file and line, reported in the same run as the rest of T4's faults.",
+        "A warmed frame of a screen holding both charts built from a file allocates 0 bytes."
+      ],
+      "depends": [
+        "T3",
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
     }
   ]
 }

@@ -55,12 +55,13 @@ public sealed partial class WidgetTree
         ThrowIfNotAWidget(widget);
         layout.ThrowIfNotALayout();
 
-        var asked = _widgets[widget].Layout;
-        _widgets[widget].Layout = layout;
+        var before = _widgets[widget].Layout;
+        _widgets[widget].Asked = layout;
+        _widgets[widget].Layout = LaidOutUnderItsStyle(widget);
         ReportChanged(widget);
 
         var parent = _widgets[widget].Parent;
-        if (parent != NoParent && AsksForAnotherBox(asked, layout))
+        if (parent != NoParent && AsksForAnotherBox(before, _widgets[widget].Layout))
         {
             ReportChanged(parent);
         }

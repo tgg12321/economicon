@@ -36,6 +36,11 @@ public sealed partial class WidgetTree
         };
         Count = 1;
         _drawnCount = 0;
+
+        // The root is built afresh above, so its style and the layout its style fills in are resolved again:
+        // a screen rebuilt under a theme is drawn in that theme, not in none.
+        _widgets[Root].Style = StyleFor(ColumnKind, null);
+        _widgets[Root].Layout = LaidOutUnderItsStyle(Root);
     }
 
     // Set by the library that built the screen's widgets into this tree: a tree emptied afterwards shows no

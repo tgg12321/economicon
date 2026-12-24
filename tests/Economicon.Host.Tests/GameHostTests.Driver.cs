@@ -216,7 +216,7 @@ public partial class GameHostTests
             TurnDelay = 2,
             CommandTypes = command is null ? [probe.Id] : [probe.Id, command.Value],
         }.Build();
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, takeEvents);
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow, takeEvents);
     }
 
     private sealed class Probe(ManualResetEventSlim entered, ManualResetEventSlim release) : IModule, ISystem

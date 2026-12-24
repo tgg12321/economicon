@@ -75,13 +75,13 @@ public class ScreenBindingTests
         screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out var bound));
 
         view.Place = "Stonewater";
-        var written = bound.Refresh();
+        var written = bound.Refresh(-1);
 
         Assert.Multiple(() =>
         {
             Assert.That(written, Is.EqualTo(1), "only the widget whose property's version moved is written into");
             Assert.That(tree.StateOf<TextWidget>(tree.ChildOf(WidgetTree.Root, 0)).Text, Is.EqualTo("Stonewater"));
-            Assert.That(bound.Refresh(), Is.Zero, "and a frame in which nothing moved writes into none of them");
+            Assert.That(bound.Refresh(-1), Is.Zero, "and a frame in which nothing moved writes into none of them");
         });
     }
 

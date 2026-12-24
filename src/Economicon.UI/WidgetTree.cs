@@ -69,6 +69,12 @@ public sealed partial class WidgetTree
     /// </summary>
     public static NamespacedId Tooltip => new("engine:tooltip");
 
+    /// <summary>A widget showing one <see cref="LineChartWidget"/>: a plot, its axes and its series.</summary>
+    public static NamespacedId LineChart => new("engine:line-chart");
+
+    /// <summary>A widget showing one <see cref="BarChartWidget"/>: a plot, its axes and one bar a value.</summary>
+    public static NamespacedId BarChart => new("engine:bar-chart");
+
     /// <summary>
     /// A container that places its children top to bottom like a column, moves them up by how far it is
     /// scrolled, and clips them to its own content box.
@@ -93,6 +99,7 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+    private bool _swallowingAPress;
 
     // The widget whose press this frame belongs to, which its kind is offered the frame for. An index and
     // not a handle: it is read inside the one report that set it and never outlives it.
@@ -199,38 +206,6 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
-    /// Where a widget sits in the pixels of the target it was last laid out for: each edge of its logical
-    /// rectangle rounded once, so that widgets sharing a logical edge share its pixel too.
-    /// </summary>
-    public LaidOutRect PixelRectangleOf(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return PixelsOf(_widgets[widget].Rectangle);
-    }
-
-    /// <summary>
-    /// Where a logical rectangle of this screen sits in the pixels of the target it was last laid out for,
-    /// rounded the same way a widget's own rectangle is. What a widget lays out inside itself, such as a
-    /// table's cells, is in the same logical units as the tree, and this is how it reaches pixels.
-    /// </summary>
-    public LaidOutRect PixelsOf(LaidOutRect logical)
-    {
-        ThrowIfThereAreNoPixelsYet();
-        return _scale.PixelsOf(logical);
-    }
-
-    /// <summary>
-    /// How far along a point this many pixels from a widget's own edge stands, in the logical units the
-    /// screen is laid out in: how a widget that answers where inside its own content the pointer landed -
-    /// the caret of a text field - reads a pointer's pixels.
-    /// </summary>
-    public int LogicalAt(int pixels)
-    {
-        ThrowIfThereAreNoPixelsYet();
-        return _scale.LogicalAt(pixels);
-    }
-
-    /// <summary>
     /// A hold on a widget that outlives the screen being rebuilt: the index together with the number this
     /// tree gave that widget, which it never gives out again.
     /// </summary>
@@ -249,33 +224,14 @@ public sealed partial class WidgetTree
             ? handle.Widget
             : NoWidget;
 
-    /// <summary>Whether the pointer is over this widget, as the last report of where it is left things.</summary>
-    public bool IsHovered(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return WidgetOf(_hovered) == widget;
-    }
-
-    /// <summary>Whether this widget is being pressed, as the last report of the pointer's button left things.</summary>
-    public bool IsPressed(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return WidgetOf(_pressed) == widget;
-    }
-
-    /// <summary>Whether a widget's kind answers the pointer at all. A container does not; a button does.</summary>
-    public bool TakesPointer(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
-    }
-
     /// <summary>
     /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's
     /// children must be added together: the tree keeps them in one span so that laying out reads them in
-    /// order.
+    /// order. The style class, where one is given, is the class this widget is drawn by over the plain style
+    /// of its kind: a name a game or a mod picks, such as <c>header</c>.
     /// </summary>
-    public int Add(int parent, int kind, WidgetLayout layout, object? state = null)
+    public int Add(
+        int parent, int kind, WidgetLayout layout, object? state = null, string? styleClass = null)
     {
         ThrowIfNotAWidget(parent);
         _types.ThrowIfNotAKind(kind);
@@ -293,12 +249,15 @@ public sealed partial class WidgetTree
         _widgets[widget] = new Widget
         {
             Kind = kind,
-            Layout = layout,
+            Asked = layout,
             Parent = parent,
             Serial = ++_serials,
             ShownChild = EveryChild,
+            StyleClass = styleClass,
+            Style = StyleFor(kind, styleClass),
         };
         _states[widget] = state;
+        _widgets[widget].Layout = LaidOutUnderItsStyle(widget);
 
         ref var holder = ref _widgets[parent];
         if (holder.ChildCount == 0)
@@ -311,6 +270,7 @@ public sealed partial class WidgetTree
         if (_types.TypeOf(kind) is not null)
         {
             TakeIntoTheDrawn(widget);
+            TellTheKindItWasRestyled(widget);
         }
 
         // The widget has never been laid out, and its parent has one more child to place.

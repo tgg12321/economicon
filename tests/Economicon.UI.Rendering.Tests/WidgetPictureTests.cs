@@ -63,6 +63,9 @@ public class WidgetPictureTests
     // per-frame upload limit takes, so a test draws until its glyphs are on the GPU.
     private const int MostFramesWaitingForTheGlyphs = 64;
 
+    /// <summary>The goal folder the theme pictures are written under, beside its own files.</summary>
+    private const string Goal = "m5-themes-text";
+
     private static readonly int[] ColumnWidths = [170, 110];
     private static readonly string[] TableHeaders = ["6 good", "7 stock"];
     private static readonly string[] TabHeaders = ["4 tabs", "5 other"];
@@ -72,6 +75,14 @@ public class WidgetPictureTests
     private static readonly object[] Names = [new[] { "8 one", "9 two", "10 three", "11 four", "12 five" }];
 
     private static NamespacedId FontId => new("testpack:pictures");
+
+    /// <summary>
+    /// A pale neutral theme and a deep one, each styling every kind the screen holds, loaded as a pack's
+    /// defs the way a game's own theme is. Greys alone, so the two differ in nothing but what the theme sets.
+    /// </summary>
+    private static readonly ResolvedTheme Pale = AThemeOf("#c8c8c8", "#b4b4b4", "#dcdcdc", "#1e1e1e", "#8296b4");
+
+    private static readonly ResolvedTheme Deep = AThemeOf("#0a0a0a", "#141414", "#1e1e1e", "#f0f0f0", "#283c5a");
 
     private App _app = null!;
     private JsonLinesLog _log = null!;
@@ -141,8 +152,6 @@ public class WidgetPictureTests
             MostQuads + MostGlyphs,
             RendererSettings.DefaultUploadBytesPerFrame);
 
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     /// <summary>What the frame is cleared to, which is what shows between the widgets.</summary>
     private static Rgba ClearColour => new(16, 16, 16, 255);
 
@@ -155,19 +164,22 @@ public class WidgetPictureTests
     public void Draw_TheScreenAtRestThenHoveredThenPressed_WritesAPictureOfEachThatIsTheSameBytesTwice()
     {
         var atRest = DrawAndWrite("widgets-at-rest");
-        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(Looks.ButtonFace), "at rest");
+        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(NeutralLook.Surface), "at rest");
 
         HoverTheButtonUntilItsTooltipOpens();
         var hovered = DrawAndWrite("widgets-hovered");
-        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(Looks.HoveredButtonFace), "hovered");
-        Assert.That(_tooltip.IsOpen(_tree, Looks), Is.True, "the tooltip the rested pointer opened");
+        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(NeutralLook.HoveredSurface), "hovered");
+        Assert.That(
+            _tooltip.IsOpen(_tree, NeutralLook.TooltipDelay),
+            Is.True,
+            "the tooltip the rested pointer opened");
 
         PressTheButton();
         var pressed = DrawAndWrite("widgets-pressed");
 
         Assert.Multiple(() =>
         {
-            Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(Looks.PressedButtonFace), "pressed");
+            Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(NeutralLook.PressedSurface), "pressed");
             Assert.That(atRest, Is.Not.EqualTo(hovered), "the picture at rest against the hovered one");
             Assert.That(hovered, Is.Not.EqualTo(pressed), "the hovered picture against the pressed one");
         });
@@ -176,11 +188,79 @@ public class WidgetPictureTests
     private LaidOutRect ButtonBox => _tree.PixelRectangleOf(_button);
 
     /// <summary>
+    /// The same screen in two neutral themes, which is what the owner opens to see a theme reach every
+    /// widget: the two pictures differ, and the button's face is the surface each theme sets, so a widget
+    /// that kept a colour of its own would leave the two pictures alike.
+    /// </summary>
+    [Test]
+    public void Draw_TheSameScreenInTwoNeutralThemes_WritesAPictureOfEachAndTheyDiffer()
+    {
+        _tree.Restyle(Pale);
+        var pale = DrawAndWrite("widgets-pale-theme", Goal);
+        var paleFace = ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1);
+
+        _tree.Restyle(Deep);
+        var deep = DrawAndWrite("widgets-deep-theme", Goal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(paleFace, Is.EqualTo(new Rgba(180, 180, 180, 255)), "the button's face in the pale theme");
+            Assert.That(
+                ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1),
+                Is.EqualTo(new Rgba(20, 20, 20, 255)),
+                "and in the deep one");
+            Assert.That(pale, Is.Not.EqualTo(deep), "the picture of each theme");
+        });
+    }
+
+    /// <summary>
+    /// One theme styling every kind this screen holds, the mod's own bar included, with the colours given.
+    /// </summary>
+    private static ResolvedTheme AThemeOf(
+        string background, string surface, string accent, string foreground, string picked)
+    {
+        var everything = $$"""
+            "background": "{{background}}",
+            "surface": "{{surface}}",
+            "accent": "{{accent}}",
+            "foreground": "{{foreground}}"
+            """;
+        return Themes.Resolved(
+            Themes.Style(WidgetTree.Text, $"\"foreground\": \"{foreground}\""),
+            Themes.Style(WidgetTree.Button, everything),
+            Themes.Style(WidgetTree.Checkbox, everything),
+            Themes.Style(WidgetTree.Tabs, everything),
+            Themes.Style(WidgetTree.Tooltip, everything),
+            Themes.Style(WarmthBarType.Kind, everything),
+            Themes.Style(WidgetTree.List, $$"""
+                "background": "{{background}}",
+                "surface": "{{surface}}",
+                "accent": "{{picked}}",
+                "foreground": "{{foreground}}"
+                """),
+            Themes.Style(WidgetTree.Table, $$"""
+                "background": "{{background}}",
+                "surface": "{{surface}}",
+                "accent": "{{picked}}",
+                "foreground": "{{foreground}}"
+                """),
+            Themes.Style(
+                WidgetTree.Table,
+                $$"""
+                "surface": "{{surface}}",
+                "accent": "{{accent}}"
+                """,
+                TableWidget.HeaderStyleClass));
+    }
+
+    /// <summary>
     /// The button's own face, read a mark's thickness inside its box: a press gives the button the keyboard,
     /// and the mark that follows lies along the box's edges.
     /// </summary>
     private Rgba ColourAtTheFaceOfTheButton() =>
-        ColourAt(ButtonBox.X + Looks.FocusMarkThickness + 1, ButtonBox.Y + Looks.FocusMarkThickness + 1);
+        ColourAt(
+            ButtonBox.X + NeutralLook.FocusMarkThickness + 1,
+            ButtonBox.Y + NeutralLook.FocusMarkThickness + 1);
 
     /// <summary>
     /// One screen of every widget: a text, a button and a checkbox across the top, tabs holding a table of
@@ -287,7 +367,7 @@ public class WidgetPictureTests
     private void HoverTheButtonUntilItsTooltipOpens()
     {
         ReportThePointerOnTheButton();
-        _atMilliseconds += Looks.Tooltip.DelayInMilliseconds;
+        _atMilliseconds += NeutralLook.TooltipDelay;
         ReportThePointerOnTheButton();
     }
 
@@ -302,19 +382,18 @@ public class WidgetPictureTests
                 WentDown = wentDown,
                 IsDown = isDown,
                 AtMilliseconds = _atMilliseconds,
-            },
-            Looks);
+            });
     }
 
     /// <summary>
     /// Draws the screen until its glyphs are on the GPU, writes the picture twice and answers the bytes,
     /// having checked that the two writes made the same file.
     /// </summary>
-    private byte[] DrawAndWrite(string name)
+    private byte[] DrawAndWrite(string name, string goal = "m5-widgets")
     {
         DrawUntilTheGlyphsAreDrawn();
-        var first = File.ReadAllBytes(SaveThePicture(name));
-        var again = File.ReadAllBytes(SaveThePicture(name));
+        var first = File.ReadAllBytes(SaveThePicture(name, goal));
+        var again = File.ReadAllBytes(SaveThePicture(name, goal));
         Assert.That(again, Is.EqualTo(first), FormattableString.Invariant($"{name} written twice"));
         return first;
     }
@@ -329,9 +408,9 @@ public class WidgetPictureTests
     /// Writes the picture where the owner can open it, beside the goal's own files, and answers the path so
     /// the test reports it and the summary can link it.
     /// </summary>
-    private string SaveThePicture(string name)
+    private string SaveThePicture(string name, string goal)
     {
-        var folder = Path.Combine(Worktree.Root, "work", "m5-widgets", "pictures");
+        var folder = Path.Combine(Worktree.Root, "work", goal, "pictures");
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, FormattableString.Invariant($"{name}.png"));
         using var writes = new PictureWrites();
@@ -368,7 +447,7 @@ public class WidgetPictureTests
         _text.StartFrame();
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(Width, Height));
         _drawer.Draw(_list, UiScale.One, Font);

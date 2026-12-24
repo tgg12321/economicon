@@ -113,7 +113,7 @@ internal sealed class PointerRoutingTests
     public void ReportPointer_APressAndAReleaseInOneFrame_IsOneClickThatStillShowsThePress()
     {
         var clicked = _tree.ReportPointer(
-            new PointerFrame(InTheTop.X, InTheTop.Y) { WentDown = true, WentUp = true }, WidgetLooks.Neutral);
+            new PointerFrame(InTheTop.X, InTheTop.Y) { WentDown = true, WentUp = true });
 
         Assert.Multiple(() =>
         {
@@ -129,7 +129,7 @@ internal sealed class PointerRoutingTests
     public void ReportPointer_TheFrameAfterAPressAndAReleaseInOneFrame_ShowsThePressNoLonger()
     {
         _tree.ReportPointer(
-            new PointerFrame(InTheTop.X, InTheTop.Y) { WentDown = true, WentUp = true }, WidgetLooks.Neutral);
+            new PointerFrame(InTheTop.X, InTheTop.Y) { WentDown = true, WentUp = true });
 
         Move(InTheTop);
 
@@ -360,13 +360,13 @@ internal sealed class PointerRoutingTests
     }
 
     [Test]
-    public void PointerIsTaken_ThePointerOverADisabledButton_IsFalse()
+    public void PointerIsTaken_ThePointerOverADisabledButton_IsTrueSoTheGameBehindGetsNoClick()
     {
         _top.Enabled = false;
 
         Move(InTheTop);
 
-        Assert.That(_tree.PointerIsTaken, Is.False);
+        Assert.That(_tree.PointerIsTaken, Is.True);
     }
 
     /// <summary>
@@ -401,19 +401,19 @@ internal sealed class PointerRoutingTests
     }
 
     private int Move((int X, int Y) at, bool held = false) =>
-        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { IsDown = held }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { IsDown = held });
 
     private int Press((int X, int Y) at) =>
         _tree.ReportPointer(
-            new PointerFrame(at.X, at.Y) { WentDown = true, IsDown = true }, WidgetLooks.Neutral);
+            new PointerFrame(at.X, at.Y) { WentDown = true, IsDown = true });
 
     // One frame carrying a press, its release and a second press: the platform collects a frame's button
     // changes, so the same three flags say both "a whole click and another press" and "a release and a
     // press", and the button is still down as the frame ends either way.
     private int ClickAndPressAgain((int X, int Y) at) =>
         _tree.ReportPointer(
-            new PointerFrame(at.X, at.Y) { WentDown = true, WentUp = true, IsDown = true }, WidgetLooks.Neutral);
+            new PointerFrame(at.X, at.Y) { WentDown = true, WentUp = true, IsDown = true });
 
     private int Release((int X, int Y) at) =>
-        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { WentUp = true }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { WentUp = true });
 }

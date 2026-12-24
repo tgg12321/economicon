@@ -62,7 +62,8 @@ internal sealed class RunsFolder : IDisposable
     private static bool IsARunsFileName(string name) =>
         RunFiles.Contains(name, StringComparer.Ordinal)
         || IsNamed(name, "snapshot-", ".esnap")
-        || IsNamed(name, "field-", ".png");
+        || IsNamed(name, "field-", ".png")
+        || IsNamed(name, "screenshot-", ".png");
 
     private static bool IsNamed(string name, string start, string end) =>
         name.StartsWith(start, StringComparison.Ordinal) && name.EndsWith(end, StringComparison.Ordinal);

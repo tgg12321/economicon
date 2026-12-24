@@ -101,7 +101,7 @@ internal sealed class ScreenBindingAllocationTests
                 // hands the widget the string itself and never builds one.
                 _view.Place = Places[run % Places.Length];
                 _view.Freezing = run % 2 == 0;
-                written = _bound.Refresh();
+                written = _bound.Refresh(-1);
             });
 
         Assert.Multiple(() =>
@@ -117,7 +117,7 @@ internal sealed class ScreenBindingAllocationTests
         _view.Place = "Rimehold";
         var written = -1;
 
-        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => written = _bound.Refresh());
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => written = _bound.Refresh(-1));
 
         Assert.Multiple(() =>
         {
@@ -144,7 +144,7 @@ internal sealed class ScreenBindingAllocationTests
             {
                 _tree.LayOut(AreaWidth, AreaHeight);
                 list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-                _tree.WriteDrawList(list, WidgetLooks.Neutral);
+                _tree.WriteDrawList(list);
                 quads = list.Quads.Length;
             });
 

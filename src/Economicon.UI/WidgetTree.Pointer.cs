@@ -10,11 +10,42 @@ public sealed partial class WidgetTree
 {
     /// <summary>
     /// Whether the pointer belongs to this screen as the last report left it: the frame reported was over a
-    /// widget that takes the pointer, or a widget of this screen is holding a press that began on it. A host
-    /// asks this to tell the game behind the screen that the click and the wheel are the interface's and not
-    /// its own.
+    /// widget that blocks the pointer, a disabled button among them, or a press that began on such a widget
+    /// is still held. A host asks this to tell the game behind the screen that the click and the wheel are
+    /// the interface's and not its own.
     /// </summary>
     public bool PointerIsTaken { get; private set; }
+
+    /// <summary>Whether the pointer is over this widget, as the last report of where it is left things.</summary>
+    public bool IsHovered(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return WidgetOf(_hovered) == widget;
+    }
+
+    /// <summary>Whether this widget is being pressed, as the last report of the pointer's button left things.</summary>
+    public bool IsPressed(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return WidgetOf(_pressed) == widget;
+    }
+
+    /// <summary>Whether a widget's kind answers the pointer at all. A container does not; a button does.</summary>
+    public bool TakesPointer(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
+    }
+
+    /// <summary>
+    /// Whether a widget keeps the pointer from whatever is behind it. A widget that takes the pointer does,
+    /// and so does a disabled button, which answers nothing itself; a container and a label do not.
+    /// </summary>
+    public bool BlocksPointer(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _types.TypeOf(_widgets[widget].Kind)?.BlocksPointer(this, widget) ?? false;
+    }
 
     /// <summary>
     /// How long the pointer has rested on the widget it is over, in milliseconds of the clock the frames
@@ -34,7 +65,7 @@ public sealed partial class WidgetTree
     /// anywhere else is no click. A press that began where this screen answers nothing belongs to whatever
     /// is behind it, and no release can turn it into a click here.
     /// </summary>
-    public int ReportPointer(PointerFrame frame, WidgetLooks looks)
+    public int ReportPointer(PointerFrame frame)
     {
         ThrowIfThereAreNoPixelsYet();
         StartCountingHitTests();
@@ -42,11 +73,19 @@ public sealed partial class WidgetTree
         _pressing = NoWidget;
         var clicked = PressAndHover(frame);
         TimeTheHover(hoveredBefore, frame.AtMilliseconds);
+
+        // A hovered widget took the pointer, so it has a kind of its own: a container never hovers.
+        var hovered = WidgetOf(_hovered);
+        if (hovered != NoWidget)
+        {
+            _types.TypeOf(_widgets[hovered].Kind)!.Hovered(this, hovered, frame);
+        }
+
         if (_pressing != NoWidget)
         {
             // A widget only takes a press when its kind said it answers the pointer, so it has a kind of its
             // own here too.
-            _types.TypeOf(_widgets[_pressing].Kind)!.TakeThePointer(this, _pressing, frame, looks);
+            _types.TypeOf(_widgets[_pressing].Kind)!.TakeThePointer(this, _pressing, frame);
         }
 
         if (clicked != NoWidget)
@@ -56,7 +95,7 @@ public sealed partial class WidgetTree
             _types.TypeOf(_widgets[clicked].Kind)!.Clicked(this, clicked, frame);
         }
 
-        TurnTheWheel(frame, looks);
+        TurnTheWheel(frame);
         return clicked;
     }
 
@@ -70,6 +109,7 @@ public sealed partial class WidgetTree
         _hovered = WidgetHandle.None;
         _pressed = WidgetHandle.None;
         _holdingThePointer = WidgetHandle.None;
+        _swallowingAPress = false;
         PointerIsTaken = false;
         MillisecondsHovered = 0;
     }
@@ -100,25 +140,46 @@ public sealed partial class WidgetTree
         // A widget removed since the press reads as gone here, so its press is dropped rather than handed to
         // whatever took its index.
         var holding = WidgetOf(_holdingThePointer);
-        var under = WidgetTakingThePointerUnder(frame.XInPixels, frame.YInPixels);
+        var blocking = WidgetBlockingThePointerUnder(frame.XInPixels, frame.YInPixels);
+        var under = blocking != NoWidget && TakesPointer(blocking) ? blocking : NoWidget;
 
         // The press the screen is holding counts, including in the frame it is released in: the release
         // belongs to the widget the press began on, not to the game behind it.
-        PointerIsTaken = holding != NoWidget || under != NoWidget;
+        PointerIsTaken = holding != NoWidget || blocking != NoWidget || _swallowingAPress;
         if (holding != NoWidget)
         {
             _pressing = holding;
-            return ReleaseOrDrag(frame, holding, under);
+            return ReleaseOrDrag(frame, holding, under, blocking);
         }
 
         _holdingThePointer = WidgetHandle.None;
-        _hovered = HandleOrNone(under);
         _pressed = WidgetHandle.None;
+        if (_swallowingAPress)
+        {
+            if (frame.IsDown && !frame.WentUp)
+            {
+                _hovered = WidgetHandle.None;
+                return NoWidget;
+            }
+
+            // The release was the swallowed press's own. A button still down went down again after it, which
+            // is a press beginning here and not a whole click.
+            _swallowingAPress = false;
+            frame = frame.IsDown ? frame with { WentUp = false } : frame;
+        }
+
+        _hovered = HandleOrNone(under);
         if (!frame.WentDown || under == NoWidget)
         {
+            _swallowingAPress = IsAPressToSwallow(frame, under, blocking);
             return NoWidget;
         }
 
+        return PressOn(under, frame);
+    }
+
+    private int PressOn(int under, PointerFrame frame)
+    {
         _pressed = HandleOf(under);
         _pressing = under;
         TakeTheFocus(under);
@@ -140,7 +201,7 @@ public sealed partial class WidgetTree
         return under;
     }
 
-    private int ReleaseOrDrag(PointerFrame frame, int holding, int under)
+    private int ReleaseOrDrag(PointerFrame frame, int holding, int under, int blocking)
     {
         // Dragged off the widget it began on, the press keeps its hold but shows nothing, and no other widget
         // hovers: the pointer is spoken for until the button comes up.
@@ -157,6 +218,7 @@ public sealed partial class WidgetTree
         // this one still answer to the screen instead of handing a press still being made to the game.
         _holdingThePointer = frame.WentDown && frame.IsDown ? HandleOrNone(under) : WidgetHandle.None;
         _pressed = _holdingThePointer;
+        _swallowingAPress = IsAPressToSwallow(frame, under, blocking);
         if (frame.WentDown && frame.IsDown)
         {
             TakeTheFocus(under);
@@ -167,10 +229,15 @@ public sealed partial class WidgetTree
         return frame.WentUp && over ? holding : NoWidget;
     }
 
+    // A press that began on a disabled widget is nobody's, and it stays the screen's until the button comes up:
+    // dragged off the widget it must not turn into a press on the game, nor on another widget.
+    private static bool IsAPressToSwallow(PointerFrame frame, int under, int blocking) =>
+        frame.WentDown && frame.IsDown && under == NoWidget && blocking != NoWidget;
+
     // The innermost scroll container under the pointer that can still scroll the way the wheel turned takes
     // the notches; one already at that end passes them out to the next container above it, so a list scrolled
     // to its bottom carries on scrolling the page it sits in.
-    private void TurnTheWheel(PointerFrame frame, WidgetLooks looks)
+    private void TurnTheWheel(PointerFrame frame)
     {
         if (frame.WheelNotches == 0)
         {
@@ -183,16 +250,16 @@ public sealed partial class WidgetTree
         {
             // A kind that scrolls itself, such as a list, is offered the notches first; a scroll container
             // has no kind of its own, so the two never both answer for one widget.
+            var step = StyleOf(widget).WheelStep ?? NeutralLook.WheelStep;
             var type = _types.TypeOf(_widgets[widget].Kind);
-            if (type is not null
-                && type.TakeTheWheel(this, widget, frame.WheelNotches, looks.WheelStep))
+            if (type is not null && type.TakeTheWheel(this, widget, frame.WheelNotches, step))
             {
                 return;
             }
 
             if (_widgets[widget].Kind == ScrollKind && CanScroll(widget, frame.WheelNotches))
             {
-                ScrollByWheel(widget, frame.WheelNotches, looks.WheelStep);
+                ScrollByWheel(widget, frame.WheelNotches, step);
                 return;
             }
         }

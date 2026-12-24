@@ -128,13 +128,27 @@ public class ScaledScreenPictureTests
     // Neutral greys far enough apart to tell by eye and by pixel. The cell boxes cover their row's background
     // exactly, so a pixel of the background colour anywhere says the boxes were not drawn over it, and text
     // over a box is a blend of the box and the text colour, which is never either of the other two.
-    private static TableTints Tints => new(
-        RowBackground: new Rgba(48, 48, 48, 255),
-        CellBox: new Rgba(96, 96, 96, 255),
-        Text: new Rgba(232, 232, 232, 255),
-        Header: new Rgba(144, 144, 144, 255),
-        SortedHeader: new Rgba(176, 176, 176, 255),
-        SelectedRow: new Rgba(200, 200, 200, 255));
+    private static Rgba RowBackground => new(48, 48, 48, 255);
+
+    private static Rgba CellBox => new(96, 96, 96, 255);
+
+    /// <summary>The theme those greys reach the picture as: style defs loaded as a pack's own are.</summary>
+    private static ResolvedTheme Theme => Themes.Resolved(
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "background": "#303030",
+            "surface": "#606060",
+            "foreground": "#e8e8e8",
+            "accent": "#c8c8c8"
+            """),
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "surface": "#909090",
+            "accent": "#b0b0b0"
+            """,
+            TableWidget.HeaderStyleClass));
 
     /// <summary>The container's clip in logical units, which everything the table draws stays inside.</summary>
     private static LaidOutRect Clip => new(SidebarWidth, 0, RowWidth, ClipHeight);
@@ -205,6 +219,7 @@ public class ScaledScreenPictureTests
     {
         _table = new TableWidget(NumberedRows(), ColumnWidths, RowHeight, face, PixelSize);
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         var row = _tree.KindFor(WidgetTree.Row);
         var column = _tree.KindFor(WidgetTree.Column);
         _screen = _tree.Add(
@@ -337,14 +352,14 @@ public class ScaledScreenPictureTests
             var box = new PixelBlock(
                 left, under, scale.PixelsOf(cell.Rectangle.X + cell.Rectangle.Width) - left, bottom - under);
             Assert.That(
-                Pixels.CountOtherThan(_pixels, width, box, Tints.CellBox),
+                Pixels.CountOtherThan(_pixels, width, box, CellBox),
                 Is.Zero,
                 FormattableString.Invariant($"the pixels under the text of row {cell.Row}, column {cell.Column}"));
         }
 
         var clip = BlockOf(scale.PixelsOf(Clip));
         Assert.That(
-            Pixels.CountOtherThan(_pixels, width, clip, Tints.RowBackground),
+            Pixels.CountOtherThan(_pixels, width, clip, RowBackground),
             Is.EqualTo(clip.Width * clip.Height),
             "the pixels of the clip the cell boxes covered");
     }
@@ -365,7 +380,7 @@ public class ScaledScreenPictureTests
             }
 
             Assert.That(
-                Pixels.CountOtherThan(_pixels, width, box, Tints.CellBox),
+                Pixels.CountOtherThan(_pixels, width, box, CellBox),
                 Is.Positive,
                 FormattableString.Invariant($"the ink of row {cell.Row}, column {cell.Column}"));
         }
@@ -418,7 +433,7 @@ public class ScaledScreenPictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(width, height));
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));

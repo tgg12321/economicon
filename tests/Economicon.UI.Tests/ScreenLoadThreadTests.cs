@@ -71,7 +71,7 @@ public class ScreenLoadThreadTests
         {
             tree.LayOut(AreaWidth, AreaHeight);
             list.StartFrame(tree.RectangleOf(WidgetTree.Root));
-            tree.WriteDrawList(list, WidgetLooks.Neutral);
+            tree.WriteDrawList(list);
             if (Volatile.Read(ref reading))
             {
                 framesWhileReading++;

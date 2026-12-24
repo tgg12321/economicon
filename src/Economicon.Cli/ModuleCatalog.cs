@@ -61,6 +61,11 @@ public sealed class ModuleCatalog
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule(),
             () => new EngineDefsModule(),
+            // The engine's look and wording def types, which live beside the binary rather than beside the
+            // engine's other def types because those are in a simulation assembly: a theme, a style, a
+            // language and a text a pack writes are read by every verb without a game naming them
+            // (work/m5-themes-text/goal.md, T9).
+            () => new PresentationDefsModule(),
             // The screens a pack describes: their def types live in presentation, which the engine's own def
             // module cannot reach, so econ content knows a screen only through this one
             // (work/m5-layout-files/goal.md, *Visible*).

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
+
 namespace SampleScene.Run;
 
 /// <summary>
@@ -10,9 +12,9 @@ namespace SampleScene.Run;
 /// <remarks>
 /// Only the simulation's own thread reads the time (<c>SimulationDriver</c> keeps its clock to that thread),
 /// and it is given the session's tick from inside the builder that runs before that thread starts, so the
-/// only field two threads touch is the target a capture may move on, which is written and read as a volatile.
-/// The host's own tick cannot be used instead: it reads zero until the driver's constructor has returned, by
-/// which time the thread has already run ticks.
+/// only fields two threads touch are the target a capture may move on and the moment the run was handed back
+/// to real time, both written and read as volatiles. The host's own tick cannot be used instead: it reads
+/// zero until the driver's constructor has returned, by which time the thread has already run ticks.
 /// </remarks>
 internal sealed class CaptureClock(long target) : TimeProvider
 {
@@ -23,6 +25,9 @@ internal sealed class CaptureClock(long target) : TimeProvider
     private Func<long>? _nextTick;
     private long _now;
     private long _target = target;
+
+    // The real moment the run was handed back, or -1 while this clock still decides when time moves.
+    private long _handedBackAt = -1;
 
     public override long TimestampFrequency => 1000;
 
@@ -35,6 +40,20 @@ internal sealed class CaptureClock(long target) : TimeProvider
     /// </summary>
     internal void RunOnTo(long tick) => Volatile.Write(ref _target, tick);
 
-    public override long GetTimestamp() =>
-        _nextTick is { } next && next() > Volatile.Read(ref _target) ? _now : _now += StepMilliseconds;
+    /// <summary>
+    /// Hands the run back to real time, going on from where the hold left it, so a resumed run advances at
+    /// the speed it was queued at instead of as fast as the processor allows. No target can hold it again:
+    /// a run a client released is the client's to pause, and pausing is a speed, not a clock.
+    /// </summary>
+    internal void RunsOnRealTime() => Volatile.Write(ref _handedBackAt, Stopwatch.GetTimestamp());
+
+    public override long GetTimestamp()
+    {
+        // A run handed back carries on from the time the hold had reached, so the deadlines the driver is
+        // already waiting on never move backwards.
+        var handedBack = Volatile.Read(ref _handedBackAt);
+        return handedBack >= 0
+            ? _now + (long)Stopwatch.GetElapsedTime(handedBack).TotalMilliseconds
+            : _nextTick is { } next && next() > Volatile.Read(ref _target) ? _now : _now += StepMilliseconds;
+    }
 }

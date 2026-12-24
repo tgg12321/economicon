@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Render;
+
 namespace Economicon.UI;
 
 /// <summary>
@@ -53,6 +55,36 @@ public readonly record struct WidgetBinding
             : throw new InvalidOperationException(
                 "This widget's kind shows rows and its file bound no list property to it, which a load "
                 + "reports rather than lets through.");
+
+    /// <summary>
+    /// Has <paramref name="series"/> record the view model property called <paramref name="name"/>. The name
+    /// is one the file wrote beside this widget's series rather than the one binding it shows, because a line
+    /// chart draws several series and binds each of them by a name of its own.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is null.</exception>
+    public void Charts(ChartSeries series, string name)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        TheScreen(name).Charts(series, name);
+    }
+
+    /// <summary>
+    /// Has <paramref name="chart"/> stand one bar for each row of the list property the file bound to this
+    /// widget, reading column <paramref name="column"/> of those rows and drawing the bars in
+    /// <paramref name="colour"/>, or in the theme's colour where the file wrote none.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The file bound no list property to this widget.</exception>
+    public void Charts(BarChartWidget chart, int column, Rgba? colour)
+    {
+        if (Shown is not { } name)
+        {
+            throw new InvalidOperationException(
+                "This widget's kind stands bars for rows and its file bound no list property to it, which a "
+                + "load reports rather than lets through.");
+        }
+
+        TheScreen(name).Charts(chart, name, column, colour);
+    }
 
     /// <summary>Has a click on <paramref name="widget"/> give the command the file named on it.</summary>
     public void Gives(WidgetTree tree, int widget)

@@ -24,7 +24,6 @@ public sealed partial class EngineSuite
 
     private ScenarioRun? _servedRun;
     private ServedWorld? _served;
-    private Thread? _servedListening;
     private WorkerBytes? _servedWorkers;
 
     /// <summary>
@@ -82,21 +81,16 @@ public sealed partial class EngineSuite
         // Nothing reaches this serve to report a failure to, so the serve's own errors go nowhere and are
         // read off Failed as a fault of the pass instead.
         _served = new ServedWorld(run, TextWriter.Null);
-        _servedListening = _served.OpenTheServe();
+        _served.OpenTheServe();
         _servedWorkers = new WorkerBytes(_coreLoadJobs, CoreLoadThreads);
         return _ => AdvancedOrThrew(run);
     }
 
     private void DisposeCoreLoadServed()
     {
-        if (_served is not null && _servedListening is not null)
-        {
-            _served.EndTheServe(_servedListening);
-        }
-
+        // Disposing the served world closes the serve it opened: clients let go, connection file withdrawn.
         _served?.Dispose();
         _served = null;
-        _servedListening = null;
         _servedRun?.Dispose();
         _servedRun = null;
     }

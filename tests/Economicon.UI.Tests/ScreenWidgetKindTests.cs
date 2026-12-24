@@ -523,7 +523,14 @@ public class ScreenWidgetKindTests
             "columns": [ { "header": "Station", "width": 90 }, { "header": "Degrees", "width": 60 } ] },
           { "type": "engine:widget", "id": "testpack.screens:stations",
             "screen": "testpack.screens:main", "kind": "engine:list", "binding": "Stations",
-            "rowHeight": { "pixels": 16 } }
+            "rowHeight": { "pixels": 16 } },
+          { "type": "engine:widget", "id": "testpack.screens:warmth-over-time",
+            "screen": "testpack.screens:main", "kind": "engine:line-chart",
+            "pointsHeld": { "points": 64 },
+            "series": [ { "binding": "Warmth", "colour": "#50a0c8" }, { "binding": "average" } ] },
+          { "type": "engine:widget", "id": "testpack.screens:degrees-by-station",
+            "screen": "testpack.screens:main", "kind": "engine:bar-chart",
+            "binding": "Readings", "column": { "index": 1 } }
         ]
         """;
 
@@ -587,7 +594,9 @@ public class ScreenWidgetKindTests
             text: view.Text,
             truth: view.Truth,
             rows: view.Rows,
-            gives: view.Give);
+            gives: view.Give,
+            whole: view.Whole,
+            point: view.FixedPoint);
 
     private static string Faults(ContentLoad load) =>
         string.Join("; ", load.Errors.Select(fault => fault.Message));

@@ -286,7 +286,8 @@ public partial class GameHostTests
                         _given.Enqueue(payload[0]);
                         return 0;
                     },
-                    static () => 0));
+                    static () => 0,
+                    static () => 0ul));
             _host.QueueSpeed(0);
             _host.Commands.Add(Select, AnOrder, static payload => payload.WriteByte(ClickOrder));
             _host.Commands.Add(Zoom, AnOrder, static payload => payload.WriteByte(WheelOrder));
@@ -296,7 +297,7 @@ public partial class GameHostTests
             {
                 _host.InputStep = input =>
                 {
-                    _tree.ReportPointer(PointerFrameOf(input), WidgetLooks.Neutral);
+                    _tree.ReportPointer(PointerFrameOf(input));
 
                     // A field being typed in takes the whole keyboard, because every letter is then the
                     // field's; with nothing being typed in, the game gets every key as before.

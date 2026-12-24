@@ -26,8 +26,6 @@ internal sealed class TextFieldPointerTests
     /// <summary>How far down the field every press in these tests lands, well inside its one line.</summary>
     private const int Down = 5;
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral;
-
     private WidgetTree _tree = null!;
     private TextFieldWidget _field = null!;
     private int _widget;
@@ -122,7 +120,7 @@ internal sealed class TextFieldPointerTests
     {
         ClickAt(8 * Advance);
 
-        ClickAt(8 * Advance, Looks.TextField.DoubleClickMilliseconds);
+        ClickAt(8 * Advance, NeutralLook.DoubleClickDelay);
 
         Assert.Multiple(() =>
         {
@@ -136,7 +134,7 @@ internal sealed class TextFieldPointerTests
     {
         ClickAt(8 * Advance);
 
-        ClickAt(8 * Advance, Looks.TextField.DoubleClickMilliseconds + 1);
+        ClickAt(8 * Advance, NeutralLook.DoubleClickDelay + 1);
 
         Assert.Multiple(() =>
         {
@@ -150,7 +148,7 @@ internal sealed class TextFieldPointerTests
     {
         ClickAt((5 * Advance) + 1);
 
-        ClickAt((5 * Advance) + 1, Looks.TextField.DoubleClickMilliseconds);
+        ClickAt((5 * Advance) + 1, NeutralLook.DoubleClickDelay);
 
         Assert.That(_field.Editable.SelectedText.ToString(), Is.EqualTo(" "));
     }
@@ -282,7 +280,7 @@ internal sealed class TextFieldPointerTests
 
     private void Report(PointerFrame frame)
     {
-        _tree.ReportPointer(frame, Looks);
+        _tree.ReportPointer(frame);
         _tree.LayOut(Screen, Screen);
     }
 }
