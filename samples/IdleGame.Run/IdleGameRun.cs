@@ -54,6 +54,8 @@ internal sealed class IdleGameRun : IDisposable
     private readonly PackSet _packs;
     private readonly GameHost _host;
     private readonly WorkshopsView _workshops;
+    private readonly GameReadings _readings;
+    private readonly PriceHistory _prices;
     private readonly string _contentRoot;
 
     // The last frame's counts, copied out of the report the renderer refills every frame.
@@ -64,16 +66,24 @@ internal sealed class IdleGameRun : IDisposable
 
     private IdleGameRun(
         JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, WorkshopsView workshops,
-        string contentRoot, IdleGameArguments arguments)
+        GameReadings readings, PriceHistory prices, string contentRoot, IdleGameArguments arguments)
     {
         _log = log;
         _metrics = metrics;
         _packs = packs;
         _host = host;
         _workshops = workshops;
+        _readings = readings;
+        _prices = prices;
         _contentRoot = contentRoot;
         this.Arguments = arguments;
     }
+
+    /// <summary>
+    /// The view the price chart records in, which draws nothing itself: it is the point of the frame where
+    /// the price of the publication the other views have just taken goes into the series.
+    /// </summary>
+    public static NamespacedId PriceChart => new("idle:price-chart");
 
     /// <summary>What a frame is painted over where nothing of the game is drawn.</summary>
     public static Rgba Background => new(16, 16, 20, 255);
@@ -86,6 +96,12 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>The line this run was opened for.</summary>
     public IdleGameArguments Arguments { get; }
+
+    /// <summary>
+    /// What the game's screens show and what a bound button of them gives: the purse, the goods, the kinds
+    /// of workshop and the upgrades as the newest publication left them, and the five player commands.
+    /// </summary>
+    public GameReadings Readings => _readings;
 
     /// <summary>How many frames this run has drawn.</summary>
     public long Frames { get; private set; }
@@ -134,6 +150,16 @@ internal sealed class IdleGameRun : IDisposable
         // draws (design section 4.2).
         var workshops = new WorkshopsView(
             MostWorkshops, PublicationHandover<long>.MinimumBufferCount, materials);
+
+        // What a screen shows and what a price chart plots, sized from the content that was just read: a
+        // pack that brings a good, a kind of workshop or an upgrade of its own is shown like any other.
+        var readings = new GameReadings(
+            PublicationHandover<long>.MinimumBufferCount,
+            defs.AllOf<GoodDef>().Length,
+            defs.AllOf<WorkshopKindDef>().Length,
+            [.. defs.AllOf<UpgradeDef>().Select(upgrade => upgrade.Def.Cost)]);
+        var prices = new PriceHistory();
+        prices.Follow(readings);
         var host = new GameHost(
             log,
             // Room for every workshop a game stands, which is the most sprites one frame of it draws.
@@ -149,9 +175,18 @@ internal sealed class IdleGameRun : IDisposable
             Workers,
             OrderCapacity,
             OrderPayloadBytes,
-            jobs => TheGame(log, metrics, defs, rules, arguments.Seed, jobs, host, workshops));
+            jobs => TheGame(log, metrics, defs, rules, arguments.Seed, jobs, host, workshops, readings));
+
+        // After the simulation has started, because that is where the host's map of actions to commands is
+        // made: from here a click on a bound button, and a key bound to the same action, queue one order.
+        readings.MapCommands(host.Commands);
+
+        // Last of the views, so the frame records the price of a publication the views before it have taken.
+        host.OpenView(PriceChart, frame => frame.ReportBinding(
+            prices.Record(readings.ShownTick) ? 1 : 0, rowsCompared: 0, rowsRebuilt: 0));
         return new IdleGameRun(
-            log, metrics, packs, host, workshops, TheContentRootUnder(contentRoot), arguments);
+            log, metrics, packs, host, workshops, readings, prices, TheContentRootUnder(contentRoot),
+            arguments);
     }
 
     /// <summary>
@@ -197,7 +232,17 @@ internal sealed class IdleGameRun : IDisposable
                 _spriteDrawCalls,
                 _patches,
                 _patchDrawCalls,
-                _workshops.Ready));
+                _workshops.Ready),
+            new ReadingsShown(
+                _readings.ShownTick < FirstPublishedTick ? null : _readings.ShownTick,
+                _readings.Purse,
+                _readings.Goods.RowCount,
+                _readings.Kinds.RowCount,
+                _readings.Upgrades.RowCount,
+                _readings.BoughtUpgrades,
+                _readings.ChosenGood,
+                (double)_readings.ShownPrice,
+                _prices.PointsHeld));
 
     public void Dispose()
     {
@@ -262,7 +307,8 @@ internal sealed class IdleGameRun : IDisposable
         int seed,
         JobScheduler jobs,
         GameHost host,
-        WorkshopsView workshops)
+        WorkshopsView workshops,
+        GameReadings readings)
     {
         var world = new WorldBuilder([new IdleModule()])
         {
@@ -283,6 +329,7 @@ internal sealed class IdleGameRun : IDisposable
         // Here, on the thread that owns the world: the subscription has to be in place before the world's
         // first publish, and the view reads the buffers it is handed and never the world itself.
         workshops.Open(host, world);
+        readings.Open(host, world);
         var network = new LoopbackNetwork(
             1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
         var session = new PlaySessionBuilder(world, network.PeerAt(0))

@@ -2,6 +2,7 @@
 IdleGame.Presentation.GameReadings
 IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool
 IdleGame.Presentation.GameReadings.AutoSellOn.set -> void
+IdleGame.Presentation.GameReadings.BoughtUpgrades.get -> int
 IdleGame.Presentation.GameReadings.BuyUpgrade() -> void
 IdleGame.Presentation.GameReadings.BuyWorkshop() -> void
 IdleGame.Presentation.GameReadings.ChosenGood.get -> int
@@ -45,7 +46,7 @@ IdleGame.Presentation.IdleGameReport
 IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
 IdleGame.Presentation.IdleGameReport.ContentRoot.get -> string!
 IdleGame.Presentation.IdleGameReport.ContentRoot.init -> void
-IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host, out IdleGame.Presentation.WorkshopsDrawn! Workshops) -> void
+IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host, out IdleGame.Presentation.WorkshopsDrawn! Workshops, out IdleGame.Presentation.ReadingsShown! Readings) -> void
 IdleGame.Presentation.IdleGameReport.Equals(IdleGame.Presentation.IdleGameReport? other) -> bool
 IdleGame.Presentation.IdleGameReport.Frames.get -> long
 IdleGame.Presentation.IdleGameReport.Frames.init -> void
@@ -55,10 +56,12 @@ IdleGame.Presentation.IdleGameReport.Height.get -> int
 IdleGame.Presentation.IdleGameReport.Height.init -> void
 IdleGame.Presentation.IdleGameReport.Host.get -> string!
 IdleGame.Presentation.IdleGameReport.Host.init -> void
-IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host, IdleGame.Presentation.WorkshopsDrawn! Workshops) -> void
+IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host, IdleGame.Presentation.WorkshopsDrawn! Workshops, IdleGame.Presentation.ReadingsShown! Readings) -> void
 IdleGame.Presentation.IdleGameReport.Packs.get -> System.Collections.Generic.IReadOnlyList<string!>!
 IdleGame.Presentation.IdleGameReport.Packs.init -> void
 IdleGame.Presentation.IdleGameReport.Played.get -> bool
+IdleGame.Presentation.IdleGameReport.Readings.get -> IdleGame.Presentation.ReadingsShown!
+IdleGame.Presentation.IdleGameReport.Readings.init -> void
 IdleGame.Presentation.IdleGameReport.RequestedTicks.get -> long
 IdleGame.Presentation.IdleGameReport.RequestedTicks.init -> void
 IdleGame.Presentation.IdleGameReport.Seed.get -> int
@@ -83,6 +86,30 @@ IdleGame.Presentation.PriceHistory.PointsHeld.get -> int
 IdleGame.Presentation.PriceHistory.PriceHistory() -> void
 IdleGame.Presentation.PriceHistory.Prices.get -> Economicon.UI.ChartSeries!
 IdleGame.Presentation.PriceHistory.Record(long tick) -> bool
+IdleGame.Presentation.ReadingsShown
+IdleGame.Presentation.ReadingsShown.<Clone>$() -> IdleGame.Presentation.ReadingsShown!
+IdleGame.Presentation.ReadingsShown.Bought.get -> int
+IdleGame.Presentation.ReadingsShown.Bought.init -> void
+IdleGame.Presentation.ReadingsShown.Deconstruct(out long? ShownTick, out long Purse, out int Goods, out int Kinds, out int Upgrades, out int Bought, out int ShownGood, out double ShownPrice, out int PricePoints) -> void
+IdleGame.Presentation.ReadingsShown.Equals(IdleGame.Presentation.ReadingsShown? other) -> bool
+IdleGame.Presentation.ReadingsShown.Goods.get -> int
+IdleGame.Presentation.ReadingsShown.Goods.init -> void
+IdleGame.Presentation.ReadingsShown.Kinds.get -> int
+IdleGame.Presentation.ReadingsShown.Kinds.init -> void
+IdleGame.Presentation.ReadingsShown.PricePoints.get -> int
+IdleGame.Presentation.ReadingsShown.PricePoints.init -> void
+IdleGame.Presentation.ReadingsShown.Purse.get -> long
+IdleGame.Presentation.ReadingsShown.Purse.init -> void
+IdleGame.Presentation.ReadingsShown.ReadingsShown(long? ShownTick, long Purse, int Goods, int Kinds, int Upgrades, int Bought, int ShownGood, double ShownPrice, int PricePoints) -> void
+IdleGame.Presentation.ReadingsShown.ShownGood.get -> int
+IdleGame.Presentation.ReadingsShown.ShownGood.init -> void
+IdleGame.Presentation.ReadingsShown.ShownPrice.get -> double
+IdleGame.Presentation.ReadingsShown.ShownPrice.init -> void
+IdleGame.Presentation.ReadingsShown.ShownTick.get -> long?
+IdleGame.Presentation.ReadingsShown.ShownTick.init -> void
+IdleGame.Presentation.ReadingsShown.Upgrades.get -> int
+IdleGame.Presentation.ReadingsShown.Upgrades.init -> void
+IdleGame.Presentation.ReadingsShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
 IdleGame.Presentation.UpgradeRow
 IdleGame.Presentation.UpgradeRow.Bought -> long
 IdleGame.Presentation.UpgradeRow.Cost -> long
@@ -128,6 +155,9 @@ const IdleGame.Presentation.PriceHistory.TicksKept = 1024 -> int
 override IdleGame.Presentation.IdleGameReport.Equals(object? obj) -> bool
 override IdleGame.Presentation.IdleGameReport.GetHashCode() -> int
 override IdleGame.Presentation.IdleGameReport.ToString() -> string!
+override IdleGame.Presentation.ReadingsShown.Equals(object? obj) -> bool
+override IdleGame.Presentation.ReadingsShown.GetHashCode() -> int
+override IdleGame.Presentation.ReadingsShown.ToString() -> string!
 override IdleGame.Presentation.WorkshopsDrawn.Equals(object? obj) -> bool
 override IdleGame.Presentation.WorkshopsDrawn.GetHashCode() -> int
 override IdleGame.Presentation.WorkshopsDrawn.ToString() -> string!
@@ -142,6 +172,8 @@ static IdleGame.Presentation.GameReadings.TryPropertyNamed(string! name, out int
 static IdleGame.Presentation.GameReadings.WasBought(IdleGame.Presentation.UpgradeRow row) -> bool
 static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
+static IdleGame.Presentation.ReadingsShown.operator !=(IdleGame.Presentation.ReadingsShown? left, IdleGame.Presentation.ReadingsShown? right) -> bool
+static IdleGame.Presentation.ReadingsShown.operator ==(IdleGame.Presentation.ReadingsShown? left, IdleGame.Presentation.ReadingsShown? right) -> bool
 static IdleGame.Presentation.WorkshopsDrawn.operator !=(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
 static IdleGame.Presentation.WorkshopsDrawn.operator ==(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
 static IdleGame.Presentation.WorkshopsView.CellPixels.get -> int

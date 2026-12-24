@@ -118,6 +118,9 @@ public sealed partial class GameReadings
     /// <summary>The tick the purse, the goods, the kinds and the upgrades now shown were published at.</summary>
     public long ShownTick { get; private set; } = NothingPublished;
 
+    /// <summary>How many of the upgrades the player has bought, of the publication now shown.</summary>
+    public int BoughtUpgrades { get; private set; }
+
     /// <summary>
     /// Maps the game's five player commands to the actions a bound button or a bound key gives, which a
     /// program does once, after it has started the simulation. A click and a key bound to the same action
@@ -280,6 +283,13 @@ public sealed partial class GameReadings
 
         _upgradesTick = tick;
         this.Upgrades.Take(upgrades);
+        var bought = 0;
+        foreach (var upgrade in upgrades)
+        {
+            bought += WasBought(upgrade) ? 1 : 0;
+        }
+
+        this.BoughtUpgrades = bought;
         return this.Upgrades.ChangesApplied;
     }
 

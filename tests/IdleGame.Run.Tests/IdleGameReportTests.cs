@@ -14,12 +14,18 @@ public class IdleGameReportTests
 {
     private static IdleGameReport AReport(int frames = 8, long requested = 4, long tick = 12) =>
         new("/content/IdleGame/pack", ["idle"], Seed: 1, Width: 640, Height: 360, Visible: false, frames,
-            requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""", TheWorkshopsDrawn);
+            requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""", TheWorkshopsDrawn,
+            TheReadingsShown);
 
     /// <summary>A frame that drew three workshops, each on its own patch of yard, in one batch of each.</summary>
     private static WorkshopsDrawn TheWorkshopsDrawn =>
         new(WorkshopsView.WorkshopPicture, WorkshopsView.YardMaterial, ShownTick: 11, Workshops: 3,
             Sprites: 3, SpriteDrawCalls: 1, Patches: 3, PatchDrawCalls: 1, Ready: true);
+
+    /// <summary>What the screens showed: a purse, the content there is to show, and a chart of some prices.</summary>
+    private static ReadingsShown TheReadingsShown =>
+        new(ShownTick: 11, Purse: 250, Goods: 3, Kinds: 3, Upgrades: 3, Bought: 1, ShownGood: 0,
+            ShownPrice: 7.5, PricePoints: 11);
 
     [Test]
     public void ToJson_OfARunThatPlayed_CarriesEveryFieldAndTheHostsReportWhole()
@@ -68,6 +74,44 @@ public class IdleGameReportTests
             Assert.That(drawn.GetProperty("patchDrawCalls").GetInt32(), Is.EqualTo(1));
             Assert.That(drawn.GetProperty("ready").GetBoolean(), Is.True);
         });
+    }
+
+    /// <summary>
+    /// What the screens add to the report: the tick their numbers came from, the purse, how much content
+    /// there is to show, how many upgrades are bought and what the price chart holds. An agent reads the
+    /// numbers a player would read without a window being opened (design principle 7).
+    /// </summary>
+    [Test]
+    public void ToJson_OfARunThatShowedTheGame_CarriesThePurseTheContentAndThePriceChart()
+    {
+        using var json = JsonDocument.Parse(AReport().ToJson());
+
+        var shown = json.RootElement.GetProperty("readings");
+        Assert.Multiple(() =>
+        {
+            Assert.That(shown.GetProperty("shownTick").GetInt64(), Is.EqualTo(11));
+            Assert.That(shown.GetProperty("purse").GetInt64(), Is.EqualTo(250));
+            Assert.That(shown.GetProperty("goods").GetInt32(), Is.EqualTo(3));
+            Assert.That(shown.GetProperty("kinds").GetInt32(), Is.EqualTo(3));
+            Assert.That(shown.GetProperty("upgrades").GetInt32(), Is.EqualTo(3));
+            Assert.That(shown.GetProperty("bought").GetInt32(), Is.EqualTo(1));
+            Assert.That(shown.GetProperty("shownGood").GetInt32(), Is.Zero);
+            Assert.That(shown.GetProperty("shownPrice").GetDouble(), Is.EqualTo(7.5));
+            Assert.That(shown.GetProperty("pricePoints").GetInt32(), Is.EqualTo(11));
+        });
+    }
+
+    // A run whose world published nothing showed no numbers either, so the tick they came from is null.
+    [Test]
+    public void ToJson_OfARunThatShowedNoTickYet_WritesTheShownTickOfTheReadingsAsNull()
+    {
+        var report = AReport() with { Readings = TheReadingsShown with { ShownTick = null } };
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.That(
+            json.RootElement.GetProperty("readings").GetProperty("shownTick").ValueKind,
+            Is.EqualTo(JsonValueKind.Null));
     }
 
     // A run whose world has published nothing drew no workshops, and null is what a reader has to be given

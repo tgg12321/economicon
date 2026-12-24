@@ -12,4 +12,10 @@
     <!-- The allocation counter the filling of the view model is measured with. -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The face a screen is laid out in where what its buttons say does not matter: it measures text and
+         rasterizes nothing. Compiled in rather than referenced, as every other program that needs it does
+         (src/DrivenHost/FixedAdvanceFace.cs). -->
+    <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+  </ItemGroup>
 </Project>
