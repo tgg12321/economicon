@@ -1,0 +1,31 @@
+# Questions for the owner
+
+Nothing is waiting on you. The entry below is a decision that was taken and carried on with, for you to
+review at the end.
+
+## A1 (planning, 2026-12-23): Owner review: a widget carries its own name, given when it is added
+
+**Question:** Where does a widget's ID live, when screens are built in code today and will be built from pack
+files once layout files land?
+
+**Options:**
+- In the tree itself, given when a widget is added, with an ID derived from the widget's place in the tree
+  for a widget added without one. One field every screen fills the same way; layout files set it through the
+  same call; a rebuilt screen keeps the ID a caller already knows. Costs a string per widget and a lookup
+  table per screen.
+- Outside the tree, in a table a screen keeps beside it. The tree stays as it is, but every reader needs the
+  table too, the control API would have to be handed both, and a mod's widget is only named if the mod keeps
+  a table of its own.
+- No IDs: drive the screen by the index a widget has in the tree. Nothing to add, but an index changes
+  whenever the screen is rebuilt, so an agent's script breaks on any change to the screen, and the design's
+  "input by widget ID" (section 9) would not be met.
+
+**Chosen:** in the tree, given when a widget is added. It is the only option that names a mod's widget by the
+same path as the engine's, which the goal's *Moddability* row requires, and the only one the control API can
+use without a second thing handed in beside the tree. `m5-layout-files` is not on `main` yet and owns "every
+widget in a layout has an ID unique in its screen"; this goal defines the field it will set, so the two must
+agree. The cost of being wrong is a public API change in `Economicon.UI` plus the screens that call it.
+
+**To change it later:** `WidgetTree.Add` and its declared public API, every screen in the repo that names its
+widgets (the interface bench scenes, the host's test screen, the mod's screens), and the tree's JSON writer.
+T1 proves the shape before anything is built on it.

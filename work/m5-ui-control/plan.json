@@ -1,0 +1,156 @@
+{
+  "goal": "m5-ui-control",
+  "outcomes": [
+    "**The tree is readable.** The UI tree comes back as JSON with each widget's ID, type, text, bounds, binding and state. The default answer holds at most 200 widgets with totals and paging; a table gives its visible rows, its row total and a way to page the rest.",
+    "**Input by widget ID.** Click, type, move focus, scroll and sort work by ID, go through the same input path as a real mouse and keyboard, and show in the next frame's tree. A click on a hidden, disabled, covered or unknown widget fails with an error that says which.",
+    "**Over the control API.** The same methods answer from a host started with `--control` and from `econ serve` with presentation modules handed in. A CI test on all three systems reads the tree, clicks a button and sees its command in a state query after the tick that applies it.",
+    "**No graphics needed.** On a machine that cannot render, `econ serve` still answers the tree and input; only screenshots fail, with code 3.",
+    "**The frame is not held up.** Serialization runs off the frame thread; a test shows 0 bytes per frame when nobody asks for the tree.",
+    "**Mods.** `TestMod.Presentation`'s own widget appears in the tree with its state and is driven by ID.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Give every widget a stable ID and answer a lookup by it",
+      "acceptance": [
+        "progress.md holds the ID decision: an ID given when a widget is added against one derived from the widget's place in the tree and against a name held outside the tree, judged on what a layout file will set, what a rebuilt screen keeps, and the bytes a screen of 2,000 widgets costs, with the sources opened in that session and the choice with its reason.",
+        "A widget added with an ID carries it, and a second widget of the same screen added with that ID is refused by a message naming the ID and both widgets.",
+        "A widget added without an ID has one derived from its place in the tree, which is the same for the same screen built twice and does not change when a sibling's state changes.",
+        "The tree answers the widget an ID stands for, answers that it has no such widget for an unknown ID, and a lookup over a 2,000-widget screen allocates nothing.",
+        "Every screen the repo already builds names its widgets: the interface bench scenes and the host's test screen pass with IDs, and `scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Copy the screen at a defined point of the frame and write it as bounded JSON",
+      "acceptance": [
+        "progress.md holds two decision records: where in the frame the copy is taken and what it holds (a copy of the laid-out tree against reading the live tree under a lock against writing JSON on the frame thread), and the JSON field names with the paging form, each weighing at least two options against this repo's bounded-output convention, with the sources opened in that session and the choice with its reason.",
+        "Copying a screen gives each widget's ID, kind ID, text, bounds in logical units and in pixels, parent and children, and whether it is shown, disabled and focused; copying the same screen again allocates nothing.",
+        "A copy writes as JSON culture-invariantly, one object per widget with its children, held to a golden file, and the answer carries the frame the copy was taken at.",
+        "The default answer holds at most 200 widgets and reports the screen's widget total and whether more follow; a caller may ask for a limit and a starting widget, and a limit outside what the host answers is refused with a message giving the range.",
+        "Writing the JSON reads the copy alone and touches no widget, shown by a test that changes the tree between the copy and the write and finds the written bytes unchanged."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Let a widget kind declare the state the tree reports, a mod's kind included",
+      "acceptance": [
+        "progress.md holds the decision on how a kind declares its state fields (a method on the widget type writing into the copy against an attribute read by reflection against a fixed field set in the tree), judged on allocation per copy, what a mod can reach and AOT, with the sources opened in that session and the choice with its reason.",
+        "Each engine kind reports its own fields in the tree: a button its label and whether it is pressed, a checkbox whether it is on, a text field its text, caret and selection, a list and a table their selected row, tabs the chosen tab, a chart its series and points held.",
+        "A widget bound through a view model reports the property it shows, and a button reports the command it submits; an unbound widget reports no binding.",
+        "`TestMod.Presentation`'s own widget kind appears in the tree with state fields of its own, declared through public API only, and no engine file names the mod.",
+        "Reporting state allocates nothing per copy, and a kind that declares no fields adds none to the JSON."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Click, move focus and type by widget ID",
+      "acceptance": [
+        "progress.md records where in a widget the pointer is put for a click and how typed text reaches the focused widget, with the sources opened in that session and the reason.",
+        "Clicking by ID moves the pointer onto the widget and presses and releases it through the same report a real mouse takes, so hit testing and focus run: a button shows pressed then clicked and a checkbox turns on in the next frame's tree.",
+        "Moving focus by ID puts the keyboard on that widget, refusing a widget that takes no focus; typing by ID reaches the focused field through the same path a typed key takes and the text shows in the next frame's tree.",
+        "A click on a hidden, a disabled, a covered or an unknown widget fails with an error naming which of the four it was, with disabled read from the widget's state rather than from what the pointer hits.",
+        "Driving the screen by ID allocates nothing per input after warm-up."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Scroll and sort by widget ID, and page a table's rows",
+      "acceptance": [
+        "Scrolling by ID turns wheel notches over the widget through the same report a real wheel takes, and the container's new offset and the rows it now shows are in the next frame's tree.",
+        "Sorting by ID presses a column header through the pointer path, so the table's sort column and direction change and the rows the tree reports come back in the new order.",
+        "A table in the tree gives the rows it laid out, its row total and a starting row a caller may ask for, bounded by default the way the widget list is.",
+        "Paging rows past the visible ones reads them from the table's row source without laying a row out and without changing what the screen shows.",
+        "A scroll on a widget that does not scroll, and a sort on a column that cannot be sorted, each fail with an error naming the widget and what it cannot do."
+      ],
+      "depends": [
+        "T2",
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Keep the frame clear of the reading: off-thread writing, zero bytes unused, a whole answer",
+      "acceptance": [
+        "An allocation test shows 0 bytes allocated on the frame thread per warmed frame while nobody asks for the tree, and progress.md records the bytes one answer costs.",
+        "The JSON is written off the frame thread: a test shows the frame thread's share is the copy alone and the writing happens on another thread, with the frame free to carry on while it writes.",
+        "A tree asked for from another thread while the frame loop clears and rebuilds the screen comes back whole every time over a seeded run of many frames: no half-rebuilt parent, and every widget's bounds from one frame.",
+        "Input asked for while a frame is in flight is answered against the frame after it, shown by the frame number the answer carries.",
+        "A functional run of the test screen reads the tree every frame for 1,000 frames in the test suite and every count it reports holds (widgets answered, frames, answers), with no timing asserted here."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Answer the UI methods from a windowed host started with --control",
+      "acceptance": [
+        "A host program registers the UI methods into its control serve from the presentation side, following the pattern `m4-control-screenshots` leaves, and the architecture test still shows no headless project and no sim-tier assembly referencing `Economicon.UI`.",
+        "A control client reaches the tree, click, type, focus, scroll and sort methods against a hosted run and each answers the shape T2 to T5 define, with the methods in the shipped method listing so a client needs no list of its own.",
+        "A click through the control API on a button bound to a command shows the command's effect in a state query after the tick that applies it.",
+        "Asking a host with no screen open for its tree, and naming an unknown method argument, each fail as a refusal that says what was wrong rather than ending the connection.",
+        "Each input through the control API shows in the next frame's tree read through the same connection."
+      ],
+      "depends": [
+        "T3",
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": "waits on m4-control-screenshots reaching main"
+    },
+    {
+      "id": "T8",
+      "title": "Serve the screen from econ serve, with no graphics needed, and prove it on all three systems",
+      "acceptance": [
+        "progress.md holds the decision on how `econ serve` is told which presentation modules to load, weighing at least two options against how modules are handed in today, with the sources opened in that session and the choice with its reason.",
+        "`econ serve` with presentation modules handed in answers the same UI methods with the same shapes as the windowed host, proved by one set of test steps run against both.",
+        "With SDL made unloadable, `econ serve` still answers the tree and every input by ID, and only a screenshot fails, with code 3.",
+        "A CI test on Windows, Linux and macOS reads the tree, clicks a button by ID and sees its command in a state query after the tick that applies it; the workflow change has its reason in progress.md.",
+        "`TestMod.Presentation`'s widget is read and driven by ID over the control API, and its own state fields show the change."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on m4-control-screenshots reaching main"
+    },
+    {
+      "id": "T9",
+      "title": "Measure the held timings on the owner's PC and record them",
+      "acceptance": [
+        "The test screen's tree read every frame for 1,000 frames on the owner's PC in a quiet window: no frame over 13.9 ms and each answer within 100 ms, recorded in progress.md with the machine, the command and how busy the PC was.",
+        "The same run confirms at most 200 widgets in the default answer, each input answered in the frame after it, and 0 bytes per frame while nobody asks for the tree.",
+        "summary.md lists any measurement still open with its command and its budget."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on a quiet window the orchestrator arranges"
+    }
+  ]
+}
