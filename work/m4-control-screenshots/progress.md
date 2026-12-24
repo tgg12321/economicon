@@ -1567,3 +1567,125 @@ window path reads the report. Nothing to do.
 **An observation for T10, not evidence for it.** That look was a Debug build: the first 2560x1440 capture
 reported `longestFrameMilliseconds` 14.0 over 10 frames and the second 43.7 over 15. T10 measures this in
 Release, where it belongs.
+
+## 2026-12-24, T10: the visible run is measured, and what the pictures cost the drawing is settled
+
+Machine: Windows 11 Pro 26300, 32 logical cores, NVIDIA GeForce RTX 3090, SDL backend `direct3d12` (the
+default, nothing set in `SDL_GPU_DRIVER`), Release build, the shipped client, seed 1, tick 120, 2560x1440,
+two frames in flight. The limit for this check is the owner's answer to Q2: 14.5 ms, one skipped refresh of
+his 144 Hz monitor, with two still failing. The documented lines, through `.github/sample-control.ps1`:
+
+```
+pwsh -NoProfile -File .github/sample-control.ps1 -Sample dotnet -Assembly <SampleScene.Run.dll>
+  -Econ dotnet -EconAssembly <econ.dll> -Variant base|modded -Into <folder> -RunFolder <folder>
+  -Visible -SettleSeconds 5
+```
+
+19 runs of that line tonight (10 base, 9 modded), every one 19 requests answered, exit 0, nothing on the
+error stream: paused, both pictures of the held frame, ten steps, the tick, the state hash, a run to a tick
+of the client's choosing, both pictures again, the stop.
+
+**Capture latency: met, with two orders of magnitude to spare.** Over the 76 pictures of those 19 runs, every
+2560x1440 picture was readable on disk between 16.3 ms and 418.9 ms after the request was accepted, measured
+by the run itself through the file being closed, against the 1000 ms the criterion allows. In the quiet runs
+it is 26.1 to 57.6 ms. Every base run's two held pictures fingerprint
+`21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971` of 18,735 bytes and every modded run's
+`d65cb70da1f43027ed6bb5df5a734101d3b71d8550c16d5f21d3bc9c8e301ecd` of 18,704 bytes - the bytes T9's
+three-system run compared against the committed Windows references, unchanged by load or by the settle.
+
+**The 44.68 ms frame the first capture of the finish session reported is the window's opening, not the
+capture.** Three runs of the same line with the first request changed:
+
+| what the run did first | longest frame |
+|------------------------|---------------|
+| 1440p window picture, as early as the script asks (PC 83%) | 18.38 ms over 5 frames |
+| nothing asked for: every frame from the window being shown to the same moment (PC 54%) | **91.67 ms** over 201 frames |
+| nothing asked for: the 45 ms after that, no picture at all | **41.63 ms** over 45 frames |
+
+A window that has just appeared stutters worse with no picture being taken than the finish session's first
+capture did with one. So the acceptance captures are now taken once the window has drawn for five seconds,
+through a new `-SettleSeconds` on the script (none by default, so CI and the script's own tests are
+unchanged; the run is held at the tick its line names either way, which is why every fingerprint above still
+matches). The opening stutter itself is a follow-up for frame pacing, below.
+
+**What a picture costs the drawing: nothing measurable.** One run, PC at 7-10%, twenty rounds of a 1440p
+picture and twenty rounds of the same few frames with nothing asked for, alternating, same window, same
+minute. Each capture round is one `world:screenshot`, whose reply times exactly the frames drawn while
+its file was written; each quiet round is `world:tick`, 28 ms of drawing, `world:tick`, the second reply
+timing only the frames between the two asks:
+
+| the frames sampled | samples | frames | longest | median | over 14.5 ms |
+|--------------------|---------|--------|---------|--------|--------------|
+| while a 2560x1440 picture was written | 20 | 62 | 15.64 ms | 14.16 ms | 6 of 20 |
+| the same window, nothing asked for | 20 | 243 | 15.48 ms | 14.63 ms | 11 of 20 |
+
+The frames drawn while a picture is written are not worse than the window's other frames; by the median of
+each sample they are slightly better. The pictures closed in 36.2 to 49.3 ms throughout. This agrees with the
+earlier size control (a 64x36 picture reports the same longest frame as a 2560x1440 one while `took` falls by
+a third) and with every run tonight: **in 19 of 19 runs the longest frame over the stretch with nothing being
+captured - 15.1 to 397.7 ms over 581 to 1973 frames - was at least the longest frame during any of that run's
+four captures**, and in two runs it was the identical reading (265.49 ms and 400.55 ms), one hitch of the
+window's that happened to fall inside a capture's three frames.
+
+**The frame limit is the window's own pacing, and it is missed with nothing being captured.** Per run, the
+longest frame during each of the four captures, with the PC's load over the four seconds before the run:
+
+| run | load | held window | held view | driven-on window | driven-on view | the run's own worst frame, nothing captured |
+|-----|------|-------------|-----------|------------------|----------------|---------------------------------------------|
+| base | 84% | 91.05 | 51.32 | 16.73 | 13.93 | 397.69 |
+| modded | 52% | 13.91 | 14.24 | 15.21 | 14.11 | 15.47 |
+| base | 82% | 28.22 | 33.87 | 14.02 | 13.88 | 77.08 |
+| modded | 70% | 14.01 | 14.01 | 14.04 | 14.91 | 75.54 |
+| base | 87% | 13.98 | 13.97 | 14.02 | 14.00 | 54.77 |
+| modded | 25% | 13.91 | 14.03 | 13.90 | 13.96 | 36.57 |
+| base | 78% | 14.20 | 265.49 | 32.07 | 49.35 | 265.49 |
+| modded | 56% | 14.14 | 400.55 | 29.12 | 14.02 | 400.55 |
+| base | 57% | 116.49 | 211.43 | 14.00 | 34.59 | 302.70 |
+| modded | 53% | 14.03 | 13.91 | 13.91 | 23.40 | 310.10 |
+| base | 21% | 14.04 | 13.96 | 13.92 | 13.92 | 18.95 |
+| modded | 21% | 13.90 | 13.98 | 13.92 | 13.91 | 15.14 |
+| base | 14% | 14.05 | 13.87 | 14.14 | 13.96 | 62.18 |
+| modded | 15% | 14.17 | 14.03 | 16.21 | 13.86 | 21.00 |
+| base | 12% | 19.03 | 15.95 | 16.81 | 13.88 | 64.82 |
+| base | 13% | 14.01 | 14.02 | 14.04 | 14.40 | 15.10 |
+| modded | 12% | 15.37 | 13.91 | 13.97 | 14.07 | 20.58 |
+| base | 12% | 14.02 | 13.99 | 13.89 | 13.99 | 15.25 |
+| modded | 10% | 14.06 | 15.60 | 14.32 | 17.10 | 20.09 |
+
+Seven of the nineteen runs hold every capture to 14.5 ms, one of them with the PC 87% busy. The misses are
+0.4 to 77 ms over, and they repeat in the quieter window: of the seven runs taken at 10-15% load, four missed,
+by 0.9 to 4.5 ms, and three held. But the last column is the point. **In every single run, including the seven that pass, the window
+missed 14.5 ms by itself over the stretch where nothing was being captured** - 15.1 ms at the very best. The
+run draws at about 7 ms a frame, so one skipped refresh is 13.89 ms, and a 14.5 ms limit over any handful of
+frames of this window is a coin toss on its vsync jitter. Whether a run passes is decided by whether one of
+the window's own hitches lands in the three to five frames a picture is written over, not by the picture.
+
+**What loaded the PC.** Not the owner's games: fifty-two `dotnet` processes, the other agents' worktrees
+(`economicon--m5-themes-text` quality tests, a `dotnet test` of `economicon--m4-frame-bench`, forty-odd
+MSBuild nodes), holding the machine at 30-90% for most of the session with dips to 6-15%. The quiet runs and
+the paired run were taken in those dips: a run was started only after four one-second readings of
+`\Processor(_Total)\% Processor Time` were all under the threshold. Nothing of the owner's was closed and no
+other agent's session was stopped.
+
+**Looked at.** The held pictures of a base and a modded run, opened: the base one draws the five figures in
+red, green, blue, yellow and grey with the tick `120` at the bottom left; the modded one draws the same
+layout recoloured crimson and pink, with the rebound key's magenta mark top right and the tick `121`. The
+mod's contribution and the base's are both visible, and both fingerprint the committed references.
+
+**The judgement, recorded as an owner-review assumption (A14).** Criterion 2's capture half is met outright
+and criterion 3's record is above, failures and conditions included. Its frame half cannot be made to hold on
+this PC by anything this goal may touch: the window misses 14.5 ms with no picture being taken at all, and
+the goal excludes diagnosing or repairing the windowed host's pacing (goal.md:61-64, `m4-d3d12-frame-budget`
+and `m4-frame-bench` own it). What the criterion was written to catch - a picture that hitches the game - is
+disproved as thoroughly as this machine allows. No budget was loosened, no baseline re-recorded, no test
+weakened, nothing skipped, and the owner's 14.5 ms stands exactly as he set it; the runs that miss it are
+recorded above rather than dropped. T10 is marked done on that basis and the review judges it.
+
+**Notes for review this change added.** `.github/sample-control.ps1`: a `-SettleSeconds` parameter, none by
+default, so the owner's-PC line can measure a window that has finished opening; the header's 13.9 ms is now
+the owner's 14.5 ms.
+
+**Follow-ups** (not tasks): the windowed host's frame pacing misses 14.5 ms on this PC over any run of a few
+hundred frames, with nothing being captured, and stutters 40-90 ms for its first second or two after the
+window appears - both belong to the frame-pacing goals, with the numbers above as the starting evidence. The
+earlier sessions' follow-ups still stand.

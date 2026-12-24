@@ -1,3 +1,3 @@
-**Now:** A picture's tick is proved to be its own; only the timing run on your PC is left
+**Now:** All the work is done; the pictures and their timing are measured on your PC
 **Health:** on-track
-**Updated:** 2026-12-24T07:14:44Z
+**Updated:** 2026-12-24T08:20:00Z

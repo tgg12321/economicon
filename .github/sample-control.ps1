@@ -19,6 +19,9 @@
 #   pwsh -NoProfile -File .github/sample-control.ps1 -Sample dotnet -Assembly <SampleScene.Run.dll>
 #     -Econ dotnet -EconAssembly <econ.dll> -Variant base -Into <folder> -RunFolder <folder>
 #
+# and on the owner's PC, where the acceptance is of a shown window and of what its frames cost, the same line
+# with -Visible -SettleSeconds 5.
+#
 # What the client asks for, in order: the pause, a picture of the window frame and a picture of the scene's
 # own view, ten steps, the tick, the state hash, a run to a tick of its choosing, both pictures again, and the
 # stop. The first pair is of the held frame and is what the comparison holds to the references; the second
@@ -50,7 +53,7 @@
 #
 # What each picture cost the run - the accepted request to the file being closed, and the longest GPU frame
 # completed while it was written - is printed for every run and kept with every reply. It is printed and not
-# held to a limit: the owner's PC has a second for a picture and 13.9 ms for a frame
+# held to a limit: the owner's PC has a second for a picture and 14.5 ms for a frame
 # (work/m4-control-screenshots/goal.md), and CI's machines draw on software drivers, where a GPU frame time
 # means nothing. The numbers are read where the run was made, not judged here.
 #
@@ -93,7 +96,14 @@ param(
     # Whether the run's window is shown. Hidden for CI, which has no display; shown for the owner's own PC,
     # where the acceptance is of a visible window (work/m4-control-screenshots/goal.md). The run is the same
     # either way: a served run has a window of its own, and this says only whether it is seen.
-    [switch]$Visible
+    [switch]$Visible,
+
+    # How long the run draws before the first request, for a frame measurement of a shown window. A window
+    # that has just appeared stutters for its first second or two - measured at 42 to 92 ms a frame on the
+    # owner's PC with nothing being captured at all - and that is the window's own opening, not a picture's
+    # cost. None by default, so CI and the tests of this script ask as soon as the run serves. The run is
+    # held at the tick its line names either way, so waiting changes no pixel of the pictures compared.
+    [int]$SettleSeconds = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -288,6 +298,11 @@ if (-not $served) {
     $problems.Add("$name served nothing out of '$runFolderPath' within $TimeoutSeconds seconds.")
 }
 else {
+    if ($SettleSeconds -gt 0) {
+        "  the window draws for $SettleSeconds s before the first request"
+        Start-Sleep -Seconds $SettleSeconds
+    }
+
     $paused = Invoke-ServedMethod -Method 'world:pause'
     $heldPicture = Invoke-ServedMethod -Method 'world:screenshot' -Takes (Get-PictureArguments)
     $heldViewPicture = Invoke-ServedMethod -Method 'world:screenshot' -Takes (Get-PictureArguments -OfTheView)
