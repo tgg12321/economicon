@@ -692,6 +692,7 @@ Economicon.UI.ScreenCopy.Total.get -> int
 Economicon.UI.ScreenCopyJson
 Economicon.UI.ScreenReads
 Economicon.UI.ScreenReads.AnswersWritten.get -> int
+Economicon.UI.ScreenReads.Dispose() -> void
 Economicon.UI.ScreenReads.Drive(Economicon.UI.DrivenInput! input) -> Economicon.UI.InputAnswer
 Economicon.UI.ScreenReads.FramesServed.get -> long
 Economicon.UI.ScreenReads.InputsApplied.get -> int

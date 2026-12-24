@@ -17,7 +17,7 @@ namespace Economicon.UI.Tests;
 /// not: a host passes its own rising count, and holding it still here is what makes the answer's number a
 /// fact to assert.
 /// </remarks>
-internal sealed class ScreenReadsTests
+internal sealed class ScreenReadsTests : IDisposable
 {
     private const int PixelSize = 2;
     private const int Screen = 64;
@@ -39,7 +39,13 @@ internal sealed class ScreenReadsTests
     // One fixture serves every test in it, and the counts a test reads are cumulative, so each test gets a
     // mechanism that has served nothing yet.
     [SetUp]
-    public void AMechanismThatHasServedNothing() => _reads = new ScreenReads();
+    public void AMechanismThatHasServedNothing()
+    {
+        _reads.Dispose();
+        _reads = new ScreenReads();
+    }
+
+    public void Dispose() => _reads.Dispose();
 
     [Test]
     public void Read_TheScreenAFrameServes_CarriesTheNumberOfTheFrameThatServedIt()

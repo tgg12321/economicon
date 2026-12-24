@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Runtime.ExceptionServices;
+using System.Text.Json;
 
 namespace Economicon.UI;
 
@@ -17,7 +18,7 @@ namespace Economicon.UI;
 /// per answer. A read lodged while a frame is already running is answered at the frame after it, which is the
 /// frame its answer names.
 /// </remarks>
-public sealed class ScreenReads
+public sealed class ScreenReads : IDisposable
 {
     // Far longer than a frame loop takes to reach its next point on the busiest machine, and only ever
     // reached by a loop that has stopped serving or by an agent that never gave the slot back: a read a
@@ -25,6 +26,12 @@ public sealed class ScreenReads
     private const int GiveUpAfterMilliseconds = 30_000;
 
     private readonly ScreenCopy _copy = new();
+
+    // The one writer every answer is written with, bound to the stream of the answer in flight. A writer made
+    // per answer rents a buffer the size of the screen each time (114 KiB an answer on a screenful of
+    // buttons); reset, it keeps the buffer it grew, so an answer costs the thread that asks a bounded amount
+    // whatever the screen holds. Used by the agent holding the slot and by nobody else.
+    private readonly Utf8JsonWriter _writer = new(Stream.Null);
 
     // What the two threads share: what one agent asked for, how far the frame thread has got with it, and the
     // counts. Held for the handover and the copy alone, never while an answer is written out.
@@ -71,6 +78,9 @@ public sealed class ScreenReads
     /// thread's to say the writing was none of the frame's work.
     /// </summary>
     public int ThreadThatWroteTheLastAnswer => Volatile.Read(ref _threadThatWrote);
+
+    /// <summary>Gives up the writer every answer is written with, once no frame or agent is in flight.</summary>
+    public void Dispose() => _writer.Dispose();
 
     /// <summary>
     /// The point of the frame where the screen stands still: an agent waiting for the tree has its copy taken
@@ -155,7 +165,9 @@ public sealed class ScreenReads
             // Outside the gate, on the thread that asked: the frame thread is already away taking the frames
             // after the one that took this copy, and nothing here reads the screen - the copy answers from
             // itself. No other agent can lodge an ask meanwhile, so nothing writes over the copy as it is read.
-            ScreenCopyJson.Write(_copy, output);
+            _writer.Reset(output);
+            ScreenCopyJson.WriteTo(_writer, _copy);
+            _writer.Flush();
             Count(_copy.Count);
             return _copy.Frame;
         }
