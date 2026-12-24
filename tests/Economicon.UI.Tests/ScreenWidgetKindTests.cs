@@ -59,7 +59,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize);
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize);
 
         Assert.Multiple(() =>
         {
@@ -147,7 +147,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), face, PixelSize);
+        screens.Open(tree, new NamespacedId(Screen), face, PixelSize);
 
         var scroll = tree.ChildOf(WidgetTree.Root, 0);
         var field = tree.StateOf<TextFieldWidget>(tree.ChildOf(scroll, 0));
@@ -189,7 +189,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), face, PixelSize);
+        screens.Open(tree, new NamespacedId(Screen), face, PixelSize);
 
         var strip = tree.ChildOf(WidgetTree.Root, 0);
         var tabs = tree.StateOf<TabsWidget>(strip);
@@ -260,7 +260,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize);
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize);
 
         var button = tree.ChildOf(WidgetTree.Root, 0);
         var tooltip = tree.StateOf<TooltipWidget>(tree.ChildOf(WidgetTree.Root, 1));
@@ -368,7 +368,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
 
         var table = tree.StateOf<TableWidget>(tree.ChildOf(WidgetTree.Root, 0));
         var area = new LaidOutRect(0, 0, 150, 100);
@@ -394,7 +394,7 @@ public class ScreenWidgetKindTests
         var load = ScreenPacks.Written(screens, folder, ATableAndAList);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
-        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
         view.Readings.Take([Degrees(3, 20), Degrees(1, 5), Degrees(2, 9)]);
         var table = tree.StateOf<TableWidget>(tree.ChildOf(WidgetTree.Root, 0));
 
@@ -417,7 +417,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
 
         var list = tree.StateOf<ListWidget>(tree.ChildOf(WidgetTree.Root, 1));
         Assert.Multiple(() =>
@@ -542,7 +542,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(
+        screens.Open(
             tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(new WarmthView()));
 
         Assert.That(

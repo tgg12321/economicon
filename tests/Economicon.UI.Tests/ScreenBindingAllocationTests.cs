@@ -63,7 +63,7 @@ internal sealed class ScreenBindingAllocationTests
         Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.Message)));
         _bound = new BoundValues<WarmthView>(_view);
         _tree = new WidgetTree();
-        screens.Build(
+        screens.Open(
             _tree,
             new NamespacedId(Screen),
             new FixedAdvanceFontFace(),

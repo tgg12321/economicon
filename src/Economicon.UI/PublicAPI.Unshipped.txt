@@ -503,7 +503,7 @@ Economicon.UI.ScreenDef.ScreenDef() -> void
 Economicon.UI.ScreenDef.View.get -> string?
 Economicon.UI.ScreenDef.View.init -> void
 Economicon.UI.ScreenLibrary
-Economicon.UI.ScreenLibrary.Build(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize, Economicon.UI.ScreenBindings? bindings = null) -> void
+Economicon.UI.ScreenLibrary.Open(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize, Economicon.UI.ScreenBindings? bindings = null) -> void
 Economicon.UI.ScreenLibrary.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.UI.ScreenLibrary.ScreenLibrary(Economicon.UI.WidgetTypes! types, Economicon.UI.ViewModelTypes! views) -> void
 Economicon.UI.ScreenLibrary.Screens.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackScreen!>
@@ -850,6 +850,7 @@ Economicon.UI.WidgetTree.ClipOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.Compose(System.ReadOnlySpan<char> text, int caret) -> int
 Economicon.UI.WidgetTree.ContentBoxOf(int widget) -> Economicon.UI.LaidOutRect
 Economicon.UI.WidgetTree.Count.get -> int
+Economicon.UI.WidgetTree.Screen.get -> Economicon.Core.NamespacedId?
 Economicon.UI.WidgetTree.Edit(Economicon.UI.EditAction action, Economicon.Platform.Clipboard! clipboard) -> int
 Economicon.UI.WidgetTree.Focus(int widget) -> void
 Economicon.UI.WidgetTree.FocusNothing() -> void
@@ -1052,6 +1053,7 @@ static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont lef
 static Economicon.UI.ScreenBindings.Of<TView>(Economicon.UI.ViewModelType! view, Economicon.UI.BoundValues<TView!>! bound, Economicon.UI.BoundText? text = null, Economicon.UI.BoundTruth? truth = null, Economicon.UI.BoundRows? rows = null, Economicon.UI.BoundCommand? gives = null) -> Economicon.UI.ScreenBindings!
 static Economicon.UI.ScreenDef.operator !=(Economicon.UI.ScreenDef? left, Economicon.UI.ScreenDef? right) -> bool
 static Economicon.UI.ScreenDef.operator ==(Economicon.UI.ScreenDef? left, Economicon.UI.ScreenDef? right) -> bool
+static Economicon.UI.ScreenLibrary.Close(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen) -> void
 static Economicon.UI.ScreenLibrary.ScreenDefType.get -> Economicon.Core.NamespacedId
 static Economicon.UI.ScreenLibrary.WidgetDefType.get -> Economicon.Core.NamespacedId
 static Economicon.UI.StepRangeDef.operator !=(Economicon.UI.StepRangeDef? left, Economicon.UI.StepRangeDef? right) -> bool

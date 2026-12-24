@@ -45,12 +45,13 @@ public sealed partial class ScreenLibrary
     public ImmutableArray<PackScreen> Screens => _loaded?.Screens ?? [];
 
     /// <summary>
-    /// Builds <paramref name="screen"/> into <paramref name="tree"/>: every widget of it, under the widget
-    /// that holds it, in the order the packs declared them. The tree keeps whatever was in it; a screen is
-    /// built into one the caller emptied. <paramref name="face"/> is the font the screen's text is measured
-    /// and drawn in, at <paramref name="pixelSize"/> logical pixels.
+    /// Opens <paramref name="screen"/> in <paramref name="tree"/>: every widget of it, under the widget that
+    /// holds it, in the order the packs declared them. Whatever the tree was showing is closed first, so the
+    /// tree holds this screen's widgets and nothing else and answers <see cref="WidgetTree.Screen"/> with its
+    /// ID. <paramref name="face"/> is the font the screen's text is measured and drawn in, at
+    /// <paramref name="pixelSize"/> logical pixels.
     /// </summary>
-    /// <param name="tree">The tree the screen is built into, which the caller emptied.</param>
+    /// <param name="tree">The tree the screen opens in, which this call empties first.</param>
     /// <param name="screen">The <c>pack:name</c> of the screen a load published.</param>
     /// <param name="face">The font the screen's text is measured and drawn in.</param>
     /// <param name="pixelSize">That font's size, in logical pixels.</param>
@@ -62,7 +63,7 @@ public sealed partial class ScreenLibrary
     /// No load published a screen of that ID, or the bindings are of another view model than the one the
     /// screen names.
     /// </exception>
-    public void Build(
+    public void Open(
         WidgetTree tree,
         NamespacedId screen,
         IFontFace face,
@@ -81,6 +82,7 @@ public sealed partial class ScreenLibrary
 
         ThrowIfTheBindingsAreOfAnotherViewModel(published, bindings);
 
+        tree.Clear();
         var widgets = loaded.Widgets.Where(widget => widget.Screen.Equals(screen)).ToArray();
         var added = AddTheWidgets(tree, widgets, face, pixelSize, bindings);
 
@@ -93,6 +95,30 @@ public sealed partial class ScreenLibrary
                 _types.TypeOf(widget.Kind)?.BelongsTo(tree, added[widget.Id], added[about]);
             }
         }
+
+        tree.NowShowing(screen);
+    }
+
+    /// <summary>
+    /// Closes <paramref name="screen"/> in <paramref name="tree"/>, leaving it holding none of that screen's
+    /// widgets. Only the screen the tree is showing can be closed: a game closing a screen that is no longer
+    /// the one on view hears about it rather than emptying a tree showing something else.
+    /// </summary>
+    /// <param name="tree">The tree the screen is open in.</param>
+    /// <param name="screen">The <c>pack:name</c> of the screen the tree is showing.</param>
+    /// <exception cref="ArgumentException">The tree is showing another screen, or none.</exception>
+    public static void Close(WidgetTree tree, NamespacedId screen)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        if (tree.Screen != screen)
+        {
+            throw new ArgumentException(
+                $"Screen '{screen}' cannot be closed in a tree showing "
+                + $"'{tree.Screen?.ToString() ?? "none"}'.",
+                nameof(screen));
+        }
+
+        tree.Clear();
     }
 
     // A parent's children must all be added together, because the tree keeps them in one span

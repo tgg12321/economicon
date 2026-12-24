@@ -51,7 +51,7 @@ public class ScreenBindingTests
         view.Freezing = true;
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out _));
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out _));
 
         Assert.Multiple(() =>
         {
@@ -72,7 +72,7 @@ public class ScreenBindingTests
         var load = ScreenPacks.Written(screens, folder, ABoundScreen);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
-        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out var bound));
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out var bound));
 
         view.Place = "Stonewater";
         var written = bound.Refresh();
@@ -99,7 +99,7 @@ public class ScreenBindingTests
         var load = ScreenPacks.Written(screens, folder, ABoundScreen);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
-        screens.Build(
+        screens.Open(
             tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out var bound));
 
         var given = bound.Clicked(tree, tree.ChildOf(WidgetTree.Root, 2));
@@ -308,7 +308,7 @@ public class ScreenBindingTests
             new BoundValues<GaugeView>(gauge));
 
         Assert.That(
-            () => screens.Build(
+            () => screens.Open(
                 new WidgetTree(), new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, bindings),
             Throws.ArgumentException.With.Message.Contains("testpack.screens:gauge").And.Message.Contains(View));
     }

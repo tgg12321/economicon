@@ -59,7 +59,7 @@ public class ScreenLoadTests
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
 
-        screens.Build(tree, new NamespacedId(Screen), face, PixelSize);
+        screens.Open(tree, new NamespacedId(Screen), face, PixelSize);
 
         var written = Coded(face);
         Assert.Multiple(() =>
@@ -100,7 +100,7 @@ public class ScreenLoadTests
 
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
-        screens.Build(tree, new NamespacedId(Screen), face, PixelSize);
+        screens.Open(tree, new NamespacedId(Screen), face, PixelSize);
         var body = tree.ChildOf(WidgetTree.Root, 0);
         Assert.Multiple(() =>
         {
