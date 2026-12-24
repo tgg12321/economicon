@@ -76,6 +76,9 @@ public sealed class Mixer
     /// <summary>How many sounds are playing.</summary>
     public int Playing => _playing;
 
+    /// <summary>How many sounds this mixer plays at once before one has to give way.</summary>
+    public int VoiceLimit => _voices.Length;
+
     /// <summary>How many sounds this mixer has refused over its whole life.</summary>
     public long Refusals => _refusals;
 

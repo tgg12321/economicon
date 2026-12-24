@@ -1,4 +1,5 @@
 #nullable enable
+Economicon.Audio.AudioStateJson
 Economicon.Audio.Bus
 Economicon.Audio.Bus.Bus() -> void
 Economicon.Audio.Bus.Bus(int Number) -> void
@@ -44,6 +45,7 @@ Economicon.Audio.Mixer.Render(System.Span<float> mixed) -> void
 Economicon.Audio.Mixer.SetPitch(Economicon.Audio.Voice voice, float pitch) -> bool
 Economicon.Audio.Mixer.SetVolume(Economicon.Audio.Voice voice, float volume) -> bool
 Economicon.Audio.Mixer.Stop(Economicon.Audio.Voice voice) -> bool
+Economicon.Audio.Mixer.VoiceLimit.get -> int
 Economicon.Audio.PackSounds
 Economicon.Audio.PackSounds.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Audio.PackSounds.PackSounds(Economicon.Content.ContentLookup! lookup, Economicon.Audio.Mixer! mixer) -> void
@@ -133,6 +135,7 @@ override Economicon.Audio.SoundDef.GetHashCode() -> int
 override Economicon.Audio.SoundDef.ToString() -> string!
 override Economicon.Audio.SoundRefusal.GetHashCode() -> int
 override Economicon.Audio.Voice.GetHashCode() -> int
+static Economicon.Audio.AudioStateJson.Write(Economicon.Audio.Mixer! mixer, System.IO.Stream! output, long from, int limit) -> void
 static Economicon.Audio.Bus.operator !=(Economicon.Audio.Bus left, Economicon.Audio.Bus right) -> bool
 static Economicon.Audio.Bus.operator ==(Economicon.Audio.Bus left, Economicon.Audio.Bus right) -> bool
 static Economicon.Audio.BusDef.operator !=(Economicon.Audio.BusDef? left, Economicon.Audio.BusDef? right) -> bool
