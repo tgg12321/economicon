@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
@@ -61,4 +61,7 @@ internal static partial class Verbs
 
     /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Sweep => Named("sweep")!;
+
+    /// <summary>The verb <c>econ settings</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Settings => Named("settings")!;
 }

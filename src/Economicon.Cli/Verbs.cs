@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
@@ -84,6 +84,29 @@ internal static partial class Verbs
                 VerbExit.UsageError(TheCommandLineWasWrong),
             ],
             (options, host) => InfoCommand.Run(options, host.Output, host.Error)),
+        new(
+            "settings",
+            "Lists the player settings this binary declares with everything they were declared with, reads "
+                + "one, changes one and puts one back to its default, over the player's own settings file. "
+                + "It opens no window, so the settings a window is needed for - which screen the game runs "
+                + "on - are not among them, and whatever the file holds for them is left as it stands.",
+            SettingsOptions.TheThingsItDoes,
+            [
+                new("--folder", "path", "The folder the settings file is in: a folder of the caller's own."),
+                new("--game", "name", "The game whose per-user folder on this system holds it, instead of --folder."),
+                new("--id", "pack:name", "The setting 'read', 'set' and 'reset' work on."),
+                new("--value", "value", "What 'set' sets it to: a whole number, or a choice's option."),
+                VerbOption.Alone("--json", "Print the answer as JSON instead of as text."),
+            ],
+            [
+                VerbExit.Ok(NothingWasWrong),
+                VerbExit.UsageError(
+                    TheCommandLineWasWrong + ", or a value the setting cannot take: outside its range, no "
+                    + "option of its choice, or no whole number"),
+                VerbExit.EngineError("the settings file could not be read or written"),
+                new(ExitCode.NothingOfThatName, "nothing this binary declares has the ID that was asked for"),
+            ],
+            (options, host) => SettingsCommand.Run(options, host.Output, host.Error)),
         new(
             "rules",
             "Prints what this build makes of the engine's generated sample rules, compiled and evaluated by "
