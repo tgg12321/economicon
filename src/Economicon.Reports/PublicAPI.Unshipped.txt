@@ -151,3 +151,24 @@ override Economicon.Reports.ModInTheRun.GetHashCode() -> int
 override Economicon.Reports.ModInTheRun.ToString() -> string!
 static Economicon.Reports.ModInTheRun.operator !=(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
 static Economicon.Reports.ModInTheRun.operator ==(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
+Economicon.Reports.ReportOnDisk
+Economicon.Reports.ReportOnDisk.<Clone>$() -> Economicon.Reports.ReportOnDisk!
+Economicon.Reports.ReportOnDisk.Deconstruct(out string! Id, out string! Folder, out System.DateTimeOffset? Written) -> void
+Economicon.Reports.ReportOnDisk.Equals(Economicon.Reports.ReportOnDisk? other) -> bool
+Economicon.Reports.ReportOnDisk.Folder.get -> string!
+Economicon.Reports.ReportOnDisk.Folder.init -> void
+Economicon.Reports.ReportOnDisk.Id.get -> string!
+Economicon.Reports.ReportOnDisk.Id.init -> void
+Economicon.Reports.ReportOnDisk.Manifest.get -> string!
+Economicon.Reports.ReportOnDisk.ReportOnDisk(string! Id, string! Folder, System.DateTimeOffset? Written) -> void
+Economicon.Reports.ReportOnDisk.Written.get -> System.DateTimeOffset?
+Economicon.Reports.ReportOnDisk.Written.init -> void
+override Economicon.Reports.ReportOnDisk.Equals(object? obj) -> bool
+override Economicon.Reports.ReportOnDisk.GetHashCode() -> int
+override Economicon.Reports.ReportOnDisk.ToString() -> string!
+static Economicon.Reports.ReportOnDisk.At(string! folder) -> Economicon.Reports.ReportOnDisk?
+static Economicon.Reports.ReportOnDisk.FormatVersion.get -> int
+static Economicon.Reports.ReportOnDisk.In(string! reportsFolder) -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ReportOnDisk!>
+static Economicon.Reports.ReportOnDisk.Named(string! reportsFolder, string! id) -> Economicon.Reports.ReportOnDisk?
+static Economicon.Reports.ReportOnDisk.operator !=(Economicon.Reports.ReportOnDisk? left, Economicon.Reports.ReportOnDisk? right) -> bool
+static Economicon.Reports.ReportOnDisk.operator ==(Economicon.Reports.ReportOnDisk? left, Economicon.Reports.ReportOnDisk? right) -> bool

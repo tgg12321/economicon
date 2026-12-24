@@ -157,6 +157,22 @@ internal sealed class CrashReport : IDisposable
         && folderName.StartsWith(FolderPrefix, StringComparison.Ordinal)
         && NothingButAStampAndAnId(folderName.AsSpan(FolderPrefix.Length));
 
+    /// <summary>
+    /// When the report in a folder of <paramref name="folderName"/> was written, from the stamp this engine
+    /// put in that name, or none where the name is not one this engine gave: a report holds no other record
+    /// of its own time, and a folder renamed by hand no longer carries one (<see cref="ReportOnDisk"/>).
+    /// </summary>
+    internal static DateTimeOffset? WhenItWasWritten(string folderName) =>
+        IsAReportFolder(folderName)
+        && DateTimeOffset.TryParseExact(
+            folderName.AsSpan(FolderPrefix.Length, FolderStamp.Length),
+            FolderStamp,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var written)
+            ? written
+            : null;
+
     // What this engine puts after the prefix: digits, the hexadecimal letters of the id, and the two
     // separators. A folder named in any other way is not one of ours to remove.
     private static bool NothingButAStampAndAnId(ReadOnlySpan<char> rest)
