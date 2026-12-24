@@ -350,6 +350,34 @@ public class EveryExitCodeTests
             return TheBinary(["inspect", scenarios.PathOf("gone.snapshot")]);
         });
 
+        yield return Reaches("report", ExitCode.Ok, "a folder no run has crashed in", static () =>
+        {
+            using var reports = CrashReportsFolder.Create();
+            return TheBinary(["report", "list", "--reports", reports.Path, "--json"]);
+        });
+
+        yield return Reaches(
+            "report", ExitCode.UsageError, "neither a listing nor a report to read", static () =>
+                TheBinary(["report"]));
+
+        yield return Reaches(
+            "report", ExitCode.NothingOfThatName, "the id of a report the folder has not", static () =>
+            {
+                using var reports = CrashReportsFolder.Create();
+                return TheBinary(
+                    ["report", "read", "crash-20261201-000000-0a1b2c", "--reports", reports.Path]);
+            });
+
+        // A folder where the manifest should be: a refusal every system gives the same way, as the crash
+        // smoke's own "nowhere to write a report" is (CrashSmokeTests).
+        yield return Reaches("report", ExitCode.EngineError, "a manifest nothing can open", static () =>
+        {
+            using var reports = CrashReportsFolder.Create();
+            var report = reports.Report("crash-20261201-000000-0a1b2c");
+            Directory.CreateDirectory(Path.Combine(report, "crash.json"));
+            return TheBinary(["report", "read", "crash-20261201-000000-0a1b2c", "--reports", reports.Path]);
+        });
+
         yield return Reaches("replay", ExitCode.Ok, "the recording its own run left", static () =>
         {
             using var runs = RunsFolder.Create();

@@ -29,9 +29,11 @@ internal sealed class CrashManifest : IDisposable
 {
     /// <summary>
     /// The shape of the manifest. A reader checks it first and raises it when a field moves or goes, so a
-    /// report written by one build is never read as if it came from another.
+    /// report written by one build is never read as if it came from another. Declared as every writer of a
+    /// file the engine ships declares its own, so that <c>econ help</c> advertises this format too
+    /// (docs/formats/crash-report-file.md).
     /// </summary>
-    internal const int FormatVersion = 1;
+    public const int Format = 1;
 
     /// <summary>
     /// How many errors deep a chain is written. Errors that refer to each other would otherwise be written
@@ -125,7 +127,7 @@ internal sealed class CrashManifest : IDisposable
         _rendered.ResetWrittenCount();
         _json.Reset();
         _json.WriteStartObject();
-        _json.WriteNumber("formatVersion", FormatVersion);
+        _json.WriteNumber("formatVersion", Format);
         _json.WriteBoolean("uncleanExit", uncleanExit);
         engine.WriteTo(_json, "engine", _private);
         ReportJson.WriteFacts(_json, run.Facts, _private);

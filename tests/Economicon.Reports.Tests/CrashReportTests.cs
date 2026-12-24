@@ -64,7 +64,7 @@ public class CrashReportTests
         var engine = report.GetProperty("engine");
         Assert.Multiple(() =>
         {
-            Assert.That(report.GetProperty("formatVersion").GetInt32(), Is.EqualTo(CrashManifest.FormatVersion));
+            Assert.That(report.GetProperty("formatVersion").GetInt32(), Is.EqualTo(CrashManifest.Format));
             Assert.That(engine.GetProperty("name").GetString(), Is.EqualTo(EngineInfo.Name));
             Assert.That(engine.GetProperty("contractVersion").GetInt32(), Is.EqualTo(EngineInfo.ContractVersion));
             Assert.That(

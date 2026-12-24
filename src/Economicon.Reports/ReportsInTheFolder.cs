@@ -36,7 +36,7 @@ public sealed record ReportsInTheFolder(int Kept, int Removed, int NotTheEngines
         var notTheEngines = 0;
         foreach (var entry in Everything(reportsFolder))
         {
-            if (Directory.Exists(entry) && CrashReport.IsAReportFolder(Path.GetFileName(entry)))
+            if (Directory.Exists(entry) && ReportFolderName.IsOne(Path.GetFileName(entry)))
             {
                 reports.Add(entry);
             }

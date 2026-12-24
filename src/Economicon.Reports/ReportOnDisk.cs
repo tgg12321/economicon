@@ -28,7 +28,7 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
     /// The shape of manifest this build writes and reads. A reader checks a report's own against it and
     /// leaves alone what another build wrote, as a start leaves alone a marker it cannot read.
     /// </summary>
-    public static int FormatVersion => CrashManifest.FormatVersion;
+    public static int FormatVersion => CrashManifest.Format;
 
     /// <summary>
     /// Every report in <paramref name="reportsFolder"/>, the newest first, or none at all where the folder
@@ -60,7 +60,7 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
         ArgumentException.ThrowIfNullOrWhiteSpace(reportsFolder);
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-        return CrashReport.IsAReportFolder(id) ? At(Path.Combine(reportsFolder, id)) : null;
+        return ReportFolderName.IsOne(id) ? At(Path.Combine(reportsFolder, id)) : null;
     }
 
     /// <summary>
@@ -79,7 +79,7 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
     {
         var full = Path.GetFullPath(folder);
         var id = Path.GetFileName(full);
-        return new ReportOnDisk(id, full, CrashReport.WhenItWasWritten(id));
+        return new ReportOnDisk(id, full, ReportFolderName.WhenItWasWritten(id));
     }
 
     // A folder that is not there yet is the usual case, and one this process may not read is a reports
@@ -90,7 +90,7 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
         try
         {
             return [.. Directory.GetDirectories(reportsFolder)
-                .Where(static folder => CrashReport.IsAReportFolder(Path.GetFileName(folder)))];
+                .Where(static folder => ReportFolderName.IsOne(Path.GetFileName(folder)))];
         }
         catch (IOException)
         {

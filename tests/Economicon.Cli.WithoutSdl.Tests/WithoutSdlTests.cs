@@ -21,8 +21,10 @@ namespace Economicon.Cli.WithoutSdl.Tests;
 [NonParallelizable]
 public class WithoutSdlTests
 {
-    // Design section 9: 0 ok.
+    // Design section 9: 0 ok, 4 nothing of that name.
     private const int Ok = 0;
+
+    private const int NothingOfThatName = 4;
 
     private static readonly TimeSpan BenchmarkTickTimeout = TimeSpan.FromSeconds(30);
 
@@ -53,6 +55,41 @@ public class WithoutSdlTests
         Assert.That(error.ToString(), Is.Empty);
         Assert.That(exitCode, Is.EqualTo(Ok));
         Assert.That(output.ToString(), Is.Not.Empty);
+    }
+
+    /// <summary>
+    /// Reading the reports a crash left draws nothing: whoever reads one is on a machine where a game has
+    /// just stopped, which may be a machine with no working graphics driver at all (goal.md, "Agents can
+    /// read them"). The folder is empty, which is what matters here: the verb loads what it loads before it
+    /// finds anything in it.
+    /// </summary>
+    [Test]
+    public void ReportList_WithSdlUnloadable_ListsTheReportsFolder() =>
+        Assert.That(ExitCodeOfTheReportVerb("list"), Is.EqualTo(Ok));
+
+    // Nothing of that name (design section 9: 4), reached without drawing: the folder holds no such report.
+    [Test]
+    public void ReportRead_WithSdlUnloadable_ReadsInTheReportsFolder() =>
+        Assert.That(
+            ExitCodeOfTheReportVerb("read", "crash-20261201-000000-0a1b2c"), Is.EqualTo(NothingOfThatName));
+
+    private static int ExitCodeOfTheReportVerb(params string[] arguments)
+    {
+        var reports = Directory.CreateTempSubdirectory("economicon-without-sdl-").FullName;
+        try
+        {
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            return Program.Run(
+                ["report", .. arguments, "--reports", reports, "--json"],
+                output,
+                error,
+                TimeProvider.System);
+        }
+        finally
+        {
+            Directory.Delete(reports, recursive: true);
+        }
     }
 
     // The benchmark program links econ's scenario code too, so it reaches whatever econ reaches: its own
