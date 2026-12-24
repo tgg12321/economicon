@@ -488,3 +488,25 @@ the merge. Nothing was written, so the gate stayed green throughout.
 (build 52.5s, fast tests 240.0s, guard scan 20.9s); the 3s fast-test limit went unjudged because other programs
 held 76% of this PC. The notes for review it lists are the ones T1 to T4 already explained in their entries
 above; this session added no file and so no note.
+
+**Flakes under load at this block, not failures.** On an unchanged, committed tree (nothing but plan.json,
+progress.md and status.md differ from T4's green), the fast check ran six times: GREEN in 313.5s, then four RED
+runs, then GREEN in 196.3s. Other programs held 62% to 79% of this PC throughout - about 130 stray `dotnet`
+processes and six `testhost` processes were alive, some started hours before this session, which is the subject
+of the open pull request #87 ("Cap build helpers and leave nothing running"). Each red run failed a *different*
+set, and every failure was a wall-clock timeout or a thread-scheduling expectation, never an assertion about a
+value: `RunningAnEntryFromTheConsoleAndFromTheControlApi_...` (no world served in time),
+`StateHash_AfterInterleavedRequestsFromTwoClients_...` (a pipe unanswered within 1000 ms, and a teardown that
+would not delete a run folder because the slow run had written `hitches.jsonl` into it),
+`Advance_OfTheCoreLoadWorldAfterWarmUp_...(8,10)` and `RunTick_OfFourCoreLoadWorldsPlayedAsFourPeers_...`
+("Only 6 of the 8 threads ran a chunk"), `MappedOrder(0,True)` (a 2000 ms `SpinUntil`),
+`Screenshot_OfAModsOwnView_...` (`econ serve` did not end), and two of
+`Economicon.Cli.Rendering.Tests` refusing a second SDL `App` in one process. Every one was re-run on its own
+and passed: the two CLI tests in 344 ms, the four worker-allocation cases in 2s, the eight `MappedOrder` cases
+in 9s, and all 84 of `Economicon.Cli.Rendering.Tests` in 1m45s. Nothing in this session touched code.
+
+**Follow-ups (not tasks).** Two fast tests are fragile on a loaded PC in a way a quiet machine hides, and the
+owner games on this one: `WorkerBytes.Reading` (`src/Economicon.Core/Jobs/WorkerBytes.cs:151`) insists every
+pool thread take a chunk, which starvation breaks, and `Economicon.Cli.Rendering.Tests` lets a second fixture
+build an SDL `App` before the first is disposed. Both predate this goal and neither belongs to it; they are
+worth a goal of their own alongside #87.
