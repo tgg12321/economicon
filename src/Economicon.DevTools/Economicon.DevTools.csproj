@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The Economicon engine's in-game development tools: the console, the tunables panel and the time controls, drawn on the engine's own UI over a game host. A game's program adds them in a development build; a release program leaves them out and never loads this assembly.</Description>
+    <RootNamespace>Economicon.DevTools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.DevTools are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The tools are screens on the engine's own UI, drawn and driven like any other screen a game shows
+         (work/m5-devtools-console/goal.md, Scope). The renderer and the platform come with it. -->
+    <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The tools open over a running game, so they reach the host's own screens, input and time controls.
+         The host never references the tools: the game's own program is what puts the two together
+         (work/m5-devtools-console/questions.md, A1), which PresentationArchitectureTests holds it to. -->
+    <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
+  </ItemGroup>
+</Project>
