@@ -1178,3 +1178,10 @@ on (the same figures in the base pack's blue, moved on, tick 135). Uploads per v
 the report, every reply and both streams.
 
 **Next: T10**, in a quiet window the orchestrator arranges. Prepare the exact commands first; do not wait for one.
+
+## Orchestrator note (2026-12-23): T10 needs frame times first
+The sample's report holds no time per frame, so "no frame over 13.9 ms while a capture is in progress" cannot be read from
+a run yet. First half of T10, no quiet PC needed: have a `--window --control` run report, per screenshot, the accepted
+request to file-closed time and the longest frame completion interval while it was in progress
+(`GameHost.CompletedFrameTime`), with a test. Then write the exact commands in `questions.md` and block T10 on the quiet
+window; the orchestrator runs them. **Do not wait for online runs in a session.**
