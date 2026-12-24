@@ -141,6 +141,10 @@ public partial class IdleGameCodeModBuildTests
             "dotnet",
             [
                 Econ, "replay", Path.Combine(folder, "replay.erpl"), "--json",
+
+                // Played back on a thread count the recording was not made on: the scenario fixes its own at
+                // two, so a checkpoint the split work decided would differ here rather than agree by luck.
+                "--threads", "8",
                 .. TheInstalledPacks().SelectMany(pack => new[] { "--pack", pack }),
             ]);
 

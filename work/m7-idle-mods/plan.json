@@ -75,7 +75,7 @@
         "A warmed tick of that run, with both mods on, allocates 0 bytes"
       ],
       "depends": ["T1", "T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

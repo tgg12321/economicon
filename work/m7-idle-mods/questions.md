@@ -43,3 +43,20 @@ is the one number its own mechanism needs, no goal item asks for it to be data, 
 it from outside. The engine gap under (a) is written down as a follow-up in progress.md.
 **To change it later:** Add the def type and move the rate into `pack/defs/`, once `econ content validate`
 reads a pack's own def types; the mod's store and system do not change.
+
+## A4 (T5, 2026-12-23): The thread sweep runs the scripted run of both mods, not the bots' long one
+**Question:** Which run of both mods has to give the same hash at 1, 2, 8 and 32 worker threads: the
+scripted scenario, or the hundred thousand ticks the bots play of that scenario's world?
+**Options:** *The scenario (chosen).* It is the run with a hash to compare at all: `econ run` records a
+checkpoint trail and a replay, so the four thread counts and the record-and-replay check are the same
+comparison over the same file, and that comparison is what CI then repeats on three systems. Six runs of
+2,000 ticks take 6 s on the owner's PC. *The bots' run.* A bot plays in-process, so a hash of it would have
+to be taken by the test rather than by the engine's own trail, and four of them at a hundred thousand ticks
+each would be the one slow case that costs minutes on a hosted runner, over the same systems and the same
+stores the scenario already covers. The bots' run is what proves the world holds up for a run's length;
+splitting its work over thread counts is what the scenario proves.
+**Chosen:** the sweep is over the shipped scenario, at its own 2,000 ticks, in
+`Run_OfTheScenarioTheModShips_EndsOnOneHash_AtOneTwoEightAndThirtyTwoThreads`; the bots' hundred thousand
+ticks run with the rules checked every tick and are held to never going backwards.
+**To change it later:** a test that plays the bots' run at each thread count would need a deterministic bot
+schedule and a hash taken in-process; nothing of the mods or the scenario would change.

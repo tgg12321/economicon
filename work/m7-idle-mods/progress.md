@@ -436,3 +436,124 @@ there (the acceptance item asks for exactly this).
 - A console command is reached only through a served world. `econ inspect` over a snapshot cannot ask one,
   because a snapshot carries state and not a world's modules; if an agent ever wants to ask one without a
   serve, that is the gap to close.
+
+## 2026-12-24 - T5: both mods in one world, at four thread counts and on three systems
+
+**What changed.** The C# mod ships a scenario of all three packs at once:
+`samples/IdleGameCodeMod/both-mods.json` names the game's pack, the data mod and its own pack by paths
+relative to itself (`pack`, `../IdleGame/pack`, `../IdleGameMod/pack`), so the file runs unchanged wherever
+the three folders sit side by side. It plays 2,000 ticks with the game's rules checked every tick
+(`checkInterval: 1`), gives nine orders - three standing sell orders, three workshops, an upgrade and two of
+the C# mod's own `idle.code:take-scrap` - and ends on seven claims: the mod's heap and what has been taken
+out of it, the data mod's own workshop kind with its cost curve, the gems its recipe made and sold, and the
+coins the run holds.
+
+`IdleGameCodeModBuildTests.WithIdleGameMod.cs` runs it: the fixture lays the three packs out as a player's
+install has them (`IdleGame/pack`, `IdleGameMod/pack`, `IdleGameCodeMod/pack` with the mod kit's own layout),
+copies the committed scenario in byte for byte and hands it to the `econ` built beside the tests. Six cases:
+the run with its claims, the content check over the three packs, one hash at 1, 2, 8 and 32 worker threads, a
+replay of the recording on a thread count it was not recorded on, a hundred thousand bot ticks of that world,
+and a warmed tick of it allocating nothing. `ModdedWorld` now takes a pack list and a thread count and
+advances a world with a bot playing it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 228.7s, four "Notes for review" lines
+(below). `IdleGameCodeModBuildTests` 18 passed in 30s - the twelve of T2 to T4 and the six here. What the
+cases printed:
+
+- `Run_OfTheScenarioTheModShips_EndsOnOneHash_AtOneTwoEightAndThirtyTwoThreads`: all four end on
+  `b9157e3eea5fa87b`.
+- `Replay_OfTheRunOfThatScenario_EndsOnTheHashTheRunEndedOn`: 21 of 21 checkpoints compared, final hash the
+  run's own.
+- `Bot_PlayingAHundredThousandTicksOfThatWorld_NeverLetsItGoBackwards`: 100,000 ticks, 300,000 units
+  salvaged (three a tick, never once fewer than the tick before), 16,653 restarts, 0 commands refused, the
+  four rules checked on every one of the 100,000 ticks.
+- `WarmedTick_OfAWorldOfTheGameAndBothMods_AllocatesNothing`: 0 bytes over 100 measured ticks after 100
+  warm-up ticks.
+
+**What I looked at, not only the tests.** I ran the CI script by hand in this worktree
+(`pwsh -NoProfile -File .github/idle-mods-trail.ps1 -Econ src/Economicon.Cli/bin/Debug/net10.0/econ.dll
+-Work tmp/t5 -Out tmp/t5/trail.txt -Configuration Debug`): it packed the solution, built the mod from the
+feed alone, laid the three packs out and ran the scenario, exit 0 with all seven claims held. Then by hand
+over its install: `econ run ... --threads 1|2|8|32` gave `b9157e3eea5fa87b` four times, and
+`econ replay <the 1-thread recording> --pack ... --threads 8` answered
+`"checkpointsCompared":21,"finalHash":"b9157e3eea5fa87b","firstDifferingTick":null`. The trail it wrote is
+1,289 bytes, line feeds only and no byte order mark, and `.github/compare-trails.ps1 -Required
+"idle:both-mods"` accepts it. `econ content ids` over the three packs lists all fourteen defs of the load,
+which is where I read the rows the scenario's claims name.
+
+**The CI file changed, and why.** `.github/workflows/ci.yml` gains one job, `idle-mods`, over the same
+machines the check job uses (Windows, Linux x64, Linux ARM64, and macOS on `main` and on a run started by
+hand, as `.github/ci-machines.ps1` has it), and `compare-trails` gains one step comparing what they wrote.
+A job of its own because nothing else in CI needs what this needs: the mod is built the way a modder builds
+it, which is a pack of the whole solution into a feed and a restore from it, three or four minutes a machine
+that the check job should not wait for. The step's count is the `codetrails` output - one file per machine
+and none from the native build, which refuses a pack that carries code - and `-Required "idle:both-mods"`
+names the trail's own line, so files that never had a line appended cannot compare equal and pass.
+`.github/idle-mods-trail.ps1` is the new script the job runs; it writes only the run's own results (the final
+hash, every checkpoint, and what each claim found) and no timings, which differ between machines by design.
+
+**An engine defect this found and fixed.** A run over content packs whose claim failed could not write its
+failure bundle: `ScenarioRun.BundleTheFirstFailure` plays the run's own replay again, and the host it built
+for that playback named the defs and rules of the run but not the fingerprint of the content they came from,
+so `ReplayedRun.RefuseUnlessRecordedHere` refused the playback as recorded over other content ("packs: none")
+and the verb left an unhandled exception and exit -532462766 where the failed claim should have been. Every
+scenario with a `packs` list reaches it, this goal's among them - a claim of the scenario above failing in CI
+would have been reported as a crash. `ScenarioRun.Bundle.cs` now passes `Content = Fingerprint`, and
+`Run_OverAPackWhoseClaimFails_BundlesTheFailure_AndSaysNoMoreThanTheClaim` fails without it.
+
+### Decision: where a code mod's own scenario file lives (T5, 2026-12-23)
+**Options:**
+
+- *Beside the pack, in the mod's own folder (chosen).* The mod's folder is what a modder copies and what the
+  readme describes, and `IdleGameCodeModBuildTests.CopyTheCommittedMod` already carries everything in it but
+  `bin/` and `obj/` into the modder's folder, so the scenario travels with the mod with no build file naming
+  it. Its paths are relative to itself, which is what `docs/formats/scenario-file.md:57` says a scenario's
+  pack paths are, so the committed file and the copy in an install resolve the same three folders.
+- *In a `scenarios/` folder under the mod, as `samples/SampleDataMod` and `testmods/TestMod` have it.* The
+  convention, and it does not work here: `src/Economicon.Cli/Economicon.Cli.csproj:43` publishes every
+  `samples/*/scenarios/*.json` beside the binary, naming no sample folder, and
+  `CommittedScenarioTests.EveryCommittedScenario` then sweeps whatever arrives there. This scenario names a
+  pack the mod kit only lays out at build time, so from beside the binary it cannot be loaded at all, and
+  excluding it from that glob would put the mod's name in an engine file, which the goal forbids and
+  `IdleGameModsNamedByNoGameOrEngineFileTests` fails on.
+- *In the repository's own `scenarios/` folder.* Worse than the above for the same reason, and that folder is
+  swept by the multi-peer CI job (`.github/peered-scenarios.ps1`) and by
+  `EveryScenarioRecordedAndReplayedTests`, neither of which can build a mod.
+- *Written by the test, as the runs of T2 to T4 write theirs.* No committed file, so nothing a modder or the
+  owner can run by hand, and the goal item asks for a scenario file.
+
+**Sources:** `docs/formats/scenario-file.md:57` on how pack paths resolve; `src/Economicon.Cli/Economicon.Cli.csproj:43`
+and `tests/Economicon.Cli.Tests/CommittedScenarioTests.cs:63` for what the glob publishes and what sweeps it;
+the two gate failures the `scenarios/` folder caused in this session (`CommittedScenarioTests` and
+`PackAndModScenarioTests.OfBothPacks`, which takes the one sample scenario and found two).
+
+**Chosen:** `samples/IdleGameCodeMod/both-mods.json`, beside the pack and the readme. It is the only place
+that is a committed, runnable file, travels with the mod, and leaves no engine or game file naming the mod.
+
+**Decisions.** Chose to pack the whole solution in the CI script over packing the four projects the mod kit
+needs: `PackedFeed` does the same thing for the fixture, so one command is right in both places, and a
+package the kit gains later needs no change here. Chose to write the run's checkpoint hashes and claim values
+as the compared file rather than `econ run --json` itself: the JSON carries each tick's nanoseconds, which no
+two machines agree on. Chose to have the script write three empty MSBuild files in the modder's folder
+(`Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props` turning central package
+management off): MSBuild and NuGet walk every ancestor folder for them, so a work folder given inside a
+repository would build the mod under that repository's settings - a runner's temp folder is outside one, and
+this is what let me run the script here. What the mod may name of this checkout is still held to by
+`ModdersFolder_AfterTheRestore_NamesNoPathIntoTheCheckout`, which builds outside it.
+
+**Reasons for the "Notes for review" lines.** `.github/idle-mods-trail.ps1` and `.github/workflows/ci.yml`
+changed: the CI job and script above, which the acceptance item asks for. `ci.yml:682` "removes a line from a
+CI workflow" is that same job: `compare-trails`'s `needs` gained `idle-mods`, which the scan reads as the old
+line removed. `src/Economicon.Sim/PublicAPI.Unshipped.txt` is T4's console command registry, with its reason
+in T4's entry.
+
+**Follow-ups noticed (not tasks).**
+
+- The soak's greedy bot starts the run over 16,653 times in 100,000 ticks, one restart every six ticks. The
+  game's own soak (`BotSoakTests`) only asks that it restarts at all, so nothing says whether that rate is
+  what the data mod's cheaper curves are meant to give. A balance question for whoever tunes the mod, not a
+  defect: every rule held on every tick.
+- `econ sweep` still has the serve bug T4 fixed (noted there); nothing in T5 sweeps a modded scenario.
+- The CI job pays for a whole-solution pack on each machine. If more goals need a built mod in CI, packing
+  once in a job of its own and uploading the feed as an artifact would save that three to four minutes a
+  machine.
