@@ -44,9 +44,9 @@ public static class AudioStateJson
         writer.WriteEndObject();
     }
 
-    // The device the samples are going out of: whether one is playing at all, which backend it came up on,
-    // how much it has played and whether the frame thread ever left it with nothing (goal.md, *No device is
-    // not a failure*). Nothing at all for a mixer no device is playing, which is what a test renders.
+    // The device the samples are going out of: whether one is playing at all, how much it has played, how
+    // many blocks the frame thread has mixed for it and whether it was ever left with nothing (goal.md, *No
+    // device is not a failure*). Nothing at all for a mixer no device is playing, which is what a test renders.
     private static void WriteTheDevice(Utf8JsonWriter writer, SoundDevice? device)
     {
         if (device is null)
@@ -58,6 +58,7 @@ public static class AudioStateJson
         writer.WriteBoolean("playing"u8, device.Playing);
         writer.WriteNumber("played"u8, device.Played);
         writer.WriteNumber("ahead"u8, device.Ahead);
+        writer.WriteNumber("blocks"u8, device.BlocksMixed);
         writer.WriteNumber("underruns"u8, device.Underruns);
         writer.WriteNumber("underrunFrames"u8, device.UnderrunFrames);
         writer.WriteEndObject();

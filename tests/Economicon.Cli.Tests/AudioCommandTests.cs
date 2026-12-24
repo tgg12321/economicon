@@ -256,6 +256,10 @@ internal sealed class AudioCommandTests
                 device.GetProperty("played").GetInt64(),
                 Is.AtLeast(FramesToHearCount),
                 "the device never took the frames asked for");
+            Assert.That(
+                device.GetProperty("blocks").GetInt64(),
+                Is.Positive,
+                "the run mixed no block for the device to take");
             Assert.That(device.GetProperty("underruns").GetInt64(), Is.Zero, "the frame fell behind the device");
         });
     }

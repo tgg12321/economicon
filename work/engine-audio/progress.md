@@ -1151,3 +1151,138 @@ not in the machine or the gate, and it is one line:
   `econ audio --json`. T8's frame report is where they belong.
 - The 85 ms of lead is a guess backed by one measurement on one machine; T10's ten-minute run on the owner's
   PC is what will say whether it is too shallow under a real load.
+
+## 2026-12-24 - T8: Play from published sim events, at the same state hash and nothing per frame
+
+The frame now carries the sound. `GameHost.OpenSound(mixer, device)` hands a host the mixer a game loaded and
+the device it goes out of; every `NextFrame` pumps that device after the views have drawn and before the next
+frame, and puts what the sound did into the frame report. A game plays a sound from presentation code, in
+answer to the events a tick published and the frame read back out of an `OutboundEvents` buffer; nothing of it
+is ever read back into a tick.
+
+### What was built, and the evidence
+
+- `GameHost.Audio.cs` and `SoundFrame.cs` in `Economicon.Host`, the host's part in files of its own.
+  `OpenSound` throws if a mixer is already open, and the device and the mixer stay the caller's to dispose:
+  a host plays what a game loaded and never owns a game's content.
+- The pump sits **after** the views draw and after the picture is submitted: a sound a view started in answer
+  to this frame's events is in the samples this frame mixes, and the GPU works while the frame thread mixes.
+  How long the last frame was is read from `Stopwatch` here rather than from the render report, because a
+  host draws nothing on a frame it only pumps and the sound must run on at a device's pace all the same.
+- `_sounding`, a plain `bool`, is what `NextFrame` tests; the pump itself is a `NoInlining` method of its own.
+  So the frame of a host that makes no sound names no type of the audio assembly, the way `econ` keeps the
+  device out of a verb that plays nothing (`AudioCommand`).
+- `HostFrameReport.Sound` is a `SoundFrame?` of numbers alone - voices playing, voices refused, blocks mixed,
+  frames played, frames ahead, underruns - so the report names no audio type and reads as `"sound": null` on a
+  host with no mixer. This is where T7's follow-up put the device's counts.
+- `SoundDevice.BlocksMixed` is new: the blocks the frame thread has mixed over the run, counted where the
+  ring is filled. It is also in the `device` object of `econ audio --json`, so the new count is queryable from
+  the CLI and not only from a frame.
+- `Economicon.Host` now references `Economicon.Audio`, and `Economicon.Host.Tests` links the audio tests'
+  fixtures (the scratch pack writer, the def files a modder writes, the module that registers the sound def
+  types, the committed sound files, the test device) rather than copying them, as it already links the
+  interface tests' helpers.
+
+- **The fast check: GREEN** (build 17.9s, fast tests 102.5s, guard scan 7.5s), with 53% of this PC in use by
+  other programs. No new "Notes for review" line beyond the declared public API files and the gate lists.
+- Each acceptance item and the test that proves it:
+  - *presentation plays sounds from published sim events, through an `OutboundEvents` buffer, host part in its
+    own files, a test finds the voices in the JSON view*:
+    `Sound_PlayedByAViewFromPublishedSimEvents_ShowsOneVoicePerEventInTheJsonView` starts a real simulation
+    whose system publishes two events a tick, drains the buffer in a view, plays the pack's `base:ping` for
+    each, and reads one voice per event out of `AudioStateJson`, every one of them on the bus the def names.
+    `Report_OfAFrameWithSoundOpen_CountsTheVoicesPlayingTheRefusalsAndTheBlocksMixed` and
+    `Report_OfAFrameOfAHostNoMixerWasOpenedOn_SaysThereIsNoSoundAtAll` hold the frame report to both shapes,
+    and `OpenSound_OnAHostAlreadyPlayingAMixer_IsRefusedRatherThanLeavingTwoMixersOnOneDevice` to one mixer.
+  - *the same state hash with sound and without, proved by comparing the two*:
+    `StateHashes_OfARunWithSoundAndTheSameRunWithout_AreTheSameNumbers` runs the same world, the same seed and
+    the same ticks twice, once with the frame playing a sound for every event and once with none, and compares
+    the store hashes of every tick up to the one both runs are held inside. It also asserts that the run with
+    sound really played and that the ticker's own store took more than one hash over those ticks, so the test
+    cannot pass on a world that never changed. The ticker was given a table store it counts its ticks in for
+    exactly that reason.
+  - *the headless stack loads no audio, the way `Economicon.Cli.WithoutSdl.Tests` makes SDL unloadable*:
+    `Economicon.Cli.WithoutAudio.Tests`, a project of its own whose build takes `Economicon.Audio.dll` out of
+    its own output folder, so the assembly is unloadable for that whole test process. `econ run` of a world of
+    the engine's own and of a world built from packs on the disk both tick and pass, and so do `econ info` and
+    `econ rules samples`; `econ info --json` and `econ audio` are the negative controls and throw
+    `FileNotFoundException`. Why two verbs are left out is A10.
+  - *0 bytes per warmed frame with 64 sounds and one music track, and the JSON view counts voices playing,
+    voices refused and blocks mixed*: `NextFrame_WithSixtyFourSoundsAndAMusicTrackPlaying_AllocatesNothing`
+    counts 0 bytes over 128 measured frames of the host's own `NextFrame`, with the device taking a block
+    between frames so every frame really mixes one, and asserts the voices were all still playing and that the
+    frames mixed more blocks than they warmed up with. The three counts are asserted in
+    `Report_OfAFrameWithSoundOpen_...` above.
+  - *a bench scenario measures that same frame, with its budget, baseline not recorded here*:
+    `engine:sound-frame`, in `EngineSuite.SoundFrame.cs` with `SoundFrameLoad` and `SoundFramePack`. 256
+    warm-up and 2,048 measured blocks of 64 looping sounds and one streamed, looping track out of a pack it
+    generates. Budget: median 0.1 ms, 99th percentile 3.45 ms, slowest block 6.9 ms, which are the goal's own
+    provisional numbers and no measurement; T10 records the first baseline and may tighten them.
+- **Looked at, not only tested.** `econ bench engine --only engine:sound-frame` on this PC, Release, with
+  other programs using about half of it: `median 96800 ns, 99th percentile 161600 ns, maximum 1355600 ns,
+  hitches 0, bytes 0`, produced `{"voices":65,"music":1,"blockFrames":512,"starvations":0,"starvedFrames":0,
+  "refusals":0,"wrotePack":false}` - the track's decoder kept up with 2,304 blocks mixed back to back, and the
+  pass allocated nothing. The row reads FAILED only because no baseline for this machine exists yet, which is
+  T10's. `econ audio packs/economicon.audio --device dummy --render 24000 --json` printed
+  `"device":{"playing":true,"played":24520,"ahead":3640,"blocks":55,"underruns":0,"underrunFrames":0}`: 55
+  blocks mixed, 24,520 frames played and 3,640 still waiting, which add up.
+
+### Decision: what the sound bench measures per tick (T8, 2026-12-24)
+**Options:** A host frame with a device open, measured first on SDL's silent backend: a device takes samples in
+real time while the bench runs frames back to back, so the handover stayed full and the pass mixed 8 blocks
+over 4,608 frames for a median of 0 ns - it measured nothing. One block of `Mixer.Render` with no device: one
+measured tick is the block the frame thread mixes in one go, and it needs no SDL, no window and no device, so
+it runs anywhere and can never make a sound.
+**Sources:** The two runs above on this PC, `econ bench presentation --only presentation:sound-frame` and
+`econ bench engine --only engine:sound-frame`, Release, 2026-12-24; `SoundDevice.BlockFrames` and
+`BlocksAhead` (T7) for why the handover stays full.
+**Chosen:** One block with no device, as `engine:sound-frame`. A block is 10.7 ms of sound and a frame at
+144 fps mixes one block or none, so the goal's 0.1 ms per frame applies to it unchanged rather than loosened.
+Written up for the owner as A11.
+
+### Routine choices (one line each)
+
+- **The frame's sound numbers are a `SoundFrame?` and not six properties on the report**: one nullable value
+  says "no mixer was opened" where six zeros would not, and it keeps every audio type out of the report.
+- **The pump runs after the views rather than before them**: a sound started this frame is then in this
+  frame's block, which is 10.7 ms of sound sooner than the alternative.
+- **`Economicon.Host.Tests` links the audio fixtures rather than copying them**: the project already links
+  seven helpers from `Economicon.UI.Tests`, so this is the pattern the repo has, and no sound file or pack
+  writer exists twice.
+- **The ticker of the host's event tests gained a table store**: the hash comparison needs a world whose state
+  moves, and the module publishing the events is the one place to move it from.
+- **The bench's track is generated, not committed**: no sound file travels in the repository for a
+  measurement, and `BenchPackFixture` already writes generated packs for two other scenarios.
+- **`NextFrame` was split**: the sound pump pushed it past the 50 lines the build allows, so everything the
+  frame reads before a view draws moved into `PumpTheInterface`.
+
+### Notes for review, with their reasons
+
+- `src/Economicon.Audio/PublicAPI.Unshipped.txt`: `SoundDevice.BlocksMixed` is new.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `GameHost.OpenSound`, `HostFrameReport.Sound` and the
+  `SoundFrame` value the report carries.
+- `.github/gate-rest.slnf` and `.github/macos-gate.slnf`: `Economicon.Cli.WithoutAudio.Tests` is added to both,
+  so the new fixture runs on every system the gate runs on. No other CI file changed.
+- `tests/Economicon.Cli.Tests/EngineSuiteRegistrationTests.cs` and `EngineSuiteTests.cs`: the two expected
+  scenario lists gained `engine:sound-frame`, which is what those tests ask for when a scenario is added on
+  purpose. It sits before `engine:snapshot-diff`, which stays last for the heap it leaves behind.
+
+### Follow-ups noticed
+
+- **A host cannot open the machine's own device yet.** `GameHost` creates its `App` without SDL's audio
+  subsystem and keeps it to itself, so a caller cannot make a `SystemSoundDevice` for it: today a host plays
+  sound only through a device a test or a bench hands it. T9's sample has to be heard, so T9 is where the
+  host's own device belongs - a `playSound` on the host and an `OpenSound(mixer)` that opens the machine's
+  default.
+- The frame report's `sound` is not in `econ inspect` or the control API, only in a host's own report JSON.
+  No verb builds a host with sound yet; T9's sample is the first that will.
+- `engine:sound-frame`'s median on this busy PC, 96,800 ns, sits just under the 0.1 ms the goal gives it.
+  T10 measures it on a quiet machine; if a quiet machine is over it, that is a finding about what mixing 65
+  voices costs and not a budget to loosen.
+- The two negative controls of `Economicon.Cli.WithoutAudio.Tests` throw rather than failing cleanly: an
+  unloadable assembly is not a case `econ` is written to report on, and nothing asks it to be.
+- T7's `Play_OnTheDefaultDevice_TakesTheMixersSamplesOnSdlsOwnThread` read 1 underrun on one fast-check run of
+  this session, with 41% of this PC in use by other programs, and passed on the three runs after it and on
+  every other check. It asks a real device for a tenth of a second of sound and holds the frame thread to
+  keeping up with it, so a loaded machine can starve it. Nothing of T8 touches that path; the test is where a
+  flake on a busy PC would show, and it is worth watching on CI before the goal is finished.

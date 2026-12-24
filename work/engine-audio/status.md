@@ -1,3 +1,3 @@
-**Now:** Sound plays out of the real speakers, and goes on with none; 7 of 10 steps done
+**Now:** The game plays sounds as things happen, and the world turns out the same; 8 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T13:13:00Z
+**Updated:** 2026-12-24T15:10:52Z

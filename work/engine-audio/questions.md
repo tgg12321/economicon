@@ -219,3 +219,44 @@ click is heard and less room for a frame to stall, and a deeper one the other wa
 **To change it later:** the second option would be a new task of its own: a queue of calls into the mixer, a
 published snapshot for everything read back, and new meanings for the answers `Stop`, `SetVolume`, `FadeOut`
 and `PackMusic.Play` give. Nothing outside `Economicon.Audio` and `Economicon.Platform` would change.
+
+## A10 (T8, 2026-12-24): Two reading verbs do load sound, because reading content is their job
+**Question:** What is "the headless stack loads no audio" held to, when `econ content validate` reads sound
+defs and `econ info --json` names every assembly the build holds?
+**Options:**
+- *Hold every verb to it*: `econ info --json` could stop naming the audio assembly and the engine's catalog
+  could stop registering the sound def types, which would undo T4 (`econ content validate` reporting a
+  missing sound file, an unknown bus and a duplicate ID) and the assembly list `econ info` prints.
+- *Hold the simulation and its content load to it* (chosen): a world ticked from a scenario, with or without
+  packs on the disk, loads no audio; the two verbs whose whole job is reading content about sound do load it,
+  and stand in the test as its negative controls.
+**Chosen:** The second. Measured first: with `Economicon.Audio.dll` taken out of the folder,
+`econ run scenarios/diag-load.json` and `econ run scenarios/pack-load.json` both pass, `econ info` passes, and
+`econ content validate` and `econ info --json` throw `FileNotFoundException`. The goal's own words are "the
+simulation never knows" and "the headless stack does not load the audio project"; the headless stack is
+`Economicon.Core` through `Economicon.Session` (`LayerDependencyTests`), and none of it references the audio
+assembly at all. `Economicon.Cli` is not a headless project (`PresentationArchitectureTests`): the same binary
+runs `econ bench presentation`, which draws.
+**To change it later:** `EngineDescription.OfThisBuild` would have to name the audio assembly some other way
+than through a type of it, and the sound def types would have to move out of the engine's catalog into a
+module a game or a check passes in - which would mean a game naming them, where today every verb that reads
+content knows them.
+
+## A11 (T8, 2026-12-24): The sound bench measures a block of mixing, with no device open
+**Question:** What should the `sound-frame` bench scenario run per measured tick, so the number means the
+frame thread's share of 64 sounds and a music track?
+**Options:**
+- *A host frame with a device open*: closest to what a game does, and what the allocation test measures. Tried
+  first, on SDL's silent backend: a device takes its samples in real time and the bench runs its frames back
+  to back, so the handover stayed full and the pass mixed 8 blocks over 4,608 frames - median 0 ns, measuring
+  nothing.
+- *One block of the mixer's own render, no device* (chosen): one measured tick mixes one block of 512 sample
+  frames, which is what the frame thread does in one go when the device has room. 2,048 measured blocks read
+  a median of 96,800 ns on the owner's PC with other programs using about half of it, 0 bytes, 0 starvations
+  and 65 voices still playing.
+**Chosen:** The second, as `engine:sound-frame`. It needs no window, no SDL and no device, so it runs on any
+machine and in CI, and it can never make a sound. A block is 10.7 ms of sound, more than a frame at 144 fps
+holds, and a frame mixes one block or none, so the goal's 0.1 ms per frame is the right budget for it
+unchanged. What a device costs beyond this is its own thread's copy, which the allocation tests measure.
+**To change it later:** the scenario would have to pace itself at real time, or take the samples itself in
+place of the device, and either would make the measured tick something other than one block of mixing.
