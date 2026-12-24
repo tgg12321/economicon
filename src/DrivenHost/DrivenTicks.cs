@@ -31,6 +31,7 @@ internal sealed class DrivenTicks
     private const int PatienceSeconds = 5;
 
     private readonly GameHost _host;
+    private readonly FrameIntervals _frames;
     private readonly Rgba _clear;
     private readonly Action? _drewAFrame;
     private readonly Action? _letTimeRunOn;
@@ -58,6 +59,7 @@ internal sealed class DrivenTicks
         _clear = clear;
         _drewAFrame = drewAFrame;
         _letTimeRunOn = letTimeRunOn;
+        _frames = new FrameIntervals(host);
     }
 
     /// <summary>How many frames this run has drawn, counted by the frame thread alone.</summary>
@@ -66,12 +68,30 @@ internal sealed class DrivenTicks
     /// <summary>The tick the run's simulation has reached.</summary>
     public long Tick => _host.Tick;
 
-    /// <summary>Draw one frame and pump the window's events.</summary>
-    public void Draw(Rgba colour)
+    /// <summary>
+    /// What the frames since this was last read cost: the longest GPU completion interval among them, how
+    /// many of them that is, and how many went untimed. Reading starts a fresh stretch, so two readings never
+    /// cover one frame twice and a client can hold what a capture cost against what the run costs anyway.
+    /// </summary>
+    public (TimeSpan Longest, int Timed, int Untimed) FramesSinceTheLastReading()
     {
-        _host.NextFrame(colour);
+        var reading = (_frames.Longest, _frames.Timed, _frames.Untimed);
+        _frames.Forget();
+        return reading;
+    }
+
+    /// <summary>
+    /// Draw one frame, pump the window's events and answer what that frame drew. Every frame of a run the
+    /// client drives goes through here, its own loop's as much as the ones drawn while a request waits, so
+    /// what a client is told about a run covers all of them.
+    /// </summary>
+    public FrameReport Draw(Rgba colour)
+    {
+        var drawn = _host.NextFrame(colour);
         FramesDrawn++;
+        _frames.ReadWhatHasCompleted();
         _drewAFrame?.Invoke();
+        return drawn;
     }
 
     /// <summary>Hold the run at the next completed tick boundary and answer which boundary that is.</summary>
@@ -152,7 +172,7 @@ internal sealed class DrivenTicks
     public Screenshotted Screenshot(string path)
     {
         var capture = new Capture();
-        var frames = new FramesWhileCapturing(_host);
+        var frames = new FrameIntervals(_host);
         var accepted = Stopwatch.GetTimestamp();
         if (!_host.TryCaptureFrame(path, capture.Took, out var frame))
         {
@@ -173,7 +193,7 @@ internal sealed class DrivenTicks
     public Screenshotted Screenshot(string path, NamespacedId view, int width, int height)
     {
         var capture = new Capture();
-        var frames = new FramesWhileCapturing(_host);
+        var frames = new FrameIntervals(_host);
         var accepted = Stopwatch.GetTimestamp();
         return !_host.TryCaptureView(view, width, height, _clear, path, capture.Took, out var frame, out var shownTick)
             ? throw StillBeingWritten()
@@ -183,7 +203,7 @@ internal sealed class DrivenTicks
     // The frames that carry a capture's download along are drawn here, so the one wait serves either kind,
     // and the frames it draws are the ones the capture is charged with.
     private Screenshotted WaitForTheFile(
-        Capture capture, string path, long accepted, FramesWhileCapturing frames, long frame, long? shownTick)
+        Capture capture, string path, long accepted, FrameIntervals frames, long frame, long? shownTick)
     {
         var waited = Stopwatch.StartNew();
 
@@ -220,12 +240,12 @@ internal sealed class DrivenTicks
     private static InvalidOperationException StillBeingWritten() =>
         new("a screenshot of this run is still being written.");
 
-    // The GPU completion intervals of the frames the host finished while one capture was in progress, which
-    // is the evidence that a capture does not stall the drawing. The renderer keeps only its last
-    // FramesInFlight intervals and at most that many retire per submission, so reading after each of them is
-    // enough for all of them. A completion that got past one anyway is counted and not read, so a record with
-    // a hole in it says so rather than passing for a whole one.
-    private sealed class FramesWhileCapturing(GameHost host)
+    // The GPU completion intervals of the frames the host finished over some stretch of a run: while one
+    // capture was in progress, or since a client last asked what frames cost. The renderer keeps only its
+    // last FramesInFlight intervals and at most that many retire per submission, so reading after each of
+    // them is enough for all of them. A completion that got past one anyway is counted and not read, so a
+    // record with a hole in it says so rather than passing for a whole one.
+    private sealed class FrameIntervals(GameHost host)
     {
         private long _read = host.CompletedFrame;
 
@@ -252,6 +272,14 @@ internal sealed class DrivenTicks
                 Longest = elapsed > Longest ? elapsed : Longest;
                 Timed++;
             }
+        }
+
+        /// <summary>Starts a fresh stretch at the frames read so far, so the next answer covers only what follows.</summary>
+        internal void Forget()
+        {
+            Longest = TimeSpan.Zero;
+            Timed = 0;
+            Untimed = 0;
         }
     }
 

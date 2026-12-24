@@ -501,8 +501,9 @@ internal static class SampleSceneRun
             ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");
         while (!host.StopRequested && control.Failed is null)
         {
-            drawn = host.NextFrame(Background);
-            loading.Wake();
+            // Through the run and not the host: a client is told how many frames the run has drawn, and a
+            // loop drawing behind its back would leave its own out of that count.
+            drawn = ticks.Draw(Background);
             control.RunWhatArrived();
         }
 

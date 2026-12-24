@@ -129,6 +129,25 @@ public sealed class SampleSceneControlTests
         Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
     }
 
+    // The frames a client is told about are every frame the run drew, not only the ones it drew while a
+    // request of its own waited: a run serving a paused world goes on drawing, and a count that left those
+    // out would tell an agent a run of hundreds of frames had drawn a handful (goal.md, Visibility).
+    [Test]
+    public void Tick_WhileTheRunServesAPausedWorld_CountsTheFramesItGoesOnDrawing()
+    {
+        using var run = ControlledRun.StartAt(_folder, Width, Height, HeldAt);
+        using var client = ControlCaller.ConnectTo(_folder);
+        _ = client.Call("world:pause");
+
+        var drawn = FramesDrawnOf(client.Call("world:tick", id: 2));
+        var grew = SpinWait.SpinUntil(
+            () => FramesDrawnOf(client.Call("world:tick", id: 3)) > drawn + Steps, Patience);
+        _ = client.Call("host:stop", id: 4);
+
+        Assert.That(grew, Is.True, $"a paused run drew {Steps} more frames of its own within {Patience}");
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+    }
+
     [Test]
     public void ControlledRun_StartedWithAPress_IsHeldOnTheTickItsRecolourRan()
     {
@@ -227,6 +246,8 @@ public sealed class SampleSceneControlTests
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(picture)));
 
     private static long TickOf(string answer) => Result(answer).GetProperty("tick").GetInt64();
+
+    private static long FramesDrawnOf(string answer) => Result(answer).GetProperty("framesDrawn").GetInt64();
 
     private static (string Path, int Width, int Height, long Bytes, long? ShownTick) Picture(string answer)
     {

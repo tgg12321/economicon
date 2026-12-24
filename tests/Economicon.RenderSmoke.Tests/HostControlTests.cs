@@ -103,9 +103,13 @@ public sealed class HostControlTests
         var paused = run.Ticks.Pause();
         var frames = run.Ticks.FramesDrawn;
 
-        Assert.That(
-            Answer(run, "world:tick"),
-            Is.EqualTo($$"""{"tick":{{paused}},"framesDrawn":{{frames}}}"""));
+        var answer = JsonDocument.Parse(Answer(run, "world:tick")).RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.GetProperty("tick").GetInt64(), Is.EqualTo(paused));
+            Assert.That(answer.GetProperty("framesDrawn").GetInt64(), Is.EqualTo(frames));
+        });
     }
 
     [Test]
@@ -331,6 +335,35 @@ public sealed class HostControlTests
             Assert.That((written.Width, written.Height), Is.EqualTo((2560, 1440)));
             Assert.That(
                 PixelsOtherThan(written.Pixels.Span, HostedRun.Clear), Is.Zero, "pixels of the run's colour");
+        });
+    }
+
+    // A client can see what the run's frames cost without taking a picture at all, which is what the cost of
+    // a capture is read against: the longest frame since it last asked, and how many frames that is of. The
+    // bug this catches is a window answering only for its captures, leaving nothing to compare them with.
+    [Test]
+    public void MethodsFor_Tick_ReportsTheLongestFrameSinceItWasLastAsked()
+    {
+        using var run = new HostedRun();
+        for (var frame = 0; frame < 4; frame++)
+        {
+            run.Ticks.Draw(HostedRun.Clear);
+        }
+
+        var drawn = JsonDocument.Parse(Answer(run, "world:tick")).RootElement;
+
+        var again = JsonDocument.Parse(Answer(run, "world:tick")).RootElement;
+        TestContext.Out.WriteLine($"{drawn} then {again}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(drawn.GetProperty("framesTimed").GetInt32(), Is.GreaterThan(0), "frames timed");
+            Assert.That(drawn.GetProperty("framesUntimed").GetInt32(), Is.Zero, "frames left untimed");
+            Assert.That(drawn.GetProperty("longestFrameMilliseconds").GetDouble(), Is.GreaterThan(0), "longest");
+
+            // Asked twice with no frame drawn between, the second answer is of no frames at all: each answer
+            // covers the frames since the last one, so two asks never report one frame twice.
+            Assert.That(again.GetProperty("framesTimed").GetInt32(), Is.Zero, "frames timed again");
+            Assert.That(again.GetProperty("longestFrameMilliseconds").GetDouble(), Is.Zero, "longest again");
         });
     }
 

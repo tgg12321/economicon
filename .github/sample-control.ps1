@@ -312,6 +312,13 @@ else {
     Measure-Picture -Answered $onPicture -What 'picture of the window frame driven on'
     Measure-Picture -Answered $onViewPicture -What 'picture of the view driven on'
 
+    # What the run's own frames cost over everything up to the tick request - the pause, the two held
+    # pictures and the ten steps - which is what the per-picture numbers above are held against.
+    if ($null -ne $stepped) {
+        "  frames up to the tick asked for  longest $([math]::Round($stepped.longestFrameMilliseconds, 2)) ms " +
+        "over $($stepped.framesTimed) frames, $($stepped.framesUntimed) untimed"
+    }
+
     # At or past, not equal: the modded variant's press is a command the simulation runs a tick later, as it
     # is in a capture of the same line (.github/sample-capture.ps1).
     if ($null -ne $heldPicture -and $heldPicture.shownTick -lt $Tick) {

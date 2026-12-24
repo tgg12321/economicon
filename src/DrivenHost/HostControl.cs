@@ -71,9 +71,16 @@ internal static class HostControl
         [
             ("world:tick", (in ControlRequest _, Utf8JsonWriter result) =>
             {
+                var (longest, timed, untimed) = ticks.FramesSinceTheLastReading();
                 result.WriteStartObject();
                 result.WriteNumber("tick", ticks.Tick);
                 result.WriteNumber("framesDrawn", ticks.FramesDrawn);
+
+                // What the run's frames cost since this was last asked, which is what the cost of a capture
+                // is held against: the same three numbers a picture answers, over the stretch between asks.
+                result.WriteNumber("longestFrameMilliseconds", longest.TotalMilliseconds);
+                result.WriteNumber("framesTimed", timed);
+                result.WriteNumber("framesUntimed", untimed);
                 result.WriteEndObject();
             }),
             ("world:pause", (in ControlRequest _, Utf8JsonWriter result) =>
