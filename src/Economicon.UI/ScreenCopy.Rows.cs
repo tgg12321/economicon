@@ -126,6 +126,15 @@ public sealed partial class ScreenCopy
     // what the screen shows exactly where it is.
     private void CopyTheRows(WidgetTree tree, int widget, int at, int fromRow)
     {
+        // A copy writes over the widgets the last one held, so what this widget carries is cleared whatever
+        // its kind turns out to be: a button where a table stood must not read as holding that table's rows.
+        ref var copied = ref _widgets[at];
+        copied.HasRows = false;
+        copied.RowTotal = 0;
+        copied.RowsHeld = 0;
+        copied.FirstRow = 0;
+        copied.ColumnCount = 0;
+
         var rows = tree.RowsOf(widget);
         if (rows.Source is not { } source)
         {
@@ -140,7 +149,6 @@ public sealed partial class ScreenCopy
         var columns = source.ColumnCount;
         EnsureRoomForRows(held, columns);
 
-        ref var copied = ref _widgets[at];
         copied.HasRows = true;
         copied.RowTotal = total;
         copied.FirstRow = Math.Min(first, total);

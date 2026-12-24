@@ -194,6 +194,34 @@ internal sealed class RowsInTheTreeTests
     }
 
     [Test]
+    public void Take_AWidgetWhereTheLastCopyHeldATable_CarriesNoneOfThatTablesRows()
+    {
+        AddATable(RowHeight * 4, Headers);
+        _tree.LayOut(Screen, Screen);
+        _copy.Take(_tree, Frame);
+
+        // The same copy taken again, over a screen whose widget at that place holds no rows at all: a copy
+        // writes over what the last one held, so a row it does not take must not read as one it did.
+        var plain = new WidgetTree();
+        var widget = plain.Add(
+            WidgetTree.Root,
+            plain.KindFor(WidgetTree.Button),
+            new WidgetLayout { Height = RowHeight },
+            new ButtonWidget("save", Face, PixelSize));
+        plain.LayOut(Screen, Screen);
+        _copy.Take(plain, Frame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_copy.HasRows(widget), Is.False);
+            Assert.That(_copy.RowsHeldOf(widget), Is.Zero);
+            Assert.That(_copy.RowTotalOf(widget), Is.Zero);
+            Assert.That(_copy.ColumnCountOf(widget), Is.Zero);
+            Assert.That(_copy.NextRowOf(widget), Is.Null);
+        });
+    }
+
+    [Test]
     public void Take_AModsOwnKindOfRows_GivesThemInTheOrderThatKindShowsThem()
     {
         var tree = new WidgetTree(LedgerType.RegisteredBesideTheEngines());
