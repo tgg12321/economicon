@@ -63,7 +63,10 @@
         "Activate presses the focused button, toggles the focused checkbox and sorts by the focused table header, each proven by the widget's own state.",
         "Navigating a table of 10,000 rows re-lays out only the rows its box shows, proven by the layout counter, and an allocation test proves 0 bytes per warmed frame while navigating."
       ],
-      "depends": ["T2", "T3"],
+      "depends": [
+        "T2",
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -77,7 +80,9 @@
         "A caret step never lands inside a character outside the basic plane or between a base character and its combining mark, proven by a test over each.",
         "Text wider than the field scrolls so that the caret stays in view, proven by the offset the model reports, and the model is tested with no window and allocates nothing per edit."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -91,7 +96,11 @@
         "While a text field has focus no mapped action bound to a keyboard key is submitted; while another widget has focus only the keys navigation used are held back; with nothing focused the game gets every key; and a key held since before the field took focus stays with the game until it is released (goal.md, *Approach*, \"Claiming\"). `TakenInput` and the host's input step record the keyboard in their `PublicAPI.Unshipped.txt` files with a one-line reason in progress.md.",
         "A numbered picture of the field with a selection, in neutral colours, is written under `work/m5-keyboard-text-entry/pictures/`."
       ],
-      "depends": ["T2", "T4", "T5"],
+      "depends": [
+        "T2",
+        "T4",
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -105,7 +114,10 @@
         "A paste from the in-memory clipboard reaches the field in the running host, and a key bound to a command gives the game no order while a field holds the focus and does give one once it does not.",
         "An allocation test proves 0 bytes per warmed frame while typing and moving the focus in the host; copy and paste may allocate."
       ],
-      "depends": ["T1", "T6"],
+      "depends": [
+        "T1",
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -119,7 +131,10 @@
         "Letters and a number too large for its type are refused without losing what was typed, and the refusal is readable from the field's state.",
         "A numbered picture of a refused number, in neutral colours, is written under `work/m5-keyboard-text-entry/pictures/`."
       ],
-      "depends": ["T5", "T6"],
+      "depends": [
+        "T5",
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -132,7 +147,11 @@
         "The scene's JSON reports the focused widget, events received, events dropped and glyph runs rebuilt per frame, and never the typed or clipboard text, proven by a test over the JSON (goal.md, *Performance*).",
         "`TestMod.Presentation` registers a widget kind that takes focus, receives navigation actions and reads text events through the same public interface the engine's own fields use, and a test drives it by keys alone (goal.md, *Moddability*)."
       ],
-      "depends": ["T4", "T7", "T8"],
+      "depends": [
+        "T4",
+        "T7",
+        "T8"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -144,9 +163,37 @@
         "At that size the typed character and the focus move are still in the first frame begun after the event, and the scene reports 0 bytes per frame.",
         "The scene's first baseline is recorded, and the summary no longer lists this scene's measurements as open."
       ],
-      "depends": ["T9"],
+      "depends": [
+        "T9"
+      ],
       "passes": false,
       "blocked_by": "Held by goal.md, *Performance*: waits on the owner lifting the pause on heavy performance work and on m4-frame-bench reaching main. Never counted as passed; the goal merges with these listed as open measurements."
+    },
+    {
+      "id": "T11",
+      "title": "Clear the composition when a view shows a value in a field",
+      "acceptance": [
+        "EditableText.Show clears the composition it is replacing, so no composition range survives text that is gone; the number field, which shows through the same call, is covered by the same change.",
+        "A test shows a value into a field while an input method is composing and then commits the composition: the field holds the shown value followed by the committed text, with no exception (adversary round 1, finding 1: Probe_AViewShowsAValueWhileAMethodComposes_ThenTheMethodCommits).",
+        "A test empties the field while an input method is composing and then takes the focus away and lays out: the field is empty and the abandon throws nothing (adversary round 1, finding 1: Probe_AViewEmptiesTheFieldWhileAMethodComposes_ThenTheFocusLeaves).",
+        "A model-only test covers the same at the EditableText level: compose, Show a longer value, abandon, insert, and the text is the shown value with the insert on the end.",
+        "Each new test fails when the fix is reverted."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Test the caret coming back into view through the widget tree",
+      "acceptance": [
+        "A test drives a focused text field holding text wider than its box through the tree: the text is scrolled off, the caret moves to the start, and after the next layout the field scrolls back so the caret is in view (adversary round 1, finding 2: Probe_TheCaretMovedToTheStartOfTextWiderThanTheField_ScrollsItBackIntoView).",
+        "The test fails when the caret term is dropped from TextFieldWidget.Stale, which 957 Economicon.UI tests survived at cbb6e209; progress.md records that mutation and the result.",
+        "The same move is also driven by its bound key, so the player path is covered, not only the model call."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

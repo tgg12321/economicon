@@ -34,7 +34,7 @@ public class CommittedPackTests
     /// and the loader gives its place as an ID tie-break rather than as following that dependency. idlegame.many
     /// lost its place the same way to idlegame.added-upgrade, which sorts ahead of it and depends on idle
     /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
-    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6). A pack
+    /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6).
     /// The engine's own navigation pack sorts ahead of every other committed pack and so opens the order,
     /// and the mod that rebinds it sits where its ID puts it rather than after it
     /// (work/m5-keyboard-text-entry/progress.md, T3). A pack

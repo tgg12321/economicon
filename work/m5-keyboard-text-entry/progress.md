@@ -1323,3 +1323,60 @@ entries; no test was removed, skipped or loosened here.
 budget. In the finish: run the local full gate and the adversary, write `summary.md`, push and stop. **Do not wait for
 an online run**; the orchestrator opens the pull request, reads its result and merges. A real online failure comes back
 as a task. The Mac runs only at night now (owner, 2026-12-23), so its absence is no gap in the summary.
+
+## Adversary round 1 (2026-12-23): FIX FIRST
+
+Reviewed at cbb6e209, branch `goal/m5-keyboard-text-entry`. The local full gate was green beside it:
+`GREEN in 2,772.3s` (build 181.8s, tests (all) 2,568.5s, guard scan 21.9s). The adversary ran the fast check
+in its own worktree (`GREEN in 146.6s`) and did not run `-Full`.
+
+**Two blocking findings, both now tasks.**
+
+- **T11, from finding 1 (bug).** `EditableText.Show` resets text, length, caret and anchor but leaves
+  `_composingFrom` and `_composingLength` pointing at text that is gone. A view putting a value in a field
+  while an input method is still composing then makes the next abandon - which happens on the next typed
+  character, on any edit action, or on the next layout once the focus leaves - either throw out of
+  `Array.Copy` or delete the wrong run. `NumberFieldWidget` shows through the same call, so a number field is
+  hit too. Two probes against the public widget API were red: showing `"12"` mid-composition and then
+  committing `日本` threw `ArgumentOutOfRangeException (length '-1')`; emptying the field mid-composition and
+  then losing the focus threw the same with `-3`. This is the field-plus-view hand-off goal.md names under
+  *Shared at the same time* crossed with *Done when* 5's composition cases, so it earns a task.
+- **T12, from finding 2 (untested).** Nothing in the suite protects the caret coming back into view in a field
+  whose text is wider than its box. Dropping `|| _laidOutCaret != Editable.Caret` from `TextFieldWidget.Stale`
+  left all 957 `Economicon.UI.Tests` green, yet a player pressing Home or Left in a long field would see the
+  text stay scrolled off. *Done when* 5's "text wider than the field" is proved only at the model level
+  (`EditableTextScrollTests` calls `ScrollToShowTheCaret` directly) and never through the tree, so it earns a
+  task with the probe as its acceptance.
+
+**Notes, none of them blocking. Fixed here: one.** `CommittedPackTests`' doc comment was spliced mid-sentence
+("... depends on idle as well (T6). A pack / The engine's own navigation pack ..."); the stray "A pack" is
+removed in this session, a comment-only change needing no review.
+
+**Follow-ups from the round, for the summary.**
+
+- `TextFieldType.LayOut` returns 1 unconditionally, so the agent-visible `glyphRunsRebuilt` counts a rebuilt
+  run on every frame the caret alone moved, when `TextFieldWidget.LayOut` rebuilt none. The number is
+  reported, as *Performance* asks, but it over-counts for this one kind.
+- The typing scene counts a character as taken whenever `WidgetTree.Type` answers a widget, even when the
+  256-unit buffer refused it; once the field saturates, measured frames lay nothing out. Worth a reset or an
+  assertion before T10's full-size run, which is held anyway.
+- `UiDrawList.ClipTo` is internal (pre-existing from m5-widgets), so T9's follow-up "the fix is one call in the
+  mod's own kind" is not in fact a call a mod can make today.
+- `WidgetTree.Navigate` answers "taken" for a move inside an empty list or table, so that key is held back
+  from the game although nothing moved.
+- The windowed half of "the host starts and stops text input" is proved only by `HostSmoke.CheckTextInput`
+  (CI's `RenderSmoke --host` exit code), not by a test; the offscreen half is tested.
+- Scene allocation assertions ("other threads 0 bytes") are sensitive to a busy PC: m5-widgets'
+  `DrawnTableLoadTests.RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing` failed by 24 bytes while
+  two GPU suites ran at once, and passed alone and on re-run. The new typing scene asserts the same thing.
+- No real input method was exercised anywhere, as goal.md allows; a check by hand on the owner's PC is still
+  owed.
+
+**Guardrails clean.** The adversary read every line under "Notes for review" and found a reason in progress.md
+for each (the two `UiFrameReportTests` renamed and extended in T2 with every assertion kept; the four declared
+public API files from T1, T2, T6 and T9). No suppression, no skipped test, no loosened budget, no new package,
+no process file touched.
+
+**CI.** No online run exists for this branch and none can be started from here: since the owner's change of
+2026-12-22 the check workflow runs on a pull request, on `main`, nightly or by hand, and `gh workflow run` is
+outside the set an agent may use. CI therefore runs when the pull request opens, which is after T11 and T12.
