@@ -10,9 +10,9 @@ namespace Economicon.Sim;
 /// </summary>
 internal sealed class WorldConsoleCommands
 {
-    private readonly ConsoleEntry[] _inNameOrder;
+    private readonly RunnableEntry[] _inNameOrder;
 
-    private WorldConsoleCommands(ConsoleEntry[] inNameOrder) => _inNameOrder = inNameOrder;
+    private WorldConsoleCommands(RunnableEntry[] inNameOrder) => _inNameOrder = inNameOrder;
 
     internal int Count => _inNameOrder.Length;
 
@@ -27,7 +27,7 @@ internal sealed class WorldConsoleCommands
         var registrations = new ConsoleCommandRegistration[registered.Count];
         for (var i = 0; i < names.Length; i++)
         {
-            names[i] = registered[i].Entry.Name;
+            names[i] = registered[i].Entry.Declares.Name;
             registrations[i] = registered[i];
         }
 
@@ -35,7 +35,7 @@ internal sealed class WorldConsoleCommands
         Array.Sort(names, registrations, StringComparer.Ordinal);
         RefuseANameTwoModulesRegistered(names, registrations);
 
-        var entries = new ConsoleEntry[registrations.Length];
+        var entries = new RunnableEntry[registrations.Length];
         for (var i = 0; i < entries.Length; i++)
         {
             entries[i] = registrations[i].Entry;
@@ -45,7 +45,7 @@ internal sealed class WorldConsoleCommands
     }
 
     /// <summary>The world's <paramref name="index"/>th console command, in that order.</summary>
-    internal ConsoleEntry EntryAt(int index) => _inNameOrder[index];
+    internal RunnableEntry EntryAt(int index) => _inNameOrder[index];
 
     private static void RefuseANameTwoModulesRegistered(
         string[] names, ConsoleCommandRegistration[] registrations)

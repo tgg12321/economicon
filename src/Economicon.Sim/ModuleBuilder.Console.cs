@@ -15,15 +15,23 @@ public sealed partial class ModuleBuilder
     /// </summary>
     /// <param name="id">The command's stable identity, <c>pack:name</c>, which is the name it is run by.</param>
     /// <param name="means">What running it does, in one line, and what it answers.</param>
+    /// <param name="runs">
+    /// What a run of it does: it reads what it was given with <see cref="ControlArguments"/> against the
+    /// arguments declared here and writes one JSON value as its answer. It runs on the host's own thread
+    /// between ticks, so it may read the world's stores; anything that changes the world is submitted as a
+    /// command, so a replay of the run holds it.
+    /// </param>
     /// <param name="takes">The arguments a run of it must carry, in the order they are printed in.</param>
     /// <exception cref="WorldLoadException">
     /// Another module of the world registered the same name, which fails the load once every module has
     /// registered, naming both.
     /// </exception>
-    public void AddConsoleCommand(NamespacedId id, string means, params ReadOnlySpan<ConsoleArgument> takes)
+    public void AddConsoleCommand(
+        NamespacedId id, string means, ControlMethod runs, params ReadOnlySpan<ConsoleArgument> takes)
     {
         ArgumentException.ThrowIfNullOrEmpty(means);
-        _consoleCommands.Add(
-            new ConsoleCommandRegistration(new ConsoleEntry(id.ToString(), takes.ToArray(), means), Module));
+        ArgumentNullException.ThrowIfNull(runs);
+        _consoleCommands.Add(new ConsoleCommandRegistration(
+            new RunnableEntry(new ConsoleEntry(id.ToString(), takes.ToArray(), means), runs), Module));
     }
 }

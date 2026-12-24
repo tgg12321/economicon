@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 
 namespace Economicon.Sim.Tests;
@@ -37,7 +38,13 @@ internal sealed class ConsoleModule(string crates = ConsoleModule.Crates) : IMod
     public void Register(ModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.AddConsoleCommand(new NamespacedId(Lanes), LanesMeans);
-        builder.AddConsoleCommand(new NamespacedId(crates), CratesMeans, Lane, Since);
+        builder.AddConsoleCommand(new NamespacedId(Lanes), LanesMeans, AnswerTheLanes);
+        builder.AddConsoleCommand(new NamespacedId(crates), CratesMeans, AnswerTheCrates, Lane, Since);
     }
+
+    private static void AnswerTheLanes(in ControlRequest request, Utf8JsonWriter answer) =>
+        answer.WriteNumberValue(3);
+
+    private static void AnswerTheCrates(in ControlRequest request, Utf8JsonWriter answer) =>
+        answer.WriteNumberValue(ControlArguments.WholeNumber(request, Lane));
 }

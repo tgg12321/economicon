@@ -132,6 +132,19 @@ Economicon.Core.ConsoleEntry.Name.get -> string!
 Economicon.Core.ConsoleEntry.Name.init -> void
 Economicon.Core.ConsoleEntry.Takes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>!
 Economicon.Core.ConsoleEntry.Takes.init -> void
+Economicon.Core.ControlArguments
+Economicon.Core.ControlMethod
+Economicon.Core.ControlRequest
+Economicon.Core.ControlRequest.Arguments.get -> System.ReadOnlyMemory<byte>
+Economicon.Core.ControlRequest.Arguments.init -> void
+Economicon.Core.ControlRequest.ControlRequest() -> void
+Economicon.Core.ControlRequest.ControlRequest(string! Method, System.ReadOnlyMemory<byte> Id, System.ReadOnlyMemory<byte> Arguments) -> void
+Economicon.Core.ControlRequest.Deconstruct(out string! Method, out System.ReadOnlyMemory<byte> Id, out System.ReadOnlyMemory<byte> Arguments) -> void
+Economicon.Core.ControlRequest.Equals(Economicon.Core.ControlRequest other) -> bool
+Economicon.Core.ControlRequest.Id.get -> System.ReadOnlyMemory<byte>
+Economicon.Core.ControlRequest.Id.init -> void
+Economicon.Core.ControlRequest.Method.get -> string!
+Economicon.Core.ControlRequest.Method.init -> void
 Economicon.Core.DMath
 Economicon.Core.DecimalNumberText
 Economicon.Core.EngineInfo
@@ -216,11 +229,17 @@ Economicon.Core.Fixed64.CompareTo(Economicon.Core.Fixed64 other) -> int
 Economicon.Core.Fixed64.Equals(Economicon.Core.Fixed64 other) -> bool
 Economicon.Core.Fixed64.Fixed64() -> void
 Economicon.Core.Fixed64.Raw.get -> long
+Economicon.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
 Economicon.Core.HashTrail
 Economicon.Core.HashTrail.Line(params System.ReadOnlySpan<string!> pieces) -> void
 Economicon.Core.HashTrailSection
 Economicon.Core.HashTrailSection.HashTrailSection(string! name, System.Action<Economicon.Core.HashTrail!>! write) -> void
 Economicon.Core.HashTrailSection.Name.get -> string!
+Economicon.Core.IViewBuffer<T>
+Economicon.Core.IViewBuffer<T>.ClaimReader() -> void
+Economicon.Core.IViewBuffer<T>.Release() -> void
+Economicon.Core.IViewBuffer<T>.RowCapacity.get -> int
+Economicon.Core.IViewBuffer<T>.TryRead(out long tick, out System.ReadOnlySpan<T> rows, out long previousTick, out System.ReadOnlySpan<T> previous) -> bool
 Economicon.Core.Jobs.Chunk
 Economicon.Core.Jobs.Chunk.Chunk() -> void
 Economicon.Core.Jobs.Chunk.End.get -> int
@@ -385,6 +404,15 @@ Economicon.Core.RandomSource.NextLong(long minimum, long maximum) -> long
 Economicon.Core.RandomSource.RandomSource() -> void
 Economicon.Core.ReadOnlyMemoryStream
 Economicon.Core.ReadOnlyMemoryStream.ReadOnlyMemoryStream(System.ReadOnlyMemory<byte> bytes) -> void
+Economicon.Core.RunnableEntry
+Economicon.Core.RunnableEntry.Declares.get -> Economicon.Core.ConsoleEntry!
+Economicon.Core.RunnableEntry.Declares.init -> void
+Economicon.Core.RunnableEntry.Deconstruct(out Economicon.Core.ConsoleEntry! Declares, out Economicon.Core.ControlMethod! Runs) -> void
+Economicon.Core.RunnableEntry.Equals(Economicon.Core.RunnableEntry other) -> bool
+Economicon.Core.RunnableEntry.RunnableEntry() -> void
+Economicon.Core.RunnableEntry.RunnableEntry(Economicon.Core.ConsoleEntry! Declares, Economicon.Core.ControlMethod! Runs) -> void
+Economicon.Core.RunnableEntry.Runs.get -> Economicon.Core.ControlMethod!
+Economicon.Core.RunnableEntry.Runs.init -> void
 Economicon.Core.ScenarioPublications
 Economicon.Core.ScenarioPublications.Bytes.get -> System.ReadOnlySpan<long>
 Economicon.Core.ScenarioPublications.Copied.get -> int
@@ -519,6 +547,7 @@ const Economicon.Core.EngineInfo.SimulationVersion = 1 -> int
 const Economicon.Core.EntityId.Form = "slot#reuse" -> string!
 const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
 const Economicon.Core.FieldRamp.Name = "viridis-9" -> string!
+const Economicon.Core.Fixed64.LongestText = 22 -> int
 const Economicon.Core.NamespacedId.MaxLength = 128 -> int
 const Economicon.Core.NamespacedId.MaxPackIdLength = 48 -> int
 const Economicon.Core.NumberText.MaxDigits = 256 -> int
@@ -535,6 +564,7 @@ override Economicon.Core.ConsoleArgument.GetHashCode() -> int
 override Economicon.Core.ConsoleEntry.Equals(object? obj) -> bool
 override Economicon.Core.ConsoleEntry.GetHashCode() -> int
 override Economicon.Core.ConsoleEntry.ToString() -> string!
+override Economicon.Core.ControlRequest.GetHashCode() -> int
 override Economicon.Core.EntityId.Equals(object? obj) -> bool
 override Economicon.Core.EntityId.GetHashCode() -> int
 override Economicon.Core.EntityId.ToString() -> string!
@@ -566,6 +596,7 @@ override Economicon.Core.ReadOnlyMemoryStream.Read(byte[]! buffer, int offset, i
 override Economicon.Core.ReadOnlyMemoryStream.Seek(long offset, System.IO.SeekOrigin origin) -> long
 override Economicon.Core.ReadOnlyMemoryStream.SetLength(long value) -> void
 override Economicon.Core.ReadOnlyMemoryStream.Write(byte[]! buffer, int offset, int count) -> void
+override Economicon.Core.RunnableEntry.GetHashCode() -> int
 override Economicon.Core.ScenarioSave.GetHashCode() -> int
 override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
 override Economicon.Core.StateLimits.GetHashCode() -> int
@@ -583,6 +614,12 @@ static Economicon.Core.ConsoleArgument.operator !=(Economicon.Core.ConsoleArgume
 static Economicon.Core.ConsoleArgument.operator ==(Economicon.Core.ConsoleArgument left, Economicon.Core.ConsoleArgument right) -> bool
 static Economicon.Core.ConsoleEntry.operator !=(Economicon.Core.ConsoleEntry? left, Economicon.Core.ConsoleEntry? right) -> bool
 static Economicon.Core.ConsoleEntry.operator ==(Economicon.Core.ConsoleEntry? left, Economicon.Core.ConsoleEntry? right) -> bool
+static Economicon.Core.ControlArguments.Carries(in Economicon.Core.ControlRequest request, Economicon.Core.ConsoleArgument argument) -> bool
+static Economicon.Core.ControlArguments.Text(in Economicon.Core.ControlRequest request, Economicon.Core.ConsoleArgument argument) -> string!
+static Economicon.Core.ControlArguments.WholeNumber(in Economicon.Core.ControlRequest request, Economicon.Core.ConsoleArgument argument) -> long
+static Economicon.Core.ControlArguments.WholeNumberOrNone(in Economicon.Core.ControlRequest request, Economicon.Core.ConsoleArgument argument) -> long?
+static Economicon.Core.ControlRequest.operator !=(Economicon.Core.ControlRequest left, Economicon.Core.ControlRequest right) -> bool
+static Economicon.Core.ControlRequest.operator ==(Economicon.Core.ControlRequest left, Economicon.Core.ControlRequest right) -> bool
 static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Abs(long value) -> long
 static Economicon.Core.DMath.Add(long left, long right) -> long
@@ -684,6 +721,8 @@ static Economicon.Core.PngLimits.operator ==(Economicon.Core.PngLimits? left, Ec
 static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long chunk, long tick) -> Economicon.Core.RandomSource
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
+static Economicon.Core.RunnableEntry.operator !=(Economicon.Core.RunnableEntry left, Economicon.Core.RunnableEntry right) -> bool
+static Economicon.Core.RunnableEntry.operator ==(Economicon.Core.RunnableEntry left, Economicon.Core.RunnableEntry right) -> bool
 static Economicon.Core.ScenarioSave.operator !=(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
 static Economicon.Core.ScenarioSave.operator ==(Economicon.Core.ScenarioSave left, Economicon.Core.ScenarioSave right) -> bool
 static Economicon.Core.ScenarioStoreHash.operator !=(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
@@ -715,9 +754,12 @@ static Economicon.Core.TickBudget.operator !=(Economicon.Core.TickBudget left, E
 static Economicon.Core.TickBudget.operator ==(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
 static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
 static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
+virtual Economicon.Core.ControlMethod.Invoke(in Economicon.Core.ControlRequest request, System.Text.Json.Utf8JsonWriter! result) -> void
 virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind kind, long bits) -> string!
 ~override Economicon.Core.ConsoleArgument.Equals(object obj) -> bool
 ~override Economicon.Core.ConsoleArgument.ToString() -> string
+~override Economicon.Core.ControlRequest.Equals(object obj) -> bool
+~override Economicon.Core.ControlRequest.ToString() -> string
 ~override Economicon.Core.FieldColour.Equals(object obj) -> bool
 ~override Economicon.Core.FieldColour.ToString() -> string
 ~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
@@ -726,6 +768,8 @@ virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind
 ~override Economicon.Core.ParallelWork.ToString() -> string
 ~override Economicon.Core.PngImage.Equals(object obj) -> bool
 ~override Economicon.Core.PngImage.ToString() -> string
+~override Economicon.Core.RunnableEntry.Equals(object obj) -> bool
+~override Economicon.Core.RunnableEntry.ToString() -> string
 ~override Economicon.Core.ScenarioSave.Equals(object obj) -> bool
 ~override Economicon.Core.ScenarioSave.ToString() -> string
 ~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool
@@ -740,10 +784,3 @@ virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
-const Economicon.Core.Fixed64.LongestText = 22 -> int
-Economicon.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
-Economicon.Core.IViewBuffer<T>
-Economicon.Core.IViewBuffer<T>.RowCapacity.get -> int
-Economicon.Core.IViewBuffer<T>.ClaimReader() -> void
-Economicon.Core.IViewBuffer<T>.TryRead(out long tick, out System.ReadOnlySpan<T> rows, out long previousTick, out System.ReadOnlySpan<T> previous) -> bool
-Economicon.Core.IViewBuffer<T>.Release() -> void

@@ -254,12 +254,13 @@ public sealed partial class World
 
     /// <summary>
     /// The world's <paramref name="index"/>th console command, as a console and a control client are told
-    /// about it, in ordinal name order whatever order the modules registered them in.
+    /// about it and with the code running it reaches, in ordinal name order whatever order the modules
+    /// registered them in.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="index"/> is negative or is not under <see cref="ConsoleCommandCount"/>.
     /// </exception>
-    public ConsoleEntry GetConsoleCommand(int index)
+    public RunnableEntry GetConsoleCommand(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _consoleCommands.Count);

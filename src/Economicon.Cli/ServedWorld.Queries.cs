@@ -2,7 +2,6 @@
 
 using System.Text.Json;
 using Economicon.Core;
-using Economicon.Session;
 using Economicon.Sim;
 
 namespace Economicon.Cli;

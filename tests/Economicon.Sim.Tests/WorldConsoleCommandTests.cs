@@ -18,8 +18,8 @@ public class WorldConsoleCommandTests
         using var host = new WorldHost();
         var world = host.Build([new ConsoleModule()]);
 
-        var crates = world.GetConsoleCommand(0);
-        var lanes = world.GetConsoleCommand(1);
+        var crates = world.GetConsoleCommand(0).Declares;
+        var lanes = world.GetConsoleCommand(1).Declares;
 
         Assert.Multiple(() =>
         {
@@ -47,7 +47,7 @@ public class WorldConsoleCommandTests
         var names = new string[world.ConsoleCommandCount];
         for (var i = 0; i < names.Length; i++)
         {
-            names[i] = world.GetConsoleCommand(i).Name;
+            names[i] = world.GetConsoleCommand(i).Declares.Name;
         }
 
         Assert.That(names, Is.EqualTo(new[] { ConsoleClaimModule.Claimed, ConsoleModule.Crates, ConsoleModule.Lanes }));

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Economicon.Core;
-using Economicon.Session;
 
-namespace Economicon.Cli;
+namespace Economicon.Core;
 
 /// <summary>
-/// Reads the arguments a request carries, on the host thread, against what the method declares it takes
+/// Reads the arguments a request carries, on the host thread, against what the entry declares it takes
 /// (<see cref="ConsoleEntry.Takes"/>). A request is external data: anything that is not the argument the
-/// method asked for is refused with what was wrong with it, and the world is not touched.
+/// entry asked for is refused with what was wrong with it, and the world is not touched. A module's own
+/// console command reads what it was given through this as the engine's own methods do, so one typed line
+/// and one control request are read the same way whichever side holds the code that runs them.
 /// </summary>
-internal static class ControlArguments
+public static class ControlArguments
 {
     /// <summary>The whole number this argument carries.</summary>
     /// <exception cref="InvalidOperationException">The request carries no such argument, or not a whole number.</exception>

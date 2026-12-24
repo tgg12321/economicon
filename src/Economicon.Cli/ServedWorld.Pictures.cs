@@ -5,7 +5,6 @@ using Economicon.Core;
 using Economicon.Host;
 using Economicon.Platform;
 using Economicon.Render;
-using Economicon.Session;
 
 namespace Economicon.Cli;
 

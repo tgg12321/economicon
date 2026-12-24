@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 
 namespace Economicon.Sim.Tests;
@@ -22,6 +23,9 @@ internal sealed class ConsoleClaimModule(string claimed = ConsoleClaimModule.Cla
     public void Register(ModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.AddConsoleCommand(new NamespacedId(claimed), "Answers what this module has claimed.");
+        builder.AddConsoleCommand(
+            new NamespacedId(claimed),
+            "Answers what this module has claimed.",
+            (in ControlRequest _, Utf8JsonWriter answer) => answer.WriteStringValue(claimed));
     }
 }
