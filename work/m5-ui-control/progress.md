@@ -804,3 +804,104 @@ showing `cloth 30` and `ale 50` of three with `next: 2`. Then `ui:click --widget
 belongs. `econ serve` does not answer the six methods yet - `ui:tree`'s own description already says a served
 world answers it only where a screen was handed in, which is T8. A read and an input still share one slot, so
 a second client waits for the first; nothing in the goal reads a screen from two clients at once.
+
+## 2026-12-24, T8: econ serve answers the screen methods, with no graphics needed
+
+**What changed.** `econ serve` now answers the six UI methods when a screen is handed in beside the modules
+its world was built from. The methods are the very ones a windowed host answers:
+`src/DrivenHost/ScreenControl.cs` is compiled into `econ` as well now, so there is one piece of code behind
+both and not two.
+A serve has no window and no frame loop, so the frames the screen is laid out and served at are the ones the
+requests themselves ask for - the pumping `ScreenControl` already does for a host, where here a "frame" is the
+layout and nothing else. Nothing of a renderer stands on that path, which is what makes the tree and every
+input answer on a machine with no graphics driver.
+
+The screen is handed in as `OpenScreen` (`src/Economicon.Cli/OpenScreen.cs`), a delegate taking the serve's
+own map of actions to commands and the world, and answering a `DrivenScreen`
+(`src/Economicon.Cli/DrivenScreen.cs`): the reads a client works through, a step that lays the screen out
+and serves it at one frame, the clock the screen's frames are timed by, and the click that gives whatever
+command the widget it landed on was bound to. `Program.Run` takes one beside the catalog and the views; the
+`econ` binary hands in none, and a serve handed none leaves the UI methods out of its table altogether, as
+it leaves out the screenshot it has no view for.
+
+### Decision: how `econ serve` is told which presentation modules to load (T8, 2026-12-24)
+**Options:**
+- *A delegate handed in beside the views*, which is how presentation already reaches a serve: `OpenViews` is
+  "a delegate rather than a type the engine looks for, so nothing is discovered by reflection and a view
+  registers through the same host API a mod would use" (`src/Economicon.Cli/OpenViews.cs`), handed to
+  `Program.Run` by the composing program (`src/Economicon.Cli/Program.cs`, the views overload) and carried to
+  the verb in `VerbHost.Presentation`. A screen is the same kind of thing and goes the same way, so a game or
+  a mod reaches it by the one path presentation already has.
+- *Named on the command line and resolved out of the catalog*, e.g. `econ serve world.json --screen
+  testmod:floor`. The catalog holds `IModule`s, which are simulation modules
+  (`src/Economicon.Cli/ModuleCatalog.cs`): a presentation module is not one of them and there is no content
+  system for one yet, so this would mean inventing a second registry, discovered by ID, beside the delegate
+  path views already use - and views would still not be reachable that way. It also cannot be the whole
+  answer: whatever named a screen would still have to build it, which is code the composing program holds.
+**Sources:** `src/Economicon.Cli/OpenViews.cs` and `ServedWorld.Pictures.cs` (how a view is handed in and
+opened today), `src/Economicon.Cli/ModuleCatalog.cs` (what the catalog holds and what "module" means to it),
+`src/Economicon.RenderSmoke/HostSmoke.cs` (how the windowed host composes a screen over its command map), all
+read this session.
+**Chosen:** the delegate beside the views. It is the path presentation already takes in this program, it
+needs no registry that does not exist, and it keeps the serve free of graphics: a screen handed in this way is
+laid out and read and never drawn. When the mod loader lands (M6) a pack's own code will hand its screen in
+through the same delegate, exactly as it will its views.
+
+**What a click does.** A click on a bound button goes through an `ActionCommands` the serve builds over its
+own submit path, so the order lands in a tick the way `world:submit-command`'s does and the run's recording
+holds it; the other four inputs are the screen's answer and nothing else. Chose the serve's one client slot
+over an argument of its own: a serve answers one client everywhere else in this file too.
+
+**One set of steps against both hosts.** `tests/Economicon.Cli.Tests/ScreenMethodsByWidgetId.cs` holds the
+steps and what each answer must look like, linked into the test project of each host rather than copied:
+`ScreenMethodsOverAHostTests` runs them against a windowed game host and `ServedScreenTests` against
+`econ serve`, so an answer that differs between the two fails on the side that differs. The methods are named
+as text there, not through `ScreenControl`, because each host compiles its own copy of that wiring.
+
+**No workflow change was needed, and why.** The CI test lives in `Economicon.Cli.Tests`, which every system
+already runs: Windows and Linux in the `check-part` job through `.github/gate-cli.slnf`, and macOS in its one
+job through `.github/macos-gate.slnf` (`.github/ci-machines.ps1`; macOS joins nightly and on a run started by
+hand, owner 2026-12-22 and 2026-12-23). Both filters already hold `TestMod.Presentation`, whose widget kind
+the served screen carries, so nothing in `.github/` changed.
+
+**Decisions and assumptions.** `HostControl.TryOpenTheArguments` moved to `src/DrivenHost/AskedArguments.cs`,
+a file of its own that every program linking this folder now links: `ScreenArguments` needs it and `econ`
+cannot link `HostControl`, which is a window's ticks and screenshots. The screen and its reads stay the
+caller's to give up rather than the serve's: the caller built them and is the only one that knows when
+nothing is left to read them. The shared steps type into the field last, because a sort presses the table's
+header and takes the keyboard with it - the read after the steps must say the field is holding it, which is
+what typing leaves.
+
+**Evidence.** `GREEN in 117.1s` (build 28.0s, fast tests 81.6s, guard scan 7.5s). New tests:
+`ServedScreenTests` (4: the shared steps answered by a serve with a screen handed in; a click on the bound
+button showing in a state query of the mod's own desk after the tick that applied it; the mod's own widget
+kind read and driven by ID with its own state fields moving; and every UI method refused as unknown by a
+serve handed no screen), `ServedScreenWithoutSdlTests` (2: the shared steps and the mod's widget answered with
+SDL unloadable, and only a picture refused, with an engine error and no file written), and
+`ScreenMethodsOverAHostTests` (1: the same shared steps against a windowed host).
+
+**The tests were proved to bite**, each break reverted after. Leaving the UI methods out of the serve's table
+failed all three screen tests at once with "this host serves no method named ui:tree". Counting the frames a
+request asks for without serving the screen at them failed the read after five seconds with "the run drew
+frames for 5 seconds and its screen served none of them", which is exactly the hitch the pumping prevents.
+Not mapping the bound action to the mod's command left the click refused with "the action 'testmod:dispatch'
+gives no command".
+
+**What I looked at, not only the tests.** The shipped `econ` binary, two processes: `econ serve
+scenarios/diag-load.json` in one and `econ call ui:tree` in the other came back `this host serves no method
+named ui:tree` with exit code 3, which is what a serve handed no screen must say, and `econ call` with no
+method listed all six (`ui:click takes --widget`, `ui:tree takes [--from], [--limit], [--fromRow],
+[--rowLimit]`, and the rest) with their arguments. The trees themselves came off a real serve over a real
+connection: `frame 17230, total 9` with `dispatch` `80 by 24` carrying `"command": "Dispatch"`, `locked`
+`disabled: true`, `page` at `scrollOffset 0, scrollLimit 80`, `name` empty with `caret 0`, `goods` showing
+`cloth 30` and `ale 50` of three with `next: 2`, and `warmth` of kind `testmod:warmth-bar` reporting
+`{"warmth":0,"warmest":100}` - a state no engine kind names. After the six inputs the read showed `page` at
+`scrollOffset 48`, `goods` at `sortedColumn 1` with `iron 10` first, `name` holding `"ale"` with `caret 3`
+and `focused: true`, and the mod's bar warm where the click landed.
+
+**Notes for review.** This task added none: the five the check lists are T5's and T6's.
+
+**Follow-ups.** The `econ` binary still hands in no screen, so a served screen is reachable only from a
+program that composes one; `m5-sample-screen` is where the sample's own screen belongs, and handing it to the
+sample's serve is a line of that goal's work. A read and an input still share one slot on a serve as on a
+host, so a second client waits for the first.
