@@ -44,7 +44,7 @@ internal sealed partial class ServedWorld
 
     // A query is text a client wrote, read here the way every other reader of this engine's state reads one,
     // so what is no query is refused in the same words wherever it came from.
-    private static StateQuery TheQueryAsked(in ControlRequest request, ServedArgument argument)
+    private static StateQuery TheQueryAsked(in ControlRequest request, ConsoleArgument argument)
     {
         var asked = ControlArguments.Text(request, argument);
         return StateQuery.ReasonItIsNotAQuery(asked, out var query) is { } reason
@@ -167,7 +167,7 @@ internal sealed partial class ServedWorld
     // How many an answer carries at once: what the request asked for, or the scenario's own page size, which
     // is the page a run's report and econ inspect read at. Never more than the largest page any reader of
     // this engine's state answers, so one request cannot ask a serve for a whole world.
-    private int TheLimitAsked(in ControlRequest request, ServedArgument size)
+    private int TheLimitAsked(in ControlRequest request, ConsoleArgument size)
     {
         var limit = ControlArguments.WholeNumberOrNone(request, size);
         return limit switch
@@ -182,7 +182,7 @@ internal sealed partial class ServedWorld
 
     // Where an answer starts, counted from the first of whatever is being read, or where it starts when the
     // request leaves that out.
-    private static long TheStartAsked(in ControlRequest request, ServedArgument start, long whenLeftOut)
+    private static long TheStartAsked(in ControlRequest request, ConsoleArgument start, long whenLeftOut)
     {
         var from = ControlArguments.WholeNumberOrNone(request, start);
         return from is < 0 or > int.MaxValue
