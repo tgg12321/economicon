@@ -65,6 +65,9 @@ public sealed class Mixer
     /// </summary>
     public Voice Play(Sound sound, float volume, float pitch, bool loops)
     {
+        // A rate of nothing would leave the voice reading its first frame for ever, which is a silent hang
+        // rather than a sound: a sound without a rate is no sound at all.
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sound.SampleRate, nameof(sound));
         ArgumentOutOfRangeException.ThrowIfNegative(volume);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(volume, FullScale);
         ArgumentOutOfRangeException.ThrowIfLessThan(pitch, SlowestPitch);

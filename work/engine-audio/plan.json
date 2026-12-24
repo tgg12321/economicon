@@ -38,7 +38,7 @@
         "Stopping ends a voice at once and fading ends it over a given time in the shape progress.md records; tests assert the fade in the rendered mix and that the voice is gone after it, and neither call allocates."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -12,5 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- A sound def is registered and loaded exactly as a game or a mod would register and load it, which
+         goes through a module and the content loader. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
   </ItemGroup>
 </Project>

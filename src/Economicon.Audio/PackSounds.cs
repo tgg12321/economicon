@@ -93,14 +93,14 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
             return;
         }
 
-        var volume = (float)(sound.Volume ?? Fixed64.One);
+        var volume = (float)sound.Volume;
         if (volume is < 0f or > 1f)
         {
             Report(ContentErrorKind.FieldOutOfRange, "volume", "Expected a number from zero to one.");
             return;
         }
 
-        var pitch = (float)(sound.Pitch ?? Fixed64.One);
+        var pitch = (float)sound.Pitch;
         if (pitch < Mixer.SlowestPitch || pitch > Mixer.FastestPitch)
         {
             Report(
@@ -113,7 +113,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
 
         if (SamplesOf(def, sound.File, faults) is { } samples)
         {
-            _sounds[def.Id] = new Playing(samples, volume, pitch, sound.Loops ?? false);
+            _sounds[def.Id] = new Playing(samples, volume, pitch, sound.Loops);
         }
 
         void Report(ContentErrorKind kind, string field, string message) =>

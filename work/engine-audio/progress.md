@@ -157,3 +157,203 @@ build requires for every public member.
 
 **Follow-up noticed:** `Mixer.Playing` is the only thing a caller can read about the mix today; T4 gives it
 the JSON view the visibility rule asks for.
+
+## 2026-12-24, T2: a pack's sound plays by ID, with volume, pitch, looping, stop and fade
+
+`Economicon.Audio` now reaches content. `SoundDef` is a def type; `PackSounds` binds it, finds each sound's
+file over the load order and decodes it, and plays it by ID through one `Mixer`; `Wav` reads the WAVE forms
+the engine accepts; and a voice now carries a handle, a volume, a pitch, looping, a stop and a fade.
+
+### The sound def: its fields and the path shape
+
+`engine:sound` (`PackSounds.DefType`), bound to `SoundDef`:
+
+| Field | Holds | Range |
+|-------|-------|-------|
+| `file` | the sound's file name, with its extension, inside its own pack's audio folder | a file name, no folders, ending `.wav` |
+| `volume` | how loud it plays | 0 to 1 |
+| `pitch` | how fast it plays against its own recording | 0.25 to 4 |
+| `loops` | whether it repeats until stopped | true or false |
+
+**There are no defaults: every field is required.** A def file in this engine holds no optional number, so
+each is written out; the reasoning and what it would take to change is questions.md, A1. A pack that wants
+defaults writes one def with the plain values and gives the rest a `parent`.
+
+**Path shape:** `audio/` then the ID's own pack, then the def's `file`, which is exactly what `PackArt` does
+for a texture (`art/`, the pack, the name, `.png`; src/Economicon.Render/PackArt.cs:49). The ID's own pack is
+in the path, so a later pack replaces a base pack's sound by shipping a file at the same path and two packs'
+sounds of the same name never collide.
+`PackSoundTests.Play_ForASoundALaterPackShipsTheSameFilePathFor_PlaysTheLaterPacksFile` loads `base` then
+`mod` and hears the mod's samples under the base pack's ID.
+
+`file` is a file name and not a path on purpose: a def that reached out of its own pack's folder with a
+folder separator or a parent reference would break the override rule the whole lookup rests on, so that is a
+fault naming the name and why.
+
+### The WAVE forms the engine reads, and why the boundary falls there
+
+Read: a RIFF WAVE file, little-endian, whose `fmt ` chunk is 16-bit PCM (format 1) or 32-bit float
+(format 3) - or extensible (format 0xFFFE) whose SubFormat begins with either - in 1 or 2 channels, at 8,000
+to 192,000 frames a second. Unknown chunks between `fmt ` and `data` are skipped, and a chunk's odd length is
+padded to the next even byte. A mono file's one channel goes to both of the mixer's, so it is heard in the
+middle. 16-bit samples are divided by 32,768, which puts -32768 exactly at -1 and 32767 a step short of 1.
+
+- **Why those two formats.** They are the two uncompressed ones RIFF defines, and the only ones a recording
+  tool writes by default; A-law and mu-law (formats 6 and 7) are telephone codecs, and the compressed format
+  this goal wants arrives in T5 as its own reader, not as a WAVE payload.
+- **Why 16-bit and 32-bit only.** 8-bit PCM is stored as offset binary rather than two's complement, a second
+  rule for a depth no game ships, and 24-bit is three bytes in a four-byte container with its own valid-bits
+  field. Both are refused by name, and the message says what is read, so a pack author knows what to export.
+  This is the boundary the *Keep the goal the size it was approved at* rule asks for rather than
+  completeness: the inputs here cannot all be listed, so the engine handles what content is authored as and
+  refuses the rest with a clear message, with a test for each refusal.
+- **Why any sample rate.** A voice already reads its sound at a fractional step for pitch, so a file's own
+  rate folds into that same step (its rate over the mixer's, times the pitch) and costs nothing: refusing a
+  44,100 Hz file would turn a modder's ordinary recording away for no gain. The range only rules out a rate
+  that is far likelier to be damage than a recording.
+- **Sources** (opened this session): https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/WAVE.html for
+  the chunk layout, the format codes (0x0001 PCM, 0x0003 IEEE float, 0xFFFE extensible), the pad byte
+  ("Padding byte if _n_ is odd"), "PCM data is two's-complement except for resolutions of 1-8 bits, which are
+  represented as offset binary", "the number of bits per sample is to be rounded up to the next multiple of 8
+  bits. This rounded-up value is the container size", and that a reader must not assume a fixed 44-byte
+  header; https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatex for "To describe a
+  PCM format with more than two channels requires WAVEFORMATEXTENSIBLE" and for PCM's `wBitsPerSample`
+  "should be set to either 8 or 16" against IEEE float's 32; and
+  https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible for the SubFormat
+  GUID and "The cbSize member must be at least 22". (Microsoft's own RIFF overview page is a 404 and
+  SDL_LoadWAV's page says nothing about which forms it reads, so neither is cited.)
+
+The committed file the reader is held to, `tests/Economicon.Audio.Tests/sounds/steps.wav`, was written by
+Python's own `wave` module, not by anything of ours: six frames whose 16-bit values include both ends of the
+range, so the test proves the reader makes sense of another writer's bytes.
+
+### Decision: which voice gives way past the voice limit (T2, 2026-12-24)
+
+**Question:** when every voice is taken and a sound is asked for, which voice stops?
+
+**Options:**
+- **The voice that has been playing longest** (chosen). Unreal's Sound Concurrency offers exactly this as
+  "Stop Oldest": "Stop the oldest playing sound", and makes it the fallback for two of its other rules -
+  "Stop the lowest priority sound. If all sounds have the same priority, stop the oldest sound instead". Meta
+  XR Audio does it with no choice at all: past its voice limit "the oldest voice (i.e. the one that has been
+  playing the longest) is silenced" and "the channel is reused for the next voice". It needs nothing from the
+  sound but its age, which is the only thing this engine knows about a voice today, and it is what a player
+  expects when the same effect is spammed: the newest is heard.
+- **The lowest-priority or quietest voice.** Unreal offers "Stop Lowest Priority" and "Stop Quietest"; Unity
+  virtualizes "instances with the lowest priority first" and breaks ties on "the one with the lower volume".
+  Rejected for now because this engine has no priority, no distance and, until T3, no bus: the only input
+  either rule could use is the def's own volume, which says what the sound is, not how much it matters.
+  Either becomes possible once buses exist, and neither is hard to add: it is one comparison in `Oldest()`.
+- **Turn the new sound away** (what T1 did, `Play` returning false). Unreal calls it "Prevent New". Rejected
+  because the task asks for a voice that gives way, and because a player hears a dropped new sound as the game
+  failing to respond, where a cut-off old one is usually already past its loudest.
+- **Make it virtual rather than stopping it**, the way Unity and FMOD do: keep the voice's position, stop
+  mixing it, and let it come back when something frees up. Rejected as far more machinery than this goal
+  needs, and goal.md puts the voice limit and which sound gives way squarely among the choices agents make.
+
+**Sources** (opened this session):
+https://dev.epicgames.com/documentation/en-us/unreal-engine/sound-concurrency-reference-guide,
+https://developers.meta.com/horizon/reference/xr-audio/v74/class_meta_x_r_audio_settings,
+https://docs.unity.com/en-us/engine/current/script-reference/unityengine/audiosource/priority. (FMOD's
+virtual-voice pages answered HTTP 200 with an empty body and HTTP 403, and Wwise's answered 403, so what
+those two do is cited only where another page states it.)
+
+**Chosen:** the voice with the lowest number, which is the one started longest ago, gives way. Because voices
+are kept at the front of the array and a freed slot takes the last one, the slots are unordered, so the
+oldest is found by its number rather than by its place: a walk of at most the voice limit, allocating
+nothing.
+
+### Decision: the shape a fade-out follows (T2, 2026-12-24)
+
+**Question:** over a fade's length, how does a voice's gain fall?
+
+**Options:**
+- **A quarter cosine, the sine of a right angle times the fraction of the fade left** (chosen). Audacity's own
+  guidance names this shape for exactly this job: its "Cosine" fade "is often used for fading out music as it
+  produces a smoother, more _musical_ sounding fade out than a linear fade", and a cosine curve "rises
+  moderately steeply from silence and gradually levels out". It is also the equal-power curve, which is what
+  T6's cross-fade needs on both sides: squared against its own mirror it sums to one, so two tracks fading
+  through each other hold their loudness where a pair of linear fades dips. Audacity states that dip as the
+  problem: "A common problem when crossfading two sounds using linear fade effects is that the volume level
+  may drop a little midway through the transition." Choosing it now means T6's cross-fade is this same curve
+  and its mirror, not a second shape.
+- **Linear in amplitude.** The simplest, and Audacity describes it as "the most simple type of fade where the
+  level rises or falls at a constant rate". Rejected: constant in amplitude is not constant to the ear, it is
+  the shape that dips in a cross-fade, and it costs the same to compute as the cosine here.
+- **Linear in decibels.** The shape that sounds most even on a long musical fade, but it never reaches
+  silence, so it needs a floor and a rule for the last step - machinery for no gain over the cosine on the
+  fades this engine does.
+
+**Sources** (opened this session): https://manual.audacityteam.org/man/fade_and_crossfade.html,
+https://manual.audacityteam.org/man/adjustable_fade.html.
+
+**Chosen:** the quarter cosine, measured in whole frames. The fade's last frame is silent, so a voice that
+fades out never ends on a step down from whatever it was still sounding at, and the frame after that is where
+it leaves its voice. `MixerTests.FadeOut_OverAGivenTime_FallsOnTheQuarterCosineAndEndsOnSilence` asserts all
+eight frames of an eight-frame fade against the curve; halfway through it is at 0.7071, where a linear fade
+would be at 0.5.
+
+### Routine choices (one line each)
+
+- **Pitch by linear interpolation between the two frames a fractional read falls between**, over
+  nearest-neighbour: nearest is audible as a rasp on any pitch that is not a whole ratio, and a windowed sinc
+  is a far larger piece of work for a shift of at most two octaves; a read at step exactly 1 lands on
+  fraction 0, so an unpitched sound at the mixer's own rate still gives its samples back exactly.
+- **A voice's position is held as a `double` in the sound's own frames**, over fixed point: 52 bits of
+  mantissa hold a ten-minute track's frames exactly, presentation may use floating point (design section 5),
+  and a step of exactly 1 accumulates with no drift at all.
+- **A handle is a number that is never given out twice**, over an index into the voice array: a freed slot
+  takes the last voice, so an index would land on whatever moved into it, where a stale number simply names
+  nothing and the call is refused.
+- **A file the engine cannot play is reported as `FileUnreadable`**, over a new error kind: it is the
+  loader's own generic kind for exactly this (src/Economicon.Content/ContentPack.cs:109), and adding a kind
+  would change a simulation-tier enum for nothing a reader of the fault would notice.
+- **The sound def's own volume and pitch are checked at load against the same bounds the mixer's public API
+  throws on**, so a pack and a code mod are refused the same values in the same range.
+- **A fade's length is rounded to whole frames, not truncated**, so a fade of all but a hair of a frame is
+  that frame rather than none of it.
+
+### What was built, and the evidence
+
+- `src/Economicon.Audio/Wav.cs` and `WavRead.cs`: the WAVE reader and what it gives back - a sound or the
+  reason, never both, and the reason is a sentence about the file alone that the caller puts a pack and a
+  path on.
+- `src/Economicon.Audio/Sound.cs`: samples plus the rate they were recorded at, which travel together.
+- `src/Economicon.Audio/Voice.cs`: the handle. `default` is no voice at all.
+- `src/Economicon.Audio/SoundDef.cs` and `PackSounds.cs`: the def and the thing that binds it, finds its file
+  over the load order, decodes it at load (so `Play` never touches a file: the frame thread waits on nothing)
+  and plays it by ID.
+- `src/Economicon.Audio/Mixer.cs`: `Play` now takes a volume, a pitch and looping and gives back a voice,
+  stealing the oldest past the limit; `SetVolume`, `SetPitch`, `Stop` and `FadeOut` act on a voice that is
+  already playing; `Render` reads each voice at its own step, interpolating, wrapping a looping voice's
+  overrun into the next pass so the seam is one step like every other.
+- Tests (60 in tests/Economicon.Audio.Tests, all green): `WavTests` covers the committed file, mono, 32-bit
+  float, extensible, a skipped chunk, and the refusals (not RIFF, empty, not WAVE, 8-bit, 24-bit, format 6,
+  0 and 3 channels, three sample rates, a cut-short data chunk, no data chunk, a part frame);
+  `MixerTests.Play_PastTheVoiceLimit_StopsTheVoiceThatHasBeenPlayingLongest`,
+  `Play_OfTheSameSoundTwice_GivesTwoVoicesThatBothSound`,
+  `Render_AcrossALoopingVoicesSeam_CarriesTheWaveformOnWithNoGapAndNoStep`,
+  `FadeOut_OverAGivenTime_FallsOnTheQuarterCosineAndEndsOnSilence`,
+  `Stop_OnAPlayingVoice_TakesItOutOfTheVerySamplesRenderedNext`,
+  `Stop_OnAVoiceThatHasAlreadyEnded_IsRefusedRatherThanLandingOnAnother`;
+  `PackSoundTests` covers the pack path, a later pack's replacement winning, the def's volume, pitch and
+  looping reaching the mix, an unknown ID being silence, and five kinds of fault;
+  `MixerAllocationTests.StartingChangingAndEndingAVoice_OnAMixerFullOfThem_AllocatesNothing` holds
+  `Play`, `SetVolume`, `SetPitch`, `FadeOut` and `Stop` to 0 bytes on a mixer at its voice limit.
+
+**Notes for review, with their reasons:** `src/Economicon.Audio/PublicAPI.Unshipped.txt` is the project's
+declared public API, which the build requires for every public member (`Mixer.Play` changed shape and the
+sound, voice and def types are new); `tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj` gains a
+reference to `Economicon.Sim` because a sound def is registered and loaded through a module and the content
+loader, exactly as a game or a mod would; `MixerTests.Play_WithEveryVoiceTaken_IsRefused` was rewritten as
+`Play_PastTheVoiceLimit_StopsTheVoiceThatHasBeenPlayingLongest` because this task changes that behaviour
+(T1 turned the new sound away; T2 gives way), and `MixerTests` and `MixerAllocationTests` were rewritten for
+`Play`'s new shape.
+
+**Follow-ups noticed:**
+- A def file holds no optional number (questions.md, A1). Teaching `DefFieldType` to unwrap `Nullable<T>`
+  would let every def type have defaults, but it is a change to the content project with its own questions.
+- `PackSounds.Load` decodes every sound into memory, which is right for effects and wrong for a long music
+  track; T6's streaming is where that splits.
+- One mixer belongs to one thread. T7, which gives the device a thread of its own, is where the handover
+  between the frame thread and the device's belongs.

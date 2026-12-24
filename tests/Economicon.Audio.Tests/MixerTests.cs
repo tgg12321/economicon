@@ -356,6 +356,15 @@ internal sealed class MixerTests
             () => mixer.Play(SoundOf(TwoFrames), volume, OwnPitch, Once));
     }
 
+    [Test]
+    public void Play_OfASoundWithNoSampleRate_ThrowsRatherThanLeavingAVoiceStuckOnOneFrame()
+    {
+        var mixer = new Mixer(VoiceLimit);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => mixer.Play(new Sound(TwoFrames, 0), FullVolume, OwnPitch, Once));
+    }
+
     [TestCase(0.1f)]
     [TestCase(5f)]
     public void Play_AtAPitchOutsideTheRange_Throws(float pitch)

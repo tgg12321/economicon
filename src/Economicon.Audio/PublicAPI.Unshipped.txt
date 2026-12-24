@@ -28,12 +28,12 @@ Economicon.Audio.SoundDef.<Clone>$() -> Economicon.Audio.SoundDef!
 Economicon.Audio.SoundDef.Equals(Economicon.Audio.SoundDef? other) -> bool
 Economicon.Audio.SoundDef.File.get -> string!
 Economicon.Audio.SoundDef.File.init -> void
-Economicon.Audio.SoundDef.Loops.get -> bool?
+Economicon.Audio.SoundDef.Loops.get -> bool
 Economicon.Audio.SoundDef.Loops.init -> void
-Economicon.Audio.SoundDef.Pitch.get -> Economicon.Core.Fixed64?
+Economicon.Audio.SoundDef.Pitch.get -> Economicon.Core.Fixed64
 Economicon.Audio.SoundDef.Pitch.init -> void
 Economicon.Audio.SoundDef.SoundDef() -> void
-Economicon.Audio.SoundDef.Volume.get -> Economicon.Core.Fixed64?
+Economicon.Audio.SoundDef.Volume.get -> Economicon.Core.Fixed64
 Economicon.Audio.SoundDef.Volume.init -> void
 Economicon.Audio.Voice
 Economicon.Audio.Voice.Deconstruct(out long Number) -> void
