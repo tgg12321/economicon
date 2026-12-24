@@ -1,0 +1,8 @@
+#nullable enable
+const Economicon.Audio.Mixer.Channels = 2 -> int
+const Economicon.Audio.Mixer.SampleRate = 48000 -> int
+Economicon.Audio.Mixer
+Economicon.Audio.Mixer.Mixer(int voiceLimit) -> void
+Economicon.Audio.Mixer.Play(System.ReadOnlyMemory<float> samples) -> bool
+Economicon.Audio.Mixer.Playing.get -> int
+Economicon.Audio.Mixer.Render(System.Span<float> mixed) -> void
