@@ -1041,3 +1041,8 @@ chart.
   measures. Whichever goal gives it an `econ` verb (T10) could bind one there and show it in the scene's JSON.
 - `BoundValues` now holds four kinds of binding in two files. If a fifth arrives, the per-kind arrays and
   their grow-on-bind helper are the thing to look at.
+
+## Orchestrator note (2026-12-23): final review next, without waiting online
+T10 stays open as goal.md allows: list it in the summary with its command and budget. In the finish: the local full gate,
+the adversary, `summary.md`, push and stop. **Do not wait for an online run**; the orchestrator opens the pull request,
+reads its result and merges. The Mac runs only at night (owner, 2026-12-23), so its absence is no gap.
