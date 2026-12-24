@@ -255,28 +255,6 @@ public sealed partial class WidgetTree
         return WidgetOf(_pressed) == widget;
     }
 
-    /// <summary>
-    /// What a widget says: the label of a button or a checkbox, the run a text widget lays out, the text in a
-    /// field, the note of a tooltip. Nothing for a container, and nothing for a kind whose content is rows.
-    /// The run belongs to the widget and is good only until it is next changed.
-    /// </summary>
-    public ReadOnlySpan<char> TextOf(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        var type = _types.TypeOf(_widgets[widget].Kind);
-        return type is null ? default : type.TextOf(this, widget);
-    }
-
-    /// <summary>
-    /// Whether a widget is turned on, so that the pointer and the keyboard reach it. A kind that cannot be
-    /// turned off is always on, and so is a container.
-    /// </summary>
-    public bool IsEnabled(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return _types.TypeOf(_widgets[widget].Kind)?.IsEnabled(this, widget) ?? true;
-    }
-
     /// <summary>Whether a widget's kind answers the pointer at all. A container does not; a button does.</summary>
     public bool TakesPointer(int widget)
     {

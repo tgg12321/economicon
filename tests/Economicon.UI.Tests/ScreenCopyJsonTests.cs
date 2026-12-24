@@ -66,6 +66,7 @@ internal sealed class ScreenCopyJsonTests
         _tree.Add(
             other, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("hidden", Face, PixelSize), "hidden");
 
+        _tree.StateOf<TextFieldWidget>(_field).Editable.Show("before");
         _tree.Focus(_button);
         _tree.LayOut(Screen, Screen, ThreeToTwo);
         _copy = new ScreenCopy();
@@ -99,7 +100,7 @@ internal sealed class ScreenCopyJsonTests
 
         _tree.StateOf<ButtonWidget>(_button).Label.Text = "something else";
         _tree.StateOf<ButtonWidget>(_button).Enabled = false;
-        _tree.StateOf<TextFieldWidget>(_field).Editable.Show("typed");
+        _tree.StateOf<TextFieldWidget>(_field).Editable.Show("after");
         _tree.Clear();
         _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Row), default, id: "rebuilt");
         _tree.LayOut(Screen, Screen, ThreeToTwo);

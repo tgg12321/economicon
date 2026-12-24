@@ -176,6 +176,20 @@ internal sealed class ScreenCopyTests
     }
 
     [Test]
+    public void Take_AScreenWithNoPixelsYet_IsRefusedAndHoldsNoHalfScreen()
+    {
+        _copy.Take(_tree, Frame);
+
+        Assert.Throws<InvalidOperationException>(() => _copy.Take(new WidgetTree(), Frame + 1));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_copy.Count, Is.Zero);
+            Assert.Throws<ArgumentOutOfRangeException>(() => _copy.IdOf(WidgetTree.Root).ToString());
+        });
+    }
+
+    [Test]
     public void IsFocused_TheWidgetTheKeyboardBelongsTo_IsTheOnlyOne()
     {
         _tree.Focus(_button);

@@ -74,22 +74,27 @@ public sealed class ScreenCopy
         ArgumentOutOfRangeException.ThrowIfNegative(from);
         ThrowIfNotALimit(limit);
 
-        Frame = frame;
-        Total = tree.Count;
-        From = from;
-        Limit = limit;
-        Count = Math.Clamp(Total - from, 0, limit);
-        _written = 0;
-        if (_widgets.Length < Count)
+        var count = Math.Clamp(tree.Count - from, 0, limit);
+        if (_widgets.Length < count)
         {
-            Array.Resize(ref _widgets, Math.Max(Count, _widgets.Length * 2));
+            Array.Resize(ref _widgets, Math.Max(count, _widgets.Length * 2));
         }
 
+        // Nothing is answered from until every widget is in, so a copy the screen refused halfway through -
+        // it has not been laid out, so it has no pixels - holds nothing rather than half a screen.
+        Count = 0;
+        _written = 0;
+        From = from;
         var focused = tree.Focused;
-        for (var at = 0; at < Count; at++)
+        for (var at = 0; at < count; at++)
         {
             Copy(tree, from + at, at, focused);
         }
+
+        Frame = frame;
+        Total = tree.Count;
+        Limit = limit;
+        Count = count;
     }
 
     /// <summary>The ID the widget at <paramref name="at"/> in this copy is named by inside its screen.</summary>
