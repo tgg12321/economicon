@@ -1,0 +1,4 @@
+[
+  { "type": "engine:widget", "id": "testpack.floor:heading",
+    "patch": { "text": "The hot floor" } }
+]

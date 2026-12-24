@@ -390,7 +390,7 @@ public class EngineSuiteTests
                 EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad,
                 EngineSuite.SaveRemapName, SpritesLoad, ArtLoad,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
-                EngineSuite.TableLoadName, EngineSuite.SnapshotDiffName,
+                EngineSuite.TableLoadName, EngineSuite.ScreenOpenName, EngineSuite.SnapshotDiffName,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -1136,7 +1136,8 @@ public class EngineSuiteTests
                 FourPeers, SweepLoadSolo, SweepLoad, EngineSuite.PublishLoadNoViewName, EngineSuite.PublishLoadName,
                 AutosaveLoad, SpritesLoad, ArtLoad, EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff, SaveLoad,
-                EngineSuite.SaveRemapName, ContentFingerprintName, EngineSuite.TableLoadName];
+                EngineSuite.SaveRemapName, ContentFingerprintName, EngineSuite.TableLoadName,
+                EngineSuite.ScreenOpenName];
 
         var thatCountNothing = scenarios.Where(
             scenario => !thatCount.Contains(scenario.Name, StringComparer.Ordinal));
@@ -1759,7 +1760,8 @@ public class EngineSuiteTests
             Is.EqualTo(new[]
             {
                 PackOrder, ContentRead, ContentLoadName, PatchedContentLoadName, ContentFingerprintName, SweepLoadSolo,
-                SweepLoad, SnapshotQuery, SaveLoad, EngineSuite.SaveRemapName, EngineSuite.SnapshotDiffName,
+                SweepLoad, SnapshotQuery, SaveLoad, EngineSuite.SaveRemapName, EngineSuite.ScreenOpenName,
+                EngineSuite.SnapshotDiffName,
             }));
     }
 

@@ -1,0 +1,9 @@
+// A player's mod of data alone: it carries no code, depends on the pack standing in for the game's screens
+// so it loads after it whatever order the sources arrive in, and changes that screen four ways.
+{
+  "id": "testpack.floor-mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.floor"],
+  "carriesCode": false
+}

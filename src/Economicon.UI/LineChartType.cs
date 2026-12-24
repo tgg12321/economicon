@@ -6,7 +6,7 @@ namespace Economicon.UI;
 /// The <c>engine:line-chart</c> kind: one <see cref="LineChartWidget"/>, which works its plot, its axes and
 /// its series out from the box the layout gave it as it is written into the draw list.
 /// </summary>
-internal sealed class LineChartType() : WidgetType(WidgetTree.LineChart)
+internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
 {
     // A chart is a leaf that takes the box its container gives it: there is nothing of it to lay out, and no
     // glyph run is laid out again until it draws.
