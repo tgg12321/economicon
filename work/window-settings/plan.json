@@ -37,7 +37,9 @@
         "A save interrupted part-way leaves the previous file whole and readable.",
         "A set touches no file on the calling thread: the write happens off it, and several changes made together are written once."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -65,7 +67,11 @@
         "The simulation keeps ticking across a window-mode change and no frame waits on it.",
         "Saving a change costs no frame over 13.9 ms in the test suite's own run."
       ],
-      "depends": ["T1", "T2", "T3"],
+      "depends": [
+        "T1",
+        "T2",
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -79,7 +85,10 @@
         "The chosen language is saved and is in force at the next start.",
         "A setting that cannot take effect until the next start says so when it is set, and one that can says it took effect."
       ],
-      "depends": ["T2", "T4"],
+      "depends": [
+        "T2",
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -92,7 +101,10 @@
         "Two runs of one world whose player settings differ give the same state hash.",
         "No simulation assembly can reach the settings registry: a test fails if one comes to reference it."
       ],
-      "depends": ["T1", "T2"],
+      "depends": [
+        "T1",
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -105,7 +117,10 @@
         "An unknown ID or a value the setting cannot take is refused with a message saying which setting and what was wrong, and the documented exit code or refusal.",
         "econ help names the new verb with its options and exit codes, and the served method list names the new methods."
       ],
-      "depends": ["T4", "T5"],
+      "depends": [
+        "T4",
+        "T5"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -117,9 +132,12 @@
         "Driving a widget by its ID changes the setting it stands for, and the change is in force.",
         "The screen reads back as a widget tree whose widget IDs are stable."
       ],
-      "depends": ["T4", "T7"],
+      "depends": [
+        "T4",
+        "T7"
+      ],
       "passes": false,
-      "blocked_by": "waits on m5-layout-files reaching main"
+      "blocked_by": null
     },
     {
       "id": "T9",
@@ -127,7 +145,11 @@
       "acceptance": [
         "Each of goal.md's three budgets is measured on the owner's PC and its number, the machine and the scenario are recorded in progress.md; a budget that is missed leaves this task open."
       ],
-      "depends": ["T4", "T5", "T7"],
+      "depends": [
+        "T4",
+        "T5",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges"
     }
