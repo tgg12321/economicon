@@ -167,6 +167,38 @@
       ],
       "passes": false,
       "blocked_by": "held: the owner's pause on heavy performance work, and the presentation suite waits on m4-frame-bench reaching main"
+    },
+    {
+      "id": "T11",
+      "title": "Open the draw list's line primitive to a mod's own widget kind",
+      "acceptance": [
+        "`UiDrawList.AddPolyline` and the room checks a caller needs for it are public, as `AddQuad`, `AddGlyphRun` and `RoomForQuads` already are, and declared in `src/Economicon.UI/PublicAPI.Unshipped.txt`.",
+        "A widget kind defined outside `Economicon.UI` draws a line into the draw list through public API only, and a test in `TestMod.Presentation` (or its test project) proves it, so the probe the review wrote would now compile.",
+        "A picture or draw-data test shows the mod-drawn line where it was asked for, clipped to its widget like an engine chart's lines.",
+        "Drawing the mod's line allocates nothing per frame."
+      ],
+      "depends": [
+        "T4",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Draw a chart's tooltip over its lines, not under them",
+      "acceptance": [
+        "A tooltip opened over a line chart is drawn over the chart's series: a test counts the series' pixels inside the open note's box and finds none, with a series laid flat where the note opens.",
+        "The test fails when the fix is reverted.",
+        "Sprites, lines and text still sort with each other in the UI pass as T3 requires, proved by the existing order tests staying green.",
+        "A bar chart's tooltip is covered by the same rule, and the committed tooltip picture is rewritten with a series that crosses the note's band so the picture shows the fix.",
+        "Hovering still allocates nothing per frame."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

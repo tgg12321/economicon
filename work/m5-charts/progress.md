@@ -508,9 +508,9 @@ and `PayloadForChart` need; the build is red without them. The `src/Economicon.R
 task (T3).
 
 **Follow-ups noticed (not tasks).**
-- `UiDrawList.AddQuad`, `AddGlyphRun` and now `AddPolyline` are internal, so a mod writing its own widget
-  type cannot draw into the list through the public API. The goal's moddability item asks for exactly that
-  in T7; whatever T7 opens up should cover all three together, not lines alone.
+- `UiDrawList.AddQuad` and `AddGlyphRun` are public, but the new `AddPolyline` is internal, so a mod
+  writing its own widget type can draw quads and text into the list but not a line. The goal's moddability
+  item asks for exactly that; whatever T7 opens up should cover lines too.
 - A chart whose values are beyond what an axis shows, or whose range is vanishingly narrow beside its own
   magnitude, throws out of `ChartAxis.Of` in the middle of a frame. `ChartAxis` has its own tests for both
   refusals; nothing the goal reaches gets near them, so the chart does not catch or re-word them.
@@ -585,8 +585,8 @@ public API)` - the 14 lines `BarChartWidget` and its members, `ChartStyle.BarGap
 (T3).
 
 **Follow-ups noticed (not tasks).**
-- `UiDrawList.AddQuad`, `AddGlyphRun` and `AddPolyline` are still internal, so a mod writing its own widget
-  kind cannot draw into the list (noted in T4; T7 opens this up).
+- `UiDrawList.AddPolyline` is still internal while `AddQuad` and `AddGlyphRun` are public, so a mod writing
+  its own widget kind cannot draw a line into the list (noted in T4; T7 is meant to open this up).
 - A bar chart of more bars than its plot has logical units still draws every bar, but bars then sit a unit or
   two from their own ticks because each takes the next free unit. Nothing in this goal reaches it: the goal's
   own case is 200 bars in 256 units of plot.
@@ -1046,3 +1046,51 @@ chart.
 T10 stays open as goal.md allows: list it in the summary with its command and budget. In the finish: the local full gate,
 the adversary, `summary.md`, push and stop. **Do not wait for an online run**; the orchestrator opens the pull request,
 reads its result and merges. The Mac runs only at night (owner, 2026-12-23), so its absence is no gap.
+
+## Adversary round 1 (2026-12-24, commit 2f107ee9)
+**Verdict: FIX FIRST.** Its own `check.ps1 -Full` run in a clean worktree was green (936.5s); the only notes
+for review were the three `PublicAPI.Unshipped.txt` files, each with its reason already in progress.md. No
+process file, suppression, skipped or removed test, or loosened budget in the diff. Its mutation probes held
+on the bucket shift, the `AppendIfNewer` tick guard, the plot clip, line clipping on all four sides, the
+culture-invariant labels and the hover path.
+
+**Findings taken as tasks.**
+- **T11 (moddability, goal gap).** `UiDrawList.AddPolyline`, `RoomForPolylines` and `RoomForLinePoints` are
+  internal while `AddQuad` and `AddGlyphRun` are public, so a mod's own widget kind can draw quads and text
+  but not a line. goal.md *Moddability* asks for a mod that "draws lines in its own widget type, all through
+  public API"; `TestMod.Presentation` only proves building and binding a chart. Its probe: a `WidgetType`
+  subclass in the mod assembly calling `AddQuad` then `AddPolyline` fails to compile with CS1061 on the
+  second call alone. We had logged this ourselves twice as a follow-up (T4, T5) expecting T7 to open it up,
+  and T7 did not.
+- **T12 (bug).** A chart's series are drawn over its own open tooltip. `UiDrawer.Draw` runs quads, then
+  lines, then glyph runs, and every UI item is submitted with sort key 0, so the `DrawnOverEverything`
+  tooltip writes the last quad but still before every line. Its probe (a series flat along the top of the
+  plot, pointer rested until the note opens) counted 50 series pixels inside the note's box where 0 are
+  expected; the committed tooltip picture escapes it only because no line reaches that band. The note's text
+  survives, because glyph runs come after lines.
+
+**Findings recorded as follow-ups, not tasks (the goal's own use does not reach them).**
+- Up to 4 points of one series can land in a single physical pixel column as *drawn*, at scales 1, 1.5 and 2,
+  because the across axis rounds outward to round ticks while the reduction is cut from the tick span. The
+  reduction's own limit (at most two per reduction column) holds, and no data is lost.
+- Each series reduces over its own tick span rather than the chart's shared range, so a chart mixing series
+  of very different ages puts more than two points in one pixel column (its probe: two 40-point series a
+  million ticks apart). The per-series total stays within twice the column count.
+- One `ChartSeries` drawn by two charts of different widths resizes and rebuilds its buckets every frame.
+  Nothing in the repo does this and nothing stops a game from doing it.
+- A series whose tick span crosses a power-of-two multiple of the plot width re-reads its whole ring that
+  frame: at the budget's shape its probe saw median 0.224 ms with a 6.923 ms maximum, inside the stated
+  13.9 ms maximum but a 20-30x spike. Already logged at progress.md:159; worth measuring in T10.
+- Moving the pointer allocates one string per changed reading, because `TooltipWidget.Text.Text` is a
+  `string` that `m5-widgets` owns. Resting is 0 bytes and is tested.
+- `ChartSeries.Append` accepts any finite double while `BarChartWidget.Show` refuses a value beyond
+  `ChartAxis.LargestValue`, so a line chart of such a value throws mid-frame instead of at the call. Already
+  logged at progress.md:513.
+- Exceeding `RendererSettings.LineSegmentsPerFrame` throws from inside the frame; the draw list's room check
+  does not cover the renderer's own limit.
+- No `econ` verb shows a chart: the counts are reachable through `ChartLoad.LastFrameJson` and the chart JSON
+  writers in the test suite only. That is part of held T10 and matches how `widgets-load` and `layout-load`
+  sit on main.
+
+**Fixed in this session (notes, not blocking).** Two follow-up lines in this file said `AddQuad` and
+`AddGlyphRun` were internal; they are public, and only `AddPolyline` is not. Corrected in place.
