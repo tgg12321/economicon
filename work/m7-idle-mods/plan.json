@@ -61,7 +61,7 @@
         "No file under `src/`, and no file of the game's own project or pack, names either mod, in a test that also proves the same search finds what it is pointed at"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

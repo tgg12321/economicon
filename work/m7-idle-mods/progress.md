@@ -322,3 +322,117 @@ the same reason. The check found no "Notes for review" lines for either.
   module itself adds, and `WorldPartBuilder` gives a part the world's systems but not its stores. So this
   mod's heap stands beside the game's stock rather than drawing on it. Nothing in this goal needs it; a mod
   that wanted to tax the game's coins would.
+
+## 2026-12-23 - T4: the mod's own command asked from outside, and no engine or game file naming a mod
+
+**What changed.** A module can now register **console commands**, and a world being served answers them from
+outside the process it runs in. `src/Economicon.Sim/ConsoleCommandDeclaration.cs` is what a module declares
+(an ID, one line saying what asking does, and what answers it); `ConsoleAnswer` is what comes back, said or
+refused; `RegisteredConsoleCommand` is what a host reads the list back as; `WorldConsole` holds the registry
+and refuses an ID a second module registers; `ModuleBuilder.AddConsoleCommand` and
+`World.ConsoleCommandCount` / `GetConsoleCommand` / `RunConsoleCommand` are the public surface. A console
+command answers the world between ticks and cannot change it: a write from one is refused by the world's own
+store access check, which lets a store be written only by the system that declared the write
+(`src/Economicon.Sim/SystemStoreAccess.cs:290`), so the engine's one mutation path needed nothing added to
+hold.
+
+On the CLI side `world:console` is a new served method (`src/Economicon.Cli/ServedWorld.Console.cs`): given a
+command and an argument it answers what the module says; given no command it lists every console command the
+world's modules registered with what each does; a command no module registered, and an argument the module
+refuses, come back as refusals naming the command, with the engine's usual exit code 3.
+
+The idle game's C# mod gained `samples/IdleGameCodeMod/YardReport.cs`: `idle.code:yard` says what the heap
+holds, how much the run has taken off it, and whether the haul the caller names could be taken now - the
+question worth asking before sending `idle.code:take-scrap`, which the tick refuses if the heap is short. An
+argument that is not a whole number of units above zero is refused with what a haul is, and nothing changes.
+The readme gained the file and a section with the three commands to type.
+
+**An engine defect this found and fixed.** `econ serve` could not serve any world whose module comes off a
+pack's code - which is every world with a code mod in it. `econ run` reads the code its scenario's packs carry
+into the catalog before it looks the modules up (`ScenarioCode.AddedTo`, `src/Economicon.Cli/RunCommand.cs:65`);
+serve did not, so it refused the scenario with "this program does not have" before a run folder existed.
+`ServeCommand` now does the same and carries the loaded code's hashes and load cost into the run, so a served
+run's fingerprint names the mod's assembly as a run's does. Covered by
+`Console_OfAModuleThePacksOwnCodeBrought_IsAnsweredByAServeOfThatScenario`, which fails without the fix
+("No world was ever served out of ...").
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 349.8s, one "Notes for review" line (below).
+`IdleGameCodeModBuildTests` 12 passed in 53s - the five pack cases of T2, the four of T3 and
+`Console_OfTheModsOwnCommand_IsAnsweredByTheModFromOutsideTheRunningGame`,
+`Console_WithAnArgumentTheModRefuses_IsRefusedNamingTheCommand_AndTheWorldDoesNotMove`,
+`Console_WithNoCommandNamed_ListsTheModsOwnCommandAndWhatItMeans`. `WorldConsoleCommandTests` 7 passed
+(listing, the module's own answer, a refusal and its reason, the world unmoved by one, an unregistered
+command, two modules sharing an ID failing the load, and a write from a console command refused).
+`ServedConsoleTests` 5 passed. `IdleGameModsNamedByNoGameOrEngineFileTests` 12 passed: four names
+(`idle.mod`, `idle.code`, `IdleGameMod`, `IdleGameCodeMod`) swept over `src/` and over
+`samples/IdleGame/`, each with a case pointing the same search at a folder that does name them.
+
+**What I looked at, not only the tests.** I made a pack carrying the stand-in mod's assembly by hand, served
+it with the `econ` built in this worktree - whose catalog has no module of that mod - and asked it:
+
+- `econ call world:console`: `{"tick":0,"count":1,"commands":[{"command":"testmod:lane","means":"Says how
+  many crates have gone down the lane you name."}]}` - the list, with the module's own words.
+- `econ call world:console --command testmod:lane --argument 0` after one step:
+  `{"tick":1,"command":"testmod:lane","says":"lane 0 has taken 1 crates"}`.
+- The same for lane 9: exit 3 and "console command 'testmod:lane' refused '9': '9' is no lane of the desk:
+  the desk has three lanes." - the module's reason, with the command named in front of it.
+- `--command testmod:nonsense`: exit 3 and "'testmod:nonsense' is no console command of this world: it
+  registers testmod:lane."
+
+The idle mod's own command is asked by exactly these commands in the three cases above, which assert the
+answer text, the refusal and the list; the mod itself is built from the packed feed there, which is too slow
+to do by hand in a session.
+
+### Decision: how a mod's console command is reached while no game has a console of its own (T4, 2026-12-23)
+**Options:**
+
+- *A registry on the module API, reached through the control API (chosen).* Prior art does it this way.
+  Factorio's `remote.add_interface(name, functions)` is one global registry any script calls by name with
+  `remote.call(interface, function, ...)`, which hands the caller the value the mod returned, and it refuses
+  a second interface of the same name outright ("If the name matches any existing interface, an error is
+  thrown") - the duplicate rule `WorldConsole.Add` now keeps. Paper's command API registers a Brigadier tree
+  once per server and the console is one more sender on the same tree; a bad argument is a
+  `CommandSyntaxException` whose message goes back to the sender in red rather than a crash, which is the
+  shape `ConsoleAnswer.Refuses` takes. Our own design doc already asks for exactly this: section 4.6 lists
+  console commands among what `IModule.Register` adds, and section 9 says the in-game console runs "the same
+  command registry as the CLI". Cost: a declared public engine API, 41 lines of it.
+- *No registry: a mod ships its console command as a sim command type and callers send bytes.*
+  `world:submit-command` already exists and would need nothing. But it answers where the order landed, not
+  what the mod says; a caller must know the payload's byte layout; and a question that only reads the world
+  (what is on the heap?) would have to be a state change to be askable at all, which design section 4.7
+  reserves commands for.
+- *A new `econ` verb that loads a world and runs the command over it.* Reaches a saved world, not a running
+  one, so the goal item ("a run of the game ... from outside the running game") would still not be met, and
+  it would duplicate the serve path a console client already uses.
+
+**Sources:** `lua-api.factorio.com/latest/classes/LuaRemote.html` and the Paper command API pages
+(`docs.papermc.io/paper/dev/command-api/basics/{registration,arguments-and-literals,executors,exceptions}/`),
+both read in this session; `docs/design/2026-12-04-engine-design.md:200` and `:452`;
+`src/Economicon.Sim/SystemStoreAccess.cs:290` for what stops a console command writing a store; the hand runs
+quoted above.
+
+**Chosen:** the registry, with `world:console` on the control API as the way in. It is what the design doc
+already names, the only option that answers with the mod's own result from a running game, and the registry
+an in-game console will read when one is built - at which point nothing here changes but the client.
+
+**Decisions.** Chose two arguments (`--command` and `--argument`) over one typed console line
+(`--line "idle.code:yard 20"`): a caller sending JSON gives two fields rather than quoting a string the host
+splits, and `world:submit-command` next to it already takes `command` plus its payload. The cost is that
+`command` names a console command to one method and a command type to another, which `CallCommandTests` now
+says apart by method. Chose to keep a console command read-only rather than letting it submit a command for
+the caller: the world refuses the write either way, and a mod that wants a change submits the order it
+already has.
+
+**Reason for the one "Notes for review" line.** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: the
+console command registry is a public engine API a mod must be able to reach, so its 41 entries are declared
+there (the acceptance item asks for exactly this).
+
+**Follow-ups noticed (not tasks).**
+
+- `econ sweep` has the serve bug this task fixed: `SweepCommand.cs:33` calls `RefuseWhatItHasNot` on the
+  catalog it was handed, with no `ScenarioCode.AddedTo` before it, so a sweep of a scenario whose module
+  comes off a pack is refused the same way a serve was. Nothing in this goal sweeps a modded scenario; T5
+  will say whether it needs one.
+- A console command is reached only through a served world. `econ inspect` over a snapshot cannot ask one,
+  because a snapshot carries state and not a world's modules; if an agent ever wants to ask one without a
+  serve, that is the gap to close.
