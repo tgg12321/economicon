@@ -45,6 +45,12 @@ internal sealed class CrashReport : IDisposable
     /// </summary>
     internal const string CommandLogFileName = "commands.ecmd";
 
+    /// <summary>What every report folder's name starts with, and nothing else in the reports folder does.</summary>
+    private const string FolderPrefix = "crash-";
+
+    /// <summary>When the report was written, in its folder's name: fixed width, so names sort oldest first.</summary>
+    private const string FolderStamp = "yyyyMMdd-HHmmss";
+
     // Six hex digits, as a run folder is named (Economicon.Cli.RunFolder): two crashes in the same second -
     // this process's and another's - still get folders of their own, with nothing for them to agree on.
     private const int RandomIdDigits = 6;
@@ -138,10 +144,40 @@ internal sealed class CrashReport : IDisposable
 
     public void Dispose() => _manifest.Dispose();
 
+    /// <summary>
+    /// Whether <paramref name="folderName"/> is the name of a folder this engine wrote a report in, which is
+    /// what a start may remove when there are more reports than are kept
+    /// (<see cref="ReportsInTheFolder"/>). The name alone says so, and not the manifest inside it: a run that
+    /// died before it could finish its report left a folder of this engine's all the same, and that is
+    /// exactly the litter worth removing.
+    /// </summary>
+    internal static bool IsAReportFolder(string folderName) =>
+        folderName.Length == FolderPrefix.Length + FolderStamp.Length + 1 + RandomIdDigits
+        && folderName.StartsWith(FolderPrefix, StringComparison.Ordinal)
+        && NothingButAStampAndAnId(folderName.AsSpan(FolderPrefix.Length));
+
+    // What this engine puts after the prefix: digits, the hexadecimal letters of the id, and the two
+    // separators. A folder named in any other way is not one of ours to remove.
+    private static bool NothingButAStampAndAnId(ReadOnlySpan<char> rest)
+    {
+        foreach (var letter in rest)
+        {
+            if (!char.IsAsciiDigit(letter) && !char.IsAsciiHexDigitLower(letter) && letter != '-')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private string NewFolder()
     {
-        var stamped = _time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var id = $"crash-{stamped}-{RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true)}";
+        var stamped = _time.GetUtcNow().ToString(FolderStamp, CultureInfo.InvariantCulture);
+        var id = FolderPrefix
+            + stamped
+            + "-"
+            + RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true);
         return Directory.CreateDirectory(Path.Combine(_reportsFolder, id)).FullName;
     }
 

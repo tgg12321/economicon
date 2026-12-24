@@ -537,6 +537,68 @@ public class CrashSmokeTests
         return path;
     }
 
+    /// <summary>
+    /// What a real process leaves on a real disk carries nothing of the person at the PC: the folders it was
+    /// working in are under the home folder on Windows, and every path the report names has to be under the
+    /// name of a folder instead (goal.md, "Private by default").
+    /// </summary>
+    [Test]
+    public async Task Run_ThatCrashes_LeavesNoNameOrFolderOfThePersonAtThePcInItsReport()
+    {
+        var run = await RunAsync("frame");
+
+        var report = Directory.GetFiles(TheOneReportFolder()).Select(File.ReadAllText).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(report, Is.Not.Empty, "there is a report to look through");
+            Assert.That(report, Has.None.Contains(Environment.UserName));
+            Assert.That(
+                report,
+                Has.None.Contains(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+            Assert.That(report, Has.None.Contains(Environment.MachineName));
+        });
+    }
+
+    /// <summary>
+    /// A start removes the oldest reports beyond the number kept, says what it did, and leaves alone whatever
+    /// in the folder it did not write.
+    /// </summary>
+    [Test]
+    public async Task Start_WithMoreReportsThanAreKept_RemovesTheOldestAndSaysSo()
+    {
+        var oldest = ReportsOfEarlierRuns(ReportsInTheFolder.HowManyAreKept + 2);
+
+        var run = await RunAsync("handled");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero);
+            Assert.That(
+                run.StandardOutput,
+                Does.Contain(Economicon.CrashSmoke.Program.TheReportsInTheFolderAre),
+                run.StandardOutput);
+            Assert.That(run.StandardOutput, Does.Contain("2 removed"), run.StandardOutput);
+            Assert.That(oldest.Take(2).Where(Directory.Exists), Is.Empty);
+            Assert.That(
+                Directory.GetDirectories(_reports),
+                Has.Length.EqualTo(ReportsInTheFolder.HowManyAreKept));
+        });
+    }
+
+    /// <summary>Report folders of runs before this one, oldest first, as the engine names them.</summary>
+    private List<string> ReportsOfEarlierRuns(int howMany)
+    {
+        var folders = new List<string>(howMany);
+        for (var which = 0; which < howMany; which++)
+        {
+            var named = FormattableString.Invariant($"crash-20261201-{which:000000}-0a1b2c");
+            folders.Add(Directory.CreateDirectory(Path.Combine(_reports, named)).FullName);
+        }
+
+        return folders;
+    }
+
     private static long TheTickOf(string line)
     {
         using var parsed = JsonDocument.Parse(line);

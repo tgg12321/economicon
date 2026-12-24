@@ -113,3 +113,21 @@ static Economicon.Reports.RunThatDidNotEnd.operator ==(Economicon.Reports.RunTha
 Economicon.Reports.CrashGuard.KeepOutOfReports(string! secret) -> void
 Economicon.Reports.ReportedPath
 static Economicon.Reports.ReportedPath.OnThisMachine(string! named) -> string!
+Economicon.Reports.ReportsInTheFolder
+Economicon.Reports.ReportsInTheFolder.<Clone>$() -> Economicon.Reports.ReportsInTheFolder!
+Economicon.Reports.ReportsInTheFolder.Deconstruct(out int Kept, out int Removed, out int NotTheEngines) -> void
+Economicon.Reports.ReportsInTheFolder.Equals(Economicon.Reports.ReportsInTheFolder? other) -> bool
+Economicon.Reports.ReportsInTheFolder.Kept.get -> int
+Economicon.Reports.ReportsInTheFolder.Kept.init -> void
+Economicon.Reports.ReportsInTheFolder.NotTheEngines.get -> int
+Economicon.Reports.ReportsInTheFolder.NotTheEngines.init -> void
+Economicon.Reports.ReportsInTheFolder.Removed.get -> int
+Economicon.Reports.ReportsInTheFolder.Removed.init -> void
+Economicon.Reports.ReportsInTheFolder.ReportsInTheFolder(int Kept, int Removed, int NotTheEngines) -> void
+Economicon.Reports.CrashGuard.Reports.get -> Economicon.Reports.ReportsInTheFolder!
+const Economicon.Reports.ReportsInTheFolder.HowManyAreKept = 20 -> int
+override Economicon.Reports.ReportsInTheFolder.Equals(object? obj) -> bool
+override Economicon.Reports.ReportsInTheFolder.GetHashCode() -> int
+override Economicon.Reports.ReportsInTheFolder.ToString() -> string!
+static Economicon.Reports.ReportsInTheFolder.operator !=(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool
+static Economicon.Reports.ReportsInTheFolder.operator ==(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool

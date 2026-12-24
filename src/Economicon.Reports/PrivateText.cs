@@ -212,7 +212,9 @@ internal sealed class PrivateText
     private static string Trimmed(string path) =>
         path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-    /// <summary>One piece of private text and what stands in its place, in both the forms a report is written in.</summary>
+    /// <summary>
+    /// One piece of private text and what stands in its place, in both the forms a report is written in.
+    /// </summary>
     private sealed record Replacement(string Find, string With)
     {
         internal byte[] FindBytes { get; } = Encoding.UTF8.GetBytes(Find);

@@ -30,6 +30,9 @@ public static class Program
     /// <summary>What a start says about each marker it found and left where it was.</summary>
     public const string AMarkerLeftAlone = "A marker was left alone: ";
 
+    /// <summary>What a start says about the reports that were in the folder before it.</summary>
+    public const string TheReportsInTheFolderAre = "Reports in the folder: ";
+
     /// <summary>
     /// The run asked to be killed: it writes a real log file, so that the report the next start makes of it
     /// holds the log of a run that was killed, and then waits for a kill that no code of its own can catch.
@@ -178,6 +181,17 @@ public static class Program
         foreach (var ignored in guard.MarkersIgnored)
         {
             await Console.Out.WriteLineAsync(AMarkerLeftAlone + ignored).ConfigureAwait(false);
+        }
+
+        // The tidying this start did on its way past, so that it can be seen from outside the process until
+        // econ reads the reports folder itself. Said only where there was something to do: a start that
+        // found a folder with nothing in it but its own reports says nothing at all.
+        var (kept, removed, notTheEngines) = guard.Reports;
+        if (removed > 0 || notTheEngines > 0)
+        {
+            var tidying = FormattableString.Invariant(
+                $"{kept} kept, {removed} removed, {notTheEngines} not the engine's");
+            await Console.Out.WriteLineAsync(TheReportsInTheFolderAre + tidying).ConfigureAwait(false);
         }
     }
 

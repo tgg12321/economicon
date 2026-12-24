@@ -112,6 +112,12 @@ public sealed class CrashGuard : IDisposable
     public ImmutableArray<RunThatDidNotEnd> RunsThatDidNotEnd { get; private init; } = [];
 
     /// <summary>
+    /// What this start made of the reports that were already in the folder: how many it kept, how many of
+    /// the oldest it removed, and how many things in the folder were not this engine's to touch.
+    /// </summary>
+    public ReportsInTheFolder Reports { get; private init; } = new(Kept: 0, Removed: 0, NotTheEngines: 0);
+
+    /// <summary>
     /// The markers this start left alone and why: one of another machine, of a shape this build cannot read,
     /// or of a run this process may not ask about. A line each, so that a marker seen and not acted on can be
     /// told from one that was missed.
@@ -153,6 +159,10 @@ public sealed class CrashGuard : IDisposable
         var limit = ReportTimeLimit.Default;
         var report = new CrashReport(reportsFolder, time, tickReached, recentLog, limit);
 
+        // Before the markers are read and before this run's own report folder could exist, so that nothing
+        // this start writes is ever what gets removed.
+        var reports = ReportsInTheFolder.TheMostRecentIn(reportsFolder);
+
         // Before this run's own marker is written, so that nothing here can read it: every marker left in
         // the folder now belonged to a run that started before this one.
         var left = MarkersLeftBehind.NoticedIn(
@@ -164,6 +174,7 @@ public sealed class CrashGuard : IDisposable
             Machine = MachineFacts.OfThisMachine(),
             RunsThatDidNotEnd = left.Reported,
             MarkersIgnored = left.Ignored,
+            Reports = reports,
         };
         AppDomain.CurrentDomain.UnhandledException += guard._onUnhandled;
 

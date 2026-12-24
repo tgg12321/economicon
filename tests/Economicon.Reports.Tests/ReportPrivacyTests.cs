@@ -17,7 +17,9 @@ namespace Economicon.Reports.Tests;
 /// </summary>
 public class ReportPrivacyTests
 {
-    /// <summary>A token of the shape a run guards its control listener with (<c>Economicon.Cli.ConnectionFile</c>).</summary>
+    /// <summary>
+    /// A token of the shape a run guards its control listener with (<c>Economicon.Cli.ConnectionFile</c>).
+    /// </summary>
     private static readonly string AControlToken =
         Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
