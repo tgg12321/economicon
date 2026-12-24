@@ -261,11 +261,13 @@ public sealed class HostControlTests
         using var run = new HostedRun();
         Directory.CreateDirectory(_folder);
         var publication = new PublicationHandover<long>(PublicationHandover<long>.MinimumBufferCount, 1);
-        run.Host.OpenView(Panel, publication, () => { }, () => { }, (_, _) => { });
+        // Published by the frames themselves rather than by a thread, so the frame after the captured one has a
+        // newer tick to show however busy the machine is.
+        var newest = Captured;
+        run.Host.OpenView(Panel, publication, () => { }, () => { }, (_, _) => Publish(publication, ++newest));
         Publish(publication, Captured);
         run.Ticks.Draw(HostedRun.Clear);
 
-        using var advancing = new AWorldThatGoesOnPublishing(publication, Captured);
         var shot = run.Ticks.Screenshot(Path.Combine(_folder, "shown.png"));
 
         Assert.Multiple(() =>
@@ -505,36 +507,5 @@ public sealed class HostControlTests
     {
         publication.RowsToFill()[0] = tick;
         publication.Publish(tick, 1);
-    }
-
-    // A world on its own thread, publishing one tick after another for as long as it is kept: the sim side
-    // of a hand-over belongs to one thread, and this is the thread a running simulation would publish from.
-    private sealed class AWorldThatGoesOnPublishing : IDisposable
-    {
-        private readonly CancellationTokenSource _stopped = new();
-        private readonly Thread _thread;
-
-        internal AWorldThatGoesOnPublishing(PublicationHandover<long> publication, long from)
-        {
-            _thread = new Thread(() =>
-            {
-                for (var tick = from + 1; !_stopped.IsCancellationRequested; tick++)
-                {
-                    Publish(publication, tick);
-                }
-            })
-            {
-                IsBackground = true,
-                Name = "a world that goes on",
-            };
-            _thread.Start();
-        }
-
-        public void Dispose()
-        {
-            _stopped.Cancel();
-            _thread.Join();
-            _stopped.Dispose();
-        }
     }
 }
