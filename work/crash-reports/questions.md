@@ -27,3 +27,30 @@ process; adding a handler that cannot be tested here would be behaviour nothing 
 **To change it later:** Install the handler in `CrashGuard.Install`, end the process from a thread of its own
 rather than from the finalizer the event runs on, and either lift the forced-collection ban for the smoke
 program or find another way to make the runtime raise the event.
+
+## A2 (T2, 2026-12-24): The manifest is written by hand, not by a generated serializer
+
+**Question:** The task asks for a source-generated manifest. Should the report be written through a
+`JsonSerializerContext`, as the engine's other JSON is, or by hand with `Utf8JsonWriter`?
+
+**Options:**
+- *A generated serializer context.* How every other JSON in this repo is written (`EconJsonContext`,
+  `EngineDefs`, `SmokeJsonContext`), and it reflects over nothing, so it works in a program compiled ahead of
+  time. But serializing needs a type whose shape is the manifest, a writer of its own and a buffer of its
+  own - all made after the error, in a process that may have no memory to make them with - and its first use
+  runs the generated code's own start-up. It would also hold the shape of the file in a record built only to
+  be serialized, where the field order a reader depends on is the order of a class's members.
+- *By hand with `Utf8JsonWriter` (chosen).* The writer and its buffer are made when the guard is installed,
+  while the process is well, and the write after the error puts already-made text into them. Nothing
+  reflects, nothing is generated, the field order is the order the manifest is written in, and the engine's
+  version text, the pack list and the fingerprint go in as the text the run published.
+
+**Chosen:** By hand. "Source-generated" in the task reads as "nothing reflects over a type", which is what
+matters for a build compiled ahead of time; the hand-written writer gives that and also keeps the write after
+the error down to copying text into a buffer that already exists, which a serializer cannot. Reading a report
+is the other half of this, and that happens in a healthy process: T8 may well read it with a generated
+context, which is where one belongs.
+
+**To change it later:** Give `Economicon.Reports` a record shaped like the manifest and a serializer context
+over it, serialize into the buffer the writer already holds, and warm the context when the guard is
+installed. The manifest's shape and `formatVersion` would not change, so nothing that reads a report would.

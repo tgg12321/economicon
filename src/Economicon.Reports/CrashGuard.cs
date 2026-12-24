@@ -27,18 +27,31 @@ public sealed class CrashGuard : IDisposable
     /// <summary>What a crashed process leaves for the shell: an engine error (design section 9).</summary>
     public const int ExitCode = 3;
 
-    private readonly string _reportsFolder;
-    private readonly TimeProvider _time;
-    private readonly Func<long> _tickReached;
+    private readonly CrashReport _report;
     private readonly UnhandledExceptionEventHandler _onUnhandled;
+    private CrashFacts _facts = new();
     private int _reported;
 
-    private CrashGuard(string reportsFolder, TimeProvider time, Func<long> tickReached)
+    private CrashGuard(CrashReport report)
     {
-        _reportsFolder = reportsFolder;
-        _time = time;
-        _tickReached = tickReached;
+        _report = report;
         _onUnhandled = OnUnhandled;
+    }
+
+    /// <summary>
+    /// What the run has loaded, which its report names. A run hands over a new one whenever that changes -
+    /// when its content is loaded, when a mod is added - and the guard holds it as text until a crash needs
+    /// it, because a dying process cannot be asked. A run with nothing loaded leaves it as it is.
+    /// </summary>
+    public CrashFacts Facts
+    {
+        // One reference, written and read: a crash on any thread sees whatever the run published last.
+        get => Volatile.Read(ref _facts);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            Volatile.Write(ref _facts, value);
+        }
     }
 
     /// <summary>
@@ -53,7 +66,7 @@ public sealed class CrashGuard : IDisposable
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(tickReached);
 
-        var guard = new CrashGuard(reportsFolder, time, tickReached);
+        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached));
         AppDomain.CurrentDomain.UnhandledException += guard._onUnhandled;
         return guard;
     }
@@ -78,8 +91,12 @@ public sealed class CrashGuard : IDisposable
         }
     }
 
-    /// <summary>Takes the process-wide handler off again.</summary>
-    public void Dispose() => AppDomain.CurrentDomain.UnhandledException -= _onUnhandled;
+    /// <summary>Takes the process-wide handler off again and gives up what the report held ready.</summary>
+    public void Dispose()
+    {
+        AppDomain.CurrentDomain.UnhandledException -= _onUnhandled;
+        _report.Dispose();
+    }
 
     internal static string NameOf(EngineThread kind) => kind switch
     {
@@ -118,7 +135,7 @@ public sealed class CrashGuard : IDisposable
             return;
         }
 
-        var folder = CrashReport.Write(_reportsFolder, _time, raisedOn ?? caughtOn, _tickReached(), error);
+        var folder = _report.Write(Facts, raisedOn ?? caughtOn, error);
         Console.Error.WriteLine($"The engine stopped on an unhandled error. Its report is in {folder}.");
         Environment.Exit(ExitCode);
     }

@@ -187,3 +187,89 @@ left out counted.
 - Nothing in `src` installs the guard yet: `Economicon.CrashSmoke` is its only caller. T9 wires the host, and
   the real background work the progress note lists (the render fence watcher, texture and picture writes, hot
   reload) has to go through `OnThread` there to be reported promptly.
+
+## 2026-12-24 — T2: the report folder and its versioned manifest
+
+A crash now leaves a folder holding one manifest that says which shape it is, which engine wrote it, what the
+run had loaded, where the error was raised, the tick, and the error with the errors inside it. The writer is
+made when the guard is installed, holding the reports folder, the engine's version text and the buffer the
+manifest is rendered into, so after the error the only thing asked of the dying run is the tick - and a run
+that can no longer answer that costs the manifest one line, not the report.
+
+**The names and the shape** (acceptance 1; the names are this task's to choose).
+- One report is one folder, `crash-<yyyyMMdd-HHmmss>-<6 hex>`, named as T1 chose and as `RunFolder` names a
+  run folder. Everything a report holds is named relative to that folder, so the owner can move it or send it
+  whole; the evidence T3 adds goes in beside the manifest.
+- The manifest is `crash.json` at the top of the folder. `"formatVersion": 1` is its first field, so a reader
+  checks the shape before it reads anything else; it is raised when a field moves or goes.
+- The manifest's fields, in order: `formatVersion`, `engine` (`name`, `build`, `contractVersion`,
+  `simulationVersion`), `game`, `thread`, `tick`, `mods`, `packs`, `contentFingerprint`, `error`. The lists
+  are always there, and the single values are there as `null` where a run had nothing to say, so a reader
+  never has to tell a missing key from an empty one. `error` is last because it is the long one.
+- `build` is the version stamped on the engine's own assembly. Nothing in this repo sets a version, so it
+  reads `1.0.0+<commit>` - source link adds the commit - which is exactly what matches a report to a build.
+  If the engine ever takes a real version, nothing here changes.
+- **The default report location**, for a game that does not name a folder (`ReportsFolder.Default`):
+  on Windows the non-roaming per-user folder, because a crash report is about this machine and must not follow
+  the user to another; on macOS the user's Library Logs folder, which Apple documents as holding "log files
+  for the console and specific system services" and which the Console app shows; elsewhere the XDG state
+  folder, falling back to `.local/state` under the home folder, because that specification gives "actions
+  history (logs, history, recently used files, ...)" as what state is for - not the cache folder, which a
+  cleaner may empty, and not the data folder, which is for what the user would miss. A relative path in the
+  XDG state variable is ignored, as that specification requires. Each game gets a folder of its own there,
+  holding `crash-reports`, so two games on one PC never mix their reports and saves and logs can sit beside
+  them later. Nothing in `src` calls it yet: T9 wires the host, and the smoke program is told its folder so
+  that tests never write to the owner's own.
+- **Sources** (opened this session): <https://specifications.freedesktop.org/basedir-spec/latest/>,
+  <https://learn.microsoft.com/en-us/dotnet/api/system.environment.specialfolder> (which says
+  `LocalApplicationData` is "for the current, non-roaming user" and does not say what either folder is on
+  Unix, which is why each system is chosen here by hand), and Apple's File System Programming Guide,
+  <https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html>.
+
+**What is taken before the error** (acceptance 4). `CrashFacts` is a record of text a run publishes through
+`CrashGuard.Facts` as it loads things: the game's version, the modules and content packs with their versions,
+and the content fingerprint. It holds no live object, so a report never walks a pack list or formats a version
+in a process that is out of memory or past a lock it will never give back. Publishing is one reference written
+and one read, which costs no frame and no tick. The proof is
+`Write_WhenTheRunCanNoLongerBeAsked_StillHoldsEveryFactAndLeavesTheTickUnknown`: the run is made to fail on
+every question after the facts were taken, and the manifest still holds the game, the mods, the packs and the
+fingerprint, with `"tick": null` for the one question that is asked after the error.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 82.7s (build 8.3s, fast tests 70.6s, guard
+scan 3.9s), with no new notes. 22 tests in `Economicon.Reports.Tests` and 12 in `CrashSmokeTests`.
+Key tests: `Write_SaysWhichShapeTheReportIs_AndWhichEngineWroteIt`,
+`Write_ForARunWithAGameAndMods_HoldsTheirVersions`,
+`Write_ForARunWithContent_ListsThePacksInLoadOrderWithTheFingerprint`,
+`Write_ForARunWithNoContent_LeavesTheListsEmptyAndTheGameAndFingerprintNull`,
+`Write_TwiceInTheSameSecond_LeavesTwoReportsAndWritesOverNeither` (one writer, a clock that stands still),
+`Write_LeavesOneFolderHoldingTheManifest`, `Facts_AfterTheRunPublishesWhatItLoaded_AreWhatItPublished`,
+`StateHomeOf_WithAStateFolderThatIsNotAFullPath_IgnoresIt`, and
+`Run_FailingOnAThread_LeavesAReportSayingWhichShapeItIsAndWhichEngineWroteIt`, which is the whole way from
+what a run publishes to what its report holds, in a process that really crashed.
+
+**Looked at, not only tested.** Ran the smoke program on the simulation thread and on a job worker, each with
+a reports folder of its own, and read the manifests: exit code 3, the thread named, the tick 7, the game the
+program's own version, the lists empty, and the job worker's stack holding the chunk that threw, the
+scheduler's rethrow and the guard. Reading them is what showed that the default JSON encoder turns `+` and `<`
+in a version and a stack into escapes nobody reads, which is why the manifest is written with relaxed
+escaping, as `Economicon.Cli.SchemaFiles` already does.
+
+**Routine choices** (one line each). `tick` is `null`, not `-1`, when the run could not be asked: a reader of
+JSON can tell null from a number, and no tick number has to be reserved. The inner errors stay nested in
+`inner` arrays, as T1 wrote them, rather than flattened into one list: an `AggregateException` is a tree, and
+a flat list cannot say which error was inside which; the innermost error is still the last thing in the file,
+as the acceptance asks. `VersionedId` is one type for both a pack and a module, as `Economicon.Cli` already
+calls that pair; two records of the same shape would be a near-duplicate. The manifest is rendered into the
+buffer before the folder is made, so a render that failed leaves nothing rather than an empty folder.
+
+**Notes for review, with reasons.**
+- `src/Economicon.Reports/PublicAPI.Unshipped.txt`: declares what a game tells the guard about itself
+  (`CrashFacts`, `VersionedId`, `CrashGuard.Facts`) and where reports go by default (`ReportsFolder.Default`).
+
+**Follow-ups noticed (not tasks).**
+- `ReportsFolder.Default` has no caller in `src` yet; T9 is the one, when the host installs the guard.
+- The end of the publishing path is proved in a real process for the game's version only, because the smoke
+  program has no content to publish. T9, which installs the guard in a host that has content, is where a
+  crashed run's own packs and fingerprint can be seen in a report.
+- The manifest's buffer is 64 KB, enough for a long stack and pack list. T3 adds the run's log and the machine
+  to the report; if those go in the manifest rather than beside it, that size wants checking.

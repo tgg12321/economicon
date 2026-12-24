@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Reports.Tests;
 
 /// <summary>
-/// What a crash report holds: the error with the errors inside it, the kind of thread it was raised on and
-/// the tick the simulation had reached. Each report gets a folder of its own, so a second crash - of this
-/// process or another - never writes over the first one's evidence.
+/// What a crash report holds: which engine built the run and what it was running, the kind of thread the
+/// error was raised on, the tick the simulation had reached, and the error with the errors inside it. Each
+/// report gets a folder of its own, so a second crash - of this process or another - never writes over the
+/// first one's evidence.
 /// </summary>
 public class CrashReportTests
 {
+    /// <summary>A run that has loaded no content: the engine's own tools, before a game is in the way.</summary>
+    private static readonly CrashFacts NoContentYet = new();
+
     private string _reports = string.Empty;
 
     [SetUp]
@@ -24,8 +29,8 @@ public class CrashReportTests
     [Test]
     public void Write_NamesTheThreadTheErrorWasRaisedOn_AndTheTickTheSimulationHadReached()
     {
-        var written = CrashReport.Write(
-            _reports, TimeProvider.System, "job worker", tick: 1309, new InvalidOperationException("the till jammed"));
+        var written = AReportWriter(tick: 1309)
+            .Write(NoContentYet, "job worker", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -35,12 +40,126 @@ public class CrashReportTests
         });
     }
 
+    // A report is read by a tool that has to know what it is reading: the version says which shape the file
+    // is, and the engine's numbers say which build wrote it, so a report can be matched to the run that left
+    // it.
+    [Test]
+    public void Write_SaysWhichShapeTheReportIs_AndWhichEngineWroteIt()
+    {
+        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("the till jammed"));
+
+        var report = TheReportIn(written);
+        var engine = report.GetProperty("engine");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("formatVersion").GetInt32(), Is.EqualTo(CrashReport.FormatVersion));
+            Assert.That(engine.GetProperty("name").GetString(), Is.EqualTo(EngineInfo.Name));
+            Assert.That(engine.GetProperty("contractVersion").GetInt32(), Is.EqualTo(EngineInfo.ContractVersion));
+            Assert.That(
+                engine.GetProperty("simulationVersion").GetInt32(), Is.EqualTo(EngineInfo.SimulationVersion));
+            Assert.That(engine.GetProperty("build").GetString(), Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void Write_ForARunWithAGameAndMods_HoldsTheirVersions()
+    {
+        var facts = new CrashFacts
+        {
+            Game = "1.2.0",
+            Mods = [new VersionedId("econ:markets", "1.0.0"), new VersionedId("tilly:tills", "0.3.1")],
+        };
+
+        var written = AReportWriter().Write(facts, "frame", new InvalidOperationException("the till jammed"));
+
+        var report = TheReportIn(written);
+        var mods = report.GetProperty("mods");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("game").GetString(), Is.EqualTo("1.2.0"));
+            Assert.That(mods.GetArrayLength(), Is.EqualTo(2));
+            Assert.That(mods[0].GetProperty("id").GetString(), Is.EqualTo("econ:markets"));
+            Assert.That(mods[0].GetProperty("version").GetString(), Is.EqualTo("1.0.0"));
+            Assert.That(mods[1].GetProperty("id").GetString(), Is.EqualTo("tilly:tills"));
+        });
+    }
+
+    // Which content a run had loaded, and in which order, is what tells the owner whether a mod is in the
+    // story: the fingerprint is the one number that says two runs loaded the same content.
+    [Test]
+    public void Write_ForARunWithContent_ListsThePacksInLoadOrderWithTheFingerprint()
+    {
+        var facts = new CrashFacts
+        {
+            Packs = [new VersionedId("base", "1.0.0"), new VersionedId("tilly", "0.3.1")],
+            ContentFingerprint = "0x00000000deadbeef",
+        };
+
+        var written = AReportWriter().Write(facts, "simulation", new InvalidOperationException("the till jammed"));
+
+        var report = TheReportIn(written);
+        var packs = report.GetProperty("packs");
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.GetArrayLength(), Is.EqualTo(2));
+            Assert.That(packs[0].GetProperty("id").GetString(), Is.EqualTo("base"));
+            Assert.That(packs[1].GetProperty("id").GetString(), Is.EqualTo("tilly"));
+            Assert.That(packs[1].GetProperty("version").GetString(), Is.EqualTo("0.3.1"));
+            Assert.That(report.GetProperty("contentFingerprint").GetString(), Is.EqualTo("0x00000000deadbeef"));
+        });
+    }
+
+    // A crash before any content is loaded is the one the engine's own tools leave: every field is still
+    // there, so a reader never has to ask whether a key is missing or the run had nothing to say.
+    [Test]
+    public void Write_ForARunWithNoContent_LeavesTheListsEmptyAndTheGameAndFingerprintNull()
+    {
+        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("the till jammed"));
+
+        var report = TheReportIn(written);
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("game").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(report.GetProperty("contentFingerprint").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(report.GetProperty("packs").GetArrayLength(), Is.Zero);
+            Assert.That(report.GetProperty("mods").GetArrayLength(), Is.Zero);
+        });
+    }
+
+    // Nothing in a report but the tick is gathered after the error: a process that is out of memory, or
+    // holding a lock the dying thread will never give back, cannot be asked for the pack list or the
+    // versions. They are text the run handed over while it was still well, and the one question that is
+    // asked - the tick - never costs the report.
+    [Test]
+    public void Write_WhenTheRunCanNoLongerBeAsked_StillHoldsEveryFactAndLeavesTheTickUnknown()
+    {
+        var run = new RunThatStopsAnswering();
+        var facts = run.FactsForAReport();
+        run.Breaks();
+
+        var written = new CrashReport(_reports, TimeProvider.System, run.TickReached)
+            .Write(facts, "simulation", new InvalidOperationException("the till jammed"));
+
+        var report = TheReportIn(written);
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("tick").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(report.GetProperty("game").GetString(), Is.EqualTo(RunThatStopsAnswering.GameVersion));
+            Assert.That(report.GetProperty("packs").GetArrayLength(), Is.EqualTo(2));
+            Assert.That(report.GetProperty("mods").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(
+                report.GetProperty("contentFingerprint").GetString(),
+                Is.EqualTo(RunThatStopsAnswering.Fingerprint));
+            Assert.That(report.GetProperty("error").GetProperty("message").GetString(), Is.EqualTo("the till jammed"));
+        });
+    }
+
     [Test]
     public void Write_HoldsTheErrorsTypeMessageAndStack()
     {
         var thrown = ErrorThrownAndCaught(new InvalidOperationException("the till jammed"));
 
-        var written = CrashReport.Write(_reports, TimeProvider.System, "frame", tick: 0, thrown);
+        var written = AReportWriter().Write(NoContentYet, "frame", thrown);
 
         var error = TheReportIn(written).GetProperty("error");
         Assert.Multiple(() =>
@@ -57,7 +176,7 @@ public class CrashReportTests
         var inside = new InvalidOperationException("the till jammed");
         var error = new InvalidOperationException("the shop could not open", inside);
 
-        var written = CrashReport.Write(_reports, TimeProvider.System, "simulation", tick: 4, error);
+        var written = AReportWriter(tick: 4).Write(NoContentYet, "simulation", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -75,7 +194,7 @@ public class CrashReportTests
         var error = new AggregateException(
             new InvalidOperationException("the till jammed"), new InvalidOperationException("the door stuck"));
 
-        var written = CrashReport.Write(_reports, TimeProvider.System, "background task", tick: 4, error);
+        var written = AReportWriter(tick: 4).Write(NoContentYet, "background task", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -93,7 +212,7 @@ public class CrashReportTests
     {
         var error = ErrorsNestedToADepthOf(CrashReport.InnerErrorDepth + 2);
 
-        var written = CrashReport.Write(_reports, TimeProvider.System, "frame", tick: 0, error);
+        var written = AReportWriter().Write(NoContentYet, "frame", error);
 
         var deepest = TheReportIn(written).GetProperty("error");
         for (var level = 0; level < CrashReport.InnerErrorDepth; level++)
@@ -108,11 +227,19 @@ public class CrashReportTests
         });
     }
 
+    // Two crashes within the same second - this process's and another's - must not agree on a folder name,
+    // and the file is made with CreateNew so that a name they did agree on would fail rather than write over
+    // the first report. One writer does both, as a guard's one writer would.
     [Test]
-    public void Write_Twice_LeavesTwoReportsAndWritesOverNeither()
+    public void Write_TwiceInTheSameSecond_LeavesTwoReportsAndWritesOverNeither()
     {
-        var first = CrashReport.Write(_reports, TimeProvider.System, "frame", 1, new InvalidOperationException("one"));
-        var second = CrashReport.Write(_reports, TimeProvider.System, "frame", 2, new InvalidOperationException("two"));
+        var clock = new StandingClock(new DateTimeOffset(2026, 12, 24, 9, 16, 1, TimeSpan.Zero));
+        var tick = 1L;
+        using var writer = new CrashReport(_reports, clock, () => tick);
+
+        var first = writer.Write(NoContentYet, "frame", new InvalidOperationException("one"));
+        tick = 2;
+        var second = writer.Write(NoContentYet, "frame", new InvalidOperationException("two"));
 
         Assert.Multiple(() =>
         {
@@ -127,10 +254,42 @@ public class CrashReportTests
     {
         var folder = Path.Combine(_reports, "reports", "crashes");
 
-        var written = CrashReport.Write(folder, TimeProvider.System, "frame", 0, new InvalidOperationException("one"));
+        var written = new CrashReport(folder, TimeProvider.System, () => 0)
+            .Write(NoContentYet, "frame", new InvalidOperationException("one"));
 
         Assert.That(written, Does.StartWith(folder));
     }
+
+    // One report is one folder, and everything in it is named relative to that folder: the owner can move it
+    // or send it as it is, and the evidence the later tasks add goes in beside the manifest.
+    [Test]
+    public void Write_LeavesOneFolderHoldingTheManifest()
+    {
+        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("one"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Directory.GetDirectories(_reports), Is.EqualTo(new[] { written }).AsCollection);
+            Assert.That(
+                Directory.GetFiles(written),
+                Is.EqualTo(new[] { Path.Combine(written, CrashReport.FileName) }).AsCollection);
+        });
+    }
+
+    // The owner opens this file and reads it: a version, a path or a mod's name full of the characters JSON
+    // need not escape has to read as itself and not as a row of escapes.
+    [Test]
+    public void Write_LeavesTextTheOwnerCanRead()
+    {
+        var written = AReportWriter()
+            .Write(NoContentYet, "frame", new InvalidOperationException("the till <jammed> + would not open"));
+
+        Assert.That(
+            File.ReadAllText(Path.Combine(written, CrashReport.FileName)),
+            Does.Contain("the till <jammed> + would not open"));
+    }
+
+    private CrashReport AReportWriter(long tick = 0) => new(_reports, TimeProvider.System, () => tick);
 
     private static JsonElement TheReportIn(string folder) =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, CrashReport.FileName))).RootElement;
@@ -157,5 +316,34 @@ public class CrashReportTests
         }
 
         return error;
+    }
+
+    /// <summary>
+    /// A run that answers while it is well and, once it is not, fails the way a process out of memory does.
+    /// It stands for everything a report would like to ask the game for after the error and must not.
+    /// </summary>
+    private sealed class RunThatStopsAnswering
+    {
+        internal const string GameVersion = "1.2.0";
+        internal const string Fingerprint = "0x00000000deadbeef";
+
+        private bool _broken;
+
+        internal void Breaks() => _broken = true;
+
+        internal CrashFacts FactsForAReport() => new()
+        {
+            Game = Answer(GameVersion),
+            Mods = [new VersionedId(Answer("econ:markets"), Answer("1.0.0"))],
+            Packs = [new VersionedId(Answer("base"), Answer("1.0.0")), new VersionedId(Answer("tilly"), Answer("0.3.1"))],
+            ContentFingerprint = Answer(Fingerprint),
+        };
+
+        internal long TickReached() => _broken ? throw TheRunIsGone() : 1309;
+
+        private static InvalidOperationException TheRunIsGone() =>
+            new("The run cannot answer: this stands for a process out of memory or past a lock of its own.");
+
+        private string Answer(string text) => _broken ? throw TheRunIsGone() : text;
     }
 }

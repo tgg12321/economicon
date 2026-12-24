@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Reflection;
 using Economicon.Core.Jobs;
 using Economicon.Reports;
 
@@ -15,6 +16,12 @@ public static class Program
     /// <summary>What a run prints when it was asked for something it does not do.</summary>
     public const string Usage =
         "crash-smoke <frame|simulation|job-worker|background|handled> --reports <folder>";
+
+    /// <summary>The version of this program, which stands for the version of the game in a report.</summary>
+    public static string VersionOfThisProgram =>
+        typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion
+        ?? "unknown";
 
     /// <summary>
     /// Ticks the run advances before it fails, so the report shows a tick the run had really reached and not
@@ -32,6 +39,11 @@ public static class Program
 
         var ticks = new SimulationTicks();
         using var guard = CrashGuard.Install(reports, TimeProvider.System, () => ticks.Reached);
+
+        // This program is the game of this run, and the only thing it can say about itself truthfully is its
+        // own version: a game publishes its content here too, and a report names whatever was published last.
+        guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
+
         return where switch
         {
             "frame" => OnTheFrameThread(guard, ticks),

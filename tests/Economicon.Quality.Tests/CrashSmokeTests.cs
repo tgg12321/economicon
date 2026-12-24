@@ -75,6 +75,31 @@ public class CrashSmokeTests
         });
     }
 
+    // What a tool reads first: the shape of the file, the engine that wrote it and the version of the game
+    // that was running. A real crashed process is the only place the whole way from what a run publishes to
+    // what its report holds is seen; the program has loaded no content, so the pack list is there and empty
+    // rather than missing.
+    [Test]
+    public async Task Run_FailingOnAThread_LeavesAReportSayingWhichShapeItIsAndWhichEngineWroteIt()
+    {
+        await RunAsync("frame");
+
+        var report = TheOneReportLeftBehind();
+        var engine = report.GetProperty("engine");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("formatVersion").GetInt32(), Is.Positive);
+            Assert.That(engine.GetProperty("name").GetString(), Is.EqualTo(Economicon.Core.EngineInfo.Name));
+            Assert.That(
+                engine.GetProperty("simulationVersion").GetInt32(),
+                Is.EqualTo(Economicon.Core.EngineInfo.SimulationVersion));
+            Assert.That(report.GetProperty("packs").GetArrayLength(), Is.Zero);
+            Assert.That(
+                report.GetProperty("game").GetString(),
+                Is.EqualTo(Economicon.CrashSmoke.Program.VersionOfThisProgram));
+        });
+    }
+
     // A failure the engine catches where it happens - a refused command, a load that failed - is not a crash.
     // Reporting one would bury the reports that matter and end a run that was never in trouble.
     [Test]
