@@ -152,11 +152,14 @@ public sealed class UiDrawList
     /// </summary>
     public int RoomForGlyphs => _glyphs.Length - _glyphCount;
 
-    /// <summary>How many more lines this frame can hold.</summary>
-    internal int RoomForPolylines => _polylines.Length - _polylineCount;
+    /// <summary>How many more lines this frame can hold, asked as <see cref="RoomForQuads"/> is.</summary>
+    public int RoomForPolylines => _polylines.Length - _polylineCount;
 
-    /// <summary>How many more line points this frame can hold, over all its lines.</summary>
-    internal int RoomForLinePoints => _linePoints.Length - _linePointCount;
+    /// <summary>
+    /// How many more line points this frame can hold, over all its lines, asked as
+    /// <see cref="RoomForQuads"/> is.
+    /// </summary>
+    public int RoomForLinePoints => _linePoints.Length - _linePointCount;
 
     /// <summary>
     /// Makes this the clip the entries written next are under, and answers nothing: whoever writes them has
@@ -214,7 +217,11 @@ public sealed class UiDrawList
     /// <param name="points">Where the line goes, in pixels of the target, at least two of them.</param>
     /// <param name="width">How wide to draw it, in pixels.</param>
     /// <param name="tint">The colour to draw it in, alpha premultiplied.</param>
-    internal void AddPolyline(ReadOnlySpan<Vector2> points, float width, Rgba tint)
+    /// <remarks>
+    /// There is no room check here, for the reason <see cref="AddQuad"/> gives: the caller checks
+    /// <see cref="RoomForPolylines"/> and <see cref="RoomForLinePoints"/> before it writes.
+    /// </remarks>
+    public void AddPolyline(ReadOnlySpan<Vector2> points, float width, Rgba tint)
     {
         points.CopyTo(_linePoints.AsSpan(_linePointCount));
         _polylines[_polylineCount++] = new DrawPolyline(_linePointCount, points.Length, width, tint, _clip);

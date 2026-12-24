@@ -719,6 +719,7 @@ Economicon.UI.TooltipWidget.WidestLine.get -> int
 Economicon.UI.TrueTypeFonts
 Economicon.UI.UiDrawList
 Economicon.UI.UiDrawList.AddGlyphRun(Economicon.UI.LaidOutRect area, int pixelSize, Economicon.Render.Rgba tint, System.ReadOnlySpan<Economicon.UI.LaidOutGlyph> glyphs) -> void
+Economicon.UI.UiDrawList.AddPolyline(System.ReadOnlySpan<System.Numerics.Vector2> points, float width, Economicon.Render.Rgba tint) -> void
 Economicon.UI.UiDrawList.AddQuad(Economicon.UI.LaidOutRect rectangle, Economicon.Render.Rgba tint) -> void
 Economicon.UI.UiDrawList.Clips.get -> System.ReadOnlySpan<Economicon.UI.LaidOutRect>
 Economicon.UI.UiDrawList.GlyphRuns.get -> System.ReadOnlySpan<Economicon.UI.DrawGlyphRun>
@@ -728,6 +729,8 @@ Economicon.UI.UiDrawList.Polylines.get -> System.ReadOnlySpan<Economicon.UI.Draw
 Economicon.UI.UiDrawList.Quads.get -> System.ReadOnlySpan<Economicon.UI.DrawQuad>
 Economicon.UI.UiDrawList.RoomForGlyphRuns.get -> int
 Economicon.UI.UiDrawList.RoomForGlyphs.get -> int
+Economicon.UI.UiDrawList.RoomForLinePoints.get -> int
+Economicon.UI.UiDrawList.RoomForPolylines.get -> int
 Economicon.UI.UiDrawList.RoomForQuads.get -> int
 Economicon.UI.UiDrawList.StartFrame(Economicon.UI.LaidOutRect area) -> void
 Economicon.UI.UiDrawList.Textures.get -> System.ReadOnlySpan<Economicon.Core.NamespacedId>

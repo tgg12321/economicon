@@ -153,3 +153,11 @@ TestMod.Presentation.OrderSlipType
 TestMod.Presentation.OrderSlipType.OrderSlipType() -> void
 static TestMod.Presentation.OrderSlip.Paper.get -> Economicon.Render.Rgba
 static TestMod.Presentation.OrderSlipType.Kind.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.WarmthSpark
+TestMod.Presentation.WarmthSpark.Show(System.ReadOnlySpan<long> warmths) -> void
+TestMod.Presentation.WarmthSpark.WarmthSpark(int cells, float width) -> void
+TestMod.Presentation.WarmthSparkType
+TestMod.Presentation.WarmthSparkType.WarmthSparkType() -> void
+static TestMod.Presentation.WarmthSpark.Backing.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthSpark.Line.get -> Economicon.Render.Rgba
+static TestMod.Presentation.WarmthSparkType.Kind.get -> Economicon.Core.NamespacedId
