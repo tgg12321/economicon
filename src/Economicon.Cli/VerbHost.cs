@@ -22,7 +22,11 @@ internal sealed record VerbHost(TextWriter Output, TextWriter Error, TimeProvide
     /// <summary>Hash trail sections <c>hash-trail</c> writes after the engine's own.</summary>
     public HashTrailSection[] TrailSections { get; init; } = [];
 
-    /// <summary>The scenarios <c>bench</c> measures, with <see cref="Machine"/> reading the host they run on.</summary>
+    /// <summary>
+    /// The scenarios <c>bench</c> measures, with <see cref="Machine"/> reading the host they run on. With no
+    /// machine handed in they are drawn scenes the presentation acceptance measures beside the engine's own,
+    /// on this process's machine (<see cref="PresentationAcceptance"/>).
+    /// </summary>
     public BenchmarkScenario[] BenchScenarios { get; init; } = [];
 
     /// <summary>

@@ -35,6 +35,19 @@ public class PresentationAcceptanceTests
         "presentation-acceptance:frame-load",
     ];
 
+    // The stand-in for a mod's drawn scene below, and the row the acceptance measures it under: its own pack
+    // kept inside the acceptance's, so no two packs' scenes of one name share a row or a baseline.
+    private const string TheCallersScene = "callerpack:floor-frame";
+
+    private const string TheCallersAcceptanceRow = "presentation-acceptance:callerpack-floor-frame";
+
+    // The epic's frame, which every drawn scene states: a 99th percentile of the 6.9 ms a game at 144 fps has
+    // and no frame over twice it (goal.md, *Performance*).
+    private static readonly TickBudget TheEpicsFrame = new(
+        Median: TimeSpan.FromMilliseconds(2),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.9));
+
     [Test]
     public void Scenarios_OfTheAcceptanceSuite_AreTheWholeDrawnInventoryOfBothSuites()
     {
@@ -94,10 +107,10 @@ public class PresentationAcceptanceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(PresentationAcceptance.RequiredScenes, Is.EqualTo(TheDrawnInventory));
+            Assert.That(acceptance.RequiredScenes, Is.EqualTo(TheDrawnInventory));
             Assert.That(
                 acceptance.Scenarios().Select(scenario => scenario.Name),
-                Is.EquivalentTo(PresentationAcceptance.RequiredScenes));
+                Is.EquivalentTo(acceptance.RequiredScenes));
         });
     }
 
@@ -317,6 +330,7 @@ public class PresentationAcceptanceTests
     public void Bench_TheAcceptanceWithThePausedHostRowInstead_StillMissesTheHeaviestWorld()
     {
         using var presentation = new PresentationSuite();
+        using var presentationAcceptance = new PresentationAcceptance();
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -334,7 +348,7 @@ public class PresentationAcceptanceTests
                 presentation.Scenarios().Select(scenario => scenario.Name),
                 Has.Member("presentation:host-paused"));
             Assert.That(
-                PresentationAcceptance.RequiredScenes,
+                presentationAcceptance.RequiredScenes,
                 Has.Member("presentation-acceptance:heaviest-world")
                     .And.None.Contain("host-paused"));
             Assert.That(exitCode, Is.EqualTo(UsageError));
@@ -398,6 +412,86 @@ public class PresentationAcceptanceTests
             Assert.That(build.GetProperty("aheadOfTime").GetBoolean(), Is.False);
         });
     }
+
+    /// <summary>
+    /// The acceptance measures the drawn scenes its caller handed in beside the engine's own, in the pack of
+    /// the suite and after the engine's rows: a mod's drawn scene reaches this inventory the way a mod's
+    /// scenario reaches <c>econ bench</c>, handed in-process until the mod loader exists
+    /// (<see cref="Program.Run(string[], TextWriter, TextWriter, TimeProvider, IReadOnlyList{BenchmarkScenario})"/>;
+    /// goal.md, "A caller hands the mod's registration in-process"). Its own pack stays inside the row's
+    /// name, so two packs' scenes of one name cannot collide and a reader sees whose scene a row measured.
+    /// </summary>
+    [Test]
+    public void Scenarios_OfTheAcceptanceHandedACallersScene_MeasureItAfterTheEnginesOwnUnderItsOwnPack()
+    {
+        using var acceptance = new PresentationAcceptance(drawnScenesFromTheCaller: [ACallersDrawnScene()]);
+
+        Assert.That(
+            acceptance.Scenarios().Select(scenario => scenario.Name),
+            Is.EqualTo(TheDrawnInventory.Append(TheCallersAcceptanceRow)));
+    }
+
+    /// <summary>
+    /// A caller's scene is measured under the acceptance's own window, budget and load like every other row:
+    /// the acceptance's frames, the scene's own warm-up, the heaviest world turning beside it with its
+    /// troubles failing the row, and the row judged against the baseline stored for it. Without this a mod's
+    /// scene would sit in the inventory measured as its own suite measures it, which is not the acceptance.
+    /// </summary>
+    [Test]
+    public void Scenarios_ACallersSceneInTheAcceptance_IsMeasuredAtTheAcceptancesWindowBesideTheHeaviestWorld()
+    {
+        var declared = ACallersDrawnScene();
+        using var acceptance = new PresentationAcceptance(drawnScenesFromTheCaller: [declared]);
+
+        var row = acceptance.Scenarios().Single(scenario =>
+            string.Equals(scenario.Name, TheCallersAcceptanceRow, StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(row.MeasuredTicks, Is.EqualTo(PresentationAcceptance.MeasuredFrames));
+            Assert.That(row.WarmUpTicks, Is.EqualTo(declared.WarmUpTicks));
+            Assert.That(row.JudgedAgainstItsBaseline, Is.True);
+            Assert.That((object?)row.Faults, Is.Not.Null, "the world beside it fails the row");
+            Assert.That(
+                row.MeasuredUnder!(),
+                Does.Contain($"{PresentationAcceptance.MeasuredFrames} measured frames")
+                    .And.Contain("beside the heaviest world"));
+        });
+    }
+
+    /// <summary>
+    /// A caller's scene is one of the scenes the pass must measure: a run that would leave it out measures
+    /// nothing and exits nonzero naming it, exactly as it does for a scene of the engine's own. Without the
+    /// requirement a pass could report the engine's eight rows and call itself an acceptance while the mod's
+    /// scene went unmeasured (goal.md, "runs the complete inventory without omissions").
+    /// </summary>
+    [Test]
+    public void Bench_TheAcceptanceWithACallersSceneLeftOut_MeasuresNothingAndExitsNamingIt()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", PresentationAcceptance.Name, .. TheDrawnInventory.SelectMany(row => new[] { "--only", row })],
+            output,
+            error,
+            new StandingClock(),
+            [ACallersDrawnScene()]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error.ToString(), Does.Contain(TheCallersAcceptanceRow));
+            Assert.That(error.ToString(), Does.Contain("Nothing was measured"));
+            Assert.That(output.ToString(), Is.Empty);
+        });
+    }
+
+    // A stand-in for a mod's drawn scene: a scenario of a pack of its own, declared through the public
+    // contract alone, which is all the acceptance knows of a caller's scene. Nothing of it runs here: no pass
+    // of this file's suites starts.
+    private static BenchmarkScenario ACallersDrawnScene() =>
+        new(TheCallersScene, warmUpTicks: 8, measuredTicks: 16, TheEpicsFrame, _ => _ => { });
 
     // Every scene either suite declares, by the name after its own pack, so an acceptance row can be read
     // against the row it measures.

@@ -24,6 +24,10 @@ public class TestModPresentationBenchTests
 {
     private const string FileName = "baselines.jsonl";
 
+    // The row the engine's acceptance suite measures the mod's scene under: the acceptance's pack, with the
+    // mod's own pack kept inside the name (PresentationAcceptance).
+    private const string TheModsAcceptanceRow = "presentation-acceptance:testmod-floor-frame";
+
     // An engine scene's baseline recorded beside the mod's, with numbers nothing of the mod's could reach:
     // a lookup that read the machine alone, or the first entry of the file, would quote these.
     private const string AnEngineScene = "presentation:frame-load";
@@ -73,6 +77,45 @@ public class TestModPresentationBenchTests
             // Nothing runs until econ bench starts it: no window, no device, no world.
             Assert.That(mod.Frames, Is.Zero);
             Assert.That(mod.LastShownTick, Is.EqualTo(-1));
+        });
+    }
+
+    /// <summary>
+    /// The mod's drawn scene in the engine's presentation acceptance inventory: the caller hands it to
+    /// <c>econ bench presentation-acceptance</c> in-process, as it hands it to the mod's own suite, and the
+    /// acceptance measures it over its own window at the epic's size with the heaviest simulation turning
+    /// beside it, like every other row but the heaviest world's own (goal.md, *Done when*, item 1; the
+    /// owner's check, step 6). The acceptance's row keeps the mod's pack inside its own name, so the mod's
+    /// baseline is stored under an identity no engine row and no other pack's scene can share. Nothing runs
+    /// here: no window, no device, no world.
+    /// </summary>
+    [Test]
+    public void Scenarios_TheAcceptanceHandedTheModsScene_MeasureTheModsFloorBesideTheHeaviestWorld()
+    {
+        using var mod = new FloorBenchmark();
+        using var acceptance = new PresentationAcceptance(drawnScenesFromTheCaller: [mod.Scenario()]);
+
+        var row = acceptance.Scenarios()[^1];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(row.Name, Is.EqualTo(TheModsAcceptanceRow));
+            Assert.That(acceptance.RequiredScenes, Has.Member(TheModsAcceptanceRow));
+
+            // The acceptance's own window at the epic's size, with the heaviest world beside it.
+            Assert.That(row.MeasuredTicks, Is.EqualTo(PresentationAcceptance.MeasuredFrames));
+            Assert.That(FloorBenchmark.FrameWidth, Is.EqualTo(2560));
+            Assert.That(FloorBenchmark.FrameHeight, Is.EqualTo(1440));
+            Assert.That(row.MeasuredUnder!(), Does.Contain("beside the heaviest world"));
+            Assert.That((object?)row.Faults, Is.Not.Null);
+            Assert.That(row.JudgedAgainstItsBaseline, Is.True);
+
+            // Baselines apart: the mod's row is no engine row of this suite, and it is not the row the mod's
+            // own suite measures the same scene under either.
+            Assert.That(row.Name, Is.Not.EqualTo(FloorBenchmark.ScenarioName));
+            Assert.That(
+                acceptance.RequiredScenes.Take(acceptance.RequiredScenes.Count - 1),
+                Has.None.Contains("testmod").IgnoreCase);
         });
     }
 

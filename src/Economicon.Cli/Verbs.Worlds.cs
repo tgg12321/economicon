@@ -43,7 +43,13 @@ internal static partial class Verbs
             ],
             (options, host) => host.Machine is { } machine
                 ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
-                : BenchSuites.Bench(options, host.Output, host.Error, host.Time, BenchmarkHost.OfThisProcess)),
+                : BenchSuites.Bench(
+                    options,
+                    host.Output,
+                    host.Error,
+                    host.Time,
+                    BenchmarkHost.OfThisProcess,
+                    host.BenchScenarios)),
         new(
             "call",
             "Asks the world an econ serve is holding to do one thing and prints the JSON it answered. With "

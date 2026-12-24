@@ -24,13 +24,21 @@ namespace Economicon.Cli;
 /// the presentation suite's own rows.
 /// </param>
 /// <param name="traceFences">Whether the scenes trace every fence the GPU signals (<c>--trace-fences</c>).</param>
+/// <param name="drawnScenesFromTheCaller">
+/// Drawn scenes the caller hands in, measured in this inventory after the engine's own and under the same
+/// window, budget and load: a mod's drawn scene reaches the acceptance the way a mod's scenario reaches
+/// <c>econ bench</c>, handed in-process until the mod loader exists (M6), so no engine file names a mod
+/// (work/m4-frame-bench/goal.md, "A caller hands the mod's registration in-process"). None by default, which
+/// is what the <c>econ</c> binary itself hands in.
+/// </param>
 /// <param name="nightly">
 /// Whether the pass is the nightly one (<c>econ bench --nightly</c>), which measures every scene of the
 /// inventory over <see cref="NightlyFrames"/> instead of <see cref="MeasuredFrames"/>. Nothing else about a
 /// scene changes: the same full-size workloads, the same frame, the same simulation beside it.
 /// </param>
 public sealed class PresentationAcceptance(
-    int framesInFlight = PresentationSuite.HostFramesInFlight, bool traceFences = false, bool nightly = false)
+    int framesInFlight = PresentationSuite.HostFramesInFlight, bool traceFences = false, bool nightly = false,
+    IReadOnlyList<BenchmarkScenario>? drawnScenesFromTheCaller = null)
     : IDisposable
 {
     /// <summary>The suite's name: the pack part of every scenario it measures.</summary>
@@ -76,6 +84,8 @@ public sealed class PresentationAcceptance(
         PresentationSuite.FrameLoadName,
     ];
 
+    private readonly BenchmarkScenario[] _fromTheCaller = [.. drawnScenesFromTheCaller ?? []];
+
     private readonly EngineSuite _engine = new();
 
     private readonly PresentationSuite _presentation =
@@ -84,12 +94,13 @@ public sealed class PresentationAcceptance(
     private HeaviestSimulation? _beside;
 
     /// <summary>
-    /// The scenes one acceptance pass must measure, by the names it measures them under. A pass that
-    /// measured fewer of them is not an acceptance, and <c>econ bench</c> fails it naming what was missing:
-    /// the goal asks for one entry point that runs the complete inventory with no omissions.
+    /// The scenes one acceptance pass must measure, by the names it measures them under: the engine's own
+    /// inventory and whatever drawn scenes the caller handed in. A pass that measured fewer of them is not an
+    /// acceptance, and <c>econ bench</c> fails it naming what was missing: the goal asks for one entry point
+    /// that runs the complete inventory with no omissions.
     /// </summary>
-    public static IReadOnlyList<string> RequiredScenes { get; } =
-        [.. TheDrawnInventory.Select(AcceptanceNameOf)];
+    public IReadOnlyList<string> RequiredScenes =>
+        [.. TheDrawnInventory.Select(AcceptanceNameOf), .. _fromTheCaller.Select(AcceptanceNameOfACallersScene)];
 
     /// <summary>The suite's scenarios, in the order a pass runs them. Nothing of them runs until one starts.</summary>
     public BenchmarkScenario[] Scenarios()
@@ -108,13 +119,21 @@ public sealed class PresentationAcceptance(
         // A scene of the inventory that neither suite declares any more is left out here and reported as the
         // missing scene it is, rather than throwing out of the middle of a pass: the suite's required
         // inventory is what a run is judged complete against (RequiredScenes).
-        var acceptance = new List<BenchmarkScenario>(TheDrawnInventory.Length);
+        var acceptance = new List<BenchmarkScenario>(TheDrawnInventory.Length + _fromTheCaller.Length);
         foreach (var name in TheDrawnInventory)
         {
             if (declared.TryGetValue(name, out var scene))
             {
-                acceptance.Add(AtTheAcceptancesShape(scene));
+                acceptance.Add(AtTheAcceptancesShape(scene, AcceptanceNameOf(name)));
             }
+        }
+
+        // The caller's own scenes last, after every scene the engine declares: a scene owns a window and a
+        // graphics device, and each row's own start releases what the row before it left behind
+        // (AtTheAcceptancesShape).
+        foreach (var scene in _fromTheCaller)
+        {
+            acceptance.Add(AtTheAcceptancesShape(scene, AcceptanceNameOfACallersScene(scene)));
         }
 
         return [.. acceptance];
@@ -128,7 +147,7 @@ public sealed class PresentationAcceptance(
     /// </summary>
     /// <param name="scenarios">The scenarios of this suite the pass was handed.</param>
     /// <param name="only">The scenario names <c>--only</c> asked for, empty for all of them.</param>
-    public static string? ScenesItWouldMiss(IReadOnlyList<BenchmarkScenario> scenarios, IReadOnlyList<string> only)
+    public string? ScenesItWouldMiss(IReadOnlyList<BenchmarkScenario> scenarios, IReadOnlyList<string> only)
     {
         ArgumentNullException.ThrowIfNull(scenarios);
         ArgumentNullException.ThrowIfNull(only);
@@ -168,11 +187,19 @@ public sealed class PresentationAcceptance(
     private static string AcceptanceNameOf(string declaredName) =>
         $"{Name}:{declaredName[(declaredName.IndexOf(':', StringComparison.Ordinal) + 1)..]}";
 
+    // A caller's scene keeps its own pack inside the acceptance's, where an engine scene drops its pack: the
+    // engine owns the two packs its scenes come from and their rows are what this machine's baselines are
+    // already stored under, while a caller's pack is the only thing telling two mods' scenes of one name
+    // apart - in the report, and in the identity each baseline is stored under (.claude/rules/moddability.md,
+    // *Stable, namespaced identity*).
+    private static string AcceptanceNameOfACallersScene(BenchmarkScenario scene) =>
+        $"{Name}:{scene.Name.Replace(':', '-')}";
+
     // The scene as the acceptance measures it: its own tick, warm-up and reporting, the acceptance's window,
     // a budget that is the stricter of the scene's own and the epic's frame, and the heaviest simulation
     // turning beside it. The heaviest-world scene plays one of its own through the host, so it is measured
     // without a second beside it: two of them would halve the cores the one the frames draw from has.
-    private BenchmarkScenario AtTheAcceptancesShape(BenchmarkScenario scene)
+    private BenchmarkScenario AtTheAcceptancesShape(BenchmarkScenario scene, string acceptanceName)
     {
         var itsOwnWorld = string.Equals(
             scene.Name, PresentationSuite.HeaviestWorldName, StringComparison.Ordinal);
@@ -184,7 +211,7 @@ public sealed class PresentationAcceptance(
             ? NightlyFrames
             : MeasuredFrames > scene.MeasuredTicks ? MeasuredFrames : scene.MeasuredTicks;
         return scene.MeasuredAs(
-            AcceptanceNameOf(scene.Name),
+            acceptanceName,
             measuredFrames,
             new TickBudget(
                 scene.Budget.Median,
