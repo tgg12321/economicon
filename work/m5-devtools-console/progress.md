@@ -421,6 +421,14 @@ does (`src/DrivenHost/DrivenTicks.cs`), over answering later: a console entry wr
 Chose a test project of its own for the tools, in the gate's list of those that need a GPU device, because a
 game host makes a renderer even with no window.
 
+**A flake, not a failure.** A gate run on a PC other programs held 73% of failed
+`CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock` at 101.04 ms against a
+0 to 100 ms window: the test spins until its own clock shows 50 ms and then holds the real time it took to a
+stretch of the same length, so one descheduling overshoots it by a millisecond. The five tests of that fixture
+passed on their own straight after and in the next whole run. Nothing in this task touches that clock's
+real-time path; what it did touch is the comment beside it, which named ten ticks a second as the driver's
+slowest rate and now names one.
+
 **Notes for review this change added (one line each).** `.github/gate-rest.slnf`: the tools' new test project
 joins the gate part the other tests that need a GPU device run in, and is left out of the macOS one for the
 same reason. `src/Economicon.DevTools/PublicAPI.Unshipped.txt`: the tools' time controls are the first public
