@@ -1,0 +1,155 @@
+{
+  "goal": "engine-audio",
+  "outcomes": [
+    "**A sound plays from a pack.** A sound def with a stable ID names a file in its pack; the host plays it by ID, once or looping, with volume and pitch, and stops or fades it.",
+    "**Music streams.** A track of several minutes plays without being decoded whole into memory, loops without a gap, and cross-fades into another.",
+    "**Buses are data.** Volume buses (at least master, music and effects) are defs; a sound names its bus, and a bus's volume or mute changes what is already playing.",
+    "**The simulation never knows.** Sounds are played from presentation code, including in answer to published sim events. A run with sound and one without give the same state hash, and the headless stack does not load the audio project.",
+    "**No device is not a failure.** With no sound device, or one unplugged or changed while playing, the game goes on, the log says so once, and sound returns on the new default device. CI proves this without a sound card.",
+    "**Mistakes are caught at load.** `econ content validate` reports a missing file, an unreadable format, an unknown bus and a duplicate ID with pack, file and line, all in one run.",
+    "**Agents can hear by reading.** What is playing, on which bus, at what volume, and what was refused is readable as JSON. A test renders the mix to memory and checks the samples, so sound is verified without anyone listening.",
+    "**Mods.** A data-only pack replaces one sound and adds another; `TestMod.Presentation` plays its own through public API.",
+    "0 bytes allocated per warmed frame with 64 sounds and a music track playing.",
+    "The full check is green on all three systems, and `tradegame-game`'s check passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Create `Economicon.Audio` and render a mix to memory with no device",
+      "acceptance": [
+        "progress.md holds the decision record for where the sound device sits and how a mix is produced: `Economicon.Audio` reaching SDL3 through `Economicon.Platform`'s internals the way `Economicon.Render` reaches the GPU device, against an `IAudio` in `Economicon.Platform` with the mixer above it, judged on the dependency rule (design section 3), what a game and a mod see, and what a test can stand in for; with the sources opened in that session and the choice with its reason.",
+        "`Economicon.Audio` builds with a declared public API, is listed in `Economicon.slnx` and in every `.github/*.slnf`, and is one of the presentation projects `PresentationArchitectureTests` checks; no headless or simulation project reaches it, directly or through another (the solution, gate-solution and test-list files are the agent's to change, each with a one-line reason in progress.md).",
+        "A mixer renders a given number of frames of a playing voice into a caller's buffer on the caller's thread with no device open at all, and a test asserts the samples of a known waveform exactly.",
+        "Several voices sum into one mix, and a sum past full scale is held at full scale rather than wrapping; a test covers both, and progress.md records the sample rate, channel count and sample type the mixer works in and why.",
+        "Mixing into a warmed buffer allocates exactly 0 bytes, with a fast-tier allocation test."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Play a pack's sound def by ID, with volume, pitch, looping, stop and fade",
+      "acceptance": [
+        "A sound def type with a stable namespaced ID names a file its own pack holds; the file is found over the load order the way `PackArt` finds a texture, so a later pack replaces it by shipping the same path, and a test proves the replacement wins. progress.md records the def's fields, their defaults and the path shape.",
+        "The WAV forms the engine accepts (recorded in progress.md, with the reason for the boundary) decode to the mixer's samples, and a form outside it is refused with a message naming the pack, the file and what was wrong; a test reads a committed WAV and asserts its samples, and another covers the refusal.",
+        "Playing a sound by ID returns a handle, the same ID played twice gives two voices, and past the voice limit the voice progress.md records as giving way is the one that stops; tests cover all three, read through the rendered mix.",
+        "Volume and pitch apply to a playing voice, and a looping voice repeats the clip with no gap and no click at the seam; a test renders across the seam and asserts the samples continue the waveform.",
+        "Stopping ends a voice at once and fading ends it over a given time in the shape progress.md records; tests assert the fade in the rendered mix and that the voice is gone after it, and neither call allocates."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Make volume buses defs that change what is already playing",
+      "acceptance": [
+        "A bus def type, and the engine's own data pack ships master, music and effects, with every other bus feeding master; progress.md records the tree's shape, its depth limit and how a cycle or an unknown parent is refused, and tests cover the refusals.",
+        "A sound def names its bus, and a sound naming none plays on the default bus progress.md records; a test reads a voice's bus back for both.",
+        "Setting a bus's volume changes the samples of a voice that is already playing, from the next block mixed on, with a test over the rendered mix at the old and the new volume.",
+        "Muting a bus silences everything under it and unmuting restores it without restarting any voice: a test asserts the samples and that a looping voice's position advanced while it was muted.",
+        "A bus's volume and mute are read back from the public API, a volume outside the range the def allows is refused with a message naming the bus, and setting either allocates exactly 0 bytes."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Show what is playing as JSON and report every sound fault in one validate run",
+      "acceptance": [
+        "What is playing is readable as JSON without a window: each voice with its sound ID, its bus, its volume, its pitch and whether it loops, and every bus with its volume and mute; reachable from `econ` and the control API the way the other presentation views are, with a test over the JSON's fields.",
+        "What was refused is in the same JSON: a voice turned away by the limit, a play of an unknown sound ID, and a sound whose file could not be read, each with its reason, the list bounded the way the repo's other reports bound theirs.",
+        "`econ content validate` reports a missing sound file, a file whose format the engine cannot read, a sound naming an unknown bus and a duplicate sound ID, each with its pack, its file and its line.",
+        "One run over a pack set holding all four faults reports all four, and a test asserts the whole list; the faults are the content loader's own kinds, so `--json` carries them beside every other content fault and the exit code is the one a faulted validate already gives.",
+        "A pack with no sound faults adds no fault and no new output to a validate run, proved by the existing shipped-pack validation tests staying green."
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Choose the compressed format and decode it to samples in blocks",
+      "acceptance": [
+        "progress.md holds the decision record for the compressed format and its decoder: at least two real options (for example an adopted pure-C# Ogg Vorbis or Opus decoder against a format whose decoder is small enough to own under the *Build or adopt* rule), judged on an AGPL-compatible licence, a NativeAOT publish with trim warnings as errors, the two ARM64 CI machines, bytes held per streamed track, and what a mod author can produce; with the sources opened in that session, any measurements, and the choice with its reason. A package goal.md does not name is also an \"Owner review:\" assumption in questions.md carrying its licence.",
+        "A committed file of the chosen format decodes to samples a test asserts against the same audio as WAV, within a tolerance the test states and progress.md justifies for a lossy format.",
+        "Decoding reads the pack's file forwards in blocks: a test decodes a track far larger than the decoder's buffer and shows the bytes held bounded by the buffer rather than the file.",
+        "A truncated, empty or corrupt file of that format is refused with a message naming the pack and the file and leaves nothing playing; a test covers each of the three.",
+        "The decoder runs in the NativeAOT publish the gate already checks and on both ARM64 CI machines; where a package was adopted, `quality/Packages.props` and the shipped-package tests carry it with a one-line reason in progress.md."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Stream a long track, loop it without a gap and cross-fade into another",
+      "acceptance": [
+        "A music track plays from a pack by ID, decoded ahead in blocks off the frame thread; starting a track already open never waits on a file, a decoder or the device, proved by a test that holds the decoding thread and shows the mixing call still returns on time. progress.md records the block size, how far ahead it decodes and why.",
+        "A track of several minutes plays to its last second with the bytes held bounded by its buffers, proved by a test that renders the mix to the end of the track and asserts the bytes held, not by playing it in real time.",
+        "A looping track repeats with no gap and no click: a test renders across the loop point and asserts the samples continue the waveform, for both the chosen compressed format and WAV.",
+        "Cross-fading into another track runs both for the fade's length in the shape progress.md records and ends with only the new one playing; a test asserts the mix at the start, the middle and the end of the fade.",
+        "A starved decoder leaves silence rather than a repeated block, counts the starvation in the JSON view of T4, and logs it once however long the starvation lasts; a test holds the decoder and asserts all three."
+      ],
+      "depends": ["T3", "T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Open the real device, and keep the game going without one",
+      "acceptance": [
+        "The mixer feeds a real SDL3 audio device behind the engine's own interface, and every check that opens one does so under SDL's dummy driver; progress.md records how a test is held to the dummy driver so no check on the owner's PC ever opens his device, and a test fails if that hold is removed.",
+        "With no device at all, play, stop, fade and bus calls are all accepted and refused the same way, the game goes on, and the log says so exactly once however many sounds are played; a test asserts the single log line.",
+        "A device removed, unplugged or changed while playing leaves the game running, says so once, and sound returns on the new default device with a looping voice still looping; a test drives the device-change path through the interface, with no real device involved.",
+        "The device's callback allocates nothing and the frame thread never waits on it: an allocation test over the mixing call the callback makes, and a test showing play, stop and bus calls take no lock the callback holds.",
+        "CI runs these device tests on all three systems with no sound card, with the driver the tests need set by the test code or the gate rather than by the machine (CI and gate files are the agent's to change, with a one-line reason in progress.md)."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Play from published sim events, at the same state hash and nothing per frame",
+      "acceptance": [
+        "Presentation code plays sounds in answer to published sim events, reaching them through an `OutboundEvents` buffer, and the host's part of it is in files of its own in `Economicon.Host`; a test publishes events and finds the voices they started in the JSON view.",
+        "A run of a scenario with sound and the same run without give the same state hash, proved by a test comparing the two hashes rather than by inspection, and nothing in the simulation reads a value back from audio.",
+        "The headless stack loads no audio: a test makes the audio assembly unloadable the way `Economicon.Cli.WithoutSdl.Tests` makes SDL unloadable, and the headless verbs still run with it unloadable.",
+        "An allocation test proves exactly 0 bytes per warmed frame with 64 sounds and one music track playing, and the JSON view counts voices playing, voices refused and blocks mixed.",
+        "A bench scenario measures that same frame, named in progress.md with its budget, so the owner's PC has something to run; its baseline is not recorded in this task."
+      ],
+      "depends": ["T6", "T7"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Prove a data mod and a code mod reach sound, and give the sample one",
+      "acceptance": [
+        "A data-only test pack replaces one of the sample pack's sounds and adds a sound of its own; a test loads both packs and finds the replacement's samples playing under the original ID and the added ID playing too.",
+        "The same pack patches a bus def to a different volume, which changes the rendered mix of a running voice; a test asserts the samples before and after.",
+        "`TestMod.Presentation` plays a sound of its own through the public API only, with none of the audio assembly's internals visible to it, which the existing presentation-mod architecture test covers now that it lists the new assembly.",
+        "The visible sample plays a sound effect and a music track, each made by code or under a free licence recorded beside the file with its source; the sample opens a device only when its own switch asks for it, and the sample's capture tests stay silent and unchanged.",
+        "The sample's command line and that switch are written down in progress.md for the summary, and `econ content validate` over the sample's and the test mod's packs stays green."
+      ],
+      "depends": ["T4", "T6", "T7"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Measure the sound frame on the owner's PC and record its first baseline",
+      "acceptance": [
+        "A Release run of the bench scenario T8 added, on the owner's PC in a quiet window, has the frame thread's share of 64 sounds and one music track at a median of at most 0.1 ms and exactly 0 bytes per frame; progress.md holds the numbers, the exact command and the load the PC was under.",
+        "Ten minutes of that same load gives 0 underruns, read from the starvation count in the JSON view; the number and the command go in progress.md.",
+        "The scenario's first baseline for this PC is committed and no existing baseline is re-recorded. A miss follows goal.md *Performance*: record it, leave only this task blocked, and the summary lists it as open with its command and its budget."
+      ],
+      "depends": ["T8"],
+      "passes": false,
+      "blocked_by": "waits on a quiet window the orchestrator arranges"
+    }
+  ]
+}
