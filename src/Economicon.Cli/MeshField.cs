@@ -144,10 +144,14 @@ internal sealed class MeshField : IDisposable
         _mesh is { IsReady: true } && _stripe is { IsReady: true } && _geometry is { IsCompleted: true };
 
     /// <summary>
-    /// Whether the renderer is still carrying the field's geometry to the GPU. It refuses to release a mesh
-    /// it is writing to, so a caller that throws the field away this early draws frames until this clears.
+    /// Whether the renderer is still carrying the field's geometry to the GPU, the first time or any later
+    /// one. It refuses to release a mesh it is writing to, so a caller that throws the field away this early
+    /// draws frames until this clears. A replacement leaves the earlier version drawable, so
+    /// <see cref="Ready"/> alone says nothing about one: the measured window of the combined scene replaces
+    /// this mesh while it draws (<see cref="UploadRun"/>), and a pass cut short there would otherwise release
+    /// a mesh the renderer is still writing to.
     /// </summary>
-    internal bool Pending => _mesh is not null && !this.Ready;
+    internal bool Pending => _mesh is not null && (!this.Ready || _mesh.IsPending);
 
     /// <summary>
     /// Makes the field's mesh and line texture on <paramref name="renderer"/>, once, and asks for the
