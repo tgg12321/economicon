@@ -19,8 +19,10 @@ internal sealed class SpriteOrder
     private const int KeyBytes = sizeof(int) + 1;
 
     // The sprites' indices in the order they are drawn, and the buffer each counting pass moves them through.
-    private readonly int[] _order;
-    private readonly int[] _ordering;
+    // A moving pass swaps the two rather than copying one onto the other, so which array holds the order is
+    // whatever the last moving pass left (progress.md, T16).
+    private int[] _order;
+    private int[] _ordering;
 
     // Where each pass's own run of them begins, with the end of the last pass's run at the end.
     private readonly int[] _passStarts = new int[SpriteQueue.PassCount + 1];
@@ -48,11 +50,6 @@ internal sealed class SpriteOrder
     internal void Take(ReadOnlySpan<ulong> keys, ReadOnlySpan<int> spritesPerPass)
     {
         _count = keys.Length;
-        for (var index = 0; index < _count; index++)
-        {
-            _order[index] = index;
-        }
-
         BySortKey(keys);
 
         _passStarts[0] = 0;
@@ -71,25 +68,35 @@ internal sealed class SpriteOrder
     // and nothing allocated. Measured against a comparison sort at 100,000 sprites: 0.76 ms against 8.2 ms
     // (progress.md, T6). The keys are read from an array of their own rather than from the sprites, so a
     // counting pass walks 8 bytes a sprite instead of chasing one field of a 56-byte record (progress.md, T8).
+    //
+    // Every byte's digits are counted in the one walk that numbers the sprites, because a histogram does not
+    // depend on the order its items are in: a byte the keys have in common then costs nothing instead of its
+    // own walk over them. Measured over a frame-load frame's 130,130 keys, which move in two of the five
+    // bytes: 0.89 ms against 0.74 ms (progress.md, T16).
     private void BySortKey(ReadOnlySpan<ulong> keys)
     {
-        Span<int> starts = stackalloc int[Digits];
+        Span<int> starts = stackalloc int[KeyBytes * Digits];
+        starts.Clear();
+        for (var index = 0; index < _count; index++)
+        {
+            var key = keys[index];
+            _order[index] = index;
+            for (var pass = 0; pass < KeyBytes; pass++)
+            {
+                starts[(pass * Digits) + DigitOf(key, pass * BitsPerDigit)]++;
+            }
+        }
+
         for (var pass = 0; pass < KeyBytes; pass++)
         {
-            var shift = pass * BitsPerDigit;
-            starts.Clear();
-            for (var index = 0; index < _count; index++)
-            {
-                starts[DigitOf(keys[_order[index]], shift)]++;
-            }
-
+            var digits = starts.Slice(pass * Digits, Digits);
             var running = 0;
             var busiest = 0;
             for (var digit = 0; digit < Digits; digit++)
             {
-                var here = starts[digit];
+                var here = digits[digit];
                 busiest = Math.Max(busiest, here);
-                starts[digit] = running;
+                digits[digit] = running;
                 running += here;
             }
 
@@ -101,13 +108,14 @@ internal sealed class SpriteOrder
                 continue;
             }
 
+            var shift = pass * BitsPerDigit;
             for (var index = 0; index < _count; index++)
             {
                 var sprite = _order[index];
-                _ordering[starts[DigitOf(keys[sprite], shift)]++] = sprite;
+                _ordering[digits[DigitOf(keys[sprite], shift)]++] = sprite;
             }
 
-            _ordering.AsSpan(0, _count).CopyTo(_order);
+            (_order, _ordering) = (_ordering, _order);
         }
     }
 }
