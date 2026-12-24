@@ -1009,3 +1009,57 @@ touched.
 T10 stays open as goal.md allows: list it in the summary with its command and budget. In the finish: the local full gate,
 the adversary, `summary.md`, push and stop. **Do not wait for an online run**; the orchestrator opens the pull request,
 reads its result and merges. The Mac runs only at night (owner, 2026-12-23), so its absence is no gap.
+
+## Adversary round 1 (2026-12-23), on 80937ab0: FIX FIRST
+Two blocking findings, both in `src/Economicon.UI/PresentationSwitch.cs`, both with a probe the adversary
+ran on this head. They become T12 and T13. Its own full gate was green (1,216.3s) and it checked every
+"Notes for review" line: the three renamed tests have replacements that assert strictly more, and the four
+`PublicAPI.Unshipped.txt` changes are the `WidgetLooks`/`*Tints`/`*Looks` removals plus the new theme, text
+and switch API, each with a reason recorded here. No note hides a failure.
+
+**F1 → T12 (bug).** `Advance` counts the frames drawn *while the off-thread load is still running* against
+`_mostFramesAWarmingTakes`, so a load slower than that bound reaches the first `Warming` frame with the
+budget already spent and calls `PutTheNewSetInUse(ready: false)`: the new look is published with none of
+its glyphs warmed and its text missing for the frames after. That is *Done when* 6 ("shows old values until
+everything is ready, and then changes every widget in one frame with no mixed picture") and the owner's
+"without a stutter", and it contradicts A7, which promises the bound only bites for a look needing more
+letters than fit. Reachable: the adversary measured `ThemeLibrary.Resolve` at 440 ms for 6,400 styles
+(63 frames at 144 fps, past the 60-frame bound the hosted switch test itself uses) before any file reading.
+No test drives frames during the load, so nothing caught it.
+
+**F2 → T13 (bug).** `Begin` resets `_faults`, `_loaded`, `_toWarm` and the counters but not `_failure`, so a
+load that threw (a theme or language ID no pack declares) is re-thrown out of the *first frame of the next
+switch*. The ordinary host loop reaches it: frame N begins the bad switch, the background thread stores the
+failure, frame N+1 sees `Refused`, begins a good switch, and that frame's `Advance` throws naming the theme
+the game is no longer switching to. Nothing catches it, so it leaves the frame callback. The existing
+`Begin_AfterALoadThatThrew_StartsOverAndSwitches` only covers the case where a frame consumed the throw
+first.
+
+**Nothing disagreed with.** Both findings reproduce as described.
+
+**Follow-ups from round 1, not tasks** (none is reached by a *Done when* item or by the goal's own use):
+(1) `ThemeLibrary.Resolve` is quadratic in the number of loaded styles (`SlotsOf`'s `slots.Contains` plus
+`RecordTheSlot` walking every style per slot): 1.4 ms at 400 styles, 22.9 ms at 1,600, 440 ms at 6,400. It
+runs off the frame thread, so no budget breaks; it is what makes F1 reachable, and T12 fixes the bound
+rather than the cost. (2) Raising `GlyphsAskedPerWarmingFrame` from 256 to 1<<20 keeps all 1,210 UI tests
+green: the per-frame glyph share is not pinned by a test, because the supply's own pixel budget covers the
+frame cost. (3) `Premultiplied` truncating instead of rounding to nearest keeps everything green, so the
+claim that it premultiplies as the PNG decoder does is untested for a channel where the two differ.
+(4) Dropping `chosen == NoLanguage ? theDefault : chosen` in `TextLibrary.Publish` keeps everything green:
+"a language a host chose before this load stays chosen" is unprotected, and nothing in the repo reloads
+content mid-run yet. (5) `LoadedTextsJson.WriteTexts` is O(n^2) over wordings with no output limit, which at
+the 10,000 texts measured here would be slow and large; it belongs with the resolved-theme verb follow-up
+T9 left. (6) `ThemeLibrary._loaded` is read and written without `Volatile`, unlike the text library's
+equivalent; reference writes are atomic, so the only effect is a possibly stale read on a weak memory model.
+(7) Text numbers are rebuilt per content load (`NumberOf` sorts the IDs), so a number a game cached itself
+across two loads would read another text; `BoundValues.Reword` re-asks, which covers every path in the repo.
+
+**Noted, not this goal's doing.** `econ bench engine --only engine:table-load` fails its own budget and its
+recorded baseline on this PC on *both* this head and the merge base (median ~12-13 us against a 6.5 us
+baseline), while the paired comparison of the two is 0.91 (0.81-1.03) with 0 allocated bytes. Something
+before this goal, or this machine's state under the agent job's core mask, has drifted from the recorded
+baseline. No baseline is re-recorded here (that is the owner's call); it goes to him in the summary.
+
+**CI.** `ci.yml` runs on a pull request, a push to `main`, the nightly schedule or `workflow_dispatch`, and
+`gh workflow run` is outside the set agents may use, so no run exists on the branch head. The pull request
+the finish opens is what starts it.

@@ -157,6 +157,30 @@
       "depends": ["T9"],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Count only the warming frames against the bound a switch is given",
+      "acceptance": [
+        "Frames drawn while the off-thread load still runs are not counted against the frames a warming is allowed: the count the bound is compared against starts when the state moves to warming.",
+        "A test draws frames during a held load and then lets it finish, and the switch still warms every glyph the new set needs before it is put in use (the adversary's probe: with a bound of 5 and 5 frames drawn while the load is held, the set comes into use only once its 3 glyphs are warmed). It fails when the fix is reverted.",
+        "The frames a switch takes are still counted and reported as before, and the existing switch tests, the hosted switch test and the 0-byte frame tests stay green."
+      ],
+      "depends": ["T11"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Start a switch with no failure left over from the one before it",
+      "acceptance": [
+        "Beginning a switch clears the failure a previous load stored, so no frame of the new switch throws what the old one threw.",
+        "A test begins a switch whose theme no pack declares, waits for that load, begins a good switch without drawing a frame in between, and draws: nothing is thrown and the good set comes into use. It fails when the fix is reverted.",
+        "The existing tests that a frame reports a refused load, and that a switch after a consumed throw starts over, both stay green."
+      ],
+      "depends": ["T11"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
