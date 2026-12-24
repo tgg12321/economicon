@@ -490,3 +490,10 @@ the session I ran `econ run`, `econ replay --json` and `econ run --save/--load` 
   identical to `main` on this branch, so it is not this goal's and is recorded here rather than fixed.
 - The scratch folders the fixtures build in lie outside the repository, under the user folder as
   `economicon-quality-tests/<id>`, and are removed by the fixtures themselves.
+- **The SDL flake again, on the committed tree.** The check the session's stop gate ran came back red in
+  485.5s on the rendering and UI fixtures: a control client read "end of the stream", and every fixture that
+  builds an app then failed its setup with `SDL is already running in this process`, which reads as one
+  undisposed app cascading through the rest. The same tree was green before the commit (345.4s) and green
+  again straight after (187.4s), both with half of this PC going to other programs, and nothing of this task
+  touches rendering, the UI or the control API. The same flake under load is recorded in
+  `work/m5-widgets/progress.md`, where it was also not reproducible.
