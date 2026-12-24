@@ -639,3 +639,132 @@ keep their reasons in those entries.
 - The committed layout packs cannot validate clean through `econ content validate` while the tool registers
   no view models (A4, already an owner-review assumption). A pack's own code bringing its view models to the
   tool, the way T7 brings its widget kinds, would close it.
+
+### Decision: how a mod's widget kind declares the properties the engine has no name for (T7, 2026-12-24)
+T1 settled that one `WidgetDef` carries the union of the properties the engine's own kinds read, and recorded
+that "nothing in *Done when* needs a mod kind to carry a property the engine has no name for - T7 asks only
+that a mod's kind be used by ID". T7's second acceptance item asks for more than that: *the mod declares the
+properties its kind takes, with no engine file naming that kind or its properties*. The stand-in mod's bar is
+full at a warmth (`WarmthBar(face, pixelSize, warmest)`), and no field of `WidgetDef` means that.
+
+**Options**
+1. *Read a field of the union that is close enough.* `wholeRange` (`WholeRangeDef`, the numbers a number field
+   accepts) would hold a coldest and a warmest, and nothing in the engine would change. But the engine would
+   then be the thing that named the bar's property, under a name written for another kind, and the next mod
+   whose kind needs two numbers of its own would be back here. It also reads wrongly in a file: a bar is not a
+   field of whole numbers.
+2. *An open bag of name-and-value pairs on `WidgetDef`.* One field (`properties`) a kind reads by name. It
+   needs no def type per kind, but every value arrives as text to be parsed by hand, nothing is checked until
+   the kind looks, and the loader's own refusals - a field of a type a def file cannot hold, a reserved name,
+   a field neither required nor nullable (`DefTypeRegistry.ReasonItCannotBind`,
+   `src/Economicon.Content/DefTypeRegistry.cs:138-152`) - would stop at the bag's edge.
+3. *A def record of the mod's own, deriving from `WidgetDef`, registered as a def type beside the kind.* The
+   mod writes `WarmthBarDef : WidgetDef` with `required long Warmest`, registers it under
+   `testmod:warmth-bar-widget` with a serializer context of its own, and reads it back in `StateFrom`. The
+   engine's only change is that `WidgetDef` is no longer sealed: `ScreenLibrary.Load` already matches
+   `case WidgetDef written` (`src/Economicon.UI/ScreenLibrary.Load.cs:65`), `PackWidget.Written` already holds
+   a `WidgetDef`, and `WidgetType.StateFrom` already takes one, so a derived record travels the whole path
+   unchanged.
+
+**Sources** (opened this session)
+- The loader's own rules for a def record: `DefTypeRegistry.ReasonItCannotBind` and `ReasonAFieldCannotBind`
+  (`src/Economicon.Content/DefTypeRegistry.cs:133-186`), `DefFieldType.Of`
+  (`src/Economicon.Content/DefFieldType.cs:15-38`) - a nullable `long` is not a field a def file can hold,
+  which is why `Warmest` is `required`.
+- T1's own decision record above, which weighed a def type per widget kind and set it aside as additive:
+  "Adding per-kind def types later is additive: `WidgetDef` keeps serving the engine's kinds." This task is
+  that addition, for one mod kind, and the engine's kinds are untouched.
+- The experiment that settled it: `System.Text.Json`'s generator writes metadata for a derived record's
+  inherited fields. Registering `WarmthBarDef` produced generated metadata for `PixelsDef`, `ColumnDef`,
+  `PaddingDef`, `StepRangeDef`, `WholeRangeDef` and `IReadOnlyList<ColumnDef>` - every nested record of the
+  base - and the load binds `screen`, `kind`, `holder`, `width` and `height` off the mod's record
+  (`ModWidgetLayoutTests.Load_TheModsOwnWidgetInAFile_IsLaidOutInTheBoxThatFileAsksFor` reads the box the
+  tree gave it). Under option 1 or 2 that evidence is not needed and not had.
+
+**Chosen:** option 3. A kind whose properties the engine has no name for declares a record of its own; a kind
+whose properties the union already carries writes `engine:widget` and declares nothing, which is every engine
+kind and every data-only pack of T6. The two IDs a file then writes - the def type in `type` and the kind in
+`kind` - answer different questions: the def type says what fields the entry has, the kind says what code
+builds and draws it. Reversible in one direction only: unsealing a record cannot be undone without breaking
+whatever derived from it, which is why the engine's change is one word and no new member.
+
+## 2026-12-24: T7 - a C# mod's own widget kind, by ID, in its own pack's layout file
+
+**What changed.** One word of engine code and the rest in the mod. `WidgetDef` is no longer sealed, so a
+widget kind can declare a def record of its own carrying what the engine has no name for (the decision above);
+nothing else in `src/` moved, and no engine file names the mod, its kind, its def type or its field. The
+stand-in presentation mod gained `WarmthBarDef` (the engine's widget fields plus `warmest`), an internal
+serializer context for it, a module registering that def type through the one public call, and two overrides
+on `WarmthBarType`: `StateFrom`, which builds the bar from the warmth its own record wrote, and
+`ReportWhatItCannotUse`, which reports an entry written under another def type and a warmth no bar can be
+full at. The pack `testmods/packs/testpack-mod-screens` (ID `testmod.floor`) is the mod's own data: a screen,
+a column and a heading of the engine's kinds, and a bar of the mod's, named by the ID the mod registered it
+under.
+
+**Evidence.** `GREEN in 229.8s` (build, fast tests, guard scan). Six new tests in `ModWidgetLayoutTests`,
+each reading the result off the widget tree the load builds or off the faults it reports:
+`Load_TheModsOwnPackNamingItsOwnWidgetKind_BuildsThatKindOnTheScreenItDeclares`,
+`Load_AWarmthBarWrittenUnderTheModsOwnDefType_IsFullAtTheWarmthThatFileAsks` (a click at the bar's right-hand
+end reads back the 20 degrees the file wrote, so the property reached the kind through `StateFrom`),
+`Load_TheModsOwnWidgetInAFile_IsLaidOutInTheBoxThatFileAsksFor` (the engine's own `width` and `height` bind
+off the mod's record and the tree lays the widget out in them),
+`Load_AWarmthBarWrittenUnderTheEnginesOwnDefType_ReportsThatItCarriesNoWarmestAtItsOwnLine`,
+`Load_AWarmthBarFullAtNoWarmthAtAll_ReportsThatWarmthAsOneNoBarCanBeFullAt` (a bar the mod's own code would
+throw over is refused where it is read instead), and
+`Load_ALayoutNamingAKindNothingRegistered_ReportsItAndNamesTheModsOwnKindsAmongTheRegistered`. One new guard
+test, `ModWidgetKindNamesTests.NoFileTheEngineShips_NamesTheModsOwnWidgetKindsOrWhatOnlyTheyRead`, scans every
+file under `src/` for the mod's two kind IDs, its registrant, its def type and the field only its kind reads.
+
+Each test was checked to catch what it is for: with `StateFrom` taken off the kind, three of the five fail
+(the two that read the bar's state and the one that lays it out, which the tree reaches through
+`StartLayout`); with `ReportWhatItCannotUse` taken off, the two fault tests fail with no fault at all. The
+last is held by the registry it loads against: it names the mod's own kinds in the message, which only a load
+carrying the mod's code can print. The guard test fails the moment any engine file names one of those five strings.
+
+**What I looked at, not only the tests.** `econ content validate` over the committed pack. The engine's own
+tool registers no def type of the mod's, so it reports
+`binding testmod.floor/defs/screens.json:12:13: unknown-def-type: no def type 'testmod:warmth-bar-widget' is
+registered, so nothing says what fields a def of it has`, exit 1 - at the mod's own file and line, which is
+A3 and A4 again: checking a mod's screens needs the mod's code, and the engine's tool has none. A scratch pack
+naming the mod's kind under the engine's own def type gives the third acceptance item straight from the CLI:
+`checks scratch.look/defs/screens.json:4:44: unknown-widget-kind: 'testmod:warmth-bar' is no kind of widget
+this game registered. Registered: engine:row, engine:column, ... engine:tooltip.` - pack, file, line, and
+every kind that is registered.
+
+**Decisions.** The def-record question has its record above. The rest were routine, one line each:
+- Chose a committed folder pack under `testmods/packs` over def text written into a test folder, as T6 did:
+  the acceptance asks for the mod's own pack, and these are the same bytes on every machine. The two fault
+  tests still write their pack, because a pack committed to be wrong would have to be left out of the
+  committed-pack sweep.
+- Chose `carriesCode: false` on that pack: the mod's assembly reaches a load as a project reference, the way
+  every other test of this mod's code reaches it, and the one pack committed with an assembly in it
+  (`testrebuilt`) is committed that way only because CI compares its fingerprint across three machines.
+- Chose to name the engine's `WidgetDef` in full inside the mod and its test project: this mod's simulation
+  side declares a `WidgetDef` of its own (a widget in the shop's sense) and the enclosing namespace finds that
+  one first.
+- Chose `internal` for the mod's serializer context: only the mod's own module hands it to the registry, and a
+  public one would put a generator's whole output in the mod's declared API.
+
+**Notes for review, with reasons.** The four the check lists are earlier tasks' and keep their reasons in
+those entries; `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` is T5's note and now also this task's.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `WidgetDef`'s record members are declared `virtual` now rather
+  than sealed, which is what unsealing the record means to the API analyzer. No member was added or removed.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: the mod declares its new def record, its module and
+  its def-type ID, as it declares everything else it makes public.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the exemption that lets a presentation
+  assembly carry the statics a JSON source generator writes now names two assemblies rather than one. See A7 -
+  a mod that declares a def type can only carry that type's metadata itself, and the check still fails on any
+  static the mod's own code declares.
+- `tests/Economicon.Quality.Tests/TestPackNamesTests.cs` and `CommittedPackTests.cs` gained the new pack's
+  folder, its ID and its place in the committed load order: both read what is on disk and compare it against a
+  list, so a pack committed by this task belongs in both. Neither is a loosened check.
+- `EngineFiles` and `RepoPathOf` moved out of `TestPackNamesTests` into `EngineSource`, because the new guard
+  test scans the same files; nothing about either changed.
+
+**Follow-ups.**
+- A mod's screen cannot be looked at through `econ`: the tool registers neither the mod's widget kinds nor its
+  def types, so it reports the def type as unknown (A3, A4). A pack's own code bringing its def types and
+  kinds to the tool would close it, and would close T6's follow-up about view models at the same time.
+- A widget kind whose properties the engine has no name for now needs a def type of its own; a kind that only
+  wants one extra number pays for a record, a serializer context and a module. If several kinds ever want
+  that, a shared way for a mod to declare one is the thing to look at, not a field on `WidgetDef`.

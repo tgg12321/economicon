@@ -140,6 +140,39 @@ public class ModWidgetLayoutTests
     }
 
     /// <summary>
+    /// A bar with no warmth to be full at has no share of itself to fill, and the kind refuses it at load
+    /// rather than when the screen opens: a bad pack fails loudly where it is read
+    /// (.claude/rules/moddability.md).
+    /// </summary>
+    [Test]
+    public void Load_AWarmthBarFullAtNoWarmthAtAll_ReportsThatWarmthAsOneNoBarCanBeFullAt()
+    {
+        using var folder = TestFolder.Create();
+        var screens = Library();
+
+        var load = Written(screens, folder, """
+            [
+              { "type": "engine:screen", "id": "testpack.bars:screen" },
+              { "type": "testmod:warmth-bar-widget", "id": "testpack.bars:bar",
+                "screen": "testpack.bars:screen", "kind": "testmod:warmth-bar", "warmest": 0 }
+            ]
+            """);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FieldOutOfRange));
+            Assert.That(load.Errors[0].Where.Pack, Is.EqualTo(WrittenPack));
+            Assert.That(load.Errors[0].Where.Path, Is.EqualTo(Defs));
+            Assert.That(
+                load.Errors[0].Where.Line,
+                Is.EqualTo(4),
+                "at the line the warmth itself is written on, not at the entry's");
+            Assert.That(load.Errors[0].Message, Does.Contain("0"));
+        });
+    }
+
+    /// <summary>
     /// The kinds a modder may name are the engine's and whatever code a load brought beside them, so the
     /// fault for a kind nothing registered lists the mod's own kinds too.
     /// </summary>

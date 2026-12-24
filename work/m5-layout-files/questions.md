@@ -102,3 +102,20 @@ classes decide them.
 **To change it later:** the fields are `WidgetDef.Width` and `WidgetDef.Height` and the tree reads them in one
 place (`ScreenLibrary.TheBox`). If T8 moves sizes into a style class, a pack that wrote them on the widget
 would have to be rewritten, which is the cost of having them now.
+
+## A7 (T7, 2026-12-24): Owner review: a mod with screens of its own keeps a little setup of its own, which the engine forbids itself
+**Question:** A presentation assembly is held to keeping no setup of its own, and a mod that describes its own
+screen parts in data cannot be read without the small amount of setup the compiler writes for it. Does that
+rule bend for a mod, and how far?
+**Options:**
+- *Let the compiler's own setup through, for an assembly that reads content of its own.* This is already
+  allowed for the sample program that reads how a scene should look, for the same reason and after the same
+  review. It now covers the stand-in mod as well. Anything the mod's own code keeps still fails the check.
+- *Have the engine read the mod's parts instead.* Then the engine names the mod's widget and what it reads,
+  which is the one thing this task is for; a widget kind only the engine could ship is not a mod's widget.
+- *Drop the rule for mods.* Nothing would then catch a mod keeping state of its own across games, which is
+  what the rule is there to catch.
+**Chosen:** the first. The allowance is the same one the owner already reviewed, extended from one assembly to
+two, with the test that tells the compiler's setup from the code's own left exactly as it was.
+**To change it later:** the second option is the only other one that keeps the rule, and it undoes this task:
+every mod widget would need a name in the engine.
