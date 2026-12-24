@@ -1480,3 +1480,20 @@ progress-note change needing no review).
 - The fast check is load-sensitive beyond allocation assertions: the simulation driver can time out on a busy
   PC (above). Merged code, not this goal's, but worth the owner knowing the gate can go red for a reason that
   is not the code.
+
+## Finish (2026-12-23): the gates, before and after
+
+- **The full gate at this head** (code head `b8ac4d9c`; the commits after it are notes and status only):
+  `pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in 1,572.4s** (build 151.3s, tests (all) 1,405.0s,
+  guard scan 15.7s), five notes for review and no failure.
+- **The same gate at the merge base** `d02e9376`, measured in a throwaway detached worktree beside this one
+  (now removed) so *Done when* 8's "before and after" is a real pair on this PC rather than a figure from
+  another goal: **GREEN in 1,224.8s** (build 135.0s, tests (all) 1,080.8s, guard scan 9.0s). The goal adds
+  347.6s, nearly all of it tests (+324.2s), for the roughly 390 test cases it adds, among them the drawn-host
+  and allocation ones. Neither run shared the PC with anything of the owner's.
+- **`tradegame-game` unchanged**, pointed at this worktree with `EngineRoot`: `scripts/check.ps1 -Full`
+  **GREEN in 103.0s** (build 43.5s, tests (all) 54.5s, guard scan 4.9s), exit 0, with `git status --porcelain`
+  empty there before and after.
+- **No online run yet**, for the reason round 1 recorded: the check workflow runs on a pull request, on `main`,
+  nightly or by hand, and `gh workflow run` is outside the set an agent may use. CI runs when the pull request
+  opens.
