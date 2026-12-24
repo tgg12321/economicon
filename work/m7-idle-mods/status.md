@@ -1,3 +1,3 @@
-**Now:** Both mods run together and agree on every machine; saves and fingerprints next
+**Now:** Saves now refuse to open without the mods they need; the screens wait on other work
 **Health:** on-track
-**Updated:** 2026-12-24T03:18:46Z
+**Updated:** 2026-12-24T04:46:00Z

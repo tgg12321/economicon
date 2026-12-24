@@ -54,6 +54,7 @@ public partial class IdleGameCodeModBuildTests
         [".cs", ".csproj", ".config", ".props", ".targets", ".json", ".cache", ".editorconfig"];
 
     private ScratchFolder _folder = null!;
+    private ScratchFolder? _rebuild;
     private BuildResult _build = null!;
 
     /// <summary>
@@ -73,7 +74,32 @@ public partial class IdleGameCodeModBuildTests
     }
 
     [OneTimeTearDown]
-    public void RemoveTheFolder() => _folder.Dispose();
+    public void RemoveTheFolder()
+    {
+        _folder.Dispose();
+        _rebuild?.Dispose();
+    }
+
+    /// <summary>
+    /// The same committed sources built a second time, in a second modder's folder: what a modder has after
+    /// rebuilding their copy of the mod, and what another player who built the same sources themselves has.
+    /// Built on the first case that asks for one, and once.
+    /// </summary>
+    private async Task<string> TheSecondBuildOfTheModAsync()
+    {
+        if (_rebuild is null)
+        {
+            var feed = await PackedFeed.OfThisCheckoutAsync();
+            var folder = ScratchFolder.CreateOutsideTheRepository();
+            folder.Write(ModRestoreSettings.FileName, ModRestoreSettings.OnlyFrom(feed));
+            CopyTheCommittedModInto(folder);
+            var build = await DotnetBuild.RunAsync(folder.PathOf(ModProject), BuildTimeout);
+            Assert.That(build.ExitCode, Is.Zero, build.Output);
+            _rebuild = folder;
+        }
+
+        return ThePackBuiltIn(_rebuild);
+    }
 
     // The bug this catches: the mod gaining something it can only be built with here - a project reference,
     // a repository setting, a package the engine does not ship - so the folder a modder is handed does not
@@ -185,8 +211,10 @@ public partial class IdleGameCodeModBuildTests
             .GetProperty("hash").GetString()!;
 
     /// <summary>The pack folder the build laid out beside the mod's build output.</summary>
-    private string TheBuiltPack() =>
-        Path.Combine(Path.GetDirectoryName(_folder.PathOf(ModProject))!, "bin", "Debug", "net10.0", "pack");
+    private string TheBuiltPack() => ThePackBuiltIn(_folder);
+
+    private static string ThePackBuiltIn(ScratchFolder folder) =>
+        Path.Combine(Path.GetDirectoryName(folder.PathOf(ModProject))!, "bin", "Debug", "net10.0", "pack");
 
     /// <summary>What that pack holds, as paths within it, in path order.</summary>
     private string[] FilesInTheBuiltPack() =>
@@ -201,7 +229,9 @@ public partial class IdleGameCodeModBuildTests
     /// The mod as it is committed, copied into the modder's folder. Build output is left behind: a modder
     /// receives the sources, and a copy of this checkout's own build would be the thing under test.
     /// </summary>
-    private void CopyTheCommittedMod()
+    private void CopyTheCommittedMod() => CopyTheCommittedModInto(_folder);
+
+    private static void CopyTheCommittedModInto(ScratchFolder folder)
     {
         var committed = Path.Combine(Worktree.Root, "samples", ModFolder);
         foreach (var file in Directory.EnumerateFiles(committed, "*", SearchOption.AllDirectories))
@@ -212,7 +242,7 @@ public partial class IdleGameCodeModBuildTests
                 continue;
             }
 
-            var copy = _folder.PathOf(Path.Combine(ModFolder, within));
+            var copy = folder.PathOf(Path.Combine(ModFolder, within));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             File.Copy(file, copy);
         }

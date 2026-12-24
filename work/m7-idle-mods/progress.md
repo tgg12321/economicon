@@ -557,3 +557,129 @@ in T4's entry.
 - The CI job pays for a whole-solution pack on each machine. If more goals need a built mod in CI, packing
   once in a job of its own and uploading the feed as an artifact would save that three to four minutes a
   machine.
+
+## 2026-12-24 - T6: saves and fingerprints with both mods on
+
+**What changed.** Four of the idle game's stores keep one row per def, in the content's own order, and nothing
+in the state said which def a row was for. Each now carries a last column naming it: `idle:prices` the good,
+`idle:kinds` the workshop kind, `idle:upgrades` the upgrade and `idle:restarts` the restart, written once as
+the world is built (`IdleModule.NameTheDefOfEachRow`, `IdleModule.TheRowsOfEachDef`) and never again. Appended,
+so every field index a scenario claim or a test already used is the index it was. Two test files hold the goal
+items: `tests/IdleGame.Tests/IdleGameModSaveTests.cs` (the refusal, and that each row names its own def) and
+`tests/Economicon.Quality.Tests/IdleGameCodeModBuildTests.SavesWithIdleGameMod.cs` (the four items end to end
+over the built C# mod). `ModdedWorld` now also takes the fingerprint of its load, which is what a peer of that
+world claims at the start of a shared game.
+
+**Why the game and not the engine.** The engine's rule for a missing pack is `m3`'s, which the owner approved:
+a pack is gone only when the saved state still *refers* to content it held, and a pack nothing needs may be
+uninstalled (`src/Economicon.Sim/ContentRemap.cs:181`, and its own goal item "Removing an unused pack still
+permits loading"). The idle game's state referred to content by row position alone, so there was nothing for
+that rule to find - and the data mod adds one good, recipe, workshop kind and upgrade and removes one of each,
+so the stores either side of it have exactly the same number of rows. A save made with the mod loaded into a
+world without it with no word at all, and the game broke its own `idle:prices-in-band` rule on the next tick.
+Design section 4.3 already required the fix: state refers to content by dense integer ID "and every snapshot
+therefore carries the table that maps them back to `pack:name`". The game carried the numbers and not the
+table. The options are in questions.md, A5.
+
+**The four acceptance items, and what proves each.**
+
+1. *A mod missing.* `Save_OfBothMods_ReadWithoutTheDataMod_IsRefused_NamingThatPack`: exit 3, nothing loaded,
+   and the message names the pack and every def of it the state still holds. The rule that applies is the one
+   above - design section 6, the load is refused with a list of exactly what is missing - and it applies
+   because the state now names that content. Without the C# mod the refusal is the save head's module check
+   instead (`Save_OfBothMods_ReadWithoutTheCodeMod_IsRefused_NamingTheModuleThatIsGone`), naming
+   `idle.code:salvage`, which names the pack.
+2. *Carries on where it left off.* `SaveOfAWorldOfBothMods_LoadedAndPlayedOn_ReachesTheHashOfAWorldThatNeverStopped`
+   takes a world of all three packs a bot has played 48 ticks of, saves it, reads it back into a world of the
+   same three packs and ticks both once: same tick, same final state hash.
+   `Run_ContinuedFromASaveOfBothMods_TakesEveryCheckpointTheUnbrokenRunTook` does it through `econ run`: the
+   shipped scenario cut at tick 1,600 with `--save`, carried on with `--load`, and every checkpoint the
+   continued run took is the unbroken run's, from the tick of the save onwards.
+3. *Fingerprints differ.* One case per cause: the data mod's content changed (one cost base, 400 to 401) moves
+   the value and the content hash and leaves the pack list alone; its version changed (1.0.0 to 1.0.1) moves
+   the value and the pack list; and a save made with one build of the C# mod, read over a second build of the
+   same sources, reports the pack whose code moved with both hashes and is not refused for it
+   (`Save_OfBothMods_ReadOverARebuildOfTheCodeMod_SaysThatPacksCodeMoved`). A version change moves the content
+   hash too, because the canonical form a load is hashed over carries each def's pack version; the pack list
+   is what says plainly which version is loaded.
+4. *Peers whose mods differ.* Two worlds of the same three packs less one, handed to `PeerGroupBuilder` with
+   the fingerprint each of them loaded. Without the data mod the peers' stores are identical and the start is
+   refused over the content, naming `idle.mod`
+   (`Peers_OfTheGameWithAndWithoutTheDataMod_AreRefusedBeforeTheirFirstTick_NamingThatPack`). Without the C#
+   mod the group is refused one step earlier still, over the store the other peer holds and this one has not,
+   `idle.code:heap`. Neither peer runs a tick.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 92.1s, the same four "Notes for review"
+lines T4 and T5 gave and no new one. `IdleGameCodeModBuildTests` 27 passed (the 21 of T2 to T5 and the six
+here); `IdleGame.Tests` 118 passed, the three of `IdleGameModSaveTests` among them.
+
+**What I looked at, not only the tests.** Over the install `.github/idle-mods-trail.ps1` built in `tmp/t6`
+(the pack, the mod built from the feed alone, the three packs side by side), by hand:
+
+- `econ run without-the-data-mod.json --load halfway.esav` printed `Packs that are gone: 1 (idle.mod).
+  Content that is gone: 3 (idle.mod:cutter (1 in state), idle.mod:gem (1 in state), idle.mod:sharper-saws
+  (1 in state))`, then `Nothing was loaded. 1 pack missing: idle.mod` and the three names with their counts.
+  Before the change the same command loaded the save without a word and the run broke a rule on its first
+  tick.
+- `econ run without-the-code-mod.json --load halfway.esav` printed `The save is not of this world's modules:
+  'idle.code:salvage' 1.0.0 is in the save and not in this world.`
+- The shipped scenario run whole ends at tick 1999 on `99036c8d9d3f19a6` with all seven claims held; cut at
+  1,600 and carried on, every checkpoint of the second leg (1600, 1700, 1800, 1900) is the whole run's.
+- The whole run's hash moved from T5's `b9157e3eea5fa87b` to `99036c8d9d3f19a6`: the four new columns are
+  state, so they are in the hash. Nothing compares against a recorded idle hash - the CI trail compares one
+  machine against another, not against a committed baseline - so this is a new number and not a broken one.
+
+### Decision: where to make the idle game's saves honest (T6, 2026-12-24)
+**Options:**
+
+- *A content reference in each store the game keeps a row per def for (chosen).* Four appended columns, each
+  written once at world build and never touched by a tick. A save then carries those `pack:name` entries in
+  its ID table, and the engine's existing rule refuses a load over content any of them is gone from, with the
+  precise list design section 6 promises. Honours design 4.3 without touching the engine, changes no existing
+  test's expectation, and makes each store readable on its own through `econ inspect`.
+- *The engine refuses any save whose pack list has lost a pack.* Shorter, and it would cover every game
+  however it lays out state. Reverses `m3`'s approved rule that a pack nothing needs may be uninstalled, and
+  takes the precise list of missing content away behind a refusal from the head, so the six cases of
+  `SampleDataModSaveTests` would be rewritten. Reopening an approved engine rule is not this goal's.
+- *One side table naming every def the rows stand for.* One store instead of four columns, and no duplication
+  across the four stores whose rows are goods. Rejected: a reader of `idle:prices` would have to cross-
+  reference another store to learn what row 2 is, where the column is right there
+  (.claude/rules/visibility.md).
+
+**Sources:** `src/Economicon.Sim/ContentRemap.cs:181` and its comment for the rule `m3` settled;
+`docs/design/2026-12-04-engine-design.md` sections 4.3, 6 and 7 for what a snapshot must carry, what a load
+with a different pack list does, and what the fingerprint covers; `docs/formats/save-file.md` lines 133 to 159
+for what a save is refused on and what a rebuilt mod is not refused for; the run above, which loaded a save
+into the wrong content before the change and is refused after it.
+
+**Chosen:** The four columns. Thirty lines of the game's own module, no engine rule reopened, and the goal
+item met by the engine's existing behaviour rather than by a new rule.
+
+**Decisions.** Chose to append the columns rather than insert them: every field index a committed scenario
+claim and every test already uses stays the index it was, and nothing but the hash moves. Chose to write them
+at registration rather than from a system: the content of a world never changes under it, a tick must not pay
+for them, and a save read into the world rewrites the column to this run's numbers for the names the save
+gave them. Chose to take `ModdedWorld`'s fingerprint in its constructor, while the pack set is open, because
+that is the only place it can be taken (`ContentFingerprint.Of`).
+
+**Notes for review.** This task added none: the four lines the check lists are T4's and T5's, with their
+reasons in those entries.
+
+**Follow-ups noticed (not tasks).**
+
+- `econ run --load` answers a save whose modules this build has not with exit 2, the usage code, where
+  `docs/formats/save-file.md` says a save a build cannot work with earns 3. The message is right and names
+  the module. Both that case and a file that is not a save at all arrive as one exception type, and two cases
+  of `RunSaveTests` expect 2 today, so telling them apart is a change of its own.
+- A run started from a save takes no checkpoint at its own last tick and judges none of its claims: both are
+  worked out as `scenario.Ticks - 1`, the last tick of a run that starts at nothing, which a run starting at
+  the save's tick never reaches (`ScenarioRun.Hashes.cs:37`, `ScenarioFile.cs:257`). A continued run's
+  checkpoints up to that tick are right, which is what T6 compares.
+- A scenario cannot name an order for a tick past its own count, so a run cut in two cannot carry its
+  remaining orders into the second leg: the orders have to fall in the leg that reaches them. An order a
+  continued run does hold is never submitted either, because `ScriptedCommands.SubmitThoseAfter` matches the
+  world's tick exactly and a tick already behind the load stops the queue.
+- The columns catch content that is *gone*. A pack list that changed but still loads (a pack added) remaps
+  each row's reference to the same name, while the game still reads the row by its index, so the two can
+  disagree. An invariant that each row's reference is the def at that index would catch it loudly; nothing in
+  this goal's use reaches it.

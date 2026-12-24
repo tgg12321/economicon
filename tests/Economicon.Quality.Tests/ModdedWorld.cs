@@ -33,12 +33,23 @@ internal sealed class ModdedWorld : IDisposable
     internal ModdedWorld(string[] packFolders, int threads = 1)
     {
         using var packs = PackSet.Open([.. packFolders]);
-        var brought = PackModules.Of(LoadedCode.Of(packs));
+        var code = LoadedCode.Of(packs);
+        var brought = PackModules.Of(code);
         Assert.That(brought.Ok, Is.True, string.Join("; ", brought.Errors));
         IModule[] modules = [new IdleModule(), .. brought.Modules.Select(module => module.New())];
-        var content = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
+        var defTypes = ModuleDefTypes.Of(modules);
+        var content = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(modules));
         Assert.That(content.Database, Is.Not.Null, string.Join("; ", content.Errors));
         Defs = content.Database!;
+
+        // Taken while the pack set is still open, as every fingerprint of a load is (ContentFingerprint.Of):
+        // what this world's peer would claim at the start of a shared game.
+        Fingerprint = ContentFingerprint.Of(
+            content,
+            packs,
+            defTypes,
+            [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))],
+            code.Fingerprinted);
 
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
@@ -69,6 +80,9 @@ internal sealed class ModdedWorld : IDisposable
     internal World World { get; }
 
     internal DefDatabase Defs { get; }
+
+    /// <summary>What this world was made with: the packs, the modules and the code those packs brought.</summary>
+    internal ContentFingerprint Fingerprint { get; }
 
     /// <summary>How many commands the ticks this world has advanced refused in all.</summary>
     internal long Refusals { get; private set; }

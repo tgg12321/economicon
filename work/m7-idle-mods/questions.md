@@ -60,3 +60,62 @@ splitting its work over thread counts is what the scenario proves.
 ticks run with the rules checked every tick and are held to never going backwards.
 **To change it later:** a test that plays the bots' run at each thread count would need a deterministic bot
 schedule and a hash taken in-process; nothing of the mods or the scenario would change.
+
+## A5 (T6, 2026-12-24): Owner review: the game now records which good or workshop each row of its state is for
+
+**Question:** A save of the idle game with the data mod on, reopened with that mod uninstalled, loaded with no
+word of warning and then broke the game's own rules on the next tick. The mod adds one good, recipe, workshop
+kind and upgrade and takes one of each away, so the stores either side have exactly the same number of rows
+and those rows stand for other content. Who is at fault, and where is it fixed?
+
+**Options:**
+
+- *The game (chosen).* Its stores keep one row per def, in the content's own order, and nothing in the state
+  said which def a row was for. The engine's rule for a missing pack is the one `m3` settled and the owner
+  approved: a pack is gone only when the saved state still refers to content it held, and a pack nothing
+  needs may be uninstalled (`src/Economicon.Sim/ContentRemap.cs:181`). With no reference in the state there
+  was nothing for the rule to find. The design doc already requires what was missing: state refers to content
+  by dense integer ID "and every snapshot therefore carries the table that maps them back to `pack:name`"
+  (section 4.3). The game carried the numbers and not the table.
+- *The engine, by refusing any save whose pack list has lost a pack.* Shorter, and it would protect every game
+  on the engine however it lays its state out. It reverses the `m3` decision above (a pack nothing needs could
+  no longer be uninstalled), and it would hide the precise list of missing content that design section 6
+  promises behind a refusal taken from the head, so the six cases of `SampleDataModSaveTests` would be
+  rewritten to expect a different refusal. A rule change of that size, over an approved one, is not T6's.
+- *Leave it and write the rule down.* Not honest: neither of the two outcomes T6's acceptance allows happens.
+  The save neither refuses nor loads under a stated rule - it loads into a world playing somebody else's
+  numbers, and the first tick breaks a rule with no word about why.
+
+**Chosen:** The game's four stores that keep a row per def - prices (a good), kinds (a workshop kind),
+upgrades (an upgrade) and restarts (a restart) - each gained a last column naming the def that row stands for,
+written once as the world is built and never again. A save now carries those names in its ID table, and a load
+over content any of them is gone from is refused by the engine's own rule, naming the pack
+(`tests/IdleGame.Tests/IdleGameModSaveTests.cs`).
+
+**To change it later:** The four columns and the loop that fills them are about thirty lines of the game's
+module. Taking them out again would restore the silent load; moving the check into the engine instead would
+mean the second option above, with the `m3` decision and the six sample cases reopened.
+
+## A6 (T6, 2026-12-24): A mod rebuilt in another folder is a different build to a save and to a peer
+
+**Question:** T6 asks that the fingerprint differ "when the C# mod is rebuilt from the same source". Does it?
+
+**Options:** Measured here, in two scratch folders outside the repository: the same sources built twice in the
+*same* folder give an assembly that is identical byte for byte (sha256
+`f73fac31160f2a98f6776a45e4fb7d9cd4d8e8476776458c4132a730b1fbb63b` both times), because the compiler's build
+is deterministic. Built in two *different* folders they differ (`f73fac31...` against `737c5bc3...`), because
+the paths of the sources go into the compilation. A modder rebuilding in place therefore keeps the same
+fingerprint; a second person who builds the same sources in their own folder does not.
+
+**Chosen:** Tested as a modder meets it: the mod is built a second time in a second modder's folder, and a save
+made with the first build, read over the second, reports the pack whose code moved and the two hashes
+(`Save_OfBothMods_ReadOverARebuildOfTheCodeMod_SaysThatPacksCodeMoved`). That is the promise
+`docs/formats/save-file.md` makes - a mod rebuilt under the version it already had is a different fingerprint,
+reported beside a run that passed and never a refusal - and it holds. The conservative side effect is real and
+worth the owner knowing: two players who each built the same sources themselves cannot join each other's game,
+because their builds are not the same bytes. Shipping the built pack, as a mod site would, gives both players
+one build and one fingerprint.
+
+**To change it later:** Making two builds of one source agree would mean mapping the source paths out of the
+compilation (`PathMap`) in the mod kit's own settings, which is a change to what the kit ships, not to the
+game or the engine.
