@@ -11,10 +11,12 @@ namespace Economicon.Reports;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every write after the first goes on a thread from the pool, never the caller's: a game publishes its save
-/// from wherever it writes one, which may be the frame thread, and the frame thread never touches a disk
-/// (goal.md's budget). Writes are coalesced - what matters is the last picture of the run, not each one - so
-/// a run that publishes often still writes at most one marker at a time.
+/// Every write after the first goes on a thread of the marker's own, never the caller's: a game publishes its
+/// save from wherever it writes one, which may be the frame thread, and the frame thread never touches a disk
+/// (goal.md's budget). A thread of its own rather than one from the pool, because a pool that is saturated or
+/// held by whatever is going wrong would leave the marker as it was, and the marker is what a run that cannot
+/// report itself is reported from. Writes are coalesced - what matters is the last picture of the run, not
+/// each one - so a run that publishes often still writes one marker at a time.
 /// </para>
 /// <para>
 /// The file is made under another name and moved into place, which the operating system does as one step, so
@@ -24,7 +26,7 @@ namespace Economicon.Reports;
 /// file with the next thing it publishes.
 /// </para>
 /// </remarks>
-internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
+internal sealed class RunMarkerFile : IDisposable
 {
     /// <summary>What a marker file is called, which is how a start finds them.</summary>
     internal const string Extension = ".marker";
@@ -42,16 +44,21 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
     private const int RandomIdDigits = 6;
 
     // How long a write waits for a reader to let go of the marker (see ItMovesIntoPlace). Long enough for any
-    // read of a file this size, and short enough that a pool thread is never held by it to speak of.
+    // read of a file this size, and short enough that nothing is held by it to speak of.
     private static readonly TimeSpan WhileSomethingReadsIt = TimeSpan.FromMilliseconds(250);
+
+    // How long a run that has ended waits for the marker's own thread to stop. It has at most one write left
+    // to finish, and a run that ended properly is in no hurry; past this it goes without it.
+    private static readonly TimeSpan UntilTheWriterStops = TimeSpan.FromSeconds(2);
 
     private readonly string _folder;
     private readonly string _path;
     private readonly string _beingWritten;
     private readonly Func<string, Stream> _newFile;
     private readonly Lock _writing = new();
+    private readonly ManualResetEventSlim _somethingToWrite = new(initialState: false);
+    private readonly Thread _writer;
     private RunMarker? _published;
-    private int _queued;
     private bool _removed;
 
     /// <summary>
@@ -67,6 +74,15 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
             FormattableString.Invariant($"run-{Environment.ProcessId}-{id}{Extension}"));
         _beingWritten = _path + BeingWritten;
         _newFile = newFile ?? (path => new FileStream(path, FileMode.Create, FileAccess.Write));
+        _writer = new Thread(KeepWritingWhatTheRunPublishes)
+        {
+            Name = "Crash marker",
+
+            // A background thread: a run that is over never waits for this one, and a run that was killed
+            // never gets the chance to.
+            IsBackground = true,
+        };
+        _writer.Start();
     }
 
     /// <summary>
@@ -147,11 +163,14 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
     /// </summary>
     internal void Publish(CrashedRun run, string? logFile)
     {
-        Volatile.Write(ref _published, RunMarker.OfThisRun(run, logFile));
-        if (Interlocked.Exchange(ref _queued, 1) == 0)
+        if (Volatile.Read(ref _removed))
         {
-            ThreadPool.UnsafeQueueUserWorkItem(this, preferLocal: false);
+            // The run has ended or reported itself: there is no marker to keep up to date any more.
+            return;
         }
+
+        Volatile.Write(ref _published, RunMarker.OfThisRun(run, logFile));
+        _somethingToWrite.Set();
     }
 
     /// <summary>
@@ -166,11 +185,16 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
             Delete(_path);
             Delete(_beingWritten);
         }
+
+        // Ends the writer: it sees that the marker is gone and writes nothing more, so nothing can put the
+        // file back after this.
+        _somethingToWrite.Set();
     }
 
-    // A file that something else has open cannot be replaced, and what has it open is a reader: a start
-    // looking for runs that did not end, or a tool. That is a moment's read, so the write waits it out rather
-    // than losing what it had to say - the last thing a run publishes is the one nothing comes after to fix.
+    // A file that something else has open cannot be replaced, whatever it allows, and what has it open is a
+    // reader: a start looking for runs that did not end, or a tool. That is a moment's read, so the write
+    // waits it out rather than losing what it had to say - the last thing a run publishes is the one nothing
+    // comes after to put right.
     private bool ItMovesIntoPlace()
     {
         try
@@ -182,17 +206,71 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
         {
             return false;
         }
+        catch (UnauthorizedAccessException)
+        {
+            // What Windows answers where a reader has the marker open: the name cannot be given to another
+            // file while anything holds the one it names.
+            return false;
+        }
     }
 
-    void IThreadPoolWorkItem.Execute()
+    /// <summary>
+    /// Takes the marker's name away and moves the new one into it, for a reader that will not let go. Between
+    /// the two there is no marker at all for a moment, and a run killed in that moment goes unnoticed; what it
+    /// buys is that a run which is not killed then is reported from what it last published, rather than from
+    /// whatever it had published before something started reading. A reader that holds the file without
+    /// allowing that either keeps the marker as it was.
+    /// </summary>
+    private bool ItTakesTheNameAndMovesIntoPlace()
     {
-        // Cleared before the write, so that a run publishing while this one writes queues another and the
-        // last picture of the run always reaches the file.
-        Volatile.Write(ref _queued, 0);
-        WriteWhatWasPublishedLast();
+        try
+        {
+            File.Delete(_path);
+            File.Move(_beingWritten, _path);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
-    public void Dispose() => Remove();
+    /// <summary>
+    /// Takes the marker away and ends the thread that writes it, which a run does when it ends properly.
+    /// </summary>
+    public void Dispose()
+    {
+        Remove();
+        _writer.Join(UntilTheWriterStops);
+        _somethingToWrite.Dispose();
+    }
+
+    private void KeepWritingWhatTheRunPublishes()
+    {
+        try
+        {
+            while (!Volatile.Read(ref _removed))
+            {
+                _somethingToWrite.Wait();
+
+                // Cleared before the picture is read, so that a run publishing while this one writes is
+                // written after it and the last picture of the run always reaches the file.
+                _somethingToWrite.Reset();
+                WriteWhatWasPublishedLast();
+            }
+        }
+        catch (Exception)
+        {
+            // The top of the marker's own thread. Nothing that happens here may reach the runtime: this
+            // thread exists so that a run which cannot report itself is reported by the next start, and an
+            // error of its own taking the run down would be the opposite of that.
+            return;
+        }
+    }
 
     private void WriteWhatWasPublishedLast()
     {
@@ -211,7 +289,8 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
                     marker.RenderTo(file);
                 }
 
-                if (!SpinWait.SpinUntil(ItMovesIntoPlace, WhileSomethingReadsIt))
+                if (!SpinWait.SpinUntil(ItMovesIntoPlace, WhileSomethingReadsIt)
+                    && !ItTakesTheNameAndMovesIntoPlace())
                 {
                     Delete(_beingWritten);
                 }

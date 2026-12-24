@@ -11,6 +11,9 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal sealed class RunningCommand : IDisposable
 {
+    /// <summary>How long a kill is given to take effect before a test goes on without waiting further.</summary>
+    private static readonly TimeSpan UntilAKilledProgramIsGone = TimeSpan.FromSeconds(10);
+
     private readonly Process _process;
     private readonly Task<string> _standardOutput;
     private readonly Task<string> _standardError;
@@ -64,6 +67,10 @@ internal sealed class RunningCommand : IDisposable
         if (!_process.HasExited)
         {
             StopWithItsChildren(_process);
+
+            // Waited for: a killed program still holds the files it had open until the operating system has
+            // finished with it, and a test that cleans up the folder it was working in cannot have that.
+            _process.WaitForExit(UntilAKilledProgramIsGone);
         }
 
         _process.Dispose();

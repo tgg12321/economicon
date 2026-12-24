@@ -74,6 +74,32 @@ public class RunMarkerFileTests
             Is.True);
     }
 
+    /// <summary>
+    /// Something reading the marker must not cost the run the next thing it publishes: a start looking for
+    /// runs that did not end reads every marker it finds, and so does any tool, while the run it belongs to
+    /// goes on publishing. The last thing a run publishes is the one nothing comes after to put right.
+    /// </summary>
+    [Test]
+    public void Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile()
+    {
+        using var marker = new RunMarkerFile(_reports);
+        marker.Write(ARunThatHasSavedOnce(), logFile: null);
+        using var read = new FileStream(
+            RunMarkerFile.In(_reports)[0],
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+
+        marker.Publish(ARunThatHasSavedOnce() with { LastGoodSave = "saves/midwinter.esav" }, logFile: null);
+
+        Assert.That(
+            SpinWait.SpinUntil(
+                () => string.Equals(
+                    TheMarkerIfItReads()?.LastGoodSave, "saves/midwinter.esav", StringComparison.Ordinal),
+                UntilItIsWritten),
+            Is.True);
+    }
+
     [Test]
     public void Remove_OnARunThatEndedProperly_LeavesNothingForALaterStartToFind()
     {

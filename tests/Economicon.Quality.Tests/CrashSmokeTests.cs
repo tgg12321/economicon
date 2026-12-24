@@ -456,10 +456,17 @@ public class CrashSmokeTests
     // published less - which is true of it, and not what these tests are about.
     private void WaitUntilThisManyRunsAreReadyToBeKilled(int howMany)
     {
-        Assert.That(
-            SpinWait.SpinUntil(() => RunsReadyToBeKilled() == howMany, RunTimeout),
-            Is.True,
-            $"{howMany} run(s) should have left a marker naming a written log and the way back");
+        if (SpinWait.SpinUntil(() => RunsReadyToBeKilled() == howMany, RunTimeout))
+        {
+            return;
+        }
+
+        // What the markers hold, because what is missing from them is what went wrong: a run that published
+        // something its marker never came to hold.
+        Assert.Fail(
+            $"{howMany} run(s) should have left a marker naming a written log and the way back; the folder "
+                + $"holds {string.Join(", ", Directory.GetFiles(_reports).Select(Path.GetFileName))} and the "
+                + $"markers hold {string.Join(" | ", Directory.GetFiles(_reports, "run-*.marker").Select(File.ReadAllText))}");
     }
 
     private int RunsReadyToBeKilled() =>
