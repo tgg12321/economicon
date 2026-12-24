@@ -244,4 +244,4 @@ the held pictures fingerprint the committed references byte for byte. In all fiv
 nothing being captured (166.19, 18.40, 15.09, 15.32, 14.07 ms over 181-723 frames) beat the longest during any
 capture, so the capture is still not the cause. The numbers are in progress.md under "The miss repeated in a
 quieter window". With (a) spent, the live choices are (b) and (c), and (c) is the owner's alone.
-**Answer:** _(owner)_
+**Answer:** Allow a single skipped refresh: the limit for this check is 14.5 ms, and two skipped refreshes still fail (owner, 2026-12-23: "Yes go ahead", asked whether to raise it from 13.9 to 14.5 ms). It holds for this check only; every other 13.9 ms limit stays.

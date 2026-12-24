@@ -1418,3 +1418,15 @@ though it were a property; it now says it is an observation about those runs, th
 - `ControlServer.RunWhatArrived` is the only drain and the frame thread is kept out of it during a long
   `world:run-to`, so a client asking to run to a very distant tick makes the run unreachable to other clients
   until it finishes. The window-close escape hatch still works.
+
+## Orchestrator note (2026-12-24): T11, T12, T13 first, then T10 with the owner's limit
+- **Order:** T11, T12 and T13 before T10.
+- **T10's limit is now 14.5 ms.** The owner answered Q2; `goal.md` says it since `main`'s latest commit. The plan's text
+  still reads 13.9 because plan text is fixed: Q2's answer and goal.md win. No other limit changes.
+- **T10's real miss is the 44.68 ms frame** during the first capture of the first run. It fails the new limit too. Find out
+  whether the capture causes it or the window's opening does: capture early and late in a run, and compare with the same
+  early frames when nothing is captured. If the capture causes it, fix it. If the opening does, say so with the numbers,
+  take the acceptance captures once the window has settled, record the opening stutter as a follow-up for frame pacing, and
+  let the review judge that. Do not leave the slow run out of the record.
+- Repeat a miss before it counts, on the PC as it is; the owner does not need to close anything. Keep runs short.
+- **Do not wait for online runs in a session.**
