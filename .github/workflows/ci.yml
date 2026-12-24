@@ -676,10 +676,44 @@ jobs:
             ${{ runner.temp }}/sample-captures/sample-linux-x64-modded.*
           if-no-files-found: error
 
+  # The idle game's two sample mods run together, on every machine of the run: the data mod and the C# mod
+  # over the game's pack, from the scenario the C# mod ships beside it. A job of its own because the C# mod is
+  # built the way a modder builds it - the committed folder copied out and the engine restored from a feed
+  # this checkout's packages make - which is a pack of the solution and a restore no other job needs
+  # (work/m7-idle-mods/goal.md, *Done when*, "Together"). What it writes is compared byte for byte by the
+  # comparing job below.
+  idle-mods:
+    needs: machines
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.check) }}
+    runs-on: ${{ matrix.os }}
+    # The limit only stops a run that hangs: the pack builds the solution from cold and the restore reaches
+    # nuget.org for the packages the engine itself depends on.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build econ for the run
+        shell: pwsh
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      - name: Run the idle game with both mods and write what it printed
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/idle-mods-trail.ps1
+          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Work "$env:RUNNER_TEMP/idle-mods" -Out "$env:RUNNER_TEMP/idlemods-${{ matrix.trail }}.txt"
+      - name: Upload what both mods printed
+        uses: actions/upload-artifact@v7
+        with:
+          name: idlemods-${{ matrix.trail }}
+          path: ${{ runner.temp }}/idlemods-${{ matrix.trail }}.txt
+          if-no-files-found: error
+
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.
   compare-trails:
-    needs: [machines, check, native-aot]
+    needs: [machines, check, native-aot, idle-mods]
     # Not a skip, and no step of it is allowed to fail: when a producing job fails, this job still runs and
     # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
     if: ${{ !cancelled() }}
@@ -744,3 +778,22 @@ jobs:
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/codefingerprints" -Expected ${{ needs.machines.outputs.codetrails }}
           -Reference "codefingerprint-linux-x64.txt" -Required "testmods:code-pack"
+      # What the idle game printed with both of its sample mods on, the same way: one file a machine, holding
+      # the hash of every checkpoint the run took and what each of the scenario's claims found. The count is
+      # the machines' own, as the code pack's is - the native build runs no mod code and writes no file here.
+      # -Required names the trail's own line: files that never had a line appended compare equal, so without
+      # it the job would be green having said nothing about the run with both mods in it.
+      - name: Download what both mods printed on every machine
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/idlemods
+          pattern: idlemods-*
+          merge-multiple: true
+      - name: What the idle game printed with both mods is the same bytes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/idlemods" -Expected ${{ needs.machines.outputs.codetrails }}
+          -Reference "idlemods-linux-x64.txt" -Required "idle:both-mods"

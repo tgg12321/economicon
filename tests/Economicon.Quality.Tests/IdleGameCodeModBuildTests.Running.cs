@@ -111,7 +111,7 @@ public partial class IdleGameCodeModBuildTests
     [Test]
     public void WarmedTick_OfAWorldOfTheGameAndTheMod_AllocatesNothing()
     {
-        using var world = new ModdedWorld(TheGamesPack, TheBuiltPack());
+        using var world = new ModdedWorld([TheGamesPack, TheBuiltPack()]);
 
         var bytes = Allocation.Measure(WarmUpTicks, MeasuredTicks, _ => world.World.Advance());
 

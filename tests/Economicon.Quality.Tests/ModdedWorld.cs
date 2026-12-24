@@ -12,9 +12,9 @@ using NUnit.Framework;
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// A world of the idle game with the mod's built pack over it, made the way a host makes one: the two packs
-/// read for content, the mod's module made from the code its pack carries, and the game's own module beside
-/// it. Nothing here names a type of the mod - it is loaded as a player's game loads it.
+/// A world of the idle game with whatever mod packs are laid over it, made the way a host makes one: the
+/// packs read for content, each mod's module made from the code its pack carries, and the game's own module
+/// beside them. Nothing here names a type of a mod - they are loaded as a player's game loads them.
 /// </summary>
 internal sealed class ModdedWorld : IDisposable
 {
@@ -24,23 +24,25 @@ internal sealed class ModdedWorld : IDisposable
     private readonly JobScheduler _jobs;
 
     /// <summary>
-    /// How many workshops the world may hold at once. The game's own content founds a handful and this world
-    /// buys none, so this is room to spare rather than a number the game reaches.
+    /// How many workshops the world may hold at once: room for every workshop the caps of the game's own
+    /// content and of a data mod over it allow, standing at once, so a bot that buys for a whole run never
+    /// runs the world out of entity rows.
     /// </summary>
-    private const int Workshops = 512;
+    private const int Workshops = 1_024;
 
-    internal ModdedWorld(string gamesPack, string modsPack)
+    internal ModdedWorld(string[] packFolders, int threads = 1)
     {
-        using var packs = PackSet.Open([gamesPack, modsPack]);
+        using var packs = PackSet.Open([.. packFolders]);
         var brought = PackModules.Of(LoadedCode.Of(packs));
         Assert.That(brought.Ok, Is.True, string.Join("; ", brought.Errors));
         IModule[] modules = [new IdleModule(), .. brought.Modules.Select(module => module.New())];
         var content = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
         Assert.That(content.Database, Is.Not.Null, string.Join("; ", content.Errors));
+        Defs = content.Database!;
 
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8, ticksPerSample: 1);
-        _jobs = new JobScheduler(threadCount: 1);
+        _jobs = new JobScheduler(threads);
         World = new WorldBuilder(modules)
         {
             Seed = new WorldSeed(20_261_223),
@@ -65,6 +67,26 @@ internal sealed class ModdedWorld : IDisposable
     }
 
     internal World World { get; }
+
+    internal DefDatabase Defs { get; }
+
+    /// <summary>How many commands the ticks this world has advanced refused in all.</summary>
+    internal long Refusals { get; private set; }
+
+    /// <summary>
+    /// Advances the world, letting <paramref name="play"/> send the commands of each tick before it runs and
+    /// <paramref name="watch"/> read the world after it: how a host hands a bot the game.
+    /// </summary>
+    internal void Advance(int ticks, Action play, Action watch)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            play();
+            World.Advance();
+            Refusals += World.RejectedCommandCount;
+            watch();
+        }
+    }
 
     public void Dispose()
     {

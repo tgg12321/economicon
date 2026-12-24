@@ -25,6 +25,7 @@ install a code mod you trust, and expect players of a game you mod to want the s
 | `DeclaredModules.cs` | The one line naming the modules the loader may make from this assembly. |
 | `pack/pack.json` | The manifest: who the pack is, what it needs, and the assembly it carries. |
 | `pack/defs/goods.json` | The mod's own content, in data, read like any other pack's files. |
+| `both-mods.json` | A scenario that runs this mod, the game and the game's data mod in one world. |
 
 ## What the mod adds
 
@@ -117,6 +118,21 @@ program can read.
 
 `docs/formats/pack-code.md` in the engine says the rest: every field of the manifest, what the loader does
 with an assembly, and every reason it refuses one.
+
+## Run it beside the game's other mod
+
+`both-mods.json` is a scenario of all three at once: the game, the mod of files alone beside it, and this
+one. It names them as folders beside each other, so lay the three out that way - the built pack as
+`IdleGameCodeMod/pack`, the scenario beside it, and the game's and the data mod's packs under `IdleGame/pack`
+and `IdleGameMod/pack` - and run it from there:
+
+```
+econ run IdleGameCodeMod/both-mods.json --runs <a folder for the run>
+```
+
+The run plays 2,000 ticks with the game's rules checked every tick, gives the orders the file lists (this
+mod's among them) and ends by checking what each of its claims says the world holds. It exits 0 when every
+claim held, and 1 naming the first claim that did not, with a failure bundle beside the report.
 
 ## Make it your own
 
