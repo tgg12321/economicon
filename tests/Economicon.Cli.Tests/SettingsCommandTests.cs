@@ -24,14 +24,18 @@ public class SettingsCommandTests
     private static readonly string[] TheWindowModes = ["windowed", "borderless-fullscreen", "maximized"];
     private static readonly string[] TheTwoSettings = [Scale, Mode];
 
+    private SettingsFolder _own = null!;
     private string _folder = null!;
 
     [SetUp]
-    public void MakeAFolderOfItsOwn() =>
-        _folder = Directory.CreateTempSubdirectory("econ-settings-").FullName;
+    public void MakeAFolderOfItsOwn()
+    {
+        _own = SettingsFolder.Create();
+        _folder = _own.Path;
+    }
 
     [TearDown]
-    public void RemoveThatFolder() => Directory.Delete(_folder, recursive: true);
+    public void RemoveThatFolder() => _own.Dispose();
 
     [Test]
     public void SettingsList_OverAFolderWithNoFile_AnswersEverySettingAtItsDefault()

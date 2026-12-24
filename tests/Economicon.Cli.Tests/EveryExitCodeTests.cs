@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Platform;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -17,6 +18,9 @@ public class EveryExitCodeTests
 {
     private const string OneThread = "1";
     private const string BaselineFileName = "baselines.jsonl";
+
+    // A setting of the engine's own that a screenless binary declares, which the settings rows work on.
+    private const string TheScaleSetting = "economicon:interface-scale";
 
     // The width and height of the pictures the comparison rows are given.
     private const int APictureSide = 4;
@@ -447,6 +451,45 @@ public class EveryExitCodeTests
             ExitCode.EngineError,
             "a world whose system threw on the tick a client asked for",
             static () => TheServeOf(TheThrowingScenario, new ModuleCatalog(() => new ThrowingModule(0))));
+
+        yield return Reaches("settings", ExitCode.Ok, "a setting of the engine's own set to a value it takes", static () =>
+        {
+            using var folder = SettingsFolder.Create();
+            return TheBinary(
+                ["settings", "set", "--id", TheScaleSetting, "--value", "150", "--folder", folder.Path]);
+        });
+
+        yield return Reaches(
+            "settings",
+            ExitCode.UsageError,
+            "a scale outside the range it was declared with",
+            static () =>
+            {
+                using var folder = SettingsFolder.Create();
+                return TheBinary(
+                    ["settings", "set", "--id", TheScaleSetting, "--value", "9999", "--folder", folder.Path]);
+            });
+
+        // A folder that is really a file: the save cannot create it, which the write thread reports as the
+        // engine's own failure and not as anything wrong with the command line.
+        yield return Reaches("settings", ExitCode.EngineError, "a settings folder that cannot be written", static () =>
+        {
+            using var folder = SettingsFolder.Create();
+            var inTheWay = folder.FilePath(SettingsFile.Name);
+            File.WriteAllText(inTheWay, string.Empty);
+            return TheBinary(
+                ["settings", "set", "--id", TheScaleSetting, "--value", "150", "--folder", inTheWay]);
+        });
+
+        yield return Reaches(
+            "settings",
+            ExitCode.NothingOfThatName,
+            "a setting nothing in this binary declares",
+            static () =>
+            {
+                using var folder = SettingsFolder.Create();
+                return TheBinary(["settings", "read", "--id", "economicon:no-such-setting", "--folder", folder.Path]);
+            });
 
         yield return Reaches("sweep", ExitCode.Ok, "a range of seeds every world of which holds", static () =>
         {
