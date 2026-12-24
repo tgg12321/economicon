@@ -27,6 +27,16 @@ public class ReportPrivacyTests
     /// <summary>What the save a report names as the way back holds, so that a reader can tell it was read.</summary>
     private const string TheWorldBeforeTheTillJammed = "the world as it was before the till jammed";
 
+    /// <summary>The run had the private text in the case the system itself gives it in.</summary>
+    private const string TheCaseTheSystemGivesIt = "as the system gives it";
+
+    /// <summary>
+    /// The run had the same text in another case. Where the system ignores case - Windows, macOS - that is
+    /// the same folder, the same signed-in person and the same machine, reached by a game, a mod or a command
+    /// line that wrote it however it was given, so a report must keep it out just the same.
+    /// </summary>
+    private const string AnotherCase = "in another case";
+
     private string _reports = string.Empty;
 
     [SetUp]
@@ -36,38 +46,48 @@ public class ReportPrivacyTests
     [TearDown]
     public void RemoveTheReportsFolder() => Directory.Delete(_reports, recursive: true);
 
-    [Test]
-    public void Write_ForARunWithTheNameOfThePersonAtThePcInReach_HoldsItInNoFile()
+    [TestCase(TheCaseTheSystemGivesIt)]
+    [TestCase(AnotherCase)]
+    public void Write_ForARunWithTheNameOfThePersonAtThePcInReach_HoldsItInNoFile(string whatCase)
     {
-        var report = AReportOfARunThatHad(Environment.UserName);
+        var name = AsTheRunHadIt(whatCase, Environment.UserName);
 
-        Assert.That(report, Has.None.Contains(Environment.UserName));
+        var report = AReportOfARunThatHad(name);
+
+        Assert.That(report, Has.None.Contains(name));
     }
 
-    [Test]
-    public void Write_ForARunWithItsHomeFolderInReach_HoldsItInNoFile()
+    [TestCase(TheCaseTheSystemGivesIt)]
+    [TestCase(AnotherCase)]
+    public void Write_ForARunWithItsHomeFolderInReach_HoldsItInNoFile(string whatCase)
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = AsTheRunHadIt(
+            whatCase, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
         var report = AReportOfARunThatHad(home);
 
         Assert.That(report, Has.None.Contains(home));
     }
 
-    [Test]
-    public void Write_ForARunWithTheNameOfTheMachineInReach_HoldsItInNoFile()
+    [TestCase(TheCaseTheSystemGivesIt)]
+    [TestCase(AnotherCase)]
+    public void Write_ForARunWithTheNameOfTheMachineInReach_HoldsItInNoFile(string whatCase)
     {
-        var report = AReportOfARunThatHad(Environment.MachineName);
+        var machine = AsTheRunHadIt(whatCase, Environment.MachineName);
 
-        Assert.That(report, Has.None.Contains(Environment.MachineName));
+        var report = AReportOfARunThatHad(machine);
+
+        Assert.That(report, Has.None.Contains(machine));
     }
 
     // What took the home folder's place, so that a report still says a path was under it: the point is a
     // report a reader can follow, not one with holes in it.
-    [Test]
-    public void Write_ForARunWithItsHomeFolderInReach_NamesItAsTheHomeFolderInstead()
+    [TestCase(TheCaseTheSystemGivesIt)]
+    [TestCase(AnotherCase)]
+    public void Write_ForARunWithItsHomeFolderInReach_NamesItAsTheHomeFolderInstead(string whatCase)
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = AsTheRunHadIt(
+            whatCase, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
         var report = AReportOfARunThatHad(home);
 
@@ -79,10 +99,12 @@ public class ReportPrivacyTests
     /// time - and a piece may end in the middle of a path. The bytes that may be the start of one are held
     /// back until what follows decides, so a path split between two writes is still replaced.
     /// </summary>
-    [Test]
-    public void Write_WhereAPathIsSplitBetweenTwoWrites_StillReplacesIt()
+    [TestCase(TheCaseTheSystemGivesIt)]
+    [TestCase(AnotherCase)]
+    public void Write_WhereAPathIsSplitBetweenTwoWrites_StillReplacesIt(string whatCase)
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = AsTheRunHadIt(
+            whatCase, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var named = Encoding.UTF8.GetBytes(home + Path.AltDirectorySeparatorChar + "harvest.esav");
         var into = new MemoryStream();
 
@@ -125,14 +147,32 @@ public class ReportPrivacyTests
     }
 
     /// <summary>
+    /// A secret is kept out as it was handed over and in no other case, on every system. A token is random
+    /// bytes written as text, where a letter in the other case is a different token that this run never held,
+    /// so folding its case would cost a report evidence and keep nothing more out of it.
+    /// </summary>
+    [Test]
+    public void Write_ForARunHoldingAControlToken_StillHoldsWhatDiffersFromItOnlyInCase()
+    {
+        var notThisRunsToken = TheOtherCaseOf(AControlToken);
+
+        var report = AReportOfARunThatHad(notThisRunsToken, aSecretTheRunWasKeeping: AControlToken);
+
+        Assert.That(report, Has.Some.Contains(notThisRunsToken));
+    }
+
+    /// <summary>
     /// A path the run wrote with the other kind of separator is still a path under one of those folders: both
     /// are separators on Windows, and a game, a mod or a command line hands over whichever it was given.
     /// </summary>
-    [Test]
-    public void Write_WhereTheRunNamedItsSaveWithTheOtherSeparator_StillNamesItUnderAFolder()
+    [TestCase(TheCaseTheSystemGivesIt)]
+    [TestCase(AnotherCase)]
+    public void Write_WhereTheRunNamedItsSaveWithTheOtherSeparator_StillNamesItUnderAFolder(string whatCase)
     {
-        var save = Path.Combine(_reports, "harvest.esav")
-            .Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var save = AsTheRunHadIt(
+            whatCase,
+            Path.Combine(_reports, "harvest.esav")
+                .Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         using var writer = new CrashReport(
             _reports, TimeProvider.System, () => 1309, recentLog: null, ReportTimeLimit.Default);
 
@@ -196,6 +236,23 @@ public class ReportPrivacyTests
                 "and a reader on this machine still finds the save");
         });
     }
+
+    /// <summary>
+    /// The private text as the run had it. Where the system ignores case, another case of it names the same
+    /// folder, person or machine and a report must keep it out all the same; where the system does not -
+    /// Linux, where two cases are two folders and two users - there is no other case of them to have, and
+    /// the case-differing case of a test here is the plain one again.
+    /// </summary>
+    private static string AsTheRunHadIt(string whatCase, string text) =>
+        string.Equals(whatCase, AnotherCase, StringComparison.Ordinal) && PrivateText.TheSystemIgnoresCase
+            ? TheOtherCaseOf(text)
+            : text;
+
+    // The same text in another case: upper-cased, or lower-cased where it already is upper.
+    private static string TheOtherCaseOf(string text) =>
+        text.Equals(text.ToUpperInvariant(), StringComparison.Ordinal)
+            ? text.ToLowerInvariant()
+            : text.ToUpperInvariant();
 
     private static string FileOfTheReport(string folder, JsonElement report, string evidence) =>
         Path.Combine(folder, report.GetProperty(evidence).GetProperty("file").GetString()!);

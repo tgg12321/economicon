@@ -43,6 +43,17 @@ internal sealed class PrivateText
     internal const string Secret = "<secret>";
 
     /// <summary>
+    /// Whether this system answers the same folder, the same signed-in person and the same machine whatever
+    /// case they were asked for. Where it does, private text reaches a report in a case nothing here chose -
+    /// a path a game or a command line wrote lower-cased, a name a library upper-cased - and must be kept
+    /// out all the same; where it does not, two cases are two folders and two users, and folding case would
+    /// replace ordinary words the report is wanted for. Which systems are which is what .NET itself compares
+    /// paths by.
+    /// </summary>
+    internal static bool TheSystemIgnoresCase { get; } =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+    /// <summary>
     /// How short a name is left alone. A name of one or two characters cannot be told from ordinary words,
     /// and replacing every "al" in a log would cost the evidence the report is for; such a name is no longer
     /// identifying on its own either, and the folders it appears in are replaced whole whatever it is.
@@ -86,7 +97,9 @@ internal sealed class PrivateText
         }
 
         var already = Volatile.Read(ref _replacements);
-        Volatile.Write(ref _replacements, [.. already, .. Found(secret, Secret)]);
+        // As it was handed over and in no other case: a token is random bytes written as text, where a
+        // letter in the other case is a different token this run never held.
+        Volatile.Write(ref _replacements, [.. already, .. Found(secret, Secret, ignoringCase: false)]);
     }
 
     /// <summary>
@@ -103,7 +116,7 @@ internal sealed class PrivateText
         var left = text;
         foreach (var replacement in Volatile.Read(ref _replacements))
         {
-            left = left.Replace(replacement.Find, replacement.With, StringComparison.Ordinal);
+            left = left.Replace(replacement.Find, replacement.With, replacement.Comparison);
         }
 
         return left;
@@ -165,7 +178,7 @@ internal sealed class PrivateText
     {
         foreach (var replacement in replacements)
         {
-            if (rest.StartsWith(replacement.FindBytes))
+            if (replacement.StartsAt(rest))
             {
                 return replacement;
             }
@@ -180,8 +193,7 @@ internal sealed class PrivateText
     {
         foreach (var replacement in replacements)
         {
-            if (rest.Length < replacement.FindBytes.Length
-                && replacement.FindBytes.AsSpan().StartsWith(rest))
+            if (replacement.CouldStartAt(rest))
             {
                 return true;
             }
@@ -205,22 +217,30 @@ internal sealed class PrivateText
         var withTheOtherSeparator = asTheSystemGivesIt.Replace(
             Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         return withTheOtherSeparator.Equals(asTheSystemGivesIt, StringComparison.Ordinal)
-            ? Found(asTheSystemGivesIt, instead)
-            : [.. Found(asTheSystemGivesIt, instead), .. Found(withTheOtherSeparator, instead)];
+            ? Found(asTheSystemGivesIt, instead, TheSystemIgnoresCase)
+            : [
+                .. Found(asTheSystemGivesIt, instead, TheSystemIgnoresCase),
+                .. Found(withTheOtherSeparator, instead, TheSystemIgnoresCase),
+            ];
     }
 
     private static Replacement[] Name(string name, string instead) =>
-        string.IsNullOrWhiteSpace(name) || name.Length < ShortestNameReplaced ? [] : Found(name, instead);
+        string.IsNullOrWhiteSpace(name) || name.Length < ShortestNameReplaced
+            ? []
+            : Found(name, instead, TheSystemIgnoresCase);
 
     // Both the text itself and the text as a JSON string holds it: the log beside the manifest and the
     // manifest of an earlier build are JSON, where every backslash of a Windows path is written twice, and a
     // search for the path as the system gives it would walk straight past it.
-    private static Replacement[] Found(string text, string instead)
+    private static Replacement[] Found(string text, string instead, bool ignoringCase)
     {
         var asJsonHoldsIt = text.Replace("\\", "\\\\", StringComparison.Ordinal);
         return asJsonHoldsIt.Equals(text, StringComparison.Ordinal)
-            ? [new Replacement(text, instead)]
-            : [new Replacement(asJsonHoldsIt, instead), new Replacement(text, instead)];
+            ? [new Replacement(text, instead, ignoringCase)]
+            : [
+                new Replacement(asJsonHoldsIt, instead, ignoringCase),
+                new Replacement(text, instead, ignoringCase),
+            ];
     }
 
     private static string Trimmed(string path) =>
@@ -229,10 +249,51 @@ internal sealed class PrivateText
     /// <summary>
     /// One piece of private text and what stands in its place, in both the forms a report is written in.
     /// </summary>
-    private sealed record Replacement(string Find, string With)
+    private sealed record Replacement(string Find, string With, bool IgnoringCase)
     {
         internal byte[] FindBytes { get; } = Encoding.UTF8.GetBytes(Find);
 
         internal byte[] WithBytes { get; } = Encoding.UTF8.GetBytes(With);
+
+        internal StringComparison Comparison { get; } =
+            IgnoringCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        /// <summary>True when <paramref name="rest"/> begins with this piece of private text.</summary>
+        internal bool StartsAt(ReadOnlySpan<byte> rest) =>
+            rest.Length >= this.FindBytes.Length
+            && this.TheSame(rest[..this.FindBytes.Length], this.FindBytes);
+
+        /// <summary>
+        /// True when <paramref name="rest"/> is the beginning of this piece of private text and no more, so
+        /// that whatever is written after it decides whether the rest of it follows.
+        /// </summary>
+        internal bool CouldStartAt(ReadOnlySpan<byte> rest) =>
+            rest.Length < this.FindBytes.Length
+            && this.TheSame(rest, this.FindBytes.AsSpan(0, rest.Length));
+
+        // Byte for byte, with a letter of the English alphabet answered in either case where this piece is
+        // matched that way. A letter outside it - an accented one, another script - is matched as it stands:
+        // folding those takes a case table, and a dying process writing its report has no business building
+        // one. The manifest, which is still strings when it is written, folds them all (Comparison).
+        private bool TheSame(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
+        {
+            if (!this.IgnoringCase)
+            {
+                return left.SequenceEqual(right);
+            }
+
+            for (var at = 0; at < left.Length; at++)
+            {
+                if (Lowered(left[at]) != Lowered(right[at]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static byte Lowered(byte letter) =>
+            letter is >= (byte)'A' and <= (byte)'Z' ? (byte)(letter - 'A' + 'a') : letter;
     }
 }

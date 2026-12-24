@@ -282,3 +282,54 @@ refuses itself still answers with a message and a code.
 
 **To change it later:** one condition on one catch in the sample. The mark itself is what the report's thread
 is read from and is needed either way.
+
+## A14 (T11, 2026-12-24): Private text is matched whatever case it was written in, a secret exactly
+
+**Question:** A report must keep out the home folder, the signed-in name and the machine name. The run hands
+these over as text a game, a mod or a command line wrote, in whatever case that was; the engine only knows
+the case the system answered with. Should the comparison ignore case, and should a secret handed over through
+`CrashGuard.KeepOutOfReports` be treated the same way?
+
+**Options:**
+- *Ignore case for all four.* Keeps a lower-cased path out, but folds a token's case too. A token is random
+  bytes written as text (`Economicon.Cli.ConnectionFile` makes a 32-byte base64url one): two tokens differing
+  only in case are two different tokens, so folding keeps nothing more out and costs the report any evidence
+  that happens to differ from the token in case alone.
+- *Ignore case where the system does, exactly for a secret.* A folder, a user and a machine are the same ones
+  under any case on Windows and macOS, and different ones on Linux; a secret is only ever itself.
+- *Ordinal everywhere (what was there).* The review's probe wrote a lower-cased save path and found the save
+  named in `crash.json` with the home folder still in it, the lower-cased home folder copied into a log line,
+  and a lower-cased machine name in an error message - the whole point of the replacement missed.
+
+**Chosen:** The second. `PrivateText.TheSystemIgnoresCase` is true on Windows and macOS and false elsewhere,
+which is what .NET compares paths by, and `Folder` and `Name` build their replacements with it while
+`AlsoNever` builds a secret's ordinal. Six case-differing test cases in `ReportPrivacyTests` each fail
+without it, and one more holds a token differing from this run's only in case and proves the report still
+carries it.
+
+**To change it later:** One flag and one argument. Folding a secret's case too would only mean passing
+`TheSystemIgnoresCase` to `AlsoNever` as well, and the token test would be the one to rewrite.
+
+## A15 (T11, 2026-12-24): The copied log matches a letter of the alphabet in either case, nothing beyond it
+
+**Question:** The manifest is still strings when it is written and folds case over the whole of Unicode
+(`string.Replace` with `OrdinalIgnoreCase`). The log and the command log are copied as bytes, a buffer at a
+time, by a process that is already dying. How far should that byte scan fold case?
+
+**Options:**
+- *A letter of the English alphabet in either case, every other byte as it stands.* One comparison per byte,
+  no table, no allocation - which is what the preallocated buffer beside it exists for. Misses a home folder
+  or a name whose case differs outside that alphabet: an accented letter, another script.
+- *The whole of Unicode, as the manifest does.* Means decoding each candidate back to text inside the scan,
+  so the scan allocates in a dying process, or carrying a case-folding table in this file.
+- *Both halves ASCII-only.* Would make the two agree by giving the manifest up, when folding there is free.
+
+**Chosen:** The first, with the manifest left folding everything: the report is the file that must be clean,
+so being stricter where it costs nothing is right, and the scan takes the boundary. Measured on the owner's
+PC (busy, other programs at about two thirds of it) over 1.3 MB of log, 20,000 lines each naming the home
+folder: 166 ms folding case against 198 ms comparing bytes exactly - no cost at all beside the 5 s a report
+is given, because the scan's time goes on writing the pieces out, not on comparing them.
+
+**To change it later:** `Replacement.TheSame` is the one method, four lines. A name whose case differs
+outside the English alphabet reaches a report's copied log today; it would take a case table or a decode
+step there to keep out.

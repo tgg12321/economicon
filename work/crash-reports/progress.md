@@ -1244,3 +1244,46 @@ different timing test that this branch never touched, and each passed on its own
 not end"; 984 ms on its own). The review's own worktree saw a third, `GameHostTests.SampleSceneRecolour_...`.
 Nothing of this goal's is among them, so no task here - but the fast tier has several tests from `main` whose
 waits are too tight for a PC the owner is gaming on, which is worth a goal of its own.
+
+## 2026-12-24, T11: private text is kept out whatever case it was written in
+
+**What changed.** `PrivateText` matched the home folder, the temporary folder, the signed-in name and the
+machine name by exact bytes, so anything the run handed over in another case walked straight through. The
+final review's probe proved it three ways at once: a lower-cased save path named with the home folder still
+in it in `crash.json`, the lower-cased home folder copied into a line of the log beside it, and a lower-cased
+machine name left in an error message. Each replacement now carries whether it is matched ignoring case:
+`Folder` and `Name` build theirs with `PrivateText.TheSystemIgnoresCase` (Windows and macOS, which is what
+.NET compares paths by), `AlsoNever` builds a secret's ordinal, `ReplacedIn` uses each replacement's own
+comparison, and the byte scan of a copied file (`Replacement.StartsAt`, `CouldStartAt`) matches a letter of
+the English alphabet in either case where the replacement says so.
+
+**Why the comparison differs by platform.** Windows and macOS answer the same folder, the same signed-in
+person and the same machine whatever case they are asked for, so private text really does reach a report in a
+case the engine never chose; on Linux two cases are two folders and two users, where folding would replace
+ordinary words a report is wanted for and keep nothing extra out.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 184.0s (build 35.6s, fast tests 134.3s,
+guard scan 14.0s), and no new "Notes for review" line. Six case-differing test cases were each proved to fail
+without the fix: `Write_ForARunWithTheNameOfThePersonAtThePcInReach_HoldsItInNoFile`,
+`Write_ForARunWithItsHomeFolderInReach_HoldsItInNoFile`,
+`Write_ForARunWithTheNameOfTheMachineInReach_HoldsItInNoFile`,
+`Write_ForARunWithItsHomeFolderInReach_NamesItAsTheHomeFolderInstead` and
+`Write_WhereAPathIsSplitBetweenTwoWrites_StillReplacesIt` failed with the matching restored to ordinal bytes,
+and `Write_WhereTheRunNamedItsSaveWithTheOtherSeparator_StillNamesItUnderAFolder("in another case")` failed
+with the manifest's string replacement restored to ordinal, reporting the whole upper-cased path where the
+report should name a folder. `Write_ForARunHoldingAControlToken_StillHoldsWhatDiffersFromItOnlyInCase` is the
+guard the other way: it passes before and after, and fails if a secret is ever folded.
+
+**What I looked at.** Not only the tests. `Economicon.CrashSmoke` was crashed on its simulation thread with
+`--save` given the real save path lower-cased, and the report read back with
+`econ report read <id> --reports <folder> --json`: the way back comes out named under the home folder's
+stand-in, and a case-insensitive search of every file in the report folder for the signed-in name, the home
+folder and this machine's name finds none of them.
+
+**Decisions.** Recorded as A14 (case ignored where the system ignores it, a secret matched exactly) and A15
+(the byte scan folds a letter of the English alphabet and nothing beyond it, measured at 166 ms against
+198 ms over 1.3 MB of log - the scan's time goes on writing, not comparing). Both in questions.md.
+
+**Follow-up noticed (not a task).** A home folder or a name whose case differs outside the English alphabet -
+an accented letter, another script - still reaches the copied log, though not the manifest. Nothing in the
+repo reaches it, and A15 says what it would take.
