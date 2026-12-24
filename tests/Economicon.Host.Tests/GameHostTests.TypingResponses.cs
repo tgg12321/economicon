@@ -35,6 +35,9 @@ public partial class GameHostTests
     /// <summary>A row of pixels well inside the field's one line, which every caret test reads.</summary>
     private const int DownTheField = 5;
 
+    /// <summary>More characters than the field's box holds, so the caret at its end scrolls the text off.</summary>
+    private const string TextWiderThanTheField = "oat grain";
+
     [Test]
     public void NextFrame_ACharacterTypedIntoAField_ShowsTheCaretMovedOnInThatFramesPixels()
     {
@@ -170,6 +173,34 @@ public partial class GameHostTests
         {
             Assert.That(field.Editable.Text.ToString(), Is.EqualTo("oa"));
             Assert.That(screen.CaretColumn(DownTheField), Is.EqualTo(FieldInset + (2 * FieldPixelSize)));
+            screen.AssertItRespondedInThePumpedFrame(withAPress: true);
+        });
+    }
+
+    /// <summary>
+    /// The key the pack binds to the first row or cell moves the caret to the start of a field's text, and
+    /// text wider than the field scrolls back with it, so the caret the player moved is in the pixels of the
+    /// frame that answers the key (adversary round 1, finding 2).
+    /// </summary>
+    [Test]
+    public void NextFrame_TheKeyBoundToTheFirstCellInAFieldOfTextWiderThanIt_ShowsTheCaretBackAtItsStart()
+    {
+        using var screen = AFieldWithTheKeyboard(out var field);
+        screen.Type(TextWiderThanTheField);
+        screen.Settle();
+        var scrolled = field.Editable.ScrollInPixels;
+
+        screen.PressTheKeyBoundTo(NavigationAction.MoveToTheFirst);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scrolled, Is.GreaterThan(0), "the text was scrolled off while the caret was at its end");
+            Assert.That(field.Editable.Caret, Is.Zero, "the key moved the caret to the start of the text");
+            Assert.That(field.Editable.ScrollInPixels, Is.Zero, "the field scrolled back to the text's start");
+            Assert.That(
+                screen.CaretColumn(DownTheField),
+                Is.EqualTo(FieldInset),
+                "the caret is drawn at the start of the field");
             screen.AssertItRespondedInThePumpedFrame(withAPress: true);
         });
     }

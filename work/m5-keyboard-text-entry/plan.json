@@ -180,7 +180,7 @@
         "Each new test fails when the fix is reverted."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -192,7 +192,7 @@
         "The same move is also driven by its bound key, so the player path is covered, not only the model call."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

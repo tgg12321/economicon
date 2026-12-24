@@ -174,6 +174,35 @@ internal sealed class TextFieldWidgetTests
         });
     }
 
+    /// <summary>
+    /// The caret moving in text wider than the field scrolls the text back: the tree lays a widget out again
+    /// only while it reads as stale, so a field whose caret moved but whose text did not has to say it is
+    /// (adversary round 1, finding 2).
+    /// </summary>
+    [Test]
+    public void LayOut_TheCaretMovedToTheStartOfTextWiderThanTheField_ScrollsItBackIntoView()
+    {
+        _tree.SetLayout(_widget, new WidgetLayout { Width = 10 * Advance, Height = 10 });
+        _field.Editable.Show("grain depot and more");
+        _tree.Focus(_widget);
+        _tree.LayOut(Screen, Screen);
+        Assert.That(
+            _field.Editable.ScrollInPixels, Is.GreaterThan(0), "the text starts scrolled off to the left");
+
+        _field.Editable.Move(CaretStep.ToTheStart, extendingTheSelection: false);
+        _tree.LayOut(Screen, Screen);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.ScrollInPixels, Is.Zero, "the field scrolled back to the text's start");
+            Assert.That(
+                _field.Editable.CaretInPixels(new FixedAdvanceFontFace(), PixelSize)
+                    - _field.Editable.ScrollInPixels,
+                Is.InRange(0, _tree.ContentBoxOf(_widget).Width),
+                "the caret stands inside the field's box");
+        });
+    }
+
     [Test]
     public void TakesFocus_AnEnabledFieldAndADisabledOne_AnswersOnlyForTheEnabledOne()
     {

@@ -1385,3 +1385,53 @@ outside the set an agent may use. CI therefore runs when the pull request opens,
 `origin/main` (d02e9376, data binding) is merged in. Do T11 and T12, both small, in one session if they fit. The second
 review round is started by the orchestrator once they pass; T10 stays open as goal.md allows. **Do not wait for an online
 run in a session.**
+
+## 2026-12-23, T11: a view showing a value forgets the composition it replaces
+
+`EditableText.Show` now forgets any composition before it replaces the text (`ForgetTheComposition`, new in
+`EditableText.Composition.cs`, which `AbandonTheComposition` also uses for the two fields it cleared by hand).
+Forgetting is right rather than abandoning: the run an abandon takes out sat in text the view has just
+replaced, so taking it out would cut into the value the view put in. `NumberFieldWidget.ShowTheValue` shows
+through the same call, so a number field is covered by the one change.
+
+Four tests, all four red before the fix and green after (the red run threw
+`ArgumentOutOfRangeException (length '-11')` out of `TakeOut`, which is the adversary's finding 1):
+
+- `TextFieldKeyboardTests.Type_AfterAViewShowedAValueMidComposition_PutsTheCommittedTextOnTheEndOfIt`
+- `TextFieldKeyboardTests.LayOut_AfterAViewEmptiedTheFieldMidCompositionAndTheFocusLeft_LeavesTheFieldEmpty`
+- `NumberFieldWidgetTests.ShowTheWholeNumber_WhileAMethodIsComposing_LeavesTheCommitOnTheEndOfTheNumber`
+- `EditableTextTests.Show_AValueWhileAMethodIsComposing_LeavesNoCompositionForTheNextAbandonToTakeOut`
+
+Chose forgetting over abandoning-then-showing: routine, since abandoning first would take the composition out
+of the text that is about to go anyway and would throw on an empty `Show`, and it is one line either way.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 131.5s` (build 26.2s, tests (fast) 99.9s,
+guard scan 5.3s). No new "Notes for review" line: the six listed are earlier tasks', already explained.
+
+**Looked at.** The two widget tests drive the real tree (`WidgetTree.Compose`, `.Type`, `.Focus`, `.LayOut`),
+which is the path a host's keyboard takes, and the number-field one drives the registered
+`engine:number-field` kind; the field's text was read back through the public `Editable.Text` after each.
+
+## 2026-12-23, T12: the caret comes back into view through the tree and by its bound key
+
+Two tests, no production change (the caret term in `TextFieldWidget.Stale` was already right; nothing proved
+it):
+
+- `TextFieldWidgetTests.LayOut_TheCaretMovedToTheStartOfTextWiderThanTheField_ScrollsItBackIntoView` lays a
+  10-character-wide field out with 20 characters in it, moves the caret to the start and lays out again:
+  `ScrollInPixels` is back to 0 and the caret stands inside the content box.
+- `GameHostTests.NextFrame_TheKeyBoundToTheFirstCellInAFieldOfTextWiderThanIt_ShowsTheCaretBackAtItsStart`
+  does the same in a running host by the key the engine's navigation pack binds to the first cell, and reads
+  the caret back out of the frame's pixels (`CaretColumn` == `FieldInset`), so the player path is covered and
+  not only the model call.
+
+**The mutation the adversary named.** Dropping `|| _laidOutCaret != Editable.Caret` from
+`TextFieldWidget.Stale` (with the field and its assignment removed too, or IDE0052 fails the build) now fails
+both new tests: the tree test on "the field scrolled back to the text's start" and the host test in its
+pixels. `TextFieldWidget.cs` was restored with `git checkout --` after each run.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 132.9s` (build 49.9s, tests (fast) 67.4s,
+guard scan 15.7s). No new notes for review.
+
+**Looked at.** The host test is the look: a real device draws the frame and the caret is found in the pixels
+read back, at the field's inset, after the bound key arrived.
