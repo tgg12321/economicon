@@ -1916,9 +1916,9 @@ processors 16 to 31.
 
 **The frame thread's share.** `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --only
 engine:sound-frame --json`, eight runs: median 91.1 to 92.8 us against 100 us, 99th percentile 94.2 to 104.0 us, slowest
-block 159.5 us, 0 bytes and 0 hitches in every run. The first baseline is five more of the same with `--record`, taken as
-the tool asks: 92.5 / 95.5 / 143.0 us. No existing line of `baselines.jsonl` changed. Three of the eight runs were taken
-before the recording, five are the recording's own; the recording ran beside the ten minutes below, on other processors.
+block 159.5 us, 0 bytes and 0 hitches in every run. The first baseline comes from the last five of them, run with
+`--record`: 92.5 / 95.5 / 143.0 us. No existing line of `baselines.jsonl` changed. Those five
+ran beside the ten minutes below, on other processors.
 
 **Ten minutes.** 600.0 s on this PC's own sound device (WASAPI, every bus at volume 0) with 64 looping sounds and the
 sample's Ogg track, pumped 144 times a second: **0 underruns, 0 starvations**, 56,256 blocks, 0 refusals, 65 voices still
