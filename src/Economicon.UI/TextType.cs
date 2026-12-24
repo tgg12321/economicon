@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 
 namespace Economicon.UI;
 
 /// <summary>The <c>engine:text</c> kind: a run of text wrapped inside the box the tree gave the widget.</summary>
 internal sealed class TextType() : WidgetType(WidgetTree.Text)
 {
+    // The field a fault about the run of text points at, as a layout file writes it.
+    private const string TextField = "text";
+
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         tree.StateOf<TextWidget>(widget).LayOut(tree.ContentBoxOf(widget).Width);
@@ -27,6 +31,23 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
+
+    protected internal override void ReportWhatItCannotUse(WrittenWidget written)
+    {
+        if (written.Written.Text is null)
+        {
+            written.Report(
+                TextField,
+                ContentErrorKind.MissingField,
+                "A text widget says a run of text, so it is written with one.");
+        }
+    }
+
+    protected internal override object? StateFrom(WidgetDef written, IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        return new TextWidget(written.Text!, face, pixelSize);
+    }
 
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>
         tree.StateOf<TextWidget>(widget).Stale;

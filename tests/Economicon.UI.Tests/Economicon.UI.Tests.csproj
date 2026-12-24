@@ -13,6 +13,13 @@
     <!-- Reads a written page back the way the PNG specification says it is laid out, without trusting the
          encoder that wrote it. -->
     <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!--
+      Writes a folder pack and opens it through PackSet.Open and nothing else (ScreenLoadTests), so what a
+      screen test loads is what a modder's own pack would get. Shared with Economicon.Content.Tests rather
+      than written twice.
+    -->
+    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
   </ItemGroup>
   <ItemGroup>
     <!--
@@ -26,5 +33,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- A def type reaches a load only through a module (ModuleDefTypes.Of), so the screen tests register the
+         engine's screen and widget def types the way a game's host does rather than by a path of their own. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
   </ItemGroup>
 </Project>

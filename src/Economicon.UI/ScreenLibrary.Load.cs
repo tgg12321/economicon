@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using Economicon.Content;
+using Economicon.Core;
+
+namespace Economicon.UI;
+
+/// <summary>
+/// The loading half of the screen library: reading a load's screen and widget defs, checking every value a def
+/// file wrote as text, and the faults a def that names nothing the engine has leaves behind. Nothing here runs
+/// on a frame.
+/// </summary>
+public sealed partial class ScreenLibrary
+{
+    /// <summary>
+    /// How many widgets deep a screen may be nested. The same depth the content reader allows a file
+    /// (<c>ContentReader.MaxDepth</c>): far past any screen a game shows, and shallow enough that nothing
+    /// walking a screen from a widget up to its root can run long.
+    /// </summary>
+    public const int MostNesting = 64;
+
+    // The fields a fault is about, as a def file writes them: the loader keeps a field's place under the name
+    // the file used, so an error points at the value and not only at the def.
+    private const string ScreenField = "screen";
+
+    private const string KindField = "kind";
+
+    private const string HolderField = "holder";
+
+    /// <summary>
+    /// Reads the screen and widget defs of a load into this library, as a loading stage: a value that is no
+    /// ID, a widget of a kind nothing registered, a widget on a screen no pack declares, a widget held by one
+    /// that is not there or is on another screen, widgets holding each other in a circle, a widget nested
+    /// deeper than <see cref="MostNesting"/>, and whatever a kind cannot use of what was written for it are
+    /// each reported with the pack, file and line of that value. A load that reported anything publishes
+    /// nothing, so the screens already in use stay in use.
+    /// </summary>
+    /// <param name="defs">Every def of the pack set, bound, in load order.</param>
+    /// <param name="faults">Where the stage reports what it finds.</param>
+    public void Load(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)
+    {
+        ArgumentNullException.ThrowIfNull(faults);
+
+        var reported = faults.Count;
+        var screens = new List<PackScreen>();
+        var widgets = new List<(BoundDef Def, PackWidget Widget)>();
+        foreach (var def in defs.IsDefault ? ImmutableArray<BoundDef>.Empty : defs)
+        {
+            switch (def.Value)
+            {
+                case ScreenDef:
+                    screens.Add(new PackScreen { Id = def.Id, Where = def.Where });
+                    break;
+
+                case WidgetDef written when TheWidget(def, written, faults) is { } widget:
+                    widgets.Add((def, widget));
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        ReportScreensAndHoldersThatAreNotThere(screens, widgets, faults);
+        ReportWidgetsHeldTooDeepOrInACircle(widgets, faults);
+        if (faults.Count > reported)
+        {
+            return;
+        }
+
+        _loaded = new Loaded(
+            [.. screens.OrderBy(static screen => screen.Id)],
+            [.. widgets.Select(static read => read.Widget)]);
+    }
+
+    private PackWidget? TheWidget(BoundDef def, WidgetDef written, ICollection<ContentError> faults)
+    {
+        var reported = faults.Count;
+        var screen = TheId(def, ScreenField, written.Screen, faults);
+        var kind = TheKind(def, TheId(def, KindField, written.Kind, faults), faults);
+        var holder = written.Holder is null ? (NamespacedId?)null : TheId(def, HolderField, written.Holder, faults);
+        if (faults.Count > reported)
+        {
+            return null;
+        }
+
+        // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
+        // can be asked. Containers have no kind object at all and read nothing.
+        _types.TypeOf(kind)?.ReportWhatItCannotUse(new WrittenWidget
+        {
+            Written = written,
+            Def = def,
+            Faults = faults,
+        });
+
+        return faults.Count > reported
+            ? null
+            : new PackWidget
+            {
+                Id = def.Id,
+                Where = def.Where,
+                Screen = screen,
+                Kind = kind,
+                Holder = holder,
+                Written = written,
+            };
+    }
+
+    private int TheKind(BoundDef def, NamespacedId kind, ICollection<ContentError> faults)
+    {
+        var index = _types.IndexOf(kind);
+        if (index >= 0)
+        {
+            return index;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(KindField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.MissingReference,
+            $"'{kind}' is no kind of widget this game registered. Registered: {TheRegisteredKinds()}."));
+        return 0;
+    }
+
+    private string TheRegisteredKinds() =>
+        string.Join(", ", Enumerable.Range(0, _types.Count).Select(kind => _types.IdOfKind(kind).ToString()));
+
+    private static NamespacedId TheId(
+        BoundDef def, string field, string written, ICollection<ContentError> faults)
+    {
+        if (NamespacedId.ReasonItIsNotAnId(written) is not { } reason)
+        {
+            return new NamespacedId(written);
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(field) ?? def.Where,
+            def.Id,
+            ContentErrorKind.WrongFieldType,
+            $"'{written}' is no '{field}': it is named 'pack:name', and {reason}."));
+        return default;
+    }
+
+    // A widget is on a screen a screen def of the same load declares and is held by a widget of that same
+    // screen: without either it is on no screen anything can open, and the ID named is almost always a typo
+    // for one that is there.
+    private static void ReportScreensAndHoldersThatAreNotThere(
+        List<PackScreen> screens,
+        List<(BoundDef Def, PackWidget Widget)> widgets,
+        ICollection<ContentError> faults)
+    {
+        foreach (var (def, widget) in widgets)
+        {
+            if (!screens.Any(screen => screen.Id.Equals(widget.Screen)))
+            {
+                faults.Add(Fault(
+                    def.WhereOf(ScreenField) ?? def.Where,
+                    def.Id,
+                    ContentErrorKind.MissingReference,
+                    $"'{widget.Screen}' is no screen any pack of this load declares."));
+            }
+
+            if (widget.Holder is not { } holder)
+            {
+                continue;
+            }
+
+            var message = TheWidgetNamed(widgets, holder) switch
+            {
+                null => $"'{holder}' is no widget any pack of this load declares.",
+                { Screen: var on } when !on.Equals(widget.Screen) =>
+                    $"'{holder}' is a widget of screen '{on}', and a widget is held by one of its own screen, "
+                        + $"which is '{widget.Screen}'.",
+                _ => null,
+            };
+
+            if (message is not null)
+            {
+                faults.Add(Fault(
+                    def.WhereOf(HolderField) ?? def.Where,
+                    def.Id,
+                    ContentErrorKind.MissingReference,
+                    message));
+            }
+        }
+    }
+
+    // Widgets holding each other in a circle sit under no screen's root, so nothing opening the screen would
+    // ever reach them; a widget nested past MostNesting is a file nesting far deeper than any screen needs.
+    // Both come out of one walk from each widget up through its holders.
+    private static void ReportWidgetsHeldTooDeepOrInACircle(
+        List<(BoundDef Def, PackWidget Widget)> widgets, ICollection<ContentError> faults)
+    {
+        foreach (var (def, widget) in widgets)
+        {
+            var walked = widget;
+            for (var depth = 0; depth <= MostNesting; depth++)
+            {
+                if (walked.Holder is not { } holder || TheWidgetNamed(widgets, holder) is not { } next)
+                {
+                    break;
+                }
+
+                if (next.Id.Equals(widget.Id))
+                {
+                    faults.Add(Fault(
+                        def.WhereOf(HolderField) ?? def.Where,
+                        def.Id,
+                        ContentErrorKind.ParentCycle,
+                        $"Widget '{widget.Id}' is held by itself, around a circle of widgets holding each "
+                            + "other, so no screen's root holds any widget of that circle."));
+                    break;
+                }
+
+                if (depth == MostNesting)
+                {
+                    faults.Add(Fault(
+                        def.WhereOf(HolderField) ?? def.Where,
+                        def.Id,
+                        ContentErrorKind.FieldOutOfRange,
+                        $"Widget '{widget.Id}' is held more than {MostNesting} widgets deep, which is deeper "
+                            + "than any screen needs."));
+                    break;
+                }
+
+                walked = next;
+            }
+        }
+    }
+
+    private static PackWidget? TheWidgetNamed(
+        List<(BoundDef Def, PackWidget Widget)> widgets, NamespacedId id)
+    {
+        foreach (var (_, widget) in widgets)
+        {
+            if (widget.Id.Equals(id))
+            {
+                return widget;
+            }
+        }
+
+        return null;
+    }
+
+    private static ContentError Fault(
+        ContentLocation where, NamespacedId about, ContentErrorKind kind, string message) =>
+        new(kind, ContentStage.Checks, where, message) { Ids = [about.ToString()] };
+}

@@ -162,4 +162,24 @@ public abstract class WidgetType
     protected internal virtual void MakeStale(WidgetTree tree, int widget)
     {
     }
+
+    /// <summary>
+    /// Reports whatever this kind cannot use of the properties a layout file set on one of its widgets: a
+    /// property it needs and the file left out, or one whose value it refuses. Called once per widget of this
+    /// kind as a content load is checked, never on a frame, so a screen that opens has been read whole
+    /// already (goal.md of work/m5-layout-files, <i>Done when</i>, "Mistakes are caught at load"). A kind
+    /// that takes whatever it is given leaves this alone.
+    /// </summary>
+    protected internal virtual void ReportWhatItCannotUse(WrittenWidget written)
+    {
+    }
+
+    /// <summary>
+    /// The state one widget of this kind keeps, built from the properties a layout file set on it. Called
+    /// only after a load that reported nothing, so what <see cref="ReportWhatItCannotUse"/> let through is
+    /// what arrives here. A kind the tree lays out itself keeps no state and answers nothing.
+    /// <paramref name="face"/> is the font the screen's text is measured and drawn in, at
+    /// <paramref name="pixelSize"/> logical pixels.
+    /// </summary>
+    protected internal virtual object? StateFrom(WidgetDef written, IFontFace face, int pixelSize) => null;
 }
