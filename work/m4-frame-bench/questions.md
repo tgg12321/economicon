@@ -371,3 +371,40 @@ A miss in step 3 is repeated in a quieter window with both runs recorded (goal.m
 never repaired by shortening the run or loosening a budget.
 **Answer:** Taken in a quiet window on 2026-12-23, 16:54 to 17:32, after the owner said the PC was free. All eight records are
 stored and the acceptance run is green (progress.md, the second window).
+
+## Q17 (T10, 2026-12-23): Should the lightest picture be judged against its record at all?
+
+**Decision:** May the lightest of the eight pictures stop being compared against its own stored record?
+**Why it matters:** That row calls a run slower about one time in seven with nothing slower in the engine, so a
+real slowdown somewhere else would be read as one more false alarm.
+**Choices:**
+- **Judge it on its limits only** (recommended): it still has to stay under the speed limits every picture
+  has, with forty times the room it needs; it stops being compared against its own stored number.
+- **Allow it to move more than the others**: keep the comparison and let this one row swing further before it
+  counts, which hides a real change of a third or less.
+- **Leave it as it is**: every run of the whole set is read with this row's false alarm in it, and whoever
+  reads it has to know which alarms to ignore.
+**Recommendation:** The row measures an almost empty picture drawn while the heaviest world plays, and a
+sixtieth of a millisecond cannot be measured on a shared machine to a tenth of itself. Its limits still hold.
+**Question:** Should `presentation-acceptance:heaviest-world` keep `aBaselineDifferenceFailsTheRun`, given
+that its median is a 46 microsecond quantity held to a 10 % tolerance?
+**Context:** 21 recorded passes of the acceptance suite (`tmp/window-1/record-*.json`,
+`tmp/window-2/record-*.json` and the three acceptance runs; progress.md, 2026-12-23, T10 reading) give this
+row a median of 43,700 to 58,400 ns, a 34 % spread, while its own time budgets are median 2,000,000 ns, p99
+6,900,000 ns and maximum 13,900,000 ns - it sits 43 times inside its median budget. Three of the 21 passes
+failed on the median tolerance alone (`tmp/window-2/record-7.json` +16.5 %, `tmp/window-2/acceptance-2.json`
++26.7 %, and pass 7 of window 1). The measured population is set by the sim's calendar, not by a frame count
+(`HeaviestWorldLoad.MoreFramesNeeded` at src/Economicon.Cli/HeaviestWorldLoad.cs:194, read through
+`MoreMeasuredTicksNeeded` at src/Economicon.Cli/PresentationSuite.HeaviestWorld.cs:40; goal.md *The heaviest
+tick is real*: the pass runs on until a heavy tick and an autosave have happened), so a pass measures 31,936 to 45,453 frames and the median and the
+count move together (Pearson r = -0.84): the row is reading how much of the machine the frame thread got, not
+how fast the engine is.
+**Options:**
+1. `aBaselineDifferenceFailsTheRun: false` for this row only, keeping its three time budgets and its recorded
+   numbers in the report: no engine change can hide behind it that its 2 ms median budget would not also
+   allow, and the false alarms stop. Cheapest to reverse: one flag.
+2. A wider median tolerance for this row (25 %, as its p99 already has): the +26.7 % pass would still have
+   failed, so it does not fix the alarm it is meant to fix.
+3. Leave it: every acceptance run carries a row that fails about one time in seven on a machine the owner also
+   uses, which is the state this question is about.
+**Answer:** _(owner)_

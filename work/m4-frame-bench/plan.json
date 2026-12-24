@@ -206,6 +206,21 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Found by T10's dry pass: the acceptance wrote a picture for every drawn row but frame-load and heaviest-world, because only a scenario that declares SavePicture gets one. goal.md asks the owner to open a saved combined-scene picture (*How the owner will check it*, 3), and T10's acceptance names it, so the recording window needs this first."
+    },
+    {
+      "id": "T13",
+      "title": "Hold the refilling text scene's frame thread to no bytes as well",
+      "acceptance": [
+        "The bytes `presentation-acceptance:text-load-refill` allocates on its frame thread over a measured pass are found and removed, with the site named in progress.md and the before and after counts recorded.",
+        "The row declares the frame-thread rule (`TickThreadMustAllocateNothing`) so a byte on its frame thread fails the run, and a test fails when the declaration is reverted.",
+        "A Release pass of the row reports 0 `allocatedOnTheTickThread` with its loading threads' bytes still reported, its own time budgets still met, and pwsh scripts/check.ps1 is green."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found by T10's reading of the recording window. goal.md, *Loading and refill remain inside the measured proof*: \"An existing scenario-wide MayAllocate flag, including the text-refill row's, cannot exempt frame-thread bytes.\" The row sets MayAllocate without TickThreadMustAllocateNothing (src/Economicon.Cli/PresentationSuite.TextLoad.cs:100), so its 81,568 bytes on the frame thread (76,000 in one of 18 passes) are reported and judged by no rule, while frame-load refills the same atlas inside its measured frames at 0. The count does not move with the pass's refills (6,729 to 9,105) or its frames, so it is a fixed handful of allocations, not per-frame garbage."
     }
   ]
 }
