@@ -34,6 +34,27 @@ public sealed partial class GameHost
         return taken;
     }
 
+    // The system sends text only after text input is started for a window, and an input method opens its
+    // composition window wherever it is on, which over a map is not where a player wants it (goal.md,
+    // "Considered and not taken"). So the host asks for text exactly while a field is being typed in, and an
+    // offscreen host, having no window, neither asks nor fails.
+    private void AskTheSystemForText(bool beingTyped)
+    {
+        if (_window is null || _window.TextInputStarted == beingTyped)
+        {
+            return;
+        }
+
+        if (beingTyped)
+        {
+            _window.StartTextInput();
+        }
+        else
+        {
+            _window.StopTextInput();
+        }
+    }
+
     // Which buttons a mouse has is the machine's and not content, so naming all of them is naming the set.
     private static bool AnyMouseButtonHeld(InputState input) =>
         input.IsMouseButtonHeld(MouseButton.Left)

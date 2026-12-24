@@ -71,3 +71,4 @@ const Economicon.Host.GameHost.DefaultEventCapacity = 1024 -> int
 virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
+Economicon.Host.GameHost.TextInputStarted.get -> bool

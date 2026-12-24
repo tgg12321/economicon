@@ -14,6 +14,9 @@ namespace Economicon.UI;
 /// </description></item>
 /// <item><description><c>uiDrawCalls</c>: how many draw calls the interface pass issued.</description></item>
 /// <item><description><c>hitTests</c>: how many points the frame tested the screen at.</description></item>
+/// <item><description>
+/// <c>focusedWidget</c>: the widget the keyboard belonged to, or -1 when none did.
+/// </description></item>
 /// </list>
 /// </summary>
 public static class UiFrameReportJson
@@ -35,6 +38,7 @@ public static class UiFrameReportJson
         writer.WriteNumber("glyphRunsRebuilt", report.GlyphRunsRebuilt);
         writer.WriteNumber("uiDrawCalls", report.UiDrawCalls);
         writer.WriteNumber("hitTests", report.HitTests);
+        writer.WriteNumber("focusedWidget", report.FocusedWidget);
         writer.WriteEndObject();
     }
 }

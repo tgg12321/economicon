@@ -86,6 +86,11 @@ public sealed unsafe partial class InputState
     [LogMessage(LogLevel.Information, "Gamepad {Pad} was pulled out, in frame {Frame}")]
     private static partial void GamepadPulledOut(JsonLinesLogger log, long pad, long frame);
 
+    [LogMessage(
+        LogLevel.Warning,
+        "The frame's keyboard buffer of {Most} events overflowed in frame {Frame}: the oldest were kept and the rest dropped")]
+    private static partial void EventsOverflowed(JsonLinesLogger log, long most, long frame);
+
     [LogMessage(VerboseLevel, "Key {Key} went down, in frame {Frame}")]
     private static partial void KeyWentDown(JsonLinesLogger log, string key, long frame);
 

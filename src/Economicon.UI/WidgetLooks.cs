@@ -56,6 +56,7 @@ public readonly record struct WidgetLooks
             new Rgba(44, 44, 44, 255),
             new Rgba(58, 58, 58, 255),
             new Rgba(222, 222, 222, 255)),
+        TextField = NeutralFields,
         Tooltip = new TooltipLooks
         {
             Background = new Rgba(44, 44, 44, 255),
@@ -63,6 +64,26 @@ public readonly record struct WidgetLooks
             DelayInMilliseconds = 500,
         },
         WheelStep = 48,
+        FocusMark = new Rgba(150, 180, 220, 255),
+        FocusMarkThickness = 2,
+    };
+
+    /// <summary>
+    /// What a field of the neutral look is drawn by: a face darker than the screen behind it, so an empty
+    /// field still reads as one, the caret in the same grey as the text, and the face of a refused number in
+    /// the one warm tone of the neutral look, as dark as the greys around it.
+    /// </summary>
+    private static TextFieldLooks NeutralFields => new()
+    {
+        Background = new Rgba(26, 26, 26, 255),
+        DisabledBackground = new Rgba(38, 38, 38, 255),
+        RefusedBackground = new Rgba(74, 32, 32, 255),
+        Text = new Rgba(222, 222, 222, 255),
+        DisabledText = new Rgba(128, 128, 128, 255),
+        Selection = new Rgba(58, 78, 108, 255),
+        Caret = new Rgba(222, 222, 222, 255),
+        CaretThickness = 1,
+        DoubleClickMilliseconds = 500,
     };
 
     /// <summary>What text is drawn in where nothing else says otherwise.</summary>
@@ -91,6 +112,8 @@ public readonly record struct WidgetLooks
 
     public TabTints Tabs { get; init; }
 
+    public TextFieldLooks TextField { get; init; }
+
     public TooltipLooks Tooltip { get; init; }
 
     /// <summary>
@@ -98,4 +121,16 @@ public readonly record struct WidgetLooks
     /// value is three lines of a default row, the step desktops have turned a notch into for decades.
     /// </summary>
     public int WheelStep { get; init; }
+
+    /// <summary>
+    /// What the widget holding the keyboard is marked out with, drawn round its edges over everything the
+    /// widget itself drew. The neutral value is a pale blue that reads against every face the engine draws.
+    /// </summary>
+    public Rgba FocusMark { get; init; }
+
+    /// <summary>
+    /// How thick the focus mark is, in logical units. A screen that marks the focus another way - a field
+    /// that shows its caret instead - passes nothing here and draws no mark.
+    /// </summary>
+    public int FocusMarkThickness { get; init; }
 }

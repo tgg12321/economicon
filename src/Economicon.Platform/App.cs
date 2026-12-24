@@ -35,6 +35,7 @@ public sealed unsafe class App : IDisposable
     // state of its own (design principle 4), and because a run that never logs or serializes input should
     // not pay for the names at all.
     private InputNames? _names;
+    private InjectedText? _injectedText;
 
     /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
     /// <param name="gpuDriver">
@@ -140,6 +141,13 @@ public sealed unsafe class App : IDisposable
     // The pump begins a frame: every line the window and the input state write from here on carries this
     // number.
     internal void BeginFrame() => Frame++;
+
+    // An injected text event carries a pointer SDL neither copies nor frees, so the text lives in an arena of
+    // the App's own until the pump has copied it out (work/m5-keyboard-text-entry/progress.md, T1). Made on
+    // the first injection, so an App that never injects pins nothing.
+    internal InjectedText InjectedText => _injectedText ??= new InjectedText();
+
+    internal void ReleaseInjectedText(byte* text) => _injectedText?.Release(text);
 
     // SDL's window and event functions belong to the thread that started its video subsystem (T1's decision
     // record). Nothing but an integer comparison when the thread is right, so a frame that pumps pays nothing.

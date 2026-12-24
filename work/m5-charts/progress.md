@@ -1094,3 +1094,8 @@ culture-invariant labels and the hover path.
 
 **Fixed in this session (notes, not blocking).** Two follow-up lines in this file said `AddQuad` and
 `AddGlyphRun` were internal; they are public, and only `AddPolyline` is not. Corrected in place.
+
+## Orchestrator note (2026-12-23): main merged in; T11 and T12 are next
+`origin/main` (7b8f06f3, keyboard and text entry) is merged in: both goals' additions kept. The tree tells a hovered kind
+first and then the kind holding the press. Do T11 and T12, in one session if they fit; the orchestrator starts the second
+review round. T10 stays open as goal.md allows. **Do not wait for an online run in a session.**

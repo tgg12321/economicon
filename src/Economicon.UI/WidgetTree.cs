@@ -52,6 +52,18 @@ public sealed partial class WidgetTree
     public static NamespacedId Tabs => new("engine:tabs");
 
     /// <summary>
+    /// A widget showing one <see cref="TextFieldWidget"/>: a line of text the player types in, with a caret
+    /// and a selection of its own.
+    /// </summary>
+    public static NamespacedId TextField => new("engine:text-field");
+
+    /// <summary>
+    /// A widget showing one <see cref="NumberFieldWidget"/>: a text field whose text is read as one of the
+    /// engine's exact numbers, marked while it holds something the field's range does not.
+    /// </summary>
+    public static NamespacedId NumberField => new("engine:number-field");
+
+    /// <summary>
     /// A widget showing one <see cref="TooltipWidget"/>: a note that opens over everything else once the
     /// pointer has rested on the widget it belongs to.
     /// </summary>
@@ -87,6 +99,11 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+
+    // The widget whose press this frame belongs to, which its kind is offered the frame for. An index and
+    // not a handle: it is read inside the one report that set it and never outlives it.
+    private int _pressing = NoWidget;
+    private WidgetHandle _focused;
     private long _hoveredSince;
     private readonly FlexibleLayout _layout = new();
 
@@ -220,6 +237,17 @@ public sealed partial class WidgetTree
             ThrowIfThereAreNoPixelsYet();
             return _scale;
         }
+    }
+
+    /// <summary>
+    /// How far along a point this many pixels from a widget's own edge stands, in the logical units the
+    /// screen is laid out in: how a widget that answers where inside its own content the pointer landed -
+    /// the caret of a text field - reads a pointer's pixels.
+    /// </summary>
+    public int LogicalAt(int pixels)
+    {
+        ThrowIfThereAreNoPixelsYet();
+        return _scale.LogicalAt(pixels);
     }
 
     /// <summary>

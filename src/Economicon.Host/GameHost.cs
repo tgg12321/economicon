@@ -36,6 +36,13 @@ public sealed partial class GameHost : IDisposable
     /// <summary>Queue input for the next pump while the host is alive.</summary>
     public InjectedInput Injection { get; }
 
+    /// <summary>
+    /// Whether the host has asked the system for text on its window, which it does while the interface says
+    /// a field is being typed in (<see cref="TakenInput.TextIsBeingTyped"/>). A host with no window has
+    /// nothing to ask, and reads false whatever its interface says.
+    /// </summary>
+    public bool TextInputStarted => _window?.TextInputStarted ?? false;
+
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
     public InputBindings Bindings { get; } = new();
 
@@ -104,7 +111,7 @@ public sealed partial class GameHost : IDisposable
             // ones exist, so a pump start is never overwritten before its completion has been attributed.
             _pumpStarts = new long[settings.FramesInFlight + 1];
             _carriedResponse = new bool[settings.FramesInFlight + 1];
-            Injection = _window is null ? new InjectedInput() : new InjectedInput(_window);
+            Injection = _window is null ? new InjectedInput(_app) : new InjectedInput(_window);
             _logger.Write(LogLevel.Information, "Host started on thread {Thread}", _owner);
         }
         catch

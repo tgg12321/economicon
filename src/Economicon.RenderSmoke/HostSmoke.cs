@@ -3,6 +3,7 @@
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Net;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Session;
 using Economicon.Sim;
@@ -71,9 +72,59 @@ internal static class HostSmoke
             }
         }
 
+        if (!CheckTextInput(host))
+        {
+            return ExitCode.CheckFailed;
+        }
+
         host.Injection.RequestClose();
         host.NextFrame(default);
         return host.StopRequested ? ExitCode.Ok : ExitCode.CheckFailed;
+    }
+
+    /// <summary>
+    /// That the host starts text input on its real window while its interface says a field is being typed in,
+    /// and stops it again the moment the player leaves the field: the system sends text only to a window that
+    /// has asked for it, and an input method opens its composition window wherever it is on. This is the one
+    /// check only a host with a window can make, which is why it lives in this program and not in the tests
+    /// (work/m5-keyboard-text-entry/progress.md, T7).
+    /// </summary>
+    private static bool CheckTextInput(GameHost host)
+    {
+        var beingTyped = false;
+        host.InputStep = _ => new TakenInput { TextIsBeingTyped = beingTyped };
+        try
+        {
+            host.NextFrame(default);
+            if (host.TextInputStarted)
+            {
+                Console.WriteLine("text input: FAIL, started before any field was typed in");
+                return false;
+            }
+
+            beingTyped = true;
+            host.NextFrame(default);
+            if (!host.TextInputStarted)
+            {
+                Console.WriteLine("text input: FAIL, not started while a field is typed in");
+                return false;
+            }
+
+            beingTyped = false;
+            host.NextFrame(default);
+            if (host.TextInputStarted)
+            {
+                Console.WriteLine("text input: FAIL, still started after the field was left");
+                return false;
+            }
+
+            Console.WriteLine("text input: started with the field and stopped when it was left");
+            return true;
+        }
+        finally
+        {
+            host.InputStep = null;
+        }
     }
 
     private static bool CheckPicture(GameHost host, Rgba colour, int frames)

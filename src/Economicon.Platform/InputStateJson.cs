@@ -36,6 +36,7 @@ public static class InputStateJson
         writer.WriteNumber("frame", state.Frame);
         WriteWindow(writer, state);
         WriteKeys(writer, state);
+        WriteEvents(writer, state);
         WriteMouse(writer, state);
         WriteGamepads(writer, state);
         if (bindings is not null)
@@ -77,6 +78,17 @@ public static class InputStateJson
         writer.WriteStartObject("window");
         writer.WriteBoolean("focused", state.WindowFocused);
         writer.WriteBoolean("closeRequested", state.WindowCloseRequested);
+        writer.WriteEndObject();
+    }
+
+    // How many things the keyboard did over the frame and how many of them the buffer had no room for, and
+    // never the text itself: a frame report or the control API is read and kept where what somebody typed has
+    // no business being (work/m5-keyboard-text-entry/goal.md, *Performance*).
+    private static void WriteEvents(Utf8JsonWriter writer, InputState state)
+    {
+        writer.WriteStartObject("events");
+        writer.WriteNumber("received", state.EventCount + state.EventsDropped);
+        writer.WriteNumber("dropped", state.EventsDropped);
         writer.WriteEndObject();
     }
 

@@ -248,6 +248,7 @@ public sealed partial class TableWidget
     internal void LayOut(LaidOutRect area, LaidOutRect clip)
     {
         var rowsBox = LayOutTheHeaders(area);
+        _rowsBox = rowsBox;
 
         // Only the part of the table its clip reaches is worked on, so a table in a container narrower or
         // shorter than itself costs what that container shows and not what the table's own box would hold.

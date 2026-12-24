@@ -69,6 +69,8 @@ public sealed class UiScene : IDisposable
         (_log, _renderer, _target, _text, Drawer, Face) =
             BuildTheScene(_app, name, width, height, sprites, lineSegments);
         _work = new TextWorkThread(() => _text.SendGlyphsToTheGpu());
+        Keyboard = new EventPump(_app);
+        Injection = new InjectedInput(_app);
     }
 
     // Everything the scene draws with, made together and released together.
@@ -143,6 +145,18 @@ public sealed class UiScene : IDisposable
 
     /// <summary>What puts a draw list on the screen.</summary>
     public UiDrawer Drawer { get; }
+
+    /// <summary>
+    /// The keyboard and mouse of the scene's window-less app, pumped by whichever scene drives its own input.
+    /// A scene that pumps nothing leaves its input state empty, which costs it nothing.
+    /// </summary>
+    public EventPump Keyboard { get; }
+
+    /// <summary>
+    /// What a scene sends its own keys, text and pointer through, so a measured frame answers an event that
+    /// went the whole way round the system rather than a call straight into the screen.
+    /// </summary>
+    public InjectedInput Injection { get; }
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>
     public string? GpuBackend => _app.GpuBackend;

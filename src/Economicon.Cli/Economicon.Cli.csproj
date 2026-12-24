@@ -42,6 +42,10 @@
          packs both in a checkout and beside the binaries. -->
     <Content Include="../../samples/*/scenarios/*.json" LinkBase="samples"
              CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own interface keys, which ship as an ordinary data pack: the typing scene resolves its
+         keys through it exactly as a game's load order does, so no file here names a key (goal.md of
+         m5-keyboard-text-entry, *Approach*, "Default keys"). -->
+    <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

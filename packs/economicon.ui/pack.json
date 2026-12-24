@@ -1,0 +1,10 @@
+// The engine's own navigation keys, as an ordinary data pack: a game adds this folder to its load order
+// beside its own content, and a player's or a mod's pack patches, adds and removes its bindings exactly as
+// it would any other pack's (design principle 3). No file the engine ships names one of these keys in code.
+{
+  "id": "economicon.ui",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}
