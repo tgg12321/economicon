@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The engine's own tool over the layout packs this repo commits: every one of them is read by
+/// <c>econ content validate</c>, and what the run says about each is written down here, so a pack committed
+/// later that the tool cannot read fails rather than passing unnoticed (goal.md of work/m5-layout-files,
+/// <i>How the owner will check it</i>). The packs are found on disk, not listed: the list below says what the
+/// tool makes of each, and a layout pack with no entry is a failure of the first test.
+/// </summary>
+public class ContentValidateLayoutPackTests
+{
+    // Design section 9: 0 no faults, 1 content faults.
+    private const int Ok = 0;
+
+    private const int ContentFaults = 1;
+
+    /// <summary>
+    /// Every layout pack this repo commits, the packs its run is read with, and what the tool makes of it.
+    /// A mod names the pack it patches in its manifest, so it is read with that pack and not alone.
+    /// </summary>
+    private static readonly LayoutPack[] WhatTheToolMakesOfEachLayoutPack =
+    [
+        // The pack standing in for a game's own screens, which says in data what its screens read.
+        new(
+            "testpack-layout-base",
+            ["testpack-layout-base"],
+            Ok,
+            ["testpack.floor:ledger"],
+            Fault: null),
+
+        // The data mod that moves, patches and removes over those screens and adds one of its own.
+        new(
+            "testpack-layout-mod",
+            ["testpack-layout-base", "testpack-layout-mod"],
+            Ok,
+            ["testpack.floor-mod:summary", "testpack.floor:ledger"],
+            Fault: null),
+
+        // A second mod patching the same widget, which is no fault: the later one wins.
+        new(
+            "testpack-layout-later-mod",
+            ["testpack-layout-base", "testpack-layout-mod", "testpack-layout-later-mod"],
+            Ok,
+            ["testpack.floor-mod:summary", "testpack.floor:ledger"],
+            Fault: null),
+
+        // The mod whose operation clashes with the one before it: patching a widget that mod removed.
+        new(
+            "testpack-layout-clashing-mod",
+            ["testpack-layout-base", "testpack-layout-mod", "testpack-layout-clashing-mod"],
+            ContentFaults,
+            [],
+            "operation-on-missing-def"),
+
+        // The mod that moves a widget under a holder nothing declares.
+        new(
+            "testpack-layout-broken-mod",
+            ["testpack-layout-base", "testpack-layout-broken-mod"],
+            ContentFaults,
+            [],
+            "widget-not-on-the-screen"),
+
+        // The C# mod's own pack: its widget's properties are written under a def type its own assembly
+        // declares, and a verb that reads content runs no game, so the tool stops at that def type and never
+        // reaches the layout. A pack whose kinds come from its own code is read by the game that loads it.
+        new(
+            "testpack-mod-screens",
+            ["testpack-mod-screens"],
+            ContentFaults,
+            [],
+            "unknown-def-type"),
+    ];
+
+    [Test]
+    public void LayoutPacks_OnDisk_AreTheOnesThisTestSaysWhatTheToolMakesOf()
+    {
+        Assert.That(
+            LayoutPackFolders(),
+            Is.EqualTo(WhatTheToolMakesOfEachLayoutPack.Select(pack => pack.Folder).Order(StringComparer.Ordinal)));
+    }
+
+    [TestCaseSource(nameof(WhatTheToolMakesOfEachLayoutPack))]
+    public void ContentValidate_ALayoutPackThisRepoCommits_EndsAndListsItsScreensTheWayItSaysHere(
+        LayoutPack pack)
+    {
+        var (exitCode, written, error) = Validate(pack.ReadWith);
+
+        Assert.That(exitCode, Is.EqualTo(pack.ExitCode), error);
+        var report = JsonDocument.Parse(written).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ScreensListed(report),
+                Is.EquivalentTo(pack.Screens),
+                "every screen of the set, each with its pack, file and line");
+            Assert.That(FaultKinds(report), Is.EqualTo(pack.Fault is null ? [] : new[] { pack.Fault }));
+        });
+    }
+
+    /// <summary>
+    /// One committed layout pack: the folder it sits in, the folders its run reads, how that run ends, the
+    /// screens it lists, and the one fault kind it reports, or null for a pack the tool reads clean.
+    /// </summary>
+    public sealed record LayoutPack(
+        string Folder, string[] ReadWith, int ExitCode, string[] Screens, string? Fault)
+    {
+        /// <summary>The folder, so a failing case says which pack it was about.</summary>
+        public override string ToString() => Folder;
+    }
+
+    // A pack is a layout pack when one of its files declares a screen or a widget, read off disk rather than
+    // listed, so a layout pack committed later is run through the tool the day it is written.
+    private static IEnumerable<string> LayoutPackFolders() =>
+        Directory.EnumerateDirectories(Path.Combine(AppContext.BaseDirectory, "testpacks"))
+            .Where(folder => Directory
+                .EnumerateFiles(folder, "*.json", SearchOption.AllDirectories)
+                .Any(file => File.ReadAllText(file).Contains("\"engine:screen\"", StringComparison.Ordinal)
+                    || File.ReadAllText(file).Contains("\"engine:widget\"", StringComparison.Ordinal)))
+            .Select(Path.GetFileName)
+            .Order(StringComparer.Ordinal)!;
+
+    private static string[] ScreensListed(JsonElement report) =>
+    [
+        .. report.GetProperty("presentation").GetProperty("screens").GetProperty("shown").EnumerateArray()
+            .Select(screen => screen.GetProperty("id").GetString()!),
+    ];
+
+    private static string[] FaultKinds(JsonElement report) =>
+    [
+        .. report.GetProperty("errors").GetProperty("shown").EnumerateArray()
+            .Select(fault => fault.GetProperty("kind").GetString()!)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+    ];
+
+    private static (int ExitCode, string Output, string Error) Validate(string[] folders)
+    {
+        string[] arguments =
+        [
+            "content",
+            "validate",
+            .. folders.Select(folder => Path.Combine(AppContext.BaseDirectory, "testpacks", folder)),
+            "--json",
+        ];
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = Program.Run(arguments, output, error);
+        TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
+        TestContext.Out.WriteLine(output.ToString());
+        return (exitCode, output.ToString(), error.ToString());
+    }
+}

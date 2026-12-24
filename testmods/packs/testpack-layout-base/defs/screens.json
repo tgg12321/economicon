@@ -1,4 +1,17 @@
 [
+  // What the screens of this pack read, said in data so a tool with no game behind it checks their bindings
+  // too. A game registers the view model itself and that registration is what its own load goes by; this
+  // says the same shape for whoever only reads the files.
+  { "type": "engine:view", "id": "testpack.floor:warmth",
+    "shows": [
+      { "name": "Place", "holds": "text" },
+      { "name": "Warmth", "holds": "whole" },
+      { "name": "average", "holds": "fixedPoint" },
+      { "name": "Freezing", "holds": "truth" },
+      { "name": "Readings", "holds": "rows", "columns": { "count": 2 } },
+      { "name": "Stations", "holds": "rows", "columns": { "count": 1 } }
+    ],
+    "gives": [ "Cool", "warm" ] },
   { "type": "engine:screen", "id": "testpack.floor:ledger", "view": "testpack.floor:warmth" },
   { "type": "engine:widget", "id": "testpack.floor:body",
     "screen": "testpack.floor:ledger", "kind": "engine:column",
