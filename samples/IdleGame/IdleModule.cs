@@ -180,6 +180,13 @@ public sealed class IdleModule : IModule
     /// <summary>How many ticks a workshop has worked on the run it is part way through.</summary>
     public static readonly NamespacedId WorkshopProgress = new("idle:workshop-progress");
 
+    /// <summary>
+    /// What a view draws the workshops from: one row per standing workshop, carrying the kind it is, copied
+    /// at every tick boundary into buffers of the reader's own. A view reads those and never the stores a
+    /// tick writes, which is what lets a frame be drawn while a tick runs.
+    /// </summary>
+    public static readonly NamespacedId StandingWorkshops = new("idle:workshops");
+
     /// <summary>The system that records the workshops a new game starts with.</summary>
     public static readonly NamespacedId Founding = new("idle:founding");
 
@@ -258,6 +265,12 @@ public sealed class IdleModule : IModule
         AddCommands(builder, selling, workshops, upgrades, coins, orders);
         AddRestart(builder, new RestartAction(restarts, workshops, upgrades, stock, coins, sales));
         AddRules(builder, market, workshops, stock, coins, sales, kinds, goods);
+        builder.AddPublication(
+            new PublicationDeclaration(StandingWorkshops)
+            {
+                Components = [WorkshopKind],
+                Reads = [WorkshopKind],
+            });
     }
 
     /// <summary>
