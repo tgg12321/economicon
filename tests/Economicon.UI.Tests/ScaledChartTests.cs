@@ -84,7 +84,7 @@ internal sealed class ScaledChartTests
             new Vector2[4096]);
         tree.LayOut(ScreenWidth, ScreenHeight, scale);
         list.StartFrame(new LaidOutRect(0, 0, scale.LogicalOf(ScreenWidth), scale.LogicalOf(ScreenHeight)));
-        tree.WriteDrawList(list, default);
+        tree.WriteDrawList(list);
 
         plotInPixels = tree.PixelsOf(chart.PlotIn(tree.RectangleOf(widget)));
         return chart.Report.PointsDrawn;

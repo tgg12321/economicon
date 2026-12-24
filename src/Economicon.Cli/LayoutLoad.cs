@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Economicon.UI;
@@ -219,7 +220,7 @@ public sealed class LayoutLoad : IDisposable
     {
         _tree.LayOut(_widthInPixels, _heightInPixels, _scale);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = TableLoad.Tints });
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, _scale);
         _frame++;
         _framesRun++;
@@ -242,8 +243,9 @@ public sealed class LayoutLoad : IDisposable
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Height = TableHeight },
-            table);
-        var nested = tree.Add(WidgetTree.Root, columnKind, new WidgetLayout { Grow = 1 });
+            table,
+            id: "table");
+        var nested = tree.Add(WidgetTree.Root, columnKind, new WidgetLayout { Grow = 1 }, id: "nested");
 
         var remaining = widgets - tree.Count;
         for (var parent = nested; remaining > 0; parent++)
@@ -252,7 +254,11 @@ public sealed class LayoutLoad : IDisposable
             var kind = tree.KindOf(parent) == columnKind ? rowKind : columnKind;
             for (var child = 0; child < children; child++)
             {
-                tree.Add(parent, kind, new WidgetLayout { Grow = 1 });
+                tree.Add(
+                    parent,
+                    kind,
+                    new WidgetLayout { Grow = 1 },
+                    id: string.Create(CultureInfo.InvariantCulture, $"nested-{tree.Count}"));
             }
 
             remaining -= children;

@@ -2,8 +2,9 @@
 
 using System.Globalization;
 using System.IO.Pipes;
-using System.Net;
 using System.Net.Sockets;
+using System.Net;
+using Economicon.Session;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;

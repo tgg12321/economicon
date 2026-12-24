@@ -25,8 +25,31 @@ internal sealed class TextFieldAllocationTests
     /// <summary>A point inside the field, which sits at the top of the screen.</summary>
     private const int DownTheField = 10;
 
+    /// <summary>What the theme below sets on a field, as a def file writes it.</summary>
+    private const string Fields = """
+        "background": "#1a1a1a",
+        "foreground": "#dedede",
+        "accent": "#3a4e6c",
+        "caret": "#dedede",
+        "composition": "#dedede",
+        "refusedSurface": "#4a2020",
+        "thickness": { "pixels": 1 }
+        """;
+
     /// <summary>A clipboard no edit of these frames reaches, because none of them copies, cuts or pastes.</summary>
     private static readonly Clipboard Nothing = new InMemoryClipboard();
+
+    /// <summary>
+    /// A theme styling both field kinds and the mark round the focused widget, so a measured frame reads its
+    /// colours out of a resolved theme rather than falling back on the engine's neutral look.
+    /// </summary>
+    private static readonly ResolvedTheme Styled = Themes.Resolved(
+        Themes.Style(WidgetTree.TextField, Fields),
+        Themes.Style(WidgetTree.NumberField, Fields),
+        Themes.Style(WidgetTree.FocusMark, """
+            "accent": "#96b4dc",
+            "thickness": { "pixels": 2 }
+            """));
 
     private WidgetTree _tree = null!;
     private UiDrawList _drawList = null!;
@@ -90,6 +113,37 @@ internal sealed class TextFieldAllocationTests
         });
     }
 
+    /// <summary>
+    /// Typing and moving the keyboard from one field to the other, under a theme that styles both fields and
+    /// the mark round whichever holds the keyboard: a frame reads every colour and thickness out of the
+    /// resolved theme's arrays, so the mark being drawn afresh each frame costs nothing.
+    /// </summary>
+    [Test]
+    public void RunFrame_TypingAndMovingTheKeyboardUnderATheme_AllocatesNothing()
+    {
+        _tree.Restyle(Styled);
+        _tree.Focus(_numberWidget);
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => RunFocusFrame());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(_tree.Focused, Is.Not.EqualTo(WidgetTree.NoWidget), "a field still holds the keyboard");
+        });
+    }
+
+    // A character typed into whichever field holds the keyboard and taken off again, the keyboard moved on to
+    // the next field, and the whole screen drawn with the mark round it.
+    private void RunFocusFrame()
+    {
+        _ = _tree.Type("1");
+        DrawTheScreen();
+        _ = _tree.Edit(EditAction.DeleteBack, Nothing);
+        _ = _tree.FocusTheNext();
+        DrawTheScreen();
+    }
+
     // A digit typed and taken back off, then the layout and draw of the whole screen: the number field is
     // refused halfway through, which is the face the second draw asks for.
     private void RunNumberFrame()
@@ -104,7 +158,7 @@ internal sealed class TextFieldAllocationTests
     {
         _tree.LayOut(Screen, Screen);
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_drawList);
     }
 
     // A whole press, drag and release over the field, with the drag landing somewhere else each frame so
@@ -113,9 +167,9 @@ internal sealed class TextFieldAllocationTests
     {
         var to = 4 + (_frames++ % 32);
         _tree.ReportPointer(
-            new PointerFrame(2, DownTheField) { WentDown = true, IsDown = true }, WidgetLooks.Neutral);
-        _tree.ReportPointer(new PointerFrame(to, DownTheField) { IsDown = true }, WidgetLooks.Neutral);
-        _tree.ReportPointer(new PointerFrame(to, DownTheField) { WentUp = true }, WidgetLooks.Neutral);
+            new PointerFrame(2, DownTheField) { WentDown = true, IsDown = true });
+        _tree.ReportPointer(new PointerFrame(to, DownTheField) { IsDown = true });
+        _tree.ReportPointer(new PointerFrame(to, DownTheField) { WentUp = true });
         DrawTheScreen();
     }
 }

@@ -71,7 +71,7 @@ internal sealed class ChartReportJsonTests
             new Vector2[512]);
         tree.LayOut(ScreenWidth, ScreenHeight);
         list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        tree.WriteDrawList(list, default);
+        tree.WriteDrawList(list);
         return chart.Report;
     }
 }

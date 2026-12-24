@@ -50,8 +50,7 @@ internal sealed class HitTestingAllocationTests
             WarmUpTests,
             MeasuredTests,
             run => clicked = _tree.ReportPointer(
-                new PointerFrame(run % Screen, 7) { WentDown = true, IsDown = true, WheelNotches = 1 },
-                WidgetLooks.Neutral));
+                new PointerFrame(run % Screen, 7) { WentDown = true, IsDown = true, WheelNotches = 1 }));
 
         Assert.Multiple(() =>
         {

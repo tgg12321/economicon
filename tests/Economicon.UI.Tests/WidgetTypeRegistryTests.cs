@@ -86,7 +86,7 @@ public class WidgetTypeRegistryTests
     {
         protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
 
-        protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+        protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
         {
         }
 

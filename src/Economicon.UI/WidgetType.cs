@@ -33,19 +33,59 @@ public abstract class WidgetType
     protected internal abstract int LayOut(WidgetTree tree, int widget, LaidOutRect clip);
 
     /// <summary>
-    /// Writes the widget into a frame of a draw list, in the colours and sizes of <paramref name="looks"/>.
-    /// The clip is already set to the area the widget is drawn inside. A type that writes more than the list
-    /// has room for must say so rather than write half of itself: check
+    /// Writes the widget into a frame of a draw list, in the colours and sizes of its own style
+    /// (<see cref="WidgetTree.StyleOf"/>), and in the engine's neutral look where the theme in use sets a
+    /// field nothing. The clip is already set to the area the widget is drawn inside. A type that writes more
+    /// than the list has room for must say so rather than write half of itself: check
     /// <see cref="UiDrawList.RoomForQuads"/> and its neighbours first.
     /// </summary>
-    protected internal abstract void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks);
+    protected internal abstract void WriteDrawList(WidgetTree tree, int widget, UiDrawList list);
 
     /// <summary>
-    /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
-    /// disabled button shows neither hover nor press.
+    /// What this widget says, which is what an agent reads a screen by: a label, a note, the text of a
+    /// field. A kind that says nothing of its own - a container, or one whose content is rows - leaves this
+    /// alone and answers nothing. The run must belong to state the widget already holds: it is read straight
+    /// into a copy of the screen, so building a string here would allocate on every frame a host copies.
+    /// </summary>
+    protected internal virtual ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) => default;
+
+    /// <summary>
+    /// Writes what an agent reads this widget by beyond its text and its box: whether a button is being
+    /// pressed, where a field's caret sits, which row a table has picked, what a widget is bound to. Each
+    /// field goes in under a name of this kind's own, and a kind with nothing of its own to report leaves
+    /// this alone and carries no fields at all.
+    /// </summary>
+    /// <remarks>
+    /// Called once per widget while a screen is copied (<see cref="ScreenCopy.Take"/>), on the frame path, so
+    /// a kind writes only runs of state it already holds: building a string or a number's digits here would
+    /// allocate on every frame a host copies. A kind may report at most
+    /// <see cref="ScreenCopy.MostFieldsAKindReports"/> fields.
+    /// </remarks>
+    protected internal virtual void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+    }
+
+    /// <summary>
+    /// Whether this widget is turned on. A kind that cannot be turned off leaves this alone and is always
+    /// on. This is what an agent is refused a click by, and it is separate from
+    /// <see cref="TakesPointer"/>, which a kind also answers false to while it is merely covered.
+    /// </summary>
+    protected internal virtual bool IsEnabled(WidgetTree tree, int widget) => true;
+
+    /// <summary>
+    /// Whether this widget answers the pointer at all: false means it is never hovered, pressed or clicked,
+    /// which is what a label and a disabled button both answer. Whether the pointer then goes on to what is
+    /// behind the widget is <see cref="BlocksPointer"/>'s to say.
     /// </summary>
     protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
+
+    /// <summary>
+    /// Whether this widget keeps the pointer from whatever is behind it, a widget under it and the game
+    /// alike. A widget that takes the pointer always should, and does unless its kind says otherwise; a kind
+    /// that can be disabled answers true for a disabled widget too, so a click on a greyed-out button does
+    /// nothing at all rather than landing in the game.
+    /// </summary>
+    protected internal virtual bool BlocksPointer(WidgetTree tree, int widget) => TakesPointer(tree, widget);
 
     /// <summary>
     /// Whether this widget can hold the keyboard: false leaves it out of the order Tab walks and out of
@@ -124,8 +164,7 @@ public abstract class WidgetType
     /// dragging a selection out - sees the whole press; a kind that answers only a finished click leaves
     /// this alone and takes <see cref="Clicked"/> instead.
     /// </summary>
-    protected internal virtual void TakeThePointer(
-        WidgetTree tree, int widget, PointerFrame frame, WidgetLooks looks)
+    protected internal virtual void TakeThePointer(WidgetTree tree, int widget, PointerFrame frame)
     {
     }
 
@@ -137,6 +176,37 @@ public abstract class WidgetType
     /// </summary>
     protected internal virtual bool TakeTheWheel(
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) => false;
+
+    /// <summary>
+    /// Whether this kind scrolls content of its own at all, however far it happens to be scrolled right now.
+    /// A kind that overrides <see cref="TakeTheWheel"/> answers true here, because that call cannot be asked
+    /// without turning the wheel and answers false both for a kind that does not scroll and for one that has
+    /// run out of room. It is what tells an agent scrolling by widget ID that a widget takes no wheel at all.
+    /// </summary>
+    protected internal virtual bool Scrolls(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// The rows this kind shows, for a kind whose content is rows: the source, the order it shows them in,
+    /// and the run of that order its last layout laid out. A reader of the screen carries the laid-out run by
+    /// default and may ask for any other page of the order, which it reads from the source without laying a
+    /// row out. Every other kind answers <c>default</c> and carries no rows at all.
+    /// </summary>
+    protected internal virtual WidgetRows RowsOf(WidgetTree tree, int widget) => default;
+
+    /// <summary>
+    /// How many of this kind's columns show a header a click sorts by, which is none for every kind but a
+    /// table built with a header strip. An agent sorting by widget ID is refused a widget that answers none.
+    /// </summary>
+    protected internal virtual int SortableColumns(WidgetTree tree, int widget) => 0;
+
+    /// <summary>
+    /// Where the last layout put the header of one column, in logical units, for a kind that answers more
+    /// than none to <see cref="SortableColumns"/>. The point a sort by widget ID presses is the middle of it.
+    /// </summary>
+    /// <param name="tree">The screen the widget is on.</param>
+    /// <param name="widget">The widget whose header is asked for.</param>
+    /// <param name="column">A column below <see cref="SortableColumns"/>.</param>
+    protected internal virtual LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) => default;
 
     /// <summary>
     /// Which one of a widget's children this kind shows, for a kind that holds the content of several things
@@ -165,6 +235,16 @@ public abstract class WidgetType
     /// lays it out again even though its box stood still.
     /// </summary>
     protected internal virtual bool StartLayout(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// Told that the widget's style has been resolved again, because it was added or the screen's theme
+    /// changed. A kind whose parts are styled apart from the whole, as a table's header strip is, looks up
+    /// the style numbers of those classes here and keeps them, so a frame reads them out of an array rather
+    /// than looking one up by text.
+    /// </summary>
+    protected internal virtual void Restyled(WidgetTree tree, int widget)
+    {
+    }
 
     /// <summary>
     /// Throws away whatever the widget cached of the last layout, because something no mark can describe

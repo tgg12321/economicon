@@ -31,7 +31,8 @@ internal sealed class CellText
 
     private readonly RowSource _rows;
     private readonly IFontFace _face;
-    private readonly int _pixelSize;
+    private readonly int _ownPixelSize;
+    private int _pixelSize;
     private readonly int _columns;
 
     /// <summary>Where a cell's value is formatted before it is compared with the text the slot already holds.</summary>
@@ -59,16 +60,34 @@ internal sealed class CellText
     {
         _rows = rows;
         _face = face;
+        _ownPixelSize = pixelSize;
         _pixelSize = pixelSize;
         _columns = rows.ColumnCount;
         Ascent = face.Metrics(pixelSize).Ascent;
     }
 
     /// <summary>How far the face reaches above the baseline, which is how far text hangs below a row's top.</summary>
-    internal int Ascent { get; }
+    internal int Ascent { get; private set; }
 
     /// <summary>The pixel size the glyphs were laid out at, which whoever draws them looks them up by.</summary>
     internal int PixelSize => _pixelSize;
+
+    /// <summary>
+    /// Lays the cells out at that size, or at the table's own where a style sets none, and answers whether
+    /// the size moved, which is when every cell has to be read again.
+    /// </summary>
+    internal bool DrawAt(int? pixelSize)
+    {
+        var size = pixelSize ?? _ownPixelSize;
+        if (size == _pixelSize)
+        {
+            return false;
+        }
+
+        _pixelSize = size;
+        Ascent = _face.Metrics(size).Ascent;
+        return true;
+    }
 
     /// <summary>How many cells' text the layout that is running read and wrote again.</summary>
     internal int Rebuilt { get; private set; }
@@ -152,7 +171,7 @@ internal sealed class CellText
     internal int Reread(int position, int row, int column)
     {
         var slot = SlotOf(position, column);
-        var length = Written(row, column, _scratch);
+        var length = Written(_rows, row, column, _scratch);
         var characters = _characters.AsSpan(slot * CharactersPerCell, CharactersPerCell);
         if (length == _lengths[slot] && _scratch.AsSpan(0, length).SequenceEqual(characters[..length]))
         {
@@ -194,23 +213,25 @@ internal sealed class CellText
     }
 
     /// <summary>
-    /// The value of one cell as invariant text in <paramref name="destination"/>, and how many characters it
-    /// took. Text longer than the slot is cut to it; no number is.
+    /// The value of one cell of <paramref name="rows"/> as invariant text in <paramref name="destination"/>,
+    /// and how many characters it took. Text longer than the destination is cut to it; no number is. A reader
+    /// of the screen formats a row past the visible ones through this, so a cell it reports reads exactly as
+    /// the same cell drawn on screen does.
     /// </summary>
-    private int Written(int row, int column, Span<char> destination)
+    internal static int Written(RowSource rows, int row, int column, Span<char> destination)
     {
         int written;
-        switch (_rows.KindOf(column))
+        switch (rows.KindOf(column))
         {
             case ColumnKind.Whole:
-                _ = _rows.Whole(row, column)
+                _ = rows.Whole(row, column)
                     .TryFormat(destination, out written, default, CultureInfo.InvariantCulture);
                 return written;
             case ColumnKind.FixedPoint:
-                _ = _rows.FixedPoint(row, column).TryFormat(destination, out written);
+                _ = rows.FixedPoint(row, column).TryFormat(destination, out written);
                 return written;
             default:
-                var text = _rows.Text(row, column);
+                var text = rows.Text(row, column);
                 written = Math.Min(text.Length, destination.Length);
                 text[..written].CopyTo(destination);
                 return written;

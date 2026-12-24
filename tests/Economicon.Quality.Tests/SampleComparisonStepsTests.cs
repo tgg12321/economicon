@@ -139,10 +139,13 @@ public class SampleComparisonStepsTests
     /// </remarks>
     private static string[] ComparisonSteps()
     {
+        // The comparisons of the captures and no others: a named build is a picture taken another way - the
+        // controlled run's two, held to the same references in SampleControlStepsTests.
         string[] comparing =
         [
             .. CiWorkflow.StepsOfTheJob("check")
-                .Where(step => step.Contains(ComparisonScript, StringComparison.Ordinal)),
+                .Where(step => step.Contains(ComparisonScript, StringComparison.Ordinal))
+                .Where(step => !step.Contains("-Build", StringComparison.Ordinal)),
         ];
 
         Assert.That(comparing, Is.Not.Empty, "steps comparing a capture with its reference");

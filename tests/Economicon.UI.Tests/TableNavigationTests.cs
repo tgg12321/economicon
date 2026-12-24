@@ -273,8 +273,8 @@ internal sealed class TableNavigationTests
     public void Navigate_AClickOnAHeaderAndThenActivate_TurnsTheColumnTheClickSortedRoundAgain()
     {
         var header = _table.HeaderOf(1);
-        _tree.ReportPointer(ClickAt(header.X + 1, header.Y + 1, down: true), WidgetLooks.Neutral);
-        _tree.ReportPointer(ClickAt(header.X + 1, header.Y + 1, down: false), WidgetLooks.Neutral);
+        _tree.ReportPointer(ClickAt(header.X + 1, header.Y + 1, down: true));
+        _tree.ReportPointer(ClickAt(header.X + 1, header.Y + 1, down: false));
 
         _tree.Navigate(NavigationAction.Activate);
 

@@ -5,9 +5,10 @@ using Economicon.Core;
 namespace Economicon.Cli;
 
 /// <summary>
-/// Every method a world under <c>econ serve</c> answers. This is the list <c>econ call</c> prints when no
-/// method is named and the one it checks a named method against, and <see cref="ServedWorld"/> names its
-/// methods out of it (.claude/rules/visibility.md: an agent learns what it can ask without reading code).
+/// Every method the control API has: those a world under <c>econ serve</c> answers and those only a game host
+/// holding a run that is going on answers. This is the list <c>econ call</c> prints when no method is named
+/// and the one it checks a named method against, and <see cref="ServedWorld"/> names its methods out of it
+/// (.claude/rules/visibility.md: an agent learns what it can ask without reading code).
 /// </summary>
 internal static class ServedMethods
 {
@@ -131,6 +132,13 @@ internal static class ServedMethods
         "Draws one column of a grid store into this run's folder as a picture and answers where that picture "
             + "is and the scale its colours stand for.");
 
+    public static readonly ServedMethod Pause = new(
+        "world:pause",
+        [],
+        "Holds a run a game host is playing at the tick it has finished and answers that tick; the run keeps "
+            + "drawing and answering, and only another control lets it go on. A served world runs nothing on "
+            + "its own and has nothing to hold.");
+
     public static readonly ServedMethod Query = new(
         "world:query",
         [StateToQuery, RowToStartAt, RowsInThePage],
@@ -144,11 +152,60 @@ internal static class ServedMethods
             + "the fingerprint of the content it carried; one the world would not take says why the content "
             + "it had stays in use, with the faults the edit holds by pack, file and line.");
 
+    public static readonly ServedMethod Resume = new(
+        "world:resume",
+        [],
+        "Lets a run a game host has held go on from the tick it was held at and answers that tick. A served "
+            + "world runs nothing on its own and so is never held.");
+
     public static readonly ServedMethod RunTo = new(
         "world:run-to",
         [TickToRunTo],
         "Runs the world on until it is at the tick asked for and answers that tick; a tick it is already past "
             + "is refused and nothing runs.");
+
+    /// <summary>Which view <c>world:screenshot</c> pictures on its own.</summary>
+    public static readonly ServedArgument ViewToPicture = new(
+        "view",
+        ServedArgumentKind.Text,
+        "Which open view to draw on its own, as 'pack:name'; left out, the picture is of the window as it "
+            + "stands and no frame is drawn for it.",
+        Optional: true);
+
+    /// <summary>How wide that view's picture is.</summary>
+    public static readonly ServedArgument PictureWidth = new(
+        "width",
+        ServedArgumentKind.WholeNumber,
+        "How wide the view's picture is in pixels, up to the renderer's limit on a side; needed with 'view' "
+            + "and refused without it.",
+        Optional: true);
+
+    /// <summary>How tall that view's picture is.</summary>
+    public static readonly ServedArgument PictureHeight = new(
+        "height",
+        ServedArgumentKind.WholeNumber,
+        "How tall the view's picture is in pixels, up to the renderer's limit on a side; needed with 'view' "
+            + "and refused without it.",
+        Optional: true);
+
+    /// <summary>Which bound action the pictured frame answers a press of.</summary>
+    public static readonly ServedArgument ActionToPress = new(
+        "press",
+        ServedArgumentKind.Text,
+        "Which bound action, as 'pack:name', to press the key of on the frame the picture is taken from, so "
+            + "a picture can be of a run answering an input; left out, nothing is pressed. A game host alone "
+            + "answers this: a served world has no window and no input to press.",
+        Optional: true);
+
+    public static readonly ServedMethod Screenshot = new(
+        "world:screenshot",
+        [ViewToPicture, PictureWidth, PictureHeight, ActionToPress],
+        "Saves the picture a game host is showing into this run's folder, drawing no frame for it, and "
+            + "answers where that picture is, how big it is, which view it is of and which frame and tick it "
+            + "holds. Named a view and a size, it draws that one view alone at that size instead, leaving "
+            + "the window's own views as they were. A world under 'econ serve' answers this only where "
+            + "presentation views were handed in with it, and then only for a named view at a named size: a "
+            + "serve has no window of its own to picture.");
 
     public static readonly ServedMethod SetTunable = new(
         "world:set-tunable",
@@ -194,8 +251,12 @@ internal static class ServedMethods
         [],
         "Answers the tick the world is sitting at and, once a tick has failed, the fault, without moving it.");
 
-    /// <summary>Every method, in the order a request name sorts in, as the host's own table is ordered.</summary>
-    public static readonly IReadOnlyList<ServedMethod> All =
+    /// <summary>
+    /// The methods a world under <c>econ serve</c> answers, in the order a request name sorts in, as the
+    /// host's own table is ordered. <see cref="Screenshot"/> is not among them: a serve answers it only
+    /// where presentation views were handed in with the world, which the <c>econ</c> binary hands none of.
+    /// </summary>
+    public static readonly IReadOnlyList<ServedMethod> OfAServedWorld =
     [
         Stop,
         FieldImage,
@@ -212,10 +273,36 @@ internal static class ServedMethods
         Watched,
     ];
 
+    /// <summary>Every method a client may ask for, in that same order.</summary>
+    public static readonly IReadOnlyList<ServedMethod> All =
+    [
+        Stop,
+        .. ServedScreen.Methods,
+        FieldImage,
+        Pause,
+        Query,
+        Reloads,
+        Resume,
+        RunTo,
+        Screenshot,
+        SetTunable,
+        Snapshot,
+        StateHash,
+        Step,
+        SubmitCommand,
+        Tick,
+        Watch,
+        Watched,
+    ];
+
     /// <summary>Every method's name, for naming them all in one line.</summary>
     public static readonly string[] Names = [.. All.Select(method => method.Name)];
 
-    /// <summary>The method of this name, or null where no served world answers it.</summary>
+    /// <summary>The names a served world answers, for asking each of them of one.</summary>
+    public static readonly string[] NamesAServedWorldAnswers =
+        [.. OfAServedWorld.Select(method => method.Name)];
+
+    /// <summary>The method of this name, or null where the control API has no such method.</summary>
     public static ServedMethod? Named(string name) =>
         All.FirstOrDefault(method => string.Equals(method.Name, name, StringComparison.Ordinal));
 }

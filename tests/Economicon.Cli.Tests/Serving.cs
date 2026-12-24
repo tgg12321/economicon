@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Session;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -17,42 +18,56 @@ internal sealed class Serving : IDisposable
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan StartupPatience = TimeSpan.FromSeconds(30);
 
-    private readonly Thread _thread;
+    private readonly IServeThread _serve;
     private readonly StringWriter _written = new();
     private readonly StringWriter _problems = new();
     private int _exitCode = -1;
 
-    private Serving(string[] options, TimeProvider time, ModuleCatalog catalog) =>
-        _thread = new Thread(() =>
-            _exitCode = Program.Run(options, _written, _problems, time, catalog))
-        {
-            IsBackground = true,
-            Name = "econ serve under test",
-        };
+    private Serving(
+        string[] options, TimeProvider time, ModuleCatalog catalog, OpenScreen? screen, OpenViews[] views) =>
+        _serve = ServeThread.For(() =>
+            _exitCode = screen is null
+                ? Program.Run(options, _written, _problems, time, catalog, views)
+                : Program.Run(options, _written, _problems, time, catalog, screen, views));
 
     /// <summary>The run folder this serve wrote its connection file into.</summary>
     public string Folder { get; private set; } = string.Empty;
 
     public string Problems => _problems.ToString();
 
-    public static Serving Start(string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog)
+    /// <summary>
+    /// Starts a serve and waits for the connection file clients find it by. Presentation views handed in
+    /// here are the ones a client can then ask the served world for a picture of; handed none, the serve
+    /// answers no picture and loads no graphics.
+    /// </summary>
+    public static Serving Start(
+        string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog, params OpenViews[] views) =>
+        Start(options, runs, time, catalog, screen: null, views);
+
+    /// <summary>
+    /// Starts a serve showing <paramref name="screen"/>, which is what a client then reads as a widget tree
+    /// and drives by widget ID. Handed none, the serve answers none of the UI methods.
+    /// </summary>
+    public static Serving Start(
+        string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog, OpenScreen? screen,
+        params OpenViews[] views)
     {
         // The run folders that were there already: a second serve in the same runs folder has to find
         // the run it started itself, not the one a serve before it left behind.
         var before = runs.Runs().ToHashSet(StringComparer.Ordinal);
-        var serving = new Serving(options, time, catalog);
-        serving._thread.Start();
+        var serving = new Serving(options, time, catalog, screen, views);
+        serving._serve.Start();
         serving.Folder = serving.WaitForTheConnectionFile(runs, before);
         return serving;
     }
 
     /// <summary>Whether the serve ends in this time, for a test that lets it wait on a client.</summary>
-    public bool EndsWithin(TimeSpan time) => _thread.Join(time);
+    public bool EndsWithin(TimeSpan time) => _serve.Join(time);
 
     /// <summary>The exit code the serve left, once the stop request it was sent has ended it.</summary>
     public int WaitForItToEnd()
     {
-        if (!_thread.Join(Patience))
+        if (!_serve.Join(Patience))
         {
             throw new TimeoutException($"econ serve did not end. It said: {_problems}");
         }
@@ -62,7 +77,7 @@ internal sealed class Serving : IDisposable
 
     public void Dispose()
     {
-        if (_thread.IsAlive)
+        if (_serve.IsAlive)
         {
             StopIt();
         }
@@ -86,7 +101,7 @@ internal sealed class Serving : IDisposable
             TestContext.Out.WriteLine($"Nothing left to stop in '{Folder}': {alreadyEnding.Message}");
         }
 
-        _ = _thread.Join(Patience);
+        _ = _serve.Join(Patience);
     }
 
     private string WaitForTheConnectionFile(RunsFolder runs, HashSet<string> before)
@@ -95,7 +110,7 @@ internal sealed class Serving : IDisposable
         // dies before publishing still fails at once.
         string? folder = null;
         _ = SpinWait.SpinUntil(
-            () => (folder = TheServedFolderIn(runs, before)) is not null || !_thread.IsAlive,
+            () => (folder = TheServedFolderIn(runs, before)) is not null || !_serve.IsAlive,
             StartupPatience);
         if (folder is null)
         {

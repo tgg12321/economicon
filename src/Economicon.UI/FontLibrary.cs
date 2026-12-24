@@ -113,6 +113,20 @@ public sealed partial class FontLibrary
     }
 
     /// <summary>
+    /// The number a font of that ID was registered under. For a caller resolving IDs when a theme or a
+    /// language changes, not for the frame thread: it waits on a registration that is under way.
+    /// </summary>
+    /// <param name="id">The <c>pack:name</c> the font would have been registered under.</param>
+    /// <param name="font">The number its glyphs are asked for by, or -1 where no font has that ID.</param>
+    internal bool TryNumber(NamespacedId id, out int font)
+    {
+        lock (_registering)
+        {
+            return _numbers.TryGetValue(id, out font);
+        }
+    }
+
+    /// <summary>
     /// The face of a font the loading has read, for the frame thread. False where it has not read the font
     /// yet or cannot read it at all, which is when the font's glyphs count as pending. Allocates nothing.
     /// </summary>

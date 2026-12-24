@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Render;
 using Economicon.Sim;
@@ -34,10 +35,6 @@ internal sealed class BindLoad : IDisposable
 
     // The columns a row shows: the entity it is, and every value it carries.
     private const int Columns = BindLoadModule.ValuesPerEntity + 1;
-
-    // The same greys the table load draws in: nothing about a colour changes what a frame costs, and one set
-    // of them across the load scenes says so.
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with { Table = TableLoad.Tints };
 
     private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
     private readonly MetricSampler _metrics = new(8);
@@ -80,7 +77,12 @@ internal sealed class BindLoad : IDisposable
             new FixedAdvanceFace(),
             PixelSize);
         _tree = new WidgetTree();
-        _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _table);
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Grow = 1 },
+            _table,
+            id: "bound-table");
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold. One more row than the
@@ -138,7 +140,7 @@ internal sealed class BindLoad : IDisposable
                 () => world.Unsubscribe(BindLoadModule.RowsId),
                 this.Draw);
             var session = OnePlayerSession.Over(world, null);
-            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
         });
 
         // The world's first tick spawns every entity, and the tick after it is the first to publish rows a
@@ -239,7 +241,7 @@ internal sealed class BindLoad : IDisposable
         _view.Values.Take(lease.Rows);
         _tree.LayOut(_width, _height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         frame.ReportBinding(_view.Values.ChangesApplied, _view.Values.RowsCompared, _table.RowsRebuilt);
     }
 }

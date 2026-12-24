@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Net;
 using Economicon.Platform;
@@ -13,53 +14,137 @@ namespace Economicon.RenderSmoke;
 
 internal static class HostSmoke
 {
-    public static int Run(bool visible)
+    private static readonly Rgba FirstClear = new(32, 64, 128, 255);
+
+    public static int Run(HostOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         using var log = new JsonLinesLog(Console.OpenStandardOutput(), 0, LogLevel.Information);
         using var metrics = new MetricSampler(8);
         var settings = new RendererSettings(1, 1, RendererSettings.DefaultUploadBytesPerFrame);
-        using var host = new GameHost(log, settings, 320, 180, "Economicon host check", visible, focusable: false);
-        host.StartSimulation(4, 16, 128, jobs =>
-        {
-            var world = new WorldBuilder([])
-            {
-                Seed = new WorldSeed(1),
-                Time = TimeProvider.System,
-                Log = log,
-                Metrics = metrics,
-                Profiler = new Profiler(TimeProvider.System, 8),
-                Jobs = jobs,
-                ChunkSize = 16,
-                MaximumLiveEntityIds = 16,
-                TimedTickCapacity = 1,
-            }.Build();
-            var network = new LoopbackNetwork(1, PlaySessionBuilder.DefaultMessageByteLimit,
-                LoopbackNetwork.DefaultInboxByteCapacity);
-            var session = new PlaySessionBuilder(world, network.PeerAt(0))
-            {
-                SlotCount = 1,
-                TurnDelay = 1,
-                CommandTypes = [],
-            }.Build();
-            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
-        });
-        var frames = visible ? 45 : 1;
-        if (!CheckPicture(host, new Rgba(32, 64, 128, 255), frames))
+        using var host = new GameHost(
+            log, settings, 320, 180, "Economicon host check", options.Visible, focusable: false);
+        // Every frame the run draws goes through here, and control only ever runs between two of them: a
+        // client that gets an answer has had its request run on the thread that draws, not beside it.
+        host.StartSimulation(4, 16, 128, jobs => OneWorldOnItsOwn(log, metrics, jobs));
+
+        // The screen a client reads and drives, and only then: a run nobody is driving shows none, which is
+        // also what lets the UI methods refuse a host with no screen open by name.
+        using var screen = TheScreenOf(host, options.ControlFolder is not null);
+
+        // Every frame the run draws serves the screen, the ones drawn while a request waits among them, so a
+        // client that asked for the tree is answered however the run came to draw its next frame.
+        var ticks = new DrivenTicks(
+            host, FirstClear, screen is null ? null : () => Serve(host, screen));
+        using var control = HostControl.AskedFor(
+            options.ControlFolder,
+            folder => MethodsOfAControlledRun(ticks, host, screen, folder),
+            Console.Error);
+        var frames = options.Visible ? 45 : 1;
+        if (!CheckPicture(host, ticks, FirstClear, frames))
         {
             return ExitCode.CheckFailed;
         }
 
-        if (visible)
+        if (options.Visible)
         {
             var before = host.Size;
             host.Resize(640, 360);
-            if (!CheckPicture(host, new Rgba(32, 160, 112, 255), frames) || host.Size == before)
+            if (!CheckPicture(host, ticks, new Rgba(32, 160, 112, 255), frames) || host.Size == before)
             {
                 return ExitCode.CheckFailed;
             }
         }
 
-        return CheckInputAndClose(host);
+        // A controlled host keeps drawing until a client stops it: the picture checks above have already
+        // shown the frame path works, and from here the run is the client's to drive.
+        return control is null ? CheckInputAndClose(host) : ServeUntilStopped(host, control, ticks);
+    }
+
+    /// <summary>
+    /// The screen a controlled run serves, built over the host's own command map so a click on its bound
+    /// button gives this world's command, or null for a run nobody drives.
+    /// </summary>
+    private static CheckScreen? TheScreenOf(GameHost host, bool controlled)
+    {
+        if (!controlled)
+        {
+            return null;
+        }
+
+        // After the simulation has started, which is what gives the host a command map at all, and before
+        // the screen binds a button to the action this maps.
+        host.Commands.Add(
+            CheckWorldModule.Order,
+            CheckWorldModule.Load,
+            static payload => payload.WriteByte(CheckWorldModule.CratesOrdered));
+        var (width, height) = host.Size;
+        return new CheckScreen(host.Commands, CheckWorldModule.Order, width, height);
+    }
+
+    /// <summary>What a client of a controlled run may ask it: its ticks and pictures, and its screen.</summary>
+    private static IReadOnlyList<(string Name, ControlMethod Method)> MethodsOfAControlledRun(
+        DrivenTicks ticks, GameHost host, CheckScreen? screen, string runFolder) =>
+        screen is not { } showing
+            ? HostControl.MethodsFor(ticks, host.RequestStop, runFolder)
+            :
+            [
+                .. HostControl.MethodsFor(ticks, host.RequestStop, runFolder),
+                .. ScreenControl.MethodsFor(
+                    () => showing.Reads,
+                    () => showing.AtMilliseconds,
+                    () => ticks.Draw(FirstClear),
+                    showing.ClickAndGiveWhatIsBound),
+            ];
+
+    // The screen is laid out and served after each frame the run draws, which is where it stands still.
+    private static void Serve(GameHost host, CheckScreen screen)
+    {
+        var (width, height) = host.Size;
+        screen.Serve(width, height, host.Report.HostFrame);
+    }
+
+    /// <summary>The one world a hosted run plays, built as the run itself builds it.</summary>
+    public static SessionPort OneWorldOnItsOwn(JsonLinesLog log, MetricSampler metrics, Core.Jobs.JobScheduler jobs)
+    {
+        var world = new WorldBuilder([new CheckWorldModule()])
+        {
+            Seed = new WorldSeed(1),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Profiler = new Profiler(TimeProvider.System, 8),
+            Jobs = jobs,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = 16,
+            TimedTickCapacity = 1,
+        }.Build();
+        var network = new LoopbackNetwork(1, PlaySessionBuilder.DefaultMessageByteLimit,
+            LoopbackNetwork.DefaultInboxByteCapacity);
+        var session = new PlaySessionBuilder(world, network.PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+            CommandTypes = [CheckWorldModule.Load],
+        }.Build();
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+    }
+
+    private static int ServeUntilStopped(GameHost host, ControlServer control, DrivenTicks ticks)
+    {
+        while (!host.StopRequested && control.Failed is null)
+        {
+            ticks.Draw(FirstClear);
+            control.RunWhatArrived();
+        }
+
+        if (control.Failed is null)
+        {
+            return ExitCode.Ok;
+        }
+
+        Console.Error.WriteLine(control.Failed);
+        return ExitCode.CheckFailed;
     }
 
     private static int CheckInputAndClose(GameHost host)
@@ -127,11 +212,11 @@ internal static class HostSmoke
         }
     }
 
-    private static bool CheckPicture(GameHost host, Rgba colour, int frames)
+    private static bool CheckPicture(GameHost host, DrivenTicks ticks, Rgba colour, int frames)
     {
         for (var i = 0; i < frames; i++)
         {
-            host.NextFrame(colour);
+            ticks.Draw(colour);
         }
 
         var (width, height) = host.Size;

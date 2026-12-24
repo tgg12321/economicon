@@ -168,7 +168,7 @@ internal sealed class ChartLabelPlacementTests
             new Vector2[256]);
         tree.LayOut(ScreenWidth, ScreenHeight);
         list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        tree.WriteDrawList(list, default);
+        tree.WriteDrawList(list);
         return list;
     }
 }

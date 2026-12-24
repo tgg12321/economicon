@@ -6,7 +6,8 @@ namespace Economicon.UI;
 
 /// <summary>
 /// The <c>engine:list</c> kind: the rows of one <see cref="ListWidget"/> that its box reaches, each across
-/// the whole width of the list, with the row the pointer picked in its own colour.
+/// the whole width of the list, in the colours of the style of its kind and class, with the row the pointer
+/// picked in that style's accent.
 /// </summary>
 internal sealed class ListType() : WidgetType(WidgetTree.List)
 {
@@ -17,28 +18,42 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
         return rows.RowTextsRebuilt;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var rows = tree.StateOf<ListWidget>(widget);
         ThrowIfThereIsNoRoom(list, rows.RowsLaidOut);
 
-        var tints = looks.List;
-        list.AddQuad(tree.RectangleOf(widget), tints.Background);
+        ref readonly var style = ref tree.StyleOf(widget);
+        var picked = style.Accent ?? NeutralLook.SelectedRow;
+        var behindARow = style.Surface ?? NeutralLook.RowBackground;
+        var ink = style.Foreground ?? NeutralLook.Text;
+        list.AddQuad(tree.RectangleOf(widget), style.Background ?? NeutralLook.Background);
         foreach (var row in rows.RowsShown)
         {
             var box = rows.RectangleOf(row);
-            list.AddQuad(box, row.Row == rows.SelectedRow ? tints.SelectedRow : tints.RowBackground);
+            list.AddQuad(box, row.Row == rows.SelectedRow ? picked : behindARow);
             var glyphs = rows.GlyphsOf(row);
             if (glyphs.Length > 0)
             {
-                list.AddGlyphRun(box, rows.PixelSize, tints.Text, glyphs);
+                list.AddGlyphRun(box, rows.PixelSize, ink, glyphs);
             }
         }
     }
 
     // A click on a list picks a row, so the list answers the pointer rather than letting the click fall
     // through to the container behind it, whether or not the click lands on a row.
+    /// <summary>
+    /// Reports the row the list has picked, as a row of its source and not a place on the screen, how many
+    /// rows that source holds, and where the rows are scrolled to.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var list = tree.StateOf<ListWidget>(widget);
+        state.Write("selectedRow", list.SelectedRow);
+        state.Write("rowCount", list.Rows.RowCount);
+        state.Write("scrollOffset", list.ScrollOffset);
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
     // One stop of the keyboard's own, not one per row: the arrow keys move through the rows inside it.
@@ -53,6 +68,11 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     protected internal override bool TakeTheWheel(
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
         tree.StateOf<ListWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);
+
+    protected internal override bool Scrolls(WidgetTree tree, int widget) => true;
+
+    protected internal override WidgetRows RowsOf(WidgetTree tree, int widget) =>
+        tree.StateOf<ListWidget>(widget).TheRowsItShows();
 
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {

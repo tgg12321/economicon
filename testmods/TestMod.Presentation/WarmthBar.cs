@@ -69,6 +69,9 @@ public sealed class WarmthBar
         }
     }
 
+    /// <summary>The warmth the bar is full at, which the mod hands it rather than the widget holding it.</summary>
+    public long Warmest => _warmest;
+
     /// <summary>What the layout measured the bar's number to be the last time it was laid out.</summary>
     public LaidOutText LaidOut { get; private set; }
 

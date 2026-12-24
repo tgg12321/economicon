@@ -40,22 +40,38 @@ internal sealed partial class ServedWorld
 
     private string? _tickFailure;
 
-    private (string Name, ControlMethod Method)[] TheMethodsOverTheRun() =>
-    [
-        (ServedMethods.Stop.Name, Stop),
-        (ServedMethods.FieldImage.Name, FieldImage),
-        (ServedMethods.Query.Name, Query),
-        (ServedMethods.Reloads.Name, Reloads),
-        (ServedMethods.RunTo.Name, RunTo),
-        (ServedMethods.SetTunable.Name, SetATunable),
-        (ServedMethods.Snapshot.Name, Snapshot),
-        (ServedMethods.StateHash.Name, StateHash),
-        (ServedMethods.Step.Name, Step),
-        (ServedMethods.SubmitCommand.Name, SubmitACommand),
-        (ServedMethods.Tick.Name, Tick),
-        (ServedMethods.Watch.Name, Watch),
-        (ServedMethods.Watched.Name, Watched),
-    ];
+    private (string Name, ControlMethod Method)[] TheMethodsOverTheRun()
+    {
+        (string Name, ControlMethod Method)[] overTheRun =
+        [
+            (ServedMethods.Stop.Name, Stop),
+            (ServedMethods.FieldImage.Name, FieldImage),
+            (ServedMethods.Query.Name, Query),
+            (ServedMethods.Reloads.Name, Reloads),
+            (ServedMethods.RunTo.Name, RunTo),
+            (ServedMethods.SetTunable.Name, SetATunable),
+            (ServedMethods.Snapshot.Name, Snapshot),
+            (ServedMethods.StateHash.Name, StateHash),
+            (ServedMethods.Step.Name, Step),
+            (ServedMethods.SubmitCommand.Name, SubmitACommand),
+            (ServedMethods.Tick.Name, Tick),
+            (ServedMethods.Watch.Name, Watch),
+            (ServedMethods.Watched.Name, Watched),
+        ];
+
+        // Pictures only where presentation views were handed in, and the screen's methods only where a screen
+        // was. A serve handed neither has nothing to draw and no tree to answer from, and leaving the methods
+        // out is what keeps a picture from reaching graphics at all: there is no code path from such a serve
+        // to a renderer (T7, criterion 2). It also keeps ServedMethods.OfAServedWorld honest, since every
+        // name it lists is one that every serve answers (CallCommandTests).
+        var screen = TheScreenMethods();
+        if (_views.Length > 0)
+        {
+            overTheRun = [.. overTheRun, (ServedMethods.Screenshot.Name, Screenshot)];
+        }
+
+        return screen.Count == 0 ? overTheRun : [.. overTheRun, .. screen];
+    }
 
     private void Tick(in ControlRequest _, Utf8JsonWriter result) => WriteWhereTheWorldIs(result);
 
@@ -295,7 +311,7 @@ internal sealed partial class ServedWorld
     {
         // Read by the host thread itself, which has answered this request before it looks: the client gets
         // the tick the world stopped at, and nothing is served after that.
-        _stopping = true;
+        _server.Stop();
         WriteWhereTheWorldIs(result);
     }
 

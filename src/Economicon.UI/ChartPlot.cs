@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Render;
+
 namespace Economicon.UI;
 
 /// <summary>
@@ -27,6 +29,7 @@ internal sealed class ChartPlot
     private readonly LaidOutGlyph[] _glyphs = new LaidOutGlyph[ChartAxis.LongestLabel];
 
     private ChartStyle _style = ChartStyle.Neutral;
+    private ResolvedStyle _themed;
     private int _valueLabels;
     private int _acrossLabels;
     private int _labelGap;
@@ -56,6 +59,16 @@ internal sealed class ChartPlot
         }
     }
 
+    /// <summary>The fill behind the plot, which the theme sets where the chart's own style leaves it.</summary>
+    internal Rgba PlotBackground =>
+        Over(_style.PlotBackground, NeutralLook.PlotBackground, _themed.Background);
+
+    /// <summary>The colour of the grid lines across it, likewise.</summary>
+    internal Rgba Grid => Over(_style.Grid, NeutralLook.PlotGrid, _themed.Grid);
+
+    /// <summary>The ink of the axis labels beside it, which is the style's foreground.</summary>
+    internal Rgba Labels => Over(_style.Labels, NeutralLook.PlotLabels, _themed.Foreground);
+
     /// <summary>The axis up the plot's left side, as the last <see cref="LayOutAxes"/> worked it out.</summary>
     internal ChartAxis Values { get; private set; }
 
@@ -64,6 +77,13 @@ internal sealed class ChartPlot
 
     /// <summary>How many labels both axes kept together, which is how many glyph runs the labels take.</summary>
     internal int LabelsKept => _valueLabels + _acrossLabels;
+
+    /// <summary>
+    /// The style of the chart's widget kind and style class under the theme in use, which fills in every
+    /// colour the chart's own style left at the neutral default. A plot no theme reached keeps every field
+    /// nothing and draws in the neutral look, which is what a screen with no theme at all is drawn in.
+    /// </summary>
+    internal void ThemedBy(in ResolvedStyle style) => _themed = style;
 
     /// <summary>The part of a chart's box the plot itself takes: the box inside the two label gutters.</summary>
     internal LaidOutRect RectangleIn(LaidOutRect box) =>
@@ -120,13 +140,13 @@ internal sealed class ChartPlot
         for (var tick = 0; tick < _valueLabels; tick++)
         {
             var down = LogicalOfPixels(_valueTicks[tick].Pixel, scale);
-            list.AddQuad(new LaidOutRect(plot.X, plot.Y + down, plot.Width, _style.GridWidth), _style.Grid);
+            list.AddQuad(new LaidOutRect(plot.X, plot.Y + down, plot.Width, _style.GridWidth), Grid);
         }
 
         for (var tick = 0; tick < _acrossLabels; tick++)
         {
             var along = LogicalOfPixels(_acrossTicks[tick].Pixel, scale);
-            list.AddQuad(new LaidOutRect(plot.X + along, plot.Y, _style.GridWidth, plot.Height), _style.Grid);
+            list.AddQuad(new LaidOutRect(plot.X + along, plot.Y, _style.GridWidth, plot.Height), Grid);
         }
     }
 
@@ -157,7 +177,7 @@ internal sealed class ChartPlot
             // A label wider than the gutter starts at the gutter's own left edge, so that a chart whose
             // style leaves too little room draws over its plot rather than over whatever is left of it.
             ShiftTheGlyphs(laid.Count, Math.Max(0, gutterInPixels - _labelGap - laid.Width));
-            list.AddGlyphRun(area, _pixelSize, _style.Labels, _glyphs.AsSpan(0, laid.Count));
+            list.AddGlyphRun(area, _pixelSize, Labels, _glyphs.AsSpan(0, laid.Count));
         }
 
         for (var tick = 0; tick < _acrossLabels; tick++)
@@ -168,7 +188,7 @@ internal sealed class ChartPlot
             var area = new LaidOutRect(plot.X, plot.Y + plot.Height, plot.Width, _style.TickGutter);
             var centred = _acrossTicks[tick].Pixel - (laid.Width / 2);
             ShiftTheGlyphs(laid.Count, Math.Clamp(centred, 0, Math.Max(0, plotInPixels.Width - laid.Width)));
-            list.AddGlyphRun(area, _pixelSize, _style.Labels, _glyphs.AsSpan(0, laid.Count));
+            list.AddGlyphRun(area, _pixelSize, Labels, _glyphs.AsSpan(0, laid.Count));
         }
     }
 
@@ -179,6 +199,12 @@ internal sealed class ChartPlot
     /// </summary>
     internal static int LogicalOfPixels(int pixels, UiScale scale) =>
         ((pixels * scale.Denominator) + (scale.Numerator / 2)) / scale.Numerator;
+
+    // A colour the chart's own style left at the neutral default is the theme's to set; one the style set is
+    // the screen author's and stands over the theme. The alternative, a nullable colour a chart leaves unset,
+    // would read a style apart from every other value on it (work/m5-themes-text/questions.md, A19).
+    private static Rgba Over(Rgba own, Rgba neutral, Rgba? themed) =>
+        own == neutral ? themed ?? neutral : own;
 
     private (int Count, int Width) LayOutLabel(AxisTick tick, char[] text)
     {

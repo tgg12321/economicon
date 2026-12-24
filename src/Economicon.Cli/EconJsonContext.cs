@@ -28,7 +28,6 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(SaveRefusal))]
 [JsonSerializable(typeof(ReproducedFailure))]
 [JsonSerializable(typeof(RunSummary))]
-[JsonSerializable(typeof(ConnectionFile))]
 [JsonSerializable(typeof(MethodListing))]
 [JsonSerializable(typeof(PeeredRunSummary))]
 [JsonSerializable(typeof(PeersRefused))]

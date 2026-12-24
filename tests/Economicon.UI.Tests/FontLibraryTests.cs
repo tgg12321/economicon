@@ -228,6 +228,47 @@ public class FontLibraryTests
         Assert.That(refused.Message, Does.Contain("One thread at a time"));
     }
 
+    [Test]
+    public void Register_WhileAnotherThreadIsReadingFonts_KeepsEveryFontAndIsReadByTheNextLoad()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var files = new FontFiles();
+        var fonts = Library(files, log);
+
+        // Four, so the registration below is the one that has to make the entries longer: it builds a new
+        // array while the load is reading the old one, which is the moment the two could tread on each other.
+        for (var number = 0; number < 4; number++)
+        {
+            fonts.Register(new NamespacedId(FormattableString.Invariant($"testpack:font-{number}")), files.OfABoxFont());
+        }
+
+        files.Hold();
+        var loading = new ThreadOfItsOwn(() => fonts.Load());
+        files.WaitUntilHolding();
+
+        var fifth = fonts.Register(new NamespacedId("testpack:font-4"), files.OfABoxFont());
+
+        files.Release();
+        loading.Join();
+        LoadOffThisThread(fonts);
+        Assert.Multiple(() =>
+        {
+            Assert.That(fifth, Is.EqualTo(4), "the next number, with the four before it where they were");
+            Assert.That(fonts.Count, Is.EqualTo(5));
+            for (var number = 0; number <= fifth; number++)
+            {
+                Assert.That(
+                    fonts.TryFace(number, out _),
+                    Is.True,
+                    FormattableString.Invariant($"font {number} was read"));
+                Assert.That(
+                    fonts.Registered(number).Id.ToString(),
+                    Is.EqualTo(FormattableString.Invariant($"testpack:font-{number}")),
+                    "and is still the font that number was given to");
+            }
+        });
+    }
+
     private static FontLibrary Library(FontFiles files, JsonLinesLog log) =>
         new(files.Read, BoxFonts.LargestFontBytes, log.CreateLogger("engine:text"));
 
