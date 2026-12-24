@@ -38,6 +38,7 @@ public class PresentationArchitectureTests
         "testmods/TestMod.Presentation",
         "src/Economicon.Host",
         "src/Economicon.UI",
+        "src/Economicon.Audio",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
     ];
