@@ -1044,3 +1044,31 @@ in the same case.
   every screen: a pack set with a 5,000-widget screen has 5,000 entries in that total. Nothing in *Done when*
   asks for it to be split and its page is bounded, but a reader of the engine's own numbers now pages past the
   layouts to reach them.
+
+## finish-goal (2026-12-24): the full gate is red, so no review round ran
+
+`pwsh -NoProfile -File scripts/check.ps1` is green on the branch (build ok, fast tests ok, guard scan ok, nine
+notes). The full gate, run here because the goal changed `src/Economicon.UI` (workflow doc, *Review once per
+goal*), is **RED in 1,018.7s**: build ok, `tests (all)` failed on one test, guard scan ok.
+
+**The failure.** `SdlStaysUnloadedTests.EconInfoEconContentValidateAndEconBenchEngine_LoadNoSdl_WhereTheInput
+FrameScenarioLoadsIt` fails at `tests/Economicon.Quality.Tests/SdlStaysUnloadedTests.cs:91`, the line that
+asserts the retained UI is not loaded before the screen check runs. It is of the slow tier, so the fast gate
+never runs it, and it passes on its own: `dotnet test tests/Economicon.Quality.Tests --filter
+"FullyQualifiedName~ModWidgetKindNamesTests|FullyQualifiedName~SdlStaysUnloadedTests"` passes both tests. A
+whole run of the assembly (`dotnet test tests/Economicon.Quality.Tests --no-build`, 568 tests, 6m52s) fails it
+every time: an earlier fixture of the assembly has already loaded `Economicon.UI` into the test process, so the
+precondition of what the test proves no longer holds. What the test asserts of the process (loaded, and no SDL)
+cannot be read in a process another fixture has loaded the retained UI in. The engine suite's screen-opening
+scenario this goal added (`src/Economicon.Cli/EngineSuite.ScreenOpen.cs`), run in process by the pass fixtures
+(`PassBaselinesTests`, `EngineSuitePass`), is the first suspect; the fixing session confirms which fixture it is.
+
+This is the goal's own doing: on `main` the test made no claim about `Economicon.UI`, and the claim is goal.md's
+*Visible* item ("a test shows it loads `Economicon.UI` and never SDL"). So it is a *Done when* item that is not
+met in a whole run, and it becomes a task rather than a follow-up (workflow doc, *Keep the goal the size it was
+approved at*): **T12** in plan.json. Dropping the "not loaded before" check to get green is not open to an agent
+(workflow doc, *Stop for the owner*, weakening a check); the fix is to read that proof in a process whose loads
+are the verb's own doing.
+
+No adversary round ran this session: the skill's step 1 wants the gate green before the review, and a review
+session does not do tasks. The next session does T12, then `finish-goal` starts again from step 1.

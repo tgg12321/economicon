@@ -179,6 +179,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Prove the screen check loads the retained UI and no SDL in a process of its own",
+      "acceptance": [
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch: the slow-tier test of goal.md's *Visible* item passes in a whole run of `Economicon.Quality.Tests`, not only on its own. It fails today at `tests/Economicon.Quality.Tests/SdlStaysUnloadedTests.cs:91` (\"the retained UI was loaded before this\") because an earlier fixture of the assembly already loaded `Economicon.UI`; the engine suite's new screen-opening scenario, run in process by `PassBaselinesTests`/`EngineSuitePass`, is the first suspect to confirm.",
+        "The proof stays a proof: a test still shows that `econ content validate` over a pack of screens loads `Economicon.UI` and starts no SDL, in a process whose loads are that verb's own doing (a child `econ` process, as `EconProcessTests` runs one, or a fixture of its own), rather than by dropping the \"not loaded before\" check to get green (workflow doc, *Stop for the owner*).",
+        "A probe test fails when the fix is reverted, and breaking the behaviour itself (the verb no longer reading a layout through the retained UI, or SDL coming in with it) still fails the test.",
+        "The test renamed or rewritten here gets its one-line reason in progress.md, as the check's \"Notes for review\" line for it asks."
+      ],
+      "depends": [
+        "T1",
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
