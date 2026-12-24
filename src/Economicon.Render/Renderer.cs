@@ -92,6 +92,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _rectangles = CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
         _slots = new Slot[settings.FramesInFlight];
+        _finished = new nint[settings.FramesInFlight];
         _watcher = new Thread(Watch) { IsBackground = true, Name = "GPU fence watcher" };
         _watcher.Start();
         RendererCreated(
@@ -271,6 +272,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _watcher.Join();
+
+        // No frame follows the drain above, so the fences it retired have no later submission to be released
+        // with (Renderer.Frames.cs, ReleaseFinishedFences).
+        ReleaseFinishedFences();
         _uploads.Dispose();
         UploadsStopped = true;
         _rectangles.Dispose();
