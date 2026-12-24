@@ -1,3 +1,3 @@
-**Now:** The screen now reads as data an agent can page; 2 of 9 steps done
+**Now:** Every part of a screen now reports its own state; 3 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T06:22:03Z
+**Updated:** 2026-12-24T07:00:15Z

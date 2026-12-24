@@ -190,6 +190,23 @@ internal sealed class ReportedStateTests
     }
 
     [Test]
+    public void Take_ACheckboxGivenACommand_ReportsNoCommandAndIsNotRefused()
+    {
+        var view = new WarmthView();
+        var checkbox = new CheckboxWidget("warm", Face, PixelSize);
+        var widget = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Checkbox),
+            new WidgetLayout { Height = RowHeight },
+            checkbox);
+        new BoundValues<WarmthView>(view).Gives(_tree, widget, "warm", view.Give);
+        _tree.LayOut(Screen, Screen);
+        _copy.Take(_tree, Frame);
+
+        Assert.That(TheStateOf(widget), Is.EqualTo("checked=false"));
+    }
+
+    [Test]
     public void Take_AKindReportingMoreFieldsThanOneWidgetCarries_IsRefusedByTheIdOfThatKind()
     {
         var types = new WidgetTypes();

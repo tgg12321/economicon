@@ -273,3 +273,142 @@ limit outside 1 to 2,000 is refused with the range rather than clamped, as `Serv
 already does, so that an agent that asked for 5,000 learns it rather than silently getting 2,000. `2,000` is
 the largest because it is the size of the largest screen the repo builds, so any of them reads in one answer.
 **To change it later:** `ScreenCopyJson`, the two golden files, and every script written against the shape.
+
+## T3 (2026-12-24): each widget kind reports the state the tree answers, a mod's kind included
+
+A kind now writes its own state into the copy of a screen: `WidgetType.WriteState(tree, widget, state)`
+(`src/Economicon.UI/WidgetType.cs`), a virtual a kind with nothing of its own leaves alone, given a
+`ReportedState` the copy owns and reuses (`ReportedState.cs`) with three `Write` calls - a run of text, a
+whole number, a truth. `ScreenCopy.Take` asks every widget's kind for its fields and keeps them as
+`CopiedField` (`CopiedField.cs`): the name and any text as a start and a length in the one character buffer
+the copy already held for IDs, kinds and text, and no reference of its own, so the fields array is swept the
+same way the widgets array is. A reader takes them back as `ScreenCopy.FieldCountOf` and
+`ScreenCopy.FieldOf`, which answers a `ReportedField` (`ReportedField.cs`, `ReportedFieldKind.cs`) borrowing
+the copy's buffer. `ScreenCopyJson` writes them as a `state` object inside each widget, empty for a kind that
+reports none, so a reader finds `state` on every widget and needs no test for it.
+`WidgetTree.WriteTheStateOf` (`WidgetTree.Reading.cs`) is the one call that dispatches, as `TextOf` and
+`IsEnabled` already do, so a mod's kind is asked by the same path.
+
+What each engine kind reports: a button `pressed` and, bound, the `command` it submits; a checkbox `checked`
+and, bound, the `bound` property; a text widget the `bound` property and nothing when nothing bound it; a text
+field and a number field `caret`, `selectionFrom` and `selectionTo`; a list and a table `selectedRow` and
+`rowCount`; tabs `chosen` and `tabCount`; a line chart `series` and `points`; a bar chart `bars`. A kind's one
+run of text stays the top-level `text` field rather than being reported twice: a button's label, a field's
+text and a tooltip's note are already `WidgetType.TextOf`, which is the kind's own answer, so the acceptance's
+"its label" and "its text" are met there. Containers (`engine:row`, `engine:column`, `engine:scroll`, which the
+tree lays out itself and no kind serves) and `engine:tooltip` report no fields.
+
+A binding is carried by the widget's own state, not by a second table on the tree: `BoundValues.Shows` sets
+`TextWidget.BoundTo` and `CheckboxWidget.BoundTo`, and `Gives` sets `ButtonWidget.Submits`, each at bind time,
+and the kind reports it. A command bound to a kind that is not a button is left alone rather than refused
+(`WidgetTree.StateIfItHolds<T>`, new and internal): binding is not what decides which kinds a click reaches,
+and refusing would have narrowed `Gives` to buttons.
+
+`ScreenCopy.MostFieldsAKindReports` is 16, the boundary on a kind whose inputs cannot be listed because a mod
+writes it: a kind reporting per row or per point is refused by its own kind ID, and the copy then holds nothing
+rather than half a screen (the `Count = 0` the refused-copy rule already set).
+
+The mod's own kind reports through the public API alone: `WarmthBarType.WriteState` writes `warmth` and
+`warmest` (`testmods/TestMod.Presentation/WarmthBarType.cs`, with `WarmthBar.Warmest` made public for it).
+No engine file names the mod - `grep -i "warmth\|testmod\|warmest" src/` finds only the view-model
+attribute's doc example and an unrelated climate constant, both there before this task.
+
+**Evidence.** `GREEN in 124.3s` (build 24.7s, fast tests 93.7s, guard scan 5.9s; the PC was 50% busy with the
+owner's game. The run before it was red on
+`ControlServerTests.Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole`, a socket race that
+passes on its own and touches nothing this task changed). New tests: `ReportedStateTests` (16: each engine kind's fields, a pressed button, a
+container and an unbound label reporting none, the three bindings, a command bound to a checkbox reporting
+none, and a kind past the field boundary refused by its kind ID with the copy holding nothing),
+`ScreenCopyJsonTests.Write_AWidgetWhoseKindReportsNothing_CarriesAnEmptyStateObjectAndNoFields`,
+`ScreenCopyAllocationTests.Take_AScreenOfEveryKindThatReportsState_AllocatesNothing` (0 bytes over 200 copies,
+with every widget's fields read back so a copy reporting none could not pass), and two in
+`WarmthBarTests` for the mod's kind.
+
+The tests were proved to bite, each break reverted after: dropping `state.Write("pressed", ...)` from
+`ButtonType` failed 3 state tests and the golden; holding a field's text as a span over the widget instead of
+copying it into the copy's buffer failed the three binding tests and both goldens; building a string per field
+name failed all three allocation tests (136,000 bytes on the stateful screen, 1,584,000 on the 200-button
+one); and making the field boundary never fire failed exactly
+`Take_AKindReportingMoreFieldsThanOneWidgetCarries_IsRefusedByTheIdOfThatKind`.
+
+**What I looked at, not only the tests.** A 1,993-widget screen of 166 panels, one widget of every stateful
+kind a panel, bound to a view model, laid out at 2,560 by 1,440 at three pixels to two units, copied and
+printed through a throwaway explicit test since deleted. Every kind reported what it should:
+`engine:button warm-0 -> pressed=false command=warm`, `engine:checkbox freezing-0 -> checked=false
+bound=Freezing`, `engine:text place-0 -> bound=Place`, `engine:text-field field-0 -> caret=5 selectionFrom=5
+selectionTo=5`, `engine:table table-0 -> selectedRow=1 rowCount=2`, `engine:list list-0 -> selectedRow=-1
+rowCount=2`, `engine:tabs tabs-0 -> chosen=1 tabCount=2`, `engine:line-chart line-0 -> series=1 points=2`,
+`engine:bar-chart bars-0 -> bars=2`, and `engine:column` and `engine:row` `(no fields)`. 2,822 fields over the
+screen; one default page of 200 widgets is 54,120 bytes against T2's 52,285 before state, so the state costs
+about 9 bytes a widget; the whole screen in one answer is 576,075 bytes, which is the number T6 weighs when it
+measures what one answer costs.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: `ReportedState`, `ReportedField`,
+`ReportedFieldKind`, `WidgetType.WriteState`, `ScreenCopy.FieldCountOf`, `FieldOf` and
+`MostFieldsAKindReports`, and the three binding properties, which this task exists to add.
+`testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: `WarmthBar.Warmest`, which the mod's kind reports.
+`tests/Economicon.UI.Tests/ScreenCopyJson.verified.txt` and `ScreenCopyPageJson.verified.txt`: each widget
+gained its `state` object, which is the change this task makes to the shape; the golden screen also binds one
+label and one button now, so the goldens record a bound widget as well as an unbound one.
+
+**Follow-ups.** A number field does not report why its text was refused (`NumberFieldWidget.Refusal`): an agent
+driving one by ID in T4 sees the text it typed and not that the field turned the value down. A scroll
+container reports no scroll offset, because the three containers have no `WidgetType` at all - T5 scrolls by
+ID and is where that is decided. A table reports no `sortedColumn` or `sortedDirection`; T5 sorts by ID.
+`ScreenCopy` keeps `_reportingKind` and `_reportingFieldAt` as fields read only inside one `Take`, which is
+the one wart in the copy: a kind that stashed its `ReportedState` and wrote after the copy ended would append
+to a buffer nothing points at.
+
+### Decision: how a widget kind declares the state the tree reports (T3, 2026-12-24)
+**Question:** Does a kind declare its state fields by a method that writes them into the copy, by an attribute
+on its members read by reflection, or does the tree carry one fixed set of fields for every kind?
+**Options:**
+- *A method on the kind, writing into a builder the reader owns.* What Flutter does for its inspector:
+  `void debugFillProperties(DiagnosticPropertiesBuilder properties)`, documented as "Add additional properties
+  associated with the node." and given a builder that is a "Builder to accumulate properties and configuration
+  used to assemble a DiagnosticsNode from a Diagnosticable object.", whose `add` is "Add a property to the list
+  of properties." Subclasses extend what their base reported - "Always add properties from the base class
+  first." - and the docs warn "Do not add values that have lifetime shorter than the object.", which is the
+  same hazard a copy taken at one frame has. No reflection, so nothing to annotate for AOT; the cost is one
+  virtual call a widget a copy.
+- *An attribute on each kind's members, read by reflection.* Against this project's own
+  `<IsAotCompatible>true</IsAotCompatible>` on every assembly (`quality/Economicon.props:14`, design principle
+  8). The Native AOT page lists "Requires trimming, which has limitations." and "Not all the runtime libraries
+  are fully annotated to be Native AOT compatible.", and the trimming page classes reflection in three bands:
+  "Code with requirements: Annotated with DynamicallyAccessedMembersAttribute. Reflection is used, but types are
+  known at compile time." and "Code incompatible with trimming: Marked with RequiresUnreferencedCodeAttribute.
+  The code fundamentally can't be made analyzable (for example, dynamic assembly loading or complex reflection
+  patterns).", with the plain advice "The best solution is to avoid reflection entirely when possible." A mod's
+  kind arrives in an assembly loaded at runtime, which is the second band, and reading members per widget per
+  frame would also box every value and allocate the member list.
+- *One fixed set of fields on the tree, the same for every kind.* What Android's UI tree does: `UiObject2`
+  offers `getClassName()` "Returns the class name of this object's underlying `View`.", `getText()` "Returns
+  this object's text content.", `isChecked()` "Returns `true` if this object is checked.", `isEnabled()`
+  "Returns `true` if this object is enabled." and `isSelected()` "Returns `true` if this object is selected."
+  and nothing per widget class; `AccessibilityNodeInfo` adds the same fixed accessors plus escape hatches -
+  `getExtras()` "Gets an optional bundle with extra data.", `getCollectionItemInfo()` "Gets the collection item
+  info if the node is a collection item." and `RangeInfo`, "Information about a node's range of values." Its own
+  class description concedes the limit it works around: "In other words, a custom view is free to report itself
+  as a tree of accessibility node info." A fixed set would make a mod's kind report through a bag the engine
+  defined, which is the moddability rule's "closed sets of content" and the reason the goal asks for the
+  opposite.
+**Sources:** https://api.flutter.dev/flutter/foundation/Diagnosticable/debugFillProperties.html,
+https://api.flutter.dev/flutter/foundation/DiagnosticPropertiesBuilder-class.html,
+https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/,
+https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/fixing-warnings,
+https://developer.android.com/reference/androidx/test/uiautomator/UiObject2,
+https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo, and this repo's
+`quality/Economicon.props`. Measured here on the owner's PC: 200 copies of a 200-widget screen and of a screen
+of every stateful kind allocate 0 bytes once warm (`ScreenCopyAllocationTests`); the 1,993-widget screen above
+reports 2,822 fields and adds about 9 bytes a widget to the JSON.
+**Chosen:** the method on the kind. It is the only one of the three that costs nothing per copy - the kind
+writes constants of its own and runs of state it already holds, and the three allocation tests hold it to
+that - and the only one a mod reaches the same way the engine does, which is what `WarmthBarType.WriteState`
+proves. Reflection was rejected on the repo's own AOT setting and on the allocation rule, not only on the
+documentation: a mod's assembly is exactly the case the trimming page calls fundamentally unanalyzable. A
+fixed field set was rejected because it closes the set: Android's own extras bundle and its typed info objects
+are what a closed set turns into once a widget has state nobody foresaw. The one thing the chosen option gives
+up is that a kind can report whatever it likes, which is why the fields are bounded at
+`ScreenCopy.MostFieldsAKindReports` and a kind past it is refused by name.
+**To change it later:** `WidgetType.WriteState`, `ReportedState`, `ReportedField` and the `state` object of the
+JSON, every kind's override, and the two golden files.

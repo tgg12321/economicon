@@ -31,6 +31,18 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
+    /// The state a widget holds if it is a <typeparamref name="T"/>, and nothing when it holds something
+    /// else: what a reader inside the engine takes when it has something to say about one kind of widget and
+    /// nothing about the rest, where <see cref="StateOf{T}"/> would refuse the rest by name.
+    /// </summary>
+    internal T? StateIfItHolds<T>(int widget)
+        where T : class
+    {
+        ThrowIfNotAWidget(widget);
+        return _states[widget] as T;
+    }
+
+    /// <summary>
     /// Has a widget's kind report the state an agent reads it by into <paramref name="state"/>. A container,
     /// which the tree lays out itself and no kind serves, reports nothing.
     /// </summary>

@@ -93,7 +93,12 @@ public sealed partial class BoundValues<TView>
 
         Room(ref _commands, _commandCount);
         _commands[_commandCount++] = new GivenCommand(tree.HandleOf(widget), give, index);
-        tree.StateOf<ButtonWidget>(widget).Submits = name;
+        // Only a button reports what it submits, and a command bound to another kind is left as it was
+        // rather than refused: binding is not what says which kinds a click reaches.
+        if (tree.StateIfItHolds<ButtonWidget>(widget) is { } button)
+        {
+            button.Submits = name;
+        }
     }
 
     /// <summary>

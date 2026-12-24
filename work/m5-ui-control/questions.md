@@ -51,3 +51,19 @@ screen can name the widgets that matter and leave the rest, which is what every 
 **To change it later:** the two methods that write and read a place in `src/Economicon.UI/WidgetTree.Ids.cs`,
 the tree's JSON writer once T2 exists, and `m5-layout-files`, which must refuse a layout ID starting with `/`
 for the same reason this task's `Add` does.
+
+## A3 (T3, 2026-12-24): Each kind of part of a screen says for itself what to report about it
+**Question:** How does a kind of screen part declare the state the screen's reading reports about it: a method
+on the kind writing into the reading, an attribute on its members read by reflection, or one fixed set of
+fields the engine defines for every kind?
+**Options:** Flutter has each class fill a builder handed to it, with no reflection and one call a part.
+Reflection is against this repo's own build-for-every-machine setting on every assembly, and the official
+guidance says to avoid it where possible and calls a type loaded at runtime - which is what a mod is -
+unanalysable. Android's tree reports one fixed set for every node and then needs an extras bag and typed
+side-objects for whatever the set did not foresee.
+**Chosen:** the method on the kind. It is the only one that costs nothing each time the screen is read, and
+the only one a mod reaches by exactly the path the engine's own parts use; the stand-in mod's own part
+reports two fields of its own through it. A kind may report at most sixteen fields, and one past that is
+turned down by name, so a part cannot grow the reading without end.
+**To change it later:** the call every kind answers, the three readers around it, each kind's own answer, the
+state block of the screen's reading and the two frozen-shape files.
