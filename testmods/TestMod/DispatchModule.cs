@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -35,6 +36,12 @@ public sealed class DispatchModule : IModule
     /// <summary>Why the mod refuses a dispatch its lane has no room for.</summary>
     public const string LaneFull = "testmod:lane-full";
 
+    /// <summary>What the mod's console command says it does, as whoever lists the commands prints it.</summary>
+    public const string LaneMeans = "Says how many crates have gone down the lane you name.";
+
+    /// <summary>Why the mod's console command refuses a lane the desk has not got.</summary>
+    public const string NoSuchLane = "the desk has three lanes";
+
     private const int Lanes = 3;
 
     /// <summary>The ID of the mod's table store, which is what the world's hash trail lists it under.</summary>
@@ -58,6 +65,12 @@ public sealed class DispatchModule : IModule
     /// reads what the tick it runs in is set to.
     /// </summary>
     public static NamespacedId CratesATick { get; } = new("testmod:crates-a-tick");
+
+    /// <summary>
+    /// The ID of the mod's console command: a question about the desk that a console, the CLI or a control
+    /// client asks by name and the mod answers itself.
+    /// </summary>
+    public static NamespacedId Lane { get; } = new("testmod:lane");
 
     public NamespacedId Id { get; } = new("testmod:dispatch-desk");
 
@@ -86,6 +99,11 @@ public sealed class DispatchModule : IModule
             CratesATick, FewestCratesATick, MostCratesATick, CratesATickByDefault);
 
         builder.AddCommandType(Dispatch, dispatch, TestMod.Dispatch.Read);
+        builder.AddConsoleCommand(new ConsoleCommandDeclaration(Lane, LaneMeans, argument =>
+            int.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out var lane)
+            && lane is >= 0 and < Lanes
+                ? ConsoleAnswer.Says(LaneSays(lane, desk.Read<long>(CratesColumn)[lane]))
+                : ConsoleAnswer.Refuses($"'{argument}' is no lane of the desk: {NoSuchLane}.")));
         builder.AddSystem(
             new SystemDeclaration(System, SystemPhase.Update, new Dispatcher(dispatch, cratesATick))
             {
@@ -93,6 +111,10 @@ public sealed class DispatchModule : IModule
                 Writes = [Desk],
             });
     }
+
+    /// <summary>What the mod's console command answers about a lane, which a test reads it back by.</summary>
+    public static string LaneSays(int lane, long crates) =>
+        string.Create(CultureInfo.InvariantCulture, $"lane {lane} has taken {crates} crates");
 
     // Sends crates down a lane, and refuses a dispatch the lane has no room left for: the validation reads
     // the state of the moment it runs, so what a tick's earlier dispatches sent decides this one's verdict.

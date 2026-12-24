@@ -43,6 +43,7 @@ internal sealed partial class ServedWorld
     private (string Name, ControlMethod Method)[] TheMethodsOverTheRun() =>
     [
         (ServedMethods.Stop.Name, Stop),
+        (ServedMethods.Console.Name, AskTheConsole),
         (ServedMethods.FieldImage.Name, FieldImage),
         (ServedMethods.Query.Name, Query),
         (ServedMethods.Reloads.Name, Reloads),

@@ -26,6 +26,7 @@ public sealed partial class ModuleBuilder
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
+    private readonly WorldConsole _console;
     private readonly EntityTables _entities;
 
     internal ModuleBuilder(
@@ -41,6 +42,7 @@ public sealed partial class ModuleBuilder
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
+        WorldConsole console,
         EntityTables entities,
         DefDatabase defs,
         WorldRules rules,
@@ -60,6 +62,7 @@ public sealed partial class ModuleBuilder
         _commands = commands;
         _events = events;
         _tunables = tunables;
+        _console = console;
         _entities = entities;
         Defs = defs;
         Rules = rules;

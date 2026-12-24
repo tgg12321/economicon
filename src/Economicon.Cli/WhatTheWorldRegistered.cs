@@ -27,6 +27,20 @@ internal static class WhatTheWorldRegistered
         return false;
     }
 
+    /// <summary>Whether a module of <paramref name="world"/> registered the console command <paramref name="command"/>.</summary>
+    public static bool TheConsoleCommand(World world, NamespacedId command)
+    {
+        for (var order = 0; order < world.ConsoleCommandCount; order++)
+        {
+            if (world.GetConsoleCommand(order).Id == command)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// The tunable <paramref name="id"/> of <paramref name="world"/> as it stands, or null when no module of
     /// the world registered one by that ID.
@@ -55,6 +69,18 @@ internal static class WhatTheWorldRegistered
         }
 
         return Page(listed, world.CommandTypeCount, pageSize);
+    }
+
+    /// <summary>The console commands <paramref name="world"/> registered, as a page of at most <paramref name="pageSize"/>.</summary>
+    public static string ItsConsoleCommands(World world, int pageSize)
+    {
+        var listed = new List<string>(int.Min(pageSize, world.ConsoleCommandCount));
+        for (var order = 0; order < world.ConsoleCommandCount && listed.Count < pageSize; order++)
+        {
+            listed.Add(world.GetConsoleCommand(order).Id.ToString());
+        }
+
+        return Page(listed, world.ConsoleCommandCount, pageSize);
     }
 
     /// <summary>The tunables <paramref name="world"/> registered, as a page of at most <paramref name="pageSize"/>.</summary>

@@ -105,6 +105,21 @@ Economicon.Sim.Component<T>.Read(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.Component<T>.Read(Economicon.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
 Economicon.Sim.Component<T>.Write(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.Component<T>.Write(Economicon.Sim.EntityRows rows) -> System.Span<T>
+Economicon.Sim.ConsoleAnswer
+Economicon.Sim.ConsoleAnswer.ConsoleAnswer() -> void
+Economicon.Sim.ConsoleAnswer.ConsoleAnswer(string! Text, bool Refused) -> void
+Economicon.Sim.ConsoleAnswer.Deconstruct(out string! Text, out bool Refused) -> void
+Economicon.Sim.ConsoleAnswer.Equals(Economicon.Sim.ConsoleAnswer other) -> bool
+Economicon.Sim.ConsoleAnswer.Refused.get -> bool
+Economicon.Sim.ConsoleAnswer.Refused.init -> void
+Economicon.Sim.ConsoleAnswer.Text.get -> string!
+Economicon.Sim.ConsoleAnswer.Text.init -> void
+Economicon.Sim.ConsoleCommandAnswer
+Economicon.Sim.ConsoleCommandDeclaration
+Economicon.Sim.ConsoleCommandDeclaration.Answer.get -> Economicon.Sim.ConsoleCommandAnswer!
+Economicon.Sim.ConsoleCommandDeclaration.ConsoleCommandDeclaration(Economicon.Core.NamespacedId id, string! means, Economicon.Sim.ConsoleCommandAnswer! answer) -> void
+Economicon.Sim.ConsoleCommandDeclaration.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ConsoleCommandDeclaration.Means.get -> string!
 Economicon.Sim.ContentDifference
 Economicon.Sim.ContentDifference.ContentDifference() -> void
 Economicon.Sim.ContentDifference.ContentDifference(string! Part, string! Expected, string! Found) -> void
@@ -331,6 +346,7 @@ Economicon.Sim.ModuleBuilder.AddAction<TInput>(Economicon.Sim.ActionDeclaration<
 Economicon.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.Archetype!
 Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read, Economicon.Sim.CommandEntityTarget<TInput>? target = null) -> void
 Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!
+Economicon.Sim.ModuleBuilder.AddConsoleCommand(Economicon.Sim.ConsoleCommandDeclaration! command) -> void
 Economicon.Sim.ModuleBuilder.AddEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
 Economicon.Sim.ModuleBuilder.AddInvariant(Economicon.Sim.InvariantDeclaration! invariant) -> void
 Economicon.Sim.ModuleBuilder.AddOutboundEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
@@ -420,6 +436,15 @@ Economicon.Sim.PublishedRows<T>.PublishedRows() -> void
 Economicon.Sim.PublishedRows<T>.PublishedRows(long tick, System.ReadOnlySpan<T> rows, long previousTick, System.ReadOnlySpan<T> previous) -> void
 Economicon.Sim.PublishedRows<T>.Rows.get -> System.ReadOnlySpan<T>
 Economicon.Sim.PublishedRows<T>.Tick.get -> long
+Economicon.Sim.RegisteredConsoleCommand
+Economicon.Sim.RegisteredConsoleCommand.Deconstruct(out Economicon.Core.NamespacedId Id, out string! Means) -> void
+Economicon.Sim.RegisteredConsoleCommand.Equals(Economicon.Sim.RegisteredConsoleCommand other) -> bool
+Economicon.Sim.RegisteredConsoleCommand.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RegisteredConsoleCommand.Id.init -> void
+Economicon.Sim.RegisteredConsoleCommand.Means.get -> string!
+Economicon.Sim.RegisteredConsoleCommand.Means.init -> void
+Economicon.Sim.RegisteredConsoleCommand.RegisteredConsoleCommand() -> void
+Economicon.Sim.RegisteredConsoleCommand.RegisteredConsoleCommand(Economicon.Core.NamespacedId Id, string! Means) -> void
 Economicon.Sim.RegisteredInvariant
 Economicon.Sim.RegisteredInvariant.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.RegisteredInvariant.Module.get -> Economicon.Core.NamespacedId
@@ -607,6 +632,7 @@ Economicon.Sim.World.ChecksStoreAccess.get -> bool
 Economicon.Sim.World.ChunkSize.get -> int
 Economicon.Sim.World.CommandPayloadReads(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
 Economicon.Sim.World.CommandTypeCount.get -> int
+Economicon.Sim.World.ConsoleCommandCount.get -> int
 Economicon.Sim.World.CopyCountOf(Economicon.Core.NamespacedId publication) -> long
 Economicon.Sim.World.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.World.Entities.get -> Economicon.Sim.WorldEntityIds!
@@ -615,6 +641,7 @@ Economicon.Sim.World.EventQueueIsEmpty.get -> bool
 Economicon.Sim.World.Fault.get -> Economicon.Sim.WorldFault?
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.GetConsoleCommand(int order) -> Economicon.Sim.RegisteredConsoleCommand
 Economicon.Sim.World.GetInvariant(int order) -> Economicon.Sim.RegisteredInvariant
 Economicon.Sim.World.GetModule(int order) -> Economicon.Core.NamespacedId
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
@@ -647,6 +674,7 @@ Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved) -> void
 Economicon.Sim.World.Restore(Economicon.Sim.ISavedWorldState! saved, System.ReadOnlySpan<int> savedStoreVersions) -> void
 Economicon.Sim.World.RestoreWhatWasChecked() -> void
 Economicon.Sim.World.Rules.get -> Economicon.Sim.WorldRules!
+Economicon.Sim.World.RunConsoleCommand(Economicon.Core.NamespacedId command, string! argument) -> Economicon.Sim.ConsoleAnswer
 Economicon.Sim.World.RunningSystem.get -> Economicon.Core.NamespacedId
 Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.World.StageReload(Economicon.Content.DefDatabase! defs, Economicon.Sim.ContentFingerprint! fingerprint) -> Economicon.Sim.ContentReload
@@ -870,6 +898,7 @@ override Economicon.Sim.AppliedReload.GetHashCode() -> int
 override Economicon.Sim.CommandLoadEvent.GetHashCode() -> int
 override Economicon.Sim.CommandLoadOrder.GetHashCode() -> int
 override Economicon.Sim.CommandRejected.GetHashCode() -> int
+override Economicon.Sim.ConsoleAnswer.GetHashCode() -> int
 override Economicon.Sim.ContentDifference.GetHashCode() -> int
 override Economicon.Sim.ContentFingerprint.ToString() -> string!
 override Economicon.Sim.ContentReload.GetHashCode() -> int
@@ -885,6 +914,7 @@ override Economicon.Sim.ModuleVersion.ToString() -> string!
 override Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> void
 override Economicon.Sim.Publication<T>.Copy(int column, System.ReadOnlySpan<long> values) -> void
 override Economicon.Sim.PublishedColumn.GetHashCode() -> int
+override Economicon.Sim.RegisteredConsoleCommand.GetHashCode() -> int
 override Economicon.Sim.RejectedCommand.GetHashCode() -> int
 override Economicon.Sim.ReloadRefusal.Equals(object? obj) -> bool
 override Economicon.Sim.ReloadRefusal.GetHashCode() -> int
@@ -919,6 +949,10 @@ static Economicon.Sim.CommandLoadOrder.operator !=(Economicon.Sim.CommandLoadOrd
 static Economicon.Sim.CommandLoadOrder.operator ==(Economicon.Sim.CommandLoadOrder left, Economicon.Sim.CommandLoadOrder right) -> bool
 static Economicon.Sim.CommandRejected.operator !=(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
 static Economicon.Sim.CommandRejected.operator ==(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
+static Economicon.Sim.ConsoleAnswer.Refuses(string! reason) -> Economicon.Sim.ConsoleAnswer
+static Economicon.Sim.ConsoleAnswer.Says(string! text) -> Economicon.Sim.ConsoleAnswer
+static Economicon.Sim.ConsoleAnswer.operator !=(Economicon.Sim.ConsoleAnswer left, Economicon.Sim.ConsoleAnswer right) -> bool
+static Economicon.Sim.ConsoleAnswer.operator ==(Economicon.Sim.ConsoleAnswer left, Economicon.Sim.ConsoleAnswer right) -> bool
 static Economicon.Sim.ContentDifference.operator !=(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
 static Economicon.Sim.ContentDifference.operator ==(Economicon.Sim.ContentDifference left, Economicon.Sim.ContentDifference right) -> bool
 static Economicon.Sim.ContentFingerprint.Of(Economicon.Content.ContentLoad! content, Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedModule>! modules, System.Collections.Generic.IReadOnlyList<Economicon.Sim.FingerprintedCode>! code) -> Economicon.Sim.ContentFingerprint!
@@ -980,6 +1014,8 @@ static Economicon.Sim.PublishLoadModule.PlacesId.get -> Economicon.Core.Namespac
 static Economicon.Sim.PublishLoadModule.WeightId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.PublishedColumn.operator !=(Economicon.Sim.PublishedColumn left, Economicon.Sim.PublishedColumn right) -> bool
 static Economicon.Sim.PublishedColumn.operator ==(Economicon.Sim.PublishedColumn left, Economicon.Sim.PublishedColumn right) -> bool
+static Economicon.Sim.RegisteredConsoleCommand.operator !=(Economicon.Sim.RegisteredConsoleCommand left, Economicon.Sim.RegisteredConsoleCommand right) -> bool
+static Economicon.Sim.RegisteredConsoleCommand.operator ==(Economicon.Sim.RegisteredConsoleCommand left, Economicon.Sim.RegisteredConsoleCommand right) -> bool
 static Economicon.Sim.RejectedCommand.operator !=(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
 static Economicon.Sim.RejectedCommand.operator ==(Economicon.Sim.RejectedCommand left, Economicon.Sim.RejectedCommand right) -> bool
 static Economicon.Sim.ReloadLimits.RefusalForPeers(int peers) -> Economicon.Sim.ReloadRefusal?
@@ -1026,6 +1062,7 @@ static Economicon.Sim.WorldSystemTimes.Over(System.Collections.Generic.IReadOnly
 virtual Economicon.Sim.CommandEntityTarget<TInput>.Invoke(in TInput input) -> Economicon.Core.EntityId
 virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(ref Economicon.Core.ByteReader reader) -> TInput
 virtual Economicon.Sim.CommandPayloadWriter<TInput>.Invoke(Economicon.Core.ByteWriter! writer, in TInput input) -> void
+virtual Economicon.Sim.ConsoleCommandAnswer.Invoke(string! argument) -> Economicon.Sim.ConsoleAnswer
 virtual Economicon.Sim.DecimalFieldDrawing.Invoke(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.TableStore! table, int column, Economicon.Sim.GridShape shape) -> Economicon.Core.FieldImage
 virtual Economicon.Sim.StoreByteRange.Invoke(long at, System.Span<byte> into) -> void
 virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) -> Economicon.Sim.TableStore!
@@ -1037,6 +1074,8 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.CommandLoadOrder.ToString() -> string
 ~override Economicon.Sim.CommandRejected.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandRejected.ToString() -> string
+~override Economicon.Sim.ConsoleAnswer.Equals(object obj) -> bool
+~override Economicon.Sim.ConsoleAnswer.ToString() -> string
 ~override Economicon.Sim.ContentDifference.Equals(object obj) -> bool
 ~override Economicon.Sim.ContentDifference.ToString() -> string
 ~override Economicon.Sim.ContentReload.Equals(object obj) -> bool
@@ -1058,6 +1097,8 @@ virtual Economicon.Sim.StoreMigration.Invoke(Economicon.Sim.TableStore! from) ->
 ~override Economicon.Sim.ModuleVersion.Equals(object obj) -> bool
 ~override Economicon.Sim.PublishedColumn.Equals(object obj) -> bool
 ~override Economicon.Sim.PublishedColumn.ToString() -> string
+~override Economicon.Sim.RegisteredConsoleCommand.Equals(object obj) -> bool
+~override Economicon.Sim.RegisteredConsoleCommand.ToString() -> string
 ~override Economicon.Sim.RejectedCommand.Equals(object obj) -> bool
 ~override Economicon.Sim.RejectedCommand.ToString() -> string
 ~override Economicon.Sim.SetTunable.Equals(object obj) -> bool

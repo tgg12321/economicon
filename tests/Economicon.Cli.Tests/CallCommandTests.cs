@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -365,7 +365,7 @@ public class CallCommandTests
 
     // One value per argument any served method takes, so every method in the list can really be asked for
     // one. A method whose argument is not here fails the listing test rather than going untested.
-    private static readonly Dictionary<string, string> AValueFor = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> TheSharedValueFor = new(StringComparer.Ordinal)
     {
         [ServedMethods.TickToRunTo.Name] = "1",
         [ServedMethods.StoreToDraw.Name] = FloorModule.Floor.ToString(),
@@ -381,6 +381,9 @@ public class CallCommandTests
         [ServedMethods.StateToQuery.Name] = "testmod:desk/0/0",
         [ServedMethods.RowToStartAt.Name] = "0",
         [ServedMethods.RowsInThePage.Name] = "1",
+
+        // The lane the mod's console command is asked about; which command that is, is below.
+        [ServedMethods.ArgumentToAskWith.Name] = "0",
     };
 
     // The world every listed method is asked for over: the stand-in mod's floor, the one scenario here with a
@@ -405,8 +408,16 @@ public class CallCommandTests
         "call",
         method,
         .. ServedMethods.Named(method)!.Takes
-            .SelectMany(argument => new[] { $"--{argument.Name}", AValueFor[argument.Name] }),
+            .SelectMany(argument => new[] { $"--{argument.Name}", AValueFor(method, argument) }),
     ];
+
+    // 'command' names a console command to world:console and a command type to world:submit-command: one
+    // argument name for two different things, so the console's value is given apart from the shared ones.
+    private static string AValueFor(string method, ServedArgument argument) =>
+        string.Equals(method, ServedMethods.Console.Name, StringComparison.Ordinal)
+        && string.Equals(argument.Name, ServedMethods.CommandToAsk.Name, StringComparison.Ordinal)
+            ? "testmod:lane"
+            : TheSharedValueFor[argument.Name];
 
     // Far enough on that a call reaching the wrong tick cannot pass for the right one.
     private const int TickRunTo = 3;

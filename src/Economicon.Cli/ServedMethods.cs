@@ -59,6 +59,21 @@ internal static class ServedMethods
         ServedArgumentKind.Text,
         "The command's input as hexadecimal, two digits a byte, as a scenario file writes a payload.");
 
+    /// <summary>The console command <c>world:console</c> asks.</summary>
+    public static readonly ServedArgument CommandToAsk = new(
+        "command",
+        ServedArgumentKind.Text,
+        "The pack:name of the console command to ask, which a module of this world must have registered; "
+            + "left out, the answer is the list of the ones there are.",
+        Optional: true);
+
+    /// <summary>What that console command is asked with.</summary>
+    public static readonly ServedArgument ArgumentToAskWith = new(
+        "argument",
+        ServedArgumentKind.Text,
+        "What to write after the command's name, which the command reads as its own; left out, nothing.",
+        Optional: true);
+
     /// <summary>The state <c>world:query</c> reads.</summary>
     public static readonly ServedArgument StateToQuery = new(
         "query",
@@ -124,6 +139,13 @@ internal static class ServedMethods
         "host:stop",
         [],
         "Ends the serve: the world answers the tick it is at, and nothing is served out of this run after that.");
+
+    public static readonly ServedMethod Console = new(
+        "world:console",
+        [CommandToAsk, ArgumentToAskWith],
+        "Asks one of the console commands this world's modules registered and answers what that module says; "
+            + "a command no module registered, or an argument the module refuses, is refused with the reason. "
+            + "Asked for no command, it answers the list of the ones there are.");
 
     public static readonly ServedMethod FieldImage = new(
         "world:field-image",
@@ -198,6 +220,7 @@ internal static class ServedMethods
     public static readonly IReadOnlyList<ServedMethod> All =
     [
         Stop,
+        Console,
         FieldImage,
         Query,
         Reloads,

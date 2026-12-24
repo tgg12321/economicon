@@ -272,6 +272,7 @@ public sealed partial class WorldBuilder
         var commands = new RegisteredCommands(entityIds.Ids);
         var events = new WorldEvents(EventCapacity);
         var tunables = new WorldTunables(new TunableDefaults(_defs));
+        var console = new WorldConsole();
         var content = new WorldContent(_defs);
         // Before any module registers, so a pack reads the engine's rejections by their type ID alone and a
         // module that registers that ID fails the load as any second registration does.
@@ -282,7 +283,7 @@ public sealed partial class WorldBuilder
         var rules = new WorldRules(Rules, RuleFailureCapacity);
         RegisterEveryModule(
             ordered, systems, parts, invariants, stores, publications, hashIntervals, storeVersions,
-            storeMigrations, commands, events, tunables, entities, rules);
+            storeMigrations, commands, events, tunables, console, entities, rules);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         content.AddToTheWorldBeingBuilt(commands);
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
@@ -303,7 +304,7 @@ public sealed partial class WorldBuilder
             schedule, worldStores, worldPublications, commands, checks, ChecksStoreAccess);
         return new World(
             schedule, checks, worldStores, storeHashes, versions, worldPublications, access, queue, commands,
-            refused, events, tunables, entities, entityIds, rules, content, Remembered(ordered), this);
+            refused, events, tunables, console, entities, entityIds, rules, content, Remembered(ordered), this);
     }
     // What the world remembers of the modules it was built from, taken while they are in hand: their own
     // properties are never read again, so nothing a module does later changes what the world was built from.

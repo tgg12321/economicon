@@ -20,6 +20,7 @@ public sealed partial class WorldBuilder
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
+        WorldConsole console,
         EntityTables entities,
         WorldRules rules)
     {
@@ -27,8 +28,8 @@ public sealed partial class WorldBuilder
         {
             var builder = new ModuleBuilder(
                 module.Id, systems, parts, invariants, stores, publications, hashIntervals,
-                storeVersions, storeMigrations, commands, events, tunables, entities, Defs, rules, Log,
-                Metrics, Profiler);
+                storeVersions, storeMigrations, commands, events, tunables, console, entities, Defs, rules,
+                Log, Metrics, Profiler);
             Register(module, builder);
         }
     }

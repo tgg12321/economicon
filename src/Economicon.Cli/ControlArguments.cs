@@ -36,11 +36,16 @@ internal static class ControlArguments
 
     /// <summary>The text this argument carries.</summary>
     /// <exception cref="InvalidOperationException">The request carries no such argument, or not text.</exception>
-    public static string Text(in ControlRequest request, ServedArgument argument)
+    public static string Text(in ControlRequest request, ServedArgument argument) =>
+        TextOrNone(request, argument) ?? throw NoneGiven(argument);
+
+    /// <summary>The text this argument carries, or null where the request leaves it out.</summary>
+    /// <exception cref="InvalidOperationException">The request carries the argument, but not as text.</exception>
+    public static string? TextOrNone(in ControlRequest request, ServedArgument argument)
     {
         if (!TryMoveToTheValueOf(request, argument, out var reader))
         {
-            throw NoneGiven(argument);
+            return null;
         }
 
         return reader.TokenType == JsonTokenType.String

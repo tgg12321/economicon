@@ -42,6 +42,7 @@ public sealed partial class World
     private readonly RejectedCommands _rejectedCommands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
+    private readonly WorldConsole _console;
     private readonly Counter<long> _eventsPublished;
     private readonly TimeProvider _time;
     private readonly JobScheduler _jobs;
@@ -72,8 +73,9 @@ public sealed partial class World
         Schedule schedule, Invariants invariants, WorldStores stores, int[] storeHashIntervals,
         StoreVersions storeVersions, WorldPublications publications, SystemStoreAccess access,
         CommandQueue commandQueue, RegisteredCommands registeredCommands, RejectedCommands rejectedCommands,
-        WorldEvents events, WorldTunables tunables, EntityTables entities, EntityIdStore entityIds,
-        WorldRules rules, WorldContent content, RegisteredModule[] modules, WorldBuilder built)
+        WorldEvents events, WorldTunables tunables, WorldConsole console, EntityTables entities,
+        EntityIdStore entityIds, WorldRules rules, WorldContent content, RegisteredModule[] modules,
+        WorldBuilder built)
     {
         _modules = modules;
         _schedule = schedule;
@@ -90,6 +92,7 @@ public sealed partial class World
         _payload = new ByteWriter(built.CommandPayloadByteLimit, built.CommandPayloadByteLimit);
         _events = events;
         _tunables = tunables;
+        _console = console;
         _time = built.Time;
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
@@ -245,6 +248,32 @@ public sealed partial class World
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _tunables.Count);
         return _tunables.SettingAt(index);
     }
+
+    /// <summary>How many console commands the world's modules registered.</summary>
+    public int ConsoleCommandCount => _console.Count;
+
+    /// <summary>
+    /// The world's <paramref name="order"/>th console command, in registration order, which is the modules'
+    /// dependency order and so the same list in every process: what to ask for and what asking does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="ConsoleCommandCount"/>.
+    /// </exception>
+    public RegisteredConsoleCommand GetConsoleCommand(int order) => _console.At(order);
+
+    /// <summary>
+    /// Asks one of the world's console commands, which answers in its own module's words
+    /// (<see cref="ConsoleCommandAnswer"/>). Asked between ticks, on the thread that drives the world, and
+    /// nothing it answers changes the world: a change goes through a command, as every change does.
+    /// </summary>
+    /// <param name="command">The console command to ask, as its module registered it.</param>
+    /// <param name="argument">What was written after its name, which the command reads as its own.</param>
+    /// <exception cref="ArgumentException">
+    /// No module of this world registered a console command under <paramref name="command"/>
+    /// (<see cref="ConsoleCommandCount"/> lists the ones there are).
+    /// </exception>
+    public ConsoleAnswer RunConsoleCommand(NamespacedId command, string argument) =>
+        _console.Ask(command, argument);
 
     /// <summary>
     /// Whether no sim event of any type is waiting to be read. A sim event lives for the tick that published
