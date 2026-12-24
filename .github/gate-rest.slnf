@@ -66,6 +66,7 @@
       "tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj",
       "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",
       "tests/IdleGame.Tests/IdleGame.Tests.csproj",
+      "tests/IdleGame.Presentation.Tests/IdleGame.Presentation.Tests.csproj",
       "tests/IdleGame.Run.Tests/IdleGame.Run.Tests.csproj",
       "tests/IdleGame.Rendering.Tests/IdleGame.Rendering.Tests.csproj",
       "tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj",

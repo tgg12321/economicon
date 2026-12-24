@@ -1,4 +1,46 @@
 #nullable enable
+IdleGame.Presentation.GameReadings
+IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool
+IdleGame.Presentation.GameReadings.AutoSellOn.set -> void
+IdleGame.Presentation.GameReadings.BuyUpgrade() -> void
+IdleGame.Presentation.GameReadings.BuyWorkshop() -> void
+IdleGame.Presentation.GameReadings.ChosenGood.get -> int
+IdleGame.Presentation.GameReadings.ChosenGood.set -> void
+IdleGame.Presentation.GameReadings.ChosenKind.get -> int
+IdleGame.Presentation.GameReadings.ChosenKind.set -> void
+IdleGame.Presentation.GameReadings.ChosenRestart.get -> int
+IdleGame.Presentation.GameReadings.ChosenRestart.set -> void
+IdleGame.Presentation.GameReadings.ChosenUpgrade.get -> int
+IdleGame.Presentation.GameReadings.ChosenUpgrade.set -> void
+IdleGame.Presentation.GameReadings.FixedPoint(int property) -> Economicon.Core.Fixed64
+IdleGame.Presentation.GameReadings.GameReadings(int bufferCount, int goods, int kinds, System.Collections.Generic.IReadOnlyList<long>! upgradeCosts) -> void
+IdleGame.Presentation.GameReadings.Give(int command) -> void
+IdleGame.Presentation.GameReadings.Goods.get -> Economicon.UI.RowsOf<IdleGame.Presentation.GoodRow>!
+IdleGame.Presentation.GameReadings.Kinds.get -> Economicon.UI.RowsOf<IdleGame.Presentation.KindRow>!
+IdleGame.Presentation.GameReadings.MapCommands(Economicon.Platform.ActionCommands! commands) -> void
+IdleGame.Presentation.GameReadings.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+IdleGame.Presentation.GameReadings.Purse.get -> long
+IdleGame.Presentation.GameReadings.Purse.set -> void
+IdleGame.Presentation.GameReadings.Restart() -> void
+IdleGame.Presentation.GameReadings.Rows(int property) -> Economicon.UI.RowSource!
+IdleGame.Presentation.GameReadings.Sell() -> void
+IdleGame.Presentation.GameReadings.ShowTheGoods(long tick, System.ReadOnlySpan<IdleGame.Presentation.GoodRow> goods) -> int
+IdleGame.Presentation.GameReadings.ShowTheKinds(long tick, System.ReadOnlySpan<IdleGame.Presentation.KindRow> kinds) -> int
+IdleGame.Presentation.GameReadings.ShowThePurse(long tick, System.ReadOnlySpan<long> coins) -> int
+IdleGame.Presentation.GameReadings.ShowTheUpgrades(long tick, System.ReadOnlySpan<IdleGame.Presentation.UpgradeRow> upgrades) -> int
+IdleGame.Presentation.GameReadings.ShownPrice.get -> Economicon.Core.Fixed64
+IdleGame.Presentation.GameReadings.ShownPrice.set -> void
+IdleGame.Presentation.GameReadings.ShownTick.get -> long
+IdleGame.Presentation.GameReadings.SwitchAutoSell() -> void
+IdleGame.Presentation.GameReadings.UnitsToSell.get -> long
+IdleGame.Presentation.GameReadings.UnitsToSell.set -> void
+IdleGame.Presentation.GameReadings.Upgrades.get -> Economicon.UI.RowsOf<IdleGame.Presentation.UpgradeRow>!
+IdleGame.Presentation.GameReadings.VersionOf(int property) -> int
+IdleGame.Presentation.GameReadings.Whole(int property) -> long
+IdleGame.Presentation.GoodRow
+IdleGame.Presentation.GoodRow.GoodRow() -> void
+IdleGame.Presentation.GoodRow.Price -> Economicon.Core.Fixed64
+IdleGame.Presentation.GoodRow.Stock -> long
 IdleGame.Presentation.IdleGameReport
 IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
 IdleGame.Presentation.IdleGameReport.ContentRoot.get -> string!
@@ -30,6 +72,21 @@ IdleGame.Presentation.IdleGameReport.Width.get -> int
 IdleGame.Presentation.IdleGameReport.Width.init -> void
 IdleGame.Presentation.IdleGameReport.Workshops.get -> IdleGame.Presentation.WorkshopsDrawn!
 IdleGame.Presentation.IdleGameReport.Workshops.init -> void
+IdleGame.Presentation.KindRow
+IdleGame.Presentation.KindRow.KindRow() -> void
+IdleGame.Presentation.KindRow.NextCost -> long
+IdleGame.Presentation.KindRow.Standing -> long
+IdleGame.Presentation.PriceHistory
+IdleGame.Presentation.PriceHistory.CopyPointsTo(System.Span<Economicon.UI.ChartPoint> into) -> int
+IdleGame.Presentation.PriceHistory.Follow(IdleGame.Presentation.GameReadings! readings) -> void
+IdleGame.Presentation.PriceHistory.PointsHeld.get -> int
+IdleGame.Presentation.PriceHistory.PriceHistory() -> void
+IdleGame.Presentation.PriceHistory.Prices.get -> Economicon.UI.ChartSeries!
+IdleGame.Presentation.PriceHistory.Record(long tick) -> bool
+IdleGame.Presentation.UpgradeRow
+IdleGame.Presentation.UpgradeRow.Bought -> long
+IdleGame.Presentation.UpgradeRow.Cost -> long
+IdleGame.Presentation.UpgradeRow.UpgradeRow() -> void
 IdleGame.Presentation.WorkshopsDrawn
 IdleGame.Presentation.WorkshopsDrawn.<Clone>$() -> IdleGame.Presentation.WorkshopsDrawn!
 IdleGame.Presentation.WorkshopsDrawn.Deconstruct(out Economicon.Core.NamespacedId Picture, out Economicon.Core.NamespacedId Yard, out long? ShownTick, out int Workshops, out int Sprites, out int SpriteDrawCalls, out int Patches, out int PatchDrawCalls, out bool Ready) -> void
@@ -67,12 +124,22 @@ IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount
 IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<long> rows) -> void
 IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<long> rows) -> void
 IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<long> values, System.Span<long> rows) -> void
+const IdleGame.Presentation.PriceHistory.TicksKept = 1024 -> int
 override IdleGame.Presentation.IdleGameReport.Equals(object? obj) -> bool
 override IdleGame.Presentation.IdleGameReport.GetHashCode() -> int
 override IdleGame.Presentation.IdleGameReport.ToString() -> string!
 override IdleGame.Presentation.WorkshopsDrawn.Equals(object? obj) -> bool
 override IdleGame.Presentation.WorkshopsDrawn.GetHashCode() -> int
 override IdleGame.Presentation.WorkshopsDrawn.ToString() -> string!
+static IdleGame.Presentation.GameReadings.BoundCommandNames.get -> string!
+static IdleGame.Presentation.GameReadings.BoundPropertyNames.get -> string!
+static IdleGame.Presentation.GameReadings.BoundViewName.get -> string!
+static IdleGame.Presentation.GameReadings.KindOf(int property) -> Economicon.UI.BoundKind
+static IdleGame.Presentation.GameReadings.NothingPublished.get -> long
+static IdleGame.Presentation.GameReadings.OneUnit.get -> long
+static IdleGame.Presentation.GameReadings.TryCommandNamed(string! name, out int command) -> bool
+static IdleGame.Presentation.GameReadings.TryPropertyNamed(string! name, out int property) -> bool
+static IdleGame.Presentation.GameReadings.WasBought(IdleGame.Presentation.UpgradeRow row) -> bool
 static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.WorkshopsDrawn.operator !=(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool

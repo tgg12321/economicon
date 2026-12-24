@@ -18,6 +18,10 @@
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The engine's view models, bound values and chart series, which the game's screens bind to exactly as
+         a mod's screen does. Economicon.Platform, which holds the map from an action to a command, arrives
+         through the host reference, as it does for any other caller of the host. -->
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../IdleGame/IdleGame.csproj" />
   </ItemGroup>
   <ItemGroup>

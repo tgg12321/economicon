@@ -62,6 +62,7 @@
     <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />
     <Project Path="tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj" />
     <Project Path="tests/IdleGame.Tests/IdleGame.Tests.csproj" />
+    <Project Path="tests/IdleGame.Presentation.Tests/IdleGame.Presentation.Tests.csproj" />
     <Project Path="tests/IdleGame.Run.Tests/IdleGame.Run.Tests.csproj" />
     <Project Path="tests/IdleGame.Rendering.Tests/IdleGame.Rendering.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.Tests/Economicon.Platform.Tests.csproj" />

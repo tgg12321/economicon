@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>IdleGame.Presentation.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The game's drawing side: the view model a screen binds to, the rows it holds and the price history
+         it plots. Nothing here opens a GPU device or a window, so these run on every system the gate covers. -->
+    <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
+    <!-- The allocation counter the filling of the view model is measured with. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+</Project>
