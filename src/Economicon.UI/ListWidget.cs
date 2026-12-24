@@ -145,6 +145,9 @@ public sealed class ListWidget
     internal bool TakeTheWheel(int notches, int stepInLogicalUnits) =>
         _table.TakeTheWheel(notches, stepInLogicalUnits);
 
+    /// <summary>The rows a reader of the screen sees, which are the table's over the list's one column.</summary>
+    internal WidgetRows TheRowsItShows() => _table.TheRowsItShows();
+
     /// <summary>
     /// Picks the row drawn at a point in the pixels of the last layout, or <see cref="NoRow"/> when the point
     /// is past the last row. The rows are compared in pixels, so a click lands on the row whose pixels the

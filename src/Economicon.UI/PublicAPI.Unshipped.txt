@@ -1259,7 +1259,7 @@ Economicon.UI.ScreenCopy.ParentOf(int at) -> int
 Economicon.UI.ScreenCopy.PixelRectangleOf(int at) -> Economicon.UI.LaidOutRect
 Economicon.UI.ScreenCopy.RectangleOf(int at) -> Economicon.UI.LaidOutRect
 Economicon.UI.ScreenCopy.ScreenCopy() -> void
-Economicon.UI.ScreenCopy.Take(Economicon.UI.WidgetTree! tree, long frame, int from = 0, int limit = 200) -> void
+Economicon.UI.ScreenCopy.Take(Economicon.UI.WidgetTree! tree, long frame, int from = 0, int limit = 200, int fromRow = -1, int rowLimit = 50) -> void
 Economicon.UI.ScreenCopy.TextOf(int at) -> System.ReadOnlySpan<char>
 Economicon.UI.ScreenCopy.Total.get -> int
 Economicon.UI.WidgetTree.IsEnabled(int widget) -> bool
@@ -1304,3 +1304,24 @@ Economicon.UI.WidgetTree.SortBy(string! id, int column, Economicon.UI.WidgetLook
 virtual Economicon.UI.WidgetType.Scrolls(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.SortableColumns(Economicon.UI.WidgetTree! tree, int widget) -> int
 virtual Economicon.UI.WidgetType.HeaderOfColumn(Economicon.UI.WidgetTree! tree, int widget, int column) -> Economicon.UI.LaidOutRect
+const Economicon.UI.ScreenCopy.DefaultRowLimit = 50 -> int
+const Economicon.UI.ScreenCopy.LargestRowLimit = 500 -> int
+const Economicon.UI.ScreenCopy.TheRowsOnShow = -1 -> int
+Economicon.UI.ScreenCopy.RowLimit.get -> int
+Economicon.UI.ScreenCopy.HasRows(int at) -> bool
+Economicon.UI.ScreenCopy.RowTotalOf(int at) -> int
+Economicon.UI.ScreenCopy.RowsHeldOf(int at) -> int
+Economicon.UI.ScreenCopy.FirstRowOf(int at) -> int
+Economicon.UI.ScreenCopy.NextRowOf(int at) -> int?
+Economicon.UI.ScreenCopy.ColumnCountOf(int at) -> int
+Economicon.UI.ScreenCopy.RowNumberOf(int at, int row) -> int
+Economicon.UI.ScreenCopy.CellOf(int at, int row, int column) -> System.ReadOnlySpan<char>
+Economicon.UI.TableWidget.FirstRowLaidOut.get -> int
+Economicon.UI.WidgetRows
+Economicon.UI.WidgetRows.WidgetRows() -> void
+Economicon.UI.WidgetRows.WidgetRows(Economicon.UI.RowSource! source, System.ReadOnlySpan<int> order, int firstLaidOut, int laidOut) -> void
+Economicon.UI.WidgetRows.Source.get -> Economicon.UI.RowSource?
+Economicon.UI.WidgetRows.Order.get -> System.ReadOnlySpan<int>
+Economicon.UI.WidgetRows.FirstLaidOut.get -> int
+Economicon.UI.WidgetRows.LaidOut.get -> int
+virtual Economicon.UI.WidgetType.RowsOf(Economicon.UI.WidgetTree! tree, int widget) -> Economicon.UI.WidgetRows

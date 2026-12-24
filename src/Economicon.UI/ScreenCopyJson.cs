@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 
@@ -28,6 +28,13 @@ namespace Economicon.UI;
 /// <item><description>
 /// <c>shown</c>, <c>disabled</c>, <c>focused</c>: whether the screen shows it, whether it is turned off, and
 /// whether the keyboard belongs to it.
+/// </description></item>
+/// <item><description>
+/// <c>rows</c>: the rows a widget whose content is rows carries, as one page of them: the same
+/// <c>total</c>, <c>from</c>, <c>limit</c> and <c>next</c> the screen itself is paged by, over the order the
+/// widget shows its rows in, and a <c>rows</c> array of <c>{ "row": &lt;the source's own row number&gt;,
+/// "cells": [&lt;one value per column&gt;] }</c>. Null for every widget whose content is not rows, so a reader
+/// finds the field on each one and needs no test for the kind.
 /// </description></item>
 /// <item><description>
 /// <c>state</c>: what the widget's own kind reports about it, each field under a name of that kind's own - a
@@ -102,7 +109,48 @@ public static class ScreenCopyJson
         writer.WriteBoolean("shown", copy.IsShown(at));
         writer.WriteBoolean("disabled", copy.IsDisabled(at));
         writer.WriteBoolean("focused", copy.IsFocused(at));
+        WriteRows(writer, copy, at);
         WriteState(writer, copy, at);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteRows(Utf8JsonWriter writer, ScreenCopy copy, int at)
+    {
+        if (!copy.HasRows(at))
+        {
+            writer.WriteNull("rows");
+            return;
+        }
+
+        writer.WriteStartObject("rows");
+        writer.WriteNumber("total", copy.RowTotalOf(at));
+        writer.WriteNumber("from", copy.FirstRowOf(at));
+        writer.WriteNumber("limit", copy.RowLimit);
+        writer.WriteStartArray("rows");
+        for (var row = 0; row < copy.RowsHeldOf(at); row++)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("row", copy.RowNumberOf(at, row));
+            writer.WriteStartArray("cells");
+            for (var column = 0; column < copy.ColumnCountOf(at); column++)
+            {
+                writer.WriteStringValue(copy.CellOf(at, row, column));
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        if (copy.NextRowOf(at) is { } next)
+        {
+            writer.WriteNumber("next", next);
+        }
+        else
+        {
+            writer.WriteNull("next");
+        }
+
         writer.WriteEndObject();
     }
 

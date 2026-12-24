@@ -49,6 +49,9 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
 
     protected internal override bool Scrolls(WidgetTree tree, int widget) => true;
 
+    protected internal override WidgetRows RowsOf(WidgetTree tree, int widget) =>
+        tree.StateOf<TableWidget>(widget).TheRowsItShows();
+
     protected internal override int SortableColumns(WidgetTree tree, int widget) =>
         tree.StateOf<TableWidget>(widget).HeaderCount;
 

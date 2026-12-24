@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
 
@@ -34,6 +34,25 @@ internal struct CopiedWidget
     public int FieldAt;
 
     public int FieldCount;
+
+    /// <summary>Where this widget's run of copied rows begins, and how many of them it holds.</summary>
+    public int RowAt;
+
+    public int RowsHeld;
+
+    /// <summary>Where this widget's run of copied cells begins: one row's worth of columns per row held.</summary>
+    public int CellAt;
+
+    /// <summary>How many rows the widget shows in all, and which of them its run starts at.</summary>
+    public int RowTotal;
+
+    public int FirstRow;
+
+    /// <summary>How many columns each of its rows holds, which is none for a widget that has no rows.</summary>
+    public int ColumnCount;
+
+    /// <summary>Whether this widget's kind holds rows at all, which a widget of no rows tells apart from one whose source is empty.</summary>
+    public bool HasRows;
 
     public LaidOutRect Rectangle;
     public LaidOutRect PixelRectangle;

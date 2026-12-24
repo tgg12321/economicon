@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using Economicon.Testing;
@@ -24,6 +24,10 @@ internal sealed class ScreenCopyJsonTests
     // logical box: a reader taking one for the other would click in the wrong place at any other scale.
     private static readonly UiScale ThreeToTwo = UiScale.OfRatio(3, 2);
     private static readonly string[] TabHeaders = ["goods", "other"];
+    private static readonly string[] ColumnHeaders = ["name", "price"];
+    private static readonly string[] Goods = ["cloth", "ale", "iron"];
+    private static readonly long[] Prices = [30, 50, 10];
+    private static readonly int[] ColumnWidths = [40, 40];
 
     private WidgetTree _tree = null!;
     private ScreenCopy _copy = null!;
@@ -107,7 +111,24 @@ internal sealed class ScreenCopyJsonTests
         Assert.That(
             Written(_copy),
             Does.Contain(@"""id"":""other-tab"",""kind"":""engine:row"",")
-                .And.Contain(@"""focused"":false,""state"":{}},{""widget"":9"));
+                .And.Contain(@"""focused"":false,""rows"":null,""state"":{}},{""widget"":9"));
+    }
+
+    [Test]
+    public void Write_AScreenHoldingATable_CarriesItsRowsAndTheWayToPageTheRest()
+    {
+        var tree = new WidgetTree();
+        tree.Add(
+            WidgetTree.Root,
+            tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Height = 3 * RowHeight },
+            new TableWidget(
+                new WrittenRows([Goods, Prices]), ColumnWidths, RowHeight, Face, PixelSize, ColumnHeaders),
+            "goods");
+        tree.LayOut(Screen, Screen, ThreeToTwo);
+        _copy.Take(tree, frame: 7, rowLimit: 2);
+
+        Golden.Verify(Written(_copy), "ScreenCopyRowsJson");
     }
 
     [Test]

@@ -43,6 +43,17 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
+    /// The rows a widget's kind shows, or <c>default</c> for every kind whose content is not rows, which a
+    /// reader of the screen carries beside the widget's own state.
+    /// </summary>
+    internal WidgetRows RowsOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        var type = _types.TypeOf(_widgets[widget].Kind);
+        return type is null ? default : type.RowsOf(this, widget);
+    }
+
+    /// <summary>
     /// Has a widget's kind report the state an agent reads it by into <paramref name="state"/>. A container
     /// the tree lays out itself and no kind serves reports nothing of its own, bar a scroll container, whose
     /// offset belongs to the tree.

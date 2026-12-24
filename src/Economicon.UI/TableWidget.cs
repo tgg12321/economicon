@@ -111,25 +111,16 @@ public sealed partial class TableWidget
     public int RowHeight { get; }
 
     /// <summary>
-    /// How far the rows are scrolled up, in logical units, so a table can stop between two rows. Presentation
-    /// state: it is the table's, not the source's. Any value may be set; the next layout clamps it to what the
-    /// source and the area allow, so a caller that scrolls by a row a frame, or a source that shrank under a
-    /// table scrolled to its end, never has to find the last valid offset itself.
-    /// </summary>
-    public int ScrollOffset { get; set; }
-
-    /// <summary>
     /// How many rows the last layout laid cells out for. Never more than the rows the area shows plus the one
     /// part way out at each end, whatever the source's row count is.
     /// </summary>
     public int RowsLaidOut { get; private set; }
 
     /// <summary>
-    /// The furthest <see cref="ScrollOffset"/> the last layout found the source and the area allowed, which
-    /// is zero for a source shorter than the area. The next layout clamps the offset to it in any case; the
-    /// wheel reads it to tell a table with somewhere left to go from one at its end.
+    /// The first place in the order the table shows its rows that the last layout laid cells out for. Zero
+    /// for a table scrolled to its top, and for one the layout reached no row of.
     /// </summary>
-    public int ScrollLimit { get; private set; }
+    public int FirstRowLaidOut => _firstPositionLaidOut;
 
     /// <summary>
     /// How many of the cells the last layout laid out it read and wrote the text of again, because the source
@@ -178,24 +169,10 @@ public sealed partial class TableWidget
     public void SortBy(int column, SortDirection direction) => _order.SortBy(column, direction);
 
     /// <summary>
-    /// Takes the wheel if the rows can still move the way it turned, and leaves it to whatever holds the
-    /// table if they cannot, so a table scrolled to its bottom carries on scrolling the page it sits in. The
-    /// range is the one the last layout found; the next layout clamps the offset to it in any case.
+    /// The rows a reader of the screen sees: the source, the order the table shows it in, and the run of that
+    /// order the last layout laid out.
     /// </summary>
-    /// <param name="notches">Notches away from the player, which move the rows back towards the first one.</param>
-    /// <param name="stepInLogicalUnits">What one notch is worth, which comes from the looks of the frame.</param>
-    /// <returns>Whether the table took the notches.</returns>
-    internal bool TakeTheWheel(int notches, int stepInLogicalUnits)
-    {
-        var canScroll = notches > 0 ? ScrollOffset > 0 : ScrollOffset < ScrollLimit;
-        if (!canScroll)
-        {
-            return false;
-        }
-
-        ScrollOffset -= notches * stepInLogicalUnits;
-        return true;
-    }
+    internal WidgetRows TheRowsItShows() => new(Rows, SortedRows, FirstRowLaidOut, RowsLaidOut);
 
     /// <summary>
     /// The text of a cell the last layout laid out, in invariant culture. The span is the table's own buffer:
@@ -350,16 +327,6 @@ public sealed partial class TableWidget
         _cellCount = cells;
         RowsLaidOut = rows;
         RowsRebuilt = reread;
-    }
-
-    /// <summary>
-    /// The furthest the rows may be scrolled: the offset that puts the last row at the bottom of an area this
-    /// tall, or none at all for a source shorter than the area.
-    /// </summary>
-    private int TheFurthestOffset(int areaHeight)
-    {
-        var furthest = ((long)Rows.RowCount * RowHeight) - areaHeight;
-        return furthest <= 0 ? 0 : (int)Math.Min(furthest, int.MaxValue);
     }
 
     /// <summary>

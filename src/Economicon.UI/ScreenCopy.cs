@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -15,7 +15,7 @@ namespace Economicon.UI;
 /// buffers are big enough, so a host may take one every frame.
 /// </para>
 /// </summary>
-public sealed class ScreenCopy
+public sealed partial class ScreenCopy
 {
     /// <summary>How many widgets a copy holds when the caller asks for no limit of its own.</summary>
     public const int DefaultLimit = 200;
@@ -36,7 +36,6 @@ public sealed class ScreenCopy
     private readonly ReportedState _state;
     private CopiedWidget[] _widgets = new CopiedWidget[DefaultLimit];
     private CopiedField[] _fields = new CopiedField[2 * DefaultLimit];
-    private char[] _text = new char[4 * DefaultLimit];
     private int _written;
     private int _fieldCount;
 
@@ -80,18 +79,34 @@ public sealed class ScreenCopy
     /// total, which is how a caller that paged too far finds out.
     /// </param>
     /// <param name="limit">How many widgets this copy may hold, between 1 and <see cref="LargestLimit"/>.</param>
+    /// <param name="fromRow">
+    /// The row of each widget whose content is rows to start at, counted in the order that widget shows its
+    /// rows, or <see cref="TheRowsOnShow"/> for the rows its last layout laid out. A page past the last row
+    /// gives that widget no rows and still gives its total.
+    /// </param>
+    /// <param name="rowLimit">
+    /// How many rows of any one widget this copy may hold, between 1 and <see cref="LargestRowLimit"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="tree"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="frame"/> or <paramref name="from"/> is below zero, or <paramref name="limit"/> is
-    /// outside 1 to <see cref="LargestLimit"/>.
+    /// <paramref name="frame"/> or <paramref name="from"/> is below zero, <paramref name="fromRow"/> is below
+    /// <see cref="TheRowsOnShow"/>, or a limit is outside what one copy holds.
     /// </exception>
     /// <exception cref="InvalidOperationException"><paramref name="tree"/> has not been laid out.</exception>
-    public void Take(WidgetTree tree, long frame, int from = 0, int limit = DefaultLimit)
+    public void Take(
+        WidgetTree tree,
+        long frame,
+        int from = 0,
+        int limit = DefaultLimit,
+        int fromRow = TheRowsOnShow,
+        int rowLimit = DefaultRowLimit)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentOutOfRangeException.ThrowIfNegative(frame);
         ArgumentOutOfRangeException.ThrowIfNegative(from);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fromRow, TheRowsOnShow);
         ThrowIfNotALimit(limit);
+        ThrowIfNotARowLimit(rowLimit);
 
         var count = Math.Clamp(tree.Count - from, 0, limit);
         if (_widgets.Length < count)
@@ -104,11 +119,14 @@ public sealed class ScreenCopy
         Count = 0;
         _written = 0;
         _fieldCount = 0;
+        _cellCount = 0;
+        _rowCount = 0;
         From = from;
+        RowLimit = rowLimit;
         var focused = tree.Focused;
         for (var at = 0; at < count; at++)
         {
-            Copy(tree, from + at, at, focused);
+            Copy(tree, from + at, at, focused, fromRow);
         }
 
         Frame = frame;
@@ -258,7 +276,7 @@ public sealed class ScreenCopy
         reported.Kind = kind;
     }
 
-    private void Copy(WidgetTree tree, int widget, int at, int focused)
+    private void Copy(WidgetTree tree, int widget, int at, int focused, int fromRow)
     {
         var childCount = tree.ChildCountOf(widget);
         _reportingKind = tree.IdOfKind(tree.KindOf(widget));
@@ -283,6 +301,7 @@ public sealed class ScreenCopy
         copied.Shown = tree.IsShown(widget);
         copied.Disabled = !tree.IsEnabled(widget);
         copied.Focused = widget == focused;
+        CopyTheRows(tree, widget, at, fromRow);
     }
 
     private int Written(ReadOnlySpan<char> run, out int at)

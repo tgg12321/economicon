@@ -178,6 +178,14 @@ public abstract class WidgetType
     protected internal virtual bool Scrolls(WidgetTree tree, int widget) => false;
 
     /// <summary>
+    /// The rows this kind shows, for a kind whose content is rows: the source, the order it shows them in,
+    /// and the run of that order its last layout laid out. A reader of the screen carries the laid-out run by
+    /// default and may ask for any other page of the order, which it reads from the source without laying a
+    /// row out. Every other kind answers <c>default</c> and carries no rows at all.
+    /// </summary>
+    protected internal virtual WidgetRows RowsOf(WidgetTree tree, int widget) => default;
+
+    /// <summary>
     /// How many of this kind's columns show a header a click sorts by, which is none for every kind but a
     /// table built with a header strip. An agent sorting by widget ID is refused a widget that answers none.
     /// </summary>
