@@ -511,7 +511,12 @@ public sealed class HostControlTests
     // of a hand-over belongs to one thread, and this is the thread a running simulation would publish from.
     private sealed class AWorldThatGoesOnPublishing : IDisposable
     {
+        // A bound on a thread the operating system never runs, so the test fails instead of hanging. It is
+        // not a speed limit: one publication is two writes (progress.md, T16).
+        private static readonly TimeSpan LongestWaitForTheFirstPublication = TimeSpan.FromSeconds(30);
+
         private readonly CancellationTokenSource _stopped = new();
+        private readonly ManualResetEventSlim _published = new();
         private readonly Thread _thread;
 
         internal AWorldThatGoesOnPublishing(PublicationHandover<long> publication, long from)
@@ -521,6 +526,7 @@ public sealed class HostControlTests
                 for (var tick = from + 1; !_stopped.IsCancellationRequested; tick++)
                 {
                     Publish(publication, tick);
+                    _published.Set();
                 }
             })
             {
@@ -528,12 +534,22 @@ public sealed class HostControlTests
                 Name = "a world that goes on",
             };
             _thread.Start();
+
+            // The world has gone on by at least one tick before the caller looks, so a frame of the caller's
+            // own has a newer publication to read whatever the operating system does with this thread. Waited
+            // for here rather than hoped for: on a busy PC the thread can miss the whole window the caller
+            // measures, and the caller would then be reading a world that never advanced.
+            Assert.That(
+                _published.Wait(LongestWaitForTheFirstPublication),
+                Is.True,
+                "the world published nothing at all");
         }
 
         public void Dispose()
         {
             _stopped.Cancel();
             _thread.Join();
+            _published.Dispose();
             _stopped.Dispose();
         }
     }
