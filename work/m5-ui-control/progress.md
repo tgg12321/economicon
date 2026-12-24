@@ -969,3 +969,34 @@ changed, removed, renamed or skipped: `git diff --diff-filter=DR` shows one sour
   rather than shared, so a third host gets a third copy.
 - The owner's *How the owner will check it* says "see it change on screen", but a served screen is laid out
   and never drawn (A11): the summary must say he sees the change in the data, not in a window.
+
+## 2026-12-24 - T10: the row bound on a default read is pinned
+
+Adversary round 1's only blocking finding is closed. `RowsInTheTreeTests` gains
+`Take_ATableShowingMoreRowsThanTheLimitAllows_HoldsTheLimitAndSaysWhereTheNextPageStarts`: a table 61 rows
+tall over a 60-row source, laid out on a screen tall enough that every one of its rows is laid out, read with
+no `fromRow` at all - the path every default `ui:tree` takes. It holds the copy's default row limit, reports
+the source's whole row total, starts at row 0, carries the first fifty of the laid-out run, and names row 50
+as the next page. **No production change was needed:** the clamp was already right; the task was the missing
+test.
+
+**Evidence the test bites.** With `Math.Min(rows.LaidOut, RowLimit)` at `src/Economicon.UI/ScreenCopy.Rows.cs:146`
+mutated to `rows.LaidOut` - the adversary's exact mutation - the test fails on two assertions at once
+(`RowsHeldOf` 60 where 50 is expected, and `NextRowOf` null where 50 is expected,
+`Failed: 1, Passed: 0`). The clamp was restored with `git checkout --`, so the committed diff touches the test
+project only. The whole fixture is green on the code as it stands (`Failed: 0, Passed: 15`), and the fast gate
+is `GREEN in 143.6s` (build 23.9s, fast tests 104.7s, guard scan 14.8s) on a PC other programs were using 56%
+of. The five "Notes for review" lines are unchanged and already have their reasons under T1/T2/T3/T5/T6; this
+change adds none.
+
+**What I looked at, not only the tests.** A throwaway probe in the test project wrote the real
+`ScreenCopyJson` answer for that screen and read it back as JSON: `laidOut=60`, `total=60`, `from=0`,
+`limit=50`, `next=50`, 50 rows in the array, first cell `0` and last held row `49`, the whole answer 2,269
+bytes. That is the bounded, self-consistent answer goal.md's *Done when* asks for ("a table gives its visible
+rows, its row total and a way to page the rest") and the mutation would have turned into a 60-row answer still
+claiming a limit of 50 and no next page. The probe file was deleted once read; it is in no commit.
+
+Chose a two-whole-column source over the fixture's hand-written goods names: sixty names would be noise, and
+a column whose cell is its own row number lets the test say which rows the answer held without a long string.
+
+Only T9 is left, and it waits on the quiet window the orchestrator arranges.

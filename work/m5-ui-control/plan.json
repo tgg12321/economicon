@@ -163,7 +163,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "why": "Adversary round 1 (2026-12-24): the row limit on the rows-on-show path is unprotected. The whole fast gate stayed green with the clamp mutated away, which would let a default answer carry every laid-out row while still reporting the limit and no next row. Bounded output by default is one of the goal's Decisions already made and T5's acceptance."
     }
