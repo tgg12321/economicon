@@ -145,3 +145,76 @@ does not name.
 T2 builds. It is the format the repo already uses, it needs no package, and the same file an agent reads through
 the CLI is the one on disk. A player who wants to change a setting uses the game or the CLI, not an editor, so
 losing comments costs nothing.
+
+## 2026-12-24 — T2: save and load the settings file, falling back per setting
+
+`SettingsFile` (three partials in `src/Economicon.Platform`: the type and the saving, `.Read.cs` for reading,
+`.Lines.cs` for what it logs) reads `settings.json` out of the player's folder over an already-declared
+`PlayerSettings`, and writes it back on a thread of its own. `PlayerSettings` gained the internal surface the
+file needs: the declared rows in declaration order, a lookup by ID, one place where a value's range and a
+choice's options are checked (so a value from the file and a value from the API are refused in the same
+words), and a changed flag a save takes.
+
+- **Round trip.** Values set through the API are read back by a registry built fresh over the same folder, and
+  the file carries `"formatVersion": 1`. The file is written in declaration order, a whole setting as a
+  number and a choice as the option's own name, indented, so a player or an agent can read it.
+- **Falling back per setting.** A file that is not JSON, is cut short, says no format version or says one this
+  build does not read leaves every setting at its default; a value outside a setting's range, an option the
+  setting does not have, or a value of the wrong kind leaves that setting at its default and costs the others
+  nothing. Each reason goes to the log at warning level. An ID nothing declared is logged at information level
+  and is not treated as damage: a mod that is not loaded this run is T6's business.
+- **Keeping the old file.** Where anything could not be read, the file is copied to `settings.json.unreadable`
+  before the next save replaces it (decision A3).
+- **A save that is interrupted.** The bytes are written as `settings.json.writing` and renamed over
+  `settings.json`; the rename is the one step that publishes a save. A save that cannot be published leaves
+  the previous file whole and readable, and the next change is still written.
+- **Off the calling thread.** A set marks the registry changed and touches nothing. `SaveAnyChange` turns the
+  whole registry into bytes and hands them to the write thread, so several sets made before it are written
+  once (decision A2); `WaitForTheSave` is what a test and the command line wait with.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 101.0s`. 19 new tests in
+`tests/Economicon.Platform.Tests/SettingsFileTests.cs`. Each new behavior was proved to bite by reverting it:
+dropping the per-setting fault count fails `New_AFileItCouldNotReadWhole_KeepsTheFileBesideIt`; writing
+straight over the live file fails `Save_WhenTheFileCannotBeReplaced_LeavesThePreviousFileWholeAndReadable`;
+ignoring the range refusal fails `New_AValueOutsideTheSettingsRange_...`; ignoring a wrong kind fails
+`New_AValueOfTheWrongKind_...`; writing on the calling thread fails
+`SaveAnyChange_OnTheCallingThread_WritesTheFileOnAnotherThread`; a changed flag that is never cleared fails
+`SaveAnyChange_NothingSetSinceTheLastSave_WritesNothing`.
+
+**Looked at it:** `econ help --json` now lists `{"name":"settings.json","formatVersion":1,"documented":
+"docs/formats/settings-file.md"}` beside the engine's eight other formats, and the document it points at
+exists (`Help_PointsAtADocumentThatExistsForEveryFormat`). The file's own bytes are pinned by
+`Save_AChange_WritesTheFormatVersionItWasWrittenAt`, and the log lines were read out of a run of the fallback
+tests: `Could not read the player settings file <path>: it was written at format version 2, which this build
+does not read (it reads 1). Every setting stands at its default and the file is kept at <path>.unreadable.`
+and `Could not read a player setting: Setting 'engine:interface-scale' was set to 900, outside its range 100
+to 200. It stands at its default.` The settings verb itself is T7.
+
+**Decisions and reasons.**
+- Two assumptions logged for the owner: A2 (what gathers several changes into one write) and A3 (a damaged
+  file is copied aside, not renamed).
+- Chose `Utf8JsonWriter` and `JsonDocument` over a source-generated serializer context: `Economicon.Platform`
+  writes its other JSON that way (`InputStateJson`), the file is a map of IDs to a number or a name rather
+  than a shape a type describes, and reading it entry by entry is what per-setting fallback needs. T1's
+  decision record chose JSON and the name; this is the mechanism inside it.
+- Chose a thread of the file's own over `Task.Run` per save: two saves must reach the disk in the order they
+  were made, and a task per save gives no such order.
+- Chose to keep the write thread alive after a failed save, rather than giving up as `PictureWrites` does: a
+  settings file that cannot be written once (another program holding it, a scanner) must not stop a player's
+  later changes from being saved. The failure is reported to one caller and then forgotten.
+- `src/Economicon.Platform/SettingsFile.cs` was split into three files because the guard scan's 400-line
+  limit caught it at 468; reading and the log lines are each a responsibility of their own, as
+  `InputBindings.Load.cs` and `InputState.Lines.cs` already are.
+
+**Notes for review:** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed because the task adds
+`SettingsFile`, its four file-name and format constants and its five members to the engine's public API,
+which a game and the command line both call.
+
+**Not a note but worth saying:** declaring `public const int Format` made
+`Help_AdvertisesOneFormatForEveryWriterTheEngineHas` red, which is the engine's rule that every file format it
+writes is advertised by `econ help` and documented. `docs/formats/settings-file.md` and the entry in
+`Verbs.Formats` (with its line in `HelpCommandTests`) are that rule being met, not a check being bent.
+
+**Follow-ups (not tasks):** `PlayerSettings` still guards nothing against two threads setting at once (T1's
+follow-up stands; T4 decides which thread a set runs on). A settings file holding a mod's settings while that
+mod is not loaded drops them at the next save, which is T6's second acceptance item.

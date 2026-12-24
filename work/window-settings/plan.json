@@ -38,7 +38,7 @@
         "A set touches no file on the calling thread: the write happens off it, and several changes made together are written once."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

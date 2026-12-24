@@ -277,6 +277,41 @@ internal sealed class SettingsFileTests
     }
 
     [Test]
+    public void SaveAnyChange_AfterASaveThatFailed_WritesTheNextChange()
+    {
+        SaveSettings(set => set.SetWhole(Scale, 150));
+        var settings = Declared();
+        using (var file = new SettingsFile(_folder, settings, _logger))
+        {
+            using (File.Open(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                settings.SetWhole(Scale, 175);
+                file.SaveAnyChange();
+                Assert.Throws<IOException>(file.WaitForTheSave);
+            }
+
+            // A disk that refused one save is no reason to stop saving for the rest of the run.
+            settings.SetWhole(Scale, 190);
+            Assert.That(file.SaveAnyChange(), Is.True);
+            file.WaitForTheSave();
+        }
+
+        var (scale, _) = ReadBack();
+        Assert.That(scale.Value, Is.EqualTo(190));
+    }
+
+    [Test]
+    public void SaveAnyChange_AfterTheFileIsClosed_Refuses()
+    {
+        var settings = Declared();
+        var file = new SettingsFile(_folder, settings, _logger);
+        file.Dispose();
+        settings.SetWhole(Scale, 150);
+
+        Assert.Throws<ObjectDisposedException>(() => file.SaveAnyChange());
+    }
+
+    [Test]
     public void New_APartlyWrittenFileLeftByACrash_ReadsTheFileThatIsWhole()
     {
         WriteTheFile(

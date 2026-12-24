@@ -107,8 +107,17 @@ public sealed partial class SettingsFile : IDisposable
     /// nothing here touches a file. Returns false, and hands over nothing, where nothing has been set.
     /// </summary>
     /// <exception cref="IOException">A save before this one could not be written.</exception>
+    /// <exception cref="ObjectDisposedException">The file has been closed; nothing more can be saved to it.</exception>
     public bool SaveAnyChange()
     {
+        // What a save before this one ran into is thrown before the change is taken, so a disk that refused
+        // one save does not swallow the change as well: the next save writes the whole file again.
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_stopping, this);
+            ThrowAnyFailure();
+        }
+
         if (!_settings.TakeAnyChange())
         {
             return false;
@@ -117,7 +126,6 @@ public sealed partial class SettingsFile : IDisposable
         var bytes = TheFilesBytes();
         lock (_gate)
         {
-            ThrowAnyFailure();
             _pending = bytes;
             Monitor.PulseAll(_gate);
         }
