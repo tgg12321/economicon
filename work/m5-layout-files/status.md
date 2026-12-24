@@ -1,3 +1,3 @@
-**Now:** Big screens now open and load in step with their size; one question is waiting on you
+**Now:** The engine's own tool now reads the packs of screens; one measurement is waiting on you
 **Health:** slowed
-**Updated:** 2026-12-24T18:30:00Z
+**Updated:** 2026-12-24T19:23:07Z

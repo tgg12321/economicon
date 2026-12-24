@@ -313,6 +313,26 @@ public class ScreenBindingTests
             Throws.ArgumentException.With.Message.Contains("testpack.screens:gauge").And.Message.Contains(View));
     }
 
+    /// <summary>
+    /// Nor against no view model at all: a load may have known the view model only from what a pack declared
+    /// in data (<see cref="ViewDef"/>), which says what the names are and holds no value of any of them, so a
+    /// host that registered none is told rather than opening widgets that show nothing (goal.md of
+    /// work/m5-layout-files, <i>Decisions already made</i>: never a blank widget).
+    /// </summary>
+    [Test]
+    public void Build_AScreenWrittenAgainstAViewModelGivenNoBindings_IsRefusedNamingTheOneItNeeds()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var load = ScreenPacks.Written(screens, folder, ABoundScreen);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+
+        Assert.That(
+            () => screens.Open(
+                new WidgetTree(), new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize),
+            Throws.ArgumentException.With.Message.Contains(View).And.Message.Contains("none"));
+    }
+
     // The bindings a game hands the library: the view model's own readers, so a kind this view model holds
     // none of could not be bound even if a file asked for one.
     private static ScreenBindings Bound(WarmthView view, out BoundValues<WarmthView> bound)

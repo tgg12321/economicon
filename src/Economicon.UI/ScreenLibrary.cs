@@ -209,19 +209,22 @@ public sealed partial class ScreenLibrary
             Height = (int)(written.Height?.Pixels ?? 0),
         };
 
-    // A screen's widgets were checked against the view model its file names, so building it against another
-    // would resolve names nothing checked: a game wiring the wrong view model to a screen hears about it here
-    // rather than when a widget it never checked turns out to bind nothing.
+    // A screen's widgets were checked against the view model its file names, so building it against another,
+    // or against none at all, would leave names nothing checked: a game wiring the wrong view model to a
+    // screen, or none to a screen written against one, hears about it here rather than when a widget it never
+    // checked turns out to bind nothing. A load that knew the view model only from what a pack declared
+    // (ViewDef) checked the names against that, and still has no value of it to bind.
     private static void ThrowIfTheBindingsAreOfAnotherViewModel(PackScreen screen, ScreenBindings? bindings)
     {
-        if (bindings is null || screen.View == bindings.View)
+        if (screen.View is null ? bindings is null : screen.View == bindings?.View)
         {
             return;
         }
 
         throw new ArgumentException(
             $"Screen '{screen.Id}' is written against view model "
-            + $"'{screen.View?.ToString() ?? "none"}', and these bindings are of '{bindings.View}'.",
+            + $"'{screen.View?.ToString() ?? "none"}', and these bindings are of "
+            + $"'{bindings?.View.ToString() ?? "none"}'.",
             nameof(bindings));
     }
 

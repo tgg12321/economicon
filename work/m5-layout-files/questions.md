@@ -54,20 +54,30 @@ tool registers.
 **To change it later:** one registration where the validate verb builds its library (`ContentCommand.cs`,
 `TheDefsOf`); nothing about the file format or the checks changes.
 
-## A4 (T4, 2026-12-24): Owner review: the engine's own tool checks everything but which data a screen reads
-**Question:** A3 left it to this task: should `econ content validate` know some view models of its own, so a
-screen that binds to game data can be checked by the engine's tool rather than only by a game's own tooling?
+## A4 (T15, 2026-12-24): Owner review: a pack says in its own files what data its screens read
+**Question:** A3 left it to T4: should `econ content validate` know some view models, so a screen that binds
+to game data can be checked by the engine's tool rather than only by a game's own tooling? T4 chose to leave
+the tool knowing none. The review showed that was wrong for this goal's own use: the tool could not read the
+goal's own pack of screens at all, so the way you were told to check the work did not work as written.
 **Options:** Register a view model inside the tool, which invents game content that exists only for the tool
-and still would not cover a game's real ones; or leave the tool knowing none, and have it report a screen that
-names one as naming something it knows nothing of. A pack's own code could bring its view models to the tool,
-which is where this would be solved properly, and nothing in this goal asks for it.
-**Chosen:** leave it knowing none. The tool still checks every widget's kind, every field of every widget,
-which widget holds which, which screen each is on, how deep they nest, and a binding written on a kind that
-shows no value at all; what it cannot check is whether the data a screen names has the property a widget
-names, and it says so once per screen with the file and line. A game whose host registers its view models gets
-the whole check through the same library.
-**To change it later:** one registration where the validate verb builds its library
-(`src/Economicon.Cli/ContentCommand.cs`, `TheDefsOf`); the file format and the checks themselves do not change.
+and still would not cover a game's real ones; leave the tool knowing none, which is what T4 did and what the
+review found wanting; or let a pack say in data which values and commands its screens read, which the tool
+reads along with the screens. A pack's own code bringing its view models to the tool would want a way for a
+pack to carry presentation code, which this engine has none of and this goal does not ask for.
+**Chosen:** a pack declares it in data, as a def of its own beside its screens (`engine:view`). A running
+game registers the real view model and that registration is still what its own screens are checked against;
+the declaration stands in for it only where nothing is registered, which is every run of a tool. So the tool
+now checks the whole of a layout, bindings and commands included, with pack, file and line on each fault, and
+a pack of screens is readable by whoever reads the files. Nothing can be bound through a declaration: opening
+a screen written against a view model still needs that view model's own readers, and a host that hands none is
+refused rather than opening widgets that show nothing.
+**To change it later:** the def type and the lookup it builds
+(`src/Economicon.UI/ViewDef.cs`, `ScreenLibrary.Views.cs`, `ViewModelType.Declared`); the file format of
+screens and widgets, and every check over them, stay as they are. A pack that declares nothing loads as it did
+before. The cost of keeping it: a pack's declaration and a game's own view model are two statements of one
+shape and nothing compares them, so a declaration that drifts from the game's code leaves the tool's verdict
+right about the files and silent about the drift. The game's own load still catches it, against the real
+registration.
 
 ## A5 (T4, 2026-12-24): Owner review: mistakes of one kind of check come in one run, mistakes of different checks in order
 **Question:** The goal asks for every mistake of a test pack to be reported in one run. The content loader
@@ -189,6 +199,23 @@ owner*), and the pause is his. The work the item asked for is all done and measu
 13.9 ms and 250 ms waits for T10 and his quiet window.
 **To change it later:** Nothing to redo. Running `econ bench engine --only engine:screen-open-under-load
 --json` once the pause lifts answers the budget; the fix and its probe are already in.
+
+## A12 (T15, 2026-12-24): A mod whose widget kinds come from its own code is read by the game, not by the tool
+**Question:** T15's fourth acceptance item asks whether `econ content validate` can read
+`testmods/packs/testpack-mod-screens`, the pack whose layout names a widget kind the mod registered in C#.
+**Options:** Load the packs' code before the defs are read and let it register widget kinds, which needs a way
+for a pack to carry presentation code and a presentation side of the module API, neither of which exists
+(A7's note that a mod's screens keep a little setup of their own is the same gap); or leave such a pack read
+by the game that loads it, and say so.
+**Chosen:** leave it. A verb that reads content runs no game, so neither the mod's widget kind nor the def
+type it declares beside it is among the ones such a run knows. The run stops at the def type with
+`unknown-def-type` at the line the widget was written on, which names what is missing and where, and exits 1;
+the pack's own tests load it through a host that references the mod's assembly, as a player's game does. The
+new test over every committed layout pack writes this down as that pack's expected ending, so it is a stated
+boundary and not a surprise.
+**To change it later:** a way for a pack to carry presentation code, and a registration pass over the loaded
+code before the def stage of `src/Economicon.Cli/ContentCommand.cs`, `TheDefsOf`. Nothing in the file format
+or the checks changes.
 
 ## Q1 (T4, 2026-12-24): When a file has two sorts of mistake, should both come in one go?
 **Decision:** Should a file with two sorts of mistake report them all at once, or keep reporting the first sort first?

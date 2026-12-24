@@ -1406,3 +1406,76 @@ numbers — is done and above. Recorded as **A11**.
 - `ReportLooksAndWordingsNothingDeclares` asks `AnyStyleSets` per widget, which walks every style def of the
   load. It grows with widgets times styles, so a themed 5,000-widget screen would pay for it; nothing the goal
   loads has enough styles for it to show.
+
+## 2026-12-24 — T15: the engine's own tool reads the packs of screens
+
+**What changed.** A pack now says in data what its screens read, so a run with no game behind it checks the
+whole of a layout. `econ content validate testmods/packs/testpack-layout-base --json` exits 0 and lists
+`testpack.floor:ledger` with its pack, file, line and view; before this it exited 1 with no screens listed, on
+`unknown-view-model: 'testpack.floor:warmth' ... Registered: none.`
+
+- `ViewDef` (`engine:view`), with `BoundValueDef` and `ColumnCountDef`: an ID, the values it holds (a name, a
+  kind of `text`, `whole`, `fixedPoint`, `truth` or `rows`, and for rows how many columns each holds) and the
+  names of the commands it gives. Registered beside the other six presentation def types in
+  `PresentationDefsModule`, so every verb that reads content knows it.
+- `ScreenLibrary.Views.cs` reads those declarations before the screens, because a declaration may be written
+  after the screen naming it, and turns each into a `ViewModelType.Declared`: the same four lookups a
+  generated view model gives, over the names the pack wrote. `TheScreen` takes a registration first and a
+  declaration only where there is none, so a running game is checked against the view model it actually binds
+  through and nothing about a game's load changed.
+- Nothing is ever bound through a declaration. `ScreenLibrary.Open` now refuses a screen written against a
+  view model when it is handed no bindings at all, naming the view model it needs. That hole was there before
+  (the guard only compared two IDs and let null through), and a declaration widens what reaches it, so it is
+  closed here: a declaration says what the names are and holds no value of any of them.
+- `ScreenLibrary.Load.cs` passed 400 lines with the new reading in it, so the view-model half moved to its own
+  partial, the way the binding, look and nesting halves already sit in theirs.
+
+**Why in data and not in the tool or from a pack's code.** Recorded as **A4**, rewritten: registering a view
+model inside the tool invents game content that exists only for the tool, and a pack's own code bringing its
+view models wants a way for a pack to carry presentation code, which this engine has none of. A declaration
+beside the screens is read by whoever reads the files and costs a game nothing. Its one cost: a declaration
+and a game's own view model are two statements of one shape and nothing compares them. The game's own load
+still catches a real mismatch, against the real registration.
+
+**The committed packs are now read by the tool, every one of them.**
+`ContentValidateLayoutPackTests` finds every pack under `testmods/packs` whose files declare a screen or a
+widget and runs `econ content validate` over it with the packs its manifest depends on, against a written-down
+ending, screen list and fault kind. The folders found on disk must be exactly the ones the list covers, so a
+layout pack committed later fails the first test rather than going unread. Today: the base pack and the two
+data mods over it exit 0 and list their screens; the clashing mod exits 1 on `operation-on-missing-def`, the
+broken mod on `widget-not-on-the-screen`, and the C# mod's own pack on `unknown-def-type` (**A12**: a verb
+that reads content runs no game, so neither the mod's widget kind nor the def type it declares is among the
+ones such a run knows; the pack is read by the game that loads it, and that is now written down as its
+expected ending rather than left as a surprise). `tests/Economicon.Cli.Tests` copies every committed pack to
+its output for this, as `tests/Economicon.UI.Tests` already did.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` — `GREEN in 173.6s`, the same eleven review notes as
+before and no new ones. Reverting the declaration from the base pack and leaving the tests as they are fails
+four of the seven new cases. New tests: `ContentValidateLayoutPackTests` (7 cases, fast),
+`ContentValidateScreenTests.ContentValidate_AScreenBoundToAValueItsOwnPackDeclares_ExitsOkAndNamesNoFault`,
+`...ABindingTheDeclaredViewHasNoNameFor_ReportsThePackTheFileAndTheLine` (`unknown-binding`, with the pack,
+the file and the line the binding was written on, which is *Done when* 2's "unknown binding" reached through
+the tool for the first time), `...AViewDeclaringAKindOfValueTheEngineHasNone_ReportsTheLineItWasWrittenOn`,
+and `ScreenBindingTests.Build_AScreenWrittenAgainstAViewModelGivenNoBindings_IsRefusedNamingTheOneItNeeds`.
+Every screen test that was green stayed green, the C# mod's 51 included.
+
+**What was looked at, not only the tests.** `econ content validate testmods/packs/testpack-layout-base --json`
+reports `"ok":true` and
+`"screens":{"total":1,...,"shown":[{"id":"testpack.floor:ledger","pack":"testpack.floor","file":"defs/screens.json","line":15,"view":"testpack.floor:warmth"}]}`,
+with the declaration itself among the engine defs, every one of its 26 values at the line it was written on.
+That is goal.md's *How the owner will check it*, run as it is written there.
+
+**One review note's reason.** `src/Economicon.UI/PublicAPI.Unshipped.txt` gains the three new def records and
+`ScreenLibrary.ViewDefType`; every line is an addition, and a pack declaring no view loads as it did before.
+`tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj` copies the committed packs so the new test can read
+them.
+
+**Follow-ups noticed (not tasks).**
+- Nothing compares a pack's declaration with the view model a game registers under the same ID. A check that
+  every declared value is a value of the registration, with the same kind and column count, would make the
+  tool's verdict say something about the game as well as about the files.
+- `ScreenLibrary.Open` still has no way to open a screen whose view model is only declared, which is right,
+  but a tool that wanted to lay such a screen out for a picture could not.
+- The scale probe `Load_AScreenOfTwiceTheWidgets_CostsAboutTwiceAsMuchAndNoMore` read 14.5 ms against a 13.7
+  limit in a **Debug** run on a PC 66% busy, and passes in Release, which is where the gate and CI run it. It
+  is a Debug-build artifact of a timing probe, not a regression.
