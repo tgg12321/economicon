@@ -99,3 +99,33 @@ pixels and its display scale are read per frame and the swapchain follows), so n
 **Chosen:** the mode it was asked for, with the warning. Fullscreen is read back from the system itself,
 which answers for it on every video driver, so only maximized rests on what was asked.
 **To change it later:** one method; the log line would go with it.
+
+## A7 (T4, 2026-12-24): A setting is changed and read on the thread that draws the frames
+**Question:** Which thread may change a player setting, and when does the change reach the window?
+**Options:**
+- The thread that draws the frames, with the host looking for a change at the top of every frame. A window
+  may only be changed from the thread that made it, which is that one, so no handover is needed; the picture
+  that frame draws is already of the window's new size; and the look for a change is two number comparisons,
+  which a frame can afford. The registry needs no lock, which answers T1's open question about two threads.
+- The registry announces a change to whoever subscribed. A mod could react without being asked each frame,
+  but a set would then run whatever the subscriber does on whichever thread set it, which is exactly what a
+  window must not have, and nothing in the engine wants it yet.
+- A set may come from any thread and the host applies it on the next frame. It would need a lock or a queue
+  around every value, for one caller the engine does not have.
+**Chosen:** the frame thread. The host's own rule already holds for everything else it owns: a view opens, a
+binding loads and a speed is queued between frames, on the thread that made the host.
+**To change it later:** the registry would need a guard around its values and a queue the frame drains; the
+settings a frame reads would stay as they are.
+
+## A8 (T4, 2026-12-24): The host saves a change every frame, and a disk that refuses one is logged
+**Question:** Who decides when a changed setting is written, now that the host knows about the file?
+**Options:**
+- The host hands any change over at the top of every frame. A player's change is on disk within a frame of
+  him making it, nothing is written when nothing changed, and a game that wants to decide for itself keeps
+  the file and gives the host none.
+- The game calls for a save itself. Nothing is written the game did not ask for, but every game has to
+  remember to, and a change made in a settings screen would sit unsaved until it did.
+**Chosen:** the host hands it over every frame. Writing is already off the frame thread and a save with
+nothing to write touches no file, so the frame pays two comparisons for it. A disk that refuses a save is
+logged as a warning and the next change is written again, rather than taking the frame down.
+**To change it later:** one call at the top of the frame, and the game would call for its own saves.

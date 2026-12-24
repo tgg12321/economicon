@@ -327,3 +327,92 @@ over a list is tested through `MovedOnto_NoDisplayAtAll_ThrowsArgument`.
 applied when a window opens, which is what the goal asks for; following it live would mean the event pump
 telling the host, and the host deciding, which is T4's area at the earliest. `Window.Place` is read from the
 system every call, so a host that saved it every frame would pay for it; T5 saves it on a change.
+
+## 2026-12-24 — T4: apply the engine's own settings through the host, frame by frame
+
+`EngineSettings` (`src/Economicon.Platform/EngineSettings.cs`) is the engine's own declaration of three
+player settings - `economicon:window-mode` (windowed, borderless-fullscreen, maximized),
+`economicon:display` (one option per display the system lists, by the identity A4 chose) and
+`economicon:interface-scale` (50 to 300 percent, 100 by default). `GameHost.UsePlayerSettings` takes them,
+`GameHost.ListDisplays` hands a game the list to declare the display setting over, and every frame now begins
+by putting any change into force on the window and handing any change to the settings file
+(`src/Economicon.Host/GameHost.Settings.cs`). `ViewFrame` gained `InterfaceScalePercent` and
+`SizeInWindowUnits`, which with `SizeInPixels` is what turns a pointer's position into the pixel it is over
+(`UiScale.PixelInTheWindow`, which until now had no caller).
+
+- **A change is a comparison, not an announcement.** `ApplyAnyChange` compares the chosen option with what it
+  last put into force, so a frame that changed nothing asks the system for nothing and allocates nothing.
+  Chose that over an event the registry raises: a set would then run the subscriber's code on whichever
+  thread set it, and a window may only be changed from the thread that made it (A7).
+- **One range for the interface scale.** `UiScale.SmallestPlayerMultiplier` and `LargestPlayerMultiplier` now
+  read from `EngineSettings`, so the range a player may choose and the range the scale accepts cannot drift
+  apart. `Economicon.UI` gained a project reference to `Economicon.Platform` for it; both are presentation,
+  and UI already reached Platform through Render.
+- **No static field.** `PresentationAssembly_HasNoStaticFieldOfItsOwn` is the repo's rule against static
+  state in presentation, so the three IDs are computed properties and the mode options a local of the
+  constructor. The first draft held them as static readonly fields and that test caught it.
+- **Window mode and display are choices, not numbers.** The option a choice holds is its place in the list,
+  so `Mode` is a cast of `ChoiceSetting.ChosenIndex` (new) and no name is compared on a frame. The mode
+  options are written in the order `WindowMode` declares them, which one test case per mode holds to.
+- **A display that went away.** The options are exactly the displays the system lists now, so a saved choice
+  of a display that is gone is not one of them and the file falls back to the first, which is T2's rule
+  working unchanged.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 245.1s`. 20 new tests: 9 in
+`tests/Economicon.Platform.Tests/EngineSettingsTests.cs`, 1 added to `PlayerSettingsAllocationTests`, 7 in
+`tests/Economicon.Platform.WindowAndInput.Tests/EngineSettingsWindowTests.cs` (a hidden window on the
+offscreen video driver, the same ground T3's tests stand on) and 3 in
+`tests/Economicon.Host.Tests/GameHostTests.PlayerSettings.cs`. The budget test
+`NextFrame_WithASettingChangedEveryFrame_HandsEachChangeOverWithoutCostingAFrameItsBudget` sets a new value
+on each of 120 frames and reports **longest judged frame 0.921 ms** against the 13.9 ms budget, with 3 saves
+reaching disk (several changes handed over while one write is in flight are written together) and none of
+them written by the frame thread.
+
+**Looked at it:** `dotnet run --project src/Economicon.RenderSmoke -- --host`, the program CI runs on all
+three systems, now changes the window mode through the host and prints what came of it:
+`window settings: windowed 320x180, fullscreen 320x180, back to 320x180, sim tick 1 -> 9`. The simulation
+ticked eight times across the mode change and every frame's picture read back whole, which is the goal's
+"the simulation does not stop" and "nothing breaks on a change". The run also reported
+`GPU backend direct3d12`, `NVIDIA GeForce RTX 3090`.
+
+**The window's new size waits for the owner.** A window the system has not shown keeps a fullscreen request
+pending: the probe above shows the picture staying 320x180 on a hidden window, and the same holds on SDL's
+offscreen driver, which does not resize a window it puts in fullscreen either. So the half of T4's third
+acceptance item that says a screenshot is of the window's *new* size is checked by
+`dotnet run --project src/Economicon.RenderSmoke -- --host --visible`, which fails if the fullscreen picture
+is still the windowed size; it was not run here, because goal.md's risk note keeps a visible fullscreen check
+for the owner and the owner games on this PC. Everything else in that item - that the picture, the
+screenshot and the pointer agree with the window after a change - is held by the tests and the hidden run
+above.
+
+**Decisions and reasons.**
+- Two assumptions logged: A7 (a setting is changed and read on the frame thread, which answers T1's open
+  question about two threads at once) and A8 (the host hands a change over every frame, and a disk that
+  refuses a save is logged rather than taking the frame down).
+- Chose to put `EngineSettings` in `Economicon.Platform` over `Economicon.Host`: it names `WindowMode`,
+  `Display` and `Window`, all Platform's, and it can then be tested against a real window with no GPU device,
+  which is where every window test in the repo already runs.
+- Chose a second screen the test makes up, beside whatever the system lists, over a real one for the
+  display-change test: every video driver the gate runs lists exactly one display, and `MoveTo` works out
+  what it asks of the window from the display's bounds alone, so a made-up display exercises the same path.
+- `NextFrame` reached 52 lines and the complexity rule refused it, so the pump, what the interface took and
+  the actions it resolved to moved into `PumpThisFramesInput`; `HostSmoke.Run` likewise, with the world and
+  session it builds moving into `OneEmptyWorld`. Neither changed what runs.
+
+**Notes for review:** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed because the task adds
+`EngineSettings` with its three IDs, its range constants, its three readings and `ApplyAnyChange`, and
+`ChoiceSetting.ChosenIndex`, which is how a frame reads a choice without comparing text.
+`src/Economicon.Host/PublicAPI.Unshipped.txt` changed because it adds `GameHost.UsePlayerSettings`,
+`GameHost.ListDisplays` and the two readings on `ViewFrame` a view sizes its interface and reads its pointer
+by. A game calls all of them.
+
+**Follow-ups (not tasks):** `ChangeTo` throws where SDL refuses to put a window into fullscreen, so on such a
+machine the refusal would come up through the frame rather than being logged the way a refused maximize is
+(A6); no machine the engine runs on is known to refuse it. Nothing reads the window's place back into the
+settings yet - T5 saves it. A game still has to call `UsePlayerSettings` itself; T5 decides what a host opens
+its window from.
+
+**Seen once and not again:** one gate run of this session went red on
+`Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` (the control API, far from anything
+this task touches) while other programs were using half of this PC; the test passes on its own and the next
+whole gate run was green. Worth knowing if it shows up again on a loaded machine.
