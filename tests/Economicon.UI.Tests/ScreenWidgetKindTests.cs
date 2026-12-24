@@ -484,6 +484,99 @@ public class ScreenWidgetKindTests
         });
     }
 
+    // One widget of every kind the engine registers, with whatever that kind reads of a file. A kind added
+    // later and left out of this is a kind no layout file can reach, which the test below is what catches.
+    private const string AWidgetOfEveryKind = """
+        [
+          { "type": "engine:screen", "id": "testpack.screens:main",
+            "view": "testpack.screens:warmth" },
+          { "type": "engine:widget", "id": "testpack.screens:sheets",
+            "screen": "testpack.screens:main", "kind": "engine:tabs",
+            "headers": ["Trade"], "headerHeight": { "pixels": 24 } },
+          { "type": "engine:widget", "id": "testpack.screens:row",
+            "screen": "testpack.screens:main", "kind": "engine:row",
+            "holder": "testpack.screens:sheets" },
+          { "type": "engine:widget", "id": "testpack.screens:body",
+            "screen": "testpack.screens:main", "kind": "engine:column" },
+          { "type": "engine:widget", "id": "testpack.screens:scroll",
+            "screen": "testpack.screens:main", "kind": "engine:scroll" },
+          { "type": "engine:widget", "id": "testpack.screens:place",
+            "screen": "testpack.screens:main", "kind": "engine:text", "binding": "Place" },
+          { "type": "engine:widget", "id": "testpack.screens:warm",
+            "screen": "testpack.screens:main", "kind": "engine:button",
+            "text": "Warm", "command": "warm" },
+          { "type": "engine:widget", "id": "testpack.screens:freezing",
+            "screen": "testpack.screens:main", "kind": "engine:checkbox",
+            "text": "Freezing", "binding": "Freezing" },
+          { "type": "engine:widget", "id": "testpack.screens:name",
+            "screen": "testpack.screens:main", "kind": "engine:text-field" },
+          { "type": "engine:widget", "id": "testpack.screens:count",
+            "screen": "testpack.screens:main", "kind": "engine:number-field",
+            "wholeRange": { "lowest": 0, "highest": 100 } },
+          { "type": "engine:widget", "id": "testpack.screens:note",
+            "screen": "testpack.screens:main", "kind": "engine:tooltip",
+            "text": "Warms the place", "widestLine": { "pixels": 180 },
+            "belongsTo": "testpack.screens:warm" },
+          { "type": "engine:widget", "id": "testpack.screens:readings",
+            "screen": "testpack.screens:main", "kind": "engine:table", "binding": "Readings",
+            "rowHeight": { "pixels": 18 },
+            "columns": [ { "header": "Station", "width": 90 }, { "header": "Degrees", "width": 60 } ] },
+          { "type": "engine:widget", "id": "testpack.screens:stations",
+            "screen": "testpack.screens:main", "kind": "engine:list", "binding": "Stations",
+            "rowHeight": { "pixels": 16 } }
+        ]
+        """;
+
+    /// <summary>
+    /// The proof of goal.md's first <i>Done when</i> item, "for every engine widget kind": a kind registered
+    /// in <see cref="WidgetTypes"/> that no layout file can build is one a modder cannot put on a screen, so
+    /// a kind added later without a path through a file fails here rather than passing unnoticed.
+    /// </summary>
+    [Test]
+    public void Build_OneWidgetOfEveryKindTheEngineRegisters_BuildsEveryOneOfThemFromTheFile()
+    {
+        using var folder = TestFolder.Create();
+        var types = new WidgetTypes();
+        var screens = new ScreenLibrary(types, Views());
+        var load = ScreenPacks.Written(screens, folder, AWidgetOfEveryKind);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+
+        screens.Build(
+            tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(new WarmthView()));
+
+        Assert.That(
+            KindsBuiltIn(tree, types, WidgetTree.Root),
+            Is.EquivalentTo(EveryKindRegisteredIn(types)),
+            "every kind the engine registers has a widget of its own in the pack above; a kind that is not "
+                + "built from it is one no layout file can reach");
+    }
+
+    private static List<NamespacedId> EveryKindRegisteredIn(WidgetTypes types)
+    {
+        var registered = new List<NamespacedId>(types.Count);
+        for (var kind = 0; kind < types.Count; kind++)
+        {
+            registered.Add(types.IdOfKind(kind));
+        }
+
+        return registered;
+    }
+
+    // Every widget under one, as IDs rather than this run's dense indices, which is what the pack named.
+    private static List<NamespacedId> KindsBuiltIn(WidgetTree tree, WidgetTypes types, int widget)
+    {
+        var built = new List<NamespacedId>();
+        for (var child = 0; child < tree.ChildCountOf(widget); child++)
+        {
+            var at = tree.ChildOf(widget, child);
+            built.Add(types.IdOfKind(tree.KindOf(at)));
+            built.AddRange(KindsBuiltIn(tree, types, at));
+        }
+
+        return built;
+    }
+
     private static Reading Degrees(long station, long degrees) =>
         new() { Entity = station, Degrees = Fixed64.FromRaw(degrees << 32) };
 

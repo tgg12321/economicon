@@ -274,3 +274,129 @@ the binding checks moved to `ScreenLibrary.Bindings.cs`. `TextType` no longer re
   belongs there.
 - `PackScreen.View` is read by nothing outside the library yet. T9 lists screens in the validate report and is
   where the view model a screen reads becomes visible to an agent.
+
+### Decision: How a list's and a table's columns are declared in a file (T3, 2026-12-24)
+T1 settled how a kind declares the properties a file may set (one `WidgetDef` carrying the union of what the
+engine's kinds read, each kind reading its own through `StateFrom`); this settles the one question T1 left to
+T3, the columns, and extends that union with what the remaining kinds need.
+
+**Options** (each weighed against M3's def model and the kinds as they already are)
+1. *A column def of its own, one per column, naming its table.* The shape T1 chose for widgets themselves, and
+   the one that lets a mod patch a single column by ID. Rejected here: a table's columns are read whole as the
+   table is made (`TableWidget` takes one span of widths and one of headers,
+   `src/Economicon.UI/TableWidget.cs:58-88`), nothing in *Done when* asks a mod to patch one column, and a
+   third def type doubles the load's walk for a case no use of the goal reaches. Additive later if one does.
+2. *Two parallel lists, `headers` and `columnWidths`.* Reads straight into the two spans the widget takes, but
+   a file can write three of one and two of the other, and the pairing is only implied by position.
+3. *One list of column records, each with its name and its width.* `ColumnDef` in `WidgetDef.Columns`, in
+   column order. M3 binds a list of nested records and reports each field's own place in it
+   (`DefBinderTests.GroupOfTwoMeasures`, `tests/Economicon.Content.Tests/DefBinderTests.cs:39-52`), and a
+   patch replaces the list whole (`MergedFields.Written`), which is what a table's columns are: one unit.
+
+**What a column holds is not in the file at all.** The kind of each column comes from the rows the widget is
+bound to (`RowSource.KindOf`), as the code-built table's does, so a file cannot say a column is text where the
+view model publishes a number, and the two sets of kinds (`ColumnKind`, `BoundKind`) never have to be
+translated. What the file could still get wrong is the *number* of columns, and that would have thrown as the
+screen opened (`TableWidget` refuses widths that are not the source's columns, :70-78; `ListWidget` refuses a
+source of more than one, `ListWidget.cs:39-49`) - a bad mod crashing at open rather than being reported at
+load, which `.claude/rules/moddability.md` rules out. So the load checks it: `WidgetType.ColumnsShown` answers
+how many columns a kind shows (a table its written columns, a list always one), `IBoundView.ColumnsOf` answers
+how many a bound list property holds a row of, and `ScreenLibrary.Bindings` compares them.
+
+**Sources** (opened this session)
+- M3's binder and registry: `DefFieldType.cs:16-106` (the kinds a def file writes: no `int`, no enum, no
+  nullable number), `DefTypeRegistry` (a non-nullable, non-required field is refused outright - the error this
+  session hit on a plain `long headerHeight`), `DefBinding.cs:181-191` (a required field a file left out is
+  reported with its own path), `DefSchema.cs:199-210` (required fields inside a list are asked for even in a
+  patch).
+- The sibling goal's answer to the same problem, shipped: `PixelsDef` and `PaddingDef`
+  (`git show origin/goal/m5-themes-text:src/Economicon.UI/PixelsDef.cs`), "a def file has no optional number,
+  only an optional record". Copied byte for byte into this branch rather than written again under another
+  name, so the two goals merge into one type; T8 is where their wording is reconciled.
+- The widgets themselves, which fix what each kind must be given: `TabsWidget.cs:30-52`, `TooltipWidget.cs:28`,
+  `TableWidget.cs:58-99`, `ListWidget.cs:37-55`, `NumberFieldWidget.cs:48-54`.
+
+**Chosen:** option 3, with the kinds of the columns coming from the bound rows and the count checked at load.
+
+**The rest of the union, and why each field is shaped as it is**
+- `headers` (a list of text), `headerHeight`, `headerPadding` for tabs; `widestLine` and `padding` for a
+  tooltip; `rowHeight` for a list and a table; `columns` for a table. Every size is a `PixelsDef` and not a
+  number, for the reason above.
+- A number field's range is two optional records, `wholeRange` and `stepRange`, exactly one of them written.
+  The record that was written is what says which of the engine's two exact numbers the field is read as, so no
+  file spells a number kind out and none can name a third; their bounds are typed as that kind's own
+  (`long` against `Fixed64`), which one shared record could not do.
+- No `mostCharacters` and no `enabled`: the code-built equivalents take the kind's own default for both, and
+  nothing in *Done when* asks a file for either. Additive when a task needs them.
+- `belongsTo` is new and is not a size: a tooltip is about another widget, and code puts it beside that widget
+  rather than inside it (`TooltipWidgetTests.cs:56-74`), so the holder cannot carry it. It is resolved at load
+  like `holder` - a widget of the same screen - and handed over by `WidgetType.BelongsTo` once every widget of
+  the screen is in the tree, because the widget a tooltip is about may be declared after the tooltip.
+
+## 2026-12-24: T3 - every remaining engine widget kind from a layout file
+
+**What changed.** All twelve kinds the engine registers can now be built from a pack. `TabsType`,
+`TooltipType`, `TextFieldType` (under both of its IDs), `ListType` and `TableType` gained `StateFrom` and
+`ReportWhatItCannotUse`; the containers and the three kinds T1 and T2 did already needed nothing new.
+`WidgetDef` carries nine more properties and `belongsTo`; `ColumnDef`, `WholeRangeDef`, `StepRangeDef` and
+(from the themes branch) `PixelsDef` and `PaddingDef` are the records they are written in.
+`WrittenWidget.ReportASizeItCannotUse` is the one place a size a kind cannot use is reported, so every kind
+says the same thing about a missing, negative or oversized one. `StateFrom` now takes the widget's
+`WidgetBinding` as well, because a table and a list are built over their rows rather than given them
+afterwards; `ScreenBindings` carries a rows reader and `WidgetBinding.Rows()` reads it. `WidgetType` has three
+new members: `ColumnsShown`, `BelongsToAnotherWidget` and `BelongsTo`.
+
+**Evidence.** `GREEN in 252.9s` (build, fast tests, guard scan). 19 new tests in `ScreenWidgetKindTests`:
+a scroll container holding a text field, a tab strip whose headers' glyphs are the code-built strip's, a
+tooltip holding its note and the widget it is about, number fields over each kind of number, a table over the
+bound two-column readings (its columns' widths from the file, their kinds from the rows, a header strip) and
+sorted by one of them, and a list over the one-column stations; and the faults - a number field with no range
+and with both, a text field given a range, a strip with no headers and with no header height, a tooltip about
+a widget no pack declares and with no widest line, a button said to be about another widget, a table one
+column short of its rows, a list over rows of two columns, and a table bound to no rows at all.
+`Build_OneWidgetOfEveryKindTheEngineRegisters_BuildsEveryOneOfThemFromTheFile` is the last criterion: it walks
+`WidgetTypes` and asserts every registered ID is built from one pack. Checked that it catches what it is for by
+taking the scroll widget out of that pack: `Missing (1): < engine:scroll >`.
+
+**What I looked at, not only the tests.** A pack of a tab strip, a scroll container, a column, a text field, a
+number field and a tooltip about it, through `econ content validate`: `no faults`, exit 0, and every field
+listed with its pack, file and line (`widestLine.pixels whole 180 at testpack.kinds defs/screens.json:17`,
+`padding.left whole 6 ... :18`, `belongsTo text testpack.kinds:count ... :19`). Then the same pack with three
+mistakes in it - a header height of -4, a number field with no range, a tooltip about a widget nothing
+declares - reported all three in one run with pack, file, line and column, exit 1:
+`checks testpack.bad/defs/screens.json:5:43: field-out-of-range: ... this one is -4.`,
+`:6:3: missing-field: ... a 'wholeRange' or a 'stepRange' ...`,
+`:11:18: missing-reference: 'testpack.bad:missing' is no widget any pack of this load declares.`
+
+**Decisions.** The record above. Two smaller ones:
+- Chose to give `StateFrom` the widget's binding over adding a second member for kinds built on their rows: a
+  table reads its column count and kinds off its source as it is made, so the source has to be there first,
+  and one member stays one path for every kind.
+- Chose to report the field's name in the message of a missing size rather than only point at the def: a field
+  a file never wrote has no place of its own for a fault to point at, so the def's line is as close as the
+  position gets and the name has to carry the rest.
+
+**Notes for review, with reasons.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the five new def records and `WidgetDef`'s new fields
+  are what a pack writes, `WidgetType`'s three new members and `WrittenWidget.ReportASizeItCannotUse` are what
+  a mod's own widget kind reads them through, and `ScreenBindings.Of` and `WidgetType.StateFrom` were replaced
+  rather than kept beside the old ones (a screen's rows could not be bound at all without the first, and every
+  call site of the second is in this repo).
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` changed: one line, the `ColumnsOf` the view model
+  generator now writes into every view model.
+- `tests/Economicon.Analyzers.Tests/ViewModelGenerator.WarmthView.verified.txt` changed: the same generated
+  member, which the golden file records; the change is the eighteen lines of `ColumnsOf` and nothing else.
+- `src/Economicon.UI/TextFieldType.cs` passed the 400-line file limit, so the half that reads what a layout
+  file wrote moved to `TextFieldType.Written.cs`, as `ScreenLibrary` is already split.
+
+**Follow-ups.**
+- A widget built from a file still carries no size, padding, gap or alignment of its own
+  (`WidgetLayout`), so a screen from a pack lays out as a plain stack. Nothing in T3's criteria needs one - the
+  tests assert the state each kind holds, and a table's or a strip's own layout is called directly - but a
+  screen a player would use does. It belongs with T8, which is the next task to touch what a file writes about
+  how a widget looks.
+- `PixelsDef` and `PaddingDef` are byte-identical copies of the themes branch's, whose summaries say "a style":
+  T8 reconciles the two branches and is where that wording should cover a widget as well.
+- A table bound to rows of the right number of columns cannot be wrong about their kinds, because the kinds
+  come from the rows; a table whose column *order* does not match what a modder meant is not a fault anything
+  can see, and no task asks for one.
