@@ -32,6 +32,10 @@
          whatever opens the sample finds it next to itself exactly as it finds the base pack. -->
     <Content Include="../SampleScenePack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleScenePack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The layout file of the example settings screen, beside the view model that reads it, so whatever
+         opens that screen finds the pack next to itself exactly as it finds the scene's. -->
+    <Content Include="../SettingsScreenPack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SettingsScreenPack/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The two halves of the data mod a modded run loads over those packs. They carry no code, so no project
          builds them and nothing else would put them beside the program. They ship from here, with the code that
          draws the scene, because everything that draws it needs them: the program and the pixel tests alike. -->

@@ -49,6 +49,29 @@ SampleScene.Presentation.SceneView.SendGlyphsToTheGpu() -> int
 SampleScene.Presentation.SceneView.ShownTick.get -> long?
 SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.TextReport.get -> Economicon.UI.TextFrameReport
+SampleScene.Presentation.SettingsScreen
+SampleScene.Presentation.SettingsScreen.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+SampleScene.Presentation.SettingsScreen.NextFrame(int widthInPixels, int heightInPixels, float displayScale) -> void
+SampleScene.Presentation.SettingsScreen.SettingsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.Platform.PlayerSettings! settings, Economicon.Platform.EngineSettings! engine, Economicon.UI.IFontFace! face, int pixelSize) -> void
+SampleScene.Presentation.SettingsScreen.Tree.get -> Economicon.UI.WidgetTree!
+SampleScene.Presentation.SettingsScreenView
+SampleScene.Presentation.SettingsScreenView.ChooseBorderlessFullscreen() -> void
+SampleScene.Presentation.SettingsScreenView.ChooseMaximized() -> void
+SampleScene.Presentation.SettingsScreenView.ChooseWindowed() -> void
+SampleScene.Presentation.SettingsScreenView.DisplayInForce.get -> string!
+SampleScene.Presentation.SettingsScreenView.DisplayInForce.set -> void
+SampleScene.Presentation.SettingsScreenView.Give(int command) -> void
+SampleScene.Presentation.SettingsScreenView.InterfaceScaleInForce.get -> string!
+SampleScene.Presentation.SettingsScreenView.InterfaceScaleInForce.set -> void
+SampleScene.Presentation.SettingsScreenView.ScaleTheInterface(long percent) -> bool
+SampleScene.Presentation.SettingsScreenView.SettingsScreenView(Economicon.Platform.PlayerSettings! settings, Economicon.Platform.EngineSettings! engine) -> void
+SampleScene.Presentation.SettingsScreenView.ShowOnTheNextDisplay() -> void
+SampleScene.Presentation.SettingsScreenView.ShowWhatIsInForce() -> void
+SampleScene.Presentation.SettingsScreenView.Text(int property) -> string!
+SampleScene.Presentation.SettingsScreenView.VersionOf(int property) -> int
+SampleScene.Presentation.SettingsScreenView.WindowModeInForce.get -> string!
+SampleScene.Presentation.SettingsScreenView.WindowModeInForce.set -> void
+const SampleScene.Presentation.SettingsScreen.ScaleField = "sample.settings:interface-scale-field" -> string!
 override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
 override SampleScene.Presentation.SceneLook.GetHashCode() -> int
 override SampleScene.Presentation.SceneLook.ToString() -> string!
@@ -72,5 +95,14 @@ static SampleScene.Presentation.SceneView.PressMarkerColour.get -> Economicon.Re
 static SampleScene.Presentation.SceneView.RecolourStep.get -> long
 static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.NamespacedId
 static SampleScene.Presentation.SceneView.TickPixels.get -> int
+static SampleScene.Presentation.SettingsScreen.Screen.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SettingsScreen.View.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SettingsScreenView.BoundCommandNames.get -> string!
+static SampleScene.Presentation.SettingsScreenView.BoundPropertyNames.get -> string!
+static SampleScene.Presentation.SettingsScreenView.BoundViewName.get -> string!
+static SampleScene.Presentation.SettingsScreenView.ColumnsOf(int property) -> int
+static SampleScene.Presentation.SettingsScreenView.KindOf(int property) -> Economicon.UI.BoundKind
+static SampleScene.Presentation.SettingsScreenView.TryCommandNamed(string! name, out int command) -> bool
+static SampleScene.Presentation.SettingsScreenView.TryPropertyNamed(string! name, out int property) -> bool
 ~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
 ~override SampleScene.Presentation.SceneReadiness.ToString() -> string

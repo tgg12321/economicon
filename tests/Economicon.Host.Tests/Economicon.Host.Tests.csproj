@@ -22,6 +22,10 @@
          so a hosted game here reads the same committed pack the same way. -->
     <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
     <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <!-- And the screen, widget and view def types beside them, for the committed layout file of the example
+         settings screen: the host these tests drive loads it the way a game's own host would. -->
+    <Compile Include="../Economicon.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
     <!-- Writes a folder pack and opens it through PackSet.Open and nothing else, so the look and the wording
          a hosted screen switches between arrive the way a modder's own pack would. -->
     <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
