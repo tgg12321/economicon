@@ -650,3 +650,12 @@ says so where an agent reads it.
 - The engine has no public way to prepare a snapshot's chunk buffers before its first write
   (`WorldSnapshot.PrepareToWriteAt` is internal), so a game's first save allocates them on the saving
   thread. It costs no frame and no tick, so nothing here needs it.
+- Two fast tests of other goals' work fail when the owner's PC is busy, which is every gate run here. The
+  gate was green on this commit, then red twice over on reruns: once with the test host killed outright while
+  other programs used 84% of the PC, and once on `SampleScene.Run.Tests.CaptureClockTests`
+  `GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock`, which spins until its clock reports
+  50 ms and then asserts that no more than 100 ms of real time passed - it read 122.9 ms at 65% load. Neither
+  is this goal's code and neither is mine to loosen (a looser budget is the owner's), but a fast test that
+  only holds on an idle PC is against the rule the owner set for agents working while he plays
+  (`docs/agents/workflow.md`), so it is worth his eye: the clock test could assert what it is really about,
+  that real time passed at all, rather than how much.
