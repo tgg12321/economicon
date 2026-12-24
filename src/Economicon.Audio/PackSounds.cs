@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using Economicon.Content;
+using Economicon.Core;
+
+namespace Economicon.Audio;
+
+/// <summary>
+/// The sounds a content load's packs hold, each playable by ID through one mixer. A sound ID becomes the
+/// path <c>audio/&lt;pack&gt;/&lt;file&gt;</c>, which the layered lookup answers with the file from the last
+/// pack in the load order that holds it, exactly as <c>PackArt</c> answers a texture. The ID's own pack is
+/// part of the path, so a mod replaces a base pack's sound by shipping a file at the same path, and two
+/// packs' sounds of the same name never collide.
+/// </summary>
+/// <remarks>
+/// Register <see cref="SoundDef"/> under <see cref="DefType"/> in the module and pass <see cref="Load"/> to
+/// <c>ContentLoad.Of</c>. <see cref="Load"/> reads and decodes every sound, so <see cref="Play"/> never
+/// touches a file: the frame thread waits on nothing (goal.md, *Performance*).
+/// </remarks>
+public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
+{
+    /// <summary>The folder a pack's sound files live in, under the pack the sound's ID names.</summary>
+    public const string Folder = "audio/";
+
+    /// <summary>The only sound file the engine reads so far; T5 adds the compressed one.</summary>
+    public const string FileSuffix = ".wav";
+
+    private readonly Dictionary<NamespacedId, Playing> _sounds = [];
+
+    /// <summary>Register <see cref="SoundDef"/> under this ID with the host's generated JSON metadata.</summary>
+    public static NamespacedId DefType => new("engine:sound");
+
+    /// <summary>
+    /// The path a sound's file sits at, which is the path a later pack ships to replace that sound.
+    /// </summary>
+    public static string PathOf(NamespacedId id, string file) => $"{Folder}{id.Pack}/{file}";
+
+    /// <summary>
+    /// Validates the merged sound defs on the loading thread and reads each one's file out of the packs,
+    /// reporting the pack, the file and what was wrong with anything it cannot play. A fault leaves that
+    /// sound unplayable; the rest still load, so one run reports every sound's fault rather than the first.
+    /// </summary>
+    public void Load(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)
+    {
+        ArgumentNullException.ThrowIfNull(faults);
+
+        _sounds.Clear();
+        foreach (var def in defs)
+        {
+            if (def.Value is SoundDef sound)
+            {
+                Read(def, sound, faults);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Plays the sound <paramref name="id"/> names, at the volume, pitch and looping its def asked for, and
+    /// gives back the voice. No voice at all when no pack holds that sound or its file was refused at load:
+    /// a sound the content never had is silence, never a fault on the frame thread.
+    /// </summary>
+    public Voice Play(NamespacedId id) =>
+        _sounds.TryGetValue(id, out var sound)
+            ? mixer.Play(sound.Sound, sound.Volume, sound.Pitch, sound.Loops)
+            : default;
+
+    // A file name, not a path: a sound's folder is the one its own ID names, so a def that reached out of
+    // it with a folder or '..' would break the override rule the whole lookup rests on.
+    private static string? ReasonItIsNotAFileName(string file) => file switch
+    {
+        "" => "Expected a sound file name.",
+        _ when file.AsSpan().ContainsAny('/', '\\') => $"'{file}' names a folder; expected a file name alone.",
+        _ when !file.EndsWith(FileSuffix, StringComparison.Ordinal) =>
+            $"'{file}' is not a {FileSuffix} file, which is all the engine reads so far.",
+        _ => null,
+    };
+
+    // The fault keeps its kind, pack and file; only the sentence grows, to name the sound that wanted the
+    // file and the path its ID asked for, which a lookup fault does not carry a pack for.
+    private static ContentError Refused(BoundDef def, string path, ContentError error) =>
+        new(error.Kind, error.Stage, error.Where, $"Could not read the sound '{def.Id}' at {path}: {error.Message}")
+        {
+            Also = error.Also,
+            Ids = error.Ids,
+        };
+
+    private void Read(BoundDef def, SoundDef sound, ICollection<ContentError> faults)
+    {
+        if (ReasonItIsNotAFileName(sound.File) is { } wrongName)
+        {
+            Report(ContentErrorKind.WrongFieldType, "file", wrongName);
+            return;
+        }
+
+        var volume = (float)(sound.Volume ?? Fixed64.One);
+        if (volume is < 0f or > 1f)
+        {
+            Report(ContentErrorKind.FieldOutOfRange, "volume", "Expected a number from zero to one.");
+            return;
+        }
+
+        var pitch = (float)(sound.Pitch ?? Fixed64.One);
+        if (pitch < Mixer.SlowestPitch || pitch > Mixer.FastestPitch)
+        {
+            Report(
+                ContentErrorKind.FieldOutOfRange,
+                "pitch",
+                FormattableString.Invariant(
+                    $"Expected a number from {Mixer.SlowestPitch} to {Mixer.FastestPitch}."));
+            return;
+        }
+
+        if (SamplesOf(def, sound.File, faults) is { } samples)
+        {
+            _sounds[def.Id] = new Playing(samples, volume, pitch, sound.Loops ?? false);
+        }
+
+        void Report(ContentErrorKind kind, string field, string message) =>
+            faults.Add(new ContentError(
+                kind,
+                ContentStage.Checks,
+                def.WhereOf(field) ?? def.Where,
+                $"Sound '{def.Id}', {field}: {message}")
+            {
+                Ids = [def.TypeId.ToString(), def.Id.ToString(), field],
+            });
+    }
+
+    // The sound a def's file holds, or nothing at all with the fault that stopped it reported: the file is
+    // found over the load order, read out of whichever pack answered, and decoded.
+    private Sound? SamplesOf(BoundDef def, string name, ICollection<ContentError> faults)
+    {
+        var path = PathOf(def.Id, name);
+        var found = lookup.Find(path);
+        if (found.Error is { } missing)
+        {
+            faults.Add(Refused(def, path, missing));
+            return null;
+        }
+
+        var file = found.File!.Value;
+        var bytes = file.Read();
+        if (bytes.Error is { } unreadable)
+        {
+            faults.Add(Refused(def, path, unreadable));
+            return null;
+        }
+
+        var read = Wav.Read(bytes.Bytes.Span);
+        if (read.Refusal is not { } refusal)
+        {
+            return read.Sound;
+        }
+
+        faults.Add(new ContentError(
+            ContentErrorKind.FileUnreadable,
+            ContentStage.Checks,
+            new ContentLocation(file.Pack.Pack, path, 0, 0),
+            $"Could not play the sound '{def.Id}' at {path}: {refusal}.")
+        {
+            Ids = [def.TypeId.ToString(), def.Id.ToString(), "file"],
+        });
+        return null;
+    }
+
+    // A sound ready to play: its samples and the def's own volume, pitch and looping.
+    private readonly record struct Playing(Sound Sound, float Volume, float Pitch, bool Loops);
+}

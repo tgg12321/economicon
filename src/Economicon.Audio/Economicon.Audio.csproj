@@ -8,4 +8,17 @@
          so projects that reference Economicon.Audio are not checked. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- A sound's file comes out of the packs a load has, through the layered lookup every mod goes through
+         (PackSounds), and its def is bound and faulted like every other def. Presentation sits above
+         content, so design section 3's dependency rule allows it. -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- Namespaced IDs and the fixed-point numbers a def's fields are bound to. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A test reads the WAVE reader's refusals, which no public member carries: a caller that found the
+         file turns them into a content fault instead. -->
+    <InternalsVisibleTo Include="Economicon.Audio.Tests" />
+  </ItemGroup>
 </Project>
