@@ -20,6 +20,7 @@ install a code mod you trust, and expect players of a game you mod to want the s
 | `SalvageModule.cs` | The module: what the mod adds to a world of the idle game. |
 | `SalvagingSystem.cs` | The tick's work: what the mod's own system writes every tick. |
 | `TakeScrapAction.cs` | The one order a player may give the mod, and when it is refused. |
+| `YardReport.cs` | The mod's console command: what the yard answers, and the argument it refuses. |
 | `Haul.cs` | What that order carries, in the byte format the engine reads a payload in. |
 | `DeclaredModules.cs` | The one line naming the modules the loader may make from this assembly. |
 | `pack/pack.json` | The manifest: who the pack is, what it needs, and the assembly it carries. |
@@ -33,6 +34,20 @@ every tick (`idle.code:salvaging`), and one command the game has not got (`idle.
 registered through the same module API the game's own code uses. An order for more scrap than the heap holds
 is refused with `idle.code:not-in-the-heap` and changes nothing, which is what keeps every player of a game
 on the same heap.
+
+The mod also registers a **console command** of its own, `idle.code:yard`: it says what the heap holds and
+whether the haul you are thinking of could be taken now. A console command answers the world and never
+changes it - taking the scrap is the order's work - so the engine refuses a write from one. A game has no
+console of its own yet, so the way to ask is to serve the game and call it:
+
+```
+econ serve <your scenario> --runs runs
+econ call world:console --command idle.code:yard --argument 20
+econ call world:console
+```
+
+The last line, with no command named, lists every console command the world's modules registered with what
+asking for each does. An argument that is no haul comes back as the mod's own reason, and nothing changes.
 
 The heap shows up in `econ inspect` with no work of the mod's own, as any store does. Run the game with
 `--snapshot`, then from the run folder it left, naming the packs that run's world was built from:

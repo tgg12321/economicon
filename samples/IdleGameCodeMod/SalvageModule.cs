@@ -7,7 +7,8 @@ namespace IdleGameCodeMod;
 
 /// <summary>
 /// What this mod adds to a world of the idle game: a salvage yard with a heap of scrap in it, the tick's work
-/// that fills the heap, and the one order a player may give it. It registers after the game's own module,
+/// that fills the heap, the one order a player may give it, and the console command that answers for it. It
+/// registers after the game's own module,
 /// because what it adds builds on the goods, workshops and coins that module brings.
 /// </summary>
 public sealed class SalvageModule : IModule
@@ -52,8 +53,9 @@ public sealed class SalvageModule : IModule
     public IReadOnlyList<NamespacedId> DependsOn { get; } = [TheGamesModule];
 
     /// <summary>
-    /// Adds the yard's heap, the system that fills it every tick, and the order that empties it. All through
-    /// the same module API the game's own code uses: nothing here is a shortcut a mod alone has.
+    /// Adds the yard's heap, the system that fills it every tick, the order that empties it, and the console
+    /// command that answers for the yard. All through the same module API the game's own code uses: nothing
+    /// here is a shortcut a mod alone has.
     /// </summary>
     public void Register(ModuleBuilder builder)
     {
@@ -71,5 +73,7 @@ public sealed class SalvageModule : IModule
                 Writes = [Heap],
             });
         builder.AddCommandType(TakeScrap, taking, Haul.Read);
+        builder.AddConsoleCommand(
+            new ConsoleCommandDeclaration(YardReport.Yard, YardReport.Means, argument => YardReport.Of(heap, argument)));
     }
 }
