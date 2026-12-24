@@ -79,6 +79,21 @@ public class PresentationArchitectureTests
         Assert.That(reached.Intersect(PresentationAssemblies, StringComparer.Ordinal), Is.Empty);
     }
 
+    /// <summary>
+    /// The player settings live in a presentation assembly, which is what makes the rule above a rule about
+    /// them: no simulation assembly reaches presentation, so none can reach the registry, and a world a sim
+    /// ticks cannot depend on a player's choices (work/window-settings/goal.md, *Never in the simulation*).
+    /// Without this, moving the registry into a headless assembly would leave the test above green while the
+    /// sim gained a way to read a setting.
+    /// </summary>
+    [Test]
+    public void ThePlayerSettingsRegistry_LivesInAPresentationAssembly()
+    {
+        var registry = typeof(PlayerSettings).Assembly.GetName().Name;
+
+        Assert.That(registry, Is.AnyOf(PresentationAssemblies));
+    }
+
     [TestCaseSource(nameof(EnginePresentationAssemblies))]
     public void PresentationMod_HasOnlyPublicAccessToEnginePresentation(string assembly)
     {
