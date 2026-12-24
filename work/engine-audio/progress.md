@@ -1440,3 +1440,26 @@ total.
 Both tests pass after the change (`dotnet test tests/Economicon.Quality.Tests -c Release --filter
 FullyQualifiedName~SampleSceneProgram_StartedOutsideTheCheckout`, 2 passed), and the whole `-Full` check was
 re-run after it.
+
+### What the later `-Full` runs read on this PC
+
+Two more `-Full` runs followed the fix. Neither failed anything of this goal, and each failed one
+machine-sensitive slow test outside it, which passed on its own straight after:
+
+- Run 2: `InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError` read
+  `"jobThreads":15` where the test process expected 23. The number is `Environment.ProcessorCount - 1` read
+  in two processes started minutes apart, and this PC's usable processors change while the owner's game and
+  the agent job come and go, so a run across such a change compares two true counts. Passes alone (1 passed).
+- Run 3: `Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks` read the same 640
+  bytes for all three of its saves, where it asserts the highest reading is above the lowest - it is looking
+  for a reading a garbage collection landed in, and under a quiet enough window none did. Passes alone
+  (1 passed).
+
+Neither test is this goal's and neither was changed by it beyond the assembly list `econ info` prints. The
+fast check is green (`GREEN in 137.7s`), every audio test passed in all three `-Full` runs, and the drawing
+tests the local `-Full` run exists for (the sample's captures) passed in runs 2 and 3. CI runs the full check
+on all three systems on the pull request.
+
+- Follow-up: both tests above read a machine fact across a window in which it may change. Each would be
+  steadier read once (a job-thread count the child reports back, a save window forced to collect), and both
+  predate this goal.
