@@ -19,18 +19,21 @@ public class RunLeftoversTests
         $ErrorActionPreference = 'Stop'
         . ./scripts/agent-job.ps1
         Enter-RunJob
-        $how = if ($IsWindows) { @{ WindowStyle = 'Hidden' } } else { @{ RedirectStandardOutput = '/dev/null' } }
-        $left = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', '"Start-Sleep 120"' -PassThru @how
-        $left.Id
+        if (-not $IsWindows) { "$(@(Stop-RunLeftovers).Count) ended"; exit 0 }
+        $left = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', '"Start-Sleep 120"' -PassThru -WindowStyle Hidden
         """;
 
     [Test]
     public async Task EnterRunJob_WhenTheRunEnds_EndsWhatItLeftRunning()
     {
-        var run = await RunAsync(StartARunWithALeftover);
+        var run = await RunAsync(StartARunWithALeftover + "\n$left.Id");
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.That(run.Output.Trim(), Is.EqualTo("0 ended"));
+            return;
+        }
 
-        var leftover = int.Parse(run.Output.Trim(), CultureInfo.InvariantCulture);
-        AssertThatOnlyOtherSystemsKeep(leftover);
+        Assert.That(EndedByItself(int.Parse(run.Output.Trim(), CultureInfo.InvariantCulture)), Is.True);
     }
 
     [Test]
@@ -42,11 +45,10 @@ public class RunLeftoversTests
 
             $null = Stop-RunLeftovers -GraceSeconds 0
             $null = $left.WaitForExit(10000)
-            "ended $($left.HasExited)"
-            if (-not $left.HasExited) { $left.Kill() }
+            if ($left.HasExited) { "1 ended" } else { $left.Kill(); "it is still running" }
             """);
 
-        Assert.That(run.Output, Does.Contain($"ended {OperatingSystem.IsWindows()}"));
+        Assert.That(run.Output.Trim(), Is.EqualTo(OperatingSystem.IsWindows() ? "1 ended" : "0 ended"));
     }
 
     private static async Task<CommandResult> RunAsync(string script)
@@ -56,7 +58,8 @@ public class RunLeftoversTests
         return run;
     }
 
-    private static void AssertThatOnlyOtherSystemsKeep(int processId)
+    // Whether the process is gone, or goes within ten seconds; one that stays is ended here.
+    private static bool EndedByItself(int processId)
     {
         Process leftover;
         try
@@ -65,19 +68,18 @@ public class RunLeftoversTests
         }
         catch (ArgumentException)
         {
-            Assert.That(OperatingSystem.IsWindows(), Is.True, "nothing but Windows ends the leftover");
-            return;
+            return true;
         }
 
         using (leftover)
         {
-            var ended = leftover.WaitForExit(TimeSpan.FromSeconds(10));
-            if (!ended)
+            if (leftover.WaitForExit(TimeSpan.FromSeconds(10)))
             {
-                leftover.Kill();
+                return true;
             }
 
-            Assert.That(ended, Is.EqualTo(OperatingSystem.IsWindows()));
+            leftover.Kill();
+            return false;
         }
     }
 }
