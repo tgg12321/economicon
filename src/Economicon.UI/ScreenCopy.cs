@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -36,6 +36,7 @@ public sealed partial class ScreenCopy
     private readonly ReportedState _state;
     private CopiedWidget[] _widgets = new CopiedWidget[DefaultLimit];
     private CopiedField[] _fields = new CopiedField[2 * DefaultLimit];
+    private char[] _text = new char[4 * DefaultLimit];
     private int _written;
     private int _fieldCount;
 

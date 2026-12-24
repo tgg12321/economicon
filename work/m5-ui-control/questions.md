@@ -85,3 +85,27 @@ part is turned off is read from the part itself before anything else, so a part 
 of reading as covered.
 **To change it later:** the one place that works out the point and the reason, two of the reasons an input
 can be turned down, and the tests that pin the point for an engine part and for the stand-in mod's part.
+
+## A5 (T5, 2026-12-24): A part that cannot scroll or be sorted is turned down, not refused outright
+**Question:** When an agent asks to scroll something that does not scroll, or to sort a part with no column
+headings to press, should the engine turn the request down the way it turns down a click on a part nobody
+can reach, or should it fail outright the way a wrong number does?
+**Options:** The list of reasons an input can be turned down already holds three that are about what a part
+is rather than what state it is in ("takes no pointer", "takes no focus", "takes no keyboard"), so two more
+of the same shape fit the agent's view of the screen: it asked by name, and it is told what that name cannot
+do. Failing outright would carry a longer message naming the part and its kind, but it would mean one call
+answers an agent two different ways, and the agent would have to handle both.
+**Chosen:** turned down, with two reasons added for it. A column number the part does not have is a
+different thing - the agent chose that number itself - and still fails outright with a message naming the
+part and how many columns it does show.
+**To change it later:** the two new reasons, the two places that answer them, and their tests.
+
+## A6 (T5, 2026-12-24): A table scrolls under the wheel, as a list already did
+**Question:** A table kept where its rows were scrolled to but never answered the wheel, so only a list did.
+Should scrolling a table by name move the page around it, or should a table take the wheel itself?
+**Options:** A table on screen with more rows than fit and a wheel that does nothing to it is a gap a player
+would notice, and the list already answers the wheel through the very same rows underneath. Leaving it would
+have meant an agent told that a table "takes no wheel" while the table plainly holds a scroll position.
+**Chosen:** a table takes the wheel, the same way a list does; the list now asks the table rather than
+keeping a second copy of how far the rows can go.
+**To change it later:** the table's own wheel answer and the two lines that offer it the wheel.

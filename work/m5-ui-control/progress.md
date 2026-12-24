@@ -523,3 +523,101 @@ pressed and the click has fired.
 `pressed` reads false in the next tree, which is the test `Click_AButtonById_LeavesItPressedInTheNextTree`
 catching it.
 **Chosen:** one frame, which is cheap to reverse: it is the one `PointerFrame` built in `Click`.
+
+## 2026-12-24, T5: scroll and sort by widget ID, and a widget's rows in the tree
+
+**What changed.** `WidgetTree.ScrollBy(id, notches, looks, atMilliseconds)` and
+`SortBy(id, column, looks, atMilliseconds)` (`src/Economicon.UI/WidgetTree.Driving.cs`) drive a screen's
+scrolling and sorting by the IDs T1 gave its widgets, through the same pointer path T4 clicks by. `ScrollBy`
+builds one `PointerFrame` carrying the notches at the middle of what is visible of the widget, so
+`TurnTheWheel` routes them the way a player's wheel is routed: the innermost thing at or above the point that
+can still move takes them. `SortBy` finds the column's header box from the widget's own kind and clicks its
+middle, so `TableWidget.ClickedAt` sorts and a second call on the same column turns the order round - nothing
+calls `SortBy(column, direction)` behind the screen's back.
+
+Two refusals were added: `TakesNoWheel`, when nothing from the widget upwards scrolls at all, and
+`TakesNoSort`, when the widget shows no column header to press (a list, or a table built without a header
+strip). A column number the widget does not show throws `ArgumentOutOfRangeException` naming the ID and how
+many sortable columns it has. `ScrollBy` asks `NoSuchWidget`, `Hidden`, `TakesNoWheel`, then `Covered`; it
+asks neither `Disabled` nor `TakesNoPointer`, because a real wheel reaches a label and a disabled button
+alike and scrolls the page around them. "Covered" for the wheel means the point is over something outside the
+widget's subtree: the notches go up from whatever is drawn there, so a container whose own content sits under
+the point is reached through it.
+
+Three new calls on `WidgetType`, each overridden by the engine's table and list and reachable by a mod's own
+kind: `Scrolls` (whether the kind scrolls at all, which `TakeTheWheel` cannot answer without turning the
+wheel), `SortableColumns` and `HeaderOfColumn` (where the header to press is), and `RowsOf`, which answers a
+`WidgetRows`: the row source, the order the widget shows its rows in, and the run of that order the last
+layout laid out.
+
+A copy of a screen now carries that page of rows per widget (`src/Economicon.UI/ScreenCopy.Rows.cs`), bounded
+the way the widget list is: `RowTotalOf`, `FirstRowOf`, `RowsHeldOf`, `NextRowOf`, `RowLimit`
+(`DefaultRowLimit` 50, `LargestRowLimit` 500) and `CellOf`. By default a widget gives the rows its last layout
+laid out (`TheRowsOnShow`); `fromRow` asks for any other page of its order, which is read cell by cell from
+the source through `CellText.Written` - no row is laid out and nothing the screen shows moves. The JSON
+carries it as `"rows"`, null on every widget whose content is not rows.
+
+The tree also reports what an agent needs to read a scroll or a sort back: a scroll container's
+`scrollOffset` and `scrollLimit` (the tree's own state, since a container has no kind), a table's
+`scrollOffset`, `sortedColumn` and `sortedDirection`, and a list's `scrollOffset`.
+
+**Decisions and changes along the way.** A table now answers the wheel itself, as a list already did (A6);
+the list asks the table for it rather than keeping its own copy of how far the rows can go, and
+`TableWidget.ScrollLimit` is what the last layout found. `ScreenCopy` and `TableWidget` passed the guard's
+400-line limit once the rows went in, so each was split by responsibility into a second partial file
+(`ScreenCopy.Rows.cs`, `TableWidget.Scrolling.cs`). Two near-duplicate helpers in the tests that spell a
+widget's reported fields out became one, `Fields.Of`, with `Rows.Of` beside it for rows.
+
+**Evidence.** `GREEN in 90.9s` (build, fast tests, guard scan). New tests: `ScrollingAndSortingByIdTests`
+(16: a container scrolled, a widget inside one scrolling the container around it, a list and a table each
+scrolled by their own wheel, a container already at its end reached and left alone, a sort putting the rows
+in a column's order, a second sort turning them round, and each refusal), `RowsInTheTreeTests` (14: the rows
+a table laid out with its whole total, a sorted table's order, the rows after a wheel, a page past the
+visible ones that lays nothing out, the row limit and its next page, a page past the last row, a button
+carrying none, a list's rows, a mod's own kind of rows and that kind scrolled, a widget where the last copy
+held a table, and a copy answering after the rows changed and the screen was cleared), and
+`ScrollingAndSortingByIdAllocationTests` (4: scroll by ID, sort by ID, a refused scroll and a 50-row page of
+a 400-row table on a 1,000-widget screen at 2560 by 2560, all 0 bytes over 200 inputs after 20 warm-up ones).
+`ScreenCopyRowsJson.verified.txt` freezes the rows JSON.
+
+The tests were proved to bite, each break reverted after: dropping the table's own wheel failed the table
+scroll test; never refusing `TakesNoWheel` failed the button test; judging "covered" by the hit widget alone
+instead of walking up from it failed both container tests; pressing the widget's own middle instead of the
+header's failed both sort tests; starting the rows at the top instead of the laid-out run failed both
+scrolled-rows tests; reading the source's own row order instead of the widget's failed the sorted table and
+both mod tests; and ignoring the row limit failed the paging test.
+
+**A bug this found.** A copy writes over the widgets the last one held, and the row fields were only written
+for a widget that had rows, so a button standing where a table stood in the copy before read as holding that
+table's rows. Fixed by clearing them for every widget before its kind is asked
+(`Take_AWidgetWhereTheLastCopyHeldATable_CarriesNoneOfThatTablesRows`).
+
+**What I looked at, not only the tests.** A page holding a seven-row table and a tall filler, at 160 by 120,
+driven by ID and printed as the tree's JSON through a throwaway explicit test since deleted. The table's
+entry read `rows: total 7, from 0, limit 50` with `cloth/30, ale/50, iron/10` and `next: 3`, and
+`sortedColumn: -1`. `sort by price -> None` left `sortedColumn: 1, sortedDirection: ascending` with
+`iron/10, wool/20, cloth/30`; sorting again and then `scroll the table -> None` left
+`sortedDirection: descending`, `scrollOffset: 20`, `from: 1` and `salt/70, ale/50, tin/40` - the wheel went
+to the table and not to the page around it, which is what a real wheel over a table does. Asking for
+`fromRow: 4, rowLimit: 2` gave `from: 4, limit: 2` with `cloth/30, wool/20` and `next: 6`, in the descending
+order, while the screen still showed the same three rows. The page's own entry read
+`scrollOffset: 0, scrollLimit: 200` throughout. The refusals read `sort the filler -> TakesNoSort`,
+`scroll a ghost -> NoSuchWidget`, and scrolling the filler, which the page has clipped out of sight,
+`-> Covered`.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: `ScrollBy`, `SortBy`, the two refusals,
+`WidgetRows`, the three new `WidgetType` calls, the copy's row accessors and `TableWidget.ScrollLimit`,
+`HeaderCount` and `FirstRowLaidOut` - what this task exists to add.
+`tests/Economicon.UI.Tests/ScreenCopyJson.verified.txt` and `ScreenCopyPageJson.verified.txt`: each widget
+gained `"rows": null`, the field this task adds; nothing else in either file moved.
+`ScreenCopyRowsJson.verified.txt`: a new golden for a screen holding a table, which freezes the rows JSON.
+Two tests of `ReportedStateTests` and one of `ScreenCopyJsonTests` changed their expected text because this
+task adds fields to what a table, a list and every widget report.
+
+**Follow-ups.** A sort by ID leaves the keyboard on the header it pressed, as a player's click does, so an
+agent that sorts and then presses the activate key sorts the same column again; that is the engine's own
+behaviour and not this task's. `ScrollBy` answers `None` for a container already at the end the wheel turns
+towards, because the wheel did reach it - an agent that wants to know whether anything moved reads the
+offset in the next tree. A kind that overrides `TakeTheWheel` but forgets `Scrolls` is refused
+`TakesNoWheel` by ID while a real wheel still scrolls it; nothing in the repo does that, and the two calls
+are documented as a pair.

@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -29,7 +29,6 @@ public sealed partial class ScreenCopy
     private int[] _rowNumbers = [];
     private int _cellCount;
     private int _rowCount;
-    private char[] _text = new char[4 * DefaultLimit];
 
     /// <summary>The most rows of any one widget this copy was allowed to hold.</summary>
     public int RowLimit { get; private set; }

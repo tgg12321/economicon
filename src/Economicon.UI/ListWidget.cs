@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -24,8 +24,6 @@ public sealed class ListWidget
 
     /// <summary>The box the last layout gave the list, which is what its rows are drawn across.</summary>
     private LaidOutRect _box;
-
-    /// <summary>How far the last layout found the rows could be scrolled, which the wheel moves inside.</summary>
 
     /// <summary>A list of these rows, every row this high, in this face.</summary>
     /// <param name="rows">Where the rows read their values; it has one column.</param>

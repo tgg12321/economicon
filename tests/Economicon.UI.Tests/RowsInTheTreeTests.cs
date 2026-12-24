@@ -194,6 +194,29 @@ internal sealed class RowsInTheTreeTests
     }
 
     [Test]
+    public void Take_AfterTheRowsChangedAndTheScreenWasCleared_StillAnswersTheRowsItTook()
+    {
+        var values = new[] { "cloth", "ale", "iron" };
+        var source = new WrittenRows([values]);
+        var widget = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.List),
+            new WidgetLayout { Height = RowHeight * 2 },
+            new ListWidget(source, RowHeight, Face, PixelSize),
+            "rows");
+        _tree.LayOut(Screen, Screen);
+        _copy.Take(_tree, Frame);
+
+        // A copy answers from itself, so the frame may write new values in and rebuild the screen while the
+        // copy is being written out.
+        values[0] = "something else";
+        source.Changed(0, values.Length);
+        _tree.Clear();
+
+        Assert.That(Rows.Of(_copy, widget), Is.EqualTo("0:cloth 1:ale"));
+    }
+
+    [Test]
     public void Take_AWidgetWhereTheLastCopyHeldATable_CarriesNoneOfThatTablesRows()
     {
         AddATable(RowHeight * 4, Headers);
