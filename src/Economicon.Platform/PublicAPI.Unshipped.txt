@@ -453,11 +453,7 @@ Economicon.Platform.PlayerFolder
 Economicon.Platform.PlayerFolder.File(string! name) -> string!
 Economicon.Platform.PlayerFolder.Path.get -> string!
 Economicon.Platform.PlayerSettings
-Economicon.Platform.PlayerSettings.DeclareChoice(Economicon.Core.NamespacedId id, System.Collections.Immutable.ImmutableArray<string!> options, string! default) -> Economicon.Platform.ChoiceSetting!
-Economicon.Platform.PlayerSettings.DeclareWhole(Economicon.Core.NamespacedId id, long minimum, long maximum, long default) -> Economicon.Platform.WholeSetting!
 Economicon.Platform.PlayerSettings.PlayerSettings() -> void
-Economicon.Platform.PlayerSettings.SetChoice(Economicon.Core.NamespacedId id, string! option) -> void
-Economicon.Platform.PlayerSettings.SetWhole(Economicon.Core.NamespacedId id, long value) -> void
 Economicon.Platform.WholeSetting
 Economicon.Platform.WholeSetting.Default.get -> long
 Economicon.Platform.WholeSetting.Id.get -> Economicon.Core.NamespacedId
@@ -517,3 +513,12 @@ const Economicon.Platform.EngineSettings.SmallestInterfaceScale = 50 -> int
 static Economicon.Platform.EngineSettings.DisplayId.get -> Economicon.Core.NamespacedId
 static Economicon.Platform.EngineSettings.InterfaceScaleId.get -> Economicon.Core.NamespacedId
 static Economicon.Platform.EngineSettings.WindowModeId.get -> Economicon.Core.NamespacedId
+Economicon.Platform.ChoiceSetting.Effect.get -> Economicon.Platform.SettingEffect
+Economicon.Platform.PlayerSettings.DeclareChoice(Economicon.Core.NamespacedId id, System.Collections.Immutable.ImmutableArray<string!> options, string! default, Economicon.Platform.SettingEffect effect = Economicon.Platform.SettingEffect.AtOnce) -> Economicon.Platform.ChoiceSetting!
+Economicon.Platform.PlayerSettings.DeclareWhole(Economicon.Core.NamespacedId id, long minimum, long maximum, long default, Economicon.Platform.SettingEffect effect = Economicon.Platform.SettingEffect.AtOnce) -> Economicon.Platform.WholeSetting!
+Economicon.Platform.PlayerSettings.SetChoice(Economicon.Core.NamespacedId id, string! option) -> Economicon.Platform.SettingEffect
+Economicon.Platform.PlayerSettings.SetWhole(Economicon.Core.NamespacedId id, long value) -> Economicon.Platform.SettingEffect
+Economicon.Platform.SettingEffect
+Economicon.Platform.SettingEffect.AtOnce = 0 -> Economicon.Platform.SettingEffect
+Economicon.Platform.SettingEffect.AtTheNextStart = 1 -> Economicon.Platform.SettingEffect
+Economicon.Platform.WholeSetting.Effect.get -> Economicon.Platform.SettingEffect

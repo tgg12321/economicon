@@ -17,6 +17,9 @@ internal sealed class SettingSlot
 
     internal required SettingKind Kind { get; init; }
 
+    /// <summary>When a set to this setting reaches whoever reads it.</summary>
+    internal required SettingEffect Effect { get; init; }
+
     /// <summary>The lowest value a set may give it: 0 for a choice, the first option.</summary>
     internal required long Minimum { get; init; }
 

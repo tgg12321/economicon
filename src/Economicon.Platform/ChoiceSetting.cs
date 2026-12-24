@@ -30,6 +30,9 @@ public sealed class ChoiceSetting
     /// <summary>What it stands at until a set, and what a reset returns it to.</summary>
     public string Default => _slot.Options[(int)_slot.Default];
 
+    /// <summary>When a set to it reaches this reader: at once, or at the next start.</summary>
+    public SettingEffect Effect => _slot.Effect;
+
     /// <summary>Which option the player has it set to now. Reading it costs nothing on a frame.</summary>
     public string Chosen => _slot.Options[ChosenIndex];
 

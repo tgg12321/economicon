@@ -98,6 +98,21 @@ internal sealed class EngineSettingsTests
     }
 
     [Test]
+    public void Set_AnyOfTheEnginesOwnSettings_SaysTheChangeHasTakenEffectWithNoRestart()
+    {
+        var mode = _settings.SetChoice(EngineSettings.WindowModeId, "maximized");
+        var display = _settings.SetChoice(EngineSettings.DisplayId, Second.Id);
+        var scale = _settings.SetWhole(EngineSettings.InterfaceScaleId, 150);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mode, Is.EqualTo(SettingEffect.AtOnce));
+            Assert.That(display, Is.EqualTo(SettingEffect.AtOnce));
+            Assert.That(scale, Is.EqualTo(SettingEffect.AtOnce), "the next frame reads it");
+        });
+    }
+
+    [Test]
     public void EngineSettings_OverARegistryThatAlreadyHasThem_IsRefusedBecauseOneIdIsOneSetting() =>
         Assert.Throws<ArgumentException>(() => new EngineSettings(_settings, [First]));
 

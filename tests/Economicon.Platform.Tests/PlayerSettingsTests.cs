@@ -234,4 +234,46 @@ internal sealed class PlayerSettingsTests
             Assert.That(mode.Chosen, Is.EqualTo("borderless"));
         });
     }
+
+    [Test]
+    public void SetWhole_ASettingDeclaredToTakeEffectAtTheNextStart_SaysTheNextStartIsWhenItWill()
+    {
+        _settings.DeclareWhole(Scale, minimum: 100, maximum: 200, @default: 125, SettingEffect.AtTheNextStart);
+
+        var effect = _settings.SetWhole(Scale, 175);
+
+        Assert.That(effect, Is.EqualTo(SettingEffect.AtTheNextStart));
+    }
+
+    [Test]
+    public void SetChoice_ASettingDeclaredToTakeEffectAtOnce_SaysItHasTakenEffect()
+    {
+        _settings.DeclareChoice(WindowMode, WindowModes, @default: "windowed", SettingEffect.AtOnce);
+
+        var effect = _settings.SetChoice(WindowMode, "borderless");
+
+        Assert.That(effect, Is.EqualTo(SettingEffect.AtOnce));
+    }
+
+    [Test]
+    public void Declare_WithNoEffectGiven_TakesEffectAtOnce()
+    {
+        var scale = _settings.DeclareWhole(Scale, minimum: 100, maximum: 200, @default: 125);
+        var mode = _settings.DeclareChoice(WindowMode, WindowModes, @default: "windowed");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scale.Effect, Is.EqualTo(SettingEffect.AtOnce));
+            Assert.That(mode.Effect, Is.EqualTo(SettingEffect.AtOnce));
+        });
+    }
+
+    [Test]
+    public void Declare_ASettingThatWaitsForTheNextStart_SaysSoBeforeAnybodySetsIt()
+    {
+        var scale = _settings.DeclareWhole(
+            Scale, minimum: 100, maximum: 200, @default: 125, SettingEffect.AtTheNextStart);
+
+        Assert.That(scale.Effect, Is.EqualTo(SettingEffect.AtTheNextStart));
+    }
 }

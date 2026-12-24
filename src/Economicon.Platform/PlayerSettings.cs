@@ -34,11 +34,17 @@ public sealed class PlayerSettings
     /// <param name="minimum">The lowest value a set may give it.</param>
     /// <param name="maximum">The highest value a set may give it.</param>
     /// <param name="default">What it stands at until a set, and what a reset returns it to.</param>
+    /// <param name="effect">
+    /// When a set reaches whoever reads it. A declarer that reads the value every frame leaves this at
+    /// <see cref="SettingEffect.AtOnce"/>; one whose value was built into something at the last start says
+    /// <see cref="SettingEffect.AtTheNextStart"/>, and a set answers with it.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// Something already declared <paramref name="id"/>, <paramref name="maximum"/> is below
     /// <paramref name="minimum"/>, or <paramref name="default"/> is outside the range.
     /// </exception>
-    public WholeSetting DeclareWhole(NamespacedId id, long minimum, long maximum, long @default)
+    public WholeSetting DeclareWhole(
+        NamespacedId id, long minimum, long maximum, long @default, SettingEffect effect = SettingEffect.AtOnce)
     {
         RefuseASecondDeclaration(id);
         if (maximum < minimum)
@@ -56,7 +62,7 @@ public sealed class PlayerSettings
                 nameof(@default));
         }
 
-        return new WholeSetting(Add(id, SettingKind.Whole, minimum, maximum, @default, []), this);
+        return new WholeSetting(Add(id, SettingKind.Whole, effect, minimum, maximum, @default, []), this);
     }
 
     /// <summary>
@@ -66,11 +72,16 @@ public sealed class PlayerSettings
     /// <param name="id">The setting's stable identity, <c>pack:name</c>.</param>
     /// <param name="options">What it may stand at, in the order a screen shows them.</param>
     /// <param name="default">Which option it stands at until a set.</param>
+    /// <param name="effect"><inheritdoc cref="DeclareWhole" path="/param[@name='effect']"/></param>
     /// <exception cref="ArgumentException">
     /// Something already declared <paramref name="id"/>, <paramref name="options"/> is empty, or
     /// <paramref name="default"/> is not one of them.
     /// </exception>
-    public ChoiceSetting DeclareChoice(NamespacedId id, ImmutableArray<string> options, string @default)
+    public ChoiceSetting DeclareChoice(
+        NamespacedId id,
+        ImmutableArray<string> options,
+        string @default,
+        SettingEffect effect = SettingEffect.AtOnce)
     {
         RefuseASecondDeclaration(id);
         if (options.IsDefaultOrEmpty)
@@ -88,20 +99,22 @@ public sealed class PlayerSettings
                 nameof(@default));
         }
 
-        var slot = Add(id, SettingKind.Choice, 0, options.Length - 1, chosen, options);
+        var slot = Add(id, SettingKind.Choice, effect, 0, options.Length - 1, chosen, options);
         return new ChoiceSetting(slot, this);
     }
 
     /// <summary>
-    /// Sets a whole-number setting. Whoever declared it sees the new value at once, with no restart.
+    /// Sets a whole-number setting, and says when the change reaches whoever reads it: at once, or at the
+    /// next start for a setting declared that way.
     /// </summary>
     /// <param name="id">The setting's stable identity, <c>pack:name</c>.</param>
     /// <param name="value">What to set it to, within the range it was declared with.</param>
+    /// <returns>When the new value reaches whoever declared it.</returns>
     /// <exception cref="ArgumentException">
     /// Nothing declared <paramref name="id"/>, it was declared as a choice, or <paramref name="value"/> is
     /// outside its range. A refused set changes nothing.
     /// </exception>
-    public void SetWhole(NamespacedId id, long value)
+    public SettingEffect SetWhole(NamespacedId id, long value)
     {
         var slot = Declared(id, SettingKind.Whole);
         var refusal = TrySetWhole(slot, value);
@@ -111,19 +124,21 @@ public sealed class PlayerSettings
         }
 
         _changed = true;
+        return slot.Effect;
     }
 
     /// <summary>
-    /// Sets a choice setting to one of its options. Whoever declared it sees the new value at once, with no
-    /// restart.
+    /// Sets a choice setting to one of its options, and says when the change reaches whoever reads it: at
+    /// once, or at the next start for a setting declared that way.
     /// </summary>
     /// <param name="id">The setting's stable identity, <c>pack:name</c>.</param>
     /// <param name="option">Which option to set it to, as it was declared.</param>
+    /// <returns>When the new value reaches whoever declared it.</returns>
     /// <exception cref="ArgumentException">
     /// Nothing declared <paramref name="id"/>, it was declared as a whole number, or
     /// <paramref name="option"/> is not one of its options. A refused set changes nothing.
     /// </exception>
-    public void SetChoice(NamespacedId id, string option)
+    public SettingEffect SetChoice(NamespacedId id, string option)
     {
         var slot = Declared(id, SettingKind.Choice);
         var refusal = TrySetChoice(slot, option);
@@ -133,6 +148,7 @@ public sealed class PlayerSettings
         }
 
         _changed = true;
+        return slot.Effect;
     }
 
     /// <summary>What the setting in <paramref name="row"/> stands at: a whole setting's number, a choice's
@@ -192,6 +208,7 @@ public sealed class PlayerSettings
     private SettingSlot Add(
         NamespacedId id,
         SettingKind kind,
+        SettingEffect effect,
         long minimum,
         long maximum,
         long @default,
@@ -201,6 +218,7 @@ public sealed class PlayerSettings
         {
             Id = id,
             Kind = kind,
+            Effect = effect,
             Minimum = minimum,
             Maximum = maximum,
             Default = @default,

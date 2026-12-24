@@ -33,6 +33,9 @@ public sealed class WholeSetting
     /// <summary>What it stands at until a set, and what a reset returns it to.</summary>
     public long Default => _slot.Default;
 
+    /// <summary>When a set to it reaches this reader: at once, or at the next start.</summary>
+    public SettingEffect Effect => _slot.Effect;
+
     /// <summary>What the player has it set to now. Reading it costs nothing on a frame.</summary>
     public long Value => _settings.ValueAt(_slot.Row);
 }
