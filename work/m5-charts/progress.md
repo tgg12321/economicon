@@ -1227,3 +1227,8 @@ test can find the bars by it.
   this: `ThrowIfNoFrameHasStarted` and the frame loop both run a `StartFrame` first.
 - Only two layers exist. A screen that wanted a note over a note (a menu over an open tooltip) would need a
   third, which is one more constant and one more call, not a new mechanism.
+
+## Orchestrator note (2026-12-23): round 2
+`origin/main` (e08d8f28, wording of the workflow only) is merged in. This is round 2: it confirms T11 and T12, each with
+a test that fails when its fix is reverted, and sweeps nothing new. T10 stays open as goal.md allows. Write the summary,
+push and stop; **do not wait for an online run**.
