@@ -76,3 +76,19 @@ Economicon.Reports.CrashGuard.Machine.set -> void
 Economicon.Reports.CrashGuard.LastGoodSave.get -> string?
 Economicon.Reports.CrashGuard.SaveWritten(string! path) -> void
 Economicon.Reports.CrashGuard.WorldFaulted() -> void
+Economicon.Reports.CommandLogBeingWritten
+Economicon.Reports.CommandLogBeingWritten.<Clone>$() -> Economicon.Reports.CommandLogBeingWritten!
+Economicon.Reports.CommandLogBeingWritten.CommandLogBeingWritten(string! Path, System.Action! Flush) -> void
+Economicon.Reports.CommandLogBeingWritten.Deconstruct(out string! Path, out System.Action! Flush) -> void
+Economicon.Reports.CommandLogBeingWritten.Equals(Economicon.Reports.CommandLogBeingWritten? other) -> bool
+Economicon.Reports.CommandLogBeingWritten.Flush.get -> System.Action!
+Economicon.Reports.CommandLogBeingWritten.Flush.init -> void
+Economicon.Reports.CommandLogBeingWritten.Path.get -> string!
+Economicon.Reports.CommandLogBeingWritten.Path.init -> void
+Economicon.Reports.CrashGuard.CommandLog.get -> Economicon.Reports.CommandLogBeingWritten?
+Economicon.Reports.CrashGuard.CommandLog.set -> void
+override Economicon.Reports.CommandLogBeingWritten.Equals(object? obj) -> bool
+override Economicon.Reports.CommandLogBeingWritten.GetHashCode() -> int
+override Economicon.Reports.CommandLogBeingWritten.ToString() -> string!
+static Economicon.Reports.CommandLogBeingWritten.operator !=(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool
+static Economicon.Reports.CommandLogBeingWritten.operator ==(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool

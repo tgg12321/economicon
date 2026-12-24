@@ -4,5 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
+    <!-- The one test that records a real run and plays it back builds a world of its own and records its
+         commands: only a command log a real run wrote proves that the copy in a report replays to the same
+         error (goal.md, "Reproducible where it can be"). -->
+    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
   </ItemGroup>
 </Project>

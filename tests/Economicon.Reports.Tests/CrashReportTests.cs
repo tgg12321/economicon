@@ -19,9 +19,6 @@ public class CrashReportTests
     private static readonly CrashFacts NoContentYet = new();
 
     /// <summary>A machine nothing was read from: what a report of a run on one holds for each of its facts.</summary>
-    /// <summary>A machine nothing could be read from, for a test that is not about the machine.</summary>
-    private static readonly MachineFacts NoMachine = new();
-
     private static readonly string[] TheMachinesFacts =
         ["system", "processor", "memory", "graphicsDevice", "graphicsDriver"];
 
@@ -38,7 +35,7 @@ public class CrashReportTests
     public void Write_NamesTheThreadTheErrorWasRaisedOn_AndTheTickTheSimulationHadReached()
     {
         var written = AReportWriter(tick: 1309)
-            .Write(NoContentYet, NoMachine, lastGoodSave: null, "job worker", new InvalidOperationException("the till jammed"));
+            .Write(ARun(), "job worker", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -54,7 +51,7 @@ public class CrashReportTests
     [Test]
     public void Write_SaysWhichShapeTheReportIs_AndWhichEngineWroteIt()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(ARun(), "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var engine = report.GetProperty("engine");
@@ -78,7 +75,7 @@ public class CrashReportTests
             Mods = [new VersionedId("econ:markets", "1.0.0"), new VersionedId("tilly:tills", "0.3.1")],
         };
 
-        var written = AReportWriter().Write(facts, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(ARun(facts), "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var mods = report.GetProperty("mods");
@@ -103,7 +100,7 @@ public class CrashReportTests
             ContentFingerprint = "0x00000000deadbeef",
         };
 
-        var written = AReportWriter().Write(facts, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(ARun(facts), "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var packs = report.GetProperty("packs");
@@ -122,7 +119,7 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunWithNoContent_LeavesTheListsEmptyAndTheGameAndFingerprintNull()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(ARun(), "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -146,7 +143,7 @@ public class CrashReportTests
         run.Breaks();
 
         var written = new CrashReport(_reports, TimeProvider.System, run.TickReached, recentLog: null)
-            .Write(facts, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(ARun(facts), "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -167,7 +164,7 @@ public class CrashReportTests
     {
         var thrown = ErrorThrownAndCaught(new InvalidOperationException("the till jammed"));
 
-        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", thrown);
+        var written = AReportWriter().Write(ARun(), "frame", thrown);
 
         var error = TheReportIn(written).GetProperty("error");
         Assert.Multiple(() =>
@@ -184,7 +181,7 @@ public class CrashReportTests
         var inside = new InvalidOperationException("the till jammed");
         var error = new InvalidOperationException("the shop could not open", inside);
 
-        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, lastGoodSave: null, "simulation", error);
+        var written = AReportWriter(tick: 4).Write(ARun(), "simulation", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -202,7 +199,7 @@ public class CrashReportTests
         var error = new AggregateException(
             new InvalidOperationException("the till jammed"), new InvalidOperationException("the door stuck"));
 
-        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, lastGoodSave: null, "background task", error);
+        var written = AReportWriter(tick: 4).Write(ARun(), "background task", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -220,7 +217,7 @@ public class CrashReportTests
     {
         var error = ErrorsNestedToADepthOf(CrashReport.InnerErrorDepth + 2);
 
-        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", error);
+        var written = AReportWriter().Write(ARun(), "frame", error);
 
         var deepest = TheReportIn(written).GetProperty("error");
         for (var level = 0; level < CrashReport.InnerErrorDepth; level++)
@@ -245,9 +242,9 @@ public class CrashReportTests
         var tick = 1L;
         using var writer = new CrashReport(_reports, clock, () => tick, recentLog: null);
 
-        var first = writer.Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("one"));
+        var first = writer.Write(ARun(), "frame", new InvalidOperationException("one"));
         tick = 2;
-        var second = writer.Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("two"));
+        var second = writer.Write(ARun(), "frame", new InvalidOperationException("two"));
 
         Assert.Multiple(() =>
         {
@@ -263,7 +260,7 @@ public class CrashReportTests
         var folder = Path.Combine(_reports, "reports", "crashes");
 
         var written = new CrashReport(folder, TimeProvider.System, () => 0, recentLog: null)
-            .Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("one"));
+            .Write(ARun(), "frame", new InvalidOperationException("one"));
 
         Assert.That(written, Does.StartWith(folder));
     }
@@ -273,7 +270,7 @@ public class CrashReportTests
     [Test]
     public void Write_LeavesOneFolderHoldingTheManifest()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("one"));
+        var written = AReportWriter().Write(ARun(), "frame", new InvalidOperationException("one"));
 
         Assert.Multiple(() =>
         {
@@ -290,7 +287,7 @@ public class CrashReportTests
     public void Write_LeavesTextTheOwnerCanRead()
     {
         var written = AReportWriter()
-            .Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till <jammed> + would not open"));
+            .Write(ARun(), "frame", new InvalidOperationException("the till <jammed> + would not open"));
 
         Assert.That(
             File.ReadAllText(Path.Combine(written, CrashReport.FileName)),
@@ -310,7 +307,7 @@ public class CrashReportTests
         logger.Write(LogLevel.Warning, "the till jammed");
 
         var written = AReportWriter(recentLog: recent)
-            .Write(NoContentYet, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(ARun(), "simulation", new InvalidOperationException("the till jammed"));
 
         var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
         var kept = TheReportIn(written).GetProperty("recentLog");
@@ -337,7 +334,7 @@ public class CrashReportTests
         logger.Write(LogLevel.Information, "three");
 
         var written = AReportWriter(recentLog: recent)
-            .Write(NoContentYet, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(ARun(), "simulation", new InvalidOperationException("the till jammed"));
 
         var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
         var kept = TheReportIn(written).GetProperty("recentLog");
@@ -356,7 +353,7 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunKeepingNoRecentLog_SaysSoAndLeavesNoLogFile()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(ARun(), "frame", new InvalidOperationException("the till jammed"));
 
         Assert.Multiple(() =>
         {
@@ -378,7 +375,7 @@ public class CrashReportTests
         };
 
         var written = AReportWriter()
-            .Write(NoContentYet, machine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
+            .Write(ARun(machine: machine), "frame", new InvalidOperationException("the till jammed"));
 
         var reported = TheReportIn(written).GetProperty("machine");
         Assert.Multiple(() =>
@@ -398,7 +395,7 @@ public class CrashReportTests
     public void Write_ForARunOnAMachineThatAnsweredNothing_HoldsEveryFactAsNotKnown()
     {
         var written = AReportWriter()
-            .Write(NoContentYet, new MachineFacts(), lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
+            .Write(ARun(machine: new MachineFacts()), "frame", new InvalidOperationException("the till jammed"));
 
         var reported = TheReportIn(written).GetProperty("machine");
         Assert.Multiple(() =>
@@ -414,7 +411,7 @@ public class CrashReportTests
     public void Write_ForARunThatHadSavedWhileItWasWell_NamesThatSaveAsTheWayBack()
     {
         var written = AReportWriter().Write(
-            NoContentYet, NoMachine, "saves/harvest.esav", "frame", new InvalidOperationException("jammed"));
+            ARun(lastGoodSave: "saves/harvest.esav"), "frame", new InvalidOperationException("jammed"));
 
         Assert.That(TheReportIn(written).GetProperty("lastGoodSave").GetString(), Is.EqualTo("saves/harvest.esav"));
     }
@@ -423,9 +420,102 @@ public class CrashReportTests
     public void Write_ForARunThatHadSavedNothing_SaysThereIsNoWayBack()
     {
         var written = AReportWriter().Write(
-            NoContentYet, NoMachine, null, "frame", new InvalidOperationException("jammed"));
+            ARun(), "frame", new InvalidOperationException("jammed"));
 
         Assert.That(TheReportIn(written).GetProperty("lastGoodSave").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    // The commands that brought a run down are the last it recorded, and they sit in the writer's buffer
+    // until something flushes it. A report that copied the file without flushing would hold a log that stops
+    // before the failure.
+    [Test]
+    public void Write_ForARunThatWasRecording_FlushesItsCommandLogAndCopiesItIntoTheReport()
+    {
+        var recorded = Path.Combine(_reports, "commands-being-written.ecmd");
+        File.WriteAllText(recorded, "the commands up to the crash");
+        var buffered = "and the one that caused it";
+        var flushed = false;
+
+        var written = AReportWriter()
+            .Write(
+                ARun(commandLog: new CommandLogBeingWritten(recorded, () =>
+                {
+                    File.AppendAllText(recorded, buffered);
+                    flushed = true;
+                })),
+                "simulation",
+                new InvalidOperationException("the till jammed"));
+
+        var copied = Path.Combine(written, CrashReport.CommandLogFileName);
+        var reported = TheReportIn(written).GetProperty("commandLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(flushed, Is.True);
+            Assert.That(File.ReadAllText(copied), Does.EndWith(buffered));
+            Assert.That(reported.GetProperty("file").GetString(), Is.EqualTo(CrashReport.CommandLogFileName));
+            Assert.That(reported.GetProperty("bytes").GetInt64(), Is.EqualTo(new FileInfo(copied).Length));
+        });
+    }
+
+    [Test]
+    public void Write_ForARunThatWasNotRecording_SaysThereIsNoCommandLogAndLeavesNoCopy()
+    {
+        var written = AReportWriter().Write(ARun(), "frame", new InvalidOperationException("the till jammed"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(TheReportIn(written).GetProperty("commandLog").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(File.Exists(Path.Combine(written, CrashReport.CommandLogFileName)), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// A command log that cannot be copied - the file already gone, a full disk, a flush that fails in a
+    /// process out of memory - costs the replay and not the report, and the manifest says why rather than
+    /// leaving a reader to wonder where the commands went.
+    /// </summary>
+    [Test]
+    public void Write_ForARunWhoseCommandLogCannotBeCopied_SaysWhyAndStillHoldsEverythingElse()
+    {
+        var gone = Path.Combine(_reports, "a-log-that-is-not-there.ecmd");
+
+        var written = AReportWriter(tick: 1309)
+            .Write(
+                ARun(commandLog: new CommandLogBeingWritten(gone, () => { })),
+                "simulation",
+                new InvalidOperationException("the till jammed"));
+
+        var report = TheReportIn(written);
+        var reported = report.GetProperty("commandLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(reported.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(reported.GetProperty("notCopied").GetString(), Does.Contain(gone));
+            Assert.That(File.Exists(Path.Combine(written, CrashReport.CommandLogFileName)), Is.False);
+            Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(1309));
+        });
+    }
+
+    [Test]
+    public void Write_ForARunWhoseCommandLogFlushFails_SaysWhyAndStillWritesTheReport()
+    {
+        var recorded = Path.Combine(_reports, "commands-being-written.ecmd");
+        File.WriteAllText(recorded, "the commands up to the crash");
+
+        var written = AReportWriter()
+            .Write(
+                ARun(commandLog: new CommandLogBeingWritten(
+                    recorded, () => throw new InvalidOperationException("the writer is past a lock of its own"))),
+                "simulation",
+                new InvalidOperationException("the till jammed"));
+
+        var reported = TheReportIn(written).GetProperty("commandLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(reported.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(reported.GetProperty("notCopied").GetString(), Does.Contain("past a lock of its own"));
+            Assert.That(File.Exists(Path.Combine(written, CrashReport.CommandLogFileName)), Is.False);
+        });
     }
 
     private static JsonLinesLog ALogKeeping(RecentLines recent) =>
@@ -436,6 +526,22 @@ public class CrashReportTests
         using var parsed = JsonDocument.Parse(line);
         return parsed.RootElement.GetProperty("message").GetString();
     }
+
+    /// <summary>
+    /// A run that published nothing but what the test is about: the rest is what a run with no game, no
+    /// content, nothing saved and nothing recorded leaves behind.
+    /// </summary>
+    private static CrashedRun ARun(
+        CrashFacts? facts = null,
+        MachineFacts? machine = null,
+        string? lastGoodSave = null,
+        CommandLogBeingWritten? commandLog = null) =>
+        new(facts ?? NoContentYet)
+        {
+            Machine = machine ?? new MachineFacts(),
+            LastGoodSave = lastGoodSave,
+            CommandLog = commandLog,
+        };
 
     private CrashReport AReportWriter(long tick = 0, RecentLines? recentLog = null) =>
         new(_reports, TimeProvider.System, () => tick, recentLog);

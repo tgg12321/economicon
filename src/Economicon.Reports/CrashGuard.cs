@@ -33,6 +33,7 @@ public sealed class CrashGuard : IDisposable
     private CrashFacts _facts = new();
     private MachineFacts _machine = new();
     private string? _lastGoodSave;
+    private CommandLogBeingWritten? _commandLog;
     private int _worldFaulted;
     private int _reported;
 
@@ -73,6 +74,17 @@ public sealed class CrashGuard : IDisposable
             ArgumentNullException.ThrowIfNull(value);
             Volatile.Write(ref _machine, value);
         }
+    }
+
+    /// <summary>
+    /// The command log the run is recording, which its report copies so that the crash can be played again.
+    /// A run that records hands it over when it starts recording; a run that does not leaves it as none.
+    /// </summary>
+    public CommandLogBeingWritten? CommandLog
+    {
+        // One reference, written and read, as Facts is: recording starts long after the guard is installed.
+        get => Volatile.Read(ref _commandLog);
+        set => Volatile.Write(ref _commandLog, value);
     }
 
     /// <summary>
@@ -192,7 +204,13 @@ public sealed class CrashGuard : IDisposable
             return;
         }
 
-        var folder = _report.Write(Facts, Machine, LastGoodSave, raisedOn ?? caughtOn, error);
+        var run = new CrashedRun(Facts)
+        {
+            Machine = Machine,
+            LastGoodSave = LastGoodSave,
+            CommandLog = CommandLog,
+        };
+        var folder = _report.Write(run, raisedOn ?? caughtOn, error);
         Console.Error.WriteLine($"The engine stopped on an unhandled error. Its report is in {folder}.");
         Environment.Exit(ExitCode);
     }

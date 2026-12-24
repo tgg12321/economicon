@@ -53,6 +53,13 @@ internal sealed class CrashReport : IDisposable
     internal const string LogFileName = "log.jsonl";
 
     /// <summary>
+    /// A copy of the command log of a run that was recording, under the name a run folder keeps it under
+    /// (<c>Economicon.Cli.RunFiles</c>): a report holds its own copy, so that it can be moved or sent whole
+    /// and the run folder it came from can go.
+    /// </summary>
+    internal const string CommandLogFileName = "commands.ecmd";
+
+    /// <summary>
     /// How many errors deep a chain is written. Errors that refer to each other would otherwise be written
     /// until the disk was full, and a report an agent or the owner reads has to stay readable; what is left
     /// out is counted, never dropped silently.
@@ -108,8 +115,7 @@ internal sealed class CrashReport : IDisposable
     /// Writes one report under the reports folder and answers the folder it made.
     /// </summary>
     /// <exception cref="IOException">The folder cannot be made or written in.</exception>
-    internal string Write(
-        CrashFacts facts, MachineFacts machine, string? lastGoodSave, string thread, Exception error)
+    internal string Write(CrashedRun run, string thread, Exception error)
     {
         var stamped = _time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var id = $"crash-{stamped}-{RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true)}";
@@ -118,7 +124,8 @@ internal sealed class CrashReport : IDisposable
         // The evidence first and the manifest last, so that the manifest can say what each piece came to and
         // its presence means the report was finished (see FileName).
         var log = WriteTheRecentLog(folder);
-        Render(facts, machine, lastGoodSave, thread, error, log);
+        var commands = CopyTheCommandLog(folder, run.CommandLog);
+        Render(run, thread, error, log, commands);
 
         // CreateNew, not Create: a folder of this name that somehow already held a report holds a crash
         // somebody has not read yet, and the error of failing to write this one is better than losing that.
@@ -219,6 +226,83 @@ internal sealed class CrashReport : IDisposable
         return kept;
     }
 
+    // The commands the run recorded, copied into the report so that a replay can reach the same error. The
+    // writer's buffer is put in the file first: the command that brought the run down is in it, and a replay
+    // without that command stops before the failure it is meant to reach.
+    private static CommandLogCopy? CopyTheCommandLog(string folder, CommandLogBeingWritten? recording)
+    {
+        if (recording is null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(folder, CommandLogFileName);
+        try
+        {
+            recording.Flush();
+
+            // Shared for writing and for deletion: the run still holds this file open, and a copy that
+            // demanded the file to itself would fail on every run that was actually recording.
+            using var from = new FileStream(
+                recording.Path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var to = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            from.CopyTo(to);
+            return new CommandLogCopy(to.Length, NotCopied: null);
+        }
+        catch (Exception failed)
+        {
+            // The top of the report's own writing: a command log that could not be flushed or copied - a
+            // full disk, a file the run had already closed - costs the replay and not the report, and the
+            // manifest says why rather than leaving a reader to guess (see FileName).
+            Delete(path);
+            return new CommandLogCopy(Bytes: 0, failed.Message);
+        }
+    }
+
+    // A half-copied file left where the copy failed. Nothing is left to do about one that will not go: the
+    // manifest says the command log was not copied either way, and the report is still worth writing.
+    private static void Delete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+    }
+
+    private static void WriteCommandLog(Utf8JsonWriter json, CommandLogCopy? copy)
+    {
+        if (copy is not { } commands)
+        {
+            json.WriteNull("commandLog");
+            return;
+        }
+
+        json.WriteStartObject("commandLog");
+        if (commands.NotCopied is { } reason)
+        {
+            json.WriteNull("file");
+            json.WriteString("notCopied", reason);
+        }
+        else
+        {
+            json.WriteString("file", CommandLogFileName);
+            json.WriteNumber("bytes", commands.Bytes);
+        }
+
+        json.WriteEndObject();
+    }
+
     private static void WriteRecentLog(Utf8JsonWriter json, RecentLinesKept? kept)
     {
         if (kept is not { } lines)
@@ -247,12 +331,7 @@ internal sealed class CrashReport : IDisposable
     }
 
     private void Render(
-        CrashFacts facts,
-        MachineFacts machine,
-        string? lastGoodSave,
-        string thread,
-        Exception error,
-        RecentLinesKept? log)
+        CrashedRun run, string thread, Exception error, RecentLinesKept? log, CommandLogCopy? commands)
     {
         // The buffer outlives one report: a guard holds one of these, and whatever a report left in it is
         // not part of the next one.
@@ -266,15 +345,16 @@ internal sealed class CrashReport : IDisposable
         _json.WriteNumber("contractVersion", EngineInfo.ContractVersion);
         _json.WriteNumber("simulationVersion", EngineInfo.SimulationVersion);
         _json.WriteEndObject();
-        _json.WriteString("game", facts.Game);
+        _json.WriteString("game", run.Facts.Game);
         _json.WriteString("thread", thread);
         WriteTick(_json);
-        WriteVersions(_json, "mods", facts.Mods);
-        WriteVersions(_json, "packs", facts.Packs);
-        _json.WriteString("contentFingerprint", facts.ContentFingerprint);
-        WriteMachine(_json, machine);
-        _json.WriteString("lastGoodSave", lastGoodSave);
+        WriteVersions(_json, "mods", run.Facts.Mods);
+        WriteVersions(_json, "packs", run.Facts.Packs);
+        _json.WriteString("contentFingerprint", run.Facts.ContentFingerprint);
+        WriteMachine(_json, run.Machine);
+        _json.WriteString("lastGoodSave", run.LastGoodSave);
         WriteRecentLog(_json, log);
+        WriteCommandLog(_json, commands);
         _json.WritePropertyName("error");
         WriteError(_json, error, InnerErrorDepth);
         _json.WriteEndObject();
