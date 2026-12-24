@@ -37,7 +37,7 @@ $BusyPcShare = 0.10
 $FastHangTimeout = '5m'
 # How many programs MSBuild may build with or run test projects in at once. Its default is one per processor, 32 on
 # the owner's PC, and each holds about 40 MB until the command ends: with six agents working the PC ran out of
-# memory. Owner decision, 2026-12-24. Other dotnet commands take the same number as -m:8 (CLAUDE.md).
+# memory. Owner decision, 2026-12-24.
 $BuildHelpers = [math]::Min(8, [Environment]::ProcessorCount)
 $MaxSourceFileLines = 400
 

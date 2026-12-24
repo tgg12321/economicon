@@ -11,7 +11,7 @@ architecture. Games live in their own repos and use only the engine's public API
 |------|---------|
 | The gate (fast: build + fast tests + guard scan, seconds) | `pwsh -NoProfile -File scripts/check.ps1` |
 | The full gate (Release, slow tests too; CI runs this) | `pwsh -NoProfile -File scripts/check.ps1 -Full` |
-| One test while iterating | `dotnet test tests/<Project> -m:8 --filter "FullyQualifiedName~<Name>"` |
+| One test while iterating | `dotnet test tests/<Project> --filter "FullyQualifiedName~<Name>"` |
 | Fix formatting | `dotnet format Economicon.slnx` |
 | Worktree for a goal | `pwsh scripts/worktree.ps1 new <goal>` |
 | Run a goal unattended | `pwsh scripts/autopilot.ps1 <goal>` |
