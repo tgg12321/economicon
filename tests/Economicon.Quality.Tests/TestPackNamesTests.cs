@@ -27,6 +27,7 @@ public class TestPackNamesTests
         "testpack-rebinding-mod",
         "testpack-rebuilt-code",
         "testpack-themes-base",
+        "testpack-themes-mod",
         "testpack.a-mod",
         "testpack.asks-for-a-later-base",
         "testpack.asks-for-any-version",
@@ -37,6 +38,7 @@ public class TestPackNamesTests
         "testpack.fonts-mod",
         "testpack.rebind",
         "testpack.themes",
+        "testpack.themes-mod",
         "testpack.z-mod",
         "testrebuilt",
     ];
