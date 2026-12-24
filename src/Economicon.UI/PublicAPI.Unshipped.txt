@@ -846,7 +846,7 @@ Economicon.UI.WidgetLooks.WheelStep.get -> int
 Economicon.UI.WidgetLooks.WheelStep.init -> void
 Economicon.UI.WidgetLooks.WidgetLooks() -> void
 Economicon.UI.WidgetTree
-Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null) -> int
+Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null, string? id = null) -> int
 Economicon.UI.WidgetTree.ChildCountOf(int widget) -> int
 Economicon.UI.WidgetTree.ChildOf(int widget, int child) -> int
 Economicon.UI.WidgetTree.Clear() -> void
@@ -861,6 +861,7 @@ Economicon.UI.WidgetTree.Focused.get -> int
 Economicon.UI.WidgetTree.GlyphRunsRebuilt.get -> int
 Economicon.UI.WidgetTree.HandleOf(int widget) -> Economicon.UI.WidgetHandle
 Economicon.UI.WidgetTree.HitTests.get -> int
+Economicon.UI.WidgetTree.IdOf(int widget) -> string!
 Economicon.UI.WidgetTree.IdOfKind(int kind) -> Economicon.Core.NamespacedId
 Economicon.UI.WidgetTree.IsFocused(int widget) -> bool
 Economicon.UI.WidgetTree.IsHovered(int widget) -> bool
@@ -891,6 +892,7 @@ Economicon.UI.WidgetTree.TakesPointer(int widget) -> bool
 Economicon.UI.WidgetTree.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
 Economicon.UI.WidgetTree.WidgetOf(Economicon.UI.WidgetHandle handle) -> int
+Economicon.UI.WidgetTree.WidgetOf(string! id) -> int
 Economicon.UI.WidgetTree.WidgetTree() -> void
 Economicon.UI.WidgetTree.WidgetTree(Economicon.UI.WidgetTypes! types) -> void
 Economicon.UI.WidgetTree.WidgetUnder(int xInPixels, int yInPixels) -> int

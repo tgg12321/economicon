@@ -87,6 +87,16 @@ public sealed partial class WidgetTree
     private const int ScrollKind = 2;
 
     private readonly WidgetTypes _types;
+
+    // The ID each widget was added under, or null for one added without one, whose ID is derived from its
+    // place in the tree when it is asked for (WidgetTree.Ids). A parallel array and not a field of Widget:
+    // the widgets are swept every layout, and a reference in them would make the garbage collector walk the
+    // whole array each time it looked at this screen.
+    private string?[] _ids = new string?[8];
+
+    // Every ID a screen gave, so that a lookup by one costs no walk and a second widget under the same ID is
+    // refused. Never enumerated: what is written out is read from the widgets in order.
+    private readonly Dictionary<string, int> _named = new(StringComparer.Ordinal);
     private Widget[] _widgets = new Widget[8];
     private object?[] _states = new object?[8];
     private int[] _drawn = [];
@@ -244,22 +254,33 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
-    /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's
-    /// children must be added together: the tree keeps them in one span so that laying out reads them in
-    /// order.
+    /// Adds a widget of one kind under a parent, holding the state that kind reads, under the ID it is
+    /// named by inside this screen. All of a parent's children must be added together: the tree keeps them
+    /// in one span so that laying out reads them in order.
+    ///
+    /// <para>
+    /// The ID is what an agent drives the widget by (see <see cref="IdOf"/>). A widget added without one is
+    /// named by its place in the tree instead. An ID another widget of this screen was added under, a blank
+    /// one, or one starting with <c>/</c>, which is how a place is written, is refused.
+    /// </para>
     /// </summary>
-    public int Add(int parent, int kind, WidgetLayout layout, object? state = null)
+    public int Add(int parent, int kind, WidgetLayout layout, object? state = null, string? id = null)
     {
         ThrowIfNotAWidget(parent);
         _types.ThrowIfNotAKind(kind);
         layout.ThrowIfNotALayout();
         ThrowIfTheKindKeepsNoState(kind, state);
         ThrowIfTheChildrenWouldNotBeOneSpan(parent);
+        if (id is not null)
+        {
+            ThrowIfNotAnId(id);
+        }
 
         if (Count == _widgets.Length)
         {
             Array.Resize(ref _widgets, _widgets.Length * 2);
             Array.Resize(ref _states, _widgets.Length);
+            Array.Resize(ref _ids, _widgets.Length);
         }
 
         var widget = Count++;
@@ -272,6 +293,7 @@ public sealed partial class WidgetTree
             ShownChild = EveryChild,
         };
         _states[widget] = state;
+        TakeTheId(widget, id);
 
         ref var holder = ref _widgets[parent];
         if (holder.ChildCount == 0)
@@ -301,6 +323,8 @@ public sealed partial class WidgetTree
     public void Clear()
     {
         Array.Clear(_states, 0, Count);
+        Array.Clear(_ids, 0, Count);
+        _named.Clear();
         _widgets[Root] = new Widget
         {
             Kind = ColumnKind,
