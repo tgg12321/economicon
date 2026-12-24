@@ -3,10 +3,10 @@
 namespace Economicon.Cli;
 
 /// <summary>
-/// What <c>econ call --json</c> prints when no method is named: every method a served world answers, with
+/// What <c>econ call --json</c> prints when no method is named: every method a client may ask for, with
 /// what each takes, out of <see cref="ServedMethods.All"/>.
 /// </summary>
 internal sealed record MethodListing(IReadOnlyList<ServedMethod> Methods)
 {
-    public static MethodListing OfAServedWorld() => new(ServedMethods.All);
+    public static MethodListing OfTheControlApi() => new(ServedMethods.All);
 }

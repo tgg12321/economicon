@@ -5,23 +5,38 @@ using System.Globalization;
 namespace SampleScene.Run;
 
 /// <summary>
-/// What a command line asks a run of the sample for. A null <see cref="Capture"/> means the run opens a
-/// window instead of writing a picture; the two are the only ways to run it and exactly one is asked for.
+/// What a command line asks a run of the sample for. There are three ways to run it and exactly one is
+/// asked for: a picture written to <see cref="Capture"/>, a window the owner watches, or a serve a control
+/// client drives from <see cref="Control"/>, which shows its window only where the line also asked for one.
 /// </summary>
-/// <param name="Capture">The file the picture is written to, or null for a windowed run.</param>
+/// <param name="Capture">The file the picture is written to, or null for a window or a serve.</param>
 /// <param name="Seed">The world seed, so two runs of the same line draw the same scene.</param>
 /// <param name="Tick">The tick the picture must show, at the earliest.</param>
 /// <param name="Width">How wide the picture is, in pixels.</param>
 /// <param name="Height">How tall the picture is, in pixels.</param>
 /// <param name="Modded">Whether the sample's data mod is loaded over its base pack.</param>
 /// <param name="Press">Whether the key the packs bind to the scene's recolour is pressed on the last frame.</param>
+/// <param name="Control">
+/// The run folder a control client finds this run through, or null for no control at all: nothing is
+/// listened on, written or started unless the line names one.
+/// </param>
+/// <param name="Window">Whether the run's window is shown. A serve is hidden unless this was asked for.</param>
 internal sealed record SampleSceneArguments(
-    string? Capture, int Seed, long Tick, int Width, int Height, bool Modded, bool Press)
+    string? Capture,
+    int Seed,
+    long Tick,
+    int Width,
+    int Height,
+    bool Modded,
+    bool Press,
+    string? Control = null,
+    bool Window = false)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
-        "Usage: SampleScene.Run (--window | --capture <file.png>) [--seed <whole number>]"
-        + " [--tick <whole number>] [--size <width>x<height>] [--variant base|modded] [--press]";
+        "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
+        + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
+        + " [--variant base|modded] [--press]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
@@ -58,12 +73,11 @@ internal sealed record SampleSceneArguments(
     {
         var arguments = new SampleSceneArguments(
             Capture: null, DefaultSeed, Tick: 0, DefaultWidth, DefaultHeight, Modded: false, Press: false);
-        var window = false;
         while (args.Length > 0)
         {
             if (string.Equals(args[0], "--window", StringComparison.Ordinal))
             {
-                window = true;
+                arguments = arguments with { Window = true };
                 args = args[1..];
                 continue;
             }
@@ -90,7 +104,14 @@ internal sealed record SampleSceneArguments(
             args = args[2..];
         }
 
-        if (window == (arguments.Capture is not null))
+        if (arguments.Capture is not null && arguments.Control is not null)
+        {
+            error = $"A run writes a picture with --capture or serves control with --control, not both. {Usage}";
+            return null;
+        }
+
+        // A served run has a window of its own, shown or hidden, so --window asks only whether it is seen.
+        if (arguments.Control is null && arguments.Window == (arguments.Capture is not null))
         {
             error = $"A run needs exactly one of --window and --capture <file.png>. {Usage}";
             return null;
@@ -110,6 +131,9 @@ internal sealed record SampleSceneArguments(
         {
             case "--capture":
                 arguments = arguments with { Capture = value };
+                return null;
+            case "--control":
+                arguments = arguments with { Control = value };
                 return null;
             case "--seed" when TryReadWholeNumber(value, out var seed, SmallestSeed):
                 arguments = arguments with { Seed = seed };

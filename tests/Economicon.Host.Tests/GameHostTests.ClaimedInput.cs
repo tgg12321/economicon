@@ -267,12 +267,14 @@ public partial class GameHostTests
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = ScreenPixels / 2, Height = ScreenPixels / 2 },
-                new ButtonWidget("buy", face, 2));
+                new ButtonWidget("buy", face, 2),
+                id: "button");
             _tree.Add(
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.TextField),
                 new WidgetLayout { Width = ScreenPixels / 2, Height = ScreenPixels / 2 },
-                new TextFieldWidget(face, 2));
+                new TextFieldWidget(face, 2),
+                id: "field");
             _tree.LayOut(ScreenPixels, ScreenPixels);
 
             _host.StartSimulation(
@@ -286,7 +288,8 @@ public partial class GameHostTests
                         _given.Enqueue(payload[0]);
                         return 0;
                     },
-                    static () => 0));
+                    static () => 0,
+                    static () => 0ul));
             _host.QueueSpeed(0);
             _host.Commands.Add(Select, AnOrder, static payload => payload.WriteByte(ClickOrder));
             _host.Commands.Add(Zoom, AnOrder, static payload => payload.WriteByte(WheelOrder));

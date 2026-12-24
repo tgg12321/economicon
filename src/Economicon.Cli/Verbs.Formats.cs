@@ -2,6 +2,7 @@
 
 using Economicon.Persistence;
 using Economicon.Platform;
+using Economicon.Session;
 
 namespace Economicon.Cli;
 

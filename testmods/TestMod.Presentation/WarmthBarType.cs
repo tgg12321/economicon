@@ -83,6 +83,21 @@ public sealed class WarmthBarType : WidgetType
         }
     }
 
+    /// <summary>
+    /// Reports the state a reader of the screen needs of a bar: how warm the cell is and how warm the mod
+    /// counts as full, so an agent reading the mod's screen sees what the bar shows without the picture. A
+    /// mod declares its fields through the engine's public API alone, and the engine names none of them.
+    /// </summary>
+    protected override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(state);
+
+        var bar = tree.StateOf<WarmthBar>(widget);
+        state.Write("warmth", bar.Warmth);
+        state.Write("warmest", bar.Warmest);
+    }
+
     /// <summary>A bar takes the pointer, so what is behind it on the mod's screen is not hovered through it.</summary>
     protected override bool TakesPointer(WidgetTree tree, int widget) => true;
 

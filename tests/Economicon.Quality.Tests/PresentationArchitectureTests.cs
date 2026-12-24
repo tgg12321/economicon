@@ -122,6 +122,35 @@ public class PresentationArchitectureTests
             ]));
     }
 
+    /// <summary>
+    /// The control server both econ and a game host serve a world out of is a type of one of the projects
+    /// held apart from presentation above, so moving it into a project that reaches a window would fail that
+    /// rule rather than pass unseen (work/m4-control-screenshots/goal.md, outcome 1).
+    /// </summary>
+    [Test]
+    public void TheControlServer_LivesInAProjectHeldApartFromPresentation()
+    {
+        var holdingTheServer = typeof(ControlServer).Assembly.GetName().Name;
+
+        Assert.That(
+            ProjectsHeldApartFromPresentation().Select(Path.GetFileNameWithoutExtension),
+            Contains.Item(holdingTheServer));
+    }
+
+    /// <summary>
+    /// A game host serves the control API out of that headless library and reaches no part of econ: econ
+    /// holds the renderer for its presentation bench suite and carries every verb, scenario and format of
+    /// the command-line tool, none of which belongs in a game's build.
+    /// </summary>
+    [Test]
+    public void TheGameHost_ReachesNoPartOfEcon()
+    {
+        var reached = ProjectReferences.ReachedFrom(
+            Path.Combine(Worktree.Root, "src/Economicon.Host/Economicon.Host.csproj"));
+
+        Assert.That(reached, Does.Not.Contain("Economicon.Cli"));
+    }
+
     // Without this, a project in a folder the search does not reach would be held to no rule at all.
     [Test]
     public void ProjectFoldersSearched_HoldEveryProjectOfTheSolution()

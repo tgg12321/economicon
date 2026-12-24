@@ -34,6 +34,10 @@ internal static class ControlArguments
         return number;
     }
 
+    /// <summary>Whether the request carries this argument at all, whatever its value.</summary>
+    public static bool Carries(in ControlRequest request, ServedArgument argument) =>
+        TryMoveToTheValueOf(request, argument, out _);
+
     /// <summary>The text this argument carries.</summary>
     /// <exception cref="InvalidOperationException">The request carries no such argument, or not text.</exception>
     public static string Text(in ControlRequest request, ServedArgument argument)

@@ -3,7 +3,7 @@
 using System.Diagnostics;
 using NUnit.Framework;
 
-namespace Economicon.Cli.Tests;
+namespace Economicon.Session.Tests;
 
 /// <summary>
 /// Withdrawing the connection file, which is the last thing <c>econ serve</c> does before it finishes its
@@ -13,9 +13,9 @@ namespace Economicon.Cli.Tests;
 /// Writing the file and reading it are tested through the verbs that do both (ServeCommandTests,
 /// CallCommandTests).
 /// </summary>
-public class ConnectionFileTests
+internal sealed class ConnectionFileTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 15, 18, 0, 0, TimeSpan.Zero);
+    private const string RunId = "20261215-180000-abc123";
 
     // Half the withdrawal's patience: unlinking a file nothing holds is microseconds, and a withdrawal that
     // waits a program out takes the whole second, so no machine brings the two together. The only clock here
@@ -31,13 +31,17 @@ public class ConnectionFileTests
     // stays; Unix unlinks the name at once and lets the reader go on reading what it opened.
     private static bool AnOpenFileCannotBeUnlinkedHere => OperatingSystem.IsWindows();
 
-    private RunsFolder _runs = null!;
+    private string _folder = null!;
 
     [SetUp]
-    public void MakeTheRunsFolder() => _runs = RunsFolder.Create();
+    public void MakeTheRunFolder()
+    {
+        _folder = Path.Combine(Path.GetTempPath(), $"economicon-connection-file-{Guid.NewGuid():N}");
+        _ = Directory.CreateDirectory(_folder);
+    }
 
     [TearDown]
-    public void RemoveTheRunsFolder() => _runs.Dispose();
+    public void RemoveTheRunFolder() => Directory.Delete(_folder, recursive: true);
 
     // The race the serve really loses: a client opened control.json a moment before the stop it sent was
     // answered, and the serve unlinks the file while that read is still going. A client holds the file so
@@ -45,13 +49,12 @@ public class ConnectionFileTests
     [Test]
     public void Remove_WhileAClientHasTheFileOpenTheWayAClientReadsIt_TakesTheFileWithoutWaitingForIt()
     {
-        var folder = RunFolder.New(_runs.Path, new FakeClock(Now));
-        ConnectionFile.Write(folder, NoListener, ConnectionFile.NewToken());
-        var path = folder.PathOf(ConnectionFile.Name);
+        ConnectionFile.Write(_folder, RunId, NoListener, ConnectionFile.NewToken());
+        var path = Path.Combine(_folder, ConnectionFile.Name);
 
         using var client = File.Open(
             path, FileMode.Open, FileAccess.Read, ConnectionFile.SharedSoTheServeCanWithdrawIt);
-        ConnectionFile.Remove(folder);
+        ConnectionFile.Remove(_folder);
 
         Assert.Multiple(() =>
         {
@@ -63,18 +66,17 @@ public class ConnectionFileTests
     // A program that holds the file any other way -- an editor, a scanner, the owner reading it -- can still
     // keep Windows from unlinking it. The withdrawal gives it the moment it waits and then leaves the file:
     // the world has stopped either way, and a file left behind is not worth the run's report, its replay and
-    // its exit code. A run folder is never reused (RunFolder), so nothing of a later run meets this file.
+    // its exit code. A run folder is never reused, so nothing of a later run meets this file.
     [Test]
     [Category("Slow")]
     public void Remove_WhileAnotherProgramHoldsTheFileOpen_WaitsItsMomentOut_AndThenLeavesTheFile()
     {
-        var folder = RunFolder.New(_runs.Path, new FakeClock(Now));
-        ConnectionFile.Write(folder, NoListener, ConnectionFile.NewToken());
-        var path = folder.PathOf(ConnectionFile.Name);
+        ConnectionFile.Write(_folder, RunId, NoListener, ConnectionFile.NewToken());
+        var path = Path.Combine(_folder, ConnectionFile.Name);
         using var program = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 
         var withdrawal = Stopwatch.StartNew();
-        Assert.That(() => ConnectionFile.Remove(folder), Throws.Nothing);
+        Assert.That(() => ConnectionFile.Remove(_folder), Throws.Nothing);
         var waitedForTheProgram = withdrawal.Elapsed > LongerThanAnUnlinkTakes;
 
         Assert.Multiple(() =>

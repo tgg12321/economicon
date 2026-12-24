@@ -49,6 +49,14 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     // A click on the header strip chooses a tab, so the tabs widget answers the pointer rather than letting
     // the click fall through. The chosen tab's own content is drawn over it and is found first where the two
     // overlap, so a button inside a tab still takes its own clicks.
+    /// <summary>Reports which tab is chosen and how many there are to choose from.</summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var tabs = tree.StateOf<TabsWidget>(widget);
+        state.Write("chosen", tabs.Chosen);
+        state.Write("tabCount", tabs.TabCount);
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
     // One stop for the strip of headers; what the chosen tab holds is reached by going on along the order.

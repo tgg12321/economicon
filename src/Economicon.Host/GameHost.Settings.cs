@@ -54,7 +54,10 @@ public sealed partial class GameHost
             ? (_window.Width, _window.Height)
             : (AtLeastOneUnit(_offscreen!.Width), AtLeastOneUnit(_offscreen.Height));
 
-    private int AtLeastOneUnit(int pixels) => Math.Max(1, (int)MathF.Round(pixels / _displayScale));
+    private int AtLeastOneUnit(int pixels) => Math.Max(1, (int)MathF.Round(pixels / DisplayScale));
+
+    private int InterfaceScalePercent =>
+        _playerSettings?.InterfaceScalePercent ?? EngineSettings.InterfaceScaleWhenUnchanged;
 
     private void PutAnyPlayerSettingChangeIntoForce()
     {

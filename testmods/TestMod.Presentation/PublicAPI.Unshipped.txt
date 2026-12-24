@@ -167,3 +167,4 @@ TestMod.Presentation.FloorSettings.FloorSettings(Economicon.Platform.PlayerSetti
 TestMod.Presentation.FloorSettings.RowsShown.get -> int
 static TestMod.Presentation.FloorSettings.ColumnId.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.FloorSettings.RowsShownId.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.WarmthBar.Warmest.get -> long

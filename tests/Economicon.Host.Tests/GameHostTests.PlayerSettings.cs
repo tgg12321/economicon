@@ -77,6 +77,28 @@ public partial class GameHostTests
         });
     }
 
+    // A picture of one view is drawn through a frame of its own, at a size of its own: it must still show the
+    // interface at the size the player chose, or it is not a picture of what the player sees.
+    [Test]
+    public void TryCaptureView_WithThePlayersInterfaceScaleSet_DrawsTheViewAtThatScale()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var renderer = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, renderer, 320, 180, displayScale: 2f);
+        var settings = new PlayerSettings();
+        host.UsePlayerSettings(new EngineSettings(settings, [OneScreen]));
+        settings.SetWhole(EngineSettings.InterfaceScaleId, 150);
+        var view = new NamespacedId("test:scale");
+        var seen = (Percent: 0, Units: (Width: 0, Height: 0));
+        host.OpenView(view, frame => seen = (frame.InterfaceScalePercent, frame.SizeInWindowUnits));
+        var file = Path.Combine(_pictures, "scaled.png");
+
+        host.TryCaptureView(view, 64, 32, default, file, _ => { }, out _, out _);
+        host.WaitForEveryPicture();
+
+        Assert.That(seen, Is.EqualTo((150, (32, 16))));
+    }
+
     [Test]
     public void OpenView_WithNoPlayerSettingsAtAll_SeesTheScaleOfAPlayerWhoAskedForNoChange()
     {

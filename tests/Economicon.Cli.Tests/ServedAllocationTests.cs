@@ -43,12 +43,12 @@ public class ServedAllocationTests
             scenario, ModuleCatalog.OfTheEngine, RunFolder.New(runs.Path, TimeProvider.System),
             TimeProvider.System, jobs, writesTrace: false, capturesHitches: false);
         using var served = new ServedWorld(run, error);
-        var listening = served.OpenTheServe();
+        served.OpenTheServe();
 
         var bytes = Allocation.Measure(warmUpRuns: 100, measuredRuns: 400, _ => run.AdvanceTick());
 
         var clients = served.ClientCount;
-        served.EndTheServe(listening);
+        served.Dispose();
         run.Finish();
         Assert.Multiple(() =>
         {

@@ -42,6 +42,18 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
 
     // A click on a list picks a row, so the list answers the pointer rather than letting the click fall
     // through to the container behind it, whether or not the click lands on a row.
+    /// <summary>
+    /// Reports the row the list has picked, as a row of its source and not a place on the screen, how many
+    /// rows that source holds, and where the rows are scrolled to.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var list = tree.StateOf<ListWidget>(widget);
+        state.Write("selectedRow", list.SelectedRow);
+        state.Write("rowCount", list.Rows.RowCount);
+        state.Write("scrollOffset", list.ScrollOffset);
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
     // One stop of the keyboard's own, not one per row: the arrow keys move through the rows inside it.
@@ -56,6 +68,11 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     protected internal override bool TakeTheWheel(
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
         tree.StateOf<ListWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);
+
+    protected internal override bool Scrolls(WidgetTree tree, int widget) => true;
+
+    protected internal override WidgetRows RowsOf(WidgetTree tree, int widget) =>
+        tree.StateOf<ListWidget>(widget).TheRowsItShows();
 
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {

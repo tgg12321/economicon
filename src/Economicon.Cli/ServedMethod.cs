@@ -3,7 +3,7 @@
 namespace Economicon.Cli;
 
 /// <summary>
-/// One method a served world answers, as a client is told about it: <see cref="ServedMethods.All"/> holds
+/// One method the control API has, as a client is told about it: <see cref="ServedMethods.All"/> holds
 /// one of these per method and <see cref="ServedWorld"/> takes each name from it, so a method a world
 /// answers and a method <c>econ call</c> names cannot come apart.
 /// </summary>

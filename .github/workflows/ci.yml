@@ -102,6 +102,12 @@ jobs:
         run: dotnet run --project src/Economicon.RenderSmoke -c Release --no-build -- --host
       - name: Check scheduled host and mod pixels on the main thread
         run: dotnet run --project tests/Economicon.Host.Tests -c Release
+      # The pictures a served world draws - a registered view, a mod's own view, and the two requests a serve
+      # refuses - on every machine the gate runs. They need a GPU device, which macOS makes only on a
+      # program's main thread where no test runs, so the macOS gate leaves the project out and this entry
+      # point runs the same cases instead, serving on that thread.
+      - name: Check served pictures of a view and a mod's view on the main thread
+        run: dotnet run --project tests/Economicon.Cli.Rendering.Tests -c Release
       - name: Upload the render smoke report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -211,6 +217,68 @@ jobs:
           pwsh -NoProfile -File .github/sample-comparison.ps1
           -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Captures "$env:RUNNER_TEMP/sample-captures"
+      # The same sample, at the same specification, behind a hidden window and driven over the control API by
+      # the client that ships (.github/sample-control.ps1), on the same machines: a client pauses it, pictures
+      # the held frame both ways, steps it ten ticks, reads the tick and the state hash, sends it to a tick,
+      # pictures it again and stops it. One step per variant, each run whatever the step before it did, so a
+      # platform where live control is broken is a red step and never a quiet skip. The run folder is the
+      # run's own, outside the folder the pictures are compared and uploaded from.
+      - name: Drive the base sample scene over the control API
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-control.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Into "$env:RUNNER_TEMP/sample-control"
+          -RunFolder "$env:RUNNER_TEMP/sample-control-runs/base"
+      - name: Drive the modded sample scene over the control API
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-control.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Into "$env:RUNNER_TEMP/sample-control"
+          -RunFolder "$env:RUNNER_TEMP/sample-control-runs/modded"
+      # Both pictures a client took of the held frame against this machine's one committed reference for that
+      # variant: the window frame and the scene's own view, which are the two capture modes. A reference is
+      # never named by a step and never written, so a changed picture is a red step here and a reference
+      # change with a reason in the repository, never a quiet update.
+      - name: Compare the base controlled run's window picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build control -Captures "$env:RUNNER_TEMP/sample-control"
+      - name: Compare the base controlled run's view picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant base -Build controlview -Captures "$env:RUNNER_TEMP/sample-control"
+      - name: Compare the modded controlled run's window picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build control -Captures "$env:RUNNER_TEMP/sample-control"
+      - name: Compare the modded controlled run's view picture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Variant modded -Build controlview -Captures "$env:RUNNER_TEMP/sample-control"
       # The picture, the report beside it and both streams of the run, one artifact per variant so a failed
       # capture's evidence downloads on its own. The names are the helper's, which are the system, the
       # architecture and the variant - the same words as the trail. `error` because an upload that found
@@ -228,6 +296,27 @@ jobs:
         with:
           name: sample-${{ matrix.trail }}-modded
           path: ${{ runner.temp }}/sample-captures/sample-${{ matrix.trail }}-modded.*
+          if-no-files-found: error
+      # Everything a controlled run left: both pictures of the held frame with their comparison reports, the
+      # pair taken after the client drove the run on, the report the run printed, every request with the
+      # reply it got, and both streams. One artifact per variant, uploaded after a failed run too.
+      - name: Upload the base controlled run
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-control-base
+          path: |
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-base.*
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-base.*
+          if-no-files-found: error
+      - name: Upload the modded controlled run
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-control-modded
+          path: |
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-modded.*
+            ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-modded.*
           if-no-files-found: error
 
   # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
@@ -543,6 +632,64 @@ jobs:
           grep '"sha256"' "$RUNNER_TEMP/render-smoke-aot.json" > "$RUNNER_TEMP/render-smoke-aot.sha256"
           cat "$RUNNER_TEMP/render-smoke-aot.sha256"
           cmp "$RUNNER_TEMP/render-smoke-jit.sha256" "$RUNNER_TEMP/render-smoke-aot.sha256"
+      # The control API under the build games ship as (work/m4-control-screenshots/goal.md, Done when, "Gates
+      # and handoff are complete"). Every test that drives a serve runs on the regular runtime, so this is the
+      # only place the extracted server, its transport and the JSON over it are exercised by the binary a game
+      # ships: a serve of a scenario file, driven by the native client over the connection file in the run
+      # folder, exactly as a developer or an agent drives one. The client finds the serve by itself, so a
+      # transport the trimmer took away fails here. The serve's own exit code is 0 only where a client
+      # stopped it, and the log is printed whatever it was.
+      - name: Serve a scenario with the native binary and drive it with the native client
+        run: |
+          "$RUNNER_TEMP/econ-aot/econ" serve "$GITHUB_WORKSPACE/scenarios/diag-load.json" \
+            --runs "$RUNNER_TEMP/serve-aot" --json > "$RUNNER_TEMP/serve-aot.log" 2>&1 &
+          serve=$!
+          # The connection file appearing is the serve being ready, which is what any client waits for.
+          for _ in $(seq 1 60); do
+            if ls "$RUNNER_TEMP"/serve-aot/*/control.json >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          "$RUNNER_TEMP/econ-aot/econ" call world:run-to --tick 5 --runs "$RUNNER_TEMP/serve-aot"
+          "$RUNNER_TEMP/econ-aot/econ" call world:state-hash --runs "$RUNNER_TEMP/serve-aot"
+          "$RUNNER_TEMP/econ-aot/econ" call host:stop --runs "$RUNNER_TEMP/serve-aot"
+          wait "$serve" || { cat "$RUNNER_TEMP/serve-aot.log"; exit 1; }
+          cat "$RUNNER_TEMP/serve-aot.log"
+      # A picture needs a run that draws, and a host that was given a window title asks SDL for this system's
+      # own video driver, which wants a display server the runner does not have. Xvfb is an X server that
+      # draws into memory and is already on the runner image, as in the check job, where the hosted tests use
+      # it the same way. DISPLAY reaches the steps after this one, not this one, so it is a step of its own.
+      - name: Start a virtual display
+        run: |
+          Xvfb :99 -screen 0 1280x720x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          # Its socket appearing is the X server being ready, and needs no package of its own to look at.
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
+      # The other half of the control API: a request for a picture and the answer that carries one, both
+      # written by native binaries. A served world draws only views a caller handed in, and the shipped econ
+      # hands in none, so the run that draws here is the render smoke host - already published above - and
+      # the native econ asks it for a picture of what it is showing. An answer that names a file of no bytes
+      # fails the step, so an empty PNG can never be read as a picture taken.
+      - name: Picture a hosted run with the native binary and the native client
+        run: |
+          "$RUNNER_TEMP/render-smoke-aot/Economicon.RenderSmoke" --host --control "$RUNNER_TEMP/host-aot" \
+            > "$RUNNER_TEMP/host-aot.log" 2>&1 &
+          host=$!
+          for _ in $(seq 1 60); do
+            if [ -e "$RUNNER_TEMP/host-aot/control.json" ]; then break; fi
+            sleep 1
+          done
+          "$RUNNER_TEMP/econ-aot/econ" call world:screenshot --run "$RUNNER_TEMP/host-aot" \
+            > "$RUNNER_TEMP/host-aot-picture.json"
+          cat "$RUNNER_TEMP/host-aot-picture.json"
+          "$RUNNER_TEMP/econ-aot/econ" call host:stop --run "$RUNNER_TEMP/host-aot"
+          wait "$host" || { cat "$RUNNER_TEMP/host-aot.log"; exit 1; }
+          picture=$(jq -r '.result.path' "$RUNNER_TEMP/host-aot-picture.json")
+          test -s "$picture"
+          test "$(jq -r '.result.bytes' "$RUNNER_TEMP/host-aot-picture.json")" -gt 0
       # One more trail: the same bytes, written by the build games ship as. No pipe after the binary, so
       # the step fails on its own exit code.
       - name: Write the hash trail from the native binary

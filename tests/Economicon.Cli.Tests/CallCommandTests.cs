@@ -108,6 +108,23 @@ public class CallCommandTests
         });
     }
 
+    // A windowed game host holds a run that is going on, so it answers a pause and a resume; a served world
+    // runs only when it is asked to and has nothing to hold. Both are in the client's vocabulary all the
+    // same, so a call of one reaches for a host instead of being turned back as a name nothing answers.
+    [TestCase("world:pause")]
+    [TestCase("world:resume")]
+    public void Call_OfAMethodOnlyAGameHostAnswers_ReachesForARun_AndIsNoUsageError(string method)
+    {
+        var exitCode = TheBinary(["call", method, "--runs", _runs.Path], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(EngineError), error);
+            Assert.That(error, Does.Contain("No world is being served").And.Contain(_runs.Path));
+            Assert.That(output, Is.Empty);
+        });
+    }
+
     [Test]
     public void Call_WithRunNamingAFolderThatIsNotThere_SaysSoAndExitsWithTheUsageCode()
     {
@@ -328,6 +345,37 @@ public class CallCommandTests
         });
     }
 
+    /// <summary>
+    /// The UI methods a game host showing a screen answers are in the shipped listing with the arguments
+    /// each takes, so an agent reaching a hosted screen needs no list of its own
+    /// (work/m5-ui-control/goal.md, <i>Over the control API</i>). Without this they would be methods only a
+    /// client that already knew their names could ask for.
+    /// </summary>
+    [TestCase("ui:tree", "from,limit,fromRow,rowLimit")]
+    [TestCase("ui:click", "widget")]
+    [TestCase("ui:focus", "widget")]
+    [TestCase("ui:type", "widget,text")]
+    [TestCase("ui:scroll", "widget,notches")]
+    [TestCase("ui:sort", "widget,column")]
+    public void Call_WithNoMethod_ListsTheScreenMethodsAGameHostAnswersAndWhatEachTakes(
+        string method, string takes)
+    {
+        var exitCode = TheBinary(["call", "--json"], out var output, out var error);
+
+        using var listed = JsonDocument.Parse(output);
+        var named = listed.RootElement.GetProperty("methods").EnumerateArray()
+            .Single(entry => string.Equals(entry.GetProperty("name").GetString(), method, StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(error, Is.Empty);
+            Assert.That(
+                named.GetProperty("takes").EnumerateArray()
+                    .Select(argument => argument.GetProperty("name").GetString()),
+                Is.EqualTo(takes.Split(',')).AsCollection);
+        });
+    }
+
     // The list is this binary's own, so it is an answer whether or not a world is being served: a method it
     // does not name is a mistake in the command line and is said so before anything is connected to.
     [Test]
@@ -345,7 +393,7 @@ public class CallCommandTests
 
     // Every name the list holds, asked of a world that is really being served: a listing is a promise, and
     // a method named here that the host does not answer would break it.
-    [TestCaseSource(typeof(ServedMethods), nameof(ServedMethods.Names))]
+    [TestCaseSource(typeof(ServedMethods), nameof(ServedMethods.NamesAServedWorldAnswers))]
     public void Call_OfAMethodItLists_IsAnsweredByAServedWorld(string method)
     {
         using var scenarios = ScenarioFolder.Create();

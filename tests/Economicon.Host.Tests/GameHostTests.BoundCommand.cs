@@ -120,7 +120,7 @@ public partial class GameHostTests
             1,
             1,
             1,
-            static _ => new SessionPort(static () => false, static (_, _, _) => 0, static () => 0));
+            static _ => new SessionPort(static () => false, static (_, _, _) => 0, static () => 0, static () => 0));
         host.Commands.Add(LoadCrates, new NamespacedId("test:load"), static payload => payload.WriteByte(1));
         host.QueueSpeed(0);
         host.NextFrame(default);
@@ -175,7 +175,8 @@ public partial class GameHostTests
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = ScreenPixels, Height = ScreenPixels },
-                new ButtonWidget("Load", new FixedAdvanceFontFace(), 2));
+                new ButtonWidget("Load", new FixedAdvanceFontFace(), 2),
+                id: "button");
             _tree.LayOut(ScreenPixels, ScreenPixels);
             _bound.Gives(_tree, button, command, stock.Give);
         }

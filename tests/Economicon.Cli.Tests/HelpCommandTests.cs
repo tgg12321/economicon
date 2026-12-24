@@ -4,6 +4,7 @@ using System.Text.Json;
 using Economicon.Core;
 using Economicon.Persistence;
 using Economicon.Platform;
+using Economicon.Session;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;

@@ -6,6 +6,16 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The smallest client that reaches a published serve, shared with the serve's own tests so what drives
+         a game host here is what drives one there (work/m5-ui-control/progress.md, T7). -->
+    <Compile Include="../Economicon.Session.Tests/ControlClients.cs" Link="ControlClients.cs" />
+    <!-- The one set of steps over the UI methods, linked rather than copied: a windowed host and econ serve
+         answer the same methods, so one file holds the steps and what each answer must look like, and a host
+         whose answers differ from the other's fails on the side that differs
+         (work/m5-ui-control/progress.md, T8). -->
+    <Compile Include="../Economicon.Cli.Tests/ScreenMethodsByWidgetId.cs" Link="ScreenMethodsByWidgetId.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj" />
   </ItemGroup>
 </Project>

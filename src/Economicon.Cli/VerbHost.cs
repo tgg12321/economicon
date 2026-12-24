@@ -31,4 +31,15 @@ internal sealed record VerbHost(TextWriter Output, TextWriter Error, TimeProvide
     /// </summary>
     public Func<BenchmarkHost>? Machine { get; init; }
 
+    /// <summary>
+    /// The presentation views <c>serve</c> opens on a host of its own, so a client can ask the served world
+    /// for a picture of one of them. None handed in, a serve builds no host and loads no graphics at all.
+    /// </summary>
+    public OpenViews[] Presentation { get; init; } = [];
+
+    /// <summary>
+    /// How the screen <c>serve</c> shows is opened, or null when the host handed in none: then a serve
+    /// answers none of the UI methods, because it has no tree to answer them from.
+    /// </summary>
+    public OpenScreen? Screen { get; init; }
 }
