@@ -65,6 +65,12 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
         }
     }
 
+    protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
+        tree.StateOf<TextFieldWidget>(widget).Editable.Text;
+
+    protected internal override bool IsEnabled(WidgetTree tree, int widget) =>
+        tree.StateOf<TextFieldWidget>(widget).Enabled;
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Enabled;
 

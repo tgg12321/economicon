@@ -1230,3 +1230,31 @@ static Economicon.UI.WidgetTree.NumberField.get -> Economicon.Core.NamespacedId
 ~override Economicon.UI.NumberRange.Equals(object obj) -> bool
 ~override Economicon.UI.NumberRange.ToString() -> string
 Economicon.UI.EditableText.Revision.get -> int
+Economicon.UI.ScreenCopy
+Economicon.UI.ScreenCopy.ChildCountOf(int at) -> int
+Economicon.UI.ScreenCopy.Count.get -> int
+Economicon.UI.ScreenCopy.FirstChildOf(int at) -> int
+Economicon.UI.ScreenCopy.Frame.get -> long
+Economicon.UI.ScreenCopy.From.get -> int
+Economicon.UI.ScreenCopy.IdOf(int at) -> System.ReadOnlySpan<char>
+Economicon.UI.ScreenCopy.IsDisabled(int at) -> bool
+Economicon.UI.ScreenCopy.IsFocused(int at) -> bool
+Economicon.UI.ScreenCopy.IsShown(int at) -> bool
+Economicon.UI.ScreenCopy.KindOf(int at) -> System.ReadOnlySpan<char>
+Economicon.UI.ScreenCopy.Limit.get -> int
+Economicon.UI.ScreenCopy.More.get -> bool
+Economicon.UI.ScreenCopy.ParentOf(int at) -> int
+Economicon.UI.ScreenCopy.PixelRectangleOf(int at) -> Economicon.UI.LaidOutRect
+Economicon.UI.ScreenCopy.RectangleOf(int at) -> Economicon.UI.LaidOutRect
+Economicon.UI.ScreenCopy.ScreenCopy() -> void
+Economicon.UI.ScreenCopy.Take(Economicon.UI.WidgetTree! tree, long frame, int from = 0, int limit = 200) -> void
+Economicon.UI.ScreenCopy.TextOf(int at) -> System.ReadOnlySpan<char>
+Economicon.UI.ScreenCopy.Total.get -> int
+Economicon.UI.WidgetTree.IsEnabled(int widget) -> bool
+Economicon.UI.WidgetTree.IsShown(int widget) -> bool
+Economicon.UI.WidgetTree.ParentOf(int widget) -> int
+Economicon.UI.WidgetTree.TextOf(int widget) -> System.ReadOnlySpan<char>
+const Economicon.UI.ScreenCopy.DefaultLimit = 200 -> int
+const Economicon.UI.ScreenCopy.LargestLimit = 2000 -> int
+virtual Economicon.UI.WidgetType.IsEnabled(Economicon.UI.WidgetTree! tree, int widget) -> bool
+virtual Economicon.UI.WidgetType.TextOf(Economicon.UI.WidgetTree! tree, int widget) -> System.ReadOnlySpan<char>

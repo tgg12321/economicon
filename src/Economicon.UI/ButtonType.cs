@@ -49,6 +49,12 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         }
     }
 
+    protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
+        tree.StateOf<ButtonWidget>(widget).Label.Text;
+
+    protected internal override bool IsEnabled(WidgetTree tree, int widget) =>
+        tree.StateOf<ButtonWidget>(widget).Enabled;
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Enabled;
 

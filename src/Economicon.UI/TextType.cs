@@ -26,6 +26,9 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
         list.AddGlyphRun(tree.ContentBoxOf(widget), text.PixelSize, looks.Text, text.Glyphs);
     }
 
+    protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
+        tree.StateOf<TextWidget>(widget).Text;
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
 
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>

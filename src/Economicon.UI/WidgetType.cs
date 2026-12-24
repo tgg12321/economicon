@@ -42,6 +42,21 @@ public abstract class WidgetType
         WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks);
 
     /// <summary>
+    /// What this widget says, which is what an agent reads a screen by: a label, a note, the text of a
+    /// field. A kind that says nothing of its own - a container, or one whose content is rows - leaves this
+    /// alone and answers nothing. The run must belong to state the widget already holds: it is read straight
+    /// into a copy of the screen, so building a string here would allocate on every frame a host copies.
+    /// </summary>
+    protected internal virtual ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) => default;
+
+    /// <summary>
+    /// Whether this widget is turned on. A kind that cannot be turned off leaves this alone and is always
+    /// on. This is what an agent is refused a click by, and it is separate from
+    /// <see cref="TakesPointer"/>, which a kind also answers false to while it is merely covered.
+    /// </summary>
+    protected internal virtual bool IsEnabled(WidgetTree tree, int widget) => true;
+
+    /// <summary>
     /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
     /// disabled button shows neither hover nor press.
     /// </summary>

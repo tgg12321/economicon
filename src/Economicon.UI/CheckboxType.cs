@@ -67,6 +67,12 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
         }
     }
 
+    protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
+        tree.StateOf<CheckboxWidget>(widget).Label.Text;
+
+    protected internal override bool IsEnabled(WidgetTree tree, int widget) =>
+        tree.StateOf<CheckboxWidget>(widget).Enabled;
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<CheckboxWidget>(widget).Enabled;
 

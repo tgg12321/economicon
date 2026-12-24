@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using System.Text;
 
 namespace Economicon.UI;
 
@@ -41,19 +40,74 @@ public sealed partial class WidgetTree
             : _named.GetValueOrDefault(id, NoWidget);
     }
 
-    private string ThePlaceOf(int widget)
+    /// <summary>
+    /// How many characters <see cref="IdOf"/> would answer for a widget, so that a reader can take a run of
+    /// its own buffer for the ID and have <see cref="WriteTheIdOf"/> fill it, rather than being handed a
+    /// string the reader would then have to keep.
+    /// </summary>
+    internal int TheIdLengthOf(int widget)
     {
-        // The walk goes up from the widget, so each step is written in front of the ones below it.
-        var place = new StringBuilder();
+        if (_ids[widget] is { } given)
+        {
+            return given.Length;
+        }
+
+        var length = 0;
+        for (var step = widget; step != Root; step = _widgets[step].Parent)
+        {
+            length += 1 + DigitsOf(step - _widgets[_widgets[step].Parent].FirstChild);
+        }
+
+        return length == 0 ? TheRootsPlace.Length : length;
+    }
+
+    /// <summary>
+    /// Writes what <see cref="IdOf"/> would answer into a run exactly <see cref="TheIdLengthOf"/> long. A
+    /// place is written back to front, because the walk that derives it goes up from the widget.
+    /// </summary>
+    internal void WriteTheIdOf(int widget, Span<char> into)
+    {
+        if (_ids[widget] is { } given)
+        {
+            given.CopyTo(into);
+            return;
+        }
+
+        if (widget == Root)
+        {
+            TheRootsPlace.CopyTo(into);
+            return;
+        }
+
+        var end = into.Length;
         for (var step = widget; step != Root; step = _widgets[step].Parent)
         {
             // A widget's children sit in one span, so which child a widget is, is how far it is from the
             // first.
-            place.Insert(0, step - _widgets[_widgets[step].Parent].FirstChild).Insert(0, Downwards);
+            var child = step - _widgets[_widgets[step].Parent].FirstChild;
+            var digits = DigitsOf(child);
+            child.TryFormat(into.Slice(end - digits, digits), out _, provider: CultureInfo.InvariantCulture);
+            end -= digits + 1;
+            into[end] = Downwards;
+        }
+    }
+
+    private static int DigitsOf(int child)
+    {
+        var digits = 1;
+        for (var rest = child / 10; rest > 0; rest /= 10)
+        {
+            digits++;
         }
 
-        return place.Length == 0 ? TheRootsPlace : place.ToString();
+        return digits;
     }
+
+    private string ThePlaceOf(int widget) =>
+        string.Create(
+            TheIdLengthOf(widget),
+            (Tree: this, Widget: widget),
+            static (into, of) => of.Tree.WriteTheIdOf(of.Widget, into));
 
     private int TheWidgetAtThePlace(string place)
     {
