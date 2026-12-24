@@ -25,7 +25,8 @@ public sealed class SampleSceneArgumentsTests
             SampleSceneArguments.DefaultWidth,
             SampleSceneArguments.DefaultHeight,
             Modded: false,
-            Press: false)));
+            Press: false,
+            Sound: false)));
     }
 
     [Test]
@@ -47,6 +48,24 @@ public sealed class SampleSceneArgumentsTests
     }
 
     [Test]
+    public void Parse_WithTheSoundSwitch_AsksForADevice()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--sound"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Sound, Is.True);
+    }
+
+    [Test]
+    public void Parse_WithNoSoundSwitch_AsksForNoDevice()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Sound, Is.False, "a run opens a device only when its line asks for one");
+    }
+
+    [Test]
     public void Parse_WithEverySetting_ReadsThemAll()
     {
         var arguments = SampleSceneArguments.Parse(
@@ -61,7 +80,8 @@ public sealed class SampleSceneArgumentsTests
             Width: 2560,
             Height: 1440,
             Modded: true,
-            Press: false)));
+            Press: false,
+            Sound: false)));
     }
 
     [Test]

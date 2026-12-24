@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -116,6 +117,11 @@ internal static class SampleSceneRun
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(arguments.Modded, content);
+
+        // Before the host, so the host goes first and its device stops taking samples before the files the
+        // track streams from are closed. Null unless the line asked for sound, and then no frame, no load and
+        // no line of this program reaches a sound at all.
+        using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
         var windowed = arguments.Capture is null;
         using var host = TheHost(log, arguments, packs, windowed);
 
@@ -124,7 +130,8 @@ internal static class SampleSceneRun
         var view = new SceneView(
             SampleSceneModule.DefaultFigures,
             PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
-            TheLookOfTheScene(packs, log, host.Bindings));
+            TheLookOfTheScene(packs, log, host.Bindings, sounds),
+            sounds);
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
@@ -134,6 +141,7 @@ internal static class SampleSceneRun
         // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
         // the way a game would, in a window or on the one frame a capture presses it for.
         SceneView.MapTheRecolour(host.Commands);
+        StartTheSound(host, sounds);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
         frame = clock is null
             ? DrawUntilClosed(host, loading, frame)
@@ -146,6 +154,21 @@ internal static class SampleSceneRun
         }
 
         return report;
+    }
+
+    // Opens the machine's own sound device and starts the track, for a run whose line asked for sound. No
+    // device is not a failure: the log says so once and the run goes on drawing in silence. Its own method,
+    // never inlined, so a run that asked for no sound never reaches a line naming the audio assembly.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StartTheSound(GameHost host, SceneSounds? sounds)
+    {
+        if (sounds is null)
+        {
+            return;
+        }
+
+        host.OpenSound(sounds.Mixer);
+        sounds.PlayTheTheme();
     }
 
     // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
@@ -182,7 +205,8 @@ internal static class SampleSceneRun
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,
             visible: windowed,
-            art: new PackArt(packs.Lookup).Open);
+            art: new PackArt(packs.Lookup).Open,
+            playsSound: arguments.Sound);
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
@@ -271,12 +295,17 @@ internal static class SampleSceneRun
     // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
     // out of that. The pictures a def names are asked for later, on the view's first frame; the font file is
     // read now, because the layout cannot measure the tick without the face it gives.
-    private static SceneLook TheLookOfTheScene(PackSet packs, JsonLinesLog log, InputBindings bindings)
+    private static SceneLook TheLookOfTheScene(
+        PackSet packs, JsonLinesLog log, InputBindings bindings, SceneSounds? sounds)
     {
         IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
         var materials = new PackMaterials();
-        var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load);
+        var load = sounds is null
+            ? ContentLoad.Of(
+                packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load)
+            : ContentLoad.Of(
+                packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load,
+                sounds.Load);
         if (!load.Ok)
         {
             throw new InvalidOperationException(
