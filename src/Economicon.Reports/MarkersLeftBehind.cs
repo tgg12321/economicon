@@ -91,13 +91,20 @@ internal sealed record MarkersLeftBehind(
         RunMarkerFile.Delete(claimed);
     }
 
-    // A marker read as the bytes of one file, so that nothing here holds a file open: the report written
-    // from it writes into the same folder.
+    /// <summary>
+    /// The marker in one file, or none where it is no marker of this shape. Shared for replacing: the run it
+    /// belongs to may still be running and about to write it again, and a file this read held would cost that
+    /// run the marker it was writing (<see cref="RunMarkerFile"/>).
+    /// </summary>
     private static RunMarker? Read(string path)
     {
         try
         {
-            return RunMarker.Parse(File.ReadAllBytes(path));
+            using var file = new FileStream(
+                path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return RunMarker.Parse(bytes);
         }
         catch (Exception)
         {

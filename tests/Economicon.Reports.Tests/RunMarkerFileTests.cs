@@ -151,9 +151,20 @@ public class RunMarkerFileTests
     {
         var markers = RunMarkerFile.In(_reports);
         Assert.That(markers, Has.Length.LessThan(2), "one run, one marker");
+        if (markers.Length != 1)
+        {
+            return null;
+        }
+
         try
         {
-            return markers.Length == 1 ? RunMarker.Parse(File.ReadAllBytes(markers[0])) : null;
+            // Shared for replacing, as the engine reads a marker: a read that held the file would cost the
+            // run that is writing it the marker it was writing.
+            using var file = new FileStream(
+                markers[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[file.Length];
+            file.ReadExactly(bytes);
+            return RunMarker.Parse(bytes);
         }
         catch (IOException)
         {

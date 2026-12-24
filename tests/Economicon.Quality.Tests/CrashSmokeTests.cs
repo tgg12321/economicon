@@ -355,6 +355,159 @@ public class CrashSmokeTests
         });
     }
 
+    /// <summary>
+    /// The crash no code can catch: the test kills its own child by its process id, so no handler of the
+    /// run's own ever runs. The next start finds the marker that run left and makes its report from what is
+    /// on disk - the log the run had written, what it had loaded and the save it can be sent back to - marked
+    /// as a run that did not end, with no error at all (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_KilledByItsProcessId_IsReportedByTheNextStartFromWhatIsOnDisk()
+    {
+        using (var killed = ARunWaitingToBeKilled(TheSave))
+        {
+            WaitUntilThisManyRunsAreReadyToBeKilled(1);
+            killed.KillByProcessId();
+        }
+
+        var next = await RunAsync("handled");
+
+        var report = TheOneReportLeftBehind();
+        var log = report.GetProperty("recentLog").GetProperty("file").GetString()!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(next.ExitCode, Is.EqualTo(Ok));
+            Assert.That(report.GetProperty("uncleanExit").GetBoolean(), Is.True);
+            Assert.That(report.GetProperty("error").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(report.GetProperty("thread").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(
+                report.GetProperty("game").GetString(),
+                Is.EqualTo(Economicon.CrashSmoke.Program.VersionOfThisProgram));
+            Assert.That(report.GetProperty("lastGoodSave").GetString(), Is.EqualTo(TheSave));
+            Assert.That(
+                File.ReadAllLines(Path.Combine(TheOneReportFolder(), log)),
+                Has.Length.EqualTo(TickReached),
+                "the log that run had written reached its report");
+            Assert.That(next.StandardOutput, Does.Contain(TheOneReportFolder()));
+            Assert.That(next.StandardOutput, Does.Contain(TheSave), "the game is told the way back");
+        });
+    }
+
+    /// <summary>
+    /// Two runs started together each leave a marker, and a start reports only the run that is gone: the one
+    /// still going is not a crash and its marker is not the next start's to claim (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_KilledWhileAnotherIsStillGoing_IsTheOnlyRunTheNextStartReports()
+    {
+        var stillGoing = ASaveNamed("the-run-that-goes-on");
+        var wasKilled = ASaveNamed("the-run-that-was-killed");
+        using var goesOn = ARunWaitingToBeKilled(stillGoing);
+        using (var killed = ARunWaitingToBeKilled(wasKilled))
+        {
+            WaitUntilThisManyRunsAreReadyToBeKilled(2);
+            killed.KillByProcessId();
+        }
+
+        var next = await RunAsync("handled");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(next.StandardOutput, Does.Contain(wasKilled));
+            Assert.That(next.StandardOutput, Does.Not.Contain(stillGoing));
+            Assert.That(Directory.GetDirectories(_reports), Has.Length.EqualTo(1), "one run gone, one report");
+        });
+    }
+
+    [Test]
+    public async Task Run_ThatEndedProperly_LeavesNothingForTheNextStartToReport()
+    {
+        await RunAsync("handled");
+
+        var next = await RunAsync("handled");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(next.StandardOutput, Does.Not.Contain(Economicon.CrashSmoke.Program.ARunDidNotEnd));
+            Assert.That(Directory.GetDirectories(_reports), Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task Run_ThatCrashedAndLeftAReport_LeavesNothingForTheNextStartToReport()
+    {
+        await RunAsync("frame");
+
+        var next = await RunAsync("handled");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(next.StandardOutput, Does.Not.Contain(Economicon.CrashSmoke.Program.ARunDidNotEnd));
+            Assert.That(
+                Directory.GetDirectories(_reports),
+                Has.Length.EqualTo(1),
+                "the crash reported itself, and no start reports it again");
+        });
+    }
+
+    // This many runs that wait to be killed have left everything a later start reports them from: a marker
+    // naming the log they were writing and the save they can be sent back to, and lines in that log. The
+    // marker is written off the thread that publishes to it, so a kill before this reports a run that had
+    // published less - which is true of it, and not what these tests are about.
+    private void WaitUntilThisManyRunsAreReadyToBeKilled(int howMany)
+    {
+        Assert.That(
+            SpinWait.SpinUntil(() => RunsReadyToBeKilled() == howMany, RunTimeout),
+            Is.True,
+            $"{howMany} run(s) should have left a marker naming a written log and the way back");
+    }
+
+    private int RunsReadyToBeKilled() =>
+        Directory.GetFiles(_reports, "run-*.marker").Count(ItNamesAWrittenLogAndTheWayBack);
+
+    // False while a marker is being moved into place, which is the one moment a reader cannot open it, and
+    // while the run that wrote it has yet to publish all of that or to put a line of its log in the file.
+    private static bool ItNamesAWrittenLogAndTheWayBack(string marker)
+    {
+        try
+        {
+            // Shared for replacing, as the engine reads a marker: a read that held the file would cost the
+            // run that is writing it the marker it was writing.
+            using var file = new FileStream(
+                marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var written = JsonDocument.Parse(file);
+            return written.RootElement.TryGetProperty("logFile", out var named)
+                && named.GetString() is { } log
+                && ReportJsonText(written.RootElement, "lastGoodSave") is not null
+                && new FileInfo(log).Length > 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ReportJsonText(JsonElement written, string name) =>
+        written.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private RunningCommand ARunWaitingToBeKilled(string save) => RunningCommand.Start(
+        AppContext.BaseDirectory,
+        "dotnet",
+        CrashSmoke,
+        Economicon.CrashSmoke.Program.WaitToBeKilled,
+        "--reports",
+        _reports,
+        "--save",
+        save);
+
+    private string ASaveNamed(string name) => Path.Combine(_reports, name + ".esav");
+
     // Everything a run says before it says what became of its report: the error itself, which must not
     // depend on whether there was anywhere to write a report.
     private static string TheErrorTextOf(CommandResult run) =>

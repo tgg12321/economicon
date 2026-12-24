@@ -18,8 +18,23 @@ public static class Program
 {
     /// <summary>What a run prints when it was asked for something it does not do.</summary>
     public const string Usage =
-        "crash-smoke <frame|simulation|job-worker|background|handled|out-of-memory|second-error|stuck-tick> "
-        + "--reports <folder> --save <file>";
+        "crash-smoke <frame|simulation|job-worker|background|handled|out-of-memory|second-error|stuck-tick"
+        + "|wait-to-be-killed> --reports <folder> --save <file>";
+
+    /// <summary>What a start says about each run before it that did not end properly.</summary>
+    public const string ARunDidNotEnd = "A run did not end properly. Its report is in ";
+
+    /// <summary>What a start says about the save such a run can be sent back to.</summary>
+    public const string TheWayBackIs = "The way back from it is ";
+
+    /// <summary>What a start says about each marker it found and left where it was.</summary>
+    public const string AMarkerLeftAlone = "A marker was left alone: ";
+
+    /// <summary>
+    /// The run asked to be killed: it writes a real log file, so that the report the next start makes of it
+    /// holds the log of a run that was killed, and then waits for a kill that no code of its own can catch.
+    /// </summary>
+    public const string WaitToBeKilled = "wait-to-be-killed";
 
     /// <summary>The version of this program, which stands for the version of the game in a report.</summary>
     public static string VersionOfThisProgram =>
@@ -83,25 +98,24 @@ public static class Program
         var ticks = new SimulationTicks();
 
         // The log writes to nowhere, so whatever the report holds of it came from the ring and not from a
-        // file: a game's log writes to its run folder and keeps the same ring beside it.
+        // file: a game's log writes to its run folder and keeps the same ring beside it. The run that waits
+        // to be killed is the exception - nothing it kept in memory outlives a kill - so that one writes a
+        // real file, as a game does, and tells the guard where it is.
+        var logFile = TheLogFileOf(where, save);
         var recentLog = new RecentLines(RecentLogBytes, RecentLogLines);
+        await using var logStream = logFile is null
+            ? Stream.Null
+
+            // No buffer of the stream's own (a size of one): the log hands its lines to the stream and never
+            // flushes it, so a buffer here would hold the lines of a run that is killed, which are exactly
+            // the lines its report is made of.
+            : new FileStream(logFile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1);
         using var log = new JsonLinesLog(
-            Stream.Null, world: 1, LogLevel.Information, linesPerTick: RecentLogLines, recentLog);
+            logStream, world: 1, LogLevel.Information, linesPerTick: RecentLogLines, recentLog);
         var ticking = log.CreateLogger("crash-smoke.ticks");
         using var guard = CrashGuard.Install(reports, TimeProvider.System, TickAnsweredBy(where, ticks), recentLog);
-
-        // This program is the game of this run, and the only thing it can say about itself truthfully is its
-        // own version: a game publishes its content here too, and a report names whatever was published last.
-        guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
-
-        // The way back: a save of a world that was still well, then one of a world that has faulted, which
-        // the guard refuses. A game calls both from where it really writes a save and finds a fault. This
-        // one is a real file, so a test can see that the report named it and never opened it.
-        await File.WriteAllTextAsync(save, SaveContents).ConfigureAwait(false);
-        guard.SaveWritten(save);
-        guard.WorldFaulted();
-        guard.SaveWritten(save + BrokenStateSuffix);
-
+        await SayWhatTheRunsBeforeThisOneLeftAsync(guard).ConfigureAwait(false);
+        await PublishWhatThisRunIsAsync(guard, save, logFile).ConfigureAwait(false);
         var run = new TickedRun(ticks, log, ticking);
         return where switch
         {
@@ -113,8 +127,70 @@ public static class Program
             "out-of-memory" => WithNoMemoryLeft(guard, run),
             "second-error" => WithASecondErrorWhileTheReportIsWritten(guard, run, save),
             "stuck-tick" => OnTheFrameThread(guard, run),
+            WaitToBeKilled => WaitingToBeKilled(run, log),
             _ => await UnknownPlace(where).ConfigureAwait(false),
         };
+    }
+
+    // Everything this run tells the guard about itself, as a game does while it loads and plays. The log file
+    // comes last on purpose: a marker holds everything published before it was written, so a test that waits
+    // for a marker naming this log knows that everything above is in it too.
+    private static async Task PublishWhatThisRunIsAsync(CrashGuard guard, string save, string? logFile)
+    {
+        // This program is the game of this run, and the only thing it can say about itself truthfully is its
+        // own version: a game publishes its content here too, and a report names whatever was published last.
+        guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
+        await SaveTheWayBackAndThenTheBrokenStateAsync(guard, save).ConfigureAwait(false);
+        guard.LogFile = logFile;
+    }
+
+    /// <summary>
+    /// The way back: a save of a world that was still well, then one of a world that has faulted, which the
+    /// guard refuses. A game calls both from where it really writes a save and finds a fault. The first is a
+    /// real file, so a test can see that the report named it and never opened it.
+    /// </summary>
+    private static async Task SaveTheWayBackAndThenTheBrokenStateAsync(CrashGuard guard, string save)
+    {
+        await File.WriteAllTextAsync(save, SaveContents).ConfigureAwait(false);
+        guard.SaveWritten(save);
+        guard.WorldFaulted();
+        guard.SaveWritten(save + BrokenStateSuffix);
+    }
+
+    // The log file of the run that waits to be killed, beside its save so that each of two runs started
+    // together writes its own. Every other run keeps its log in memory alone.
+    private static string? TheLogFileOf(string where, string save) =>
+        string.Equals(where, WaitToBeKilled, StringComparison.Ordinal) ? save + ".jsonl" : null;
+
+    // What a game would read on start to offer the player the way back, printed so that a test - and the
+    // owner - can see what this start made of the runs before it.
+    private static async Task SayWhatTheRunsBeforeThisOneLeftAsync(CrashGuard guard)
+    {
+        foreach (var run in guard.RunsThatDidNotEnd)
+        {
+            await Console.Out.WriteLineAsync(ARunDidNotEnd + run.Report).ConfigureAwait(false);
+            if (run.LastGoodSave is { } save)
+            {
+                await Console.Out.WriteLineAsync(TheWayBackIs + save).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var ignored in guard.MarkersIgnored)
+        {
+            await Console.Out.WriteLineAsync(AMarkerLeftAlone + ignored).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Runs some ticks, puts them in the log file where a kill cannot take them with it, and then waits for a
+    /// kill. Nothing of this run's own code runs again: what the next start reports of it is what is on disk.
+    /// </summary>
+    private static int WaitingToBeKilled(TickedRun run, JsonLinesLog log)
+    {
+        run.AdvanceToTheFailure();
+        log.Flush();
+        AWaitThatNeverEnds.Wait();
+        return ExitCode.CheckFailed;
     }
 
     // What the report asks for as it renders the manifest. A run asked for a stuck step never answers: the

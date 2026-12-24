@@ -31,6 +31,17 @@ internal sealed class RunningCommand : IDisposable
         return new RunningCommand(process, $"{program} {string.Join(' ', arguments)}");
     }
 
+    /// <summary>
+    /// Kills the program by its process id, as anything outside it would, and returns once it is gone: no
+    /// code of its own runs, which is the crash no engine can catch a report of.
+    /// </summary>
+    public void KillByProcessId()
+    {
+        using var running = Process.GetProcessById(_process.Id);
+        running.Kill();
+        _process.WaitForExit();
+    }
+
     public async Task<CommandResult> WaitAsync(TimeSpan timeout)
     {
         try

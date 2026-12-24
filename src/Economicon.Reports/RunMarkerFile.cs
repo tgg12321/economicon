@@ -19,6 +19,9 @@ namespace Economicon.Reports;
 /// <para>
 /// The file is made under another name and moved into place, which the operating system does as one step, so
 /// a run killed as it writes leaves either the marker it had or the one it was writing, never half of one.
+/// A write that cannot move it into place at all - something held the marker open longer than a read of it
+/// takes - leaves the marker as it was rather than half of one, and what the run published then reaches the
+/// file with the next thing it publishes.
 /// </para>
 /// </remarks>
 internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
@@ -37,6 +40,10 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
     // Six hex digits, as a report folder is named: two runs with one process id - this one and a run from
     // before the id was given out again - still write to files of their own.
     private const int RandomIdDigits = 6;
+
+    // How long a write waits for a reader to let go of the marker (see ItMovesIntoPlace). Long enough for any
+    // read of a file this size, and short enough that a pool thread is never held by it to speak of.
+    private static readonly TimeSpan WhileSomethingReadsIt = TimeSpan.FromMilliseconds(250);
 
     private readonly string _folder;
     private readonly string _path;
@@ -70,7 +77,12 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
     {
         try
         {
-            var markers = Directory.GetFiles(reportsFolder, EveryMarker, SearchOption.TopDirectoryOnly);
+            // Checked again here: Windows matches a pattern against a file's short name as well as its long
+            // one, where "*.marker" can take in the file a marker is written under before it is moved
+            // into place.
+            var markers = Directory.GetFiles(reportsFolder, EveryMarker, SearchOption.TopDirectoryOnly)
+                .Where(path => path.EndsWith(Extension, StringComparison.Ordinal))
+                .ToArray();
             Array.Sort(markers, StringComparer.Ordinal);
             return markers;
         }
@@ -156,6 +168,22 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
         }
     }
 
+    // A file that something else has open cannot be replaced, and what has it open is a reader: a start
+    // looking for runs that did not end, or a tool. That is a moment's read, so the write waits it out rather
+    // than losing what it had to say - the last thing a run publishes is the one nothing comes after to fix.
+    private bool ItMovesIntoPlace()
+    {
+        try
+        {
+            File.Move(_beingWritten, _path, overwrite: true);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
     void IThreadPoolWorkItem.Execute()
     {
         // Cleared before the write, so that a run publishing while this one writes queues another and the
@@ -183,7 +211,10 @@ internal sealed class RunMarkerFile : IDisposable, IThreadPoolWorkItem
                     marker.RenderTo(file);
                 }
 
-                File.Move(_beingWritten, _path, overwrite: true);
+                if (!SpinWait.SpinUntil(ItMovesIntoPlace, WhileSomethingReadsIt))
+                {
+                    Delete(_beingWritten);
+                }
             }
             catch (Exception)
             {
