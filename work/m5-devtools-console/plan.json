@@ -1,0 +1,134 @@
+{
+  "goal": "m5-devtools-console",
+  "outcomes": [
+    "**The tools open over a running screen** on a rebindable key in development builds, and a release build has neither the key nor the assembly loaded.",
+    "**One registry.** The console runs control API methods and commands modules register through `IModule`, and the control API runs the same entries. A test runs one of each from both sides, `TestMod`'s command included, with results, errors, history and completion by name shown.",
+    "**Tunables.** A panel lists each tunable with type, range and value; a change is submitted as a command, applied at the next tick, recorded in the command log and replayed to the same hash. An out-of-range value is refused with the reason.",
+    "**Time controls.** Pause, step one tick and speeds 1 to 5 go through the host's own controls and work while paused.",
+    "**Driven by widget ID.** A test drives every tool through `m5-ui-control` without graphics.",
+    "**Restyled by a data mod:** the tools' screens and theme are an engine pack, and a test pack changes both.",
+    "The tools allocate 0 bytes per frame closed, and 0 bytes per warmed frame open with the console running one command per frame.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Hold the control API's methods and modules' console commands in one registry",
+      "acceptance": [
+        "progress.md holds the decision record: where the registry lives and how an entry declares its name, help and arguments, against at least two other places it could live, with what each costs and what it would take to move it.",
+        "A module registers a console command through `ModuleBuilder` under its own `pack:name`, with help and declared arguments; two modules registering one name fail the world's load with a message naming both.",
+        "The registry answers one ordered list of entries - a host's control API methods and the world's module-registered console commands together - each with its name, help and arguments, with no hash-table order anywhere in the answer.",
+        "`TestMod` registers a console command of its own through its module and it appears in that list, with no engine file naming the mod.",
+        "Every existing control API method keeps its name and its answer: the control API's own tests pass unchanged, and the shipped method listing still lists each method with its arguments."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Create Economicon.DevTools and run an entry from a typed line",
+      "acceptance": [
+        "progress.md holds the decision record: the command line's syntax, how many lines of history are kept and how completion answers a prefix, each against the alternatives considered.",
+        "`Economicon.DevTools` is in `Economicon.slnx` and in every `.github/*.slnf`, has its declared public API file, and an architecture test shows that no simulation-tier assembly and no project in the headless stack references it.",
+        "A typed line runs a control API method and runs a module's console command, `TestMod`'s among them, and answers each result; one test runs one of each from the console side and from the control API, and the two answers agree.",
+        "An unknown name, a missing or malformed argument, and a command that throws, each answer a reason that names what was wrong, and the console goes on taking lines afterwards.",
+        "The lines a console session has run are read back in a fixed order, and a prefix answers every entry whose name starts with it, in the registry's order."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "List every tunable and set one as a command",
+      "acceptance": [
+        "The tools answer every tunable a running world registered, each with its `pack:name`, its type, its minimum, its maximum and its current value, in one fixed order.",
+        "Setting a tunable goes in as the world's own tunable command, is applied at the next tick, and appears in the command log with the value that was set.",
+        "A replay of that command log reaches the same state hash at the same tick as the run that recorded it.",
+        "A value outside the tunable's range, and a tunable no module registered, are each refused with the reason, and neither submits a command."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Pause, step and change speed through the host's own controls",
+      "acceptance": [
+        "progress.md holds the decision record: what tick rate each of the speeds 1 to 5 means and whether those rates are data or code, against the alternatives.",
+        "Pause, resume and step one tick go through the game host's own controls, and a test without graphics shows the tick the world was left at after each.",
+        "Speeds 1 to 5 set the host's tick rate, a speed read back is the one that was set, and a speed outside 1 to 5 is refused with the reason.",
+        "A step and a speed change each take effect while the run is paused, and the run is still paused after both."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Ship the tools' screens and theme as the engine's economicon.devtools pack",
+      "acceptance": [
+        "progress.md holds the decision record: how the three tools are laid out on one overlay and how their screens are split between layout files.",
+        "`packs/economicon.devtools` ships with the engine as an ordinary data pack under that pack ID: the console, the tunables panel and the time controls are layout files in it and their look is a theme file in it, and no engine file builds one of those screens in code.",
+        "The tools open as one view over a running screen and close again, leaving the screen underneath drawing as it was.",
+        "Every widget the tools show carries the ID its layout def gives it, read back through the UI tree.",
+        "`econ content validate --json` lists the pack's screens and its theme by ID with the pack they came from."
+      ],
+      "depends": ["T3", "T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Open the tools on a rebindable key in a development build",
+      "acceptance": [
+        "progress.md holds the decision record: what counts as a development build and what the default key is, against the alternatives.",
+        "The open key is an input binding def in the tools' pack, so a pack that patches it rebinds the tools, and no engine file names a key in code.",
+        "In a development build the key opens the tools over the running screen and closes them again; while they are open the running screen keeps drawing, and when they are closed the key presses the tools took reach the game's screen again.",
+        "A release build has neither: a test shows the tools' assembly is not loaded and the open key is not registered."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Drive every tool by widget ID and hold the frame at zero bytes",
+      "acceptance": [
+        "A test without graphics drives the console, the tunables panel and the time controls by widget ID through the UI control methods, and reads each tool's answer back out of the UI tree.",
+        "A command line typed into the console widget and activated shows that command's result in the console's own widget, and a refused line shows its reason there.",
+        "A tunable set from the panel shows its new value in the panel after the tick that applied it, and an out-of-range entry shows the refusal's reason in the panel.",
+        "Clicking pause, step and a speed shows the run paused, one tick further on, and at the new speed.",
+        "The frame thread allocates 0 bytes per warmed frame with the tools closed, and 0 bytes per warmed frame with them open and the console running one command per frame."
+      ],
+      "depends": ["T6"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Restyle the tools from a data-only test pack",
+      "acceptance": [
+        "A data-only test pack patches the tools' theme and changes one widget of one of their screens, and both changes show in the tools' widget tree and in their resolved theme.",
+        "The engine's own tools pack and the test pack load through one path, and no engine file names the test pack.",
+        "A test pack whose devtools screen names an unknown widget type or an unknown style value fails `econ content validate` with exit 1, each error naming pack, file and line."
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Measure the tools on the owner's PC and record the first baseline",
+      "acceptance": [
+        "The tools open over `table-load` with the console running one command per frame, measured in Release on a quiet PC: 99th percentile at most 6.9 ms and no frame over 13.9 ms.",
+        "The same scene with the tools closed adds at most 0.05 ms to its median frame time.",
+        "Both runs allocate 0 bytes per frame, and progress.md records the numbers, the machine and the scenario, with the baseline stored."
+      ],
+      "depends": ["T7"],
+      "passes": false,
+      "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance) and on a quiet window the orchestrator arranges"
+    }
+  ]
+}
