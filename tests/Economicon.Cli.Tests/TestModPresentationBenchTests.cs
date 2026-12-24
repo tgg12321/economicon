@@ -168,9 +168,9 @@ public class TestModPresentationBenchTests
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
-        var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(TestBench.Machine, AnEngineScene, TheEngineScenesBaseline);
-        baselines.Record(TestBench.Machine, FloorBenchmark.ScenarioName, TheModsBaseline);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, AnEngineScene, TheEngineScenesBaseline);
+        BaselineFile.ReadFrom(path).Record(
+            TestBench.Machine, FloorBenchmark.ScenarioName, TheModsBaseline, ShapeOfTheModsScene(path));
         using var mod = new FloorBenchmark();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -183,6 +183,7 @@ public class TestModPresentationBenchTests
             TestBench.Host,
             [mod.Scenario()]);
 
+        Assert.That(output.ToString(), Is.Not.Empty, $"exit {exitCode}: {error}");
         using var report = JsonDocument.Parse(output.ToString());
         var scenario = report.RootElement.GetProperty("scenarios").EnumerateArray().Single();
         var drawn = scenario.GetProperty("lastTick");
@@ -224,6 +225,34 @@ public class TestModPresentationBenchTests
             // between GPU completions (goal.md, *Visibility*).
             Assert.That(drawn.GetProperty("measuredFrameTime").GetString(), Does.StartWith("CPU"));
         });
+    }
+
+    // What the mod's scene is measured under on this machine, read off a pass of its own: a scene that
+    // declares a shape says what it was measured under only after a pass has drawn
+    // (BenchmarkScenario.MeasuredUnder), because the backend is the device's own answer, so no test can name
+    // the identity its baseline is stored under beforehand. The pass records nothing.
+    private static string ShapeOfTheModsScene(string path)
+    {
+        const string under = " measured under ";
+
+        // A scene of its own for the reading, released before the judged pass starts: one mod's metrics are
+        // registered once, so the same object cannot be measured twice in a process.
+        using var mod = new FloorBenchmark();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Program.Run(
+            ["bench", "testmod", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [mod.Scenario()]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var identity = report.RootElement.GetProperty("scenarios").EnumerateArray().Single()
+            .GetProperty("judged").GetProperty("baselineIdentity").GetString()!;
+        return identity[(identity.IndexOf(under, StringComparison.Ordinal) + under.Length)..];
     }
 
     // The red channel of the pixel at (x, y), which is the warmth the mod's view draws a cell in.
