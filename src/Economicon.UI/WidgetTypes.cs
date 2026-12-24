@@ -38,6 +38,8 @@ public sealed class WidgetTypes
         // text field is, and only the state behind it reads a number out of the text (NumberFieldWidget).
         Register(Engine, new TextFieldType(WidgetTree.NumberField));
         Register(Engine, new TooltipType());
+        Register(Engine, new LineChartType());
+        Register(Engine, new BarChartType());
     }
 
     /// <summary>How many kinds are registered.</summary>

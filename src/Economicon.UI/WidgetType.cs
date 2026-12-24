@@ -107,6 +107,17 @@ public abstract class WidgetType
     }
 
     /// <summary>
+    /// Told that the pointer is over this widget, in every frame it is reported over it, with the frame it
+    /// was reported in: this is where a kind that answers where the pointer is - a chart, which reads the
+    /// point under it - works out what it shows. It is told before the frame is laid out, so what it works
+    /// out here reaches the pixels of that same frame. A kind that cares only that it is hovered reads
+    /// <see cref="WidgetTree.IsHovered"/> instead and leaves this alone.
+    /// </summary>
+    protected internal virtual void Hovered(WidgetTree tree, int widget, PointerFrame frame)
+    {
+    }
+
+    /// <summary>
     /// Offered the pointer while this widget holds the press that began on it: the frame that press began
     /// in, every frame it is still down, and the frame it comes up in, which
     /// <paramref name="frame"/> is read for. This is how a kind that follows the pointer itself - a field

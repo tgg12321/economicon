@@ -63,6 +63,14 @@ public sealed partial class WidgetTree
         _pressing = NoWidget;
         var clicked = PressAndHover(frame);
         TimeTheHover(hoveredBefore, frame.AtMilliseconds);
+
+        // A hovered widget took the pointer, so it has a kind of its own: a container never hovers.
+        var hovered = WidgetOf(_hovered);
+        if (hovered != NoWidget)
+        {
+            _types.TypeOf(_widgets[hovered].Kind)!.Hovered(this, hovered, frame);
+        }
+
         if (_pressing != NoWidget)
         {
             // A widget only takes a press when its kind said it answers the pointer, so it has a kind of its

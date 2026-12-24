@@ -64,18 +64,18 @@ public class TableDrawListTests
 
         Assert.That(_list.Quads.ToArray(), Is.EqualTo(new DrawQuad[]
         {
-            new(new LaidOutRect(0, 0, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(0, 0, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(80, 0, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(120, 0, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(0, 20, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(0, 20, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(80, 20, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(120, 20, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-            new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+            new(new LaidOutRect(0, 0, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(0, 0, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(80, 0, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(120, 0, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(0, 20, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(0, 20, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(80, 20, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(120, 20, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+            new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
         }));
     }
 
@@ -88,15 +88,15 @@ public class TableDrawListTests
 
         Assert.That(_list.GlyphRuns.ToArray(), Is.EqualTo(new DrawGlyphRun[]
         {
-            new(0, 0, 0, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(80, 0, 5, 3, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(120, 0, 8, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(0, 20, 20, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(80, 20, 24, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(120, 20, 25, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(0, 40, 37, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(80, 40, 42, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
-            new(120, 40, 43, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages),
+            new(0, 0, 0, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(80, 0, 5, 3, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(120, 0, 8, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(0, 20, 20, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(80, 20, 24, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(120, 20, 25, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(0, 40, 37, 5, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(80, 40, 42, 1, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
+            new(120, 40, 43, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen),
         }));
     }
 
@@ -180,10 +180,10 @@ public class TableDrawListTests
             Assert.That(_list.Quads.Slice(0, 8).ToArray(), Is.EqualTo(MovedUpByARow(quadsBefore[4..])));
             Assert.That(_list.Quads.Slice(8, 4).ToArray(), Is.EqualTo(new DrawQuad[]
             {
-                new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture),
-                new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-                new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
-                new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture),
+                new(new LaidOutRect(0, 40, RowWidth, 20), Tints.RowBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+                new(new LaidOutRect(0, 40, 80, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+                new(new LaidOutRect(80, 40, 40, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
+                new(new LaidOutRect(120, 40, 60, 20), Tints.CellBox, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
             }));
         });
     }
@@ -202,8 +202,8 @@ public class TableDrawListTests
         Assert.Multiple(() =>
         {
             // The runs of rows 1 and 2 moved up a row; their glyphs, which are cell-relative, did not move.
-            Assert.That(_list.GlyphRuns[0], Is.EqualTo(new DrawGlyphRun(0, 0, 0, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages)));
-            Assert.That(_list.GlyphRuns[5], Is.EqualTo(new DrawGlyphRun(120, 20, 23, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages)));
+            Assert.That(_list.GlyphRuns[0], Is.EqualTo(new DrawGlyphRun(0, 0, 0, 4, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen)));
+            Assert.That(_list.GlyphRuns[5], Is.EqualTo(new DrawGlyphRun(120, 20, 23, 12, PixelSize, Tints.Text, TheFrame, UiDrawList.GlyphPages, UiDrawList.TheScreen)));
             Assert.That(_list.Glyphs.Slice(0, glyphsBefore.Length).ToArray(), Is.EqualTo(glyphsBefore));
         });
     }

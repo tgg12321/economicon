@@ -87,7 +87,7 @@ public sealed partial class TypingLoad : IDisposable
         var panels = WidgetPanels.PanelsThatFit(widgets - 1);
         var extraLabels = widgets - 1 - WidgetPanels.WidgetsOf(panels);
         _scene = UiScene.Of(
-            name, widthInPixels, heightInPixels, SpritesOf(panels, extraLabels));
+            name, widthInPixels, heightInPixels, SpritesOf(panels, extraLabels), UiScene.NoLines);
         try
         {
             (_tree, _panels, _field, _fieldWidget, _list) =

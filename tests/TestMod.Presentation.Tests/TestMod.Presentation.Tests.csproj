@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>TestMod.Presentation.Tests</RootNamespace>
+    <!-- A background collection charges this thread bytes nobody allocated, which the engine's allocation
+         measurement refuses outright, so the mod's allocation tests need it off as every other test project
+         that measures does. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The stand-in presentation mod. A test project of its own because it needs a GPU device, which the
@@ -12,6 +16,9 @@
     <!-- A theme reaches the mod's own widget kind as pack content, which is loaded through the content
          loader and its def type registry (work/m5-themes-text, T7). -->
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The engine's allocation measurement, which the mod's own widget kinds are held to as the engine's
+         own are (performance rule). -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test helpers the engine's own test projects already own, compiled in rather than copied: a thread of

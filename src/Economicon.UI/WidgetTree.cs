@@ -69,6 +69,12 @@ public sealed partial class WidgetTree
     /// </summary>
     public static NamespacedId Tooltip => new("engine:tooltip");
 
+    /// <summary>A widget showing one <see cref="LineChartWidget"/>: a plot, its axes and its series.</summary>
+    public static NamespacedId LineChart => new("engine:line-chart");
+
+    /// <summary>A widget showing one <see cref="BarChartWidget"/>: a plot, its axes and one bar a value.</summary>
+    public static NamespacedId BarChart => new("engine:bar-chart");
+
     /// <summary>
     /// A container that places its children top to bottom like a column, moves them up by how far it is
     /// scrolled, and clips them to its own content box.
@@ -195,38 +201,6 @@ public sealed partial class WidgetTree
             box.Y + padding.Top,
             AtLeastNothing(box.Width - padding.Left - padding.Right),
             AtLeastNothing(box.Height - padding.Top - padding.Bottom));
-    }
-
-    /// <summary>
-    /// Where a widget sits in the pixels of the target it was last laid out for: each edge of its logical
-    /// rectangle rounded once, so that widgets sharing a logical edge share its pixel too.
-    /// </summary>
-    public LaidOutRect PixelRectangleOf(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return PixelsOf(_widgets[widget].Rectangle);
-    }
-
-    /// <summary>
-    /// Where a logical rectangle of this screen sits in the pixels of the target it was last laid out for,
-    /// rounded the same way a widget's own rectangle is. What a widget lays out inside itself, such as a
-    /// table's cells, is in the same logical units as the tree, and this is how it reaches pixels.
-    /// </summary>
-    public LaidOutRect PixelsOf(LaidOutRect logical)
-    {
-        ThrowIfThereAreNoPixelsYet();
-        return _scale.PixelsOf(logical);
-    }
-
-    /// <summary>
-    /// How far along a point this many pixels from a widget's own edge stands, in the logical units the
-    /// screen is laid out in: how a widget that answers where inside its own content the pointer landed -
-    /// the caret of a text field - reads a pointer's pixels.
-    /// </summary>
-    public int LogicalAt(int pixels)
-    {
-        ThrowIfThereAreNoPixelsYet();
-        return _scale.LogicalAt(pixels);
     }
 
     /// <summary>

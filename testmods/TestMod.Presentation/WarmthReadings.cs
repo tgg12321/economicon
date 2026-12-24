@@ -42,6 +42,13 @@ public sealed partial class WarmthReadings : IPublicationWriter<WarmthReading>
     [Bound]
     public partial RowsOf<WarmthReading> Cells { get; }
 
+    /// <summary>
+    /// How warm the whole floor has grown, which is what the mod's own line chart follows: the sum of every
+    /// cell's warmth as the newest publication left it.
+    /// </summary>
+    [Bound]
+    public partial long FloorWarmth { get; set; }
+
     /// <summary>The tick the rows now held came from, as a screen shows it, or empty before the first.</summary>
     [Bound]
     public partial string TakenAt { get; set; }
@@ -74,11 +81,23 @@ public sealed partial class WarmthReadings : IPublicationWriter<WarmthReading>
         }
 
         this.Cells.Take(published.Rows);
+        FloorWarmth = WarmthOf(published.Rows);
         Tick = published.Tick;
         TakenAt = Tick.ToString(CultureInfo.InvariantCulture);
         WholeFloor = this.Cells.RowCount == FloorModule.Width * FloorModule.Height;
         this.Handover.Release();
         return true;
+    }
+
+    private static long WarmthOf(ReadOnlySpan<WarmthReading> cells)
+    {
+        var warmth = 0L;
+        foreach (var cell in cells)
+        {
+            warmth = checked(warmth + cell.Warmth);
+        }
+
+        return warmth;
     }
 
     /// <summary>

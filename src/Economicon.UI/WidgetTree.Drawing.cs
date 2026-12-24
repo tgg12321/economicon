@@ -82,6 +82,9 @@ public sealed partial class WidgetTree
     // scroll container above it, and nothing written later is drawn over it.
     private void WriteWhatIsDrawnOverEverything(UiDrawList list)
     {
+        // Its own layer, so the renderer draws it over every quad, line and glyph run the screen wrote and
+        // not only over the quads the drawer happened to walk before it.
+        list.DrawOverTheWholeFrame();
         for (var drawn = 0; drawn < _drawnCount; drawn++)
         {
             var widget = _drawn[drawn];

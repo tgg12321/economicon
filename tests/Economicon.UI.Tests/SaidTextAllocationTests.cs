@@ -66,7 +66,7 @@ internal sealed class SaidTextAllocationTests
                 // Two digits in every frame: a number that gained one would grow the widget's buffer, which
                 // is what text getting longer costs once and not what a frame costs.
                 _view.Warmth = 10 + (run % 90);
-                written = _bound.Refresh();
+                written = _bound.Refresh(tick: 0);
                 _tree.LayOut(ScreenWidth, ScreenHeight);
             });
 
@@ -88,7 +88,7 @@ internal sealed class SaidTextAllocationTests
             MeasuredFrames,
             _ =>
             {
-                written = _bound.Refresh();
+                written = _bound.Refresh(tick: 0);
                 _tree.LayOut(ScreenWidth, ScreenHeight);
             });
 

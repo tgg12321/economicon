@@ -159,7 +159,7 @@ internal sealed class SaidTextTests
         _bound.Says(label, _texts, Place);
         _bound.Fills(label, "Place", _view.Text);
 
-        Assert.That(_bound.Refresh(), Is.Zero);
+        Assert.That(_bound.Refresh(tick: 0), Is.Zero);
     }
 
     // Acceptance of T8: a published value fills the texts that use it again and leaves the others alone.
@@ -178,7 +178,7 @@ internal sealed class SaidTextTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_bound.Refresh(), Is.EqualTo(1));
+            Assert.That(_bound.Refresh(tick: 0), Is.EqualTo(1));
             Assert.That(warmth.Text, Is.EqualTo("Warmth 7."), "the text the value that moved fills");
             Assert.That(place.Text, Is.EqualTo("At Rimehold."), "the text it does not fill");
         });
@@ -204,7 +204,7 @@ internal sealed class SaidTextTests
         reads = 0;
 
         _view.Warmth = 7;
-        _bound.Refresh();
+        _bound.Refresh(tick: 0);
 
         Assert.That(reads, Is.Zero);
     }
@@ -221,7 +221,7 @@ internal sealed class SaidTextTests
 
         _view.Place = "Rimehold";
 
-        Assert.That(_bound.Refresh(), Is.EqualTo(2));
+        Assert.That(_bound.Refresh(tick: 0), Is.EqualTo(2));
     }
 
     [Test]

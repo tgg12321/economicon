@@ -74,7 +74,8 @@ public sealed partial class WidgetsLoad : IDisposable
 
         var panels = WidgetPanels.PanelsThatFit(widgets);
         var extraLabels = widgets - WidgetPanels.WidgetsOf(panels);
-        _scene = UiScene.Of(name, widthInPixels, heightInPixels, WidgetPanels.SpritesOf(panels, extraLabels));
+        _scene = UiScene.Of(
+            name, widthInPixels, heightInPixels, WidgetPanels.SpritesOf(panels, extraLabels), UiScene.NoLines);
         try
         {
             _tree = new WidgetTree();
