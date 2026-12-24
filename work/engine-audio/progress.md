@@ -1528,3 +1528,64 @@ No finding was disagreed with.
   entry it does not use, and `Economicon.Core` is untouched. The summary must list it as a check by hand.
 - A5 (the control API half of the JSON view waits for a host that owns a mixer) and A4 (which T12 now
   replaces) both belong in the summary's Details.
+
+## 2026-12-24 — T11: a caller can come back to a track that is still fading out
+
+Adversary round 1, finding 1. `PackMusic.CrossFadeTo` and `PackMusic.Play` read "already playing" as
+"nothing to do", so the fade out an earlier cross-fade had started on that track kept running and the track
+the caller had just asked for died a fade later.
+
+**What changed.** `Fade` now holds one idea, *where the voice stands on the quarter turn*, read the same way
+in both directions (`Place`: a fade out counts down to nothing, a fade in counts up from it). Two things fall
+out of that:
+
+- A fade that starts over one already running starts at the gain the voice has reached (`Fade.Start`), so
+  neither direction steps. That fixes the same mistake on the way out as well: before this, cross-fading away
+  from a track still fading *in* jumped it to full scale and then dropped it, which the three-track round trip
+  reaches.
+- `Fade.BackUp` turns a fade out around: the voice rises back to its own volume over the time it has already
+  fallen through, from the gain it had reached. `Mixer.BringMusicBackUp` does it to a music voice,
+  `PackMusic.Play` and `PackMusic.CrossFadeTo` call it for the track the caller came back to, and a track that
+  is not fading out is still left exactly where it was.
+
+`Mixer.Streaming.Fading` and `Fade.Fading`, both dead, are gone; `Fade.FadingOut` replaces them and is what
+`Streaming.BackUp` asks before turning a fade around.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 297.7s`, no new notes for review. The
+audio suite is 170 tests (was 164), none skipped. New tests, each shown red before the fix:
+
+- `CrossFadeTo_BackToATrackStillFadingOut_LeavesItTheOnlyOnePlaying`,
+  `CrossFadeTo_RoundThreeTracksAndBackToTheFirst_LeavesItTheOnlyOnePlaying` and
+  `Play_OfATrackStillFadingOut_LeavesItPlaying` (PackMusicTests) all fail with "was left to die" and "still
+  playing" when `PackMusic.cs` alone is reverted.
+- `BringMusicBackUp_OnATrackPartWayThroughAFadeOut_CarriesItsGainOnAndEndsAtItsOwnVolume` and
+  `FadeOut_OverATrackPartWayThroughAFadeIn_FallsFromTheGainItHadReached` (MixerMusicTests) read the gain
+  straight off a track sounding at full scale in one channel. Mutating `Fade.Start` back to `_left = frames`
+  gives 0.000131 where 0.7071 is expected (the recovery starts from silence) and 0.99997 where 0.7071 is
+  expected (the fade out jumps to full scale).
+- `CrossFadingBetweenTwoTracksAndBackAgain_AllocatesNothing` extends MixerAllocationTests: 500 measured rounds
+  of `CrossFadeTo` out, `CrossFadeTo` back and `Play`, with nothing rendered between them so every round comes
+  back to a track the round before left fading out. 0 bytes.
+
+**Looked at it.** The verb the review reproduced the fault with, with the same scratch pack of two tracks:
+`econ audio packs/economicon.audio <pack> --music many:t0 --music many:t1 --music many:t0 --device dummy
+--render 120000 --json` now answers one voice playing — `"sound":"many:t0"`, `"heardAt":1`, 0 starvations, 0
+underruns — where it answered `"playing":[]` on cd663767.
+
+### Decision: what shape a track comes back in (T11, 2026-12-24)
+**Options:** (a) *Jump to its own volume.* One line, but acceptance asks for no step in the samples, and a
+jump from part way down a fade is a click a player hears. (b) *Rise over the cross-fade's own `seconds`.* The
+caller's number, but a track at 0.99 would then crawl back over the whole fade, and `Play`, which takes no
+seconds, would have no number to use at all. (c) *Turn the fade around: rise over the time it has already
+fallen through, from the gain it had reached.* One rule for `Play` and `CrossFadeTo` alike, no new parameter,
+and exact rather than rounded, because the quarter cosine makes a fade out with a fraction of its length left
+sound at the gain a fade in has with the rest of its own length left — so what is still to rise is exactly
+what had already fallen.
+**Sources:** the shape is this repo's own (the quarter cosine recorded at T2); the readings above are the
+experiment. A track one eighth of the way out comes back in one eighth of a fade; one nearly out comes back
+over nearly a whole fade, which is what a listener expects of a track that had almost gone.
+**Chosen:** (c). Cheap to reverse: `Fade.BackUp` is one line and `Mixer.BringMusicBackUp` would gain a
+`seconds` parameter if the owner wants the caller's number instead.
+
+**Follow-up noticed.** What a mixer reports as playing (`PlayingSound`) still says nothing about a fade, so an
+agent reads the gain only through `heardAt` in the verb's JSON. Nothing in the repo needs more than that.
