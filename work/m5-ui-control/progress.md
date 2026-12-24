@@ -724,3 +724,83 @@ so the goal stops here until one of those arrives.
 - A disabled widget still answers no pointer but now blocks it (`BlocksPointer`), so nothing behind it is clicked.
 - T7, T8: use the control server in `Economicon.Session` and the pattern `m4-control-screenshots` left in the host.
   Never show a window on the owner's PC in a test: hidden or offscreen only.
+
+## 2026-12-24, T7: the UI methods answer from a windowed host started with --control
+
+**What changed.** A game host showing a screen now answers six control methods: `ui:tree` reads the screen as
+the JSON T2 defined, and `ui:click`, `ui:focus`, `ui:type`, `ui:scroll` and `ui:sort` drive it by widget ID as
+T4 and T5 taught the screen to be driven. They live in `src/DrivenHost/ScreenControl.cs` beside the control
+wiring `m4-control-screenshots` left there, compiled into the programs that compose both a window and the
+serve rather than shared as an assembly, and they are registered into the serve from the presentation side:
+`Economicon.Session` holds the server, no presentation project reaches it, and no headless or sim-tier
+assembly reaches `Economicon.UI` (`PresentationArchitectureTests`, unchanged).
+
+The engine's own windowed host is the host that serves them. `Economicon.RenderSmoke --host --control <folder>`
+now builds `CheckScreen` (`src/Economicon.RenderSmoke/CheckScreen.cs`): a toolbar whose first button is bound
+to this run's one command and whose second is turned off, a page holding three times what it shows, a field to
+type in and a table of three goods showing two under a header. Every frame the run draws lays it out and
+serves it at the frame point (`DrivenTicks`'s `drewAFrame`), the ones drawn while a request waits among them.
+The run's world gained `CheckWorldModule`: one store of one number and the command that writes it, so a click
+on the bound button has somewhere to land and nothing else moves the run's state.
+
+The six methods are in the shipped listing (`src/Economicon.Cli/ServedScreen.cs`) with the arguments each
+takes, so `econ call` reaches a hosted screen with no list of its own and refuses a misspelled method before
+connecting.
+
+**How a request is answered without the frame waiting on itself.** A control method runs on the thread that
+draws, between frames, and the screen is copied at the point of a *later* frame - so a read answered where the
+request runs would wait for a frame that cannot come until it returns. The request instead hands the read to a
+thread of its own and draws the run's own frames until it is answered, which is the shape a screenshot already
+has (`DrivenTicks.WaitForTheFile`). The frame point still takes the copy and the JSON is still written off the
+frame thread; copying those bytes into the client's own writer is the whole of what the frame pays (A9).
+
+**Decisions and assumptions.** A9: a request draws the run's frames while its answer is written off the frame
+thread. A10: a click goes through a step the host hands in (`DrivenClick`), because the widget a click landed
+on gives whatever command it was bound to and that is the game's own step; the other four inputs are the
+screen's answer and nothing else. A11 (owner review): the check's screen is laid out and served but not drawn,
+because drawing widgets needs a font pack the check loads none of. Chose `ui:` over `screen:` for the method
+prefix: the goal, the design doc and the engine all call it the UI. A refusal is answered under its own name
+with the first letter lowered (`takesNoSort`), read off the name rather than listed, so a reason added later
+is answered by its name and never as a number nothing documents. `FixedAdvanceFace` moved from
+`src/Economicon.Cli/` to `src/DrivenHost/` and is linked into econ and the check: both programs lay a screen
+out in it and a fourth copy of that face was not worth writing. `HostControl.TryOpenTheArguments` became
+`internal` so the screen's argument reader opens a request the same way the world's methods do.
+`ServedMethods.cs` passed the 400-line guard, so the screen's methods are a type of their own
+(`ServedScreen`): one type's static fields may not be split across files and be sure of their order (MA0195).
+
+**Evidence.** `GREEN in 145.1s` (build 18.1s, fast tests 119.4s, guard scan 7.5s). New tests:
+`ScreenControlTests` (19: the method names, the tree with every widget of the screen and its paging, a table's
+rows and row total, the answer written off the thread that draws while the run keeps drawing, a click on the
+bound button showing in the run's state after the tick that applies it, a click refused as `disabled` and as
+`noSuchWidget` with the run answering onward, focus, typed text, a scroll offset and a sort each showing in
+the tree read after it, every method on a host with no screen open refused by name at once, three methods
+given an argument they do not take refused with which name it was and what they do take, and every refusal's
+own name), `ScreenServeTests` (2: a real client over one real connection reading the tree, clicking the bound
+button and seeing the click in the next read, and a client naming an argument a method does not take refused
+without the connection ending), and `CallCommandTests.Call_WithNoMethod_ListsTheScreenMethods...` (6: each
+method in the shipped listing with the arguments it takes).
+
+**The tests were proved to bite**, each break reverted after. Answering on the frame thread instead of off it
+deadlocked until the read's own thirty-second deadline, which is exactly the hitch this task's pumping exists
+to prevent. Dropping the bound-command step from the host's click left `CommandsGiven` at 0 and the run's
+state hash where it was. Skipping the unknown-argument refusal let `{"frm":0}` and `{"widget":"buy","notches":1}`
+through unanswered and left `ui:scroll` complaining about a missing `notches` rather than about the `column`
+that was wrong.
+
+**What I looked at, not only the tests.** The check program started invisible with
+`--host --control <folder>` and driven with the `econ` that ships, over the connection file it published.
+`econ call ui:tree` came back `frame 66, total 8` with `buy` `160 by 24` carrying `"command": "Load"`,
+`locked` `disabled: true`, `page` with `scrollOffset 0, scrollLimit 80`, `name` with `caret 0`, and `goods`
+showing `cloth 30` and `ale 50` of three with `next: 2`. Then `ui:click --widget buy` -> `none at frame 71`,
+`ui:sort --widget goods --column 1` -> `none`, `ui:type --widget name --text ale` -> `none`,
+`ui:scroll --widget page --notches -1` -> `none`, `ui:click --widget locked` -> `disabled`,
+`ui:click --widget ghost` -> `noSuchWidget`. The tree read after them showed `page` at `scrollOffset 48`,
+`name` holding `"ale"` with `caret 3` and `focused: true`, and `goods` at `sortedColumn 1` with its rows now
+`iron 10` then `cloth 30`. `host:stop` ended the run at tick 1136.
+
+**Notes for review.** This task added none: the five the check lists are T5's and T6's.
+
+**Follow-ups.** The check's screen is served but not drawn (A11); `m5-sample-screen` is where a drawn screen
+belongs. `econ serve` does not answer the six methods yet - `ui:tree`'s own description already says a served
+world answers it only where a screen was handed in, which is T8. A read and an input still share one slot, so
+a second client waits for the first; nothing in the goal reads a screen from two clients at once.

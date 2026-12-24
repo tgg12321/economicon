@@ -28,8 +28,8 @@ internal readonly record struct ScreenArguments(
     string Method,
     string? NamedWidget,
     string? TypedText,
-    long? WheelNotches,
-    long? SortedColumn,
+    int? WheelNotches,
+    int? SortedColumn,
     int From,
     int Limit,
     int FromRow,
@@ -42,12 +42,10 @@ internal readonly record struct ScreenArguments(
     public string Text => TypedText ?? throw Needs("the text to type, named 'text'");
 
     /// <summary>How far the wheel turned, which <see cref="ScreenControl.Scroll"/> needs.</summary>
-    public int Notches =>
-        WholeThatFits(WheelNotches ?? throw Needs("how far the wheel turned, named 'notches'"), "notches");
+    public int Notches => WheelNotches ?? throw Needs("how far the wheel turned, named 'notches'");
 
     /// <summary>Which column to sort by, which <see cref="ScreenControl.Sort"/> needs.</summary>
-    public int Column =>
-        WholeThatFits(SortedColumn ?? throw Needs("which column to sort by, named 'column'"), "column");
+    public int Column => SortedColumn ?? throw Needs("which column to sort by, named 'column'");
 
     /// <summary>Reads what the request asked <paramref name="method"/> for.</summary>
     /// <exception cref="InvalidOperationException">
@@ -105,8 +103,8 @@ internal readonly record struct ScreenArguments(
     {
         string? widget = null;
         string? text = null;
-        long? notches = null;
-        long? column = null;
+        int? notches = null;
+        int? column = null;
         if (!HostControl.TryOpenTheArguments(request, out var reader))
         {
             return new ScreenArguments(method, null, null, null, null, 0, 0, 0, 0);

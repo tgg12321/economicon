@@ -137,3 +137,46 @@ is far longer than a frame loop takes to reach its next point on the busiest mac
 a loop that has stopped.
 **To change it later:** one constant and the one wait it guards; a caller that wants its own deadline would
 need it as a parameter.
+
+## A9 (T7, 2026-12-24): A control request draws the run's own frames while its answer is written
+**Question:** A control request runs on the thread that draws, and the screen is copied at a point of a later
+frame. How is a read answered without the two waiting on each other?
+**Options:** Copy the screen where the request runs, which is between frames and so would read a screen the
+frame has not laid out this frame and put the whole serialization on the frame thread; or have the request
+draw the run's own frames while the answer is written on a thread of its own, which is what a screenshot
+already does (`DrivenTicks.WaitForTheFile`).
+**Chosen:** the second. The request hands the read to a thread of its own and draws frames until it is
+answered, so the frame point still takes the copy, the JSON is still written off the frame thread, and
+nothing waits on anything it is itself holding. Answering on the frame thread instead was tried and deadlocks
+until the read's own thirty-second deadline, which is the test that holds it
+(`Tree_IsWrittenOffTheThreadThatDrawsAndTheRunKeepsDrawingWhileItIs`).
+**To change it later:** one wait in the screen's control wiring, and the frame-drawing callback each host
+hands it. Nothing about the frame point, the answer or the method names would move.
+
+## A10 (T7, 2026-12-24): A click through the control API goes through the host's own click step
+**Question:** Clicking is the one input a game does something more with - the widget the click landed on gives
+whatever command it was bound to. Should the control wiring click the screen itself, or ask the host to?
+**Options:** Click the screen directly, which is one line and the same for every host, but then a button
+bound to a command gives nothing: the screen answers a refusal and not the widget the click reached, and
+binding is the game's own step with that widget. Or have the host hand in how it clicks, which is the step its
+own frame already takes with what reporting the pointer answered.
+**Chosen:** the host hands it in (`DrivenClick`). The other four inputs are the screen's answer and nothing
+else, so the wiring makes those itself; a click is the one that reaches the game. Nothing calls a widget's
+handler behind the screen's back either way - the click still goes through the pointer and hit testing.
+**To change it later:** one delegate and the one argument each host passes. The alternative is for the screen
+itself to answer which widget a click by ID landed on, which would be a change to the engine's own API.
+
+## A11 (T7, 2026-12-24): Owner review: the check's own screen is read and driven but not drawn
+**Question:** Should the engine's host check draw the screen it serves, or only lay it out and serve it?
+**Options:** Lay it out and serve it, which is what every acceptance item of this task is about and costs the
+check nothing; or draw it too, which needs a face that rasterizes glyphs and so a font pack beside the
+program - the check loads no packs at all, and the face it measures with
+(`src/DrivenHost/FixedAdvanceFace.cs`) draws nothing by design. Drawing would add the glyph supply, atlas,
+text drawer and UI drawer a screen needs, which is the composition `m5-sample-screen` exists to write once,
+in a game, where it belongs.
+**Chosen:** lay out and serve only. `src/Economicon.RenderSmoke/CheckScreen.cs` lays the screen out every
+frame and serves it at the frame point; the window still shows the run's clear colour. This is worth the
+owner's eye because his own check reads "click a button by its ID and see it change on screen": he will see
+every click in the tree that comes back, and in a window only once the sample screen is built.
+**To change it later:** a font pack beside the check program and a view that draws the screen's draw list.
+Nothing about the methods, the frame point or the answers would move.

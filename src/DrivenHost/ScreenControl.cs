@@ -121,15 +121,18 @@ internal static class ScreenControl
     /// other field of this API is spelled. Read off the name rather than listed here, so a reason added to
     /// <see cref="InputRefusal"/> is answered by its name and never as a number nothing documents.
     /// </summary>
-    public static string NameOf(InputRefusal refusal) =>
-        string.Create(
-            refusal.ToString().Length,
-            refusal.ToString(),
-            static (written, reason) =>
+    public static string NameOf(InputRefusal refusal)
+    {
+        var reason = refusal.ToString();
+        return string.Create(
+            reason.Length,
+            reason,
+            static (written, name) =>
             {
-                reason.CopyTo(written);
+                name.CopyTo(written);
                 written[0] = char.ToLowerInvariant(written[0]);
             });
+    }
 
     // The tree, written off the frame thread into a buffer of its own and copied into the client's writer
     // here: copying the bytes over is the whole of what the frame pays for a read

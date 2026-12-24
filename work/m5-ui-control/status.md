@@ -1,3 +1,3 @@
-**Now:** Everything that can be built is built; waiting on the other screen work to be merged
-**Health:** stuck
-**Updated:** 2026-12-24T09:49:01Z
+**Now:** Claude reads and clicks a running game's screen from the command line; 7 of 9 steps done
+**Health:** on-track
+**Updated:** 2026-12-24T11:35:20Z
