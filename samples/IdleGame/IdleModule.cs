@@ -187,6 +187,30 @@ public sealed class IdleModule : IModule
     /// </summary>
     public static readonly NamespacedId StandingWorkshops = new("idle:workshops");
 
+    /// <summary>
+    /// What a screen shows the purse from: the coins the player has to spend, in the one row the game keeps
+    /// them in. A screen reads this and never the store a tick writes, as every reader of a publication does.
+    /// </summary>
+    public static readonly NamespacedId Purse = new("idle:purse");
+
+    /// <summary>
+    /// What a screen shows the market from: one row per good in the order the load numbers them, carrying
+    /// how many units are in stock and what one of them sells for now.
+    /// </summary>
+    public static readonly NamespacedId GoodsOnOffer = new("idle:goods");
+
+    /// <summary>
+    /// What a screen shows the workshops from: one row per kind of workshop, carrying how many of that kind
+    /// stand and what the next one costs.
+    /// </summary>
+    public static readonly NamespacedId KindsOwned = new("idle:workshop-kinds");
+
+    /// <summary>
+    /// What a screen shows the upgrades from: one row per upgrade the content holds, carrying whether the
+    /// player has bought it. What it costs is the def's own and never changes, so it is not published.
+    /// </summary>
+    public static readonly NamespacedId UpgradesBought = new("idle:bought-upgrades");
+
     /// <summary>The system that records the workshops a new game starts with.</summary>
     public static readonly NamespacedId Founding = new("idle:founding");
 
@@ -270,6 +294,34 @@ public sealed class IdleModule : IModule
             {
                 Components = [WorkshopKind],
                 Reads = [WorkshopKind],
+            });
+        AddScreenPublications(builder);
+    }
+
+    // What a screen of the game shows, one publication per shape of row: the purse is one row, the goods are
+    // a row each, the kinds of workshop are a row each and so are the upgrades. They are apart because a
+    // publication's rows are the rows of the stores it copies, and these stores are of four different
+    // lengths; a screen subscribes to whichever of them it shows.
+    private static void AddScreenPublications(ModuleBuilder builder)
+    {
+        builder.AddPublication(
+            new PublicationDeclaration(Purse, new PublishedColumn(Coins, CoinCount)) { Reads = [Coins] });
+        builder.AddPublication(
+            new PublicationDeclaration(
+                GoodsOnOffer, new PublishedColumn(Stock, StockCount), new PublishedColumn(Prices, GoodPrice))
+            {
+                Reads = [Stock, Prices],
+            });
+        builder.AddPublication(
+            new PublicationDeclaration(
+                KindsOwned, new PublishedColumn(Kinds, WorkshopsOwned), new PublishedColumn(Kinds, NextCost))
+            {
+                Reads = [Kinds],
+            });
+        builder.AddPublication(
+            new PublicationDeclaration(UpgradesBought, new PublishedColumn(Owned, UpgradeOwned))
+            {
+                Reads = [Owned],
             });
     }
 
