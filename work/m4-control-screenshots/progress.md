@@ -1430,3 +1430,55 @@ though it were a property; it now says it is an observation about those runs, th
   let the review judge that. Do not leave the slow run out of the record.
 - Repeat a miss before it counts, on the PC as it is; the owner does not need to close anything. Keep runs short.
 - **Do not wait for online runs in a session.**
+
+## 2026-12-24, T11: every controlled run has an address of its own
+A game host is given its run folder on its command line (`--control <folder>`), so two hosts can serve out of
+folders named alike; both asked the operating system for pipe `economicon-<folder name>`. Two listeners of one
+pipe name do not collide: Windows treats them as instances of one name and hands a connecting client whichever
+instance is waiting, so a client that read one run's connection file reached the other run half the time and
+was refused there as carrying the wrong token. `ControlListener.Start` now listens on an address of its own,
+named after what it was given and then after itself (8 base64url characters, 48 bits, from
+`RandomNumberGenerator`); the loopback transport already bound a port of its own, so both transports now give
+one listener one address. `ControlServer` still names the pipe after the run, and the run id a client attaches
+by is still the run folder's own name (A2): only the transport address became unique.
+
+**Which of the two fixes, and why.** The task allowed either a unique address per serve or a loud failure at
+`ControlListener.Start` when the address is taken. Unique address: a second host named alike is a legitimate,
+independent run, and *Done when* 2 says independent runs have independent endpoints, so refusing to serve it
+would fail the goal. A loud failure is also not available on this listener as built: `AcceptAsync` opens the
+next instance of the name while the current connection is still open, so a listener capped at one instance
+would throw on its own second accept, not only on another host's. The uniqueness went into the listener, not
+into `ControlServer`, because that is where the knowledge lives that two listeners of one name share it, and
+the loopback path already worked that way; it also keeps `ControlServer.cs` under the 400-line limit the guard
+scan holds it to.
+
+**Evidence.**
+- `ControlListenerTests.Start_TwiceUnderOneName_LetsAClientOfOneListenerReachThatListenerAndNoOther`: the
+  first listener is the one already waiting, so a shared name hands it the client that addressed the second.
+  Reverting the fix fails it in 5 s ("the listener the client addressed never took it"); each accept is given
+  up on rather than waited for forever, after a first version of the test hung on the reverted code instead of
+  failing.
+- `ControlServerTests.Serve_ForTwoRunsWhoseFoldersShareALeafName_AnswersTheRunWhoseConnectionFileTheClientRead`:
+  two servers on `a/<name>` and `b/<name>`, 20 asks against the first, every answer the first run's. Reverted,
+  it failed on both the endpoints and the answers, 10 of the 20 being "the request carried no token, or not
+  this run's token".
+- `check.ps1`: GREEN in 131.9s (build, fast tests, guard scan).
+- Looked at it through the shipped client: two `SampleScene.Run --control` hosts on
+  `artifacts/t11-check/a/run` and `.../b/run` published `pipe://economicon-run-FOGsUd6y` and
+  `pipe://economicon-run-Y1Cnjiwk`, both with `"runId":"run"`; `econ call world:tick --run <a/run>` 20 times
+  answered the first run every time, exit 0 every time, no refusal; `host:stop` on each left no connection
+  file behind. The scratch folder was removed afterwards.
+- T2 acceptance 3 is unchanged and still green
+  (`OpenTheServe_ForTwoWorldsInOneProcess_GivesEachItsOwnAddressAndToken`). On Linux and macOS the two tests
+  exercise the loopback transport, where a fresh port already made each address the listener's own; the
+  Windows pipe is where the fix bites, and that is where red-to-green was measured.
+
+**Notes for review this change added.** `Start_AfterAListenerOfTheSameNameWasClosed_TakesTheSameEndpointAndServesAgain`
+is renamed `..._ServesAgainOnAnAddressOfItsOwn`: the behaviour it guards (a name is servable again once its
+listener closed) is unchanged and still asserted, but the endpoint is deliberately no longer the same one, so
+the old name stated what is now false. It also now asserts the new address differs from the closed one.
+`docs/formats/connection-file.md` says what the endpoint is made of.
+
+**Follow-up noticed.** `econ serve` run folders carry six random hex digits, so two of them never share a leaf
+name; the collision was only ever reachable through a game host's `--control <folder>`. Nothing to do, but it
+is why no `econ serve` test could have caught it.

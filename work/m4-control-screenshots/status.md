@@ -1,3 +1,3 @@
-**Now:** Fixing 3 problems the final review found; one choice still waiting for you
-**Health:** slowed
-**Updated:** 2026-12-24T07:20:00Z
+**Now:** Each controlled run now has an address of its own; 10 of 13 steps done
+**Health:** on-track
+**Updated:** 2026-12-24T06:43:35Z

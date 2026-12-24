@@ -180,7 +180,7 @@
         "goal.md Done when item 2 'independent runs have independent endpoints' and T2 acceptance 3 hold on Windows named pipes as well as the loopback transport; progress.md records which of the two fixes was taken and why."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
