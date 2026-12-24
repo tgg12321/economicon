@@ -1000,3 +1000,36 @@ Chose a two-whole-column source over the fixture's hand-written goods names: six
 a column whose cell is its own row number lets the test say which rows the answer held without a long string.
 
 Only T9 is left, and it waits on the quiet window the orchestrator arranges.
+
+## Adversary round 2 (2026-12-24)
+
+**Verdict: SHIP**, no findings. Reviewed head `41ba3bae` on `goal/m5-ui-control`. Round 2 confirmed round 1's
+one fix and swept nothing new, as *Review once per goal* directs.
+
+**The revert probe held.** The adversary mutated `Math.Min(rows.LaidOut, RowLimit)` at
+`src/Economicon.UI/ScreenCopy.Rows.cs:148` back to `rows.LaidOut` - round 1's exact mutation - in its own
+worktree, and T10's new test failed on both assertions the finding named (`RowsHeldOf` 60 where 50 is
+expected, `NextRowOf` null where 50 is expected; `Failed: 1, Passed: 14`). Restoring the clamp returned the
+fixture to `Failed: 0, Passed: 15`. The guard round 1 asked for is in place.
+
+**Its other three checks.** The test reads with no `from`, `limit`, `fromRow` or `rowLimit` at all, so it
+lands on the rows-on-show branch that every default `ui:tree` read takes, and it pins `RowsLaidOut == 60`
+first, so a later layout change cannot make the clamp assertion vacuous. `git show --stat 0c14ffcb` is one
+file, `tests/Economicon.UI.Tests/RowsInTheTreeTests.cs`, +46/-0: no production change, nothing removed,
+skipped, renamed or loosened. The guard scan still reports the same five notes and only those five. Its own
+fast gate came back `GREEN in 200.7s` in a fresh worktree at head.
+
+**The full gate is green here.** `pwsh -NoProfile -File scripts/check.ps1 -Full` on head `41ba3bae`:
+`GREEN in 1,087.0s` (build 79.0s, all tests 904.2s, guard scan 100.0s), with the same five notes.
+`HostControlTests.Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom`, the
+load-sensitive race that reddened round 1's full gate, did not recur: `main`'s own fix for it (`5ea19fcc`) is
+merged in here. It stays a follow-up against `m4-control-screenshots`, whose test it is. The gate was run
+locally because this goal changes what the graphics card draws (`src/Economicon.UI`, the host and the render
+smoke check), as the workflow doc directs.
+
+**Risks the round named, none blocking.** That screenshot race could still flake on CI, on a shared machine.
+T9's owner-PC timings are open by design and are listed in summary.md with their command and budget. Its fast
+gate ran on a PC other programs were using 60% of, so the fast-test time limit was judged in the full run
+rather than in its own.
+
+**No new tasks, no disagreements, nothing parked.** The goal goes to the owner as a pull request.
