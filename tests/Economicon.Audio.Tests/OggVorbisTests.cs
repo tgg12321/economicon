@@ -20,7 +20,7 @@ internal sealed class OggVorbisTests
     [Test]
     public void Read_OfAFileOfTheSameAudioAsAWave_GivesTheSameRateAndLength()
     {
-        var wave = Wav.Read(Fixture.Bytes("chime.wav"));
+        var wave = Wav.Read(Fixture.Open("chime.wav"));
 
         var read = OggVorbis.Read(Fixture.Open("chime.ogg"));
 
@@ -35,7 +35,7 @@ internal sealed class OggVorbisTests
     [Test]
     public void Read_OfAFileOfTheSameAudioAsAWave_GivesSamplesWithinTheTolerance()
     {
-        var wave = Wav.Read(Fixture.Bytes("chime.wav")).Sound.Samples.ToArray();
+        var wave = Wav.Read(Fixture.Open("chime.wav")).Sound.Samples.ToArray();
 
         var read = OggVorbis.Read(Fixture.Open("chime.ogg")).Sound.Samples.ToArray();
 
@@ -127,6 +127,21 @@ internal sealed class OggVorbisTests
         OggVorbis.Read(file);
 
         Assert.That(file.CanRead, Is.False);
+    }
+
+    [TestCase("six-channel.ogg", TestName = "Read_OfAFileItRefusesForItsChannels_ClosesTheStreamItWasGiven")]
+    [TestCase("tone-long.ogg", TestName = "Read_OfAFileItRefusesForItsLength_ClosesTheStreamItWasGiven")]
+    public void Read_OfAFileItRefuses_ClosesTheStreamItWasGiven(string file)
+    {
+        var stream = Fixture.Open(file);
+
+        var read = OggVorbis.Read(stream);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read.Refusal, Is.Not.Null);
+            Assert.That(stream.CanRead, Is.False, "a refused file left its handle open");
+        });
     }
 
     // The committed file with the second half of every page's bytes overwritten, which leaves the Ogg pages

@@ -221,39 +221,19 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
 
         var file = found.File!.Value;
 
-        return name.EndsWith(CompressedFileSuffix, StringComparison.Ordinal)
-            ? Compressed(def, file, path, faults)
-            : Uncompressed(def, file, path, faults);
-    }
-
-    // A WAVE file, read whole: it is already the samples, so nothing is saved by reading it in pieces.
-    private Sound? Uncompressed(
-        BoundDef def, PackFile file, string path, ICollection<ContentError> faults)
-    {
-        var bytes = file.Read();
-        if (bytes.Error is not { } unreadable)
-        {
-            return Decoded(def, file, path, faults, Wav.Read(bytes.Bytes.Span));
-        }
-
-        Refuse(def, faults, Refused(def, path, unreadable));
-        return null;
-    }
-
-    // A compressed file, decoded block by block out of the open file: a sound a voice starts without waiting
-    // must be samples before the frame thread asks for it, but the engine need never hold both the packed
-    // bytes and the samples (work/engine-audio/progress.md, T5).
-    private Sound? Compressed(
-        BoundDef def, PackFile file, string path, ICollection<ContentError> faults)
-    {
+        // Read out of the open file rather than out of its bytes, whichever format it is: a sound a voice
+        // starts without waiting must be samples before the frame thread asks for it, but the engine need
+        // never hold both the file's bytes and the samples (work/engine-audio/progress.md, T5).
         using var opened = file.OpenRead();
-        if (opened.Error is not { } unreadable)
+        if (opened.Error is { } unreadable)
         {
-            return Decoded(def, file, path, faults, OggVorbis.Read(opened.Stream!));
+            Refuse(def, faults, Refused(def, path, unreadable));
+            return null;
         }
 
-        Refuse(def, faults, Refused(def, path, unreadable));
-        return null;
+        return Decoded(def, file, path, faults, name.EndsWith(CompressedFileSuffix, StringComparison.Ordinal)
+            ? OggVorbis.Read(opened.Stream!)
+            : Wav.Read(opened.Stream!));
     }
 
     // What a reader gave: the sound, or the fault its refusal becomes, named with the sound that wanted the

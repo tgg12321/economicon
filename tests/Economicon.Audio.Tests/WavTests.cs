@@ -27,7 +27,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfACommittedSixteenBitStereoFile_GivesItsSamplesAndItsRate()
     {
-        var read = Wav.Read(File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "sounds", "steps.wav")));
+        var read = Read(File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "sounds", "steps.wav")));
 
         Assert.Multiple(() =>
         {
@@ -40,7 +40,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfAMonoFile_GivesTheSameSampleInBothChannels()
     {
-        var read = Wav.Read(WaveFile.Of(channels: 1, bits: 16, Pcm, WaveFile.Sixteen([4096, -4096])));
+        var read = Read(WaveFile.Of(channels: 1, bits: 16, Pcm, WaveFile.Sixteen([4096, -4096])));
 
         Assert.That(read.Sound.Samples.ToArray(), Is.EqualTo(new[] { 0.125f, 0.125f, -0.125f, -0.125f }).AsCollection);
     }
@@ -48,7 +48,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfAThirtyTwoBitFloatFile_GivesItsSamplesAsTheyWereWritten()
     {
-        var read = Wav.Read(WaveFile.Of(channels: 2, bits: 32, Float, Floats([0.25f, -0.75f, 1f, -1f])));
+        var read = Read(WaveFile.Of(channels: 2, bits: 32, Float, Floats([0.25f, -0.75f, 1f, -1f])));
 
         Assert.That(read.Sound.Samples.ToArray(), Is.EqualTo(new[] { 0.25f, -0.75f, 1f, -1f }).AsCollection);
     }
@@ -56,7 +56,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfAnExtensibleFileWhoseSubFormatIsPcm_ReadsItAsPcm()
     {
-        var read = Wav.Read(Extensible(subFormat: Pcm, WaveFile.Sixteen([16384, -16384])));
+        var read = Read(Extensible(subFormat: Pcm, WaveFile.Sixteen([16384, -16384])));
 
         Assert.Multiple(() =>
         {
@@ -68,7 +68,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfAFileWithAChunkBetweenFormatAndData_SkipsThatChunk()
     {
-        var read = Wav.Read(WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([16384, -16384]), ("LIST", [1, 2, 3])));
+        var read = Read(WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([16384, -16384]), ("LIST", [1, 2, 3])));
 
         Assert.Multiple(() =>
         {
@@ -80,7 +80,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfBytesThatAreNotRiffAtAll_IsRefusedSayingSo()
     {
-        var read = Wav.Read("not a sound at all"u8);
+        var read = Read("not a sound at all"u8);
 
         Assert.Multiple(() =>
         {
@@ -92,7 +92,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfAnEmptyFile_IsRefusedRatherThanRead()
     {
-        var read = Wav.Read([]);
+        var read = Read([]);
 
         Assert.That(read.Refusal, Is.Not.Null);
     }
@@ -103,7 +103,7 @@ internal sealed class WavTests
         var bytes = WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([0, 0]));
         "AVI "u8.CopyTo(bytes.AsSpan(8));
 
-        Assert.That(Wav.Read(bytes).Refusal, Does.Contain("AVI").And.Contain("WAVE"));
+        Assert.That(Read(bytes).Refusal, Does.Contain("AVI").And.Contain("WAVE"));
     }
 
     [TestCase((ushort)8, "8-bit")]
@@ -111,7 +111,7 @@ internal sealed class WavTests
     public void Read_OfAPcmFileOfABitDepthTheEngineDoesNotRead_IsRefusedNamingTheDepthAndWhatIsRead(
         ushort bits, string named)
     {
-        var read = Wav.Read(WaveFile.Of(channels: 2, bits: bits, Pcm, new byte[bits / 8 * 2]));
+        var read = Read(WaveFile.Of(channels: 2, bits: bits, Pcm, new byte[bits / 8 * 2]));
 
         Assert.Multiple(() =>
         {
@@ -125,14 +125,14 @@ internal sealed class WavTests
     {
         const ushort aLaw = 6;
 
-        Assert.That(Wav.Read(WaveFile.Of(channels: 2, bits: 16, aLaw, WaveFile.Sixteen([0, 0]))).Refusal, Does.Contain("6"));
+        Assert.That(Read(WaveFile.Of(channels: 2, bits: 16, aLaw, WaveFile.Sixteen([0, 0]))).Refusal, Does.Contain("6"));
     }
 
     [TestCase((ushort)0)]
     [TestCase((ushort)3)]
     public void Read_OfAFileWithAChannelCountTheMixerCannotTake_IsRefusedNamingTheCount(ushort channels)
     {
-        var read = Wav.Read(WaveFile.Of(channels, bits: 16, Pcm, new byte[channels * 2]));
+        var read = Read(WaveFile.Of(channels, bits: 16, Pcm, new byte[channels * 2]));
 
         Assert.That(read.Refusal, Does.Contain(channels.ToString()).And.Contain("channel"));
     }
@@ -145,7 +145,7 @@ internal sealed class WavTests
         var bytes = WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([0, 0]));
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(24), rate);
 
-        Assert.That(Wav.Read(bytes).Refusal, Does.Contain(rate.ToString()));
+        Assert.That(Read(bytes).Refusal, Does.Contain(rate.ToString()));
     }
 
     [Test]
@@ -153,7 +153,7 @@ internal sealed class WavTests
     {
         var bytes = WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([16384, -16384]));
 
-        var read = Wav.Read(bytes.AsSpan(0, bytes.Length - 2));
+        var read = Read(bytes.AsSpan(0, bytes.Length - 2));
 
         Assert.Multiple(() =>
         {
@@ -168,19 +168,37 @@ internal sealed class WavTests
         var bytes = WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([16384, -16384]));
 
         // Only the RIFF header and the fmt chunk: 12 + 8 + 16 bytes.
-        Assert.That(Wav.Read(bytes.AsSpan(0, 36)).Refusal, Does.Contain("data"));
+        Assert.That(Read(bytes.AsSpan(0, 36)).Refusal, Does.Contain("data"));
     }
 
     [Test]
     public void Read_OfAFileWhoseDataIsNotAWholeNumberOfFrames_IsRefusedSayingSo()
     {
-        var read = Wav.Read(WaveFile.Of(channels: 2, bits: 16, Pcm, [1, 2, 3, 4, 5, 6]));
+        var read = Read(WaveFile.Of(channels: 2, bits: 16, Pcm, [1, 2, 3, 4, 5, 6]));
 
         Assert.That(read.Refusal, Is.Not.Null);
     }
 
+    [Test]
+    public void Read_OfAFileLongerThanASoundIsKeptWholeFor_IsRefusedSayingHowLongItIs()
+    {
+        var frames = ISoundBlocks.MostFramesKeptWhole + 1;
+
+        var read = Read(WaveFile.Of(channels: 1, bits: 16, Pcm, new byte[frames * 2]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read.Refusal, Does.Contain(frames.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.That(read.Sound.Samples.Length, Is.Zero);
+        });
+    }
+
     private const ushort Pcm = WaveFile.Pcm;
     private const ushort Float = WaveFile.Float;
+
+    // The file read as a pack hands it over: a stream open for reading forwards, which is how both the
+    // whole-sound reader and the block reader take a file (work/engine-audio/progress.md, T6).
+    private static SoundRead Read(ReadOnlySpan<byte> bytes) => Wav.Read(new MemoryStream(bytes.ToArray()));
 
     // The same file with the 40-byte extensible fmt chunk: the format is 0xFFFE and the real format is the
     // first two bytes of the SubFormat GUID (work/engine-audio/progress.md, T2).

@@ -22,7 +22,7 @@ internal sealed class OggVorbisBlocksTests
     // What the decoder may hold at once: the decoder's own block, the one this test reads into, and what the
     // file stream buffers. Ten blocks is comfortably past all three and still a thirtieth of the samples the
     // track becomes, so a decoder that held the track rather than a block of it could not pass.
-    private const int MostBytesHeld = 10 * OggVorbisBlocks.BlockFrames * Mixer.Channels * sizeof(float);
+    private const int MostBytesHeld = 10 * ISoundBlocks.BlockFrames * Mixer.Channels * sizeof(float);
 
     // Where the held bytes are measured part-way through, so a decoder that holds the whole track while it
     // reads and lets go at the end is caught as well as one that never lets go.
@@ -54,7 +54,7 @@ internal sealed class OggVorbisBlocksTests
         using var set = packs.Open("base");
         using var opened = Found(set).OpenRead(Track);
         using var blocks = Opened(opened.Stream!);
-        var block = new float[OggVorbisBlocks.BlockFrames * Mixer.Channels];
+        var block = new float[ISoundBlocks.BlockFrames * Mixer.Channels];
         var atRest = GC.GetTotalMemory(forceFullCollection: true);
 
         var halfWay = HeldAfterReading(blocks, block, PartWayThrough) - atRest;
@@ -73,11 +73,26 @@ internal sealed class OggVorbisBlocksTests
         });
     }
 
+    [Test]
+    public void Restart_AfterReadingPartOfATrack_GivesItsFirstFramesAgain()
+    {
+        using var blocks = Opened(Fixture.Open("chime.ogg"));
+        var first = new float[8 * Mixer.Channels];
+        blocks.Read(first);
+        blocks.Read(new float[ISoundBlocks.BlockFrames * Mixer.Channels]);
+
+        blocks.Restart();
+        var again = new float[8 * Mixer.Channels];
+        blocks.Read(again);
+
+        Assert.That(again, Is.EqualTo(first).AsCollection);
+    }
+
     // One block at a time into one buffer, which is how a music voice will read a track, and gives back the
     // frames the file held.
-    private static int ReadToTheEnd(OggVorbisBlocks blocks)
+    private static int ReadToTheEnd(ISoundBlocks blocks)
     {
-        var block = new float[OggVorbisBlocks.BlockFrames * Mixer.Channels];
+        var block = new float[ISoundBlocks.BlockFrames * Mixer.Channels];
         var frames = 0;
         int read;
         while ((read = blocks.Read(block)) > 0)
@@ -91,7 +106,7 @@ internal sealed class OggVorbisBlocksTests
     // Reads on until the track has given <paramref name="upTo"/> frames or ended, then says what the heap
     // holds. The collection is forced, so what is left is what the decoder is still holding rather than what
     // it allocated on the way.
-    private static long HeldAfterReading(OggVorbisBlocks blocks, float[] block, int upTo)
+    private static long HeldAfterReading(ISoundBlocks blocks, float[] block, int upTo)
     {
         var frames = 0;
         int read;
@@ -110,7 +125,7 @@ internal sealed class OggVorbisBlocksTests
         return found.File!.Value.Pack;
     }
 
-    private static OggVorbisBlocks Opened(Stream file)
+    private static ISoundBlocks Opened(Stream file)
     {
         var open = OggVorbisBlocks.Open(file);
         Assert.That(open.Refusal, Is.Null, "expected the track to open but it was refused");

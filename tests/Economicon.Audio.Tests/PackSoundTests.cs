@@ -339,7 +339,7 @@ internal sealed class PackSoundTests
 
         var voice = sounds.Play(Thunder);
 
-        var wave = Wav.Read(Fixture.Bytes("chime.wav")).Sound.Samples.ToArray();
+        var wave = Wav.Read(Fixture.Open("chime.wav")).Sound.Samples.ToArray();
         var mixed = new float[wave.Length];
         mixer.Render(mixed);
 

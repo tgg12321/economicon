@@ -10,39 +10,27 @@ namespace Economicon.Audio;
 /// however long the track is, so a track of minutes costs the same memory as a short one
 /// (work/engine-audio/progress.md, T5) - which is what lets a music voice read a file it never holds whole.
 /// </summary>
-/// <remarks>
-/// Owns the stream it was opened over and closes it with itself. Not safe for two threads at once: one voice
-/// reads one file.
-/// </remarks>
-internal sealed class OggVorbisBlocks : IDisposable
+/// <inheritdoc cref="ISoundBlocks" path="/remarks"/>
+internal sealed class OggVorbisBlocks : ISoundBlocks
 {
-    /// <summary>
-    /// Frames the decoder asks the file for at a time. Sized so the block is 32 KB at the mixer's two
-    /// channels, which is well inside the per-core cache of every PC the engine targets and is about 90 ms
-    /// of 44.1 kHz audio: short enough that a voice reading it answers quickly, long enough that a minute of
-    /// music costs about 650 reads rather than tens of thousands.
-    /// </summary>
-    public const int BlockFrames = 4096;
-
-    private readonly VorbisReader _reader;
+    private readonly Stream _file;
     private readonly float[] _block;
     private readonly int _channels;
 
-    private OggVorbisBlocks(VorbisReader reader)
+    private VorbisReader _reader;
+
+    private OggVorbisBlocks(Stream file, VorbisReader reader)
     {
+        _file = file;
         _reader = reader;
         _channels = reader.Channels;
-        _block = new float[BlockFrames * _channels];
+        _block = new float[ISoundBlocks.BlockFrames * _channels];
     }
 
-    /// <summary>The rate the file was recorded at, which a voice reads its samples over the mixer's.</summary>
+    /// <inheritdoc/>
     public int SampleRate => _reader.SampleRate;
 
-    /// <summary>
-    /// Sample frames the file declares in its last page. A count, not a promise: a pack's file is untrusted
-    /// input, so a caller that sizes anything by this bounds it first
-    /// (<see cref="OggVorbis.MostFramesKeptWhole"/>), and <see cref="Read"/> itself never trusts it at all.
-    /// </summary>
+    /// <inheritdoc/>
     public long Frames => _reader.TotalSamples;
 
     /// <summary>
@@ -50,7 +38,7 @@ internal sealed class OggVorbisBlocks : IDisposable
     /// refusal closes the stream and leaves nothing open; the reason is a sentence about the file alone, for
     /// the caller that found it to put a pack and a path on.
     /// </summary>
-    public static OggVorbisOpen Open(Stream file)
+    public static SoundOpen Open(Stream file)
     {
         VorbisReader? reader;
         try
@@ -59,12 +47,12 @@ internal sealed class OggVorbisBlocks : IDisposable
             // them, a stream cut short, bytes that do not decode - as ArgumentException, and separates them
             // only by message. A pack's file is untrusted input (.claude/rules/moddability.md), so these are
             // values here, not faults: anything else from the decoder is still a bug and still thrown.
-            reader = new VorbisReader(file, closeOnDispose: true);
+            reader = new VorbisReader(file, closeOnDispose: false);
         }
         catch (ArgumentException refused)
         {
             file.Dispose();
-            return OggVorbisOpen.Refused(ReasonFor(refused));
+            return SoundOpen.Refused(ReasonFor(refused));
         }
 
         // More channels than the mixer has is a limit of the engine, not damage, so it is the one thing
@@ -75,26 +63,22 @@ internal sealed class OggVorbisBlocks : IDisposable
         {
             var channels = reader.Channels;
             reader.Dispose();
-            return OggVorbisOpen.Refused(
+            file.Dispose();
+            return SoundOpen.Refused(
                 $"it has {channels.ToString(CultureInfo.InvariantCulture)} channels, and the engine reads 1 or {Mixer.Channels}");
         }
 
-        return OggVorbisOpen.Ok(new OggVorbisBlocks(reader));
+        return SoundOpen.Ok(new OggVorbisBlocks(file, reader));
     }
 
-    /// <summary>
-    /// Fills <paramref name="frames"/> with the next interleaved frames of the file, at
-    /// <see cref="Mixer.Channels"/> samples each, and gives back how many frames were written. Fewer than
-    /// asked for, down to none, means the file ended. A mono file gives its one channel to both of the
-    /// mixer's, exactly as the WAVE reader does, so it is heard in the middle rather than only on the left.
-    /// </summary>
+    /// <inheritdoc/>
     public int Read(Span<float> frames)
     {
         var wanted = frames.Length / Mixer.Channels;
         var written = 0;
         while (written < wanted)
         {
-            var asked = Math.Min(BlockFrames, wanted - written) * _channels;
+            var asked = Math.Min(ISoundBlocks.BlockFrames, wanted - written) * _channels;
             var read = _reader.ReadSamples(_block, 0, asked) / _channels;
             if (read == 0)
             {
@@ -109,7 +93,26 @@ internal sealed class OggVorbisBlocks : IDisposable
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _reader.Dispose();
+    /// <remarks>
+    /// By decoding the file again from its first byte rather than by seeking, because NVorbis 0.10.5's seek
+    /// to the start gives samples that are not the ones a fresh read gives: the first block comes back
+    /// without the block it laps with, which at the seam of a loop is the click this method exists to avoid
+    /// (measured, work/engine-audio/progress.md, T6). Reading the header again costs one page and happens
+    /// once a pass on whichever thread decodes, never on the frame thread.
+    /// </remarks>
+    public void Restart()
+    {
+        _reader.Dispose();
+        _file.Position = 0;
+        _reader = new VorbisReader(_file, closeOnDispose: false);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _reader.Dispose();
+        _file.Dispose();
+    }
 
     // The file's frames in the mixer's channel layout. Stereo is a copy; mono is one sample to both.
     private static void Spread(ReadOnlySpan<float> read, Span<float> frames, int channels)
