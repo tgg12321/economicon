@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Core;
@@ -70,10 +70,18 @@ internal static class WhatWasDeclared
         }
         catch (ArgumentException cannotTakeIt)
         {
-            refusal = cannotTakeIt.Message;
+            refusal = WithoutTheParameterName(cannotTakeIt);
             return false;
         }
     }
+
+    // The refusal the registry wrote, without the clause .NET's own ArgumentException.Message appends for
+    // the argument it was thrown on: a command line and a control request name the value their own way, and
+    // whoever reads the answer never saw a parameter.
+    private static string WithoutTheParameterName(ArgumentException refused) =>
+        refused.ParamName is { } parameter
+            ? refused.Message.Replace($" (Parameter '{parameter}')", "", StringComparison.Ordinal)
+            : refused.Message;
 
     // Bounded, as every list a verb prints is (.claude/rules/visibility.md): a run with many settings names
     // a page of them and says how many there are in all.

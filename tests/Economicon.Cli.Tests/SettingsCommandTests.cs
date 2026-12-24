@@ -183,6 +183,10 @@ public class SettingsCommandTests
             Assert.That(error.ToString(), Does.Contain(id));
             Assert.That(error.ToString(), Does.Contain(says));
             Assert.That(
+                error.ToString(),
+                Does.Not.Contain("Parameter"),
+                "a refusal is written for whoever asked, not for whoever wrote the API it came out of");
+            Assert.That(
                 File.Exists(Path.Combine(_folder, SettingsFile.Name)),
                 Is.False,
                 "a refused set writes no file");

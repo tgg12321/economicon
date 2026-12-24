@@ -626,3 +626,91 @@ What the three have in common is the resource each needs from the system and can
 loopback connection, a GPU device, a window that receives injected events. Four whole gate runs in this
 session were green with exactly this code, two of them after the last commit, and each of the three failures
 passes alone. None is this task's doing, and the tests themselves are the engine's own, not this goal's.
+
+## 2026-12-24 — T7: list, read, change and reset settings from econ and the control API
+
+An agent can now see and change every player setting without a window, from the command line over a player's
+own file and over a live run through the control API, both as JSON.
+
+**`econ settings`.** A new verb, `econ settings list|read|set|reset`, working in the folder named by exactly
+one of `--folder <path>` or `--game <name>` (the game's per-user folder on this system). `list` answers every
+declared setting sorted by ID with everything it was declared with; `read` answers one; `set` changes one and
+saves; `reset` puts one back to its default and saves. `--json` on any of them. Exit codes, all four in the
+verb's own help: 0 it did what it was asked, 2 the command line was wrong or the value is one the setting
+cannot take, 3 the file could not be read or written, 4 nothing declares that ID. The answer says whether the
+call wrote the file, so a tool can tell a look from a change.
+
+**The four over a run.** `host:settings`, `host:read-setting`, `host:set-setting` and `host:reset-setting`
+answer the same settings in the same JSON over `econ serve`. They run on the host thread between ticks like
+every other served method, and a setting nothing declared or a value a setting cannot take is refused to the
+client in the registry's own words. Both halves go through one `WhatWasDeclared`, so the same ID and the same
+value are refused in the same sentence whichever asked.
+
+**No screen means no display setting.** `EngineSettings` now has a public
+`DeclareWhereThereIsNoScreen(PlayerSettings)` that declares the window mode and the interface scale and no
+display; the real constructor calls it and then adds the display, so the two paths cannot drift. This is the
+heart of the task: a screenless tool that declared the display over a made-up display list would turn a
+player's saved monitor into a value the registry cannot take - it falls back, the file is kept aside as
+unreadable, and the next save writes the fallback out - so one `econ settings set --id
+economicon:interface-scale` would cost the player the monitor he picked. Left undeclared, the display line
+goes through the kept-value path (A11) and is written back exactly as it stands. A test writes a display line
+by hand, sets the scale over it, and asserts the line is still there and nothing was kept aside.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN`. 32 new tests: 15 in
+`SettingsCommandTests` (a listing at the defaults, set-then-read through the file, a choice set by its option
+name, a reset in the file, the display line left alone, three refusals of a value the setting cannot take
+with no file written, an unknown ID refused by name on all three verbs that take one, seven command lines the
+verb does not understand, neither folder and both folders, the text a person reads, and help naming the verb),
+9 in `ServedSettingsTests` (the listing over a serve, set-then-read, a reset, four refusals, and the served
+method list naming all four), 3 in `EngineSettingsTests` (what the screenless declaration declares, that it is
+the same as what a window gets, and that a second one is refused), 4 rows in `EveryExitCodeTests`, and 1 in
+`WithoutSdlTests` (the verb runs with SDL made unloadable and lists no display).
+
+**Looked at it:** drove both halves through the real binary, not only the tests.
+- `econ settings list --folder <temp>` printed both settings at their defaults; a set of the scale to 150 and
+  of the mode to borderless-fullscreen wrote `settings.json` holding both; a second `list` read them back.
+- Added `"economicon:display": "MSI MAG271CQR at 0,0"` to that file by hand, ran
+  `econ settings reset --id economicon:window-mode`, and the display line was still in the file afterwards
+  with no `settings.json.unreadable` beside it - the property the whole design turns on, seen in a real run.
+- A set outside the range exited 2 saying `Setting 'economicon:interface-scale' was set to 400, outside its
+  range 50 to 300.`; an unknown ID exited 4 naming the two settings there are.
+- Started a real `econ serve` and called all four methods over it: the listing, a set to maximized, a read
+  that came back maximized, a reset back to windowed, and a refusal of `fullscreen` naming the three options.
+  `econ call` with no method named printed all four with their arguments and descriptions.
+
+**Decisions and reasons.**
+- Two assumptions logged: A14 (Owner review: a screenless tool offers every setting but the choice of
+  display) and A15 (a served run's settings last as long as the run and reach no file).
+- Chose a `SettingsVerb` enum over comparing the word on the command line, as `econ content` does with
+  `ContentVerb`: four string comparisons in the body were four chances to mistype one.
+- Chose to serialize the serve's answers through the same `SettingListing` and `SettingAnswer` records the
+  command line writes, with `JsonSerializer.Serialize` into the request's `Utf8JsonWriter`, rather than write
+  the members by hand on the host side: one shape, so the two halves cannot answer differently. Their
+  `folder` member is null over a serve, which is how an answer says it came from a run and not a file.
+- Chose exit 4 for an ID nothing declares and exit 2 for a value the setting cannot take: `econ content def`
+  already answers 4 for an ID the loaded set has no def of, and a value out of range is the command line
+  being wrong, which is what 2 means everywhere else.
+- A refusal from the registry arrives as the `ArgumentException` its public API documents; `WhatWasDeclared`
+  is the one boundary that turns it into an answer, and it strips the ` (Parameter 'value')` clause .NET
+  appends, because whoever reads the answer never saw a parameter. A test holds the message to that.
+- `econ settings` requires exactly one of `--folder` and `--game`, rather than defaulting to the real
+  per-user folder: one of the two is the player's own folder on this machine, and a call that names neither
+  has not said which it meant.
+
+**Notes for review:** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed because the task adds
+`EngineSettings.DeclareWhereThereIsNoScreen`, which `econ settings` and a served run both call. The other
+three notes (`src/Economicon.Host`, `src/Economicon.UI`, `testmods/TestMod.Presentation`) are T4's, T5's and
+T6's and are unchanged by this task. `CallCommandTests` changed two things the task's own methods made wrong:
+its one-value-per-argument table could not hold two methods whose argument is both named `value` and whose
+ranges do not overlap (a tunable of that world holds 0 to 3, the interface scale 50 to 300), so a per-method
+override was added beside it; and its assertion that every listed method answers a tick now reads the member
+each method's answer must hold, because the settings are not the world's and theirs answer a setting or a
+listing. Neither weakens what the test proves: every listed method is still really asked for and its answer
+still really checked.
+
+**Follow-ups (not tasks):** `econ settings list` over a damaged settings file answers the defaults without
+saying the file could not be read - the run's own fallback is right and the `.unreadable` copy is there, but
+an agent reading the listing is not told. `SettingsFile` would have to say how many settings it could not
+read for the verb to report it; T2's logging covers the same ground for a game. Nothing resets every setting
+at once; a caller walks the listing and resets each, which is two calls per setting. The display cannot be
+read or changed from `econ` at all (A14); the host and T8's example screen are where a player picks a monitor.

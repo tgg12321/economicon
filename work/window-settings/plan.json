@@ -106,7 +106,7 @@
         "econ help names the new verb with its options and exit codes, and the served method list names the new methods."
       ],
       "depends": ["T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

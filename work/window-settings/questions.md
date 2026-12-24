@@ -205,3 +205,34 @@ default moves.
 between builds should not quietly change what a player sees without them asking for it.
 **To change it later:** the writer would skip a value equal to its default, and the reset would have to mark
 the file changed even where the value did not move, so that the line really goes.
+
+## A14 (T7, 2026-12-24): Owner review: a tool with no screen offers every setting but the choice of display
+**Question:** Which settings can `econ settings` and a served run offer, when neither has a window?
+**Options:** All three of the engine's own, with a stand-in display list, would let the command line change
+the screen too - but the stand-in is not the player's real monitor, so a saved choice of display becomes a
+value the registry cannot take: it falls back to the stand-in, the file is kept aside as unreadable, and the
+next save writes the fallback out. One `econ settings set --id economicon:interface-scale` would then cost
+the player the monitor he picked. Declaring only the settings a window is not needed for leaves the display
+line undeclared, and an undeclared value is kept exactly as it stands and written back untouched
+(A11), at the cost that the display cannot be read or changed from `econ`.
+**Chosen:** declare only the window mode and the interface scale, through the new public
+`EngineSettings.DeclareWhereThereIsNoScreen`, which the real constructor now calls too so the two paths
+cannot drift. `econ settings` and a served run both use it; `econ settings --folder <a real player folder>`
+is therefore safe to run against a game's own settings. A test writes a display line by hand, sets the scale
+over it, and asserts the display line is still there and that nothing was kept aside. Displays are the one
+thing a screenless process genuinely cannot know, so refusing to guess is the honest answer rather than a
+gap: the host and the example screen (T8) are where a player picks a monitor.
+**To change it later:** `SettingsCommand` and `ServedWorld.Settings` would build their registry from a
+display list instead, and something would have to say where that list comes from.
+
+## A15 (T7, 2026-12-24): A served run's settings last as long as the run and reach no file
+**Question:** Does a change made through the control API reach a player's settings file?
+**Options:** Writing a file would make a change survive the serve, but `econ serve` runs a scenario, not a
+player: the only folder it has is its run folder, and writing a `settings.json` into it would claim to be a
+player's own folder when it is not. Keeping the change in the run means an agent can list, read, change and
+reset over a live run, and nothing it does there touches anything on disk.
+**Chosen:** no file over a serve. The answer says so - its `folder` is null - and the method's own
+description points at `econ settings` as the one that reads and writes a player's file. The two cover the
+goal item between them: the command line for the file, the control API for a run.
+**To change it later:** a serve would take a player folder on its command line and open a `SettingsFile` over
+it; the answers already carry the folder member that would then be filled in.
