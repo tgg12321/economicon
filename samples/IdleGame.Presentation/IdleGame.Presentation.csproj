@@ -11,7 +11,21 @@
          compiles against is written down, as the sample's drawing side writes its own down. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
   </ItemGroup>
-  <!-- No project reference yet: what this side reports on is the host's own frame report, which arrives as
-       the JSON the host already wrote. The host, the renderer and the game's simulation side are referenced
-       when the first view is drawn through them. -->
+  <ItemGroup>
+    <!-- What a view is drawn through: the host that opens it and hands it a frame, the renderer it draws
+         with, the publication it reads the game's workshops from, and the game's own simulation side, which
+         names the publication. Every one of them is the public API a game in its own repository references. -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../IdleGame/IdleGame.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack that holds the look of the game's workshops, shipped beside the binaries as the game's own
+         pack is, so whatever draws the game finds it next to itself. It is a pack over the game's own, and
+         not part of it, because every load that runs the simulation alone registers no material def type
+         (samples/IdleGameLook/pack.json). -->
+    <Content Include="../IdleGameLook/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameLook/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

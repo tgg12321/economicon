@@ -1,4 +1,11 @@
 #nullable enable
+IdleGame.Presentation.IdleLookModule
+IdleGame.Presentation.IdleLookModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+IdleGame.Presentation.IdleLookModule.Id.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.IdleLookModule.IdleLookModule() -> void
+IdleGame.Presentation.IdleLookModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+IdleGame.Presentation.IdleLookModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
+IdleGame.Presentation.IdleLookModule.Version.get -> Economicon.Sim.ModuleVersion
 IdleGame.Presentation.IdleGameReport
 IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
 IdleGame.Presentation.IdleGameReport.ContentRoot.get -> string!
@@ -28,8 +35,27 @@ IdleGame.Presentation.IdleGameReport.Visible.get -> bool
 IdleGame.Presentation.IdleGameReport.Visible.init -> void
 IdleGame.Presentation.IdleGameReport.Width.get -> int
 IdleGame.Presentation.IdleGameReport.Width.init -> void
+IdleGame.Presentation.WorkshopsView
+IdleGame.Presentation.WorkshopsView.Drawn.get -> int
+IdleGame.Presentation.WorkshopsView.Failure.get -> System.Exception?
+IdleGame.Presentation.WorkshopsView.Handover.get -> Economicon.Sim.PublicationHandover<long>!
+IdleGame.Presentation.WorkshopsView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+IdleGame.Presentation.WorkshopsView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
+IdleGame.Presentation.WorkshopsView.Ready.get -> bool
+IdleGame.Presentation.WorkshopsView.ShownTick.get -> long?
+IdleGame.Presentation.WorkshopsView.Subscribe(Economicon.Sim.World! world) -> void
+IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<long> rows) -> void
+IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<long> values, System.Span<long> rows) -> void
+IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<long> rows) -> void
+IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount, Economicon.Render.PackMaterials! materials) -> void
 override IdleGame.Presentation.IdleGameReport.Equals(object? obj) -> bool
 override IdleGame.Presentation.IdleGameReport.GetHashCode() -> int
 override IdleGame.Presentation.IdleGameReport.ToString() -> string!
 static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
+static IdleGame.Presentation.WorkshopsView.CellPixels.get -> int
+static IdleGame.Presentation.WorkshopsView.ColourOf(long kind) -> Economicon.Render.Rgba
+static IdleGame.Presentation.WorkshopsView.PictureTexels.get -> int
+static IdleGame.Presentation.WorkshopsView.WorkshopPicture.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.WorkshopsView.WorkshopPixels.get -> int
+static IdleGame.Presentation.WorkshopsView.YardMaterial.get -> Economicon.Core.NamespacedId
