@@ -162,29 +162,12 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     // How many items the frame holds across every kind, which is where the next one's order entry goes.
     private int Items => _count + _meshCount + _lineCount;
 
-    // Where each ordered item's record lands in its own stream's GPU buffer. The streams are gathered in draw
-    // order, so neighbouring items of one kind occupy a run of that stream and one draw call reads the run.
-    private void TakePlaces()
-    {
-        Span<int> next = stackalloc int[DrawnKinds];
-        var drawn = _order.Drawn;
-        for (var position = 0; position < drawn.Length; position++)
-        {
-            _places[position] = next[_kinds[drawn[position]]]++;
-        }
-    }
-
     // What a sprite is ordered by: its pass above its sort key, so one sort puts the frame's passes in the
     // order RenderPass declares them and the sprites of each pass from the lowest key to the highest. The
     // key's sign bit is flipped, so a negative key is drawn before a positive one rather than after it.
     private static ulong KeyOf(RenderPass pass, int sortKey) =>
         ((ulong)(uint)pass << 32) | ((uint)sortKey ^ 0x8000_0000u);
 
-    /// <summary>
-    /// Gathers the frame's sprites pass by pass and sends their records to the GPU in that order, in one copy
-    /// pass before any of the frame's drawing.
-    /// </summary>
-    /// <exception cref="PlatformException">SDL could not map or upload the frame's sprite records.</exception>
     /// <summary>Reads the SDL time this frame's draws spent and starts the next frame's count.</summary>
     internal (long Bind, long DrawCalls, long Primitives) TakeDrawTicks()
     {
@@ -195,48 +178,85 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         return spent;
     }
 
+    /// <summary>
+    /// Gathers the frame's items into the streams the GPU reads, pass by pass, and sends each stream in one
+    /// copy pass before any of the frame's drawing.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not map or upload one of the frame's streams.</exception>
     internal void Upload(SDL_GPUCommandBuffer* commands)
     {
         _order.Take(_keys.AsSpan(0, Items), _itemsPerPass);
-        TakePlaces();
+        GatherEveryStream();
         if (_meshCount != 0)
         {
-            UploadMeshes(commands);
+            _meshBuffer.Upload(commands, _sorted.AsSpan(0, _meshCount));
         }
 
         if (_lineCount != 0)
         {
-            UploadLines(commands);
+            CopyLines(commands);
         }
 
         if (_count != 0)
         {
-            UploadSprites(commands);
+            CopySprites(commands);
         }
     }
 
-    private void UploadSprites(SDL_GPUCommandBuffer* commands)
+    // One walk over the drawing order writes every item's record into its own stream, in that order, and
+    // where in the stream it landed: neighbouring items of one kind occupy a run of that stream and one draw
+    // call reads the run. The streams and the places used to take a walk each, which read every item's kind
+    // and slot again; over a frame-load frame's 130,130 items a walk is about 60 us (progress.md, T16).
+    private void GatherEveryStream()
     {
-        // A submitted copy can still read staging, and earlier draws can still read instances.
-        // Cycle both writes. Each frame replaces the entire prefix that its draws will read.
-        var mapped = SDL_MapGPUTransferBuffer(_app.Device, _staging, cycle: true);
-        if (mapped == 0)
+        var sprites = _count == 0 ? default : MapSprites();
+        var lines = _lineCount == 0 ? default : MapLines();
+        Span<int> next = stackalloc int[DrawnKinds];
+        var drawn = _order.Drawn;
+        for (var position = 0; position < drawn.Length; position++)
         {
-            throw GpuCommands.Failure("map the frame's sprite buffer");
-        }
-
-        var records = new Span<SpriteInstance>((void*)mapped, _count);
-        var next = 0;
-        foreach (var index in _order.Drawn)
-        {
-            if (_kinds[index] == (byte)DrawnKind.Sprite)
+            var index = drawn[position];
+            var kind = (DrawnKind)_kinds[index];
+            var place = next[(int)kind]++;
+            _places[position] = place;
+            var slot = _slots[index];
+            switch (kind)
             {
-                records[next++] = _records[_slots[index]];
+                case DrawnKind.Sprite:
+                    sprites[place] = _records[slot];
+                    break;
+                case DrawnKind.Mesh:
+                    _sorted[place] = _meshes[slot].Instance;
+                    break;
+                default:
+                    lines[place] = _lines[slot];
+                    break;
             }
         }
 
-        SDL_UnmapGPUTransferBuffer(_app.Device, _staging);
+        if (_lineCount != 0)
+        {
+            SDL_UnmapGPUTransferBuffer(_app.Device, _lineStaging);
+        }
 
+        if (_count != 0)
+        {
+            SDL_UnmapGPUTransferBuffer(_app.Device, _staging);
+        }
+    }
+
+    // A submitted copy can still read staging, and earlier draws can still read instances. Cycle both
+    // writes. Each frame replaces the entire prefix that its draws will read.
+    private Span<SpriteInstance> MapSprites()
+    {
+        var mapped = SDL_MapGPUTransferBuffer(_app.Device, _staging, cycle: true);
+        return mapped == 0
+            ? throw GpuCommands.Failure("map the frame's sprite buffer")
+            : new Span<SpriteInstance>((void*)mapped, _count);
+    }
+
+    private void CopySprites(SDL_GPUCommandBuffer* commands)
+    {
         var copy = SDL_BeginGPUCopyPass(commands);
         if (copy is null)
         {
