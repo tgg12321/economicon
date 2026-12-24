@@ -19,25 +19,27 @@ public static class Program
     /// <summary>What a run prints when it was asked for something it does not do.</summary>
     public const string Usage =
         "crash-smoke <frame|simulation|job-worker|background|handled|out-of-memory|second-error|stuck-tick"
-        + "|wait-to-be-killed> --reports <folder> --save <file>";
-
-    /// <summary>What a start says about each run before it that did not end properly.</summary>
-    public const string ARunDidNotEnd = "A run did not end properly. Its report is in ";
-
-    /// <summary>What a start says about the save such a run can be sent back to.</summary>
-    public const string TheWayBackIs = "The way back from it is ";
-
-    /// <summary>What a start says about each marker it found and left where it was.</summary>
-    public const string AMarkerLeftAlone = "A marker was left alone: ";
-
-    /// <summary>What a start says about the reports that were in the folder before it.</summary>
-    public const string TheReportsInTheFolderAre = "Reports in the folder: ";
+        + "|wait-to-be-killed|publish-when-told> --reports <folder> --save <file>";
 
     /// <summary>
     /// The run asked to be killed: it writes a real log file, so that the report the next start makes of it
     /// holds the log of a run that was killed, and then waits for a kill that no code of its own can catch.
     /// </summary>
     public const string WaitToBeKilled = "wait-to-be-killed";
+
+    /// <summary>
+    /// The run that waits to be told to publish another way back, publishes it, and then waits to be killed
+    /// without publishing anything after it. A test holds the run's marker open across that publish, so the
+    /// way back is in the marker, and in the report the next start writes, only if a write something refused
+    /// is kept and tried again.
+    /// </summary>
+    public const string PublishWhenTold = "publish-when-told";
+
+    /// <summary>What a test makes, beside the save, to tell such a run to publish its other way back.</summary>
+    public const string TellItToPublish = ".publish-now";
+
+    /// <summary>What such a run adds to the save's path to name the way back it publishes when it is told.</summary>
+    public const string PublishedWhenTold = ".told";
 
     /// <summary>The version of this program, which stands for the version of the game in a report.</summary>
     public static string VersionOfThisProgram =>
@@ -88,6 +90,12 @@ public static class Program
     /// report is being written.</summary>
     private static readonly ManualResetEventSlim ASecondErrorIsOnItsWay = new(initialState: false);
 
+    /// <summary>
+    /// How long the run that publishes when it is told waits to be told. Long enough for a test that has a
+    /// hold to put on the marker first, and short enough that a run nothing ever tells ends by itself.
+    /// </summary>
+    private static readonly TimeSpan UntilItIsToldToPublish = TimeSpan.FromSeconds(30);
+
     public static async Task<int> Main(string[] args)
     {
         if (args is not [var where, "--reports", var reports, "--save", var save]
@@ -117,8 +125,8 @@ public static class Program
             logStream, world: 1, LogLevel.Information, linesPerTick: RecentLogLines, recentLog);
         var ticking = log.CreateLogger("crash-smoke.ticks");
         using var guard = CrashGuard.Install(reports, TimeProvider.System, TickAnsweredBy(where, ticks), recentLog);
-        await SayWhatTheRunsBeforeThisOneLeftAsync(guard).ConfigureAwait(false);
-        await PublishWhatThisRunIsAsync(guard, save, logFile).ConfigureAwait(false);
+        await WhatAStartSays.AboutTheRunsBeforeThisOneAsync(guard).ConfigureAwait(false);
+        await PublishWhatThisRunIsAsync(guard, where, save, logFile).ConfigureAwait(false);
         var run = new TickedRun(ticks, log, ticking);
         return where switch
         {
@@ -131,6 +139,7 @@ public static class Program
             "second-error" => WithASecondErrorWhileTheReportIsWritten(guard, run, save),
             "stuck-tick" => OnTheFrameThread(guard, run),
             WaitToBeKilled => WaitingToBeKilled(run, log),
+            PublishWhenTold => PublishingAWayBackWhenItIsTold(guard, save, run, log),
             _ => await UnknownPlace(where).ConfigureAwait(false),
         };
     }
@@ -138,12 +147,13 @@ public static class Program
     // Everything this run tells the guard about itself, as a game does while it loads and plays. The log file
     // comes last on purpose: a marker holds everything published before it was written, so a test that waits
     // for a marker naming this log knows that everything above is in it too.
-    private static async Task PublishWhatThisRunIsAsync(CrashGuard guard, string save, string? logFile)
+    private static async Task PublishWhatThisRunIsAsync(
+        CrashGuard guard, string where, string save, string? logFile)
     {
         // This program is the game of this run, and the only thing it can say about itself truthfully is its
         // own version: a game publishes its content here too, and a report names whatever was published last.
         guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
-        await SaveTheWayBackAndThenTheBrokenStateAsync(guard, save).ConfigureAwait(false);
+        await SaveTheWayBackAndThenTheBrokenStateAsync(guard, where, save).ConfigureAwait(false);
         guard.LogFile = logFile;
     }
 
@@ -152,10 +162,18 @@ public static class Program
     /// guard refuses. A game calls both from where it really writes a save and finds a fault. The first is a
     /// real file, so a test can see that the report named it and never opened it.
     /// </summary>
-    private static async Task SaveTheWayBackAndThenTheBrokenStateAsync(CrashGuard guard, string save)
+    private static async Task SaveTheWayBackAndThenTheBrokenStateAsync(
+        CrashGuard guard, string where, string save)
     {
         await File.WriteAllTextAsync(save, SaveContents).ConfigureAwait(false);
         guard.SaveWritten(save);
+        if (where is PublishWhenTold)
+        {
+            // This run has another way back to publish when it is told to, and a world that has faulted
+            // would refuse it (see PublishingAWayBackWhenItIsTold).
+            return;
+        }
+
         guard.WorldFaulted();
         guard.SaveWritten(save + BrokenStateSuffix);
     }
@@ -163,36 +181,32 @@ public static class Program
     // The log file of the run that waits to be killed, beside its save so that each of two runs started
     // together writes its own. Every other run keeps its log in memory alone.
     private static string? TheLogFileOf(string where, string save) =>
-        string.Equals(where, WaitToBeKilled, StringComparison.Ordinal) ? save + ".jsonl" : null;
+        where is WaitToBeKilled or PublishWhenTold ? save + ".jsonl" : null;
 
-    // What a game would read on start to offer the player the way back, printed so that a test - and the
-    // owner - can see what this start made of the runs before it.
-    private static async Task SayWhatTheRunsBeforeThisOneLeftAsync(CrashGuard guard)
+    /// <summary>
+    /// Waits to be told, publishes another way back, and then waits for a kill, publishing nothing after it.
+    /// Whatever told it has the run's marker held open meanwhile, so this way back cannot be moved into the
+    /// file until the hold goes: what the next start reports of this run is what came to be on disk.
+    /// </summary>
+    private static int PublishingAWayBackWhenItIsTold(
+        CrashGuard guard, string save, TickedRun run, JsonLinesLog log)
     {
-        foreach (var run in guard.RunsThatDidNotEnd)
+        var told = save + PublishedWhenTold;
+        File.WriteAllText(told, SaveContents);
+
+        // The ticks and their log lines go in before the wait: whatever tells this run to publish waits
+        // first for the marker of a run that is ready to be killed, which names a log with lines in it.
+        run.AdvanceToTheFailure();
+        log.Flush();
+        if (!SpinWait.SpinUntil(() => File.Exists(save + TellItToPublish), UntilItIsToldToPublish))
         {
-            await Console.Out.WriteLineAsync(ARunDidNotEnd + run.Report).ConfigureAwait(false);
-            if (run.LastGoodSave is { } save)
-            {
-                await Console.Out.WriteLineAsync(TheWayBackIs + save).ConfigureAwait(false);
-            }
+            Console.Error.WriteLine("Nothing told this run to publish another way back.");
+            return ExitCode.CheckFailed;
         }
 
-        foreach (var ignored in guard.MarkersIgnored)
-        {
-            await Console.Out.WriteLineAsync(AMarkerLeftAlone + ignored).ConfigureAwait(false);
-        }
-
-        // The tidying this start did on its way past, so that it can be seen from outside the process until
-        // econ reads the reports folder itself. Said only where there was something to do: a start that
-        // found a folder with nothing in it but its own reports says nothing at all.
-        var (kept, removed, notTheEngines) = guard.Reports;
-        if (removed > 0 || notTheEngines > 0)
-        {
-            var tidying = FormattableString.Invariant(
-                $"{kept} kept, {removed} removed, {notTheEngines} not the engine's");
-            await Console.Out.WriteLineAsync(TheReportsInTheFolderAre + tidying).ConfigureAwait(false);
-        }
+        guard.SaveWritten(told);
+        AWaitThatNeverEnds.Wait();
+        return ExitCode.CheckFailed;
     }
 
     /// <summary>

@@ -1287,3 +1287,63 @@ folder and this machine's name finds none of them.
 **Follow-up noticed (not a task).** A home folder or a name whose case differs outside the English alphabet -
 an accented letter, another script - still reaches the copied log, though not the manifest. Nothing in the
 repo reaches it, and A15 says what it would take.
+
+## T12 (2026-12-24): A refused marker write is kept and tried again
+
+**What changed.** A write of the run's marker that could not be moved into place is no longer thrown away.
+`RunMarkerFile` keeps the picture and the marker's own thread tries it again every 100 ms until whatever
+holds the file lets go (`src/Economicon.Reports/RunMarkerFile.cs`). Nothing need be published after it, which
+is the whole point: the last thing a run publishes is the one nothing comes after to put right.
+
+**What both the dropped write and the flaky test came from.** A marker is written under another name and
+moved into place. The move only succeeds while the file can be replaced, and a holder that shares `Delete`
+allows that - which is why the engine's own reads and the review's probes in `FileShare.ReadWrite | Delete`
+and `FileShare.Read | Delete` passed. A holder sharing `Read` or nothing allows neither the replace nor the
+fallback, which takes the marker's name away and moves the new file into it, because taking the name away is
+a delete and a delete needs the same access. Before this task that second failure deleted the picture and
+nothing tried again, so a run carried a stale marker and a kill after it was reported with the way back from
+before (adversary round 1, finding 2). The fallback is also the window the flaky test fell into: between the
+delete and the move the name is delete-pending, and Windows refuses to open such a name with
+`UnauthorizedAccessException`, which is not an `IOException` and so escaped the test helper's catch
+(finding 3). The fix does two different things about the two: the engine keeps and retries the picture, and
+the three test helpers that read a marker while a run writes it answer none for that exception as they
+already do for every other read that cannot be made.
+
+**A write that threw is not retried.** Only "could not be moved into place" is kept. A folder that cannot be
+made or a disk with nothing left on it would refuse the next write the same way, and retrying would wake the
+marker's thread for the whole of a run's life to no end; `Write_WhereTheReportsFolderCannotBeMade_...` still
+passes.
+
+**Tests.** `Publish_WhileTheMarkerIsHeldSoNothingMayReplaceIt_ReachesTheFileOnceTheHoldGoes`
+(`FileShare.Read` and `FileShare.None`) holds the marker, publishes a new way back, waits until the write has
+been tried a second time under the hold - the count comes from the file-opening seam the type already takes -
+lets go, and finds the marker holding what was published. It fails on the first assertion without the fix.
+`Run_KilledAfterPublishingAWayBackWhileItsMarkerWasHeld_IsReportedWithThatWayBack` proves the same through a
+real killed process: a new `publish-when-told` run of `Economicon.CrashSmoke` publishes nothing until a test
+tells it to, the test holds its marker shared for reading alone, tells it, waits for one write to be made
+under the other name and refused, lets go, waits for the marker to hold that way back, and kills the run; the
+next start's report names it. Reverted against the engine as it was at `10493e49`, that test fails with the
+marker still holding the way back from before.
+
+**Evidence.** `scripts/check.ps1` GREEN in 113.6s (build, fast tests, guard scan), twice over. One earlier run
+came back RED under 79% load from other programs and the failing test was not captured; the two runs after it
+were green, and `RunMarkerFileTests` (12) and `CrashSmokeTests` (29) each passed three more times in a row
+afterwards, so it was a load flake of the kind round 1 already recorded, not this change.
+`Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile` ran 20 consecutive times green twice (NUnit
+`[Repeat(20)]`, added for the measurement and removed again).
+
+**Looked at, not only tested.** Drove a real `publish-when-told` run by hand: held its marker from PowerShell
+with `FileShare.Read`, saw the write appear under the other name and be refused, saw the marker still naming
+the earlier way back while held, saw it name `the-world.esav.told` once the hold went, killed the run, and
+read what the next start left with `econ report list --reports <folder> --json` and
+`econ report read <id> --json`: one report, `uncleanExit` true, `lastGoodSave` the way back published under
+the hold and named under the home folder's stand-in, with the run's seven log lines beside it.
+
+**A file split the guard asked for.** `Economicon.CrashSmoke/Program.cs` went past the 400-line limit, so what
+a start says about the runs before it - the four lines and the method that prints them - moved to
+`WhatAStartSays.cs`. Chose moving that over splitting the places a run fails: it is the one piece of the
+program that is about a start rather than about a failure, and it leaves the failure modes together.
+
+**Follow-up noticed (not a task).** A hold that is never let go of still leaves the marker stale, and the
+retry wakes every 100 ms for as long as it lasts. Nothing in the repo holds a marker that way; a bound on the
+retries would need a rule for what to do when they run out, which is the owner's to want.

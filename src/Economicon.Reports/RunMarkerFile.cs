@@ -22,9 +22,10 @@ namespace Economicon.Reports;
 /// <para>
 /// The file is made under another name and moved into place, which the operating system does as one step, so
 /// a run killed as it writes leaves either the marker it had or the one it was writing, never half of one.
-/// A write that cannot move it into place at all - something held the marker open longer than a read of it
-/// takes - leaves the marker as it was rather than half of one, and what the run published then reaches the
-/// file with the next thing it publishes.
+/// A write that cannot move it into place at all - something holds the marker open and shares it with
+/// nothing - leaves the marker as it was rather than half of one, and the picture it could not write is kept
+/// and tried again on every wake of the marker's own thread until the hold goes. Nothing need be published
+/// after it: the last thing a run publishes is the one nothing comes after to put right.
 /// </para>
 /// </remarks>
 internal sealed class RunMarkerFile : IDisposable
@@ -51,6 +52,11 @@ internal sealed class RunMarkerFile : IDisposable
     // read of a file this size, and short enough that nothing is held by it to speak of.
     private static readonly TimeSpan WhileSomethingReadsIt = TimeSpan.FromMilliseconds(250);
 
+    // How long a write the marker was held through waits before it is tried again. Short enough that what
+    // the run published is in the file soon after the hold goes, and long enough that a hold nothing ever
+    // lets go of costs a wake every so often rather than a thread of this PC (the owner games on it).
+    private static readonly TimeSpan BeforeAHeldWriteIsTriedAgain = TimeSpan.FromMilliseconds(100);
+
     // How long a run that has ended waits for the marker's own thread to stop. It has at most one write left
     // to finish, and a run that ended properly is in no hurry; past this it goes without it.
     private static readonly TimeSpan UntilTheWriterStops = TimeSpan.FromSeconds(2);
@@ -63,6 +69,10 @@ internal sealed class RunMarkerFile : IDisposable
     private readonly ManualResetEventSlim _somethingToWrite = new(initialState: false);
     private readonly Thread _writer;
     private RunMarker? _published;
+
+    // Set while what the run published last could not be moved into place: something holds the marker open.
+    // The marker's own thread keeps trying it until the hold goes, so that no picture is lost to one.
+    private bool _heldOutOfTheFile;
 
     // Set once nothing more may be written: the run ended properly and the marker is gone, or it crashed and
     // the marker names the report it left (see ItReportedItselfIn).
@@ -171,6 +181,12 @@ internal sealed class RunMarkerFile : IDisposable
     {
         Volatile.Write(ref _published, RunMarker.OfThisRun(run, logFile));
         WriteWhatWasPublishedLast();
+        if (Volatile.Read(ref _heldOutOfTheFile))
+        {
+            // Held out of the file on the run's own thread: the marker's own thread takes it from here, so
+            // that a run whose first write was refused goes on and still comes to have left a marker.
+            _somethingToWrite.Set();
+        }
     }
 
     /// <summary>
@@ -299,7 +315,12 @@ internal sealed class RunMarkerFile : IDisposable
         {
             while (!Volatile.Read(ref _stopped))
             {
-                _somethingToWrite.Wait();
+                // A picture a hold kept out of the file waits for the hold rather than for the run to
+                // publish again, which it may never do.
+                _somethingToWrite.Wait(
+                    Volatile.Read(ref _heldOutOfTheFile)
+                        ? BeforeAHeldWriteIsTriedAgain
+                        : Timeout.InfiniteTimeSpan);
 
                 // Cleared before the picture is read, so that a run publishing while this one writes is
                 // written after it and the last picture of the run always reaches the file.
@@ -340,8 +361,10 @@ internal sealed class RunMarkerFile : IDisposable
                 marker.RenderTo(file);
             }
 
-            if (!SpinWait.SpinUntil(ItMovesIntoPlace, WhileSomethingReadsIt)
-                && !ItTakesTheNameAndMovesIntoPlace())
+            var inPlace = SpinWait.SpinUntil(ItMovesIntoPlace, WhileSomethingReadsIt)
+                || ItTakesTheNameAndMovesIntoPlace();
+            Volatile.Write(ref _heldOutOfTheFile, !inPlace);
+            if (!inPlace)
             {
                 Delete(_beingWritten);
             }
@@ -350,7 +373,10 @@ internal sealed class RunMarkerFile : IDisposable
         {
             // The top of one marker's write: a folder that cannot be made, a disk with nothing left on
             // it. A run has to start where nothing can be written - its report says so when it crashes -
-            // so the cost of this is that such a run's kill goes unnoticed, never the run itself.
+            // so the cost of this is that such a run's kill goes unnoticed, never the run itself. Nothing
+            // here is tried again: a disk that refused the write will refuse it the same way, and a run on
+            // one would wake the marker's own thread for the whole of its life to no end.
+            Volatile.Write(ref _heldOutOfTheFile, false);
             Delete(_beingWritten);
         }
     }

@@ -21,6 +21,7 @@ public class RunMarkerFileTests
 
     private string _reports = string.Empty;
     private int _wroteOn;
+    private int _writesTried;
 
     [SetUp]
     public void MakeAReportsFolder() =>
@@ -54,7 +55,7 @@ public class RunMarkerFileTests
     [Test]
     public void Publish_FromTheThreadTheRunIsOn_WritesTheMarkerOnAnotherThread()
     {
-        using var marker = new RunMarkerFile(_reports, NoteTheThreadAndOpen);
+        using var marker = new RunMarkerFile(_reports, NoteTheWriteAndOpen);
 
         marker.Publish(ARunThatHasSavedOnce(), logFile: null);
 
@@ -104,6 +105,40 @@ public class RunMarkerFileTests
                     TheMarkerIfItReads()?.LastGoodSave, "saves/midwinter.esav", StringComparison.Ordinal),
                 UntilItIsWritten),
             Is.True);
+    }
+
+    /// <summary>
+    /// A hold nothing may replace the marker through - a tool that opens it without sharing it, a backup -
+    /// must not cost the run what it published while that was going on: the picture waits for the file
+    /// rather than being thrown away, and reaches it once the hold goes. The last thing a run publishes is
+    /// the one nothing comes after to put right.
+    /// </summary>
+    [TestCase(FileShare.Read)]
+    [TestCase(FileShare.None)]
+    public void Publish_WhileTheMarkerIsHeldSoNothingMayReplaceIt_ReachesTheFileOnceTheHoldGoes(FileShare how)
+    {
+        using var marker = new RunMarkerFile(_reports, NoteTheWriteAndOpen);
+        marker.Write(ARunThatHasSavedOnce(), logFile: null);
+
+        // Let go of again below, and here as well: a hold this test leaves open would keep the folder from
+        // going when an assertion between the two fails.
+        using var hold = new FileStream(RunMarkerFile.In(_reports)[0], FileMode.Open, FileAccess.Read, how);
+        var triedBeforeTheHold = Volatile.Read(ref _writesTried);
+
+        marker.Publish(ARunThatHasSavedOnce() with { LastGoodSave = "saves/midwinter.esav" }, logFile: null);
+
+        Assert.That(
+            SpinWait.SpinUntil(() => Volatile.Read(ref _writesTried) > triedBeforeTheHold + 1, UntilItIsWritten),
+            Is.True,
+            "a write the hold refused is kept and tried again rather than thrown away");
+        hold.Dispose();
+        Assert.That(
+            SpinWait.SpinUntil(
+                () => string.Equals(
+                    TheMarkerIfItReads()?.LastGoodSave, "saves/midwinter.esav", StringComparison.Ordinal),
+                UntilItIsWritten),
+            Is.True,
+            "what the run published while the marker was held is in the file once the hold goes");
     }
 
     [Test]
@@ -205,9 +240,12 @@ public class RunMarkerFileTests
     private static CrashedRun ARunThatHasSavedOnce() =>
         new(new CrashFacts { Game = "1.4.0" }) { LastGoodSave = "saves/harvest.esav" };
 
-    private FileStream NoteTheThreadAndOpen(string path)
+    // Every write the marker makes, and the thread it was made on: a write that was refused and one that
+    // was not look the same in the file, so the count is how a test sees that a refused one is tried again.
+    private FileStream NoteTheWriteAndOpen(string path)
     {
         Volatile.Write(ref _wroteOn, Environment.CurrentManagedThreadId);
+        Interlocked.Increment(ref _writesTried);
         return new FileStream(path, FileMode.Create, FileAccess.Write);
     }
 
@@ -242,6 +280,13 @@ public class RunMarkerFileTests
         }
         catch (IOException)
         {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The moment between the marker's name being taken away and the new file being moved into it:
+            // Windows refuses to open a name whose file is waiting to go. There is no marker to read then,
+            // which is what none means here, as it does for every other read that cannot be made.
             return null;
         }
     }

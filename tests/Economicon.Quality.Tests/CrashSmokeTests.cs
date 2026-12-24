@@ -25,6 +25,9 @@ public class CrashSmokeTests
     /// <summary>What a run's marker file is called, which a crashed run leaves naming its report.</summary>
     private const string Marker = ".marker";
 
+    /// <summary>What the engine adds to a marker's name while it writes one, before it is moved into place.</summary>
+    private const string BeingWritten = ".writing";
+
     /// <summary>A run does no work at all; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
@@ -308,11 +311,11 @@ public class CrashSmokeTests
                 "the save is not the engine's; the marker naming the report is its own working file");
             Assert.That(
                 next.StandardOutput,
-                Does.Contain(Economicon.CrashSmoke.Program.ARunDidNotEnd + itsReport),
+                Does.Contain(Economicon.CrashSmoke.WhatAStartSays.ARunDidNotEnd + itsReport),
                 next.StandardOutput);
             Assert.That(
                 next.StandardOutput,
-                Does.Contain(Economicon.CrashSmoke.Program.TheWayBackIs + TheSave),
+                Does.Contain(Economicon.CrashSmoke.WhatAStartSays.TheWayBackIs + TheSave),
                 next.StandardOutput);
             Assert.That(
                 Directory.GetDirectories(_reports),
@@ -443,6 +446,38 @@ public class CrashSmokeTests
     }
 
     /// <summary>
+    /// A way back a run published while its marker was held open, with nothing published after it: the write
+    /// could not be moved into the file until the hold went, so the run is reported with that way back only
+    /// because a refused write is kept and tried again (goal.md, "The way back").
+    /// </summary>
+    [Test]
+    public async Task Run_KilledAfterPublishingAWayBackWhileItsMarkerWasHeld_IsReportedWithThatWayBack()
+    {
+        var told = TheSave + Economicon.CrashSmoke.Program.PublishedWhenTold;
+        using (var killed = ARunPublishingAWayBackWhenItIsTold(TheSave))
+        {
+            WaitUntilThisManyRunsAreReadyToBeKilled(1);
+            HoldTheMarkerWhileTheRunPublishes();
+            WaitUntilAMarkerNames(told);
+            killed.KillByProcessId();
+        }
+
+        var next = await RunAsync("handled");
+
+        var report = TheOneReportLeftBehind();
+        Assert.Multiple(() =>
+        {
+            Assert.That(next.ExitCode, Is.EqualTo(Ok));
+            Assert.That(report.GetProperty("uncleanExit").GetBoolean(), Is.True);
+            Assert.That(
+                ReportedPath.OnThisMachine(report.GetProperty("lastGoodSave").GetString()!),
+                Is.EqualTo(told),
+                "the way back published while the marker was held is the one the report names");
+            Assert.That(next.StandardOutput, Does.Contain(told), "the game is told that way back");
+        });
+    }
+
+    /// <summary>
     /// Two runs started together each leave a marker, and a start reports only the run that is gone: the one
     /// still going is not a crash and its marker is not the next start's to claim (goal.md).
     /// </summary>
@@ -477,7 +512,7 @@ public class CrashSmokeTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(next.StandardOutput, Does.Not.Contain(Economicon.CrashSmoke.Program.ARunDidNotEnd));
+            Assert.That(next.StandardOutput, Does.Not.Contain(Economicon.CrashSmoke.WhatAStartSays.ARunDidNotEnd));
             Assert.That(Directory.GetDirectories(_reports), Is.Empty);
         });
     }
@@ -499,6 +534,76 @@ public class CrashSmokeTests
             $"{howMany} run(s) should have left a marker naming a written log and the way back; the folder "
                 + $"holds {string.Join(", ", Directory.GetFiles(_reports).Select(Path.GetFileName))} and the "
                 + $"markers hold {string.Join(" | ", Directory.GetFiles(_reports, "run-*" + Marker).Select(File.ReadAllText))}");
+    }
+
+    /// <summary>
+    /// Holds the run's marker open, shared for reading alone so that nothing may replace the file, tells the
+    /// run to publish its other way back, and lets go only once a write has been made and refused. A write
+    /// goes under another name and is moved into place, so that name appearing and going again is one write
+    /// the hold refused - and the run publishes nothing after it.
+    /// </summary>
+    private void HoldTheMarkerWhileTheRunPublishes()
+    {
+        // Windows matches a pattern against a file's short name as well as its long one, so the file a
+        // marker is written under can come back from the pattern too; the run's own marker is the one whose
+        // name ends there.
+        var marker = Directory.GetFiles(_reports, "run-*" + Marker)
+            .Single(path => path.EndsWith(Marker, StringComparison.Ordinal));
+        using var hold = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.Read);
+        File.WriteAllText(TheSave + Economicon.CrashSmoke.Program.TellItToPublish, "publish it now");
+        var beingWritten = marker + BeingWritten;
+        Assert.That(
+            SpinWait.SpinUntil(() => File.Exists(beingWritten), RunTimeout),
+            Is.True,
+            "the run published a way back and the engine set about writing its marker");
+        Assert.That(
+            SpinWait.SpinUntil(() => !File.Exists(beingWritten), RunTimeout),
+            Is.True,
+            "and the hold refused that write");
+    }
+
+    // A marker holding the way back the run published while the marker was held: before a refused write is
+    // tried again there is nothing to wait for, because the run publishes nothing after it.
+    private void WaitUntilAMarkerNames(string wayBack)
+    {
+        if (SpinWait.SpinUntil(() => MarkersNaming(wayBack) == 1, RunTimeout))
+        {
+            return;
+        }
+
+        Assert.Fail(
+            $"a marker should hold {wayBack}, the way back published while it was held; the markers hold "
+                + string.Join(" | ", Directory.GetFiles(_reports, "run-*" + Marker).Select(File.ReadAllText)));
+    }
+
+    private int MarkersNaming(string wayBack) =>
+        Directory.GetFiles(_reports, "run-*" + Marker).Count(marker => ItNames(marker, wayBack));
+
+    // False while a marker is being moved into place, which is the one moment a reader cannot open it.
+    private static bool ItNames(string marker, string wayBack)
+    {
+        try
+        {
+            using var file = new FileStream(
+                marker, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var written = JsonDocument.Parse(file);
+            return ReportJsonText(written.RootElement, "lastGoodSave") is { } named
+                && string.Equals(ReportedPath.OnThisMachine(named), wayBack, StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The moment between the marker's name being taken away and the new file being moved into it:
+            // Windows refuses to open a name whose file is waiting to go.
+            return false;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private int RunsReadyToBeKilled() =>
@@ -524,6 +629,12 @@ public class CrashSmokeTests
         {
             return false;
         }
+        catch (UnauthorizedAccessException)
+        {
+            // The moment between the marker's name being taken away and the new file being moved into it:
+            // Windows refuses to open a name whose file is waiting to go.
+            return false;
+        }
         catch (JsonException)
         {
             return false;
@@ -540,6 +651,16 @@ public class CrashSmokeTests
         "dotnet",
         CrashSmoke,
         Economicon.CrashSmoke.Program.WaitToBeKilled,
+        "--reports",
+        _reports,
+        "--save",
+        save);
+
+    private RunningCommand ARunPublishingAWayBackWhenItIsTold(string save) => RunningCommand.Start(
+        AppContext.BaseDirectory,
+        "dotnet",
+        CrashSmoke,
+        Economicon.CrashSmoke.Program.PublishWhenTold,
         "--reports",
         _reports,
         "--save",
@@ -601,7 +722,7 @@ public class CrashSmokeTests
             Assert.That(run.ExitCode, Is.Zero);
             Assert.That(
                 run.StandardOutput,
-                Does.Contain(Economicon.CrashSmoke.Program.TheReportsInTheFolderAre),
+                Does.Contain(Economicon.CrashSmoke.WhatAStartSays.TheReportsInTheFolderAre),
                 run.StandardOutput);
             Assert.That(run.StandardOutput, Does.Contain("2 removed"), run.StandardOutput);
             Assert.That(oldest.Take(2).Where(Directory.Exists), Is.Empty);
