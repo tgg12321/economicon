@@ -28,8 +28,23 @@ public sealed class CrashGuard : IDisposable
     /// <summary>What a crashed process leaves for the shell: an engine error (design section 9).</summary>
     public const int ExitCode = 3;
 
+    /// <summary>What a run says before it says what became of its report, whatever became of it.</summary>
+    internal const string StoppedOnAnUnhandledError = "The engine stopped on an unhandled error.";
+
+    internal const string TheReportIsIn = "Its report is in ";
+
+    internal const string NoReportBecause = "No report was written: ";
+
+    internal const string TheReportWasGivenUp =
+        "No report was written: it took longer than a report may take.";
+
     private readonly CrashReport _report;
+    private readonly ReportTimeLimit _limit;
     private readonly UnhandledExceptionEventHandler _onUnhandled;
+
+    // Never set. A second failure waits on it while the first is being reported, because the process is
+    // about to end and a thread that returns from the runtime's handler lets the runtime end it instead.
+    private readonly ManualResetEventSlim _processEnding = new(initialState: false);
     private CrashFacts _facts = new();
     private MachineFacts _machine = new();
     private string? _lastGoodSave;
@@ -37,9 +52,10 @@ public sealed class CrashGuard : IDisposable
     private int _worldFaulted;
     private int _reported;
 
-    private CrashGuard(CrashReport report)
+    private CrashGuard(CrashReport report, ReportTimeLimit limit)
     {
         _report = report;
+        _limit = limit;
         _onUnhandled = OnUnhandled;
     }
 
@@ -108,7 +124,8 @@ public sealed class CrashGuard : IDisposable
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(tickReached);
 
-        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached, recentLog))
+        var limit = ReportTimeLimit.Default;
+        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached, recentLog, limit), limit)
         {
             // Read here and not after the error: it asks the operating system questions and, on macOS,
             // starts a program of its own, neither of which a dying process can be relied on to manage.
@@ -165,6 +182,7 @@ public sealed class CrashGuard : IDisposable
     {
         AppDomain.CurrentDomain.UnhandledException -= _onUnhandled;
         _report.Dispose();
+        _processEnding.Dispose();
     }
 
     internal static string NameOf(EngineThread kind) => kind switch
@@ -197,21 +215,105 @@ public sealed class CrashGuard : IDisposable
         Thread.CurrentThread.Name
         ?? FormattableString.Invariant($"thread {Environment.CurrentManagedThreadId}");
 
+    /// <summary>
+    /// Says what a run ends on, with nothing of its own to make: the message is the one the error already
+    /// holds. The error goes out before the report is attempted, so that a report which cannot be written
+    /// takes nothing with it (goal.md) and a run says the same about the error either way.
+    /// </summary>
+    internal static void SayTheRunStoppedOn(TextWriter say, Exception error)
+    {
+        say.WriteLine(StoppedOnAnUnhandledError);
+        say.WriteLine(error.Message);
+    }
+
+    // Written in pieces rather than as one line, so that nothing here needs a new string: a run that has no
+    // memory left is the one that most needs to be able to say it gave up (goal.md).
+    private static void SayTheReportIsIn(TextWriter say, string? folder)
+    {
+        say.Write(TheReportIsIn);
+        say.WriteLine(folder);
+    }
+
+    private static void SayThereIsNoReportBecause(TextWriter say, Exception stopped)
+    {
+        say.Write(NoReportBecause);
+        say.WriteLine(stopped.Message);
+    }
+
     private void Crashed(Exception error, string caughtOn, string? raisedOn)
     {
         if (Interlocked.Exchange(ref _reported, 1) != 0)
         {
+            // A second failure raised while the first is being reported. This thread must not return: the
+            // runtime ends the process the moment its handler returns, with its own exit code and its own
+            // message over the report still being written. The exit below is what ends this wait.
+            _processEnding.Wait();
             return;
         }
 
-        var run = new CrashedRun(Facts)
-        {
-            Machine = Machine,
-            LastGoodSave = LastGoodSave,
-            CommandLog = CommandLog,
-        };
-        var folder = _report.Write(run, raisedOn ?? caughtOn, error);
-        Console.Error.WriteLine($"The engine stopped on an unhandled error. Its report is in {folder}.");
+        var say = Console.Error;
+        SayTheRunStoppedOn(say, error);
+        SayWhatBecameOfTheReport(say, error, raisedOn ?? caughtOn);
         Environment.Exit(ExitCode);
     }
+
+    // The report is written on a thread of its own and the thread that crashed waits the whole limit for it,
+    // so that a step nothing can interrupt - a folder on a disk that has stopped answering, a run that will
+    // not answer what tick it reached - costs the report and not the exit. The thread that waits is the one
+    // that ends the process, which leaves one way out and no timer to keep alive; and Join is the one wait a
+    // dying process cannot starve, because it does not go through the thread pool.
+    private void SayWhatBecameOfTheReport(TextWriter say, Exception error, string thread)
+    {
+        string? folder = null;
+        Exception? stopped = null;
+        try
+        {
+            var writing = new Thread(() =>
+            {
+                try
+                {
+                    folder = _report.Write(RunAsItCrashed(), thread, error);
+                }
+                catch (Exception failed)
+                {
+                    // The top of the report's own thread: a folder that cannot be made, a disk with nothing
+                    // left on it or no memory for what the report needed costs the report alone.
+                    stopped = failed;
+                }
+            })
+            {
+                Name = "Crash report",
+                IsBackground = true,
+            };
+            writing.Start();
+            if (!writing.Join(_limit.Whole))
+            {
+                say.WriteLine(TheReportWasGivenUp);
+                return;
+            }
+        }
+        catch (Exception cannot)
+        {
+            // There was not even enough left to start the report or to take the picture of the run: a
+            // process out of memory still says so here, and still ends the way every other crash does.
+            SayThereIsNoReportBecause(say, cannot);
+            return;
+        }
+
+        // Join above is a barrier, so whatever the report thread left is what is read here.
+        if (stopped is { } failed)
+        {
+            SayThereIsNoReportBecause(say, failed);
+            return;
+        }
+
+        SayTheReportIsIn(say, folder);
+    }
+
+    private CrashedRun RunAsItCrashed() => new(Facts)
+    {
+        Machine = Machine,
+        LastGoodSave = LastGoodSave,
+        CommandLog = CommandLog,
+    };
 }

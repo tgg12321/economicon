@@ -74,15 +74,14 @@ internal sealed class CrashReport : IDisposable
     // needs more, which allocates: the size is here so that the usual report never has to.
     private const int BufferBytes = 64 * 1024;
 
-    // How long the report waits for the ring while a thread that is still logging holds it. A report has
-    // five seconds for everything it writes (goal.md), and the lines are worth a moment of that; a thread
-    // holds the ring for one line's copy, so this is only ever reached when the dying process cannot run it.
-    private static readonly TimeSpan WaitForTheLog = TimeSpan.FromSeconds(1);
+    /// <summary>What the manifest says where a step was abandoned for taking longer than its share.</summary>
+    internal const string TookTooLong = "it took longer than a report may spend on it";
 
     private readonly string _reportsFolder;
     private readonly TimeProvider _time;
     private readonly Func<long> _tickReached;
     private readonly RecentLines? _recentLog;
+    private readonly ReportTimeLimit _limit;
     private readonly string _engineBuild;
     private readonly ArrayBufferWriter<byte> _manifest;
     private readonly Utf8JsonWriter _json;
@@ -94,12 +93,17 @@ internal sealed class CrashReport : IDisposable
     /// had reached.
     /// </summary>
     internal CrashReport(
-        string reportsFolder, TimeProvider time, Func<long> tickReached, RecentLines? recentLog)
+        string reportsFolder,
+        TimeProvider time,
+        Func<long> tickReached,
+        RecentLines? recentLog,
+        ReportTimeLimit limit)
     {
         _reportsFolder = reportsFolder;
         _time = time;
         _tickReached = tickReached;
         _recentLog = recentLog;
+        _limit = limit;
         _engineBuild = BuildOfThisEngine();
         _manifest = new ArrayBufferWriter<byte>(BufferBytes);
         _json = new Utf8JsonWriter(
@@ -201,10 +205,13 @@ internal sealed class CrashReport : IDisposable
         _ => ReadOnlyCollection<Exception>.Empty,
     };
 
-    // The lines the run's log kept in memory, written beside the manifest. None where the run kept none, or
-    // where a thread that is still logging held the ring for longer than the report may wait for it: the
-    // lines are evidence, never a reason for the report itself to be late or missing.
-    private RecentLinesKept? WriteTheRecentLog(string folder)
+    /// <summary>
+    /// The lines the run's log kept in memory, written beside the manifest. None at all where the run kept
+    /// none; otherwise the lines or the reason they are not here - a thread that is still logging held the
+    /// ring for longer than the report may wait, or the file would not be written. The lines are evidence,
+    /// never a reason for the report itself to be late or missing (goal.md).
+    /// </summary>
+    private RecentLogCopy? WriteTheRecentLog(string folder)
     {
         if (_recentLog is null)
         {
@@ -212,24 +219,39 @@ internal sealed class CrashReport : IDisposable
         }
 
         var path = Path.Combine(folder, LogFileName);
-        RecentLinesKept? kept;
-        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        try
         {
-            kept = _recentLog.TryCopyTo(file, WaitForTheLog);
-        }
+            RecentLinesKept? kept;
+            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            {
+                kept = _recentLog.TryCopyTo(file, _limit.RecentLog);
+            }
 
-        if (kept is null)
+            if (kept is not { } lines)
+            {
+                File.Delete(path);
+                return new RecentLogCopy(Kept: null, TookTooLong);
+            }
+
+            return new RecentLogCopy(lines, NotWritten: null);
+        }
+        catch (Exception failed)
         {
-            File.Delete(path);
+            // The top of the log's own step: a disk with nothing left on it, a folder that has gone - the
+            // log costs its own lines and the report is still worth writing (see FileName).
+            Delete(path);
+            return new RecentLogCopy(Kept: null, failed.Message);
         }
-
-        return kept;
     }
 
-    // The commands the run recorded, copied into the report so that a replay can reach the same error. The
-    // writer's buffer is put in the file first: the command that brought the run down is in it, and a replay
-    // without that command stops before the failure it is meant to reach.
-    private static CommandLogCopy? CopyTheCommandLog(string folder, CommandLogBeingWritten? recording)
+    /// <summary>
+    /// The commands the run recorded, copied into the report so that a replay can reach the same error. It
+    /// runs on a thread of its own with its own share of the limit: the flush is the run's own code and may
+    /// wait on a writer that will never run again, and the file may be large. Past its share the commands
+    /// are given up and the manifest says so, which is what a reader goes by - a file the abandoned thread
+    /// is still writing is not one the manifest names.
+    /// </summary>
+    private CommandLogCopy? CopyTheCommandLog(string folder, CommandLogBeingWritten? recording)
     {
         if (recording is null)
         {
@@ -237,6 +259,29 @@ internal sealed class CrashReport : IDisposable
         }
 
         var path = Path.Combine(folder, CommandLogFileName);
+        var copy = new CommandLogCopy(Bytes: 0, TookTooLong);
+        try
+        {
+            var copying = new Thread(() => copy = TheCommandsCopiedTo(path, recording))
+            {
+                Name = "Crash report commands",
+                IsBackground = true,
+            };
+            copying.Start();
+            return copying.Join(_limit.CommandLog) ? copy : new CommandLogCopy(Bytes: 0, TookTooLong);
+        }
+        catch (Exception failed)
+        {
+            // There was not enough left to start the copy at all: no memory for a thread. The commands cost
+            // the replay and never the report.
+            return new CommandLogCopy(Bytes: 0, failed.Message);
+        }
+    }
+
+    // The writer's buffer is put in the file first: the command that brought the run down is in it, and a
+    // replay without that command stops before the failure it is meant to reach.
+    private static CommandLogCopy TheCommandsCopiedTo(string path, CommandLogBeingWritten recording)
+    {
         try
         {
             recording.Flush();
@@ -254,7 +299,7 @@ internal sealed class CrashReport : IDisposable
         }
         catch (Exception failed)
         {
-            // The top of the report's own writing: a command log that could not be flushed or copied - a
+            // The top of the commands' own thread: a command log that could not be flushed or copied - a
             // full disk, a file the run had already closed - costs the replay and not the report, and the
             // manifest says why rather than leaving a reader to guess (see FileName).
             Delete(path);
@@ -303,15 +348,23 @@ internal sealed class CrashReport : IDisposable
         json.WriteEndObject();
     }
 
-    private static void WriteRecentLog(Utf8JsonWriter json, RecentLinesKept? kept)
+    private static void WriteRecentLog(Utf8JsonWriter json, RecentLogCopy? copy)
     {
-        if (kept is not { } lines)
+        if (copy is not { } log)
         {
             json.WriteNull("recentLog");
             return;
         }
 
         json.WriteStartObject("recentLog");
+        if (log.Kept is not { } lines)
+        {
+            json.WriteNull("file");
+            json.WriteString("notWritten", log.NotWritten);
+            json.WriteEndObject();
+            return;
+        }
+
         json.WriteString("file", LogFileName);
         json.WriteNumber("firstLine", lines.FirstLine);
         json.WriteNumber("lastLine", lines.LastLine);
@@ -331,7 +384,7 @@ internal sealed class CrashReport : IDisposable
     }
 
     private void Render(
-        CrashedRun run, string thread, Exception error, RecentLinesKept? log, CommandLogCopy? commands)
+        CrashedRun run, string thread, Exception error, RecentLogCopy? log, CommandLogCopy? commands)
     {
         // The buffer outlives one report: a guard holds one of these, and whatever a report left in it is
         // not part of the next one.

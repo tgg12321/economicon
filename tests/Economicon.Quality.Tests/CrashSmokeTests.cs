@@ -32,6 +32,9 @@ public class CrashSmokeTests
     /// <summary>The tick the program advances to before it fails, so a report of 0 is not a pass.</summary>
     private const int TickReached = 7;
 
+    /// <summary>What the program raises on the frame thread, which its report and its error output hold.</summary>
+    private const string TheFrameThreadsError = "The till would not open on the frame thread.";
+
     private string _reports = string.Empty;
 
     [SetUp]
@@ -194,14 +197,87 @@ public class CrashSmokeTests
         });
     }
 
+    /// <summary>
+    /// The error itself reaches the error output, and not only the folder the report went in: a run that
+    /// could not write a report at all must still say what brought it down (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_FailingOnAThread_PutsTheErrorItselfOnTheErrorOutput()
+    {
+        var run = await RunAsync("frame");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(run.StandardError, Does.Contain(TheFrameThreadsError));
+        });
+    }
+
+    /// <summary>
+    /// A folder no report can be written in - here a file where the folder should be, which is a refusal
+    /// every system gives the same way. Failing to report must not hide the error or change the code a run
+    /// ends with, and must not hand the failure to the runtime (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_WithNowhereToWriteAReport_StillLeavesTheErrorAndTheEngineErrorCode()
+    {
+        var run = await RunAsync("frame", AFileWhereTheReportsFolderShouldBe());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(run.StandardError, Does.Contain(TheFrameThreadsError));
+            Assert.That(run.StandardError, Does.Not.Contain("Unhandled exception"));
+            Assert.That(Directory.GetDirectories(_reports), Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// The same crash twice, once with a folder it can write its report in and once without: what the run
+    /// says about the error and the code it ends with are the same either way, and only the line about the
+    /// report differs (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_CrashingTheSameWayWithAndWithoutAReport_EndsWithTheSameErrorAndTheSameCode()
+    {
+        var nowhere = AFileWhereTheReportsFolderShouldBe();
+
+        var reported = await RunAsync("frame");
+        var refused = await RunAsync("frame", nowhere);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused.ExitCode, Is.EqualTo(reported.ExitCode));
+            Assert.That(TheErrorTextOf(refused), Is.EqualTo(TheErrorTextOf(reported)));
+            Assert.That(TheErrorTextOf(refused), Does.Contain(TheFrameThreadsError));
+        });
+    }
+
+    // Everything a run says before it says what became of its report: the error itself, which must not
+    // depend on whether there was anywhere to write a report.
+    private static string TheErrorTextOf(CommandResult run) =>
+        string.Join(
+            '\n',
+            run.StandardError.ReplaceLineEndings("\n").Split('\n').TakeWhile(line => !line.StartsWith(
+                "Its report", StringComparison.Ordinal) && !line.StartsWith("No report", StringComparison.Ordinal)));
+
+    private string AFileWhereTheReportsFolderShouldBe()
+    {
+        var path = Path.Combine(_reports, "not-a-folder");
+        File.WriteAllText(path, "a file stands where the reports folder would go");
+        return path;
+    }
+
     private static long TheTickOf(string line)
     {
         using var parsed = JsonDocument.Parse(line);
         return parsed.RootElement.GetProperty("tick").GetInt64();
     }
 
-    private Task<CommandResult> RunAsync(string where) =>
-        Command.RunAsync(AppContext.BaseDirectory, RunTimeout, "dotnet", CrashSmoke, where, "--reports", _reports);
+    private Task<CommandResult> RunAsync(string where) => RunAsync(where, _reports);
+
+    private static Task<CommandResult> RunAsync(string where, string reports) =>
+        Command.RunAsync(AppContext.BaseDirectory, RunTimeout, "dotnet", CrashSmoke, where, "--reports", reports);
 
     private string TheOneReportFolder()
     {

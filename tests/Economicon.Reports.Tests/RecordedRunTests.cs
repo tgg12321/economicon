@@ -46,7 +46,7 @@ public class RecordedRunTests
         var recorded = Path.Combine(_reports, "commands-being-written.ecmd");
         var crashed = TheErrorOfTheRecordedRun(worlds, recorded, out var flush);
 
-        var written = new CrashReport(_reports, TimeProvider.System, () => Takings.Length - 1, recentLog: null)
+        var written = new CrashReport(_reports, TimeProvider.System, () => Takings.Length - 1, recentLog: null, ReportTimeLimit.Default)
             .Write(
                 new CrashedRun(new CrashFacts()) { CommandLog = new CommandLogBeingWritten(recorded, flush) },
                 "simulation",

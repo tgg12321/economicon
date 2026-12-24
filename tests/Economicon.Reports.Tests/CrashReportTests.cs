@@ -142,7 +142,7 @@ public class CrashReportTests
         var facts = run.FactsForAReport();
         run.Breaks();
 
-        var written = new CrashReport(_reports, TimeProvider.System, run.TickReached, recentLog: null)
+        var written = new CrashReport(_reports, TimeProvider.System, run.TickReached, recentLog: null, ReportTimeLimit.Default)
             .Write(ARun(facts), "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
@@ -240,7 +240,8 @@ public class CrashReportTests
     {
         var clock = new StandingClock(new DateTimeOffset(2026, 12, 24, 9, 16, 1, TimeSpan.Zero));
         var tick = 1L;
-        using var writer = new CrashReport(_reports, clock, () => tick, recentLog: null);
+        using var writer = new CrashReport(
+            _reports, clock, () => tick, recentLog: null, ReportTimeLimit.Default);
 
         var first = writer.Write(ARun(), "frame", new InvalidOperationException("one"));
         tick = 2;
@@ -259,7 +260,7 @@ public class CrashReportTests
     {
         var folder = Path.Combine(_reports, "reports", "crashes");
 
-        var written = new CrashReport(folder, TimeProvider.System, () => 0, recentLog: null)
+        var written = new CrashReport(folder, TimeProvider.System, () => 0, recentLog: null, ReportTimeLimit.Default)
             .Write(ARun(), "frame", new InvalidOperationException("one"));
 
         Assert.That(written, Does.StartWith(folder));
@@ -543,8 +544,9 @@ public class CrashReportTests
             CommandLog = commandLog,
         };
 
-    private CrashReport AReportWriter(long tick = 0, RecentLines? recentLog = null) =>
-        new(_reports, TimeProvider.System, () => tick, recentLog);
+    private CrashReport AReportWriter(
+        long tick = 0, RecentLines? recentLog = null, ReportTimeLimit? limit = null) =>
+        new(_reports, TimeProvider.System, () => tick, recentLog, limit ?? ReportTimeLimit.Default);
 
     private static JsonElement TheReportIn(string folder) =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, CrashReport.FileName))).RootElement;
