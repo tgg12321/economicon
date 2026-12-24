@@ -71,6 +71,7 @@ public class EngineSuiteRegistrationTests
             "engine:core-load-invariants",
             "engine:core-load-invariants-off",
             "engine:table-load",
+            "engine:sound-frame",
         "engine:snapshot-diff",
         ];
 

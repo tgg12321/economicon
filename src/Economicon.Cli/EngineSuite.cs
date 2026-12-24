@@ -151,6 +151,7 @@ public sealed partial class EngineSuite : IDisposable
         .. CoreLoadWorldsVariants(), CoreLoadWorldsFromContentScenario(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
         AutosaveLoadScenario(), .. QueryAndWatchScenarios(), SaveLoadScenario(), SaveRemapScenario(),
         SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(), TableLoadScenario(),
+        SoundFrameScenario(),
 
         // Last of all: a comparison allocates about 269 MB of buffers and the pass holds the two worlds it
         // restored into until the next pass replaces them, so the heap it leaves behind is paid for by
@@ -227,6 +228,7 @@ public sealed partial class EngineSuite : IDisposable
         DisposeReloadUnderLoad();
         DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
+        DisposeSoundFrame();
         DisposeCoreLoadReplay();
         _runReport?.Dispose();
         DisposeCoreLoadServed();
