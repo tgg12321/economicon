@@ -1,4 +1,7 @@
 #nullable enable
+Economicon.Session.ConsoleRegistry
+Economicon.Session.ConsoleRegistry.ConsoleRegistry(System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleEntry!>! methods, Economicon.Sim.World! world) -> void
+Economicon.Session.ConsoleRegistry.Entries.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleEntry!>!
 Economicon.Session.ControlConnection
 Economicon.Session.ControlConnection.ControlConnection(System.IO.Stream! stream, System.ReadOnlySpan<byte> token, System.Collections.Generic.IReadOnlyDictionary<string!, Economicon.Session.ControlMethod!>! methods) -> void
 Economicon.Session.ControlConnection.Dispose() -> void
