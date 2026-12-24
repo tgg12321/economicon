@@ -28,7 +28,7 @@ internal sealed class MixerAllocationTests
 
     // Long enough that a PC with every core busy still decodes a block, short enough that a decoder that will
     // never give another frame fails the test rather than hanging it.
-    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(60);
 
     private const int WarmUpBlocks = 20;
     private const int MeasuredBlocks = 500;

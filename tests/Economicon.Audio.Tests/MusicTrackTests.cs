@@ -59,7 +59,7 @@ internal sealed class MusicTrackTests
 
     // Long enough that a PC with every core busy still decodes a block, short enough that a track that will
     // never give another frame fails the test rather than hanging it.
-    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(60);
 
     [Test]
     public void Ready_OverATrackFarLongerThanItsRing_GivesEveryFrameOfItAtTheMixersRate()

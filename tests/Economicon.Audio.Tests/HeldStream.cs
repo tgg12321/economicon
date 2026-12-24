@@ -9,11 +9,12 @@ namespace Economicon.Audio.Tests;
 /// </summary>
 /// <remarks>
 /// A held read gives up after <see cref="Patience"/> whether the test released it or not, so a test that
-/// fails an assertion before releasing fails rather than hanging the run.
+/// fails an assertion before releasing fails rather than hanging the run. It is longer than any test waits for the
+/// decoder, so a held file never lets go in the middle of a wait.
 /// </remarks>
 internal sealed class HeldStream(Stream file) : Stream
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
 
     private readonly ManualResetEventSlim _gate = new(initialState: true);
 

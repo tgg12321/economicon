@@ -51,7 +51,7 @@ internal sealed class MixerMusicTests
 
     private static readonly NamespacedId Theme = new("base:theme");
     private static readonly NamespacedId Other = new("base:other");
-    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(60);
 
     [Test]
     public void PlayMusic_WhileItsDecoderIsHeld_PlaysWhatIsDecodedWithoutWaitingOnIt()

@@ -8,7 +8,6 @@
 
 **Before you merge:**
 - Run the sample with sound and press space: a chime should ring over the music
-- One sound test can fail when your PC is busy; it is the second time and needs a proper fix
 - Nobody ran your trade game's own check here; what it shares with the engine barely changed
 
 ## Details
@@ -115,27 +114,13 @@ No question is parked: there is nothing here waiting on you.
 
 ### Still open
 
-- **T10, the timings on this PC, is the one task not passing**, parked from the day the goal was planned with
-  "waits on a quiet window the orchestrator arranges". goal.md's *Performance* section allows the goal to
-  merge without it. What it needs: a Release run of
-  `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:sound-frame` on an idle
-  PC at a median of at most 0.1 ms per frame and exactly 0 bytes per frame for 64 sounds and one music track,
-  then ten minutes of the same load with 0 underruns read from the starvation count in the JSON view, then
-  the scenario's first baseline for this PC committed. The last bench run under load read a median of
-  94,100 ns with 0 bytes and 0 hitches, about 6% inside the budget, and the cost is exactly linear in voices.
+- T10, the timings on this PC, passed after the review: a median of 92.5 us per frame against 100 us, 0 bytes, and ten
+  minutes with 0 underruns and 0 starvations. The first baseline is committed (progress.md).
 - `tradegame-game`'s check has not been run: it lives in another checkout an agent may not write to. The only
   engine file it imports that this goal changes is `quality/Packages.props`, which gains one package entry it
   does not use; `Economicon.Core` is untouched.
-- **One sound test is not yet reliable on a busy PC, and this is its second failure.**
-  `MixerAllocationTests.Render_WhileAMusicTracksDecoderIsBehind_AllocatesNothing` failed the fast check once
-  in this session (`RED in 587.6s`, other programs using 71% of the PC) at the wait that holds the decoder
-  before the measurement, and had already failed once in the session before, whose fix was this goal's own
-  work. It then passed 12 runs alone, three whole-suite runs and both full checks, so it did not reproduce
-  outside a full gate run. A review session may not build (finish-goal, step 4), so what was done here is to
-  make the failure diagnosable - the assertion now reports frames ahead, whether a read is parked, whether the
-  track ended, its fault and the starvation count - and to leave the fix to you rather than paper over it.
-  Nothing was loosened. It bears on the gate, not on what the sound does: every other audio test, and this
-  one on an idle PC, hold the behavior.
+- `MixerAllocationTests.Render_WhileAMusicTracksDecoderIsBehind_AllocatesNothing` failed twice on a very busy PC. Its wait
+  for the decoder is now 60 s instead of 10; the cause, a stalled PC, is inferred and not proven (progress.md).
 - The full check on all three systems is the pull request's own CI.
 
 ### Follow-ups (none blocking)

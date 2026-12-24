@@ -1907,3 +1907,66 @@ for it was this goal's own work in the session before. Twice is a pattern, not a
 tasks after a second adversary round, so it goes to the owner in the summary as an open item rather than
 being worked here: a review session that also builds outgrows its context, and the next failure now carries
 the numbers that would say what to fix.
+
+## 2026-12-24 — T10: the sound frame measured in a quiet window (orchestrator)
+
+**Conditions.** The owner away, every agent process on the PC suspended, 2 per cent of the processor in use before the
+first run, no game; Release build of this branch with `origin/main` (`cc1e2b9d`) merged, inside the agent job on
+processors 16 to 31.
+
+**The frame thread's share.** `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --only
+engine:sound-frame --json`, eight runs: median 91.1 to 92.8 us against 100 us, 99th percentile 94.2 to 104.0 us, slowest
+block 159.5 us, 0 bytes and 0 hitches in every run. The first baseline is five more of the same with `--record`, taken as
+the tool asks: 92.5 / 95.5 / 143.0 us. No existing line of `baselines.jsonl` changed. Three of the eight runs were taken
+before the recording, five are the recording's own; the recording ran beside the ten minutes below, on other processors.
+
+**Ten minutes.** 600.0 s on this PC's own sound device (WASAPI, every bus at volume 0) with 64 looping sounds and the
+sample's Ogg track, pumped 144 times a second: **0 underruns, 0 starvations**, 56,256 blocks, 0 refusals, 65 voices still
+playing at the end. A pump cost 88.7 us at the median, 182.2 at the 99th percentile and 1,230.6 at worst; 0 bytes on the
+frame thread; no frame came more than one frame late. `econ audio` gives up on a device after 30 s, so a scratch program
+over the public API ran it (`sound-ten 600 <packs/economicon.audio> <samples/SampleSoundPack>`), and the counts are
+`SoundDevice.Underruns` and `Mixer.Starvations`, the numbers the JSON view prints. The program:
+
+```csharp
+// Plays 64 looping sounds and one music track on this PC's own sound device at a volume of nothing, pumped
+// once a frame at 144 frames a second, and prints what the device and the mixer counted.
+using System.Diagnostics; using System.Globalization;
+using Economicon.Audio; using Economicon.Content; using Economicon.Core; using Economicon.Platform; using Economicon.Sim;
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+var seconds = double.Parse(args[0]); var packsAt = args[1]; var samplePack = args[2];
+var module = (IModule)Activator.CreateInstance(typeof(Economicon.Cli.ModuleCatalog).Assembly.GetType("Economicon.Cli.AudioDefsModule")!, true)!;
+using var packs = PackSet.Open([packsAt, samplePack]);
+var mixer = new Mixer(65); var sounds = new PackSounds(packs.Lookup, mixer); using var music = new PackMusic(packs.Lookup, mixer);
+var load = ContentLoad.Of(packs, ModuleDefTypes.Of(module), new RuleValueCatalogue([]), (defs, faults) => { sounds.Load(defs, faults); music.Load(defs, faults); });
+if (!load.Ok) { foreach (var e in load.Errors) Console.WriteLine(e.Message); return 3; }
+for (var at = 0; at < mixer.Buses.Count; at++) { mixer.Buses.SetVolume(mixer.Buses.BusAt(at), 0f); }
+var noise = new float[Mixer.SampleRate * 8 * Mixer.Channels]; var r = new Random(1); for (var i = 0; i < noise.Length; i++) noise[i] = r.NextSingle() - 0.5f;
+var held = new Sound(noise, Mixer.SampleRate); var bus = mixer.Buses.Find(Buses.DefaultBus);
+for (var v = 0; v < 64; v++) mixer.Play(held, bus, 1f, 1f, loops: true);
+music.Play(new NamespacedId("sample.sound:theme"));
+using var app = new App(createGpuDevice: false, playSound: true); using var device = new SystemSoundDevice(app);
+Console.WriteLine($"backend {SystemSoundDevice.Backend}, opened {device.Play(mixer)}, voices {mixer.Playing}, music {mixer.PlayingMusic}");
+var frames = (long)(seconds * 144); var took = new long[frames]; var frame = Stopwatch.Frequency / 144.0; var start = Stopwatch.GetTimestamp();
+var bytes = GC.GetAllocatedBytesForCurrentThread(); var collections = GC.CollectionCount(0); long late = 0;
+for (long f = 0; f < frames; f++) {
+    var due = start + (long)((f + 1) * frame); var a = Stopwatch.GetTimestamp(); device.Pump(1f / 144f); took[f] = Stopwatch.GetTimestamp() - a;
+    if (Stopwatch.GetTimestamp() > due + frame) late++;
+    while (due - Stopwatch.GetTimestamp() > Stopwatch.Frequency / 500) Thread.Sleep(1);
+    while (Stopwatch.GetTimestamp() < due) Thread.SpinWait(20);
+}
+bytes = GC.GetAllocatedBytesForCurrentThread() - bytes; Array.Sort(took); double Us(long t) => t * 1e6 / Stopwatch.Frequency;
+Console.WriteLine($"seconds {Stopwatch.GetElapsedTime(start).TotalSeconds:F1} played {device.Played / (double)Mixer.SampleRate:F1} s, blocks {device.BlocksMixed}, UNDERRUNS {device.Underruns} ({device.UnderrunFrames} frames), STARVATIONS {mixer.Starvations}, refusals {mixer.Refusals}, voices {mixer.Playing}+{mixer.PlayingMusic}");
+Console.WriteLine($"pump a frame: median {Us(took[frames / 2]):F1} us, p99 {Us(took[frames * 99 / 100]):F1}, max {Us(took[^1]):F1}; {bytes} bytes on the frame thread, {collections = GC.CollectionCount(0) - collections} collections, {late} frames more than one frame late");
+return 0;
+```
+
+## 2026-12-24 — the starved-decoder test's wait (orchestrator)
+
+The audio tests give a decoder 60 s instead of 10 s to answer, and `HeldStream` holds a read for 2 minutes instead of 30 s,
+so a held file cannot let go inside such a wait. These are how long a test waits before it calls a decoder dead, not
+budgets: every assertion is as it was. The cause is inferred, not proven: reading the ring's two sides shows no lost
+wake-up, and the failure came in a check that took 587.6 s instead of about 130 on a PC short of memory, where a stall of
+the whole test process past 10 s ends the wait without looking again. Audio tests after it: 173 passed.
+
+**Merging main.** `ContentCommand` now runs the sound check and the screens check in one stage (`TheDefsOf`), with the
+sound half in `ContentCommand.Sound.cs`.

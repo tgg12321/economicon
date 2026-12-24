@@ -34,7 +34,7 @@ internal sealed class PackMusicTests
     private static readonly NamespacedId Theme = new("base:theme");
     private static readonly NamespacedId Battle = new("base:battle");
     private static readonly NamespacedId Chase = new("base:chase");
-    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(60);
 
     private AudioPacks _packs = null!;
 

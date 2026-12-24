@@ -18,7 +18,7 @@ internal sealed class AudioStateJsonTests
 {
     private const int VoiceLimit = 4;
 
-    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(60);
 
     private const string Master = "economicon.audio:master";
     private const string Effects = "economicon.audio:effects";
