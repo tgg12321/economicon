@@ -1427,11 +1427,56 @@ it):
 
 **The mutation the adversary named.** Dropping `|| _laidOutCaret != Editable.Caret` from
 `TextFieldWidget.Stale` (with the field and its assignment removed too, or IDE0052 fails the build) now fails
-both new tests: the tree test on "the field scrolled back to the text's start" and the host test in its
-pixels. `TextFieldWidget.cs` was restored with `git checkout --` after each run.
+both new tests: the tree test on its scroll offset and its caret rectangle, and the host test on "the field
+scrolled back to the text's start". In the host test it is that scroll assertion that bites, not the pixel
+one: `CaretColumn` still reads the caret at `FieldInset` with the field wrongly scrolled, so the pixels alone
+would not catch this mutation (adversary round 2 note). `TextFieldWidget.cs` was restored with
+`git checkout --` after each run.
 
 **Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 132.9s` (build 49.9s, tests (fast) 67.4s,
 guard scan 15.7s). No new notes for review.
 
 **Looked at.** The host test is the look: a real device draws the frame and the caret is found in the pixels
 read back, at the field's inset, after the bound key arrived.
+
+## Adversary round 2 (2026-12-23): SHIP
+
+Reviewed at `3368a2af` (code head `b8ac4d9c`; the later commit is status.md only), branch
+`goal/m5-keyboard-text-entry`. Round 2 confirmed round 1's two fixes only, as the workflow doc asks, and swept
+nothing new. **No findings.** Both fixes hold, each guarded by a test that goes red when the fix is reverted,
+and the acceptance items of T11 and T12 are met.
+
+- **Finding 1 / T11 holds.** With only the `ForgetTheComposition();` line removed from `EditableText.Show`,
+  all four new tests go red, reproducing both throw shapes round 1 saw
+  (`ArgumentOutOfRangeException (length '-11')` and `('-14')`) and failing the number-field one on its text,
+  which proves the shared path. `Show` is the only text-replacement path a view has
+  (`NumberFieldWidget.ShowTheValue` and the CLI typing scene are the only callers), so the one change covers
+  the number field; `Insert`'s `DeleteTheSelection` is a no-op after the reset, so the fix adds no new state,
+  and `Show("")` now ends a composition cleanly instead of throwing.
+- **Finding 2 / T12 holds.** With the caret term dropped from `TextFieldWidget.Stale` (and the unused field
+  removed), the tree test fails on its scroll offset and its caret rectangle and the host test on its scroll
+  assertion; both pass again after `git checkout --`.
+- **Diff sweep since round 1 clean.** The two fix commits are additions only: no test removed, skipped or
+  loosened, no suppression, no budget or baseline changed, no process file touched. The merge of `main` left
+  every keyboard file alone.
+
+**The adversary's fast check went red on a busy PC and is not a finding.** Running beside this session's
+`-Full`, its worktree reported `RED in 575.3s` with two failures,
+`GameHostTests.SampleSceneRecolour_HeldAtAnySpeed_MarksOneFrameAndRecoloursFromTheTargetTick(10)` and `(20)`
+(`TimeoutException` out of `SimulationDriver.CheckFault`, the check itself noting other programs used 54% of
+the PC). Both pass when re-run alone, and neither file is touched by this goal - they came in with the
+data-binding merge from `main`.
+
+**Notes from round 2, none blocking. Fixed here: one.** The T12 entry above said the host test fails "in its
+pixels" under the mutation; it fails on the scroll assertion, and the wording is corrected in this session (a
+progress-note change needing no review).
+
+**Follow-ups added by round 2, for the summary.**
+
+- A caret quad drawn left of the field's content box is clamped to the box edge rather than clipped away: in
+  the mutated build `CaretColumn` read the caret at the field inset while it stood 10 pixels outside the box.
+  Not reachable with the caret term in place, since layout runs whenever the caret moved, but it makes
+  pixel-level caret assertions in `GameHostTests.TypingResponses` weaker evidence than they look.
+- The fast check is load-sensitive beyond allocation assertions: the simulation driver can time out on a busy
+  PC (above). Merged code, not this goal's, but worth the owner knowing the gate can go red for a reason that
+  is not the code.
