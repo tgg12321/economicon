@@ -22,7 +22,7 @@
         "Every existing control API method keeps its name and its answer: the control API's own tests pass unchanged, and the shipped method listing still lists each method with its arguments."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

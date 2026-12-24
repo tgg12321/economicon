@@ -3,7 +3,8 @@
 namespace Economicon.Core;
 
 /// <summary>
-/// One argument a console entry's request must carry. The same declaration is what <c>econ call</c> prints,
+/// One argument a console entry's request must carry, as a value a module declares beside its own IDs. The
+/// same declaration is what <c>econ call</c> prints,
 /// what it reads from the command line as <c>--&lt;name&gt; &lt;value&gt;</c> and what the host reads out of
 /// the request, so the three cannot drift apart.
 /// </summary>
@@ -15,7 +16,7 @@ namespace Economicon.Core;
 /// <paramref name="Means"/>. <c>econ call</c> prints an optional argument in brackets and passes it on only
 /// when it was given.
 /// </param>
-public sealed record ConsoleArgument(
+public readonly record struct ConsoleArgument(
     string Name,
     ConsoleArgumentKind Kind,
     string Means,

@@ -106,10 +106,10 @@ Economicon.Core.ByteWriter.WriteUInt64(ulong value) -> void
 Economicon.Core.ByteWriter.Written.get -> System.ReadOnlySpan<byte>
 Economicon.Core.ChromeTrace
 Economicon.Core.ConsoleArgument
-Economicon.Core.ConsoleArgument.<Clone>$() -> Economicon.Core.ConsoleArgument!
+Economicon.Core.ConsoleArgument.ConsoleArgument() -> void
 Economicon.Core.ConsoleArgument.ConsoleArgument(string! Name, Economicon.Core.ConsoleArgumentKind Kind, string! Means, bool Optional = false) -> void
 Economicon.Core.ConsoleArgument.Deconstruct(out string! Name, out Economicon.Core.ConsoleArgumentKind Kind, out string! Means, out bool Optional) -> void
-Economicon.Core.ConsoleArgument.Equals(Economicon.Core.ConsoleArgument? other) -> bool
+Economicon.Core.ConsoleArgument.Equals(Economicon.Core.ConsoleArgument other) -> bool
 Economicon.Core.ConsoleArgument.Kind.get -> Economicon.Core.ConsoleArgumentKind
 Economicon.Core.ConsoleArgument.Kind.init -> void
 Economicon.Core.ConsoleArgument.Means.get -> string!
@@ -123,14 +123,14 @@ Economicon.Core.ConsoleArgumentKind.Text = 1 -> Economicon.Core.ConsoleArgumentK
 Economicon.Core.ConsoleArgumentKind.WholeNumber = 0 -> Economicon.Core.ConsoleArgumentKind
 Economicon.Core.ConsoleEntry
 Economicon.Core.ConsoleEntry.<Clone>$() -> Economicon.Core.ConsoleEntry!
-Economicon.Core.ConsoleEntry.ConsoleEntry(string! Name, System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument!>! Takes, string! Means) -> void
-Economicon.Core.ConsoleEntry.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument!>! Takes, out string! Means) -> void
+Economicon.Core.ConsoleEntry.ConsoleEntry(string! Name, System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>! Takes, string! Means) -> void
+Economicon.Core.ConsoleEntry.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>! Takes, out string! Means) -> void
 Economicon.Core.ConsoleEntry.Equals(Economicon.Core.ConsoleEntry? other) -> bool
 Economicon.Core.ConsoleEntry.Means.get -> string!
 Economicon.Core.ConsoleEntry.Means.init -> void
 Economicon.Core.ConsoleEntry.Name.get -> string!
 Economicon.Core.ConsoleEntry.Name.init -> void
-Economicon.Core.ConsoleEntry.Takes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument!>!
+Economicon.Core.ConsoleEntry.Takes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>!
 Economicon.Core.ConsoleEntry.Takes.init -> void
 Economicon.Core.DMath
 Economicon.Core.DecimalNumberText
@@ -531,9 +531,7 @@ const Economicon.Core.StateQuery.SeriesForm = "metric/pack:name" -> string!
 override Economicon.Core.AddedCostLimit.Equals(object? obj) -> bool
 override Economicon.Core.AddedCostLimit.GetHashCode() -> int
 override Economicon.Core.AddedCostLimit.ToString() -> string!
-override Economicon.Core.ConsoleArgument.Equals(object? obj) -> bool
 override Economicon.Core.ConsoleArgument.GetHashCode() -> int
-override Economicon.Core.ConsoleArgument.ToString() -> string!
 override Economicon.Core.ConsoleEntry.Equals(object? obj) -> bool
 override Economicon.Core.ConsoleEntry.GetHashCode() -> int
 override Economicon.Core.ConsoleEntry.ToString() -> string!
@@ -581,8 +579,8 @@ override Economicon.Core.ZoneRecord.GetHashCode() -> int
 static Economicon.Core.AddedCostLimit.operator !=(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
 static Economicon.Core.AddedCostLimit.operator ==(Economicon.Core.AddedCostLimit? left, Economicon.Core.AddedCostLimit? right) -> bool
 static Economicon.Core.ChromeTrace.Write(Economicon.Core.Profiler! profiler, System.IO.Stream! output) -> void
-static Economicon.Core.ConsoleArgument.operator !=(Economicon.Core.ConsoleArgument? left, Economicon.Core.ConsoleArgument? right) -> bool
-static Economicon.Core.ConsoleArgument.operator ==(Economicon.Core.ConsoleArgument? left, Economicon.Core.ConsoleArgument? right) -> bool
+static Economicon.Core.ConsoleArgument.operator !=(Economicon.Core.ConsoleArgument left, Economicon.Core.ConsoleArgument right) -> bool
+static Economicon.Core.ConsoleArgument.operator ==(Economicon.Core.ConsoleArgument left, Economicon.Core.ConsoleArgument right) -> bool
 static Economicon.Core.ConsoleEntry.operator !=(Economicon.Core.ConsoleEntry? left, Economicon.Core.ConsoleEntry? right) -> bool
 static Economicon.Core.ConsoleEntry.operator ==(Economicon.Core.ConsoleEntry? left, Economicon.Core.ConsoleEntry? right) -> bool
 static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
@@ -718,6 +716,8 @@ static Economicon.Core.TickBudget.operator ==(Economicon.Core.TickBudget left, E
 static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
 static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
 virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind kind, long bits) -> string!
+~override Economicon.Core.ConsoleArgument.Equals(object obj) -> bool
+~override Economicon.Core.ConsoleArgument.ToString() -> string
 ~override Economicon.Core.FieldColour.Equals(object obj) -> bool
 ~override Economicon.Core.FieldColour.ToString() -> string
 ~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool

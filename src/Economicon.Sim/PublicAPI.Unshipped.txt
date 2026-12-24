@@ -330,7 +330,7 @@ Economicon.Sim.ModuleBuilder
 Economicon.Sim.ModuleBuilder.AddAction<TInput>(Economicon.Sim.ActionDeclaration<TInput>! action) -> Economicon.Sim.WorldAction<TInput>!
 Economicon.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.Archetype!
 Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read, Economicon.Sim.CommandEntityTarget<TInput>? target = null) -> void
-Economicon.Sim.ModuleBuilder.AddConsoleCommand(Economicon.Core.NamespacedId id, string! means, params System.ReadOnlySpan<Economicon.Core.ConsoleArgument!> takes) -> void
+Economicon.Sim.ModuleBuilder.AddConsoleCommand(Economicon.Core.NamespacedId id, string! means, params System.ReadOnlySpan<Economicon.Core.ConsoleArgument> takes) -> void
 Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!
 Economicon.Sim.ModuleBuilder.AddEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
 Economicon.Sim.ModuleBuilder.AddInvariant(Economicon.Sim.InvariantDeclaration! invariant) -> void

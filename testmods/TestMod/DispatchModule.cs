@@ -59,6 +59,21 @@ public sealed class DispatchModule : IModule
     /// </summary>
     public static NamespacedId CratesATick { get; } = new("testmod:crates-a-tick");
 
+    /// <summary>
+    /// The ID of the mod's console command: what a developer types into the console, and what a control
+    /// client asks for by the same name, to read how many crates have gone down one lane.
+    /// </summary>
+    public static NamespacedId Crates { get; } = new("testmod:crates");
+
+    /// <summary>What the mod's console command does, as the console and a control client are told it.</summary>
+    public const string CratesMeans = "Answers how many crates have gone down one lane of the dispatch desk.";
+
+    /// <summary>The lane the mod's console command answers for.</summary>
+    public static ConsoleArgument Lane { get; } = new(
+        "lane",
+        ConsoleArgumentKind.WholeNumber,
+        "Which lane of the desk to answer for, numbered from 0 in the order the desk holds them.");
+
     public NamespacedId Id { get; } = new("testmod:dispatch-desk");
 
     public ModuleVersion Version => new(1, 0, 0);
@@ -86,6 +101,7 @@ public sealed class DispatchModule : IModule
             CratesATick, FewestCratesATick, MostCratesATick, CratesATickByDefault);
 
         builder.AddCommandType(Dispatch, dispatch, TestMod.Dispatch.Read);
+        builder.AddConsoleCommand(Crates, CratesMeans, Lane);
         builder.AddSystem(
             new SystemDeclaration(System, SystemPhase.Update, new Dispatcher(dispatch, cratesATick))
             {

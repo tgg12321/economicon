@@ -53,3 +53,102 @@ slice: T1-T4 need no screens at all, T5-T8 are the screens and the mod proofs, T
 - **Settings files tasks will touch**, each with its reason at the time: `Economicon.slnx` and every
   `.github/*.slnf` (the new project, T2), `src/Economicon.DevTools/PublicAPI.Unshipped.txt` (T2 onward), and
   the control API's method listing golden if moving the methods onto the registry changes its text (T1).
+
+## T1 (2026-12-24): one registry for the control API's methods and modules' console commands
+
+**What changed.** The control API's declarations - what a method is called, what it does and what it takes -
+moved out of `src/Economicon.Cli` into `src/Economicon.Core` as `ConsoleEntry`, `ConsoleArgument` and
+`ConsoleArgumentKind` (`ServedMethod`, `ServedArgument`, `ServedArgumentKind` deleted; `ServedMethods` and
+`ServedScreen` keep their names and their contents). A module now registers a console command through
+`ModuleBuilder.AddConsoleCommand(id, means, takes)` (`src/Economicon.Sim/ModuleBuilder.Console.cs`); the
+world holds what its modules registered in ordinal name order (`WorldConsoleCommands`, read as
+`World.ConsoleCommandCount` and `World.GetConsoleCommand(i)`), and two modules claiming one name fail the
+world's load naming both. `ConsoleRegistry` (`src/Economicon.Session`) answers the one ordered list: the
+control API methods a host answers and the console commands of its world, merged in one ordinal name order,
+refusing a name the two sides share. `TestMod`'s dispatch desk registers `testmod:crates` with its help and
+its `lane` argument; no engine file names the mod.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 392.2s` (build, fast tests, guard scan).
+New tests: `WorldConsoleCommandTests` (5: the list with each command's name, meaning and arguments; name
+order against registration order; two modules on one name; one module on one name twice; an index the world
+has no command at), `ConsoleRegistryTests` (4: the two sides merged in name order, a module's help and
+arguments kept, a world with no console command, a name both sides hold refused),
+`RunConsoleEntriesTests` (2: the real `ServedMethods.All` merged with `TestMod`'s own command, in ordinal
+order, with the mod's help and argument). The control API's own tests passed unchanged:
+`CallCommandTests` 38/38 after the move, with no edit to any test file.
+
+**Looked at.** `dotnet run --project src/Economicon.Cli -- call --json`: the shipped listing still answers
+all 23 methods, each with its arguments, their kinds and their meanings, in the same JSON shape as before
+(`name`, `takes[].name/kind/means/optional`, `means`). The registry itself has no CLI or control API surface
+yet: T2 wires it into both ("the control API runs the same entries"), and this task's own list is read
+through the tests above.
+
+**Notes for review.** Three declared public API files changed, each because this task adds public API:
+`src/Economicon.Core/PublicAPI.Unshipped.txt` (the three declaration types), 
+`src/Economicon.Sim/PublicAPI.Unshipped.txt` (`AddConsoleCommand`, `ConsoleCommandCount`,
+`GetConsoleCommand`) and `src/Economicon.Session/PublicAPI.Unshipped.txt` (`ConsoleRegistry`).
+
+**Two routine choices.** `ConsoleArgument` is a `readonly record struct` rather than a record class: the
+repo's own analyzer (ECON0102) refuses a static of a mutable reference type in a simulation-tier assembly, so
+a mod could not declare its arguments beside its IDs as `TestMod` does. `RegisterEveryModule` now makes and
+returns the world's console commands: `WorldBuilder.Build` was at its 50-line limit, and the commands are
+only a list once every module has had its turn, which is exactly where that method ends.
+
+### Decision: where the one registry lives, and how an entry declares its name, help and arguments (T1, 2026-12-24)
+**Options:**
+- *The declarations in `Economicon.Core`, the registry in `Economicon.Session`* (chosen). `ModuleBuilder`
+  (`Economicon.Sim`) must name the argument type to take one, and `Economicon.Sim` references
+  `Economicon.Core` and nothing above it, so the declaration types can live no higher than Core. The merge
+  of "a host's methods" with "a world's commands" is neither a primitive nor a world's business: it belongs
+  with `ControlMethod`, `ControlRequest` and `ControlServer`, which are `Economicon.Session`. Session already
+  references Sim and Core, so nothing new had to be referenced anywhere; `Economicon.DevTools` will reference
+  Session in T2. Costs: three public types in Core that Core itself never uses.
+- *Everything in `Economicon.Core`.* The registry would need no new reference at all and every front end
+  reaches Core. But the registry would then have to be handed two lists (it cannot name `World`), and a
+  "what this run answers" type in the engine's primitive layer puts a host-and-console concern under the
+  simulation. Rejected for layering, not for cost.
+- *The registry on the `World`, in `Economicon.Sim`.* The world already answers what its modules registered
+  (`World.GetTunable`, `World.GetCommandType`), so the list would read like the rest. But a world cannot name
+  a host's control API methods at all - `Economicon.Sim` is below `Economicon.Session` - so the "together"
+  the goal asks for could not be built there, and a simulation assembly would carry a tools concern.
+- *The registry in `Economicon.DevTools`.* Ruled out at planning (A2): the control API would then not run a
+  module's console command, which the goal's second *Done when* item requires.
+**Sources:** the repo as it stands, read this session: the project references of Core, Sim, Session, Cli,
+Host, Render and UI (`src/*/Economicon.*.csproj`); `src/Economicon.Cli/ServedMethods.cs` and
+`src/Economicon.Cli/ServedScreen.cs` (the declarations as they were); `src/DrivenHost/HostControl.cs:63-110`
+(a game host's own methods, named there as string literals beside those declarations - the drift this task
+ends); `src/Economicon.Sim/WorldTunables.cs:130-230` (how a world holds what its modules registered, in
+ordinal ID order, and how a second registration fails the load naming both modules);
+`src/Economicon.Sim/World.cs:232-246` (`TunableCount`/`GetTunable`, the shape `ConsoleCommandCount`/
+`GetConsoleCommand` follows). No outside source was opened: the question is which of this repo's assemblies
+may name which, and another engine's console says nothing about that.
+**Chosen:** declarations in `Economicon.Core`, the registry in `Economicon.Session`. An entry declares itself
+as `ConsoleEntry(Name, Takes, Means)` with `ConsoleArgument(Name, Kind, Means, Optional)` - the shape the
+control API's methods already declared, so `econ call`'s listing is unchanged byte for byte and no method's
+name or answer moved. **To move it later:** the registry is one 75-line file with one constructor and one
+property; moving it to Core costs handing in the world's commands as a list instead of the world, and moving
+the declaration types anywhere above Core costs `ModuleBuilder.AddConsoleCommand` its argument type, which
+every pack that registers a console command would have to be rebuilt against.
+
+### Decision: a registration declares a console command in T1; running it comes in T2 (T1, 2026-12-24)
+**Options:**
+- *Declaration alone* (chosen). `AddConsoleCommand` takes the name, the help and the arguments, and nothing
+  else. This is exactly what T1's list asks for, and it follows what the control API already does in this
+  repo: `ServedMethods` declares every method's name, help and arguments, `ServedWorld.TheMethodsOverTheRun`
+  holds the code that runs them, and the two are joined by name
+  (`src/Economicon.Cli/ServedWorld.Methods.cs:43-74`). Costs: `AddConsoleCommand` gains a parameter in T2.
+- *Declaration and body together now.* A module would hand in what its command does as well. But the values
+  of its arguments only exist once a typed line has been read, which is T2's work and T2's syntax decision,
+  so a body built now would either not see its arguments or would fix the shape of a parser that does not
+  exist. Rejected as building a caller's parameter before the caller.
+**Sources:** `src/Economicon.Cli/ServedMethods.cs`, `src/Economicon.Cli/ServedWorld.Methods.cs:43-74`,
+`src/Economicon.Cli/CallCommand.cs:41-110` (declarations checked against the command line before a request is
+sent), read this session.
+**Chosen:** declaration alone in T1. T2 adds what a command does and the values it is given in one step, with
+the console session that reads them.
+
+**Follow-up noticed (not a task).** `tests/Economicon.Cli.Rendering.Tests` failed once at the start of this
+session (`Screenshot_OfAModsOwnView_HoldsTheWarmthTheModsWorldPublished`: "econ serve did not end" after the
+5-second `Serving.Patience`) while other programs used 51% of the PC; it passed on its own and the whole fast
+suite passed later at 55% load. Nothing in this task touches it. If it fails again, the shutdown patience,
+not the test, is what to look at.
