@@ -806,3 +806,83 @@ button, check box and tooltip can name a text by ID; a screen fills those header
 (3) `Says` twice on one widget makes two said texts of it, and the first takes the placeholders; nothing
 refuses it. (4) The number of texts a frame filled again is answered by `Refresh` and `Reword` and reported
 nowhere, because no scene says a text yet; T9 should report it where it reports the widgets it laid out.
+
+## 2026-12-23 — T9: switching a running host, and a data mod that restyles and rewords
+
+**What changed.** A hosted screen now takes a whole new look and wording between two frames, and a pack with
+no code in it can change either. `PresentationContent.RegisterTheFontsTheStylesName` reads every font the
+loaded styles name out of the packs and registers it, which is the piece that was missing for a data mod: a
+mod that patches a style's font to a font of its own now draws in it, where before a host had to name each
+font itself and a modder could change colours and never the writing. `testmods/packs/testpack-themes-mod` is
+that mod: no code, one patch over the base pack's table style (its cell fill and its font) and one over the
+wording of its English text, with the font file it points at shipped beside them. The engine's four look and
+wording def types reach `econ` through a new `PresentationDefsModule` in the binary's own catalog, so every
+verb that reads content knows a theme, a style, a language and a text without a game naming them (this is
+what T3, T5, T7 and T8 each noted as left to this task).
+
+What a game writes to switch is two calls in the frame it notices a new set: `WidgetTree.Restyle` and
+`BoundValues.Reword`, both before that frame draws anything. The switch itself publishes the set with one
+write between frames (T6), so a frame draws the whole old set or the whole new one.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 195.1s`, no note this change added.
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 1,447.4s` (build 218.9s, tests 1,197.2s, guard
+31.0s). `tradegame-game` builds against this worktree unchanged: `dotnet build TradeGame.Game.slnx -c Debug
+-p:EngineRoot=<this worktree>` → `Build succeeded. 0 Warning(s) 0 Error(s)` in 53.4s, with
+`git status --porcelain` empty in that repo before and after.
+
+Acceptance by test: (1) `Switch_AHostedScreenWithATable_ChangesEveryWidgetInOneFrameAndNoneBefore` in
+`GameHostTests.ThemeSwitch` — a hosted screen of a label, a button and a table switches theme and language,
+every frame of the switch before the last draws the old theme and the old wording, and the one after it has
+the new theme, both new wordings and a different picture; `Switch_WhileTheScreenIsDrawn_WarmsEveryGlyphOf
+TheNewSetWithoutRefillingTheAtlas` has every glyph warmed and no atlas refill. (2) `ThemeModPackTests` (7)
+reads the mod's colour, font and wording back off the committed packs, and
+`ThemeModPictureTests.Draw_TheCommittedPacksWithAndWithoutTheDataMod_WritesAPictureOfEachAndTheyDiffer`
+proves the pixels: the mod's cell fill is in its own picture and in no other. (3) the same fixture's
+`Load_TheBasePackAlone_...` pair is the base colour, font and wording again. (4)
+`ThemeLoadTests.Load_TwoModsPatchingDifferentFieldsOfOneStyle_TakesBoth` and
+`..._TakesTheOneLaterInLoadOrder`, both over a three-pack load whose order the packs' own dependencies fix.
+(5) below.
+
+**Ten thousand wordings.** `TextLoadScaleTests.Load_TenThousandGeneratedWordings_HoldsThemAllAndSaysWhatIt
+Cost` (`[Category("Slow")]`) writes a pack of one language and 10,000 generated wordings, every tenth with a
+placeholder, loads it through the same pack path a game uses and reads the last one and one with a slot back.
+On the owner's PC, while it was in use: **Release 490 ms and 7.7 MB held, 810 bytes a wording; Debug 497 ms
+and 10.9 MB, 1,147 bytes a wording.** The test asserts only that all 10,000 are there and read back; the
+numbers are reported, not judged, because a timing on a PC that is also being played on judges nothing
+(goal.md, *Held*).
+
+**Looked at it.** `econ content def --id testpack.themes:plain-table <base> <mod> --json` prints the style
+with `"surface":"#4b6b32"` and `"font":"testpack.themes-mod:display"`, each naming `testpack.themes-mod`,
+`defs/themes.json` and the line in the mod it came from, with the fields the mod did not touch still naming
+the base pack: that is a modder's whole patch, readable with no game. `econ content def --id
+testpack.themes:plain-line.en` prints the wording the mod replaced. `econ content validate <base> <mod>
+--json` is `"ok":true` with 14 engine defs and no error, and `econ content ids` lists all 14 by ID. Opened
+the three pictures the picture test writes: `themes-base-pack.png` (white cell fills, the narrow box font),
+`themes-base-pack-second-language.png` (the same look, the longer line), `themes-with-the-mod.png` (the
+mod's green cell fills and its wider font). The two theme pictures T7 wrote are unchanged.
+
+**Decisions.** Two are written up as assumptions A14 and A15 in questions.md: the fonts a look needs are
+read from the styles that name them, and the engine's look and wording def types travel with the `econ`
+binary rather than beside the engine's other def types, which are in a simulation assembly. Beside those:
+chose to let the host switch test write its own pack rather than extend the committed one, because the
+committed pack styles two widget kinds and the tests that read it count its styles; a pack a test writes is
+loaded through the same path. Chose a patch over the text def's `value` for "replaces one text" over a
+`replace` operation, because a patch is what leaves the language and the text ID the screen says it by alone.
+
+**Notes for review, with reasons.** (1) `src/Economicon.UI/PublicAPI.Unshipped.txt`:
+`PresentationContent.RegisterTheFontsTheStylesName` is the engine's API, because a host is what reads a
+look's fonts out of its packs. (2) `tests/Economicon.Host.Tests/*.csproj` links the two pack-writing test
+helpers, and `tests/Economicon.Cli.Tests/*.csproj` copies the two committed look packs beside the tests, so
+a hosted switch and the content verb read packs the way every other test does. (3)
+`tests/Economicon.Quality.Tests/TestPackNamesTests.cs` and `CommittedPackTests.cs` gain the new pack's folder
+name, its pack ID and its place in the committed load order: both files are the list of what is committed,
+and a pack added later belongs in them. The four other notes the scan lists are from earlier tasks of this
+goal.
+
+**Follow-ups noticed.** (1) A resolved theme and the loaded wordings have JSON writers
+(`ResolvedThemeJson`, `LoadedTextsJson`, `ThemeArtJson`, `PresentationSwitchJson`) that no `econ` verb calls:
+the CLI can read the defs a pack wrote but not what they resolve to. A verb for it belongs with the switch
+scene T10 holds. (2) `RegisterTheFontsTheStylesName` registers fonts for every theme the load declares, not
+only the one in use, so a game with ten themes reads ten fonts at load; nothing in the repo has enough themes
+for that to matter. (3) The host switch test counts the frames a switch takes but asserts no time, which is
+the held measurement T10 carries.

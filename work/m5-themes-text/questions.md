@@ -290,3 +290,31 @@ reworded a text without changing the language. *A change count on the library*: 
 **Chosen:** `Reword`. The switch knows exactly when the set was replaced, so nothing has to be noticed, and a
 frame in which no language changed costs nothing at all.
 **To change it later:** the comparison would move into `Refresh`, and `Reword` would stay for a reload.
+
+## A14 (T9, 2026-12-23): The fonts a look needs are read from the styles that name them
+**Question:** How does a host know which font files to read out of the packs, when a data mod may point a
+style at a font of its own that nothing else in the game names?
+**Options:** *The loaded styles say so* (what I did): `PresentationContent.RegisterTheFontsTheStylesName`
+walks the styles in load order and registers each font ID that is not registered yet, so a mod's own font
+arrives with the style that names it. *The host lists its fonts*: a game names every font it ships, which is
+what the tests did before, and a mod pointing a style at a new font would draw nothing until the game named
+it too - a feature a mod cannot reach. *Register lazily when a style is first drawn*: reading a file on the
+frame thread, which the engine refuses.
+**Chosen:** the styles say so. It is the only one of the three that lets a data mod with no code change the
+font a widget is written in, and it reads the files where the rest of the loading already happens.
+**To change it later:** a host that wants another order or another set would call `RegisterFromPacks` itself,
+as the font tests still do; nothing else depends on this call.
+
+## A15 (T9, 2026-12-23): The engine's look and wording def types travel with the econ binary
+**Question:** Where does the module that registers the theme, style, language and text def types live, so
+every verb that reads content knows them without a game naming them?
+**Options:** *In the command-line program's own catalog* (what I did): a module beside the binary, listed in
+the engine catalog next to the one that brings the engine's other def types. *Beside those other def types*:
+they are in a simulation assembly, and a simulation assembly never reaches presentation (design section 3),
+so this would invert the dependency. *A new assembly above both*: a project whose only content is four lines
+of registration.
+**Chosen:** the binary's own catalog. It is where the engine's sample and idle modules already sit, it costs
+no new assembly, and a game's host registers the same four types the same way with a serializer context of
+its own, which is what the test module beside the interface tests does.
+**To change it later:** moving it into an assembly of its own would be the module file and one line of the
+catalog; nothing names the module by ID.
