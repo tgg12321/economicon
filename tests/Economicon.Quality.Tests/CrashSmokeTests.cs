@@ -147,6 +147,24 @@ public class CrashSmokeTests
         });
     }
 
+    /// <summary>
+    /// The way back a report offers is a save of a world that was still well. This run says it wrote one
+    /// before its world faulted and another after, and only the first may be the way back (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_ThatSavedBeforeAndAfterItsWorldFaulted_NamesOnlyTheSaveFromBeforeAsTheWayBack()
+    {
+        var run = await RunAsync("frame");
+
+        var reported = TheOneReportLeftBehind().GetProperty("lastGoodSave").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(reported, Is.EqualTo(Economicon.CrashSmoke.Program.GoodSave));
+            Assert.That(reported, Is.Not.EqualTo(Economicon.CrashSmoke.Program.SaveOfTheBrokenState));
+        });
+    }
+
     // A failure the engine catches where it happens - a refused command, a load that failed - is not a crash.
     // Reporting one would bury the reports that matter and end a run that was never in trouble.
     [Test]

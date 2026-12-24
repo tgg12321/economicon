@@ -51,6 +51,55 @@ public class CrashGuardTests
         });
     }
 
+    // The way back after a crash is a save of a world that was still well. The run tells the guard about
+    // each one it writes, and the report names the last of them.
+    [Test]
+    public void SaveWritten_FromARunThatIsWell_BecomesTheLastGoodSave()
+    {
+        using var guard = AGuard();
+
+        guard.SaveWritten("saves/midsummer.esav");
+        guard.SaveWritten("saves/harvest.esav");
+
+        Assert.That(guard.LastGoodSave, Is.EqualTo("saves/harvest.esav"));
+    }
+
+    /// <summary>
+    /// A faulted world is not trusted (goal.md): a save written from one would send the player back into the
+    /// state that broke. The last save of a world that was well stays the way back.
+    /// </summary>
+    [Test]
+    public void SaveWritten_AfterTheWorldFaulted_IsNotRecordedAndTheSaveBeforeItStays()
+    {
+        using var guard = AGuard();
+        guard.SaveWritten("saves/harvest.esav");
+
+        guard.WorldFaulted();
+        guard.SaveWritten("saves/the-broken-state.esav");
+
+        Assert.That(guard.LastGoodSave, Is.EqualTo("saves/harvest.esav"));
+    }
+
+    [Test]
+    public void LastGoodSave_OfARunThatHasSavedNothing_IsNotKnown()
+    {
+        using var guard = AGuard();
+
+        Assert.That(guard.LastGoodSave, Is.Null);
+    }
+
+    [Test]
+    public void SaveWritten_WithNoPathAtAll_IsRefusedWhereTheMistakeIs()
+    {
+        using var guard = AGuard();
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => guard.SaveWritten(null!));
+            Assert.Throws<ArgumentException>(() => guard.SaveWritten(string.Empty));
+        });
+    }
+
     // Refused where the mistake is, not in the dying process that would have written the report.
     [Test]
     public void Facts_PublishedAsNothingAtAll_AreRefused()

@@ -40,6 +40,15 @@ public static class Program
 
     private const int RecentLogLines = 64;
 
+    /// <summary>
+    /// The save this run says it wrote while it was still well, which its report names as the way back.
+    /// Nothing is written there: what is under test is what the report names, not the saving.
+    /// </summary>
+    public const string GoodSave = "saves/before-the-till-jammed.esav";
+
+    /// <summary>The save this run says it wrote once its world had faulted, which no report may name.</summary>
+    public const string SaveOfTheBrokenState = "saves/after-the-till-jammed.esav";
+
     public static async Task<int> Main(string[] args)
     {
         if (args is not [var where, "--reports", var reports] || string.IsNullOrEmpty(reports))
@@ -61,6 +70,12 @@ public static class Program
         // This program is the game of this run, and the only thing it can say about itself truthfully is its
         // own version: a game publishes its content here too, and a report names whatever was published last.
         guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
+
+        // The way back: a save of a world that was still well, then one of a world that has faulted, which
+        // the guard refuses. A game calls both from where it really writes a save and finds a fault.
+        guard.SaveWritten(GoodSave);
+        guard.WorldFaulted();
+        guard.SaveWritten(SaveOfTheBrokenState);
 
         var run = new TickedRun(ticks, log, ticking);
         return where switch

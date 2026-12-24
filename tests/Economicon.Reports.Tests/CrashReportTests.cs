@@ -38,7 +38,7 @@ public class CrashReportTests
     public void Write_NamesTheThreadTheErrorWasRaisedOn_AndTheTickTheSimulationHadReached()
     {
         var written = AReportWriter(tick: 1309)
-            .Write(NoContentYet, NoMachine, "job worker", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, NoMachine, lastGoodSave: null, "job worker", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -54,7 +54,7 @@ public class CrashReportTests
     [Test]
     public void Write_SaysWhichShapeTheReportIs_AndWhichEngineWroteIt()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var engine = report.GetProperty("engine");
@@ -78,7 +78,7 @@ public class CrashReportTests
             Mods = [new VersionedId("econ:markets", "1.0.0"), new VersionedId("tilly:tills", "0.3.1")],
         };
 
-        var written = AReportWriter().Write(facts, NoMachine, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(facts, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var mods = report.GetProperty("mods");
@@ -103,7 +103,7 @@ public class CrashReportTests
             ContentFingerprint = "0x00000000deadbeef",
         };
 
-        var written = AReportWriter().Write(facts, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(facts, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var packs = report.GetProperty("packs");
@@ -122,7 +122,7 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunWithNoContent_LeavesTheListsEmptyAndTheGameAndFingerprintNull()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -146,7 +146,7 @@ public class CrashReportTests
         run.Breaks();
 
         var written = new CrashReport(_reports, TimeProvider.System, run.TickReached, recentLog: null)
-            .Write(facts, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(facts, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -167,7 +167,7 @@ public class CrashReportTests
     {
         var thrown = ErrorThrownAndCaught(new InvalidOperationException("the till jammed"));
 
-        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", thrown);
+        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", thrown);
 
         var error = TheReportIn(written).GetProperty("error");
         Assert.Multiple(() =>
@@ -184,7 +184,7 @@ public class CrashReportTests
         var inside = new InvalidOperationException("the till jammed");
         var error = new InvalidOperationException("the shop could not open", inside);
 
-        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, "simulation", error);
+        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, lastGoodSave: null, "simulation", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -202,7 +202,7 @@ public class CrashReportTests
         var error = new AggregateException(
             new InvalidOperationException("the till jammed"), new InvalidOperationException("the door stuck"));
 
-        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, "background task", error);
+        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, lastGoodSave: null, "background task", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -220,7 +220,7 @@ public class CrashReportTests
     {
         var error = ErrorsNestedToADepthOf(CrashReport.InnerErrorDepth + 2);
 
-        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", error);
+        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", error);
 
         var deepest = TheReportIn(written).GetProperty("error");
         for (var level = 0; level < CrashReport.InnerErrorDepth; level++)
@@ -245,9 +245,9 @@ public class CrashReportTests
         var tick = 1L;
         using var writer = new CrashReport(_reports, clock, () => tick, recentLog: null);
 
-        var first = writer.Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("one"));
+        var first = writer.Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("one"));
         tick = 2;
-        var second = writer.Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("two"));
+        var second = writer.Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("two"));
 
         Assert.Multiple(() =>
         {
@@ -263,7 +263,7 @@ public class CrashReportTests
         var folder = Path.Combine(_reports, "reports", "crashes");
 
         var written = new CrashReport(folder, TimeProvider.System, () => 0, recentLog: null)
-            .Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("one"));
+            .Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("one"));
 
         Assert.That(written, Does.StartWith(folder));
     }
@@ -273,7 +273,7 @@ public class CrashReportTests
     [Test]
     public void Write_LeavesOneFolderHoldingTheManifest()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("one"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("one"));
 
         Assert.Multiple(() =>
         {
@@ -290,7 +290,7 @@ public class CrashReportTests
     public void Write_LeavesTextTheOwnerCanRead()
     {
         var written = AReportWriter()
-            .Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till <jammed> + would not open"));
+            .Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till <jammed> + would not open"));
 
         Assert.That(
             File.ReadAllText(Path.Combine(written, CrashReport.FileName)),
@@ -310,7 +310,7 @@ public class CrashReportTests
         logger.Write(LogLevel.Warning, "the till jammed");
 
         var written = AReportWriter(recentLog: recent)
-            .Write(NoContentYet, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
 
         var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
         var kept = TheReportIn(written).GetProperty("recentLog");
@@ -337,7 +337,7 @@ public class CrashReportTests
         logger.Write(LogLevel.Information, "three");
 
         var written = AReportWriter(recentLog: recent)
-            .Write(NoContentYet, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, NoMachine, lastGoodSave: null, "simulation", new InvalidOperationException("the till jammed"));
 
         var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
         var kept = TheReportIn(written).GetProperty("recentLog");
@@ -356,7 +356,7 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunKeepingNoRecentLog_SaysSoAndLeavesNoLogFile()
     {
-        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
 
         Assert.Multiple(() =>
         {
@@ -378,7 +378,7 @@ public class CrashReportTests
         };
 
         var written = AReportWriter()
-            .Write(NoContentYet, machine, "frame", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, machine, lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
 
         var reported = TheReportIn(written).GetProperty("machine");
         Assert.Multiple(() =>
@@ -398,7 +398,7 @@ public class CrashReportTests
     public void Write_ForARunOnAMachineThatAnsweredNothing_HoldsEveryFactAsNotKnown()
     {
         var written = AReportWriter()
-            .Write(NoContentYet, new MachineFacts(), "frame", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, new MachineFacts(), lastGoodSave: null, "frame", new InvalidOperationException("the till jammed"));
 
         var reported = TheReportIn(written).GetProperty("machine");
         Assert.Multiple(() =>
@@ -408,6 +408,24 @@ public class CrashReportTests
                 Assert.That(reported.GetProperty(fact).ValueKind, Is.EqualTo(JsonValueKind.Null), fact);
             }
         });
+    }
+
+    [Test]
+    public void Write_ForARunThatHadSavedWhileItWasWell_NamesThatSaveAsTheWayBack()
+    {
+        var written = AReportWriter().Write(
+            NoContentYet, NoMachine, "saves/harvest.esav", "frame", new InvalidOperationException("jammed"));
+
+        Assert.That(TheReportIn(written).GetProperty("lastGoodSave").GetString(), Is.EqualTo("saves/harvest.esav"));
+    }
+
+    [Test]
+    public void Write_ForARunThatHadSavedNothing_SaysThereIsNoWayBack()
+    {
+        var written = AReportWriter().Write(
+            NoContentYet, NoMachine, null, "frame", new InvalidOperationException("jammed"));
+
+        Assert.That(TheReportIn(written).GetProperty("lastGoodSave").ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
 
     private static JsonLinesLog ALogKeeping(RecentLines recent) =>

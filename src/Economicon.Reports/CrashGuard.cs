@@ -32,6 +32,8 @@ public sealed class CrashGuard : IDisposable
     private readonly UnhandledExceptionEventHandler _onUnhandled;
     private CrashFacts _facts = new();
     private MachineFacts _machine = new();
+    private string? _lastGoodSave;
+    private int _worldFaulted;
     private int _reported;
 
     private CrashGuard(CrashReport report)
@@ -74,6 +76,12 @@ public sealed class CrashGuard : IDisposable
     }
 
     /// <summary>
+    /// The save a crash report sends the player back to: the last one <see cref="SaveWritten"/> was told
+    /// about while the world was still well, or none where the run had saved nothing it could go back to.
+    /// </summary>
+    public string? LastGoodSave => Volatile.Read(ref _lastGoodSave);
+
+    /// <summary>
     /// Installs the process-wide handler and answers the guard that holds it.
     /// <paramref name="reportsFolder"/> is where each crash gets a folder of its own, made when one is
     /// needed. <paramref name="tickReached"/> is asked, as the report is written, for the tick the
@@ -97,6 +105,28 @@ public sealed class CrashGuard : IDisposable
         AppDomain.CurrentDomain.UnhandledException += guard._onUnhandled;
         return guard;
     }
+
+    /// <summary>
+    /// Tells the guard the run wrote a save at <paramref name="path"/>. It becomes the way back a report
+    /// names, unless the world has already faulted: a save of a state that has broken would send the player
+    /// straight back into it, so it is refused here and the last good one stays (goal.md).
+    /// </summary>
+    public void SaveWritten(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+
+        if (Volatile.Read(ref _worldFaulted) == 0)
+        {
+            Volatile.Write(ref _lastGoodSave, path);
+        }
+    }
+
+    /// <summary>
+    /// Tells the guard the run's world has faulted, so that nothing saved from here on is recorded as a way
+    /// back. The host calls it where it finds the fault, which is before the error reaches a thread's top:
+    /// a world keeps running long enough to save in between, and that save is of the broken state.
+    /// </summary>
+    public void WorldFaulted() => Volatile.Write(ref _worldFaulted, 1);
 
     /// <summary>
     /// Runs <paramref name="body"/> as the whole of a thread of that kind: an error that escapes it leaves a
@@ -162,7 +192,7 @@ public sealed class CrashGuard : IDisposable
             return;
         }
 
-        var folder = _report.Write(Facts, Machine, raisedOn ?? caughtOn, error);
+        var folder = _report.Write(Facts, Machine, LastGoodSave, raisedOn ?? caughtOn, error);
         Console.Error.WriteLine($"The engine stopped on an unhandled error. Its report is in {folder}.");
         Environment.Exit(ExitCode);
     }

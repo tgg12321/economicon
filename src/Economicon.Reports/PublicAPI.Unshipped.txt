@@ -73,3 +73,6 @@ static Economicon.Reports.MachineFacts.operator !=(Economicon.Reports.MachineFac
 static Economicon.Reports.MachineFacts.operator ==(Economicon.Reports.MachineFacts? left, Economicon.Reports.MachineFacts? right) -> bool
 Economicon.Reports.CrashGuard.Machine.get -> Economicon.Reports.MachineFacts!
 Economicon.Reports.CrashGuard.Machine.set -> void
+Economicon.Reports.CrashGuard.LastGoodSave.get -> string?
+Economicon.Reports.CrashGuard.SaveWritten(string! path) -> void
+Economicon.Reports.CrashGuard.WorldFaulted() -> void

@@ -108,7 +108,8 @@ internal sealed class CrashReport : IDisposable
     /// Writes one report under the reports folder and answers the folder it made.
     /// </summary>
     /// <exception cref="IOException">The folder cannot be made or written in.</exception>
-    internal string Write(CrashFacts facts, MachineFacts machine, string thread, Exception error)
+    internal string Write(
+        CrashFacts facts, MachineFacts machine, string? lastGoodSave, string thread, Exception error)
     {
         var stamped = _time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var id = $"crash-{stamped}-{RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true)}";
@@ -117,7 +118,7 @@ internal sealed class CrashReport : IDisposable
         // The evidence first and the manifest last, so that the manifest can say what each piece came to and
         // its presence means the report was finished (see FileName).
         var log = WriteTheRecentLog(folder);
-        Render(facts, machine, thread, error, log);
+        Render(facts, machine, lastGoodSave, thread, error, log);
 
         // CreateNew, not Create: a folder of this name that somehow already held a report holds a crash
         // somebody has not read yet, and the error of failing to write this one is better than losing that.
@@ -246,7 +247,12 @@ internal sealed class CrashReport : IDisposable
     }
 
     private void Render(
-        CrashFacts facts, MachineFacts machine, string thread, Exception error, RecentLinesKept? log)
+        CrashFacts facts,
+        MachineFacts machine,
+        string? lastGoodSave,
+        string thread,
+        Exception error,
+        RecentLinesKept? log)
     {
         // The buffer outlives one report: a guard holds one of these, and whatever a report left in it is
         // not part of the next one.
@@ -267,6 +273,7 @@ internal sealed class CrashReport : IDisposable
         WriteVersions(_json, "packs", facts.Packs);
         _json.WriteString("contentFingerprint", facts.ContentFingerprint);
         WriteMachine(_json, machine);
+        _json.WriteString("lastGoodSave", lastGoodSave);
         WriteRecentLog(_json, log);
         _json.WritePropertyName("error");
         WriteError(_json, error, InnerErrorDepth);
