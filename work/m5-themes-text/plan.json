@@ -143,6 +143,20 @@
       "depends": ["T9"],
       "passes": false,
       "blocked_by": "held: waits on the owner lifting the pause on heavy performance work and on m4-frame-bench reaching main; never counted as passed"
+    },
+    {
+      "id": "T11",
+      "title": "Merge main in and give the text field, the number field and the focus mark their styles",
+      "acceptance": [
+        "origin/main, which holds m5-keyboard-text-entry, is merged in with both sides of every conflict kept, and WidgetLooks is gone: nothing in src, tests or testmods names it.",
+        "The text field and the number field draw from the resolved style of their widget type, with the selection, the caret and the composing text each settable by a theme, and a test shows a theme changing each.",
+        "The focus mark's colour and thickness come from the theme, a thickness of nothing draws no mark, and a test shows a mod's pack changing them by patching the def.",
+        "A theme switch while a field holds the keyboard keeps its text, caret, selection and focus, and the frame after the switch draws them in the new style.",
+        "The keyboard goal's own tests pass with their colours read from the neutral theme, and a warmed frame that types and moves the focus still allocates 0 bytes."
+      ],
+      "depends": ["T9"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

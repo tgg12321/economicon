@@ -886,3 +886,18 @@ scene T10 holds. (2) `RegisterTheFontsTheStylesName` registers fonts for every t
 only the one in use, so a game with ten themes reads ten fonts at load; nothing in the repo has enough themes
 for that to matter. (3) The host switch test counts the frames a switch takes but asserts no time, which is
 the held measurement T10 carries.
+
+## Orchestrator note (2026-12-23): T11, the keyboard goal is on main
+`m5-keyboard-text-entry` merged first (7b8f06f3), so this goal takes its version and adapts: its goal.md, *Shared at the
+same time*, says whoever merges second "gives the fields and the focus mark their styles". A *Done when* item needs it
+(every widget draws from its resolved style), so it is T11, at the end of the list.
+A trial merge conflicts in 11 files. What each needs:
+- `WidgetLooks.cs`: deleted here, extended there with `TextField` (`TextFieldLooks`), `FocusMark` and `FocusMarkThickness`.
+  Those three are what need style fields; their neutral values belong in the neutral theme and `NeutralLook`.
+- `WidgetTree.Drawing.cs`: keep `WriteTheFocusMark` before what is drawn over everything, read from the theme.
+- `WidgetsLoad.cs`: main moved the panels into their own type (`_panels`); keep that and drop the looks. Check whether the
+  buffer counts this branch keeps there have moved with it.
+- The host tests read their points inside the focus mark now; keep main's points with this branch's colours.
+- Public API lists: keep both, then remove repeated lines. Pack name and order lists: both, in ordinal order.
+`m5-charts` is in final review and merges soon: if it reaches main first, its charts take their colours from the theme too
+if they name any looks. **Do not wait for online runs in a session.** The plan's text is fixed.
