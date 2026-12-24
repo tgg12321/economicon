@@ -113,14 +113,7 @@ internal sealed partial class FrameLoad
 
     // Read straight after the frame the pass has just drawn, while the host's and the renderer's reports still
     // hold it: the pass keeps this until the GPU reports the frame finished (FrameEvidence).
-    private FrameEvidence Evidence() => new(
-        _render.SubmittedFrame,
-        _host.Report.PublicationTick,
-        _render.CpuTimeToSubmit,
-        CpuFrameTime: default,
-        _render.DrawCalls,
-        _render.SpritesDrawn,
-        _render.MeshInstancesDrawn);
+    private FrameEvidence Evidence() => FrameEvidence.Of(_render, _host.Report.PublicationTick);
 
     // The pass ends with frames still in flight; draining them lets the last of them be measured too.
     private void Drain() => _host.WaitForFrame();

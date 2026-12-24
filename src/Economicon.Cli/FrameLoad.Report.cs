@@ -247,6 +247,13 @@ internal sealed partial class FrameLoad
         json.WriteNumber("publicationWaits", _view.Handover.ReaderWaits);
         json.WriteNumber("simWaits", _view.Handover.SimWaits);
         json.WriteNumber("measuredCompletions", _pass?.Completions ?? 0);
+
+        // What the judged statistics took out of those frames: the nightly judges the CPU frame less the wait
+        // a frame in flight put in it, so a reader can see how much of the window was that wait (goal.md,
+        // nightly CPU statistics, and *Visibility*).
+        json.WriteNumber(
+            "waitedForFramesInFlightMilliseconds",
+            (_pass?.WaitedForFramesInFlight ?? TimeSpan.Zero).TotalMilliseconds);
         var slowest = _pass?.Slowest ?? default;
         json.WriteStartObject("slowestCompletedFrame");
         json.WriteNumber("submittedFrame", slowest.SubmittedFrame);

@@ -112,14 +112,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     // Read straight after the frame the pass has just drawn, while the host's report and the renderer's still
     // hold that frame: the pass keeps this until the GPU reports the frame finished, which is many frames
     // later (FrameEvidence).
-    private FrameEvidence Evidence() => new(
-        _render.SubmittedFrame,
-        _host.Report.PublicationTick,
-        _render.CpuTimeToSubmit,
-        CpuFrameTime: default,
-        _render.DrawCalls,
-        _render.SpritesDrawn,
-        _render.MeshInstancesDrawn);
+    private FrameEvidence Evidence() => FrameEvidence.Of(_render, _host.Report.PublicationTick);
 
     // The frames the texel takes to reach the GPU are the Startup the trace keeps room for
     // (HostStart.CarryTheRectangleTexelToTheGpu).
@@ -318,6 +311,13 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     private void WriteTheSlowestFrame(Utf8JsonWriter json)
     {
         json.WriteNumber("measuredCompletions", _pass?.Completions ?? 0);
+
+        // What the judged statistics took out of those frames: the nightly judges the CPU frame less the wait
+        // a frame in flight put in it, so a reader can see how much of the window was that wait (goal.md,
+        // nightly CPU statistics, and *Visibility*).
+        json.WriteNumber(
+            "waitedForFramesInFlightMilliseconds",
+            (_pass?.WaitedForFramesInFlight ?? TimeSpan.Zero).TotalMilliseconds);
         json.WriteStartObject("slowestCompletedFrame");
         var slowest = _pass?.Slowest ?? default;
         json.WriteNumber("submittedFrame", slowest.SubmittedFrame);

@@ -35,7 +35,8 @@ internal sealed class FramePass(
     internal static Action<long> Bind(Action draw, Func<FrameReport> report, Renderer renderer, TimeProvider time) =>
         new FramePass(
             draw,
-            () => EvidenceOf(report()),
+            // A scene with no session of its own shows no publication tick; the renderer's report holds the rest.
+            () => FrameEvidence.Of(report(), shownTick: null),
             () => report().CompletedFrame,
             renderer.CompletedFrameTime,
             renderer.WaitForSubmittedFrames,
@@ -52,6 +53,14 @@ internal sealed class FramePass(
 
     /// <summary>Measured completions consumed, each exactly once and in order.</summary>
     internal int Completions => _count;
+
+    /// <summary>
+    /// How much of the measured frames was the wait for a frame in flight: the GPU time inside those CPU
+    /// frames, which the judged statistics take out frame by frame
+    /// (<see cref="FrameEvidence.CpuFrameLessItsWait"/>). Zero on a pass whose frames never found the queue
+    /// full, so a scene's report says whether a wait was there to take out at all.
+    /// </summary>
+    internal TimeSpan WaitedForFramesInFlight { get; private set; }
 
     /// <summary>
     /// Times the measured frames on the CPU frame from its start to its submission, less the wait a frame in
@@ -148,6 +157,7 @@ internal sealed class FramePass(
             }
 
             times[_count] = TimeOf(evidence, interval);
+            WaitedForFramesInFlight += evidence.WaitedForAFrameInFlight;
 
             _hitches?.Completed(frame, evidence, interval, latest);
             if (interval > SlowestFrameTime)
@@ -178,17 +188,4 @@ internal sealed class FramePass(
         gpu[_count] = interval.Ticks;
         return evidence.CpuFrameLessItsWait.Ticks;
     }
-
-    // A scene with no session of its own shows no publication tick; the renderer's report holds the rest.
-    private static FrameEvidence EvidenceOf(FrameReport report) => new(
-        report.SubmittedFrame,
-        ShownTick: null,
-        report.CpuTimeToSubmit,
-        CpuFrameTime: default,
-        report.DrawCalls,
-        report.SpritesDrawn,
-        report.MeshInstancesDrawn)
-    {
-        WaitedForAFrameInFlight = report.WaitedForAFrameInFlight,
-    };
 }

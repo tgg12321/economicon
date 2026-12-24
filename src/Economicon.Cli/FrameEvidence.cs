@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime.InteropServices;
+using Economicon.Render;
 
 namespace Economicon.Cli;
 
@@ -49,4 +50,29 @@ internal readonly record struct FrameEvidence(
     /// </summary>
     public TimeSpan CpuFrameLessItsWait =>
         CpuFrameTime > WaitedForAFrameInFlight ? CpuFrameTime - WaitedForAFrameInFlight : TimeSpan.Zero;
+
+    /// <summary>
+    /// The frame the renderer's report holds, as the scene that drew it submitted it: every number a frame
+    /// carries comes from that one report, the wait among them, so no scene can build its evidence without
+    /// the wait the nightly's judging takes out (<see cref="CpuFrameLessItsWait"/>).
+    /// <see cref="CpuFrameTime"/> is the pass's to fill, because the pass holds the frame's clock.
+    /// </summary>
+    /// <param name="report">The renderer's report, read straight after the frame it describes was submitted.</param>
+    /// <param name="shownTick">The publication tick the frame drew, or null where the scene runs no session.</param>
+    internal static FrameEvidence Of(FrameReport report, long? shownTick)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        return new FrameEvidence(
+            report.SubmittedFrame,
+            shownTick,
+            report.CpuTimeToSubmit,
+            CpuFrameTime: default,
+            report.DrawCalls,
+            report.SpritesDrawn,
+            report.MeshInstancesDrawn)
+        {
+            WaitedForAFrameInFlight = report.WaitedForAFrameInFlight,
+        };
+    }
 }
