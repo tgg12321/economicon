@@ -46,6 +46,7 @@
       "tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj",
       "tests/Economicon.Cli.UnoptimisedBuild.Tests/Economicon.Cli.UnoptimisedBuild.Tests.csproj",
       "tests/Economicon.Cli.WithoutSdl.Tests/Economicon.Cli.WithoutSdl.Tests.csproj",
+      "tests/Economicon.Cli.WithoutAudio.Tests/Economicon.Cli.WithoutAudio.Tests.csproj",
       "tests/Economicon.Cli.Rendering.Tests/Economicon.Cli.Rendering.Tests.csproj",
       "tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj",
       "tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj",
