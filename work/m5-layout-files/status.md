@@ -1,3 +1,3 @@
-**Now:** Screens now take their look and their wording from the files; 9 of 11 steps done
+**Now:** The pack check now lists every screen, look and set of wording with its pack
 **Health:** on-track
-**Updated:** 2026-12-24T12:34:06Z
+**Updated:** 2026-12-24T13:27:03Z

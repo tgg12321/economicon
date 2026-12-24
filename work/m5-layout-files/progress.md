@@ -974,3 +974,73 @@ this task's:
   same load, so the case needs a pack set that deliberately splits them.
 - `BoundValues.Says` ties a said text to the screen's view model, so a screen naming no view model cannot say
   one (A8). The registry could move off `BoundValues<TView>` if a game ever wants a wholly static screen.
+
+## 2026-12-24, T9: every screen, theme and text table in the validate report
+
+`econ content validate` now lists the presentation content of a load beside the packs, the engine defs and the
+faults: `presentation.screens`, `presentation.themes` and `presentation.textTables` in `--json`, and three
+counted sections in the text run. Each is a page of its own with a total, what was passed over and the limit,
+so `--skip` and `--limit` page them as they page every other listing (.claude/rules/visibility.md). A screen
+line carries the view model it reads, a theme line the theme it is built on, and a text table line its
+language code, how many wordings of the load are in it and whether it is the fallback.
+
+A text table is one language's wordings, which is what the epic's goal.md calls a text table
+(`work/m5-game-ui-tools/goal.md:142`): the language def is what the table is listed by and the pack it came
+from, and the wording count is over every pack of the load, because a mod wording a base game's lines adds to
+that language's table rather than bringing one of its own.
+
+**Read off the bound defs, not the libraries.** The listing walks `ContentLoad.Defs` and matches `ScreenDef`,
+`ThemeDef`, `LanguageDef` and `TextDef`, as T8's look-and-wording checks do. The tool attaches only the screen
+stage (`ContentCommand.cs:110`), so a listing that asked the theme and text libraries could not name a pack's
+themes or wordings at all. A def declared again by a later pack is in the load twice; the last of them took
+the slot, so `TheDefThatTookEachSlot` keeps that one, at the place it was written, which is how
+`econ content def` already reads a def (`ContentCommand.Def.cs`). A load that found a fault leaves
+`ContentLoad.Defs` empty, so the three listings are empty for it, as `engineDefs` is.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build ok, fast tests ok, guard scan ok (the run
+before it was red on `Load_AScreenReadAndCheckedOnAThreadOfItsOwn_DrewFramesOfTheScreenOnViewWhileItRan`,
+T5's frame-thread test, with 53% of the PC used by other programs; it passes on its own and in the next whole
+run, so nothing of this task touches it). Four tests in the new `ContentValidatePresentationTests`, over a
+two-pack set where the base pack brings a screen, a theme and English with two wordings and the mod brings a
+second screen, a theme built on the first and French with one:
+`ContentValidate_APackSetOfScreensThemesAndTextTables_ListsEachWithThePackItCameFrom`,
+`ContentValidate_APackSetOfScreensThemesAndTextTables_SaysWhatEachOneNamesBesideIt`,
+`ContentValidate_AskedForOneOfEachPastTheFirst_BoundsEveryListingAndSaysWhatItPassedOver` and
+`ContentValidate_TheSamePackSetAsText_PrintsTheSameScreensThemesAndTextTables` (the text run asserted against
+the JSON run's own entries, so the two cannot drift).
+
+Each was checked to catch what it is for by breaking the code and watching it fail: listing only the default
+language fails all four; counting every wording of the load instead of each language's own fails the
+"says what each one names" test; starting each page at 0 rather than at what was skipped fails the bounding
+test. Two further breaks the analyzers catch before a test runs (dropping the text writer leaves it unused,
+dropping `asked` from the page leaves the parameter unused).
+
+**What I looked at, not only the tests.** `econ content validate` over `testmods/packs/testpack-themes-base`
+with `testpack-themes-mod`: `2 themes` with `testpack.themes:dark ... on testpack.themes:plain`, and
+`2 text tables` reading `en testpack.themes:english at testpack.themes defs/texts.json:4, 4 wordings, the
+fallback` and `xx ... 2 wordings`. Then a scratch pack of two screens beside the theme pack: the `--json` run
+named both screens with their pack, file and line and a null view, and `--skip 1 --limit 1` gave
+`2 screens (showing 2 to 2)` with only the second of each listed. A pack set the reading stage refused prints
+`screens, themes and text tables: not read, no def types reached this run`, the line the other listings print
+in the same case.
+
+**Decisions.** Both routine, one line each:
+- Chose one `presentation` object holding three listings over three listings at the report's root: the three
+  are built in one pass over the defs, and `Report` is already at the cyclomatic complexity the analyzers
+  allow, which three properties would have broken.
+- Chose to print the three counts always, including `0 screens` on a pack set that brings none, over leaving
+  the section out when empty: `engine defs` and `no faults` print the same way, and a reader of the check
+  wants to know a pack set brings no screens too.
+
+**Notes for review, with reasons.** Four of the check's nine lines are this task's, all the same change:
+- `tests/Economicon.Cli.Tests/ContentValidate.SampleBasePack.verified.txt`,
+  `ContentValidate.SampleBasePack.Json.verified.txt`, `SampleDataMod.Validate.verified.txt` and
+  `SampleDataMod.ValidateJson.verified.txt`: the three new counts and the `presentation` object in the
+  validate report. The sample pack brings no presentation content, so every one of the four records three
+  empty listings and nothing else changed.
+
+**Follow-ups.**
+- `engineDefs` already lists every def whose type the engine brings, which since T1 includes every widget of
+  every screen: a pack set with a 5,000-widget screen has 5,000 entries in that total. Nothing in *Done when*
+  asks for it to be split and its page is bounded, but a reader of the engine's own numbers now pages past the
+  layouts to reach them.

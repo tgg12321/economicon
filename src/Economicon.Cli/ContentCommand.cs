@@ -176,6 +176,7 @@ internal static partial class ContentCommand
             // verb's own code for a name it could not find.
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
             EngineDefs = asked.Verb == ContentVerb.Validate ? EngineDefsOf(asked, load, defTypes) : null,
+            Presentation = asked.Verb == ContentVerb.Validate ? PresentationOf(asked, load) : null,
             Ids = IdsOf(asked, load),
             Written = wrote,
             Fingerprint = Fingerprinted(asked, packs, load, code, defTypes, modules),
@@ -249,6 +250,11 @@ internal static partial class ContentCommand
         if (report.Rules is { } rules)
         {
             WriteRules(rules, report.DefsChecked, output);
+        }
+
+        if (report.Presentation is { } presentation)
+        {
+            WritePresentation(presentation, report.DefsChecked, output);
         }
 
         if (report.Ids is { } ids)
