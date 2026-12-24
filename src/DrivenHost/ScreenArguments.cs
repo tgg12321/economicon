@@ -70,7 +70,7 @@ internal readonly record struct ScreenArguments(
             Limit: ScreenCopy.DefaultLimit,
             FromRow: ScreenCopy.TheRowsOnShow,
             RowLimit: ScreenCopy.DefaultRowLimit);
-        if (!HostControl.TryOpenTheArguments(request, out var reader))
+        if (!AskedArguments.TryOpen(request, out var reader))
         {
             return read;
         }
@@ -105,7 +105,7 @@ internal readonly record struct ScreenArguments(
         string? text = null;
         int? notches = null;
         int? column = null;
-        if (!HostControl.TryOpenTheArguments(request, out var reader))
+        if (!AskedArguments.TryOpen(request, out var reader))
         {
             return new ScreenArguments(method, null, null, null, null, 0, 0, 0, 0);
         }

@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Session;
 using NUnit.Framework;
@@ -23,9 +23,12 @@ internal sealed class Serving : IDisposable
     private readonly StringWriter _problems = new();
     private int _exitCode = -1;
 
-    private Serving(string[] options, TimeProvider time, ModuleCatalog catalog, OpenViews[] views) =>
+    private Serving(
+        string[] options, TimeProvider time, ModuleCatalog catalog, OpenScreen? screen, OpenViews[] views) =>
         _serve = ServeThread.For(() =>
-            _exitCode = Program.Run(options, _written, _problems, time, catalog, views));
+            _exitCode = screen is null
+                ? Program.Run(options, _written, _problems, time, catalog, views)
+                : Program.Run(options, _written, _problems, time, catalog, screen, views));
 
     /// <summary>The run folder this serve wrote its connection file into.</summary>
     public string Folder { get; private set; } = string.Empty;
@@ -38,12 +41,21 @@ internal sealed class Serving : IDisposable
     /// answers no picture and loads no graphics.
     /// </summary>
     public static Serving Start(
-        string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog, params OpenViews[] views)
+        string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog, params OpenViews[] views) =>
+        Start(options, runs, time, catalog, screen: null, views);
+
+    /// <summary>
+    /// Starts a serve showing <paramref name="screen"/>, which is what a client then reads as a widget tree
+    /// and drives by widget ID. Handed none, the serve answers none of the UI methods.
+    /// </summary>
+    public static Serving Start(
+        string[] options, RunsFolder runs, TimeProvider time, ModuleCatalog catalog, OpenScreen? screen,
+        params OpenViews[] views)
     {
         // The run folders that were there already: a second serve in the same runs folder has to find
         // the run it started itself, not the one a serve before it left behind.
         var before = runs.Runs().ToHashSet(StringComparer.Ordinal);
-        var serving = new Serving(options, time, catalog, views);
+        var serving = new Serving(options, time, catalog, screen, views);
         serving._serve.Start();
         serving.Folder = serving.WaitForTheConnectionFile(runs, before);
         return serving;
