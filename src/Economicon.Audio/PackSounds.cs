@@ -99,10 +99,20 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         _ => null,
     };
 
-    // The fault keeps its kind, pack and file; only the sentence grows, to name the sound that wanted the
-    // file and the path its ID asked for, which a lookup fault does not carry a pack for.
+    // The fault the lookup gave, with its kind and its place kept; only the sentence grows, to name the
+    // sound that wanted the file and the path its ID asked for.
     private static ContentError Refused(BoundDef def, string path, ContentError error) =>
-        new(error.Kind, error.Stage, error.Where, $"Could not read the sound '{def.Id}' at {path}: {error.Message}")
+        Refused(def, path, error, error.Stage, error.Where);
+
+    // The same fault moved onto the def's own file field. No pack holds a file that is missing, so the place
+    // to fix is the line that asked for it (.claude/rules/moddability.md: a fault reports the pack, the file
+    // and the line), and the path nothing holds stays in the sentence.
+    private static ContentError RefusedAtTheDef(BoundDef def, string path, ContentError error) =>
+        Refused(def, path, error, ContentStage.Checks, def.WhereOf("file") ?? def.Where);
+
+    private static ContentError Refused(
+        BoundDef def, string path, ContentError error, ContentStage stage, ContentLocation where) =>
+        new(error.Kind, stage, where, $"Could not read the sound '{def.Id}' at {path}: {error.Message}")
         {
             Also = error.Also,
             Ids = error.Ids,
@@ -198,7 +208,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         var found = lookup.Find(path);
         if (found.Error is { } missing)
         {
-            Refuse(def, faults, Refused(def, path, missing));
+            Refuse(def, faults, RefusedAtTheDef(def, path, missing));
             return null;
         }
 

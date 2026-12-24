@@ -30,3 +30,96 @@ costs a modder three short fields on a def they are writing anyway, and nothing 
 
 **To change it later:** making the three fields optional is a change in the content project plus a one-line
 change here; defs already written would keep working, because a field that is there is read the same way.
+
+## A2 (T4, 2026-12-24): The def types for sound live with whoever loads them, not in the audio code
+**Question:** Where do the sound and bus def types get registered, so that `econ content validate`, a game
+and a mod all reach them?
+
+**Options:**
+- **Whoever loads them declares the reader** (taken). A def type is bound with a reader a source generator
+  writes, and such a reader keeps what it reads with in static fields of its own. A presentation assembly of
+  this engine keeps no static field at all
+  (tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:218), so `Economicon.Audio` cannot hold
+  one; the sample's own drawing program is exempted for exactly this reason and nothing else
+  (work/m4-sample/questions.md, A1). So `econ` declares the reader and the module that registers the two def
+  types (src/Economicon.Cli/SoundDefJson.cs, src/Economicon.Cli/AudioDefsModule.cs), and a game's own program
+  writes the same twenty lines. T7's host does the same.
+- **Exempt the audio assembly from the no-statics rule** as the sample program is exempted. It would save a
+  game those twenty lines, but it widens an architecture rule for a convenience, and the rule is what keeps a
+  presentation assembly from holding anything two worlds in one process could share.
+- **Register them from a headless project**, as the sample base pack's module does for its own def types.
+  Not available: naming `BusDef` would make that project reference presentation, which the same test forbids.
+
+**Chosen:** `econ` declares the reader and the module. The def types still reach a load the one way every def
+type does, through a module of the catalog, so a data mod adding or replacing a sound needs nothing new.
+
+**To change it later:** moving the reader into `Economicon.Audio` would mean widening the no-statics rule and
+deleting two files from `econ`; nothing else would change, because callers name the def type IDs
+(`Buses.DefType`, `PackSounds.DefType`) and not the module.
+
+## A3 (T4, 2026-12-24): The sound and bus content load as one check, buses first
+**Question:** Should the buses and the sounds be two checks a caller hands the loader in order, or one?
+
+**Options:**
+- **One check, the buses first** (taken). `PackSounds.Load` now builds the bus tree and then reads the
+  sounds. The loader runs the checks a caller attached in order and stops after the first that finds
+  anything (src/Economicon.Content/ContentLoad.cs:190-205), so two checks meant a run that reported a bus
+  fault said nothing at all about the sounds, and a caller that passed them the wrong way round got every
+  sound reported as naming a bus no pack holds. One check makes the order impossible to get wrong and reports
+  the sounds' faults in the same run as long as the tree built.
+- **Two checks the caller orders.** What T3 left behind. It reads more plainly at the call site and lets a
+  host load buses alone, which nothing wants.
+
+**Chosen:** one check. A tree that could not be built still stops the sounds, because every sound would
+otherwise be reported for a mistake it did not make; that is one line with its reason in `PackSounds.Load`.
+
+**To change it later:** splitting them again is moving three lines out of `PackSounds.Load` and passing
+`mixer.Buses.Load` beside it at each of the four call sites.
+
+## A4 (T4, 2026-12-24): A sound ID written twice stops a validate run before the sound checks
+**Question:** One run over a pack holding all four sound faults was to report all four. A sound ID a pack
+declares twice is the content loader's own fault, found when the def files are read, and reading gates every
+check after it for every def type the engine has. Should that change?
+
+**Options:**
+- **Leave the loader's staging alone** (taken). A run over a pack holding a missing sound file, a file the
+  engine cannot read and a sound naming an unknown bus reports all three with their pack, file and line
+  (`ContentValidate_OverAPackWithThreeSoundFaults_ReportsAllThreeWithTheirPackFileAndLine`). A pack that also
+  declares one sound ID twice reports that alone and runs no check, which is what the loader does for a
+  duplicate of any def type: a def whose identity is not knowable is in no state to be inherited from,
+  referred to or checked (src/Economicon.Content/ContentLoad.cs:122-128,
+  src/Economicon.Content/DefSet.cs:195-200). Both are covered by a test, so the behaviour is stated rather
+  than assumed.
+- **Let the checks run over the defs that did bind.** It would report all four in one run, but it changes the
+  content loader for every def type of the engine, not for sound, and a check would then run over a def set
+  the loader has already said it cannot vouch for. That is a change to the def system and not to sound.
+- **Have the audio check find the duplicate itself.** Not available: the check is handed the merged defs,
+  where a duplicate no longer exists.
+
+**Chosen:** leave the staging alone and report what it reports, with a test for each half.
+
+**To change it later:** reporting all four in one run means changing `ContentLoad.Complete` to run the checks
+over `defs.Defs` when the reading lane faulted, and deciding there what a check may assume of a def set with
+a known fault - a question for the content system, not for sound.
+
+## A5 (T4, 2026-12-24): What is playing is reachable from econ now and from the control API at T7
+**Question:** The JSON view was to be reachable from `econ` and from the control API the way the other
+presentation views are. Where does the control API read it from?
+
+**Options:**
+- **From `econ audio` now, from the control API when a host owns a mixer** (taken). Every method the control
+  API serves belongs to a served world (src/Economicon.Cli/ServedMethods.cs:198-213), and a served world is
+  the headless stack, which goal.md says must not load the audio project at all (goal.md, *Done when*, "The
+  simulation never knows"). Nothing a served world holds owns a mixer, and giving it one would break that
+  item. So T4 gives the writer (`AudioStateJson`) and the verb `econ audio`, which loads a pack set's buses
+  and sounds through the API a game uses, plays what it was told to and prints the view with `--json`; T7,
+  which opens the device inside the game host, is where a presentation host owns a mixer and can serve the
+  same writer.
+- **Put a mixer on the served world.** It would answer the letter of the item and break the goal item above.
+- **Wait for T7 for the whole view.** It would leave T5 and T6 with nothing to read their own work by.
+
+**Chosen:** the verb now, the served method with the device at T7. The writer is one static class either
+host calls, so nothing is rewritten when T7 arrives.
+
+**To change it later:** serving it is one entry in `ServedMethods`, one line in `ServedWorld.Methods` and a
+handler that calls `AudioStateJson.Write` on the host's mixer.

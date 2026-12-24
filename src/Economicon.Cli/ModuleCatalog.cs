@@ -61,6 +61,9 @@ public sealed class ModuleCatalog
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule(),
             () => new EngineDefsModule(),
+            // The sound and bus def types, so every verb that reads content knows the defs the engine's own
+            // audio pack holds and the ones a game writes beside them (work/engine-audio/progress.md, T4).
+            () => new AudioDefsModule(),
             () => new DesyncDemoModule(),
             // The one module of the authority tier the engine ships: the decimal load, whose scenario is kept
             // out of the lockstep folder because what it computes holds on one machine alone.

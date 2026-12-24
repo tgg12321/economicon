@@ -488,3 +488,121 @@ the bus def, handle and tree are new).
   handover should stop every voice before a reload.
 - `Buses.DefaultBus` names a pack ID in engine code, which is the one place the engine's own audio pack is
   named outside data. A game that ships neither that pack nor a bus on every sound is told so at load.
+
+## 2026-12-24 — T4: what is playing as JSON, and every sound fault in one validate run
+
+The mixer now says what it is playing and what it turned away, there is a line of JSON that reads it, `econ
+audio` prints that line, and `econ content validate` reports a pack's sound faults with the pack, the file
+and the line.
+
+### What was built
+
+- **The mixer reports itself.** `Mixer.PlayingAt(at)` gives each voice in play as a `PlayingSound`: the
+  voice, the sound's ID, its bus, and the volume, pitch and looping it is playing at *now* rather than the
+  ones its def asked for. The sound's ID travels with its samples (`Sound.Id`), set when a def names them, so
+  the call that starts a voice did not have to grow a parameter and a mixer fed raw samples still answers (no
+  ID at all).
+- **The mixer remembers what it refused.** `Mixer.Refusals` counts every sound a run asked for and did not
+  get; `RefusalAt`, `RefusalsHeld` and `OldestRefusalHeld` read the latest `Mixer.RefusalsRemembered` (64) of
+  them. Three causes (`SoundRefused`): a voice the limit turned away, a play of an ID no pack holds, and a
+  sound the load could not make playable. Each carries the sound's ID and a sentence. The two a frame
+  reaches carry a sentence written once (a field on the mixer, a constant on `PackSounds`), so recording one
+  writes a struct into a ring and allocates nothing.
+- **`AudioStateJson`** writes the whole view as one compact line: the voice limit, every voice (with
+  `heardAt`, its own volume times every volume and mute above it, which is the number that answers why a
+  sound cannot be heard), every bus with its volume, mute and gain, and a bounded page of the refusals with
+  the total, the first shown and where the next page starts - the shape every bounded answer of this engine
+  has (`ReloadsJson`). `Buses` gained `BusAt`, `IdOf` and a public `GainOf` for it to read.
+- **`econ audio <pack>... [--play pack:name]... [--voices n] [--from n] [--limit n] [--json]`**: loads a pack
+  set's buses and sounds through the API a game uses, plays what it was told to, and prints that view. No
+  device is opened and nothing is heard. Exit codes: 0, content faults (1) when a pack is faulted and nothing
+  was played, usage, engine error.
+- **`econ content validate` reports sound faults.** `AudioDefsModule` joins `ModuleCatalog.OfTheEngine` and
+  brings the two def types; the engine's own audio pack ships beside the binary as `economicon.ui` does; and
+  `ContentCommand` hands the loader the audio content's own check beside the world-settings one.
+- **One check, not two.** `PackSounds.Load` now builds the bus tree and then reads the sounds (questions.md,
+  A3), so a caller cannot pass them in the wrong order and one run reports every sound's fault.
+- **A missing sound file now has a place.** It used to be reported with no pack and no line, because the
+  lookup that found nothing had none; it is now reported at the def's own `file` field, with the path it
+  looked for in the sentence. `Load_WhenNoPackHoldsTheSoundsFile_...` was renamed and now asserts the pack,
+  the file and the line.
+
+### Decisions
+
+Four are in questions.md as assumptions: where the def types' reader lives (A2), buses and sounds as one
+check (A3), a duplicate sound ID stopping a validate run before the sound checks (A4), and the control API
+half of the view waiting for T7's device (A5). A5 and A4 are the two an owner reading the list should see:
+one acceptance item asked for all four faults in one run and the content loader's staging gives three, and
+one asked for the control API, which cannot hold a mixer until a presentation host owns one.
+
+Routine choices, one line each:
+
+- **The sound's ID on `Sound` over a parameter on `Play`**: `Play` has changed shape twice already and 35
+  call sites read it; an `init` property leaves every one of them compiling and says the truer thing, that a
+  sound of the content knows which sound it is.
+- **A ring of 64 refusals over a growing list**: a run that refuses thousands must still answer in bounded
+  output and allocate nothing per frame (visibility and performance rules); the total is kept for ever.
+- **`heardAt` in the view**: without it a reader sees a voice at volume 1 under a muted master and cannot
+  tell why it is silent.
+- **Text written off the mixer, not off the JSON**: `AnswerText` reads a paged answer whose total and from
+  are at the root, and this view pages only its refusals; off the JSON it printed "0 playings (showing 1 to
+  1)".
+- **`Mixer.cs` split**: the guard's 400-line limit. `Mixer.Sounding.cs` holds what one voice does to the
+  samples; `Mixer.cs` holds what a caller does to the mixer.
+
+### Evidence
+
+- The fast check: **GREEN in 226.4s** (build 40.8s, fast tests 174.4s, guard scan 11.2s).
+- Audio tests: 98 in `tests/Economicon.Audio.Tests`, 16 of them new.
+  - What is playing: `PlayingAt_ForASoundPlaying_GivesItsIdBusVolumePitchAndLooping`,
+    `PlayingAt_AfterAVoiceWasChanged_GivesWhatItIsPlayingAtNow`, `PlayingAt_PastTheVoicesInPlay_IsRefused`.
+  - What was refused: `Play_PastTheVoiceLimit_RefusesTheSoundThatGaveWay`,
+    `Play_WithinTheVoiceLimit_RefusesNothing`,
+    `Refusals_PastWhatTheMixerHolds_CountsThemAllAndKeepsTheLatest` (which proves the ring keeps the latest
+    and the total counts past it), `RefusalAt_PastWhatIsStillHeld_IsRefused`.
+  - The JSON's fields: `AudioStateJsonTests`, eight tests, one per field group -
+    `Write_WithOneSoundPlaying_NamesItsSoundBusVolumePitchAndLooping`,
+    `Write_WithTheBusAboveAVoiceTurnedDown_SaysWhatTheVoiceIsReallyHeardAt`,
+    `Write_OfTheEnginesOwnBuses_NamesEachWithItsVolumeMuteAndGain`,
+    `Write_AfterAPlayOfAnUnknownSound_SaysWhatWasAskedForAndWhy`,
+    `Write_AfterAVoiceGaveWayToTheLimit_SaysSoWithTheSoundThatGaveWay`,
+    `Write_AfterASoundWhoseFileCouldNotBeRead_SaysSoWithThePackAndFileInTheReason`,
+    `Write_WithMoreRefusalsThanTheLimitAsked_AnswersThePageAndWhereTheNextStarts`,
+    `Write_OfAMixerWithNothingLoaded_IsAnEmptyViewRatherThanNoAnswer`.
+- CLI tests: `ContentValidateSoundTests` (6) and `AudioCommandTests` (8), all green, plus four new rows in
+  `EveryExitCodeTests` that run every code `econ audio` declares for real.
+  `ContentValidate_OverAPackWithThreeSoundFaults_ReportsAllThreeWithTheirPackFileAndLine` asserts the whole
+  list; `ContentValidate_OverAPackDeclaringOneSoundIdTwice_ReportsThatAloneWithItsPackFileAndLine` states
+  what the loader's staging does with the fourth.
+- **Zero bytes still holds**: `MixerAllocationTests` and `BusAllocationTests` are green with the refusal ring
+  in place, and the voice-limit refusal is written on the path they measure.
+- **Looked at, not only tested.** Over a pack written by hand with two real WAVE files:
+  `econ audio packs/economicon.audio <pack> --play base:thunder --play base:rain --play base:nope --json`
+  printed both voices on `economicon.audio:effects` and `:music` at their defs' volumes with `heardAt`, all
+  three engine buses, and the unknown sound among the refusals; with `--voices 1` it printed the voice-limit
+  refusal naming the sound that gave way, and as text the three lists under the lines every listing of the
+  CLI is printed with. `econ content validate` over a pack holding a missing file, a garbled `.wav` and an
+  unknown bus printed all three with their pack, file and line and exited 1; with a duplicate sound ID added
+  it printed that one and exited 1. `econ info --json` now names `Economicon.Audio` as a presentation
+  assembly.
+
+### Notes for review, with their reasons
+
+- `tests/Economicon.Cli.Tests/InfoCommandTests.cs:30` and `tests/Economicon.Quality.Tests/EconProcessTests.cs:50`:
+  the expected `econ info` line gained `Economicon.Audio`, because the binary now holds that assembly. The
+  guard reads the changed line as a test change; nothing was skipped or weakened.
+- `src/Economicon.Audio/PublicAPI.Unshipped.txt`: the project's declared public API, which the build requires
+  for every public member (the playing-sound and refusal types, the mixer's and buses' new readers, and the
+  JSON writer).
+- The four `.github/*.slnf` notes are T1's, from when the audio projects joined the solution filters.
+
+### Follow-ups noticed
+
+- `econ audio` renders no samples: a sound that is playing is reported, but nothing proves the mix out of the
+  verb. Writing the next block to a WAVE file under `--out` would let an agent check what it built by ear or
+  by bytes; T6, which cross-fades, is where that would earn its place.
+- A game's own program has to declare the sound and bus def types' reader itself (questions.md, A2); T7's
+  host will want the same twenty lines, and if a third host appears the no-statics exemption is worth
+  revisiting.
+- `AudioStateJson` and `AudioCommand.WriteText` walk the mixer twice, once each. If the view grows a field,
+  both have to gain it; a test over the text would catch that and there is none.

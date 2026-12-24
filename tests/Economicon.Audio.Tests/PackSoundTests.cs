@@ -188,7 +188,7 @@ internal sealed class PackSoundTests
     }
 
     [Test]
-    public void Load_WhenNoPackHoldsTheSoundsFile_FaultsNamingTheSoundAndThePathItLookedFor()
+    public void Load_WhenNoPackHoldsTheSoundsFile_FaultsAtTheDefsOwnFileFieldNamingThePathItLookedFor()
     {
         Write("base", DefOfThunder("thunder.wav"), ("audio/base/other.wav", Wave(BaseFrames)));
 
@@ -197,7 +197,11 @@ internal sealed class PackSoundTests
         Assert.Multiple(() =>
         {
             Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.FileNotInPack));
-            Assert.That(fault.Where.Path, Is.EqualTo(ThunderFile));
+
+            // No pack holds that file, so the place to fix is the line that asked for it.
+            Assert.That(fault.Where.Pack, Is.EqualTo("base"));
+            Assert.That(fault.Where.Path, Is.EqualTo("defs/audio.json"));
+            Assert.That(fault.Where.Line, Is.Positive);
             Assert.That(fault.Message, Does.Contain("base:thunder").And.Contain(ThunderFile));
         });
     }

@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Text.Json;
+using Economicon.Audio;
 using Economicon.Content;
 using Economicon.Mods;
 using Economicon.Sim;
@@ -71,14 +72,7 @@ internal static partial class ContentCommand
 
         using (packs)
         {
-            // Stage (b) only where the def types are known, and not for the layered answer for one path,
-            // which is about the files of a pack set and says nothing about its defs.
-            // The values a rule may name come from the same modules the def types do. A verb handed none
-            // checks the packs' rules against an empty catalogue, so a pack whose rules name only their own
-            // def's fields loads and one naming a value is reported as naming a value nothing registered.
-            var load = defTypes is { Count: > 0 } && asked.Verb is not (ContentVerb.File or ContentVerb.Code)
-                ? ContentLoad.Of(packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check)
-                : null;
+            var load = TheDefsOf(asked, packs, defTypes, values);
 
             var code = TheCodeOf(asked, packs, load);
 
@@ -93,6 +87,37 @@ internal static partial class ContentCommand
                 output,
                 error);
         }
+    }
+
+    // The set's defs, bound and checked, or null for a verb that asks about none of them: stage (b) only
+    // where the def types are known, and not for the layered answer for one path, which is about the files
+    // of a pack set and says nothing about its defs. The values a rule may name come from the same modules
+    // the def types do; a verb handed none checks the packs' rules against an empty catalogue, so a pack
+    // whose rules name only their own def's fields loads and one naming a value is reported as naming a
+    // value nothing registered.
+    private static ContentLoad? TheDefsOf(
+        ContentOptions asked, PackSet packs, DefTypeRegistry? defTypes, RuleValueCatalogue? values) =>
+        defTypes is { Count: > 0 } && asked.Verb is not (ContentVerb.File or ContentVerb.Code)
+            ? ContentLoad.Of(
+                packs,
+                defTypes,
+                values ?? new RuleValueCatalogue([]),
+                WorldSettingsDef.Check,
+                TheSoundCheck(packs))
+            : null;
+
+    /// <summary>
+    /// The audio content's own check over this pack set: it builds the bus tree and reads and decodes every
+    /// sound file, reporting the pack, the file and the line of a sound whose file is missing, whose bytes
+    /// are no format the engine reads, or that names a bus no pack holds. A set with no sound or bus def at
+    /// all gives it nothing to find, so a pack without sound adds no fault and no output
+    /// (work/engine-audio/progress.md, T4). The mixer is this verb's own and plays nothing: validating is
+    /// reading, and nothing here opens a device.
+    /// </summary>
+    private static ContentCheck TheSoundCheck(PackSet packs)
+    {
+        var mixer = new Mixer(voiceLimit: 1);
+        return new PackSounds(packs.Lookup, mixer).Load;
     }
 
     /// <summary>
