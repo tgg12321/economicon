@@ -1163,3 +1163,67 @@ project that measures allocation already has both. The guard scan gave no note f
 - `AddPolyline` does not drop a line the clip cannot reach, as `AddQuad` and `AddGlyphRun` drop a rectangle:
   a widget laid out to no width still spends a line and its points, which the renderer then draws nothing of.
   Nothing in the repo lays a chart or a spark out to no width.
+
+## 2026-12-24, T12: a note is drawn over the lines it opens over
+Every entry of a draw list now carries the layer it is drawn in, as it already carried its clip and its
+texture: `DrawQuad`, `DrawPolyline` and `DrawGlyphRun` each gained a `SortKey`, `UiDrawList` writes the
+layer the frame is in, and `UiDrawer` hands it to the renderer, which sorts a pass from the lowest key to
+the highest. `WidgetTree` puts the widgets whose kinds draw over the whole frame into
+`UiDrawList.OverTheWholeFrame` (one call, in `WriteWhatIsDrawnOverEverything`); everything else stays in
+`UiDrawList.TheScreen`. A tooltip's quad is therefore over the lines of the chart it opened on, not only
+over its quads, and the note's text stays over its own quad because equal keys keep the order they were
+given in.
+
+### Decision: how a note is drawn over a chart's lines (T12, 2026-12-24)
+**Options:** (a) a sort key on every entry, handed to the renderer, which already takes one on
+`DrawRectangle`, `DrawLine` and `DrawSprite` and "draws the sprites from the lowest `Sprite.SortKey` to the
+highest, equal keys in the order they were given, however it batches them" (src/Economicon.Render/IRenderer.cs:172,
+192, 197). The drawer stays three straight loops and a mod's own kind that draws over everything is covered
+without knowing any of this. Costs a field on three public records and the sites that build them.
+(b) The list records where the over-everything layer begins in each of its three buffers and the drawer walks
+each kind twice. No change to the records, but the drawer grows two passes per kind and the design assumes
+there is exactly one such layer forever. (c) Reorder the drawer's three loops: impossible - a chart's lines
+must be over the plot's own quad and under the note's, so no fixed order of the three kinds is right.
+**Sources:** `src/Economicon.Render/IRenderer.cs` lines 165-200 (the sort key on each draw call and what the
+renderer promises about order), read this session; the measurement below.
+**Chosen:** (a). It puts the ordering on the entry, where the clip and the texture already are, leaves the
+drawer as readable as it was, and is what the renderer's own API is shaped for. Allocation is unchanged
+(the key is an `int` in an existing buffer) and the fast gate's time did not move.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 159.3s (build 37.4s, fast tests 116.3s, guard scan 5.6s; the 3s
+fast-test limit was not judged, other programs used 37% of this PC). An earlier run of the same gate was RED
+on `SampleSceneRecolour_HeldAtAnySpeed_MarksOneFrameAndRecoloursFromTheTargetTick(20)`, a simulation driver
+timeout under load with nothing of this task in its path; it passed on its own and in the next whole gate.
+New tests: `ChartTooltipTests.WriteDrawList_TheNoteOpenOverTheChart_SortsItAndItsTextOverTheChartsSeries`,
+`BarChartTooltipTests.WriteDrawList_TheNoteOpenOverTheChart_SortsItAndItsTextOverTheChartsBars`, and the
+pixel proof in `WrittenChartPictureTests.Draw_ALineChartThePointerRestsOn_WritesItsPictureWithTheNoteOpen`:
+a fourth series laid flat at 400, above every generated reading, so its line runs along the top of the plot,
+which is where the note opens (its box is 0, 0, 237 by 55). The test counts that series' own colour inside
+the note's box and finds none, and counts it in the same rows right of the note and finds some, so the line
+really does cross the band. **Reverted, it fails:** with the tree's one call commented out the same test
+counted 167 pixels of the series inside the note's box.
+
+The order tests the change could have broken stayed green: `UiDrawerTests`
+(`Draw_AListOfQuadsAndAGlyphRun_DrawsTheQuadsInOrderAndTheGlyphsOverThem`,
+`Draw_ManyQuadsAndGlyphRunsUnderOneClip_IsOneBatchPerTexture`), and the hover allocation tests
+(`ChartTooltipTests.ReportPointer_ThePointerRestingOnTheSameReading_AllocatesNothing`,
+`BarChartTooltipTests.ReportPointer_ThePointerRestingOnTheSameBar_AllocatesNothing`,
+`TabsAndTooltipAllocationTests`) are unchanged and green: a sort key is an int in a buffer the frame already
+holds.
+
+**What I looked at.** `work/m5-charts/pictures/line-chart-tooltip.png`, rewritten by the test as the
+acceptance asks: the flat line now runs across the top of the plot and stops at the note's right edge, with
+the note's four readings over it. Before this change the line ran through the note.
+
+**Notes for review this task added.** One file: `src/Economicon.UI/PublicAPI.Unshipped.txt` - the `SortKey`
+on the three draw entries and the two layer constants, which is the change itself. The twenty-odd test lines
+that build a `DrawQuad`, `DrawPolyline` or `DrawGlyphRun` by hand gained `UiDrawList.TheScreen`; none of
+their expectations changed. `BarChartTooltipTests` names the bar colour it already used as `Ink` so the new
+test can find the bars by it.
+
+**Follow-ups noticed (not tasks).**
+- The layer is reset by `StartFrame` and set once per frame by the tree, so a caller that writes a tree into
+  one list twice without starting a frame between would put the second screen in the top layer. Nothing does
+  this: `ThrowIfNoFrameHasStarted` and the frame loop both run a `StartFrame` first.
+- Only two layers exist. A screen that wanted a note over a note (a menu over an open tooltip) would need a
+  third, which is one more constant and one more call, not a new mechanism.
