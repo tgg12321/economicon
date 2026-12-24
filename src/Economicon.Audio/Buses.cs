@@ -71,6 +71,14 @@ public sealed partial class Buses
     public int Count => _ids.Length;
 
     /// <summary>
+    /// Whether the last <see cref="Load"/> reported a fault, which leaves no bus at all. A stage that runs
+    /// after the buses reads this to tell a load whose bus defs are themselves wrong, where a sound or a
+    /// track must not be blamed for the bus it names, from one that simply holds no bus def, where every
+    /// sound and track naming a bus is rightly reported (work/engine-audio/progress.md, T13).
+    /// </summary>
+    internal bool TheTreeFaulted { get; private set; }
+
+    /// <summary>
     /// The bus <paramref name="id"/> names, or no bus at all when this load holds none of that ID.
     /// </summary>
     public Bus Find(NamespacedId id) => _byId.TryGetValue(id, out var at) ? new Bus(at + 1) : default;
@@ -183,6 +191,7 @@ public sealed partial class Buses
 
     private void Forget()
     {
+        TheTreeFaulted = false;
         _byId.Clear();
         _ids = [];
         _feeds = [];

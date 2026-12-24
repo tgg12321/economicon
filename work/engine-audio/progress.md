@@ -1667,3 +1667,51 @@ reverse: deleting the two `NothingButANameTwice` calls puts the old gate back.
 - The rules lane is still gated the old way: a pack that mentions a name twice has its rules left uncompiled,
   so a rule-syntax fault in that pack waits for the repeat to be fixed. Nothing in the repo reaches it, and
   widening it means deciding what a compiled rule may assume of such a set, which is its own question.
+
+## 2026-12-24 — T13: a track whose bus no pack holds is reported
+
+Adversary round 1, finding 3. The music stage skipped itself whenever the load held no bus at all
+(`mixer.Buses.Count == 0`), which was meant to keep a broken bus tree from being blamed on the tracks. It also
+swallowed the opposite case: a pack holding music and no bus def validated clean and then played nothing, with
+no fault anywhere to say why.
+
+**What changed.** `Buses` now records whether its own load faulted (`TheTreeFaulted`, internal: nothing outside
+the assembly asks), and both stages after it read that instead of guessing from the tree's size.
+`PackSounds.Load` drops its own fault-count comparison for the same flag, so one place decides what a faulted
+bus load means. `PackMusic.Load` skips only on that flag, so a load that simply holds no bus def runs the
+tracks and each is reported for the bus no pack holds, exactly as a sound naming no known bus is — including a
+track that names none, which asks for the engine's own music bus.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 392.0s`, no new notes for review. New
+tests, each shown red before the change:
+
+- `ContentValidate_OverAMusicPackNoBusDefReaches_PointsAtEachTracksBusField` (ContentValidateSoundTests) runs
+  the verb over a music pack with no bus def in the load at all and asserts the fault's kind, pack, file, line,
+  bus field and message. On the old gate the same run answered `"ok":true` with zero faults, which is the
+  finding itself. Its helper `ValidatedWithoutTheEnginesAudioPack` is the existing one with the engine's audio
+  pack left out of the load order.
+- `Load_OfAPackHoldingMusicAndNoBusDef_ReportsEachTrackForTheBusNoPackHolds` (PackMusicTests) asserts both
+  tracks of such a pack are reported, one fault each, naming the music bus, the pack, the defs file and a line.
+- `Load_OfAPackWhoseBusDefsAreWrong_ReportsThoseAndNotTheTracks` holds the other half: a pack whose bus feeds
+  one no pack holds reports that alone, and the track naming no bus is not blamed. It fails if the gate is
+  dropped rather than narrowed, which is the mistake the gate exists to prevent.
+- `Play_ForATrackOnePackHolds_PlaysThatPacksFileOnTheMusicBus` is unchanged and green: a music-only data pack
+  beside the engine's own audio pack still loads and plays, so the engine's buses are a requirement of the load
+  and not of the pack.
+
+**Looked at it.** A scratch music-only pack through the verb itself. `econ content validate tmp/t13/music`
+answers `2 faults` — `checks music/defs/audio.json:2:1: field-out-of-range: Sound 'music:theme', bus: No pack
+holds a bus 'economicon.audio:music', which is the bus a sound that names none plays on.` and the same for the
+track that named `music:nowhere` — where the run before the change answered no faults at all. The same pack
+beside `packs/economicon.audio` answers `no faults`, and
+`econ audio packs/economicon.audio tmp/t13/music --music music:theme --render 1024 --json` plays it on
+`economicon.audio:music` with no refusal.
+
+Chose a flag on `Buses` over passing the bus load's outcome from `PackSounds.Load` to `PackMusic.Load`: the
+three call sites that run the two stages back to back (AudioCommand, ContentCommand, SoundFrameLoad, plus the
+sample scene) would each have to carry the value, and the fact belongs to the load that produced it. Cheap to
+reverse either way.
+
+**Follow-ups noticed.** Every music fault reads `Sound '<id>'`, because music and sounds share
+`AudioFile.Fault`; a track is not a sound, and the message a modder reads should say so. Wording only, nothing
+behaves differently.

@@ -62,9 +62,8 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         ArgumentNullException.ThrowIfNull(faults);
 
         _sounds.Clear();
-        var before = faults.Count;
         mixer.Buses.Load(defs, faults);
-        if (faults.Count > before)
+        if (mixer.Buses.TheTreeFaulted)
         {
             return;
         }

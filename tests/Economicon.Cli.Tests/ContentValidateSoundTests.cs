@@ -184,6 +184,36 @@ internal sealed class ContentValidateSoundTests
         });
     }
 
+    /// <summary>
+    /// A pack holding music and no bus def, validated where no pack of the load holds a bus at all: every
+    /// track is reported for the bus no pack holds, with the pack, the file and the line, exactly as a sound
+    /// naming no known bus is. Such a pack used to validate clean and then play nothing
+    /// (adversary round 1, finding 3).
+    /// </summary>
+    [Test]
+    public void ContentValidate_OverAMusicPackNoBusDefReaches_PointsAtEachTracksBusField()
+    {
+        using var packs = PackFolder.Create();
+        var pack = SoundsPack(packs, GarbledFileTrack);
+
+        var (exitCode, report) = ValidatedWithoutTheEnginesAudioPack(pack);
+
+        var errors = report.GetProperty("errors");
+        Assert.That(errors.GetProperty("total").GetInt32(), Is.EqualTo(1), errors.ToString());
+        var fault = errors.GetProperty("shown")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCode.ContentFaults));
+            Assert.That(fault.GetProperty("kind").GetString(), Is.EqualTo("field-out-of-range"));
+            Assert.That(fault.GetProperty("pack").GetString(), Is.EqualTo("sounds"));
+            Assert.That(fault.GetProperty("path").GetString(), Is.EqualTo(DefsFile));
+            Assert.That(fault.GetProperty("line").GetInt32(), Is.Positive);
+            Assert.That(fault.GetProperty("message").GetString(), Does.Contain("economicon.audio:music"));
+            Assert.That(
+                fault.GetProperty("ids").EnumerateArray().Select(id => id.GetString()), Does.Contain("bus"));
+        });
+    }
+
     [Test]
     public void ContentValidate_OverTheEnginesOwnAudioPackAlone_FindsNoFault()
     {
@@ -226,9 +256,14 @@ internal sealed class ContentValidateSoundTests
 
     // The verb as the binary runs it: the engine's own catalog, so the sound and bus def types come from the
     // module the engine ships them in, and the engine's own audio pack first in the load order.
-    private static (int ExitCode, JsonElement Report) Validated(params string[] packs)
+    private static (int ExitCode, JsonElement Report) Validated(params string[] packs) =>
+        ValidatedWithoutTheEnginesAudioPack([TheEnginesAudioPack, .. packs]);
+
+    // The same, over the packs named and nothing else: a load that holds no bus def at all, where a sound or
+    // a track naming a bus has to be told it names one no pack holds (progress.md, T13).
+    private static (int ExitCode, JsonElement Report) ValidatedWithoutTheEnginesAudioPack(params string[] packs)
     {
-        string[] arguments = ["content", "validate", TheEnginesAudioPack, .. packs, "--json"];
+        string[] arguments = ["content", "validate", .. packs, "--json"];
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(arguments, output, error);

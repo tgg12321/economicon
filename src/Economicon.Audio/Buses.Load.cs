@@ -28,13 +28,17 @@ public sealed partial class Buses
         var feeds = FeedsOf(declared, faults);
         if (faults.Count > found || !HasTheOneRoot(declared, feeds, faults))
         {
+            TheTreeFaulted = true;
             return;
         }
 
         if (Placed(declared, feeds, faults) is { } order)
         {
             Take(declared, feeds, order);
+            return;
         }
+
+        TheTreeFaulted = true;
     }
 
     // The bus defs as the packs wrote them, in load order, with a volume outside the range reported and the

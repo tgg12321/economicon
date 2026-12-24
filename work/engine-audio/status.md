@@ -1,3 +1,3 @@
-**Now:** One check of your sound files now lists every mistake it finds, not just the first
+**Now:** Music with no volume controls beside it is now reported instead of playing silently
 **Health:** on-track
-**Updated:** 2026-12-24T19:29:16Z
+**Updated:** 2026-12-24T20:04:00Z

@@ -45,9 +45,11 @@ public sealed class PackMusic(ContentLookup lookup, Mixer mixer) : IDisposable
 
         Close();
 
-        // The bus tree is PackSounds.Load's to build and it runs first. With no tree at all, every track
-        // here would be reported as naming a bus no pack holds, for a mistake the bus defs made.
-        if (mixer.Buses.Count == 0)
+        // The bus tree is PackSounds.Load's to build and it runs first. A load whose bus defs are themselves
+        // wrong leaves no tree, and every track here would then be reported as naming a bus no pack holds,
+        // for a mistake the bus defs made. A load that simply holds no bus def is not that: there each track
+        // names a bus no pack holds and is reported for it, as a sound is (progress.md, T13).
+        if (mixer.Buses.TheTreeFaulted)
         {
             return;
         }

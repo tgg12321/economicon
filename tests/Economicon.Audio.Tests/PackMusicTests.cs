@@ -20,6 +20,9 @@ internal sealed class PackMusicTests
     private const string ThemeFile = "audio/base/theme.ogg";
     private const string MusicBus = "economicon.audio:music";
 
+    // The one defs file a test pack holds, which every fault over a def points at.
+    private const string DefsPath = "defs/audio.json";
+
     // The committed pair's worst sample is out by 0.015 (OggVorbisTests); the same room is left here.
     private const float CompressedTolerance = 0.03f;
 
@@ -344,6 +347,70 @@ internal sealed class PackMusicTests
         {
             Assert.That(fault.Message, Does.Contain("base:nowhere"));
             Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.FieldOutOfRange));
+        });
+    }
+
+    /// <summary>
+    /// A load whose packs hold music and no bus def at all. The music bus is a bus like any other, so each
+    /// track is reported for the bus no pack holds, the way a sound naming no known bus is; left out, such a
+    /// pack validated clean and then played nothing (adversary round 1, finding 3).
+    /// </summary>
+    [Test]
+    public void Load_OfAPackHoldingMusicAndNoBusDef_ReportsEachTrackForTheBusNoPackHolds()
+    {
+        _packs.Write(
+            "base",
+            DefsOf(AudioDefs.Music("base:theme", "theme.ogg"), AudioDefs.Music("base:battle", "battle.ogg")),
+            (ThemeFile, Fixture.Bytes("chime.ogg")),
+            ("audio/base/battle.ogg", Fixture.Bytes("chime.ogg")));
+        using var packs = _packs.Open("base");
+        var mixer = new Mixer(VoiceLimit);
+        using var music = new PackMusic(packs.Lookup, mixer);
+
+        var load = Load(packs, mixer, music);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(music.Tracks, Is.Zero, "a track whose bus no pack holds was opened anyway");
+            Assert.That(load.Errors, Has.Length.EqualTo(2), Faults(load));
+            Assert.That(load.Errors.Select(fault => fault.Message), Has.All.Contains(MusicBus), Faults(load));
+            Assert.That(load.Errors.Select(fault => fault.Kind), Has.All.EqualTo(ContentErrorKind.FieldOutOfRange));
+            Assert.That(load.Errors.Select(fault => fault.Where.Pack), Has.All.EqualTo("base"));
+            Assert.That(load.Errors.Select(fault => fault.Where.Path), Has.All.EqualTo(DefsPath));
+            Assert.That(load.Errors.Select(fault => fault.Where.Line), Has.All.Positive);
+            Assert.That(
+                load.Errors.Select(fault => fault.Message),
+                Has.One.Contains("base:theme").And.One.Contains("base:battle"),
+                "each track is named by its own fault");
+        });
+    }
+
+    /// <summary>
+    /// The other half: a pack whose bus defs are themselves wrong leaves no tree, and the tracks are not
+    /// blamed for a mistake the buses made, however many of them name no bus of their own.
+    /// </summary>
+    [Test]
+    public void Load_OfAPackWhoseBusDefsAreWrong_ReportsThoseAndNotTheTracks()
+    {
+        _packs.Write(
+            "base",
+            DefsOf(
+                AudioDefs.Bus("base:master"),
+                AudioDefs.Bus("base:effects", feeds: "base:nowhere"),
+                AudioDefs.Music("base:theme", "theme.ogg")),
+            (ThemeFile, Fixture.Bytes("chime.ogg")));
+        using var packs = _packs.Open("base");
+        var mixer = new Mixer(VoiceLimit);
+        using var music = new PackMusic(packs.Lookup, mixer);
+
+        var load = Load(packs, mixer, music);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+            Assert.That(load.Errors[0].Message, Does.Contain("base:nowhere"));
+            Assert.That(load.Errors[0].Message, Does.Not.Contain("base:theme"));
+            Assert.That(music.Tracks, Is.Zero);
         });
     }
 
