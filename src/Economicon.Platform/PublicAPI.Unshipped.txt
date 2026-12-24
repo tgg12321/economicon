@@ -28,7 +28,7 @@ Economicon.Platform.Window.Resize(int width, int height) -> void
 Economicon.Platform.Window.Visible.get -> bool
 Economicon.Platform.Window.Width.get -> int
 Economicon.Platform.Window.WidthInPixels.get -> int
-Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false, bool focusable = true, Economicon.Core.JsonLinesLogger? log = null) -> void
+Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, Economicon.Platform.WindowMode mode = Economicon.Platform.WindowMode.Windowed, Economicon.Platform.WindowPlace? place = null, bool visible = false, bool focusable = true, Economicon.Core.JsonLinesLogger? log = null) -> void
 Economicon.Platform.EventPump
 Economicon.Platform.EventPump.EventPump(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
 Economicon.Platform.EventPump.Input.get -> Economicon.Platform.InputState!
@@ -466,3 +466,41 @@ Economicon.Platform.WholeSetting.Minimum.get -> long
 Economicon.Platform.WholeSetting.Value.get -> long
 static Economicon.Platform.PlayerFolder.At(string! path) -> Economicon.Platform.PlayerFolder!
 static Economicon.Platform.PlayerFolder.ForGame(string! game) -> Economicon.Platform.PlayerFolder!
+Economicon.Platform.Display
+Economicon.Platform.Display.Bounds.get -> Economicon.Platform.WindowPlace
+Economicon.Platform.Display.Display() -> void
+Economicon.Platform.Display.Display(string! name, Economicon.Platform.WindowPlace bounds) -> void
+Economicon.Platform.Display.Equals(Economicon.Platform.Display other) -> bool
+Economicon.Platform.Display.Id.get -> string!
+Economicon.Platform.Display.Name.get -> string!
+Economicon.Platform.WindowPlace
+Economicon.Platform.WindowPlace.Equals(Economicon.Platform.WindowPlace other) -> bool
+Economicon.Platform.WindowPlace.Height.get -> int
+Economicon.Platform.WindowPlace.IsOn(System.Collections.Generic.IReadOnlyList<Economicon.Platform.Display>! displays) -> bool
+Economicon.Platform.WindowPlace.Left.get -> int
+Economicon.Platform.WindowPlace.MovedOnto(System.Collections.Generic.IReadOnlyList<Economicon.Platform.Display>! displays) -> Economicon.Platform.WindowPlace
+Economicon.Platform.WindowPlace.Top.get -> int
+Economicon.Platform.WindowPlace.Width.get -> int
+Economicon.Platform.WindowPlace.WindowPlace() -> void
+Economicon.Platform.WindowPlace.WindowPlace(int left, int top, int width, int height) -> void
+override Economicon.Platform.Display.GetHashCode() -> int
+override Economicon.Platform.WindowPlace.GetHashCode() -> int
+static Economicon.Platform.Display.operator !=(Economicon.Platform.Display left, Economicon.Platform.Display right) -> bool
+static Economicon.Platform.Display.operator ==(Economicon.Platform.Display left, Economicon.Platform.Display right) -> bool
+static Economicon.Platform.WindowPlace.operator !=(Economicon.Platform.WindowPlace left, Economicon.Platform.WindowPlace right) -> bool
+static Economicon.Platform.WindowPlace.operator ==(Economicon.Platform.WindowPlace left, Economicon.Platform.WindowPlace right) -> bool
+~override Economicon.Platform.Display.Equals(object obj) -> bool
+~override Economicon.Platform.Display.ToString() -> string
+~override Economicon.Platform.WindowPlace.Equals(object obj) -> bool
+~override Economicon.Platform.WindowPlace.ToString() -> string
+Economicon.Platform.App.ListDisplays() -> Economicon.Platform.Display[]!
+Economicon.Platform.Window.ChangeTo(Economicon.Platform.WindowMode mode) -> void
+Economicon.Platform.Window.Display.get -> Economicon.Platform.Display
+Economicon.Platform.Window.Mode.get -> Economicon.Platform.WindowMode
+Economicon.Platform.Window.MoveTo(Economicon.Platform.Display display) -> void
+Economicon.Platform.Window.Place.get -> Economicon.Platform.WindowPlace
+Economicon.Platform.WindowMode
+Economicon.Platform.WindowMode.BorderlessFullscreen = 1 -> Economicon.Platform.WindowMode
+Economicon.Platform.WindowMode.Maximized = 2 -> Economicon.Platform.WindowMode
+Economicon.Platform.WindowMode.Windowed = 0 -> Economicon.Platform.WindowMode
+static Economicon.Platform.WindowPlace.InTheMiddleOf(Economicon.Platform.Display display, int width, int height) -> Economicon.Platform.WindowPlace

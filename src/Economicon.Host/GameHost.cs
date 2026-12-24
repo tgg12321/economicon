@@ -103,7 +103,7 @@ public sealed partial class GameHost : IDisposable
             }
             else
             {
-                _window = new Window(_app, windowTitle, width, height, visible, focusable, log: _logger);
+                _window = new Window(_app, windowTitle, width, height, visible: visible, focusable: focusable, log: _logger);
                 _screen = _renderer.CreateWindowTarget(_window);
             }
 

@@ -126,6 +126,18 @@ public sealed unsafe class App : IDisposable
     // so it is there whenever the device is.
     internal string DeviceBackend => GpuBackend ?? throw NothingToDrawOn();
 
+    /// <summary>
+    /// The displays the system is showing, in the order it lists them, which is the order a window with
+    /// nowhere to go falls back to. A fresh list every call: a player plugs a display in and takes one away
+    /// while the game runs.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not list the displays or describe one of them.</exception>
+    public Display[] ListDisplays()
+    {
+        RequireOwningThread(nameof(ListDisplays));
+        return Displays.OnTheSystem();
+    }
+
     /// <summary>Releases the GPU device and shuts SDL down.</summary>
     public void Dispose()
     {
