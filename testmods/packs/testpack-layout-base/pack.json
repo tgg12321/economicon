@@ -1,0 +1,10 @@
+// The pack a game's own screens would arrive in, standing in for it with nothing in it that means anything
+// to a game: one screen of a heading, a row holding a column holding a bound run of text, and a footer. It
+// is handed to the loading call as one source among the mods beside it (design principle 3).
+{
+  "id": "testpack.floor",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

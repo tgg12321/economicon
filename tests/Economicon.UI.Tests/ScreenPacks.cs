@@ -28,12 +28,18 @@ internal static class ScreenPacks
     /// The view models a game registered, as a screen's <c>view</c> and its widgets' bindings are checked
     /// against: the one view model with a bound property of every kind and two commands.
     /// </summary>
-    internal static ViewModelTypes Views()
+    internal static ViewModelTypes Views() => Views(View);
+
+    /// <summary>
+    /// The same one view model registered under another ID, for a pack set that names its view model
+    /// something else (<see cref="LayoutPacks"/>).
+    /// </summary>
+    internal static ViewModelTypes Views(string view)
     {
         var views = new ViewModelTypes();
         views.Register(
             new NamespacedId("testpack.screens:screens"),
-            ViewModelType.Of<WarmthView>(new NamespacedId(View)));
+            ViewModelType.Of<WarmthView>(new NamespacedId(view)));
         return views;
     }
 

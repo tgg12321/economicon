@@ -37,7 +37,10 @@ public class CommittedPackTests
     /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6).
     /// The engine's own navigation pack sorts ahead of every other committed pack and so opens the order,
     /// and the mod that rebinds it sits where its ID puts it rather than after it
-    /// (work/m5-keyboard-text-entry/progress.md, T3). A pack
+    /// (work/m5-keyboard-text-entry/progress.md, T3). The five that showed a data mod changing a screen came
+    /// in as a pack of screens and four mods of it, two of them mods of the mod: each of the two whose ID
+    /// puts it right after the pack it depends on follows that dependency, and the other two sit where their
+    /// IDs put them (work/m5-layout-files/progress.md, T6). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
@@ -60,6 +63,11 @@ public class CommittedPackTests
         "testpack.asks-for-any-version IdTieBreak -",
         "testpack.asks-for-versions IdTieBreak -",
         "testpack.bindings IdTieBreak -",
+        "testpack.floor IdTieBreak -",
+        "testpack.floor-broken FollowsDependency testpack.floor",
+        "testpack.floor-mod IdTieBreak -",
+        "testpack.floor-clash FollowsDependency testpack.floor-mod",
+        "testpack.floor-later IdTieBreak -",
         "testpack.fonts-base IdTieBreak -",
         "testpack.fonts-mod FollowsDependency testpack.fonts-base",
         "testpack.rebind IdTieBreak -",
