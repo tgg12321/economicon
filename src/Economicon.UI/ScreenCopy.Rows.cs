@@ -200,7 +200,7 @@ public sealed partial class ScreenCopy
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, _widgets[at].RowsHeld);
     }
 
-    private static void ThrowIfNotARowLimit(int rowLimit)
+    internal static void ThrowIfNotARowLimit(int rowLimit)
     {
         if (rowLimit is < 1 or > LargestRowLimit)
         {

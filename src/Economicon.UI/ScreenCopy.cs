@@ -348,7 +348,7 @@ public sealed partial class ScreenCopy
                 MostFieldsAKindReports));
     }
 
-    private static void ThrowIfNotALimit(int limit)
+    internal static void ThrowIfNotALimit(int limit)
     {
         if (limit is < 1 or > LargestLimit)
         {
