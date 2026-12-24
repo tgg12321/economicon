@@ -180,8 +180,45 @@ public class ScreenLoadTests
 
         var load = ScreenPacks.Written(screens, folder, ACircle);
 
-        Assert.That(load.Errors, Is.Not.Empty);
-        Assert.That(load.Errors[0].Message, Does.Contain("circle"));
+        Assert.That(
+            load.Errors,
+            Has.Length.EqualTo(1),
+            "one circle reads as one fault, not as one per widget of it");
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WidgetsHoldEachOther));
+            Assert.That(load.Errors[0].Message, Does.Contain("circle"));
+            Assert.That(load.Errors[0].Where.Line, Is.EqualTo(5), "the line the holder was written on");
+        });
+    }
+
+    /// <summary>
+    /// A container that holds itself is the smallest circle there is, and is refused as one: nothing under
+    /// it would ever be reached from the screen's root (goal.md of work/m5-layout-files, <i>Risks</i>).
+    /// </summary>
+    [Test]
+    public void Load_AContainerHeldByItself_ReportsTheCircleWithTheLineOfTheHolder()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        const string AContainerHoldingItself = """
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main" },
+              { "type": "engine:widget", "id": "testpack.screens:body",
+                "screen": "testpack.screens:main", "kind": "engine:column",
+                "holder": "testpack.screens:body" }
+            ]
+            """;
+
+        var load = ScreenPacks.Written(screens, folder, AContainerHoldingItself);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WidgetsHoldEachOther));
+            Assert.That(load.Errors[0].Message, Does.Contain("testpack.screens:body"));
+            Assert.That(load.Errors[0].Where.Line, Is.EqualTo(5), "the line the holder was written on");
+        });
     }
 
     [Test]
@@ -193,8 +230,17 @@ public class ScreenLoadTests
         var load = ScreenPacks.Written(screens, folder, AChainOf(ScreenLibrary.MostNesting + 2));
 
         Assert.That(load.Errors, Is.Not.Empty);
-        Assert.That(
-            load.Errors[0].Message, Does.Contain($"more than {ScreenLibrary.MostNesting} widgets deep"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WidgetNestedTooDeep));
+            Assert.That(
+                load.Errors[0].Message, Does.Contain($"more than {ScreenLibrary.MostNesting} widgets deep"));
+            Assert.That(
+                load.Errors[0].Where.Path,
+                Is.EqualTo("defs/screens.json"),
+                "at the file and line the holder that nested it that deep was passed on");
+            Assert.That(load.Errors[0].Where.Line, Is.EqualTo(1));
+        });
     }
 
     [Test]

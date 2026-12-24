@@ -33,7 +33,7 @@ internal sealed partial class TextFieldType
             case { WholeRange: not null, StepRange: not null }:
                 written.Report(
                     StepRangeField,
-                    ContentErrorKind.UnknownField,
+                    ContentErrorKind.FieldTheWidgetKindHasNot,
                     $"A number field is read as whole numbers or as steps, not as both, so it is written with "
                         + $"a '{WholeRangeField}' or a '{StepRangeField}' and not with each.");
                 break;
@@ -76,7 +76,7 @@ internal sealed partial class TextFieldType
         var field = range.WholeRange is null ? StepRangeField : WholeRangeField;
         written.Report(
             field,
-            ContentErrorKind.UnknownField,
+            ContentErrorKind.FieldTheWidgetKindHasNot,
             $"A text field holds characters and reads no number out of them, so it is written with no "
                 + $"'{field}'. A field read as a number is of kind '{WidgetTree.NumberField}'.");
     }

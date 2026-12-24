@@ -90,6 +90,15 @@ public sealed record ContentError
         "file-is-not-an-assembly",
         "code-needs-a-missing-member",
         "module-threw-when-made",
+        "unknown-widget-kind",
+        "unknown-view-model",
+        "screen-not-declared",
+        "widget-not-on-the-screen",
+        "widgets-hold-each-other",
+        "widget-nested-too-deep",
+        "unknown-binding",
+        "binding-of-another-kind",
+        "field-the-widget-kind-has-not",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

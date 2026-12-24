@@ -944,3 +944,12 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.RulePosition.Equals(object obj) -> bool
 ~override Economicon.Content.RulePosition.ToString() -> string
 Economicon.Content.DefDatabase.AllOf<TDef>() -> System.Collections.Immutable.ImmutableArray<(Economicon.Core.NamespacedId Id, TDef! Def)>
+Economicon.Content.ContentErrorKind.UnknownWidgetKind = 73 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnknownViewModel = 74 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ScreenNotDeclared = 75 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.WidgetNotOnTheScreen = 76 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.WidgetsHoldEachOther = 77 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.WidgetNestedTooDeep = 78 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnknownBinding = 79 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.BindingOfAnotherKind = 80 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FieldTheWidgetKindHasNot = 81 -> Economicon.Content.ContentErrorKind

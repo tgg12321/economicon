@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -8,7 +9,8 @@ namespace Economicon.Cli.Tests;
 /// <c>econ content validate</c> over a pack that describes a screen: the layout is read through the same def
 /// loader and the same position-carrying reader as every other def, so a screen of one container and one text
 /// widget passes and a widget of a kind nothing registered is reported with its pack, file and line
-/// (goal.md of work/m5-layout-files, <i>Visible</i>).
+/// (goal.md of work/m5-layout-files, <i>Visible</i>). A pack of several mistakes has every one of them
+/// reported in the one run, and the <c>--json</c> run says the same as the text run about each.
 /// </summary>
 public class ContentValidateScreenTests
 {
@@ -20,6 +22,34 @@ public class ContentValidateScreenTests
     private const string Screens = "defs/screens.json";
 
     private const string Pack = "screens";
+
+    // Five mistakes in one layout: a screen naming a view model this tool knows none of, a container given a
+    // binding although its kind shows no bound value, a widget of a kind nothing registered, a widget held by
+    // a widget nothing declares, and a widget on a screen nothing declares.
+    private const string FiveMistakes = """
+        [
+          { "type": "engine:screen", "id": "screens:main",
+            "view": "screens:warmth" },
+          { "type": "engine:widget", "id": "screens:body", "screen": "screens:main",
+            "kind": "engine:column", "binding": "Place" },
+          { "type": "engine:widget", "id": "screens:odd", "screen": "screens:main",
+            "kind": "screens:nothing" },
+          { "type": "engine:widget", "id": "screens:stray", "screen": "screens:main",
+            "kind": "engine:text", "text": "Stray", "holder": "screens:gone" },
+          { "type": "engine:widget", "id": "screens:elsewhere", "screen": "screens:other",
+            "kind": "engine:text", "text": "Elsewhere" }
+        ]
+        """;
+
+    // What those five are reported as, each at the line its value was written on, in file order.
+    private static readonly (string Kind, int Line)[] OneLinePerMistake =
+    [
+        ("unknown-view-model", 3),
+        ("field-the-widget-kind-has-not", 5),
+        ("unknown-widget-kind", 7),
+        ("widget-not-on-the-screen", 9),
+        ("screen-not-declared", 10),
+    ];
 
     [Test]
     public void ContentValidate_APackOfAColumnAndAText_ExitsOkAndNamesNoFault()
@@ -61,6 +91,95 @@ public class ContentValidateScreenTests
         });
     }
 
+    [Test]
+    public void ContentValidate_APackOfFiveMistakesInOneLayout_ExitsOneAndReportsEveryOneOfThem()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, FiveMistakes);
+
+        var (exitCode, output, _) = Text(packs);
+
+        Assert.That(exitCode, Is.EqualTo(ContentFaults));
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("5 faults"), "all five in the one run, and nothing else");
+            Assert.That(
+                OneLinePerMistake.Select(mistake => $"{Pack}/{Screens}:{mistake.Line}"),
+                Is.All.Matches(SomewhereIn(output)),
+                "each at the pack, file and line of the value that is wrong");
+            Assert.That(
+                OneLinePerMistake.Select(mistake => mistake.Kind),
+                Is.All.Matches(SomewhereIn(output)),
+                "and each under its own name for what is wrong");
+        });
+    }
+
+    /// <summary>
+    /// A widget is one def, so two widgets under one ID and a value of a type no field of a widget holds are
+    /// the def loader's own faults, found before the layout is read at all: both are reported in the one run
+    /// that reads the file, and no fault of a layout is ever a follow-on of another (design section 7).
+    /// </summary>
+    [Test]
+    public void ContentValidate_AWidgetIdWrittenTwiceAndAValueOfTheWrongType_ExitsOneAndReportsBoth()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, """
+            [
+              { "type": "engine:screen", "id": "screens:main" },
+              { "type": "engine:widget", "id": "screens:body", "screen": "screens:main",
+                "kind": "engine:column" },
+              { "type": "engine:widget", "id": "screens:body", "screen": "screens:main",
+                "kind": 7 }
+            ]
+            """);
+
+        var (exitCode, output, _) = Text(packs);
+
+        Assert.That(exitCode, Is.EqualTo(ContentFaults));
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("2 faults"));
+            Assert.That(output, Does.Contain("def-id-twice-in-pack"));
+            Assert.That(output, Does.Contain("wrong-field-type"));
+            Assert.That(output, Does.Contain($"{Pack}/{Screens}:5"), "the second widget under that ID");
+            Assert.That(output, Does.Contain($"{Pack}/{Screens}:6"), "and the value no 'kind' could hold");
+        });
+    }
+
+    /// <summary>
+    /// A tool reads the <c>--json</c> run and a modder reads the text one: both are the same faults, so each
+    /// kind, pack, file and line of the one is in the other (goal.md, <i>Visible</i>).
+    /// </summary>
+    [Test]
+    public void ContentValidate_TheSamePackAsJsonAndAsText_ReportsTheSameKindPackFileAndLineForEachFault()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, FiveMistakes);
+
+        var (asJson, written, _) = Validate(packs);
+        var (asText, output, _) = Text(packs);
+
+        Assert.That(asJson, Is.EqualTo(asText), "the two runs end the same way");
+        var faults = JsonDocument.Parse(written).RootElement.GetProperty("errors").GetProperty("shown");
+        Assert.That(faults.GetArrayLength(), Is.EqualTo(OneLinePerMistake.Length));
+        Assert.That(
+            faults.EnumerateArray().Select(OneLineOf),
+            Is.All.Matches(SomewhereIn(output)),
+            "and says the same about every fault of the pack");
+    }
+
+    // True of a line the run wrote somewhere in its output, so a test says what every fault must say
+    // without walking them itself.
+    private static Predicate<string?> SomewhereIn(string output) =>
+        expected => expected is not null && output.Contains(expected, StringComparison.Ordinal);
+
+    // One fault of the JSON run as the text run writes it: the place and the kind, which is what a modder
+    // fixing the pack and a tool matching on the fault both go by.
+    private static string OneLineOf(JsonElement fault) =>
+        $"{fault.GetProperty("pack").GetString()}/{fault.GetProperty("path").GetString()}"
+        + $":{fault.GetProperty("line").GetInt32()}:{fault.GetProperty("column").GetInt32()}: "
+        + fault.GetProperty("kind").GetString();
+
     private static string[] OnePack(PackFolder folder, string defs) =>
         [folder.Pack(Pack, PackFolder.Manifest(Pack), (Screens, defs))];
 
@@ -69,9 +188,14 @@ public class ContentValidateScreenTests
     /// reach it the way they reach the binary, and writes what it wrote into the test's own output
     /// (.claude/rules/visibility.md).
     /// </summary>
-    private static (int ExitCode, string Output, string Error) Validate(string[] packs)
+    private static (int ExitCode, string Output, string Error) Validate(string[] packs) => Run(packs, "--json");
+
+    /// <summary>The same run as the text a modder reads rather than as JSON.</summary>
+    private static (int ExitCode, string Output, string Error) Text(string[] packs) => Run(packs);
+
+    private static (int ExitCode, string Output, string Error) Run(string[] packs, params string[] rest)
     {
-        string[] arguments = ["content", "validate", .. packs, "--json"];
+        string[] arguments = ["content", "validate", .. packs, .. rest];
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(arguments, output, error);

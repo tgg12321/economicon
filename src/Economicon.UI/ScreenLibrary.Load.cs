@@ -41,8 +41,9 @@ public sealed partial class ScreenLibrary
     /// ID, a widget of a kind nothing registered, a widget on a screen no pack declares, a widget held by one
     /// that is not there or is on another screen, widgets holding each other in a circle, a widget nested
     /// deeper than <see cref="MostNesting"/>, and whatever a kind cannot use of what was written for it are
-    /// each reported with the pack, file and line of that value. A load that reported anything publishes
-    /// nothing, so the screens already in use stay in use.
+    /// each reported with the pack, file and line of that value. Every mistake of every layout of the load is
+    /// reported in the one run that reads them, in the order a modder reads the files. A load that reported
+    /// anything publishes nothing, so the screens already in use stay in use.
     /// </summary>
     /// <param name="defs">Every def of the pack set, bound, in load order.</param>
     /// <param name="faults">Where the stage reports what it finds.</param>
@@ -50,7 +51,7 @@ public sealed partial class ScreenLibrary
     {
         ArgumentNullException.ThrowIfNull(faults);
 
-        var reported = faults.Count;
+        var found = new List<ContentError>();
         var screens = new List<BoundScreen>();
         var widgets = new List<(BoundDef Def, PackWidget Widget)>();
         foreach (var def in defs.IsDefault ? ImmutableArray<BoundDef>.Empty : defs)
@@ -58,10 +59,10 @@ public sealed partial class ScreenLibrary
             switch (def.Value)
             {
                 case ScreenDef written:
-                    screens.Add(TheScreen(def, written, faults));
+                    screens.Add(TheScreen(def, written, found));
                     break;
 
-                case WidgetDef written when TheWidget(def, written, faults) is { } widget:
+                case WidgetDef written when TheWidget(def, written, found) is { } widget:
                     widgets.Add((def, widget));
                     break;
 
@@ -70,11 +71,12 @@ public sealed partial class ScreenLibrary
             }
         }
 
-        ReportScreensAndHoldersThatAreNotThere(screens, widgets, faults);
-        ReportWidgetsHeldTooDeepOrInACircle(widgets, faults);
-        ReportBindingsAndCommandsNoViewModelHas(screens, widgets, faults);
-        if (faults.Count > reported)
+        ReportScreensAndHoldersThatAreNotThere(screens, widgets, found);
+        ReportWidgetsHeldTooDeepOrInACircle(widgets, found);
+        ReportBindingsAndCommandsNoViewModelHas(screens, widgets, found);
+        if (found.Count > 0)
         {
+            ReportInFileOrder(found, faults);
             return;
         }
 
@@ -83,9 +85,26 @@ public sealed partial class ScreenLibrary
             [.. widgets.Select(static read => read.Widget)]);
     }
 
+    // The stage walks the defs once per thing it checks - what each def wrote, then the screens and holders
+    // they name, then their bindings - so what it found comes out grouped by check and not by where it is.
+    // A modder fixes a file from top to bottom, so the faults are put back into the order of the files they
+    // are in before they are reported, by pack ID and then by place, which is the order the stages before
+    // this one report in (ContentError.ByPlace). That order is the same on every machine.
+    private static void ReportInFileOrder(List<ContentError> found, ICollection<ContentError> faults)
+    {
+        foreach (var fault in found
+            .OrderBy(fault => fault.Where.Pack, StringComparer.Ordinal)
+            .ThenBy(fault => fault.Where.Path, StringComparer.Ordinal)
+            .ThenBy(fault => fault.Where.Line)
+            .ThenBy(fault => fault.Where.Column))
+        {
+            faults.Add(fault);
+        }
+    }
+
     // The screen and the view model it names, resolved once: every binding of the screen is checked against
     // that one lookup, and a view model nothing registered is reported here rather than per bound widget.
-    private BoundScreen TheScreen(BoundDef def, ScreenDef written, ICollection<ContentError> faults)
+    private BoundScreen TheScreen(BoundDef def, ScreenDef written, List<ContentError> faults)
     {
         if (written.View is null)
         {
@@ -107,7 +126,7 @@ public sealed partial class ScreenLibrary
             faults.Add(Fault(
                 def.WhereOf(ViewField) ?? def.Where,
                 def.Id,
-                ContentErrorKind.MissingReference,
+                ContentErrorKind.UnknownViewModel,
                 $"'{view}' is no view model this game registered. Registered: {_views.TheRegisteredIds()}."));
         }
 
@@ -115,7 +134,7 @@ public sealed partial class ScreenLibrary
             new PackScreen { Id = def.Id, Where = def.Where, View = view }, registered, true);
     }
 
-    private PackWidget? TheWidget(BoundDef def, WidgetDef written, ICollection<ContentError> faults)
+    private PackWidget? TheWidget(BoundDef def, WidgetDef written, List<ContentError> faults)
     {
         var reported = faults.Count;
         var screen = TheId(def, ScreenField, written.Screen, faults);
@@ -134,7 +153,7 @@ public sealed partial class ScreenLibrary
             faults.Add(Fault(
                 def.WhereOf(BelongsToField) ?? def.Where,
                 def.Id,
-                ContentErrorKind.UnknownField,
+                ContentErrorKind.FieldTheWidgetKindHasNot,
                 $"A widget of kind '{_types.IdOfKind(kind)}' is about nothing but itself, so it is written "
                     + $"with no '{BelongsToField}'."));
             return null;
@@ -163,7 +182,7 @@ public sealed partial class ScreenLibrary
             };
     }
 
-    private int TheKind(BoundDef def, NamespacedId kind, ICollection<ContentError> faults)
+    private int TheKind(BoundDef def, NamespacedId kind, List<ContentError> faults)
     {
         var index = _types.IndexOf(kind);
         if (index >= 0)
@@ -174,7 +193,7 @@ public sealed partial class ScreenLibrary
         faults.Add(Fault(
             def.WhereOf(KindField) ?? def.Where,
             def.Id,
-            ContentErrorKind.MissingReference,
+            ContentErrorKind.UnknownWidgetKind,
             $"'{kind}' is no kind of widget this game registered. Registered: {TheRegisteredKinds()}."));
         return 0;
     }
@@ -183,7 +202,7 @@ public sealed partial class ScreenLibrary
         string.Join(", ", Enumerable.Range(0, _types.Count).Select(kind => _types.IdOfKind(kind).ToString()));
 
     private static NamespacedId TheId(
-        BoundDef def, string field, string written, ICollection<ContentError> faults)
+        BoundDef def, string field, string written, List<ContentError> faults)
     {
         if (NamespacedId.ReasonItIsNotAnId(written) is not { } reason)
         {
@@ -204,7 +223,7 @@ public sealed partial class ScreenLibrary
     private static void ReportScreensAndHoldersThatAreNotThere(
         List<BoundScreen> screens,
         List<(BoundDef Def, PackWidget Widget)> widgets,
-        ICollection<ContentError> faults)
+        List<ContentError> faults)
     {
         foreach (var (def, widget) in widgets)
         {
@@ -213,7 +232,7 @@ public sealed partial class ScreenLibrary
                 faults.Add(Fault(
                     def.WhereOf(ScreenField) ?? def.Where,
                     def.Id,
-                    ContentErrorKind.MissingReference,
+                    ContentErrorKind.ScreenNotDeclared,
                     $"'{widget.Screen}' is no screen any pack of this load declares."));
             }
 
@@ -238,7 +257,7 @@ public sealed partial class ScreenLibrary
         NamespacedId named,
         string field,
         string role,
-        ICollection<ContentError> faults)
+        List<ContentError> faults)
     {
         var message = TheWidgetNamed(widgets, named) switch
         {
@@ -252,7 +271,7 @@ public sealed partial class ScreenLibrary
         if (message is not null)
         {
             faults.Add(Fault(
-                def.WhereOf(field) ?? def.Where, def.Id, ContentErrorKind.MissingReference, message));
+                def.WhereOf(field) ?? def.Where, def.Id, ContentErrorKind.WidgetNotOnTheScreen, message));
         }
     }
 
@@ -260,10 +279,20 @@ public sealed partial class ScreenLibrary
     // ever reach them; a widget nested past MostNesting is a file nesting far deeper than any screen needs.
     // Both come out of one walk from each widget up through its holders.
     private static void ReportWidgetsHeldTooDeepOrInACircle(
-        List<(BoundDef Def, PackWidget Widget)> widgets, ICollection<ContentError> faults)
+        List<(BoundDef Def, PackWidget Widget)> widgets, List<ContentError> faults)
     {
+        // Every widget of a circle is held by itself around it, so the walk below finds the circle again from
+        // each of them. One mistake reads as one fault, so the widgets of a circle already reported are kept
+        // and passed over. Only membership is asked of this, never its order, so what a load reports stays
+        // the same on every machine (.claude/rules/determinism.md).
+        var inACircleAlready = new HashSet<NamespacedId>();
         foreach (var (def, widget) in widgets)
         {
+            if (inACircleAlready.Contains(widget.Id))
+            {
+                continue;
+            }
+
             var walked = widget;
             for (var depth = 0; depth <= MostNesting; depth++)
             {
@@ -274,10 +303,11 @@ public sealed partial class ScreenLibrary
 
                 if (next.Id.Equals(widget.Id))
                 {
+                    KeepTheCircleFrom(widget, widgets, inACircleAlready);
                     faults.Add(Fault(
                         def.WhereOf(HolderField) ?? def.Where,
                         def.Id,
-                        ContentErrorKind.ParentCycle,
+                        ContentErrorKind.WidgetsHoldEachOther,
                         $"Widget '{widget.Id}' is held by itself, around a circle of widgets holding each "
                             + "other, so no screen's root holds any widget of that circle."));
                     break;
@@ -288,7 +318,7 @@ public sealed partial class ScreenLibrary
                     faults.Add(Fault(
                         def.WhereOf(HolderField) ?? def.Where,
                         def.Id,
-                        ContentErrorKind.FieldOutOfRange,
+                        ContentErrorKind.WidgetNestedTooDeep,
                         $"Widget '{widget.Id}' is held more than {MostNesting} widgets deep, which is deeper "
                             + "than any screen needs."));
                     break;
@@ -296,6 +326,25 @@ public sealed partial class ScreenLibrary
 
                 walked = next;
             }
+        }
+    }
+
+    // Keeps every widget of the circle this one is in: the walk that found the circle ended where it
+    // started, so following the holders from here comes back here, and the set stops the walk.
+    private static void KeepTheCircleFrom(
+        PackWidget widget,
+        List<(BoundDef Def, PackWidget Widget)> widgets,
+        HashSet<NamespacedId> inACircleAlready)
+    {
+        var walked = widget;
+        while (inACircleAlready.Add(walked.Id))
+        {
+            if (walked.Holder is not { } holder || TheWidgetNamed(widgets, holder) is not { } next)
+            {
+                return;
+            }
+
+            walked = next;
         }
     }
 

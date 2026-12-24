@@ -20,7 +20,7 @@ public class ScreenBindingTests
 
     private const string Screen = "testpack.screens:main";
 
-    private const string View = "testpack.screens:warmth";
+    private const string View = ScreenPacks.View;
 
     // A text showing a property, a checkbox showing a truth property and a button giving a command: one
     // widget for each of the three ways a file binds.
@@ -44,7 +44,7 @@ public class ScreenBindingTests
     {
         using var folder = TestFolder.Create();
         var view = new WarmthView();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, ABoundScreen);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         view.Place = "Rimehold";
@@ -68,7 +68,7 @@ public class ScreenBindingTests
     {
         using var folder = TestFolder.Create();
         var view = new WarmthView();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, ABoundScreen);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
@@ -95,7 +95,7 @@ public class ScreenBindingTests
     {
         using var folder = TestFolder.Create();
         var view = new WarmthView();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, ABoundScreen);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
@@ -119,7 +119,7 @@ public class ScreenBindingTests
     public void Load_AWidgetBoundToAPropertyNoViewModelHas_ReportsThePackTheFileAndTheLineOfTheBinding()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         const string ABindingNoViewModelHas = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main",
@@ -135,7 +135,7 @@ public class ScreenBindingTests
         var fault = load.Errors[0];
         Assert.Multiple(() =>
         {
-            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MissingReference));
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.UnknownBinding));
             Assert.That(fault.Message, Does.Contain("Plase").And.Contain("Place"));
             Assert.That(fault.Where.Pack, Is.EqualTo(ScreenPacks.Pack));
             Assert.That(fault.Where.Path, Is.EqualTo("defs/screens.json"));
@@ -148,7 +148,7 @@ public class ScreenBindingTests
     public void Load_AButtonNamingACommandNoViewModelHas_ReportsItWithTheCommandsThereAre()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         const string ACommandNoViewModelHas = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main",
@@ -164,7 +164,7 @@ public class ScreenBindingTests
         Assert.That(load.Errors, Has.Length.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingReference));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownBinding));
             Assert.That(load.Errors[0].Message, Does.Contain("Scorch").And.Contain("Cool, warm"));
         });
     }
@@ -173,7 +173,7 @@ public class ScreenBindingTests
     public void Load_ATextWidgetBoundToATruthProperty_ReportsTheKindItShowsAndTheKindTheValueHolds()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         const string ATextBoundToATruth = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main",
@@ -188,7 +188,7 @@ public class ScreenBindingTests
         Assert.That(load.Errors, Has.Length.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.BindingOfAnotherKind));
             Assert.That(load.Errors[0].Message, Does.Contain("Truth").And.Contain("Text"));
         });
     }
@@ -197,7 +197,7 @@ public class ScreenBindingTests
     public void Load_AContainerGivenABinding_ReportsThatItsKindShowsNoBoundValue()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         const string ABoundColumn = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main",
@@ -212,7 +212,7 @@ public class ScreenBindingTests
         Assert.That(load.Errors, Has.Length.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FieldTheWidgetKindHasNot));
             Assert.That(load.Errors[0].Message, Does.Contain("engine:column"));
         });
     }
@@ -221,7 +221,7 @@ public class ScreenBindingTests
     public void Load_AWidgetBoundOnAScreenThatNamesNoViewModel_ReportsThatTheScreenNamesNone()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         const string ABindingWithNoViewModel = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main" },
@@ -235,7 +235,7 @@ public class ScreenBindingTests
         Assert.That(load.Errors, Has.Length.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingReference));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownBinding));
             Assert.That(load.Errors[0].Message, Does.Contain(Screen).And.Contain("view model"));
         });
     }
@@ -244,7 +244,7 @@ public class ScreenBindingTests
     public void Load_AScreenNamingAViewModelNothingRegistered_ReportsItWithTheOnesThereAre()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         const string AViewModelNothingRegistered = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main",
@@ -257,7 +257,7 @@ public class ScreenBindingTests
         Assert.That(load.Errors, Has.Length.EqualTo(1));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingReference));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownViewModel));
             Assert.That(load.Errors[0].Message, Does.Contain("testpack.screens:chill").And.Contain(View));
             Assert.That(load.Errors[0].Where.Line, Is.EqualTo(3), "the line the view model was named on");
         });
@@ -271,7 +271,7 @@ public class ScreenBindingTests
     public void Load_AScreenWhoseViewModelIsNoId_ReportsThatOnceAndNotItsBoundWidgetsToo()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         const string AViewModelThatIsNoId = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main", "view": "Warmth View" },
@@ -299,7 +299,7 @@ public class ScreenBindingTests
     public void Build_AScreenGivenTheBindingsOfAnotherViewModel_IsRefusedWithBothIds()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, ABoundScreen);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var gauge = new GaugeView();
@@ -311,13 +311,6 @@ public class ScreenBindingTests
             () => screens.Build(
                 new WidgetTree(), new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, bindings),
             Throws.ArgumentException.With.Message.Contains("testpack.screens:gauge").And.Message.Contains(View));
-    }
-
-    private static ViewModelTypes Views()
-    {
-        var views = new ViewModelTypes();
-        views.Register(new NamespacedId("testpack.screens:screens"), ViewModelType.Of<WarmthView>(new NamespacedId(View)));
-        return views;
     }
 
     // The bindings a game hands the library: the view model's own readers, so a kind this view model holds

@@ -400,3 +400,68 @@ declares - reported all three in one run with pack, file, line and column, exit 
 - A table bound to rows of the right number of columns cannot be wrong about their kinds, because the kinds
   come from the rows; a table whose column *order* does not match what a modder meant is not a fault anything
   can see, and no task asks for one.
+
+## 2026-12-24: T4 - every mistake in a layout reported at load, in one run, with exit 1
+
+**What changed.** The layout checks now have their own names. Nine kinds of fault were added beside M3's
+(`ContentErrorKind` 73 to 81, named in `ContentError.Names`): `unknown-widget-kind`, `unknown-view-model`,
+`screen-not-declared`, `widget-not-on-the-screen`, `widgets-hold-each-other`, `widget-nested-too-deep`,
+`unknown-binding`, `binding-of-another-kind` and `field-the-widget-kind-has-not`. Every layout fault that used
+to borrow one of M3's generic kinds (`missing-reference`, `unknown-field`, `wrong-field-type`, `parent-cycle`,
+`field-out-of-range`) now reports under one of these, so a tool can match on what is wrong and a modder reads
+one name per sort of mistake. A value that is no `pack:name`, and a size a kind cannot use, keep M3's own
+`wrong-field-type`, `missing-field` and `field-out-of-range`: those are faults of a field and not of a layout.
+
+`ScreenLibrary.Load` gathers its faults into a list of its own and reports them sorted by pack, file, line and
+column (`ReportInFileOrder`), because the stage walks the defs once per thing it checks and so finds them
+grouped by check rather than by place; a modder fixes a file from top to bottom. A circle of widgets is now one
+fault rather than one per widget of it (`TheCircleFrom` keeps the widgets of a circle already reported).
+
+**Evidence.** `GREEN in 113.4s` (build, fast tests, guard scan), and `GREEN in 351.1s` on the run before the
+circle fix below. New: `ScreenFaultTests` (5 tests) - a pack of five mistakes in one layout reports all five in one run,
+each under its own kind and at the line of the value that is wrong (7, 9, 11, 14, 16); two widgets under one
+ID, two screens under one ID, a widget with no ID at all and a `kind` written as a number each report the
+pack, file and line, from the def loader's own stage. `ContentValidateScreenTests` gained three: the same five
+mistakes through `econ content validate` exit 1 with `5 faults` and every kind, pack, file and line in the one
+run; a duplicate widget ID and a value of the wrong type reported together in the run before; and the
+`--json` run's kind, pack, file, line and column for each fault matched against the text run's over the same
+pack. `ScreenLoadTests` gained a container held by itself, and its circle and depth tests now assert the kind
+and the line the holder was written on.
+
+**What I looked at, not only the tests.** A pack of six mistakes (`tmp/t4/badpack`, since deleted) through
+`econ content validate`: five faults in file order, exit 1, each naming pack, file, line and column -
+`:3:13: unknown-view-model`, `:5:41: field-the-widget-kind-has-not`, `:7:13: unknown-widget-kind`,
+`:9:37: widgets-hold-each-other`, `:12:68: screen-not-declared`. The circle of two widgets is one fault, not
+two, which is what the fix above is for. The same pack with `--json` printed the same five kinds and the same
+five places, which is the criterion the two runs are compared on.
+
+**Decisions.** Two are in questions.md as A4 and A5, both headed `Owner review:`: that the engine's own tool
+registers no view model of its own (so what it cannot check is whether the data a screen names has the property
+a widget names, and it says so once per screen), and that mistakes found by different loading stages come in
+consecutive runs rather than one, because a stage runs only when every stage before it found nothing (design
+section 7). Smaller ones:
+- Chose nine kinds over one `layout-fault` kind and over a kind per message: a kind is what a tool matches on
+  and what a modder looks up, so it names the sort of mistake (an unknown kind of widget, a name the data has
+  not), not the sentence. Sizes and malformed IDs stayed on M3's kinds rather than gaining layout copies.
+- Chose to sort the stage's own faults by place rather than to sort every check's faults in `ContentLoad`:
+  the loader's stages each report in their own fixed order already, and changing that gate would change every
+  stage of the engine for one stage's benefit.
+- Chose to report a circle once, at the widget of it the file wrote first, over once per widget: one mistake
+  reads as one fault, which is what the screen library already does for a view model written wrongly. A widget
+  nested too deep is still one fault per widget, because each of those widgets is itself too deep.
+
+**Notes for review, with reasons.**
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` changed: the nine new error kinds, which are what a game, a
+  tool or a mod's own tooling matches a layout fault on.
+- The three `PublicAPI.Unshipped.txt` and golden-file notes from T3 are unchanged and keep their reasons there.
+- Kind assertions in `ScreenBindingTests`, `ScreenWidgetKindTests` and `ScreenLoadTests` were changed from
+  M3's generic kinds to the new ones: this task is what changed which kind each of those faults is reported
+  under, and each test still asserts the same message and place.
+
+**Follow-ups.**
+- `econ content validate` cannot check a binding against real game data because it registers no view model
+  (A4). A pack's own code could bring its view models to the tool the way T7 brings its widget kinds; nothing
+  in this goal asks for it.
+- A chain of widgets nested far past the bound reports one fault per widget past it, bounded in print by the
+  verb's own limit of 50. Fine as it is; a single "this chain is too deep" fault would need the stage to work
+  out which chain a widget belongs to.

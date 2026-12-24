@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Content.Tests;
+using Economicon.Core;
 using Economicon.Sim;
 
 namespace Economicon.UI.Tests;
@@ -19,6 +20,22 @@ internal static class ScreenPacks
 
     /// <summary>The pack ID a mod patching <see cref="Pack"/>'s screens uses.</summary>
     internal const string Mod = "testpack.screen-mod";
+
+    /// <summary>The ID the view model these tests bind against is registered under.</summary>
+    internal const string View = "testpack.screens:warmth";
+
+    /// <summary>
+    /// The view models a game registered, as a screen's <c>view</c> and its widgets' bindings are checked
+    /// against: the one view model with a bound property of every kind and two commands.
+    /// </summary>
+    internal static ViewModelTypes Views()
+    {
+        var views = new ViewModelTypes();
+        views.Register(
+            new NamespacedId("testpack.screens:screens"),
+            ViewModelType.Of<WarmthView>(new NamespacedId(View)));
+        return views;
+    }
 
     /// <summary>
     /// Writes one def file per pack into <paramref name="folder"/> and loads them in the order given. Every

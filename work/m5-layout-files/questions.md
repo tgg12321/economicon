@@ -52,3 +52,33 @@ T4 has to report an unknown binding through `econ content validate` itself, so i
 tool registers.
 **To change it later:** one registration where the validate verb builds its library (`ContentCommand.cs`,
 `TheDefsOf`); nothing about the file format or the checks changes.
+
+## A4 (T4, 2026-12-24): Owner review: the engine's own tool checks everything but which data a screen reads
+**Question:** A3 left it to this task: should `econ content validate` know some view models of its own, so a
+screen that binds to game data can be checked by the engine's tool rather than only by a game's own tooling?
+**Options:** Register a view model inside the tool, which invents game content that exists only for the tool
+and still would not cover a game's real ones; or leave the tool knowing none, and have it report a screen that
+names one as naming something it knows nothing of. A pack's own code could bring its view models to the tool,
+which is where this would be solved properly, and nothing in this goal asks for it.
+**Chosen:** leave it knowing none. The tool still checks every widget's kind, every field of every widget,
+which widget holds which, which screen each is on, how deep they nest, and a binding written on a kind that
+shows no value at all; what it cannot check is whether the data a screen names has the property a widget
+names, and it says so once per screen with the file and line. A game whose host registers its view models gets
+the whole check through the same library.
+**To change it later:** one registration where the validate verb builds its library
+(`src/Economicon.Cli/ContentCommand.cs`, `TheDefsOf`); the file format and the checks themselves do not change.
+
+## A5 (T4, 2026-12-24): Owner review: mistakes of one kind of check come in one run, mistakes of different checks in order
+**Question:** The goal asks for every mistake of a test pack to be reported in one run. The content loader
+runs in stages and a stage runs only when every stage before it found nothing (design section 7), so a file
+whose JSON is wrong, or that writes one widget ID twice, is reported before the layout is read at all. Should
+the layout stage run anyway over what did load?
+**Options:** Run it anyway, which reports faults about a file the loader could not finish reading - the very
+follow-on faults design section 7 rules out, and the reason a modder can trust every line of the output; or
+keep the stages, so a pack with mistakes of both sorts is fixed in two runs rather than one.
+**Chosen:** keep the stages. Every mistake the layout check itself finds - and there are now nine named kinds
+of them - is reported in the one run, in the order the file wrote them, which is what the goal is for. A
+duplicate widget ID and a value of a type no field could hold are reported in the run before, with the same
+pack, file and line, and both of those are also reported together rather than one at a time.
+**To change it later:** the stage gate is `ContentLoad.Complete`, shared by every loading stage of the engine;
+changing it for layouts alone is not possible, and changing it for all of them is a change to design section 7.

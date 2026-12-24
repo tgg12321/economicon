@@ -20,7 +20,7 @@ public sealed partial class ScreenLibrary
     private void ReportBindingsAndCommandsNoViewModelHas(
         List<BoundScreen> screens,
         List<(BoundDef Def, PackWidget Widget)> widgets,
-        ICollection<ContentError> faults)
+        List<ContentError> faults)
     {
         foreach (var (def, widget) in widgets)
         {
@@ -55,14 +55,14 @@ public sealed partial class ScreenLibrary
         BoundScreen on,
         BoundKind? shows,
         string shown,
-        ICollection<ContentError> faults)
+        List<ContentError> faults)
     {
         if (shows is not { } kind)
         {
             faults.Add(Fault(
                 def.WhereOf(BindingField) ?? def.Where,
                 def.Id,
-                ContentErrorKind.UnknownField,
+                ContentErrorKind.FieldTheWidgetKindHasNot,
                 $"A widget of kind '{_types.IdOfKind(widget.Kind)}' shows no bound value, so it is written "
                     + "with no binding."));
             return;
@@ -78,7 +78,7 @@ public sealed partial class ScreenLibrary
             faults.Add(Fault(
                 def.WhereOf(BindingField) ?? def.Where,
                 def.Id,
-                ContentErrorKind.MissingReference,
+                ContentErrorKind.UnknownBinding,
                 $"View model {view.ViewName} has no bound property called {shown}. It has "
                     + $"{(view.PropertyNames.Length == 0 ? "none" : view.PropertyNames)}."));
             return;
@@ -90,7 +90,7 @@ public sealed partial class ScreenLibrary
             faults.Add(Fault(
                 def.WhereOf(BindingField) ?? def.Where,
                 def.Id,
-                ContentErrorKind.WrongFieldType,
+                ContentErrorKind.BindingOfAnotherKind,
                 $"View model {view.ViewName}'s bound property {shown} holds {holds}, and a widget of kind "
                     + $"'{_types.IdOfKind(widget.Kind)}' shows {kind}."));
             return;
@@ -108,7 +108,7 @@ public sealed partial class ScreenLibrary
         ViewModelType view,
         int property,
         string shown,
-        ICollection<ContentError> faults)
+        List<ContentError> faults)
     {
         if (_types.TypeOf(widget.Kind)?.ColumnsShown(widget.Written) is not { } shows)
         {
@@ -124,7 +124,7 @@ public sealed partial class ScreenLibrary
         faults.Add(Fault(
             def.WhereOf(BindingField) ?? def.Where,
             def.Id,
-            ContentErrorKind.WrongFieldType,
+            ContentErrorKind.BindingOfAnotherKind,
             $"A widget of kind '{_types.IdOfKind(widget.Kind)}' shows {shows} "
                 + $"{(shows == 1 ? "column" : "columns")}, and view model {view.ViewName}'s bound property "
                 + $"{shown} holds rows of {holds}."));
@@ -136,14 +136,14 @@ public sealed partial class ScreenLibrary
         BoundScreen on,
         bool gives,
         string given,
-        ICollection<ContentError> faults)
+        List<ContentError> faults)
     {
         if (!gives)
         {
             faults.Add(Fault(
                 def.WhereOf(CommandField) ?? def.Where,
                 def.Id,
-                ContentErrorKind.UnknownField,
+                ContentErrorKind.FieldTheWidgetKindHasNot,
                 $"A click on a widget of kind '{_types.IdOfKind(widget.Kind)}' gives no command, so it is "
                     + "written with none."));
             return;
@@ -159,7 +159,7 @@ public sealed partial class ScreenLibrary
             faults.Add(Fault(
                 def.WhereOf(CommandField) ?? def.Where,
                 def.Id,
-                ContentErrorKind.MissingReference,
+                ContentErrorKind.UnknownBinding,
                 $"View model {view.ViewName} has no bound command called {given}. It has "
                     + $"{(view.CommandNames.Length == 0 ? "none" : view.CommandNames)}."));
         }
@@ -173,7 +173,7 @@ public sealed partial class ScreenLibrary
         BoundScreen on,
         string field,
         string name,
-        ICollection<ContentError> faults)
+        List<ContentError> faults)
     {
         if (on.View is { } view)
         {
@@ -185,7 +185,7 @@ public sealed partial class ScreenLibrary
             faults.Add(Fault(
                 def.WhereOf(field) ?? def.Where,
                 def.Id,
-                ContentErrorKind.MissingReference,
+                ContentErrorKind.UnknownBinding,
                 $"Widget '{widget.Id}' names '{name}', and screen '{on.Screen.Id}' names no view model for "
                     + "its widgets to read."));
         }

@@ -18,7 +18,7 @@ public class ScreenWidgetKindTests
 
     private const string Screen = "testpack.screens:main";
 
-    private const string View = "testpack.screens:warmth";
+    private const string View = ScreenPacks.View;
 
     // The reading rows below, ordered by their station column smallest first.
     private static readonly int[] SmallestStationFirst = [1, 2, 0];
@@ -114,7 +114,7 @@ public class ScreenWidgetKindTests
         var load = ScreenPacks.Written(screens, folder, ANumberFieldOverBoth);
 
         Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
-        Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+        Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FieldTheWidgetKindHasNot));
     }
 
     [Test]
@@ -134,7 +134,7 @@ public class ScreenWidgetKindTests
         var load = ScreenPacks.Written(screens, folder, ATextFieldWithARange);
 
         Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
-        Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+        Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FieldTheWidgetKindHasNot));
     }
 
     [Test]
@@ -291,7 +291,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingReference));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WidgetNotOnTheScreen));
             Assert.That(load.Errors[0].Message, Does.Contain("testpack.screens:absent"));
             Assert.That(load.Errors[0].Where.Line, Is.EqualTo(9), "the line 'belongsTo' was written on");
         });
@@ -318,7 +318,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FieldTheWidgetKindHasNot));
             Assert.That(load.Errors[0].Message, Does.Contain("engine:button"));
         });
     }
@@ -363,7 +363,7 @@ public class ScreenWidgetKindTests
     {
         using var folder = TestFolder.Create();
         var view = new WarmthView();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, ATableAndAList);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
@@ -390,7 +390,7 @@ public class ScreenWidgetKindTests
     {
         using var folder = TestFolder.Create();
         var view = new WarmthView();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, ATableAndAList);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
@@ -412,7 +412,7 @@ public class ScreenWidgetKindTests
     {
         using var folder = TestFolder.Create();
         var view = new WarmthView();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, ATableAndAList);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
@@ -432,7 +432,7 @@ public class ScreenWidgetKindTests
     public void Load_ATableWithOneColumnForARowOfTwo_ReportsThePackTheFileAndTheLine()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var aTableShortOfAColumn = ATableAndAList.Replace(
             @"[ { ""header"": ""Station"", ""width"": 90 }, { ""header"": ""Degrees"", ""width"": 60 } ]",
             @"[ { ""header"": ""Station"", ""width"": 90 } ]",
@@ -443,7 +443,7 @@ public class ScreenWidgetKindTests
         Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
         Assert.Multiple(() =>
         {
-            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.BindingOfAnotherKind));
             Assert.That(load.Errors[0].Message, Does.Contain("Readings").And.Contain("1").And.Contain("2"));
         });
     }
@@ -452,7 +452,7 @@ public class ScreenWidgetKindTests
     public void Load_AListOverRowsOfTwoColumns_ReportsThatAListShowsOne()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var aListOverATablesRows = ATableAndAList.Replace(
             @"""kind"": ""engine:list"", ""binding"": ""Stations""",
             @"""kind"": ""engine:list"", ""binding"": ""Readings""",
@@ -461,14 +461,14 @@ public class ScreenWidgetKindTests
         var load = ScreenPacks.Written(screens, folder, aListOverATablesRows);
 
         Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
-        Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+        Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.BindingOfAnotherKind));
     }
 
     [Test]
     public void Load_ATableBoundToNoRowsAtAll_ReportsThatItReadsItsRowsFromAListProperty()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
         var aTableBoundToNothing = ATableAndAList.Replace(
             @"""kind"": ""engine:table"", ""binding"": ""Readings""",
             @"""kind"": ""engine:table""",
@@ -537,7 +537,7 @@ public class ScreenWidgetKindTests
     {
         using var folder = TestFolder.Create();
         var types = new WidgetTypes();
-        var screens = new ScreenLibrary(types, Views());
+        var screens = new ScreenLibrary(types, ScreenPacks.Views());
         var load = ScreenPacks.Written(screens, folder, AWidgetOfEveryKind);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
@@ -579,15 +579,6 @@ public class ScreenWidgetKindTests
 
     private static Reading Degrees(long station, long degrees) =>
         new() { Entity = station, Degrees = Fixed64.FromRaw(degrees << 32) };
-
-    private static ViewModelTypes Views()
-    {
-        var views = new ViewModelTypes();
-        views.Register(
-            new NamespacedId("testpack.screens:screens"),
-            ViewModelType.Of<WarmthView>(new NamespacedId(View)));
-        return views;
-    }
 
     private static ScreenBindings Bound(WarmthView view) =>
         ScreenBindings.Of(
