@@ -2,6 +2,7 @@
 
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Economicon.Core;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -19,6 +20,9 @@ public class ReportPrivacyTests
     /// <summary>A token of the shape a run guards its control listener with (<c>Economicon.Cli.ConnectionFile</c>).</summary>
     private static readonly string AControlToken =
         Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+
+    /// <summary>What the save a report names as the way back holds, so that a reader can tell it was read.</summary>
+    private const string TheWorldBeforeTheTillJammed = "the world as it was before the till jammed";
 
     private string _reports = string.Empty;
 
@@ -74,6 +78,60 @@ public class ReportPrivacyTests
 
         Assert.That(report, Has.None.Contains(AControlToken));
     }
+
+    /// <summary>
+    /// A report holds its own files beside its manifest and names everything else under the name of a folder,
+    /// so a report that is moved - sent on, or carried to another PC - is still a report somebody can follow
+    /// (goal.md, "Private by default").
+    /// </summary>
+    [Test]
+    public void Write_AReportMovedSomewhereElse_StillReadsEverythingItNames()
+    {
+        var save = Path.Combine(_reports, "harvest.esav");
+        File.WriteAllText(save, TheWorldBeforeTheTillJammed);
+        var commands = Path.Combine(_reports, "harvest.ecmd");
+        File.WriteAllText(commands, "ECMD the commands of that run");
+        var recent = new RecentLines(byteCapacity: 8 * 1024, lineCapacity: 32);
+        using var log = new JsonLinesLog(
+            Stream.Null, world: 1, LogLevel.Information, linesPerTick: 1_000, recent);
+        log.CreateLogger("tilly.tills").Write(LogLevel.Warning, "the till jammed");
+        using var writer = new CrashReport(
+            _reports, TimeProvider.System, () => 1309, recent, ReportTimeLimit.Default);
+        var run = new CrashedRun(new CrashFacts())
+        {
+            LastGoodSave = save,
+            CommandLog = new CommandLogBeingWritten(commands, () => { }),
+        };
+
+        var written = writer.Write(run, "simulation", new InvalidOperationException("the till jammed"));
+
+        var moved = Path.Combine(
+            Directory.CreateDirectory(Path.Combine(_reports, "sent-on")).FullName,
+            Path.GetFileName(written));
+        Directory.Move(written, moved);
+        var report = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(moved, CrashReport.FileName)))
+            .RootElement;
+        var named = report.GetProperty("lastGoodSave").GetString()!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                File.ReadAllText(FileOfTheReport(moved, report, "recentLog")),
+                Does.Contain("the till jammed"),
+                "the log it names sits beside its manifest");
+            Assert.That(
+                File.ReadAllText(FileOfTheReport(moved, report, "commandLog")),
+                Does.Contain("ECMD"),
+                "so does the copy of the commands");
+            Assert.That(named, Does.StartWith("<"), "the way back is named under a folder, not from the disk");
+            Assert.That(
+                File.ReadAllText(ReportedPath.OnThisMachine(named)),
+                Is.EqualTo(TheWorldBeforeTheTillJammed),
+                "and a reader on this machine still finds the save");
+        });
+    }
+
+    private static string FileOfTheReport(string folder, JsonElement report, string evidence) =>
+        Path.Combine(folder, report.GetProperty(evidence).GetProperty("file").GetString()!);
 
     /// <summary>
     /// The text of every file of one report, written from a run that had <paramref name="inReach"/> in the
