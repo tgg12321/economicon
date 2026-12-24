@@ -37,18 +37,18 @@ internal static class Wav
 
     /// <summary>
     /// The sound <paramref name="bytes"/> holds, or the reason the engine will not read it. A refusal
-    /// leaves <see cref="WavRead.Sound"/> empty, so nothing half-read is ever played.
+    /// leaves <see cref="SoundRead.Sound"/> empty, so nothing half-read is ever played.
     /// </summary>
-    public static WavRead Read(ReadOnlySpan<byte> bytes)
+    public static SoundRead Read(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 12 || !bytes[..4].SequenceEqual("RIFF"u8))
         {
-            return WavRead.Refused("it does not begin with a RIFF header");
+            return SoundRead.Refused("it does not begin with a RIFF header");
         }
 
         if (!bytes[8..12].SequenceEqual("WAVE"u8))
         {
-            return WavRead.Refused($"its RIFF form is '{Readable(bytes[8..12])}', not WAVE");
+            return SoundRead.Refused($"its RIFF form is '{Readable(bytes[8..12])}', not WAVE");
         }
 
         var format = default(WaveFormat);
@@ -59,7 +59,7 @@ internal static class Wav
             var length = BinaryPrimitives.ReadInt32LittleEndian(bytes.Slice(at + 4, 4));
             if (length < 0 || at + 8 + length > bytes.Length)
             {
-                return WavRead.Refused(
+                return SoundRead.Refused(
                     $"its '{Readable(id)}' chunk says it is {length} bytes, which the file does not hold");
             }
 
@@ -69,7 +69,7 @@ internal static class Wav
                 var read = FormatOf(chunk);
                 if (read.Refusal is { } wrong)
                 {
-                    return WavRead.Refused(wrong);
+                    return SoundRead.Refused(wrong);
                 }
 
                 format = read.Format;
@@ -77,7 +77,7 @@ internal static class Wav
             else if (id.SequenceEqual("data"u8))
             {
                 return format.BlockAlign == 0
-                    ? WavRead.Refused("its data chunk comes before its fmt chunk")
+                    ? SoundRead.Refused("its data chunk comes before its fmt chunk")
                     : SamplesOf(chunk, format);
             }
 
@@ -85,7 +85,7 @@ internal static class Wav
             at += 8 + length + (length % 2);
         }
 
-        return WavRead.Refused("it holds no data chunk");
+        return SoundRead.Refused("it holds no data chunk");
     }
 
     private static FormatRead FormatOf(ReadOnlySpan<byte> chunk)
@@ -132,11 +132,11 @@ internal static class Wav
         return FormatRead.Ok(new WaveFormat(tag, channels, (int)rate, bits));
     }
 
-    private static WavRead SamplesOf(ReadOnlySpan<byte> data, WaveFormat format)
+    private static SoundRead SamplesOf(ReadOnlySpan<byte> data, WaveFormat format)
     {
         if (data.Length % format.BlockAlign != 0)
         {
-            return WavRead.Refused(
+            return SoundRead.Refused(
                 $"its data chunk is {data.Length} bytes, not a whole number of its {format.BlockAlign}-byte frames");
         }
 
@@ -155,7 +155,7 @@ internal static class Wav
             }
         }
 
-        return WavRead.Ok(new Sound(samples, format.SampleRate));
+        return SoundRead.Ok(new Sound(samples, format.SampleRate));
     }
 
     // A chunk id or form name as its four characters, for a refusal to name, with anything unprintable left

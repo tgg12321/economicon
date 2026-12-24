@@ -7,6 +7,9 @@
          finds beside the project: an undeclared, removed or changed public member fails the build. Private,
          so projects that reference Economicon.Audio are not checked. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- The Ogg Vorbis decoder. Only this project sees its types: the public API files below name none of
+         them, so a different decoder is a change to OggVorbis.cs alone. -->
+    <PackageReference Include="NVorbis" />
   </ItemGroup>
   <ItemGroup>
     <!-- A sound's file comes out of the packs a load has, through the layered lookup every mod goes through

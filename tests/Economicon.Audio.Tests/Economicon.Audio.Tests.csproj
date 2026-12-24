@@ -6,8 +6,8 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The committed WAVE files the reader is held to: a test reads them from the test's own folder. -->
-    <Content Include="sounds/*.wav" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The committed sound files the readers are held to: a test reads them from the test's own folder. -->
+    <Content Include="sounds/*.wav;sounds/*.ogg" CopyToOutputDirectory="PreserveNewest" />
     <!-- The engine's own audio pack, where a game puts it in its load order: a test loads the buses the
          engine ships off disk, exactly as it loads a mod's. -->
     <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
