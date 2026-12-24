@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using SDL;
 using static SDL.SDL3;
 
@@ -19,6 +21,14 @@ public sealed unsafe class App : IDisposable
         SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL
         | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV
         | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL;
+
+    /// <summary>
+    /// The hint that turns the GPU driver's own account of itself on: set it to "1", as a hint or as an
+    /// environment variable of the same name, and the device is created in SDL's debug mode and every message
+    /// SDL's driver writes goes to standard error. It is off by default because a debug-mode device validates
+    /// every call and so costs frame time, which a measured run must not pay.
+    /// </summary>
+    public const string DriverDiagnosticsHint = "ECONOMICON_GPU_DIAGNOSTICS";
 
     // SDL_WasInit answers for every subsystem when asked about none.
     private const SDL_InitFlags EverySubsystem = default;
@@ -83,7 +93,7 @@ public sealed unsafe class App : IDisposable
 
         if (createGpuDevice)
         {
-            (GpuBackend, GpuDevice) = CreateDevice(gpuDriver);
+            (GpuBackend, GpuDevice, DriverDiagnostics) = CreateDevice(gpuDriver);
         }
     }
 
@@ -111,6 +121,13 @@ public sealed unsafe class App : IDisposable
     /// created without a GPU device.
     /// </summary>
     public string? GpuDevice { get; }
+
+    /// <summary>
+    /// True when this App's device was created in SDL's debug mode and its driver's messages are being
+    /// written to standard error, which <see cref="DriverDiagnosticsHint"/> asks for. False in an App created
+    /// without a GPU device.
+    /// </summary>
+    public bool DriverDiagnostics { get; }
 
     // How many frames have begun through this App: 0 until the pump runs its first. It belongs to the App
     // rather than to the pump because the window is created before the first frame and its log line carries
@@ -194,7 +211,7 @@ public sealed unsafe class App : IDisposable
         }
     }
 
-    private (string Backend, string Device) CreateDevice(string? gpuDriver)
+    private (string Backend, string Device, bool Diagnostics) CreateDevice(string? gpuDriver)
     {
         // SDL takes the driver from its hint, which its environment variable fills, before the name passed to
         // it. Only an overriding hint puts the caller's choice first.
@@ -203,7 +220,17 @@ public sealed unsafe class App : IDisposable
             SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
         }
 
-        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: false, name: (byte*)null);
+        // SDL says nothing about a driver that is failing unless it is asked to: the formatted result of a
+        // failed allocation and the Direct3D debug layer's own messages are written only by a device in debug
+        // mode, and only at a priority above the GPU category's default.
+        var diagnostics = SDL_GetHintBoolean(DriverDiagnosticsHint, default_value: false);
+        if (diagnostics)
+        {
+            SDL_SetLogPriority(SDL_LogCategory.SDL_LOG_CATEGORY_GPU, SDL_LogPriority.SDL_LOG_PRIORITY_VERBOSE);
+            SDL_SetLogOutputFunction(&WriteDriverMessage, IntPtr.Zero);
+        }
+
+        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: diagnostics, name: (byte*)null);
         if (_device is null)
         {
             throw ShutDownAfter("SDL could not create a GPU device");
@@ -216,7 +243,16 @@ public sealed unsafe class App : IDisposable
             SDL_GetStringProperty(SDL_GetGPUDeviceProperties(_device), SDL_PROP_GPU_DEVICE_NAME_STRING, default_value: default)
             ?? UnnamedDevice;
 
-        return (backend, device);
+        return (backend, device, diagnostics);
+    }
+
+    // Standard error rather than the structured log: these messages arrive while a driver is failing, and a
+    // run the driver then kills has to leave them behind. SDL calls this from whichever thread was drawing.
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void WriteDriverMessage(IntPtr userdata, int category, SDL_LogPriority priority, byte* message)
+    {
+        Console.Error.WriteLine($"SDL {priority} in category {category}: {Marshal.PtrToStringUTF8((IntPtr)message)}");
+        Console.Error.Flush();
     }
 
     private Exception NothingToDrawOn() =>
