@@ -264,6 +264,33 @@ public class ScreenBindingTests
     }
 
     /// <summary>
+    /// One mistake reads as one fault: a screen whose view model is written wrongly is reported where it was
+    /// written, and the widgets bound on it are not reported again as being on a screen that names none.
+    /// </summary>
+    [Test]
+    public void Load_AScreenWhoseViewModelIsNoId_ReportsThatOnceAndNotItsBoundWidgetsToo()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), Views());
+        const string AViewModelThatIsNoId = """
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main", "view": "Warmth View" },
+              { "type": "engine:widget", "id": "testpack.screens:place",
+                "screen": "testpack.screens:main", "kind": "engine:text", "binding": "Place" }
+            ]
+            """;
+
+        var load = ScreenPacks.Written(screens, folder, AViewModelThatIsNoId);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+            Assert.That(load.Errors[0].Message, Does.Contain("view"));
+        });
+    }
+
+    /// <summary>
     /// A screen whose file names one view model cannot be built against another: the names its widgets were
     /// checked against at load are that view model's, so binding them to a second one would resolve names
     /// nothing checked.

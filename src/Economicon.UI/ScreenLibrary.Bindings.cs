@@ -146,7 +146,7 @@ public sealed partial class ScreenLibrary
             return view;
         }
 
-        if (on.Screen.View is null)
+        if (!on.NamesAView)
         {
             faults.Add(Fault(
                 def.WhereOf(field) ?? def.Where,

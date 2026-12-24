@@ -87,14 +87,16 @@ public sealed partial class ScreenLibrary
     {
         if (written.View is null)
         {
-            return new BoundScreen(new PackScreen { Id = def.Id, Where = def.Where }, null);
+            return new BoundScreen(new PackScreen { Id = def.Id, Where = def.Where }, null, false);
         }
 
+        // A view the file named but wrote wrongly was reported as that, so the screen counts as naming one:
+        // reporting its bound widgets as being on a screen that names none would say the same thing again.
         var reported = faults.Count;
         var view = TheId(def, ViewField, written.View, faults);
         if (faults.Count > reported)
         {
-            return new BoundScreen(new PackScreen { Id = def.Id, Where = def.Where }, null);
+            return new BoundScreen(new PackScreen { Id = def.Id, Where = def.Where }, null, true);
         }
 
         var registered = _views.TypeNamed(view);
@@ -108,7 +110,7 @@ public sealed partial class ScreenLibrary
         }
 
         return new BoundScreen(
-            new PackScreen { Id = def.Id, Where = def.Where, View = view }, registered);
+            new PackScreen { Id = def.Id, Where = def.Where, View = view }, registered, true);
     }
 
     private PackWidget? TheWidget(BoundDef def, WidgetDef written, ICollection<ContentError> faults)
@@ -284,6 +286,10 @@ public sealed partial class ScreenLibrary
         ContentLocation where, NamespacedId about, ContentErrorKind kind, string message) =>
         new(kind, ContentStage.Checks, where, message) { Ids = [about.ToString()] };
 
-    /// <summary>One screen of the load and the view model its file named, resolved once as it was read.</summary>
-    private sealed record BoundScreen(PackScreen Screen, ViewModelType? View);
+    /// <summary>
+    /// One screen of the load and the view model its file named, resolved once as it was read.
+    /// <paramref name="NamesAView"/> is true for a file that named one even where nothing could be resolved
+    /// from the name, so one mistake in it is reported once.
+    /// </summary>
+    private sealed record BoundScreen(PackScreen Screen, ViewModelType? View, bool NamesAView);
 }

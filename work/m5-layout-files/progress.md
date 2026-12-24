@@ -168,3 +168,109 @@ engine's module catalog changes the content fingerprint of every `econ` run, as 
   there.
 - `Build` assumes a tree the caller emptied, because a tree keeps each parent's children in one span. T5 opens
   and closes screens and is where that becomes the library's own business.
+
+### Decision: how a layout file's property and command names reach a view model's generated accessors (T2, 2026-12-24)
+
+**The problem.** A view model's by-name lookup is written by the build as `static abstract` members of
+`IBoundView` (`IBoundView.cs:14-37`), and `BoundValues<TView>` is generic over it. The content loader knows no
+view model type at all: `econ content validate` runs no game, and a screen arrives as defs with two strings on
+it. So the names in a file have to reach a lookup whose type nothing on that path can name.
+
+**Options:**
+1. *The screen names its view model in the file, and the load resolves names against a registry of lookups.*
+   What Avalonia does, moved from build time to load time because a pack is not compiled: `x:DataType` goes on
+   the root of a XAML file, once, and "If the property you bind to is not found, you get a compile-time error
+   to aid debugging"; a reflection binding instead "reports it at runtime, as a binding error in the log". The
+   type is declared *in the file*, so the names can be checked without running the UI. For a pack the same
+   declaration (`view` on the screen) makes the check part of the content load, which is where every other
+   reference of a pack is checked, and it is what lets a data-only pack add a screen over view-model data the
+   game already has (goal.md, *Done when*, third item).
+2. *The host hands the loader its one view model, and names resolve when the screen is built.* No ID in the
+   file and no registry: `Build<TView>` would take the `BoundValues<TView>` and resolve each name through it.
+   Cheapest, but a name no view model has is then found when the screen opens, not by `econ content validate`,
+   which *Done when*'s second item requires; and a mod cannot add a screen over existing view-model data,
+   because nothing in its file says which view model it reads.
+3. *Reflection over the view model's members at load.* What Unity's runtime binding does: paths are
+   `PropertyPath` values resolved against property bags, members opt in with `[CreateProperty]`, and the page
+   says nothing about any author-time check of a path. Refused here: the generator already wrote an exact
+   lookup, reflection is what NativeAOT trims, and Avalonia's own page says "Reflection is known to be slow."
+
+**Sources** (opened this session):
+- https://docs.avaloniaui.net/docs/data-binding/compiled-bindings - `x:DataType` on the root, one per file; an
+  unresolved path is a build error; a reflection binding reports it at runtime in the log.
+- https://docs.unity.com/en-us/engine/current/manual/uitoolkits/uielements/uie-data-binding/uie-runtime-binding/define-data-source
+  - `dataSource` and `PropertyPath` set in code, members marked `[CreateProperty]`, property bags generated
+  from C# type information; the page states no author-time validation of a path.
+
+**Chosen: option 1.** `ScreenDef.View` names the view model by `pack:name`; a game registers one
+`ViewModelType` per view model in a `ViewModelTypes` and hands that to `ScreenLibrary`. `ViewModelType.Of<TView>`
+is the only generic thing: it closes over `TView`'s three static lookups as delegates, so everything after it is
+non-generic and holds no view model instance - which is what lets a tool that runs no game check the same names
+a running game binds through. At build the game hands over a `ScreenBindings`, made from its `BoundValues<TView>`
+and the view model's own readers, and each widget's kind binds its own state through a `WidgetBinding` that
+carries the checked names. Every binding call a file makes is the call a code-built screen makes
+(`BoundValues.Shows`, `BoundValues.Gives`), so there is one path and not two.
+
+**Why a registry and not one view model per library:** a screen names its view model, so two screens of one game
+may read different ones, and a mod's module registers its own through the same call (`.claude/rules/moddability.md`).
+
+**To change it later:** the file field and the registry would both go; screens would be built against whatever
+view model the host passed, and the binding checks would move from the load to the open.
+
+## 2026-12-24: T2 - bindings and commands by name from a layout file
+
+**What changed.** A screen written in a pack now binds to a view model. `ScreenDef.View` names it;
+`WidgetDef.Binding` and `WidgetDef.Command` name the property a widget shows and the command a click on it
+gives. `ViewModelType` (made by `ViewModelType.Of<TView>`) carries one view model's generated lookup without
+its type, `ViewModelTypes` is the registry a game and a mod register into, `ScreenBindings` carries a screen's
+`BoundValues` and the view model's readers with the type erased, and `WidgetBinding` hands one widget's checked
+names to its kind. Three new members on `WidgetType` are the one path every kind goes down: `ShowsBoundValue`
+(the kind of value this kind shows when a file binds one), `GivesACommand` and `Bind`. `TextType`,
+`CheckboxType` and `ButtonType` use them; the checkbox and the button also build from a file now, with the
+`text` field as their label, which is what T2 needed of them (T3 does the rest of their properties and the
+remaining kinds).
+
+**Evidence.** `GREEN in 91.3s` (build, fast tests, guard scan). New tests:
+`ScreenBindingTests` (14) - a bound text and a bound checkbox start at what the view model holds and are
+refreshed only where a version moved; the button the file named a command on gives that command and a widget
+with no command gives nothing; a binding and a command name no view model has, a text widget bound to a truth
+property, a binding on a container, a binding on a screen that names no view model, a view model nothing
+registered, a view model written as no ID reported once rather than twice, and a screen built against another
+view model's bindings refused with both IDs.
+`ScreenBindingAllocationTests` (3) - over a screen built from a pack: frames in which every bound property
+moved, frames in which none did, and frames clicking the bound button each allocate 0 bytes
+(20 warm-up frames, 2,000 measured).
+
+**What I looked at, not only the tests.** A pack of one screen naming `screens:warmth` and one text widget
+bound to `Place`, through `econ content validate`: `checks screens/defs/screens.json:3:13: missing-reference:
+'screens:warmth' is no view model this game registered. Registered: none.`, exit 1, and the same kind, pack,
+path, line and column in the `--json` run's `errors.shown`. That is the right answer for the engine's own CLI,
+which runs no game and so registers no view model; see the assumption below and T4.
+
+**Decisions.** The record above is the shape. Two smaller ones:
+- Chose to carry the checked names in a `WidgetBinding` handed to the kind over passing the kind the def and
+  letting it read `binding` itself: the kind then cannot bind a name the load never checked, and the "a widget
+  the file bound nothing to is left alone" case is handled once rather than in every kind.
+- Chose `ContentErrorKind.MissingReference` and `WrongFieldType` for the new faults over new kinds of their
+  own: a binding is a reference to a name, and a kind mismatch is the same mistake as a field of the wrong
+  type. T4 is where the fault set and its kinds are settled.
+
+**Notes for review, with reasons.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `ViewModelType`, `ViewModelTypes`, `ScreenBindings`,
+  `WidgetBinding`, the three `WidgetType` members, the two `WidgetDef` fields, `ScreenDef.View`,
+  `PackScreen.View` and the new `ScreenLibrary` constructor and `Build` overload are the engine's API, which a
+  game's host and a mod's widget kind both need.
+- `ScreenLibrary.ScreenLibrary(WidgetTypes)` and the four-parameter `Build` were replaced rather than kept
+  beside the new ones: a library that knows no view models could not check a binding, and every call site is in
+  this repo.
+
+**Other changes the work needed.** `src/Economicon.UI/ScreenLibrary.Load.cs` passed the 400-line file limit, so
+the binding checks moved to `ScreenLibrary.Bindings.cs`. `TextType` no longer refuses a text widget with no
+`text` when the file bound one instead, and its test's expected message changed with it.
+
+**Follow-ups.**
+- A widget built from a file carries no size of its own yet, so the click test hands the button to the
+  bindings rather than pointing at it. T3 gives widgets a layout; a pointer-driven click on a file-built button
+  belongs there.
+- `PackScreen.View` is read by nothing outside the library yet. T9 lists screens in the validate report and is
+  where the view model a screen reads becomes visible to an agent.
