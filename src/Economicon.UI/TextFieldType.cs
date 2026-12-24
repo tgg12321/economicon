@@ -9,8 +9,10 @@ namespace Economicon.UI;
 
 /// <summary>
 /// The <c>engine:text-field</c> kind: one line of text inside a face of its own, with the selection behind
-/// the characters it covers and the caret where it stands while the field holds the keyboard. The pointer
-/// places the caret and drags a selection out; Escape leaves the field.
+/// the characters it covers, a line under whatever an input method is still composing, and the caret where it
+/// stands while the field holds the keyboard. The pointer places the caret and drags a selection out; Escape
+/// leaves the field. Every colour and thickness of it is the resolved style of its kind
+/// (<see cref="WidgetTree.StyleOf"/>), falling back on the engine's neutral look.
 /// </summary>
 /// <remarks>
 /// Registered under <c>engine:number-field</c> as well, because a number field is typed in, pointed at and

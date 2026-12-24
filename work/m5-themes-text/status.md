@@ -1,3 +1,3 @@
-**Now:** Giving text boxes and the highlighted control their own theme colours
+**Now:** Text boxes and the highlighted control now take their colours from the look in use
 **Health:** on-track
-**Updated:** 2026-12-24T02:05:26Z
+**Updated:** 2026-12-24T03:00:30Z

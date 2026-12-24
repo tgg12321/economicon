@@ -155,7 +155,7 @@
         "The keyboard goal's own tests pass with their colours read from the neutral theme, and a warmed frame that types and moves the focus still allocates 0 bytes."
       ],
       "depends": ["T9"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

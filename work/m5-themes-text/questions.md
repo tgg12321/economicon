@@ -318,3 +318,49 @@ no new assembly, and a game's host registers the same four types the same way wi
 its own, which is what the test module beside the interface tests does.
 **To change it later:** moving it into an assembly of its own would be the module file and one line of the
 catalog; nothing names the module by ID.
+
+## A16 (T11, 2026-12-23): Owner review: The focus mark is styled by a slot of its own, not by a widget kind
+**Question:** A theme styles widget kinds, and the mark round the widget holding the keyboard belongs to no
+widget kind. Where does a theme set its colour and its thickness?
+**Options:** *A slot named `engine:focus-mark`* (what I did): a style def names it in the same `widget` field
+as a button, so a pack adds, patches or removes it exactly as it does any other style, and the resolved theme
+holds it as one more style number the screen reads once per theme change. *A field of the theme def*: a theme
+would carry values of its own beside its styles, which is a second shape to patch and a second thing a mod
+has to learn, and the theme def was kept empty on purpose so a mod patches one style at a time (A1).
+*A style class of every kind that can take the keyboard*: a theme would have to set the same mark on a
+button, a list, a table and both fields, and a kind a mod adds would start with no mark at all.
+**Chosen:** the slot. It is the only option in which one line of a pack changes the mark everywhere, and it
+costs no new shape: the loader, the patch operations, the resolve, the source tracing and the JSON a verb
+prints all treat it as a style like any other. The slot is no widget kind a tree can hold, so nothing is ever
+drawn by it except the mark.
+**To change it later:** the slot's ID is `WidgetTree.FocusMark` and the screen reads it in one place
+(`WidgetTree.Restyle` and `WriteTheFocusMark`); a pack that styled it would have to be rewritten, which is why
+this is flagged for review before any mod ships.
+
+## A17 (T11, 2026-12-23): Four style fields are new, and the delay is also a field's double-click time
+**Question:** The fields and the mark need values no style field held: the face of a refused number, the
+caret, what marks a composition, and how thick a line is. Does each become a style field, and where does the
+double-click time go?
+**Options:** *Four new fields and the existing delay* (what I did): `refusedSurface`, `caret`, `composition`
+and `thickness`, numbered after the fields that were there, so a field keeps the number it had; the
+double-click time is the existing `delay`, which already means "a time in milliseconds on the pointer's
+clock" and is a tooltip's wait on the kind that has one. *A fifth field for the double click*: one more field
+for a value only two kinds read, where the one there already fits. *A record of field values of its own*: a
+second shape to load, patch, resolve and print.
+**Chosen:** four fields and the delay. Each new field is read by at least two kinds or by the mark, and
+reusing the delay keeps one meaning of "a time this widget is driven by" rather than two.
+**To change it later:** a fifth field would be the enum, the three records, the loader, the resolve and the
+JSON writer: the same six places each of these four touched.
+
+## A18 (T11, 2026-12-23): Core's number reader is qualified where the interface has a name of its own
+**Question:** `Economicon.Core.NumberText` reads a number out of text and this goal added
+`Economicon.UI.NumberText`, a delegate that writes one into text. Inside the interface assembly the name now
+means the delegate, so the reader has to be reached another way.
+**Options:** *Qualify the reader at the one place that calls it* (what I did): `Core.NumberText` in
+`NumberRange`, with a comment saying why. *Rename the delegate*: the engine would have one `NumberText`
+again, at the cost of a public name this goal shipped days ago and the helper names round it.
+**Chosen:** the qualification. It is three lines in one file against a rename that touches the declared API,
+and the two types live in different assemblies with opposite jobs. The owner may prefer the rename; it is
+cheap while the delegate has not reached main.
+**To change it later:** renaming the delegate would be the one file that declares it, the library that
+registers one per language, the declared API list and the tests that register a formatter.

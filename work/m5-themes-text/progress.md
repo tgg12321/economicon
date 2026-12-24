@@ -901,3 +901,97 @@ A trial merge conflicts in 11 files. What each needs:
 - Public API lists: keep both, then remove repeated lines. Pack name and order lists: both, in ordinal order.
 `m5-charts` is in final review and merges soon: if it reaches main first, its charts take their colours from the theme too
 if they name any looks. **Do not wait for online runs in a session.** The plan's text is fixed.
+
+## 2026-12-23 — T11: main merged in, and the fields and the focus mark styled
+
+**What changed.** `origin/main` (7b8f06f3, which carries m5-keyboard-text-entry) is merged in, and the two
+things that goal left holding colours of their own now take them from the theme. `WidgetLooks` and
+`TextFieldLooks` are gone: nothing in `src`, `tests` or `testmods` names either, and neither
+`WidgetTree.WriteDrawList` nor `WidgetType.WriteDrawList` nor `WidgetType.TakeThePointer` is handed a look any
+more. A text field and a number field read the resolved style of their own kind for every colour, size and
+time they are drawn and timed by, and the mark round the widget holding the keyboard reads a slot of its own.
+
+Four style fields are new, numbered after the fields that were there so none of them moved: `refusedSurface`
+(the face of a field holding a number its range refuses), `caret`, `composition` and `thickness`. The
+existing `delay` is now also a field's double-click time. The mark is styled under `engine:focus-mark`, which
+is no widget kind: a pack names it in a style def's `widget` field exactly as it names a button, the screen
+resolves it once per theme change, and a thickness of nothing draws no mark at all. What an input method is
+still composing is now drawn, as a line under exactly those characters in the theme's `composition` colour;
+before this it was shown only as ordinary text in the field.
+
+**Conflicts, and what each took.** Eleven files. `WidgetLooks.cs` deleted. `WidgetTree.Drawing.cs`: main's
+`WriteTheFocusMark`, reading the theme. `WidgetsLoad.cs`: main's panels type, whose own constants already
+carry the buffer counts this branch kept beside them, so that block went rather than being kept twice. The
+host and picture tests: main's points, which are read inside the mark, with this branch's neutral colours.
+The declared API lists and the pack name and order lists: both sides, with the lines for the five look
+records this branch had deleted removed again.
+
+Two silent mis-merges the compiler caught: `WidgetTree.Pointer.cs` auto-merged into a call passing a `looks`
+that no longer existed, and `NumberRange.cs` called `NumberText`, which inside the interface assembly now
+means this goal's formatting delegate rather than Core's reader (A18).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 220.0s`, with no note this change added
+beyond the four below. Acceptance by test:
+(1) `grep` over `src`, `tests` and `testmods` finds neither name; the merge commit is ee6ad6b7.
+(2) `TextFieldWidgetTests` (13) and `NumberFieldWidgetTests` (9) now drive both kinds from a theme written as
+a pack: `WriteDrawList_AFieldShowingText_PaintsItsFaceAndThenTheText`,
+`..._PaintsACaretWhereTheCaretStands`, `..._PaintsTheSelectionUnderThoseCharacters` and
+`WriteDrawList_AFieldAnInputMethodIsComposingIn_MarksTheComposedCharactersUnderTheText` each read a colour
+the theme set and no neutral one, and `NumberFieldWidgetTests` reads the refused face back the same way.
+(3) `FocusMarkTests.WriteDrawList_AThemeThatStylesTheFocusMark_DrawsItInThatColourAndThickness` and
+`..._AThemeThatGivesTheMarkNoThickness_PutsNoMarkInTheList`; the mod's own patch is
+`ThemeModPackTests.Load_TheDataModBesideTheBasePack_PatchesTheColourAndTheThicknessOfTheFocusMark`, with
+`Load_TheBasePackAlone_IsTheBaseFocusMarkAgain` for the pack without it.
+(4) `TextFieldWidgetTests.Restyle_AThemeSwitchedWhileAFieldHoldsTheKeyboard_KeepsWhatWasTypedAndDrawsItInTheNewLook`.
+(5) the keyboard goal's own picture tests pass against their committed files unchanged
+(`TextFieldPictureTests`, `NumberFieldPictureTests`, `FocusPictureTests`, `WidgetPictureTests`,
+`ThemeModPictureTests`: 6 passed), because the neutral values this branch reads are the ones that goal's look
+held; and `TextFieldAllocationTests.RunFrame_TypingAndMovingTheKeyboardUnderATheme_AllocatesNothing` types,
+deletes and moves the keyboard every frame under a theme that styles both fields and the mark, and allocates
+0 bytes over 1,000 measured frames after 20 warm-up frames.
+
+The three tests written for new behaviour were each checked against a revert: with the style read in
+`WriteTheFocusMark` and the composing quad in `TextFieldType` put back to the neutral value, all three fail
+and the rest of the fixture passes. The merge and the styling landed in one commit because the tree cannot
+compile with `WidgetLooks` half gone; the tests for what the styling added are the commit after it.
+
+**Looked at it.** `econ content def --id testpack.themes:plain-focus-mark <base> <mod> --json` prints
+`"accent":"#e08a2b"` and `"thickness.pixels":"4"`, each naming `testpack.themes-mod`, `defs/themes.json` and
+the line in the mod, with the theme and the widget still naming the base pack: a modder's whole patch of the
+mark, readable with no game. The same verb over the base pack alone prints `#3b6ea5` and 2.
+`econ content validate <base> <mod> --json` is `"ok":true` with 15 engine defs and no error. Opened
+`text-field-with-a-selection.png` and `refused-number.png`, which the keyboard goal's picture tests write:
+the selection behind the two words, the caret, the dark red face of the refused number and the pale blue mark
+round the field are all drawn from the neutral theme and are the same pixels as before the merge.
+
+**Decisions.** Three are written up as assumptions A16, A17 and A18 in questions.md: the focus mark is styled
+by a slot of its own rather than by a theme field or a class on every kind (flagged for owner review, since a
+pack that styles it would have to be rewritten if this changed); four new style fields with the double-click
+time on the existing delay; and Core's number reader qualified where this assembly has a `NumberText` of its
+own. Beside those: chose one `thickness` for a field's caret and its composition line over a field each,
+because both are the same line weight of the same widget and a theme that wants a thicker caret wants a
+thicker mark under the composition too. Chose the composition's own colour over drawing its characters in
+another ink, because an underline is one quad where a second ink would split the glyph run in three.
+
+**Notes for review, with reasons.** (1) `src/Economicon.UI/PublicAPI.Unshipped.txt`: the four style fields on
+`StyleField`, `StyleDef`, `PackStyle` and `ResolvedStyle`, the seven new `NeutralLook` values,
+`WidgetTree.FocusMark`, `EditableText.ComposingFrom` and `WidgetType.TakeThePointer` without its look, against
+the whole of `WidgetLooks` and `TextFieldLooks` removed: a theme is what styles a field, so the values a
+style sets and the slot the mark is read by are the engine's API. (2) `test removed or renamed:
+FocusMark_TheLooksTheEngineDrawsBy_IsAMarkOfSomeThickness` is that test renamed to
+`FocusMark_TheNeutralLookTheEngineDrawsBy_...`, because the look it reads is now `NeutralLook` and not a
+record a caller passes. (3) `src/Economicon.Content/PublicAPI.Unshipped.txt` and
+`src/Economicon.Render/PublicAPI.Unshipped.txt` changed: both are main's, taken by the merge.
+(4) `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` gains main's order slip beside this branch's
+`FloorLedger.Restyle`. The two other renamed-test notes are from earlier tasks of this goal.
+`WidgetTree.cs` came out of the merge at 402 lines against a 400-line limit, so the three pointer-state
+readers moved to `WidgetTree.Pointer.cs`, whose subject they are, and `FocusMark` went to
+`WidgetTree.Styling.cs` beside the style it is resolved into.
+
+**Follow-ups noticed.** (1) A style naming a widget kind nothing registers is not an error: the loader only
+parses the ID, so `engine:focus-marc` styles nothing and says nothing. The same was already true of every
+widget kind, and a load can legitimately run without the code that registers one, but a verb that listed the
+styles no kind of this run reads would catch a modder's typo. (2) `engine:focus-mark` is a slot the engine
+reads and no tree holds, so `econ` has no way to say which slots a theme is expected to style; that list
+belongs with the resolved-theme verb follow-up T9 left. (3) The composition line and the caret share one
+thickness, so a theme cannot make one thicker than the other; nothing has asked to.
