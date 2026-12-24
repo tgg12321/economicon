@@ -995,3 +995,12 @@ styles no kind of this run reads would catch a modder's typo. (2) `engine:focus-
 reads and no tree holds, so `econ` has no way to say which slots a theme is expected to style; that list
 belongs with the resolved-theme verb follow-up T9 left. (3) The composition line and the caret share one
 thickness, so a theme cannot make one thicker than the other; nothing has asked to.
+(4) `DrawnTableLoadTests.RunTick_FrameAfterFrameOverSortsAndScrolls_AllocatesNothing` failed once at the end
+of this task with 24 bytes on the upload and glyph threads, and passed in the two whole checks round it and in
+six runs of its own fixture since. Nothing this task changed reaches those threads: the scene and the load
+behind it are untouched by the merge, nothing in them takes the keyboard, so the mark is never drawn there,
+and the bytes were counted on threads the frame does not run on. The fixture warms up for 2 frames and
+measures 8, which is thin for a glyph thread that may still be rasterizing, and this PC was 27% busy; a
+scene whose warm-up is counted in frames rather than in quiet frames (as `WidgetsLoad` fills its atlas) would
+not depend on that. Left as a follow-up rather than a task: the budget is not loosened and the test is not
+touched.
