@@ -52,7 +52,7 @@
         "When the display a window was on is no longer listed, its next place is on one that remains at a size that fits, proved by handing the placement a display list of a test's own."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -56,7 +56,9 @@ public sealed unsafe partial class Window : IDisposable
     /// afterwards - resized, scaled, focused, asked to close - is read from the events the
     /// <see cref="EventPump"/> drains, so the pump's log is where those lines are.
     /// </param>
-    /// <exception cref="PlatformException">SDL could not create the window.</exception>
+    /// <exception cref="PlatformException">
+    /// SDL could not create the window, or the system lists no display to open one on.
+    /// </exception>
     public Window(
         App app,
         string title,
@@ -75,6 +77,11 @@ public sealed unsafe partial class Window : IDisposable
         app.RequireOwningThread(nameof(Window));
 
         var displays = app.ListDisplays();
+        if (displays.Length == 0)
+        {
+            throw new PlatformException("The system lists no display at all, so there is nowhere to open a window.");
+        }
+
         var opening = place is null
             ? WindowPlace.InTheMiddleOf(displays[0], width, height)
             : place.Value.MovedOnto(displays);

@@ -52,3 +52,50 @@ calling it; the public method would go. Nothing outside the engine depends on it
   did read.
 **Chosen:** copied. Keeping the live file costs one copy of a file of a few hundred bytes, once, at start.
 **To change it later:** one call; no format or API changes.
+
+## A4 (T3, 2026-12-24): Owner review: a display is remembered by its name and where it sits
+**Question:** What identity does a saved choice of display carry, so the next start finds the same screen?
+**Options:**
+- The display's name and the corner of the desktop area it covers (`"Optix MAG27C at 2560,153"`). It survives
+  a restart and a change of resolution, and it tells two identical monitors apart - the owner's PC has two
+  called "Optix MAG27C", which a name alone could not separate (read from a run of
+  `App.ListDisplays` on it). A player who rearranges his monitors loses the match and gets the first display,
+  which is the fallback the goal already asks for.
+- The system's own number for a display. Rejected on the documentation: SDL calls it "a unique ID for a
+  display for the time it is connected to the system" and says "if the display is disconnected and
+  reconnected, it will get a new ID" (wiki.libsdl.org/SDL3/SDL_DisplayID), so nothing saved can be matched
+  by it at all.
+- The name alone. It is steady through any rearranging, but SDL promises nothing about it being unique, and
+  two monitors of one model answer to it on the owner's own PC.
+- The display's place in the list, as a number. Steady only while the layout is: plugging a monitor in
+  renumbers them, so the window would move to a screen the player never chose.
+**Chosen:** name and corner. It is the only one of the four that both survives a restart and separates two
+identical monitors, which is the layout the owner has.
+**To change it later:** the identity is one line in `Display`; a saved file written with the old form stops
+matching, so every player's chosen display falls back to the first one once.
+
+## A5 (T3, 2026-12-24): Owner review: a game window can be resized by dragging its edge
+**Question:** May a window be resized by hand, which it could not be before?
+**Options:**
+- Yes. SDL refuses to maximize a window that may not be resized, so maximized needs it; and a game window
+  whose edge cannot be dragged is unusual.
+- No, and give up maximized. The goal lists it as one of the three modes.
+- No, and turn resizing on only while the window is maximized. The window manager would then refuse a
+  player's own drag of the edge a moment after honouring the maximize button, which reads as a bug.
+**Chosen:** yes, for every window the engine opens. Drawing already follows a resize (the window's size in
+pixels and its display scale are read per frame and the swapchain follows), so nothing else had to change.
+**To change it later:** one property at creation, and maximized would have to go or be worked out by hand.
+
+## A6 (T3, 2026-12-24): A mode the system will not give is still the mode the window reports, with a warning
+**Question:** What does a window report when the system refuses to maximize it?
+**Options:**
+- The mode it was asked for, with a warning in the log saying the system refused and why. The engine and the
+  player's settings agree on one answer, and nothing is hidden: a build server, which has no window manager
+  at all, logs the refusal every time.
+- Fall back to filling what the display leaves free, by hand. It makes the window look maximized anywhere,
+  but the system then disagrees with its own maximize button, and the fallback is a path no test on any
+  machine the engine builds on could prove right.
+- Throw. A refusal is not a fault in the game: no system this is known to happen on is one a player plays on.
+**Chosen:** the mode it was asked for, with the warning. Fullscreen is read back from the system itself,
+which answers for it on every video driver, so only maximized rests on what was asked.
+**To change it later:** one method; the log line would go with it.

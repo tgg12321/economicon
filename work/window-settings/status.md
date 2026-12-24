@@ -1,3 +1,3 @@
-**Now:** Settings are saved and read back from the player's folder; 2 of 9 steps done
+**Now:** Window modes and display choice work; 3 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T10:35:00Z
+**Updated:** 2026-12-24T11:53:43Z

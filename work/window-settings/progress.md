@@ -218,3 +218,112 @@ writes is advertised by `econ help` and documented. `docs/formats/settings-file.
 **Follow-ups (not tasks):** `PlayerSettings` still guards nothing against two threads setting at once (T1's
 follow-up stands; T4 decides which thread a set runs on). A settings file holding a mod's settings while that
 mod is not loaded drops them at the next save, which is T6's second acceptance item.
+
+## 2026-12-24 — T3: switch window modes and displays, and keep the window on a screen
+
+`WindowMode` (windowed, borderless fullscreen, maximized), `Display` and `WindowPlace` are new public types in
+`Economicon.Platform`; `App.ListDisplays` lists the screens; `Window` gained `Mode`, `Place`, `Display`,
+`ChangeTo` and `MoveTo`, and its constructor gained the mode and the place it opens at
+(`src/Economicon.Platform/Window.Modes.cs` holds the mode work, `Displays.cs` the reading of SDL's display
+list).
+
+- **The three modes.** A window is created in any of them through SDL's own creation properties, so a game
+  that starts fullscreen never shows an ordinary window first, and `ChangeTo` moves between all three while it
+  runs. `Mode` reads fullscreen back from the window's own flags, which every video driver answers for, and
+  takes windowed against maximized from what was last asked for (decision A6).
+- **Coming back out.** The place the window last had as an ordinary window is remembered when it leaves that
+  mode and put back when it returns, because no system promises to do it: the SDL documentation for
+  `SDL_SetWindowFullscreen` says nothing about restoring a size or a place.
+- **A place that is on no screen.** A saved place whose corner falls on no display the system lists now is not
+  used: the window opens in the middle of the display SDL lists first, cut down to what that display holds,
+  and the log says where it was and where it went instead. The same rule answers a display that was unplugged
+  between two runs, because that display's region of the desktop is no longer covered by anything.
+- **Placement is a pure function.** `WindowPlace.IsOn` and `WindowPlace.MovedOnto` take the display list as an
+  argument, so the cases a real machine cannot be made to show - a display that went away, a place off every
+  screen, a window bigger than the only screen left - are all tested over a list of the test's own
+  (`WindowPlaceTests`), with no SDL and no window.
+- **Where a window goes is a request.** SDL's documentation calls both the position and the mode a request the
+  window manager may answer differently, so nothing here treats a refused position as a failure: `Place`
+  reports what the system did. `SDL_SyncWindow` blocks until a mode change has taken effect, so the next frame
+  already draws at the new size.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 114.3s`. 25 new tests: 10 in
+`tests/Economicon.Platform.Tests/WindowPlaceTests.cs` and 15 in
+`tests/Economicon.Platform.WindowAndInput.Tests/WindowModeTests.cs`. Each new behavior was proved to bite by
+reverting it: dropping the put-back fails both cases of
+`ChangeTo_BackToWindowed_PutsItBackAtTheSizeAndPlaceItHadBefore` (the window comes back 1024 by 768 instead of
+320 by 180); opening at the saved place without checking it fails
+`Create_WithAPlaceOnNoDisplayTheSystemLists_OpensOnTheFirstDisplayAndSaysSo`; reading the mode without the
+window's fullscreen flag fails five tests, `Create_AskedForAMode_OpensInThatModeAndReportsIt` and
+`ChangeTo_EachOfTheThreeModesWhileItRuns_ReportsEachOfThem` among them.
+
+**Looked at it:** no `econ` verb reports a window yet - window mode and display become player settings in T4
+and reach the command line through the settings verb in T7 - so the work was run directly against the system's
+own video driver (`videoDriver: "windows"`), with hidden windows only, as the goal's risk note requires. It
+listed the owner's three displays, `MSI MAG271CQR at 0,0` 2560x1440, `Optix MAG27C at 2560,153` and
+`Optix MAG27C at -1920,154`, both 1920x1080: the two identical monitors are told apart by where they sit,
+which is what decision A4 turns on. A window opened at 60,40 reported each of the three modes in turn and came
+back windowed; `MoveTo` the second display put it at 3200,513 on `Optix MAG27C at 2560,153`, the middle of
+that screen; and a saved place 5000 units past the right-hand edge of every display opened at 640,360 on the
+first display, the middle of the 2560 by 1440 screen. Windows accepted the maximize request (no refusal line
+in the log, unlike every run through SDL's offscreen driver). A hidden window keeps the system's pending
+maximize and fullscreen state until it is shown, so the places above are the windowed ones throughout; a
+visible fullscreen check waits for the owner, as goal.md says.
+
+**Decisions and reasons.**
+- Three assumptions logged for the owner: A4 (how a display is remembered), A5 (every window may now be
+  resized by hand) and A6 (a mode the system refuses).
+- Chose the window's own corner as the test of whether a saved place is still on a screen, over the window's
+  centre or its whole rectangle: the corner is where the bar is, so a place that passes is one a person can
+  take hold of, and a window may legitimately straddle two displays, which a whole-rectangle test would move.
+- Chose to keep `width` and `height` on the constructor and let `place` stand in for them, over replacing them:
+  every window in the repo is opened by size and only a run restoring a saved place has one.
+- Chose a fresh list from `App.ListDisplays` on every call over a list kept and refreshed on display events:
+  a display is listed when a window opens or a settings screen is drawn, never per frame, and a kept list
+  would have to be invalidated from the event pump for no gain.
+- `src/Economicon.Platform/Window.cs` grew to 282 lines; the mode work went into
+  `Window.Modes.cs` rather than into it, as `InputState.Events.cs` and `SettingsFile.Read.cs` already do.
+
+### Decision: what identity a saved choice of display carries (T3, 2026-12-24)
+**Options:** SDL's own display number - rejected, because SDL documents it as "a unique ID for a display for
+the time it is connected to the system" and that "if the display is disconnected and reconnected, it will get
+a new ID", so nothing saved could be matched by it; the display's name alone - SDL promises no uniqueness for
+it and the owner's PC has two monitors of one model; the display's place in the list - renumbered whenever a
+monitor is plugged in; the name together with the corner of the desktop area it covers.
+**Sources:** wiki.libsdl.org/SDL3/SDL_DisplayID, wiki.libsdl.org/SDL3/SDL_GetDisplays (which documents no
+order and does not say the first entry is the primary display), wiki.libsdl.org/SDL3/SDL_GetDisplayName (no
+uniqueness), wiki.libsdl.org/SDL3/SDL_GetDisplayBounds, all read this session; and a run of `App.ListDisplays`
+on the owner's PC, which returned `MSI MAG271CQR at 0,0`, `Optix MAG27C at 2560,153` and
+`Optix MAG27C at -1920,154`.
+**Chosen:** the name and the corner. It is the only option that both survives a restart and separates two
+identical monitors. Because SDL documents no order for the display list, "the display the system lists first"
+is taken as exactly that - the first entry - and not as the primary display.
+
+### Decision: whether the engine maximizes a window itself or asks the system (T3, 2026-12-24)
+**Options:** ask the system (`SDL_MaximizeWindow`), which is the window manager's own idea of filling the
+screen - its button, its snapping, the bars it keeps clear - but which a system with no window manager
+refuses; or place the window over what the display leaves free (`SDL_GetDisplayUsableBounds`) by hand, which
+works anywhere but disagrees with the system's own maximize button and leaves the window's decorations to
+guesswork.
+**Sources:** an experiment through SDL's offscreen driver, which every build server uses: it lists one
+1024x768 display, takes `SDL_SetWindowFullscreen` and sets the window's fullscreen flag, and refuses
+`SDL_MaximizeWindow`, `SDL_RestoreWindow`, `SDL_SetWindowResizable` and `SDL_SetWindowPosition` with "That
+operation is not supported" - though the position it refuses is still what `SDL_GetWindowPosition` reports
+afterwards. The same run against the system's own driver on the owner's PC accepted the maximize request.
+**Chosen:** ask the system, and log a warning where it refuses (decision A6). The by-hand fallback would be a
+path no machine the engine builds on could prove right, and it would fight the maximize button on the machines
+where it matters.
+
+**Notes for review:** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed because the task adds
+`WindowMode`, `Display` and `WindowPlace` and six members on `App` and `Window`, which a game and the settings
+work both call, and because `Window`'s constructor gained two parameters.
+
+**A boundary with no test:** a system that lists no display at all gets a `PlatformException` saying there is
+nowhere to open a window. No video driver the engine builds against can be made to list none - SDL's offscreen
+driver always lists one 1024 by 768 display - so the failure itself is unreachable from a test; the same case
+over a list is tested through `MovedOnto_NoDisplayAtAll_ThrowsArgument`.
+
+**Follow-ups (not tasks):** nothing reacts yet to a display being unplugged while the game runs - the rule is
+applied when a window opens, which is what the goal asks for; following it live would mean the event pump
+telling the host, and the host deciding, which is T4's area at the earliest. `Window.Place` is read from the
+system every call, so a host that saved it every frame would pay for it; T5 saves it on a change.
