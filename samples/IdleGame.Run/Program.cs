@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using Economicon.Platform;
+using IdleGame.Presentation;
+
+namespace IdleGame.Run;
+
+/// <summary>
+/// Runs the idle game and writes one line of JSON saying what it played. It owns its main thread, which a
+/// test does not (macOS creates a GPU device only there), so this is what shows the game really runs.
+/// <c>dotnet run -c Release --project samples/IdleGame.Run</c> plays it in a hidden window and stops.
+/// </summary>
+internal static class Program
+{
+    /// <summary>
+    /// How long a run waits for the game's world to reach the tick it was asked for before it gives up. The
+    /// world runs at its own rate beside the frames, so this is the simulation's own time and not drawing's.
+    /// </summary>
+    public static TimeSpan LongestPlay => TimeSpan.FromSeconds(30);
+
+    public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+
+    /// <summary>
+    /// Runs one command line, writing to the given streams, and returns the code it exits with. The pack is
+    /// the one beside the program unless <paramref name="content"/> names another folder, and a run gives up
+    /// on its world after <paramref name="longestPlay"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, string? content = null, TimeSpan? longestPlay = null)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+        if (IdleGameArguments.Parse(args, out var refusal) is not { } arguments)
+        {
+            error.WriteLine(refusal);
+            return ExitCode.UsageError;
+        }
+
+        // The top of the program, where a failure becomes a message and a code instead of a stack trace.
+        try
+        {
+            var played = Play(
+                arguments, content ?? IdleGameRun.BesideTheProgram, longestPlay ?? LongestPlay);
+            return Written(played, arguments, output, error);
+        }
+        catch (DllNotFoundException unavailable)
+        {
+            error.WriteLine($"The game cannot render on this machine: {unavailable.Message}");
+            return ExitCode.SdlFailed;
+        }
+        catch (PlatformException unavailable)
+        {
+            error.WriteLine($"The game cannot render on this machine: {unavailable.Message}");
+            return ExitCode.SdlFailed;
+        }
+        catch (InvalidOperationException refused)
+        {
+            error.WriteLine(refused.Message);
+            return ExitCode.CheckFailed;
+        }
+        catch (IOException destination)
+        {
+            error.WriteLine(CouldNotWrite(arguments, destination));
+            return ExitCode.CheckFailed;
+        }
+        catch (UnauthorizedAccessException destination)
+        {
+            error.WriteLine(CouldNotWrite(arguments, destination));
+            return ExitCode.CheckFailed;
+        }
+    }
+
+    // The report, written where it was asked for as well as to the program's own output, and the code the
+    // run exits with. A run that drew no frame or ticked no world exits nonzero, so a game that never
+    // started cannot be read as one that happened to do nothing.
+    private static int Written(
+        IdleGameReport report, IdleGameArguments arguments, TextWriter output, TextWriter error)
+    {
+        output.WriteLine(report.ToJson());
+        if (arguments.Report is { } file)
+        {
+            File.WriteAllText(file, report.ToJson());
+        }
+
+        if (report.Played)
+        {
+            return ExitCode.Ok;
+        }
+
+        error.WriteLine(WhatItPlayedInstead(report));
+        return ExitCode.CheckFailed;
+    }
+
+    // Draws frame after frame until the run is asked to stop, which this loop asks for itself once the world
+    // has reached the tick the line named. The world runs at its own rate on its own thread, so the frames
+    // here are what a player would see while it does; a window closed from outside asks for the stop first,
+    // and the loop leaves on that frame. The wait bounds a world that cannot tick at all, which would
+    // otherwise leave a run of a script or a gate hanging for ever.
+    private static IdleGameReport Play(IdleGameArguments arguments, string content, TimeSpan longestPlay)
+    {
+        using var game = IdleGameRun.Open(arguments, content);
+        var waited = Stopwatch.StartNew();
+        while (!game.StopRequested)
+        {
+            game.Frame();
+            if (game.Tick >= arguments.Ticks || waited.Elapsed >= longestPlay)
+            {
+                game.RequestStop();
+            }
+        }
+
+        return game.Report();
+    }
+
+    // What an incomplete run got as far as doing, so a run whose world fell short of the ticks it was asked
+    // for can be told from one that never drew a frame.
+    private static string WhatItPlayedInstead(IdleGameReport report) =>
+        $"The game drew {report.Frames} frames and its world reached tick {report.Tick} of the "
+        + $"{report.RequestedTicks} it was asked to play.";
+
+    // Writing the report is the last thing a run does, so a destination the file system refuses only once it
+    // is opened (a file another program holds, a folder that denies the write) costs a played game.
+    private static string CouldNotWrite(IdleGameArguments arguments, Exception destination) =>
+        $"The game played but could not write its report to '{arguments.Report}': {destination.Message}";
+}

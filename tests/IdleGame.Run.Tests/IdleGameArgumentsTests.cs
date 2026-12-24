@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace IdleGame.Run.Tests;
+
+/// <summary>What a command line asks a run of the game for, and what it refuses.</summary>
+public class IdleGameArgumentsTests
+{
+    [Test]
+    public void Parse_OfAnEmptyLine_PlaysTheDefaultGame()
+    {
+        var arguments = IdleGameArguments.Parse([], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments, Is.EqualTo(new IdleGameArguments(
+                IdleGameArguments.DefaultTicks,
+                IdleGameArguments.DefaultSeed,
+                IdleGameArguments.DefaultWidth,
+                IdleGameArguments.DefaultHeight)));
+        });
+    }
+
+    [Test]
+    public void Parse_OfEveryOption_ReadsThemAll()
+    {
+        var arguments = IdleGameArguments.Parse(
+            ["--ticks", "3", "--seed", "7", "--size", "640x360", "--report", "run.json"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments, Is.EqualTo(new IdleGameArguments(3, 7, 640, 360, "run.json")));
+        });
+    }
+
+    [TestCase("--ticks", "0")]
+    [TestCase("--ticks", "-1")]
+    [TestCase("--ticks", "two")]
+    [TestCase("--seed", "-1")]
+    [TestCase("--size", "640")]
+    [TestCase("--size", "0x360")]
+    [TestCase("--size", "99999x360")]
+    [TestCase("--colour", "red")]
+    public void Parse_OfAValueARunDoesNotTake_NamesThatOptionAndTheUsage(string option, string value)
+    {
+        var arguments = IdleGameArguments.Parse([option, value], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(arguments, Is.Null);
+            Assert.That(error, Does.Contain(option));
+            Assert.That(error, Does.Contain(IdleGameArguments.Usage));
+        });
+    }
+
+    [Test]
+    public void Parse_OfAnOptionWithNoValue_SaysItNeedsOne()
+    {
+        var arguments = IdleGameArguments.Parse(["--ticks"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(arguments, Is.Null);
+            Assert.That(error, Does.Contain("needs a value"));
+        });
+    }
+
+    // Without this the next option would be read as the missing one's value, and a line that named no
+    // number at all would be refused for the number it did not give.
+    [Test]
+    public void Parse_OfAnOptionFollowedByAnotherOption_SaysItNeedsAValue()
+    {
+        var arguments = IdleGameArguments.Parse(["--ticks", "--seed", "7"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(arguments, Is.Null);
+            Assert.That(error, Does.Contain("needs a value"));
+        });
+    }
+}

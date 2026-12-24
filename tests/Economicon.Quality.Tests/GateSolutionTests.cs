@@ -28,6 +28,7 @@ public class GateSolutionTests
         "tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj",
         "tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj",
         "tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj",
+        "tests/IdleGame.Rendering.Tests/IdleGame.Rendering.Tests.csproj",
     ];
 
     [Test]

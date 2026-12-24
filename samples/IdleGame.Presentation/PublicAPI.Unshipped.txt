@@ -1,0 +1,35 @@
+#nullable enable
+IdleGame.Presentation.IdleGameReport
+IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
+IdleGame.Presentation.IdleGameReport.ContentRoot.get -> string!
+IdleGame.Presentation.IdleGameReport.ContentRoot.init -> void
+IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host) -> void
+IdleGame.Presentation.IdleGameReport.Equals(IdleGame.Presentation.IdleGameReport? other) -> bool
+IdleGame.Presentation.IdleGameReport.Frames.get -> long
+IdleGame.Presentation.IdleGameReport.Frames.init -> void
+IdleGame.Presentation.IdleGameReport.GpuBackend.get -> string?
+IdleGame.Presentation.IdleGameReport.GpuBackend.init -> void
+IdleGame.Presentation.IdleGameReport.Height.get -> int
+IdleGame.Presentation.IdleGameReport.Height.init -> void
+IdleGame.Presentation.IdleGameReport.Host.get -> string!
+IdleGame.Presentation.IdleGameReport.Host.init -> void
+IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host) -> void
+IdleGame.Presentation.IdleGameReport.Packs.get -> System.Collections.Generic.IReadOnlyList<string!>!
+IdleGame.Presentation.IdleGameReport.Packs.init -> void
+IdleGame.Presentation.IdleGameReport.Played.get -> bool
+IdleGame.Presentation.IdleGameReport.RequestedTicks.get -> long
+IdleGame.Presentation.IdleGameReport.RequestedTicks.init -> void
+IdleGame.Presentation.IdleGameReport.Seed.get -> int
+IdleGame.Presentation.IdleGameReport.Seed.init -> void
+IdleGame.Presentation.IdleGameReport.Tick.get -> long
+IdleGame.Presentation.IdleGameReport.Tick.init -> void
+IdleGame.Presentation.IdleGameReport.ToJson() -> string!
+IdleGame.Presentation.IdleGameReport.Visible.get -> bool
+IdleGame.Presentation.IdleGameReport.Visible.init -> void
+IdleGame.Presentation.IdleGameReport.Width.get -> int
+IdleGame.Presentation.IdleGameReport.Width.init -> void
+override IdleGame.Presentation.IdleGameReport.Equals(object? obj) -> bool
+override IdleGame.Presentation.IdleGameReport.GetHashCode() -> int
+override IdleGame.Presentation.IdleGameReport.ToString() -> string!
+static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
+static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool

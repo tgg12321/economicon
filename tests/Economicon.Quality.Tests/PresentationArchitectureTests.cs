@@ -28,9 +28,10 @@ public class PresentationArchitectureTests
     // Each presentation project by its folder from the repo's root, which is where its declared public API
     // files sit and also the name of the assembly it builds. testmods/TestMod.Presentation is the stand-in
     // mod's own presentation side (work/m4-publication/progress.md, T6), held to the engine's own rules: a mod
-    // ships the same way. The sample's two presentation projects (work/m4-sample/progress.md, T2) are held to
-    // them too: the reader's side a game writes and the small program that composes it are the shape a real
-    // game ships in, so what the engine forbids itself is forbidden there as well.
+    // ships the same way. The sample's two presentation projects (work/m4-sample/progress.md, T2) and the idle
+    // game's (work/m7-idle-game/progress.md, T1) are held to them too: the reader's side a game writes and the
+    // program that composes it are the shape a real game ships in, so what the engine forbids itself is
+    // forbidden there as well.
     private static readonly string[] PresentationProjects =
     [
         "src/Economicon.Platform",
@@ -40,6 +41,8 @@ public class PresentationArchitectureTests
         "src/Economicon.UI",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
+        "samples/IdleGame.Presentation",
+        "samples/IdleGame.Run",
     ];
 
     // The sample's small program, the one presentation assembly that reads settings out of a pack itself and

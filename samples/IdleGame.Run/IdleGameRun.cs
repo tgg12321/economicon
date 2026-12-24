@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Host;
+using Economicon.Net;
+using Economicon.Render;
+using Economicon.Session;
+using Economicon.Sim;
+using IdleGame.Presentation;
+using Microsoft.Extensions.Logging;
+
+namespace IdleGame.Run;
+
+/// <summary>
+/// The idle game, composed the way a game's own executable composes one: the pack beside the program, a
+/// world holding the game's module, a session the sim advances through, and a host whose window the frames
+/// are drawn into. The window is hidden and takes the keyboard from nothing, so a run disturbs nothing on
+/// the machine it plays on, and a run is driven a frame at a time by whoever opened it.
+/// </summary>
+internal sealed class IdleGameRun : IDisposable
+{
+    /// <summary>
+    /// How many workshops one game may stand at once, which is how many entities the world keeps room for:
+    /// the normal game the frame budget is stated at (work/m7-idle-game/goal.md, *Performance*).
+    /// </summary>
+    public const int MostWorkshops = 1_000;
+
+    // What the sim is advanced with: one worker beside the frame thread, and rings deep enough for the
+    // orders and the speed controls a player's clicks become (the sizes the sample's own host uses).
+    private const int Workers = 1;
+    private const int OrderCapacity = 16;
+    private const int OrderPayloadBytes = 128;
+
+    // The world's own tick timing, measured in the profiler's zones: one tick is in flight at a time.
+    private const int ProfilerZones = 8;
+    private const int TimedTicks = 1;
+
+    // The game's content is read into chunks of this many rows, the size every other load of the game uses
+    // (src/Economicon.Cli/IdleGameLoad.cs).
+    private const int ChunkSize = CoreLoadModule.ScenarioChunkSize;
+
+    private readonly JsonLinesLog _log;
+    private readonly MetricSampler _metrics;
+    private readonly PackSet _packs;
+    private readonly GameHost _host;
+    private readonly string _contentRoot;
+
+    private IdleGameRun(
+        JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, string contentRoot,
+        IdleGameArguments arguments)
+    {
+        _log = log;
+        _metrics = metrics;
+        _packs = packs;
+        _host = host;
+        _contentRoot = contentRoot;
+        this.Arguments = arguments;
+    }
+
+    /// <summary>What a frame is painted over where nothing of the game is drawn.</summary>
+    public static Rgba Background => new(16, 16, 20, 255);
+
+    /// <summary>
+    /// Where the program's content sits: beside the program itself, never relative to the folder it was
+    /// started from, so a run from anywhere finds the same pack.
+    /// </summary>
+    public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
+
+    /// <summary>The line this run was opened for.</summary>
+    public IdleGameArguments Arguments { get; }
+
+    /// <summary>How many frames this run has drawn.</summary>
+    public long Frames { get; private set; }
+
+    /// <summary>The tick the world would run next, which says how far the game has got.</summary>
+    public long Tick => _host.Tick;
+
+    /// <summary>Whether the run has been asked to stop, by its own frame count or by its window closing.</summary>
+    public bool StopRequested => _host.StopRequested;
+
+    /// <summary>
+    /// Opens the game as <paramref name="arguments"/> asks for, with its pack read out of
+    /// <paramref name="contentRoot"/>, and starts its simulation. Nothing is drawn until
+    /// <see cref="Frame"/> is called.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The pack in that folder could not be loaded or its defs did not pass their checks, in which case the
+    /// message names where it was looked for and what was wrong with it.
+    /// </exception>
+    public static IdleGameRun Open(IdleGameArguments arguments, string contentRoot)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(contentRoot);
+        var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var metrics = new MetricSampler(capacity: 8);
+        var packs = OpenThePack(contentRoot);
+        var host = new GameHost(
+            log,
+            // Nothing is drawn yet, so the renderer is given room for one sprite rather than none: a frame
+            // still goes through every pass, which is what this run shows works (work/m7-idle-game, T1).
+            new RendererSettings(FramesInFlight: 2, SpritesPerFrame: 1, RendererSettings.DefaultUploadBytesPerFrame),
+            arguments.Width,
+            arguments.Height,
+            windowTitle: null,
+            visible: false,
+            focusable: false);
+        host.StartSimulation(
+            Workers, OrderCapacity, OrderPayloadBytes, jobs => TheGame(log, metrics, packs, arguments.Seed, jobs));
+        return new IdleGameRun(log, metrics, packs, host, TheContentRootUnder(contentRoot), arguments);
+    }
+
+    /// <summary>
+    /// Draws one frame and gives what it drew. The frame pumps the window's own events, so a window that was
+    /// closed asks the run to stop here and nothing of that is this program's to repeat.
+    /// </summary>
+    public FrameReport Frame()
+    {
+        var drawn = _host.NextFrame(Background);
+        this.Frames++;
+        return drawn;
+    }
+
+    /// <summary>Asks the run to stop. The frame loop leaves at the frame it is on.</summary>
+    public void RequestStop() => _host.RequestStop();
+
+    /// <summary>What the run has drawn and how far the game got, as a report an agent reads.</summary>
+    public IdleGameReport Report() =>
+        new(_contentRoot,
+            [.. _packs.Packs.Select(pack => pack.Manifest.Id)],
+            this.Arguments.Seed,
+            this.Arguments.Width,
+            this.Arguments.Height,
+            Visible: false,
+            this.Frames,
+            this.Arguments.Ticks,
+            _host.Tick,
+            _host.GpuBackend,
+            _host.Report.ToJson());
+
+    public void Dispose()
+    {
+        // The host first: it stops the simulation that reads the packs' content and writes to the log.
+        _host.Dispose();
+        _packs.Dispose();
+        _metrics.Dispose();
+        _log.Dispose();
+    }
+
+    /// <summary>Where the game's own pack sits under a content folder.</summary>
+    private static string TheContentRootUnder(string contentRoot) =>
+        Path.Combine(contentRoot, "IdleGame", "pack");
+
+    // The pack the game plays out of, or a failure naming where it was looked for and what was wrong with
+    // it: nothing else the run does makes sense without its content.
+    private static PackSet OpenThePack(string contentRoot)
+    {
+        var root = TheContentRootUnder(contentRoot);
+        var packs = PackSet.Open([root]);
+        if (packs.Ok)
+        {
+            return packs;
+        }
+
+        var errors = string.Join("; ", packs.Errors.Select(error => error.Message));
+        packs.Dispose();
+        throw new InvalidOperationException(
+            $"The idle game's pack under '{root}' could not be loaded: {errors}");
+    }
+
+    // The world and the session behind it, built on the thread that owns the world, which is where a
+    // module's own connect hook runs.
+    private static SessionPort TheGame(
+        JsonLinesLog log, MetricSampler metrics, PackSet packs, int seed, JobScheduler jobs)
+    {
+        IModule[] modules = [new IdleModule()];
+        var content = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
+        if (!content.Ok)
+        {
+            throw new InvalidOperationException(
+                "The idle game's content could not be read: "
+                + string.Join("; ", content.Errors.Select(error => error.Message)));
+        }
+
+        var world = new WorldBuilder(modules)
+        {
+            // A line names a seed as a whole number; the world takes the whole range, of which that is part.
+            Seed = new WorldSeed((ulong)seed),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Jobs = jobs,
+            Profiler = new Profiler(TimeProvider.System, ProfilerZones),
+            Defs = content.Database!,
+            Rules = content.Rules,
+            ChunkSize = ChunkSize,
+            MaximumLiveEntityIds = MostWorkshops,
+            TimedTickCapacity = TimedTicks,
+        }.Build();
+        var network = new LoopbackNetwork(
+            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+        var session = new PlaySessionBuilder(world, network.PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+
+            // Every command a player of this game gives. They are declared here, where the session is built,
+            // because a session carries only the command types it was built with.
+            CommandTypes =
+            [
+                IdleModule.Sell, IdleModule.SwitchAutoSell, IdleModule.BuyWorkshop, IdleModule.BuyUpgrade,
+                IdleModule.Restart,
+            ],
+        }.Build();
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+    }
+}

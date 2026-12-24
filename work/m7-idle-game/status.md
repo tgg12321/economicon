@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with the game's own window while the screens wait on their files
+**Now:** The game starts and runs in a window nobody sees; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T20:05:00Z
+**Updated:** 2026-12-24T16:09:07Z

@@ -23,7 +23,7 @@
         "The public-API probe the rules goal built covers the new projects: a build outside the solution referencing the engine by path, with a negative probe that fails on an internal reference."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

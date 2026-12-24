@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using IdleGame.Presentation;
+using NUnit.Framework;
+
+namespace IdleGame.Run.Tests;
+
+/// <summary>
+/// The one thing a run writes. An agent reads it instead of looking at a window, so every field a run
+/// reports has to arrive in the JSON, and the host's own report has to arrive whole rather than reshaped.
+/// </summary>
+public class IdleGameReportTests
+{
+    private static IdleGameReport AReport(int frames = 8, long requested = 4, long tick = 12) =>
+        new("/content/IdleGame/pack", ["idle"], Seed: 1, Width: 640, Height: 360, Visible: false, frames,
+            requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""");
+
+    [Test]
+    public void ToJson_OfARunThatPlayed_CarriesEveryFieldAndTheHostsReportWhole()
+    {
+        using var json = JsonDocument.Parse(AReport().ToJson());
+
+        var report = json.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("contentRoot").GetString(), Is.EqualTo("/content/IdleGame/pack"));
+            Assert.That(report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
+                Is.EqualTo(["idle"]).AsCollection);
+            Assert.That(report.GetProperty("seed").GetInt32(), Is.EqualTo(1));
+            Assert.That(report.GetProperty("width").GetInt32(), Is.EqualTo(640));
+            Assert.That(report.GetProperty("height").GetInt32(), Is.EqualTo(360));
+            Assert.That(report.GetProperty("visible").GetBoolean(), Is.False);
+            Assert.That(report.GetProperty("frames").GetInt32(), Is.EqualTo(8));
+            Assert.That(report.GetProperty("requestedTicks").GetInt64(), Is.EqualTo(4));
+            Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(12));
+            Assert.That(report.GetProperty("gpuBackend").GetString(), Is.EqualTo("vulkan"));
+            Assert.That(report.GetProperty("played").GetBoolean(), Is.True);
+            Assert.That(report.GetProperty("host").GetProperty("hostFrame").GetInt64(), Is.EqualTo(8));
+        });
+    }
+
+    // A run without a renderer reports no backend, and null is what a reader has to be given rather than
+    // a missing property it would have to tell from a backend named the empty string.
+    [Test]
+    public void ToJson_OfARunWithoutARenderer_WritesTheBackendAsNull()
+    {
+        var report = AReport() with { GpuBackend = null };
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.That(json.RootElement.GetProperty("gpuBackend").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    // Both halves of played, so a run that drew frames over a world that fell short of the ticks it was
+    // asked for, or ticked a world it never drew, is not reported as a game that was played.
+    [TestCase(0, 4, 12, false)]
+    [TestCase(8, 4, 3, false)]
+    [TestCase(1, 1, 1, true)]
+    public void Played_OfARun_IsTrueOnlyWhenItDrewAFrameAndReachedTheTicksAskedFor(
+        int frames, long requested, long tick, bool played)
+    {
+        var report = AReport(frames, requested, tick);
+
+        Assert.That(report.Played, Is.EqualTo(played));
+    }
+}

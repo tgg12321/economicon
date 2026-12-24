@@ -36,6 +36,19 @@ public class GamePublicApiTests
             .Order(StringComparer.Ordinal),
     ];
 
+    /// <summary>
+    /// The idle game's drawing side and the program that runs it, by the folder their sources sit in. They name
+    /// no tier, so the source above does not reach them, and they are built from the game's own simulation side
+    /// as well as from the engine: these cases compile them against the game's assemblies and the engine's,
+    /// which is what a game in its own repository would reference (work/m7-idle-game/progress.md, T1).
+    /// </summary>
+    private static string[] TheIdleGamesDrawingFolders() =>
+    [
+        .. Directory.EnumerateFiles(Path.Combine(Worktree.Root, "samples"), "IdleGame.*.csproj", SearchOption.AllDirectories)
+            .Select(project => Path.GetDirectoryName(project)!)
+            .Order(StringComparer.Ordinal),
+    ];
+
     [Test]
     public void TheEngine_LetsNoSampleSeeItsInternals()
     {
@@ -82,26 +95,62 @@ public class GamePublicApiTests
         Assert.That(build.Output, Does.Contain(Inaccessible));
     }
 
+    [Test]
+    [TestCaseSource(nameof(TheIdleGamesDrawingFolders))]
+    public async Task Build_OfAGamesDrawingSideOutsideTheSolution_AgainstTheEnginesAssemblies_Compiles(string sources)
+    {
+        using var folder = ScratchFolder.Create();
+        var project = WriteTheGame(folder, sources, probe: null, simTier: null);
+
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout, []);
+
+        Assert.That(build.Errors, Is.Empty, build.Output);
+        Assert.That(build.ExitCode, Is.Zero, build.Output);
+    }
+
+    [Test]
+    [TestCaseSource(nameof(TheIdleGamesDrawingFolders))]
+    public async Task Build_OfAGamesDrawingSideOutsideTheSolution_ReachingPastThePublicApi_Fails(string sources)
+    {
+        using var folder = ScratchFolder.Create();
+        var project = WriteTheGame(
+            folder,
+            sources,
+            probe: $"internal static class Probe {{ private static readonly object Reached = new {AnEngineInternal}(); }}",
+            simTier: null);
+
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout, []);
+
+        Assert.That(build.ExitCode, Is.Not.Zero, build.Output);
+        Assert.That(build.Output, Does.Contain(Inaccessible));
+    }
+
     // The game as its own project: its committed sources compiled against the engine assemblies the gate built
     // beside these tests, under an assembly name the engine grants no internals to. A fixture build never
     // builds into src/, which is why the engine arrives as built files rather than project references
-    // (FixtureProject).
-    private static string WriteTheGame(ScratchFolder folder, string sources, string? probe)
+    // (FixtureProject). A drawing side names no tier and is given the wider set of assemblies a frame is
+    // drawn through, less the one its own sources build, which it would otherwise hold twice.
+    private static string WriteTheGame(ScratchFolder folder, string sources, string? probe, string? simTier = "L")
     {
         if (probe is not null)
         {
             folder.Write("Probe.cs", probe);
         }
 
+        var assemblies = simTier is null
+            ? TheAssembliesAGamesDrawingSideCompilesAgainst.Where(assembly =>
+                !string.Equals(assembly, Path.GetFileName(sources), StringComparison.Ordinal))
+            : TheEngineAssembliesAGameCompilesAgainst;
         var references = string.Join(
             Environment.NewLine,
-            TheEngineAssembliesAGameCompilesAgainst.Select(assembly =>
+            assemblies.Select(assembly =>
                 $"""    <Reference Include="{assembly}" HintPath="{Path.Combine(AppContext.BaseDirectory, assembly + ".dll")}" />"""));
+        var tier = simTier is null ? "" : $"<EconomiconSimTier>{simTier}</EconomiconSimTier>";
 
         return folder.Write("GameOutsideTheSolution.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <EconomiconSimTier>L</EconomiconSimTier>
+                {tier}
                 <EconomiconAnalyzersAssembly>{FixtureProject.RulesAssembly}</EconomiconAnalyzersAssembly>
               </PropertyGroup>
               <ItemGroup>
@@ -117,5 +166,15 @@ public class GamePublicApiTests
     private static readonly string[] TheEngineAssembliesAGameCompilesAgainst =
     [
         "Economicon.Core", "Economicon.Content", "Economicon.Sim", "Microsoft.Extensions.Logging.Abstractions",
+    ];
+
+    // What a game's drawing side and its program compile against on top of those: the host that owns the
+    // window and the frame, the renderer and the window system under it, the session and the network the sim
+    // is advanced through, the interface library, and the game's own two assemblies.
+    private static readonly string[] TheAssembliesAGamesDrawingSideCompilesAgainst =
+    [
+        .. TheEngineAssembliesAGameCompilesAgainst,
+        "Economicon.Host", "Economicon.Render", "Economicon.Platform", "Economicon.Session", "Economicon.Net",
+        "Economicon.UI", "IdleGame", "IdleGame.Presentation",
     ];
 }

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>IdleGame.Presentation</RootNamespace>
+    <!-- No EconomiconSimTier: this is the idle game's drawing side, where the floating point a frame draws
+         from is allowed and every simulation assembly's is not (design section 5, ECON0100). The game ships
+         the shape the architecture tests hold the sample's two sides to. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project:
+         an undeclared, removed or changed public member fails the build. What the game's own program
+         compiles against is written down, as the sample's drawing side writes its own down. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- No project reference yet: what this side reports on is the host's own frame report, which arrives as
+       the JSON the host already wrote. The host, the renderer and the game's simulation side are referenced
+       when the first view is drawn through them. -->
+</Project>

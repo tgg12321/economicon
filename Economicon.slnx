@@ -25,6 +25,8 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/IdleGame/IdleGame.csproj" />
+    <Project Path="samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
+    <Project Path="samples/IdleGame.Run/IdleGame.Run.csproj" />
     <Project Path="samples/SampleBasePack/SampleBasePack.csproj" />
     <Project Path="samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <Project Path="samples/SampleScene.Run/SampleScene.Run.csproj" />
@@ -60,6 +62,8 @@
     <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />
     <Project Path="tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj" />
     <Project Path="tests/IdleGame.Tests/IdleGame.Tests.csproj" />
+    <Project Path="tests/IdleGame.Run.Tests/IdleGame.Run.Tests.csproj" />
+    <Project Path="tests/IdleGame.Rendering.Tests/IdleGame.Rendering.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.Tests/Economicon.Platform.Tests.csproj" />
     <Project Path="tests/Economicon.Platform.WindowAndInput.Tests/Economicon.Platform.WindowAndInput.Tests.csproj" />
     <Project Path="tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj" />
