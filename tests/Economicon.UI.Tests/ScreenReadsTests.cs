@@ -23,7 +23,16 @@ internal sealed class ScreenReadsTests
     private const int Screen = 64;
     private const int RowHeight = 8;
     private const long TheFrame = 7;
+    private const long TheFrameAfterIt = 8;
+    private const long AtMilliseconds = 1_000;
     private const long GiveUpAfterMilliseconds = 30_000;
+
+    // Frames a held answer is left to run beside, which is more than one so that a loop that happened to take
+    // one more frame before blocking would not pass for a loop that was never held up.
+    private const long FramesBesideAHeldAnswer = 3;
+
+    // The root column and the button under it: what every answer of this screen holds.
+    private const int WidgetsOfTheScreen = 2;
 
     private ScreenReads _reads = new();
 
@@ -67,6 +76,118 @@ internal sealed class ScreenReadsTests
         });
     }
 
+    [Test]
+    public void ServeTheFrame_WhileAnAnswerIsStillBeingWritten_GoesOnTakingFrames()
+    {
+        var screen = AScreenWithAButton();
+        var held = new HeldWrites();
+
+        var agent = new ThreadOfItsOwn(() => _reads.Read(held));
+        ServeUntil(screen, () => held.IsWriting);
+        var whenTheAnswerBegan = _reads.FramesServed;
+        ServeUntil(screen, () => _reads.FramesServed > whenTheAnswerBegan + FramesBesideAHeldAnswer);
+        var answersWhileItWasHeld = _reads.AnswersWritten;
+        held.LetGo();
+        agent.Join();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answersWhileItWasHeld, Is.Zero);
+            Assert.That(_reads.AnswersWritten, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Drive_AskedOnceAFramesPointHasPassed_IsAppliedAtTheFrameAfterIt()
+    {
+        var screen = AScreenWithAButton();
+        var answer = default(InputAnswer);
+
+        _reads.ServeTheFrame(screen, TheFrame);
+        var agent = new ThreadOfItsOwn(() => answer = _reads.Drive(Clicking("buy")));
+        ServeUntil(screen, () => _reads.InputsApplied == 1, TheFrameAfterIt);
+        agent.Join();
+
+        Assert.That(answer, Is.EqualTo(new InputAnswer(InputRefusal.None, TheFrameAfterIt)));
+    }
+
+    [Test]
+    public void Drive_AClickByIdAtAFrame_ShowsAsPressedInTheTreeTheNextReadGives()
+    {
+        var screen = AScreenWithAButton();
+        var json = new MemoryStream();
+
+        var clicking = new ThreadOfItsOwn(() => _reads.Drive(Clicking("buy")));
+        ServeUntil(screen, () => _reads.InputsApplied == 1);
+        clicking.Join();
+        var reading = new ThreadOfItsOwn(() => _reads.Read(json));
+        ServeUntil(screen, () => _reads.AnswersWritten == 1);
+        reading.Join();
+
+        Assert.That(Written(json), Does.Contain("\"pressed\":true"));
+    }
+
+    [Test]
+    public void Drive_AWidgetTheScreenDoesNotHold_IsRefusedByNameAtTheFrameThatTried()
+    {
+        var screen = AScreenWithAButton();
+        var answer = default(InputAnswer);
+
+        var agent = new ThreadOfItsOwn(() => answer = _reads.Drive(Clicking("sell")));
+        ServeUntil(screen, () => _reads.InputsApplied == 1);
+        agent.Join();
+
+        Assert.That(answer, Is.EqualTo(new InputAnswer(InputRefusal.NoSuchWidget, TheFrame)));
+    }
+
+    [Test]
+    public void Read_AScreenNoFrameHasLaidOut_ThrowsOnTheThreadThatAskedAndLeavesTheLoopServing()
+    {
+        var screen = new WidgetTree();
+        InvalidOperationException? refused = null;
+
+        var agent = new ThreadOfItsOwn(() => refused = WhatReadingThrows());
+        ServeUntil(screen, () => Volatile.Read(ref refused) is not null);
+        var frames = _reads.FramesServed;
+        agent.Join();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused?.Message, Does.Contain("laid out"));
+            Assert.That(_reads.AnswersWritten, Is.Zero);
+            Assert.That(ServingOneMoreFrame(screen), Is.EqualTo(frames + 1));
+        });
+    }
+
+    [Test]
+    public void Read_APageBeyondWhatOneCopyOfAScreenHolds_IsRefusedBeforeAnyFrameIsAsked()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                () => _reads.Read(Stream.Null, limit: ScreenCopy.LargestLimit + 1),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(_reads.FramesServed, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Read_TwoAgentsAskingAtOnce_AreBothAnsweredInFull()
+    {
+        var screen = AScreenWithAButton();
+
+        var first = new ThreadOfItsOwn(() => _reads.Read(Stream.Null));
+        var second = new ThreadOfItsOwn(() => _reads.Read(Stream.Null));
+        ServeUntil(screen, () => _reads.AnswersWritten == 2);
+        first.Join();
+        second.Join();
+
+        Assert.That(_reads.WidgetsAnswered, Is.EqualTo(2 * WidgetsOfTheScreen));
+    }
+
+    private static DrivenInput Clicking(string id) =>
+        screen => screen.Click(id, WidgetLooks.Neutral, AtMilliseconds);
+
     // A screen of one named button, which is enough to read back by ID and to click by ID.
     private static WidgetTree AScreenWithAButton()
     {
@@ -83,15 +204,37 @@ internal sealed class ScreenReadsTests
 
     private static string Written(MemoryStream json) => Encoding.UTF8.GetString(json.ToArray());
 
+    // What a read throws, caught on the thread that asked: the screen is the frame loop's, so the agent never
+    // touches it, and the exception is published for the loop to see rather than thrown on a thread nobody
+    // joins until the loop has stopped.
+    private InvalidOperationException? WhatReadingThrows()
+    {
+        try
+        {
+            _reads.Read(Stream.Null);
+            return null;
+        }
+        catch (InvalidOperationException refused)
+        {
+            return refused;
+        }
+    }
+
+    private long ServingOneMoreFrame(WidgetTree screen)
+    {
+        _reads.ServeTheFrame(screen, TheFrame);
+        return _reads.FramesServed;
+    }
+
     // The frame loop a host runs, on the test's own thread: one frame after another until the agent has what
     // it asked for. A loop that never satisfies it is a broken mechanism, not a slow machine, so this gives
     // up rather than hanging the suite.
-    private void ServeUntil(WidgetTree screen, Func<bool> answered)
+    private void ServeUntil(WidgetTree screen, Func<bool> answered, long frame = TheFrame)
     {
         var giveUpAt = Environment.TickCount64 + GiveUpAfterMilliseconds;
         while (!answered())
         {
-            _reads.ServeTheFrame(screen, TheFrame);
+            _reads.ServeTheFrame(screen, frame);
             if (Environment.TickCount64 > giveUpAt)
             {
                 throw new TimeoutException(
@@ -99,6 +242,80 @@ internal sealed class ScreenReadsTests
             }
 
             Thread.Yield();
+        }
+    }
+
+    /// <summary>
+    /// A stream that holds the thread writing to it until the test lets it go, so a test can look at the
+    /// frame loop while an answer is half written.
+    /// </summary>
+    private sealed class HeldWrites : Stream
+    {
+        private readonly object _gate = new();
+        private bool _writing;
+        private bool _letGo;
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        /// <summary>Whether a thread is held inside a write right now.</summary>
+        public bool IsWriting
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _writing;
+                }
+            }
+        }
+
+        /// <summary>Lets the held thread finish its write.</summary>
+        public void LetGo()
+        {
+            lock (_gate)
+            {
+                _letGo = true;
+                Monitor.PulseAll(_gate);
+            }
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Hold();
+
+        public override void Write(ReadOnlySpan<byte> buffer) => Hold();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        private void Hold()
+        {
+            lock (_gate)
+            {
+                _writing = true;
+                Monitor.PulseAll(_gate);
+                while (!_letGo)
+                {
+                    Monitor.Wait(_gate, (int)GiveUpAfterMilliseconds);
+                }
+            }
         }
     }
 }
