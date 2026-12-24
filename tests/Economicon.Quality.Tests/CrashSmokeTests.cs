@@ -126,6 +126,27 @@ public class CrashSmokeTests
         });
     }
 
+    /// <summary>
+    /// A report from a real process names the machine it was on. This program draws nothing, so its graphics
+    /// device and driver are not known, which is what a run that never made one must leave behind.
+    /// </summary>
+    [Test]
+    public async Task Run_FailingOnAThread_LeavesAReportNamingTheMachineItRanOn()
+    {
+        var run = await RunAsync("frame");
+
+        var machine = TheOneReportLeftBehind().GetProperty("machine");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(machine.GetProperty("system").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(machine.GetProperty("processor").GetString(), Does.Contain("logical processors"));
+            Assert.That(machine.GetProperty("memory").GetString(), Does.Match(@"^[0-9,]+ MiB .+"));
+            Assert.That(machine.GetProperty("graphicsDevice").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(machine.GetProperty("graphicsDriver").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
     // A failure the engine catches where it happens - a refused command, a load that failed - is not a crash.
     // Reporting one would bury the reports that matter and end a run that was never in trouble.
     [Test]

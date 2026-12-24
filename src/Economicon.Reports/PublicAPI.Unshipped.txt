@@ -44,3 +44,32 @@ static Economicon.Reports.VersionedId.operator !=(Economicon.Reports.VersionedId
 static Economicon.Reports.VersionedId.operator ==(Economicon.Reports.VersionedId left, Economicon.Reports.VersionedId right) -> bool
 ~override Economicon.Reports.VersionedId.Equals(object obj) -> bool
 ~override Economicon.Reports.VersionedId.ToString() -> string
+Economicon.Reports.CpuModel
+Economicon.Reports.MachineFacts
+Economicon.Reports.MachineFacts.<Clone>$() -> Economicon.Reports.MachineFacts!
+Economicon.Reports.MachineFacts.Equals(Economicon.Reports.MachineFacts? other) -> bool
+Economicon.Reports.MachineFacts.GraphicsDevice.get -> string?
+Economicon.Reports.MachineFacts.GraphicsDevice.init -> void
+Economicon.Reports.MachineFacts.GraphicsDriver.get -> string?
+Economicon.Reports.MachineFacts.GraphicsDriver.init -> void
+Economicon.Reports.MachineFacts.MachineFacts() -> void
+Economicon.Reports.MachineFacts.Memory.get -> string?
+Economicon.Reports.MachineFacts.Memory.init -> void
+Economicon.Reports.MachineFacts.Processor.get -> string?
+Economicon.Reports.MachineFacts.Processor.init -> void
+Economicon.Reports.MachineFacts.System.get -> string?
+Economicon.Reports.MachineFacts.System.init -> void
+override Economicon.Reports.MachineFacts.Equals(object? obj) -> bool
+override Economicon.Reports.MachineFacts.GetHashCode() -> int
+override Economicon.Reports.MachineFacts.ToString() -> string!
+static Economicon.Reports.CpuModel.FromCpuId(System.Func<int, (int Eax, int Ebx, int Ecx, int Edx)>! leaf) -> (string? Model, string! CameBack)
+static Economicon.Reports.CpuModel.FromLinuxArmIdRegister(string? register) -> (string? Model, string! CameBack)
+static Economicon.Reports.CpuModel.FromSysctlLine(string? line) -> (string? Model, string! CameBack)
+static Economicon.Reports.CpuModel.PrintedBySysctl() -> string?
+static Economicon.Reports.CpuModel.PublishedByLinuxOnArm() -> string?
+static Economicon.Reports.MachineFacts.Of(System.Func<string?>! system, System.Func<string?>! processor, System.Func<string?>! memory) -> Economicon.Reports.MachineFacts!
+static Economicon.Reports.MachineFacts.OfThisMachine() -> Economicon.Reports.MachineFacts!
+static Economicon.Reports.MachineFacts.operator !=(Economicon.Reports.MachineFacts? left, Economicon.Reports.MachineFacts? right) -> bool
+static Economicon.Reports.MachineFacts.operator ==(Economicon.Reports.MachineFacts? left, Economicon.Reports.MachineFacts? right) -> bool
+Economicon.Reports.CrashGuard.Machine.get -> Economicon.Reports.MachineFacts!
+Economicon.Reports.CrashGuard.Machine.set -> void

@@ -18,6 +18,13 @@ public class CrashReportTests
     /// <summary>A run that has loaded no content: the engine's own tools, before a game is in the way.</summary>
     private static readonly CrashFacts NoContentYet = new();
 
+    /// <summary>A machine nothing was read from: what a report of a run on one holds for each of its facts.</summary>
+    /// <summary>A machine nothing could be read from, for a test that is not about the machine.</summary>
+    private static readonly MachineFacts NoMachine = new();
+
+    private static readonly string[] TheMachinesFacts =
+        ["system", "processor", "memory", "graphicsDevice", "graphicsDriver"];
+
     private string _reports = string.Empty;
 
     [SetUp]
@@ -31,7 +38,7 @@ public class CrashReportTests
     public void Write_NamesTheThreadTheErrorWasRaisedOn_AndTheTickTheSimulationHadReached()
     {
         var written = AReportWriter(tick: 1309)
-            .Write(NoContentYet, "job worker", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, NoMachine, "job worker", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -47,7 +54,7 @@ public class CrashReportTests
     [Test]
     public void Write_SaysWhichShapeTheReportIs_AndWhichEngineWroteIt()
     {
-        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var engine = report.GetProperty("engine");
@@ -71,7 +78,7 @@ public class CrashReportTests
             Mods = [new VersionedId("econ:markets", "1.0.0"), new VersionedId("tilly:tills", "0.3.1")],
         };
 
-        var written = AReportWriter().Write(facts, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(facts, NoMachine, "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var mods = report.GetProperty("mods");
@@ -96,7 +103,7 @@ public class CrashReportTests
             ContentFingerprint = "0x00000000deadbeef",
         };
 
-        var written = AReportWriter().Write(facts, "simulation", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(facts, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         var packs = report.GetProperty("packs");
@@ -115,7 +122,7 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunWithNoContent_LeavesTheListsEmptyAndTheGameAndFingerprintNull()
     {
-        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -139,7 +146,7 @@ public class CrashReportTests
         run.Breaks();
 
         var written = new CrashReport(_reports, TimeProvider.System, run.TickReached, recentLog: null)
-            .Write(facts, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(facts, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
         Assert.Multiple(() =>
@@ -160,7 +167,7 @@ public class CrashReportTests
     {
         var thrown = ErrorThrownAndCaught(new InvalidOperationException("the till jammed"));
 
-        var written = AReportWriter().Write(NoContentYet, "frame", thrown);
+        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", thrown);
 
         var error = TheReportIn(written).GetProperty("error");
         Assert.Multiple(() =>
@@ -177,7 +184,7 @@ public class CrashReportTests
         var inside = new InvalidOperationException("the till jammed");
         var error = new InvalidOperationException("the shop could not open", inside);
 
-        var written = AReportWriter(tick: 4).Write(NoContentYet, "simulation", error);
+        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, "simulation", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -195,7 +202,7 @@ public class CrashReportTests
         var error = new AggregateException(
             new InvalidOperationException("the till jammed"), new InvalidOperationException("the door stuck"));
 
-        var written = AReportWriter(tick: 4).Write(NoContentYet, "background task", error);
+        var written = AReportWriter(tick: 4).Write(NoContentYet, NoMachine, "background task", error);
 
         var inner = TheReportIn(written).GetProperty("error").GetProperty("inner");
         Assert.Multiple(() =>
@@ -213,7 +220,7 @@ public class CrashReportTests
     {
         var error = ErrorsNestedToADepthOf(CrashReport.InnerErrorDepth + 2);
 
-        var written = AReportWriter().Write(NoContentYet, "frame", error);
+        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", error);
 
         var deepest = TheReportIn(written).GetProperty("error");
         for (var level = 0; level < CrashReport.InnerErrorDepth; level++)
@@ -238,9 +245,9 @@ public class CrashReportTests
         var tick = 1L;
         using var writer = new CrashReport(_reports, clock, () => tick, recentLog: null);
 
-        var first = writer.Write(NoContentYet, "frame", new InvalidOperationException("one"));
+        var first = writer.Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("one"));
         tick = 2;
-        var second = writer.Write(NoContentYet, "frame", new InvalidOperationException("two"));
+        var second = writer.Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("two"));
 
         Assert.Multiple(() =>
         {
@@ -256,7 +263,7 @@ public class CrashReportTests
         var folder = Path.Combine(_reports, "reports", "crashes");
 
         var written = new CrashReport(folder, TimeProvider.System, () => 0, recentLog: null)
-            .Write(NoContentYet, "frame", new InvalidOperationException("one"));
+            .Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("one"));
 
         Assert.That(written, Does.StartWith(folder));
     }
@@ -266,7 +273,7 @@ public class CrashReportTests
     [Test]
     public void Write_LeavesOneFolderHoldingTheManifest()
     {
-        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("one"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("one"));
 
         Assert.Multiple(() =>
         {
@@ -283,7 +290,7 @@ public class CrashReportTests
     public void Write_LeavesTextTheOwnerCanRead()
     {
         var written = AReportWriter()
-            .Write(NoContentYet, "frame", new InvalidOperationException("the till <jammed> + would not open"));
+            .Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till <jammed> + would not open"));
 
         Assert.That(
             File.ReadAllText(Path.Combine(written, CrashReport.FileName)),
@@ -303,7 +310,7 @@ public class CrashReportTests
         logger.Write(LogLevel.Warning, "the till jammed");
 
         var written = AReportWriter(recentLog: recent)
-            .Write(NoContentYet, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
 
         var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
         var kept = TheReportIn(written).GetProperty("recentLog");
@@ -330,7 +337,7 @@ public class CrashReportTests
         logger.Write(LogLevel.Information, "three");
 
         var written = AReportWriter(recentLog: recent)
-            .Write(NoContentYet, "simulation", new InvalidOperationException("the till jammed"));
+            .Write(NoContentYet, NoMachine, "simulation", new InvalidOperationException("the till jammed"));
 
         var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
         var kept = TheReportIn(written).GetProperty("recentLog");
@@ -349,12 +356,57 @@ public class CrashReportTests
     [Test]
     public void Write_ForARunKeepingNoRecentLog_SaysSoAndLeavesNoLogFile()
     {
-        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("the till jammed"));
+        var written = AReportWriter().Write(NoContentYet, NoMachine, "frame", new InvalidOperationException("the till jammed"));
 
         Assert.Multiple(() =>
         {
             Assert.That(TheReportIn(written).GetProperty("recentLog").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(File.Exists(Path.Combine(written, CrashReport.LogFileName)), Is.False);
+        });
+    }
+
+    [Test]
+    public void Write_ForARunOnAMachineThatAnsweredEveryFact_HoldsTheSystemProcessorMemoryAndGraphics()
+    {
+        var machine = new MachineFacts
+        {
+            System = "Microsoft Windows 10.0.26300",
+            Processor = "A Processor, x64, 32 logical processors",
+            Memory = "65,536 MiB available to this process",
+            GraphicsDevice = "A Graphics Card",
+            GraphicsDriver = "vulkan",
+        };
+
+        var written = AReportWriter()
+            .Write(NoContentYet, machine, "frame", new InvalidOperationException("the till jammed"));
+
+        var reported = TheReportIn(written).GetProperty("machine");
+        Assert.Multiple(() =>
+        {
+            Assert.That(reported.GetProperty("system").GetString(), Is.EqualTo(machine.System));
+            Assert.That(reported.GetProperty("processor").GetString(), Is.EqualTo(machine.Processor));
+            Assert.That(reported.GetProperty("memory").GetString(), Is.EqualTo(machine.Memory));
+            Assert.That(reported.GetProperty("graphicsDevice").GetString(), Is.EqualTo(machine.GraphicsDevice));
+            Assert.That(reported.GetProperty("graphicsDriver").GetString(), Is.EqualTo(machine.GraphicsDriver));
+        });
+    }
+
+    // A machine that could answer nothing - a system without the counters, a run that never drew anything -
+    // still gets a whole report: every fact is there as not known, so a reader never has to tell a missing
+    // key from one the machine could not answer.
+    [Test]
+    public void Write_ForARunOnAMachineThatAnsweredNothing_HoldsEveryFactAsNotKnown()
+    {
+        var written = AReportWriter()
+            .Write(NoContentYet, new MachineFacts(), "frame", new InvalidOperationException("the till jammed"));
+
+        var reported = TheReportIn(written).GetProperty("machine");
+        Assert.Multiple(() =>
+        {
+            foreach (var fact in TheMachinesFacts)
+            {
+                Assert.That(reported.GetProperty(fact).ValueKind, Is.EqualTo(JsonValueKind.Null), fact);
+            }
         });
     }
 

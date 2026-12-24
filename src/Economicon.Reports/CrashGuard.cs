@@ -31,6 +31,7 @@ public sealed class CrashGuard : IDisposable
     private readonly CrashReport _report;
     private readonly UnhandledExceptionEventHandler _onUnhandled;
     private CrashFacts _facts = new();
+    private MachineFacts _machine = new();
     private int _reported;
 
     private CrashGuard(CrashReport report)
@@ -56,6 +57,23 @@ public sealed class CrashGuard : IDisposable
     }
 
     /// <summary>
+    /// The machine the run is on, which its report names. Read once when the guard is installed, while the
+    /// process is still well; a host hands over a new one when it has made its graphics device, so that the
+    /// report names the device and driver too.
+    /// </summary>
+    public MachineFacts Machine
+    {
+        // One reference, written and read, as Facts is: a crash on any thread sees whatever was published
+        // last, and nothing here is gathered after the error.
+        get => Volatile.Read(ref _machine);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            Volatile.Write(ref _machine, value);
+        }
+    }
+
+    /// <summary>
     /// Installs the process-wide handler and answers the guard that holds it.
     /// <paramref name="reportsFolder"/> is where each crash gets a folder of its own, made when one is
     /// needed. <paramref name="tickReached"/> is asked, as the report is written, for the tick the
@@ -70,7 +88,12 @@ public sealed class CrashGuard : IDisposable
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(tickReached);
 
-        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached, recentLog));
+        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached, recentLog))
+        {
+            // Read here and not after the error: it asks the operating system questions and, on macOS,
+            // starts a program of its own, neither of which a dying process can be relied on to manage.
+            Machine = MachineFacts.OfThisMachine(),
+        };
         AppDomain.CurrentDomain.UnhandledException += guard._onUnhandled;
         return guard;
     }
@@ -139,7 +162,7 @@ public sealed class CrashGuard : IDisposable
             return;
         }
 
-        var folder = _report.Write(Facts, raisedOn ?? caughtOn, error);
+        var folder = _report.Write(Facts, Machine, raisedOn ?? caughtOn, error);
         Console.Error.WriteLine($"The engine stopped on an unhandled error. Its report is in {folder}.");
         Environment.Exit(ExitCode);
     }
