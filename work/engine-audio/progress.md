@@ -1415,3 +1415,28 @@ two more pack folders in the sample's load order, which is also what makes the m
   added, would close it.
 - The host's own device is opened on the thread that owns the host, as SDL requires, and a device that is
   unplugged mid-run is handled by `SystemSoundDevice` (T7). Nothing of the sample exercises that by hand.
+
+## 2026-12-24 - Finishing: the full check, the adversary and the hand-over
+
+### The full check on this PC, and the one failure it found
+
+The goal changed `src/Economicon.Host`, so the workflow asks for one local `-Full` run at finish (owner,
+2026-12-23: CI draws in software). Build and the guard scan were green; `tests (all)` failed two slow-tier
+tests of `SampleSceneContentTests`, both saying the sample program loaded `economicon.audio` where the test
+expected `sample` first, and four packs where it expected two (seven where it expected four, modded).
+
+That is the test being stale, not the program being wrong: T9 gave the sample its own sound, so the sample is
+now made of four packs - the engine's audio pack with the buses, `sample.sound`, `sample` and `sample.scene` -
+loaded in that order in every run, with or without `--sound`, so that both run the same load order. The test's
+own comment calls its list "the packs the sample game itself is made of, in load order", so the list and the
+modded run's count of further packs (now three mod packs: data, scene look and sound) are what the task
+changed. Nothing was loosened: the test still asserts the exact order of the sample's own packs and the exact
+total.
+
+- `tests/Economicon.Quality.Tests/SampleSceneContentTests.cs`: `TheScenesOwnPacks` gained `economicon.audio`
+  and `sample.sound`, and the modded case's further packs went from 2 to 3, because T9 added two packs to the
+  sample and one mod pack to its modded run. Reason for the review notes.
+
+Both tests pass after the change (`dotnet test tests/Economicon.Quality.Tests -c Release --filter
+FullyQualifiedName~SampleSceneProgram_StartedOutsideTheCheckout`, 2 passed), and the whole `-Full` check was
+re-run after it.
