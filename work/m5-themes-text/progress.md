@@ -1004,3 +1004,8 @@ measures 8, which is thin for a glyph thread that may still be rasterizing, and 
 scene whose warm-up is counted in frames rather than in quiet frames (as `WidgetsLoad` fills its atlas) would
 not depend on that. Left as a follow-up rather than a task: the budget is not loosened and the test is not
 touched.
+
+## Orchestrator note (2026-12-23): final review next, without waiting online
+T10 stays open as goal.md allows: list it in the summary with its command and budget. In the finish: the local full gate,
+the adversary, `summary.md`, push and stop. **Do not wait for an online run**; the orchestrator opens the pull request,
+reads its result and merges. The Mac runs only at night (owner, 2026-12-23), so its absence is no gap.
