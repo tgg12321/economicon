@@ -1099,3 +1099,5 @@ culture-invariant labels and the hover path.
 `origin/main` (7b8f06f3, keyboard and text entry) is merged in: both goals' additions kept. The tree tells a hovered kind
 first and then the kind holding the press. Do T11 and T12, in one session if they fit; the orchestrator starts the second
 review round. T10 stays open as goal.md allows. **Do not wait for an online run in a session.**
+`WidgetTree.Pixels.cs` is new: the merge took `WidgetTree.cs` over the 400-line limit, so its pixel mapping moved there
+unchanged.
