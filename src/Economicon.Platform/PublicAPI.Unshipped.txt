@@ -525,3 +525,19 @@ Economicon.Platform.InputBindings.InputBindings(Economicon.Platform.PlayerSettin
 Economicon.Platform.InputBindings.Rebind(Economicon.Core.NamespacedId action, Economicon.Platform.Key key) -> void
 Economicon.Platform.InputBindings.ResetBinding(Economicon.Core.NamespacedId action) -> bool
 Economicon.Platform.SettingsFile.ReadWhatIsNowDeclared() -> int
+Economicon.Platform.DeclaredSetting
+Economicon.Platform.DeclaredSetting.ChosenOption.get -> string?
+Economicon.Platform.DeclaredSetting.Default.get -> long
+Economicon.Platform.DeclaredSetting.DefaultOption.get -> string?
+Economicon.Platform.DeclaredSetting.Effect.get -> Economicon.Platform.SettingEffect
+Economicon.Platform.DeclaredSetting.Id.get -> Economicon.Core.NamespacedId
+Economicon.Platform.DeclaredSetting.Kind.get -> Economicon.Platform.SettingKind
+Economicon.Platform.DeclaredSetting.Maximum.get -> long
+Economicon.Platform.DeclaredSetting.Minimum.get -> long
+Economicon.Platform.DeclaredSetting.Options.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Platform.DeclaredSetting.Value.get -> long
+Economicon.Platform.SettingKind
+Economicon.Platform.SettingKind.Choice = 1 -> Economicon.Platform.SettingKind
+Economicon.Platform.SettingKind.Whole = 0 -> Economicon.Platform.SettingKind
+Economicon.Platform.PlayerSettings.List() -> System.Collections.Immutable.ImmutableArray<Economicon.Platform.DeclaredSetting!>
+Economicon.Platform.PlayerSettings.Reset(Economicon.Core.NamespacedId id) -> Economicon.Platform.SettingEffect

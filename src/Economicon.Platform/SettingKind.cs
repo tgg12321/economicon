@@ -7,7 +7,7 @@ namespace Economicon.Platform;
 /// own: a kind is a mechanism the engine reads, writes and shows, so the set is the engine's and closed
 /// (design section 10).
 /// </summary>
-internal enum SettingKind
+public enum SettingKind
 {
     /// <summary>A whole number between a lowest and a highest value: a display, a scale, a volume.</summary>
     Whole,

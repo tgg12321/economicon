@@ -157,6 +157,35 @@ public sealed class PlayerSettings
     }
 
     /// <summary>
+    /// Puts a setting back to the default it was declared with, and says when that reaches whoever reads it.
+    /// The next save writes the default out, which is what leaves the reset in force at the next start.
+    /// </summary>
+    /// <param name="id">The setting's stable identity, <c>pack:name</c>.</param>
+    /// <returns>When the default reaches whoever declared it.</returns>
+    /// <exception cref="ArgumentException">Nothing declared <paramref name="id"/>.</exception>
+    public SettingEffect Reset(NamespacedId id)
+    {
+        if (!_declared.TryGetValue(id, out var slot))
+        {
+            throw new ArgumentException($"Setting '{id}' was never declared.", nameof(id));
+        }
+
+        _values[slot.Row] = slot.Default;
+        _changed = true;
+        return slot.Effect;
+    }
+
+    /// <summary>
+    /// Every setting the engine, the game and each loaded mod has declared, with what it stands at now,
+    /// sorted by ID. Sorted rather than in declaration order so that one run's listing reads the same as
+    /// another's whatever order the packs loaded in, which is what an agent compares two runs by
+    /// (work/window-settings/goal.md, *Agents can see and set them*). A setting the file holds for a mod that
+    /// is not loaded is not here: nothing has declared it, so there is nothing to say about it.
+    /// </summary>
+    public ImmutableArray<DeclaredSetting> List() =>
+        [.. _rows.OrderBy(static slot => slot.Id).Select(slot => new DeclaredSetting(slot, _values[slot.Row]))];
+
+    /// <summary>
     /// Records that the player has moved <paramref name="action"/> onto <paramref name="key"/>, over every
     /// key a pack bound it to. <see cref="InputBindings.Rebind"/> is how a game reaches this, because the
     /// binding table is what has to be rebuilt for the change to act.

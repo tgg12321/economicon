@@ -276,4 +276,64 @@ internal sealed class PlayerSettingsTests
 
         Assert.That(scale.Effect, Is.EqualTo(SettingEffect.AtTheNextStart));
     }
+
+    [Test]
+    public void Reset_ASettingThePlayerChanged_PutsItBackToItsDefaultAndSaysWhenThatReachesTheReader()
+    {
+        var scale = _settings.DeclareWhole(Scale, minimum: 100, maximum: 200, @default: 125);
+        var mode = _settings.DeclareChoice(
+            WindowMode, WindowModes, @default: "windowed", SettingEffect.AtTheNextStart);
+        _settings.SetWhole(Scale, 175);
+        _settings.SetChoice(WindowMode, "maximized");
+
+        var whole = _settings.Reset(Scale);
+        var choice = _settings.Reset(WindowMode);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scale.Value, Is.EqualTo(125));
+            Assert.That(mode.Chosen, Is.EqualTo("windowed"));
+            Assert.That(whole, Is.EqualTo(SettingEffect.AtOnce));
+            Assert.That(choice, Is.EqualTo(SettingEffect.AtTheNextStart));
+        });
+    }
+
+    [Test]
+    public void Reset_AnIdNobodyDeclared_RefusesNamingTheSetting()
+    {
+        var refusal = Assert.Throws<ArgumentException>(() => _settings.Reset(Scale));
+
+        Assert.That(refusal!.Message, Does.Contain(Scale.ToString()));
+    }
+
+    [Test]
+    public void List_SettingsDeclaredInAnyOrder_GivesEveryOneSortedByIdWithWhatItWasDeclaredAs()
+    {
+        _settings.DeclareChoice(WindowMode, WindowModes, @default: "windowed", SettingEffect.AtTheNextStart);
+        _settings.DeclareWhole(Scale, minimum: 100, maximum: 200, @default: 125);
+        _settings.SetChoice(WindowMode, "maximized");
+
+        var listed = _settings.List();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                listed.Select(setting => setting.Id),
+                Is.EqualTo(new[] { Scale, WindowMode }),
+                "sorted by ID, not in the order the packs happened to declare them");
+            Assert.That(listed[0].Kind, Is.EqualTo(SettingKind.Whole));
+            Assert.That(listed[0].Value, Is.EqualTo(125));
+            Assert.That(listed[0].Default, Is.EqualTo(125));
+            Assert.That(listed[0].Minimum, Is.EqualTo(100));
+            Assert.That(listed[0].Maximum, Is.EqualTo(200));
+            Assert.That(listed[0].Options, Is.Empty);
+            Assert.That(listed[0].ChosenOption, Is.Null, "a whole setting stands at no option");
+            Assert.That(listed[0].Effect, Is.EqualTo(SettingEffect.AtOnce));
+            Assert.That(listed[1].Kind, Is.EqualTo(SettingKind.Choice));
+            Assert.That(listed[1].Options, Is.EqualTo(WindowModes));
+            Assert.That(listed[1].ChosenOption, Is.EqualTo("maximized"));
+            Assert.That(listed[1].DefaultOption, Is.EqualTo("windowed"));
+            Assert.That(listed[1].Effect, Is.EqualTo(SettingEffect.AtTheNextStart));
+        });
+    }
 }
