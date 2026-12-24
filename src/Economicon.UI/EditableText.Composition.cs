@@ -92,11 +92,19 @@ public sealed partial class EditableText
 
         var from = _composingFrom;
         var length = _composingLength;
-        _composingFrom = -1;
-        _composingLength = 0;
+        ForgetTheComposition();
 
         // Nothing is selected afterwards: what a method is composing was never a selection of the player's,
         // and TakeOut leaves the caret where the run it took out began.
         TakeOut(from, length);
+    }
+
+    // Forgets a composition instead of taking it out of the text, which is what a view showing a value needs:
+    // the text the method was composing in is gone, so the run an abandon would take out is not there any
+    // more and taking it out would cut into the value the view put in.
+    private void ForgetTheComposition()
+    {
+        _composingFrom = -1;
+        _composingLength = 0;
     }
 }

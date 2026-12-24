@@ -60,6 +60,24 @@ internal sealed class NumberFieldWidgetTests
         Assert.That(_list.Quads[0].Tint, Is.EqualTo(Fields.Background));
     }
 
+    // A number field shows its value through the same call a text field does, so the composition a view
+    // overwrites must be forgotten here too (adversary round 1, finding 1).
+    [Test]
+    public void ShowTheWholeNumber_WhileAMethodIsComposing_LeavesTheCommitOnTheEndOfTheNumber()
+    {
+        _tree.Focus(_widget);
+        _tree.Compose("\u306b\u307b", caret: -1);
+
+        _field.ShowTheWholeNumber(42);
+        _tree.Type("7");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.Text.ToString(), Is.EqualTo("427"));
+            Assert.That(_field.Editable.IsComposing, Is.False);
+        });
+    }
+
     [Test]
     public void WriteDrawList_AFieldHoldingSomethingThatIsNoNumber_PaintsTheRefusedFace()
     {

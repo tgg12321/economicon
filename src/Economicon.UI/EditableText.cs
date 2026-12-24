@@ -116,12 +116,14 @@ public sealed partial class EditableText
     /// <summary>
     /// Puts <paramref name="text"/> in place of everything the field held, as the game's view does when it
     /// shows a value: the caret is left at the end, nothing is selected, and the field reads as unchanged.
-    /// What does not fit is refused, as it is when it is typed.
+    /// What does not fit is refused, as it is when it is typed. Anything an input method was composing goes
+    /// with the text it was composing in, so what the method commits next arrives on the end of the value.
     /// </summary>
     /// <param name="text">The value to show.</param>
     /// <returns>The UTF-16 units refused for want of room, 0 when all of it went in.</returns>
     public int Show(ReadOnlySpan<char> text)
     {
+        ForgetTheComposition();
         _length = 0;
         _caret = 0;
         _anchor = 0;

@@ -447,6 +447,26 @@ internal sealed class EditableTextTests
         Assert.That(field.Text.ToString(), Is.EqualTo("ab"));
     }
 
+    // A view putting a value in while a method is composing leaves the composition pointing at text that is
+    // gone, so the next abandon - the commit, an edit, or the focus leaving - took out a run of the new value
+    // or threw (adversary round 1, finding 1).
+    [Test]
+    public void Show_AValueWhileAMethodIsComposing_LeavesNoCompositionForTheNextAbandonToTakeOut()
+    {
+        var field = FieldHolding("grain", caret: 5);
+        field.Compose("\u306b\u307b\u3093", caret: -1);
+
+        field.Show("warehouse yard");
+        field.AbandonTheComposition();
+        field.Insert("!");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(field.Text.ToString(), Is.EqualTo("warehouse yard!"));
+            Assert.That(field.IsComposing, Is.False);
+        });
+    }
+
     /// <summary>A field holding <paramref name="text"/> with its caret at <paramref name="caret"/>.</summary>
     internal static EditableText FieldHolding(string text, int caret)
     {

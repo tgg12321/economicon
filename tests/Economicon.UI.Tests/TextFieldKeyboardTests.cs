@@ -422,6 +422,43 @@ internal sealed class TextFieldKeyboardTests
         });
     }
 
+    // A view may put a value in while a method is still composing (the two share the field, goal.md). The
+    // composition sat in text the value replaced, so the commit lands on the end of the value and takes
+    // nothing out of it (adversary round 1, finding 1).
+    [Test]
+    public void Type_AfterAViewShowedAValueMidComposition_PutsTheCommittedTextOnTheEndOfIt()
+    {
+        _tree.Focus(_widget);
+        _tree.Compose("\u306b\u307b", caret: -1);
+
+        _field.Editable.Show("12");
+        var took = _tree.Type("\u65e5\u672c");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(took, Is.EqualTo(_widget));
+            Assert.That(_field.Editable.Text.ToString(), Is.EqualTo("12\u65e5\u672c"));
+            Assert.That(_field.Editable.IsComposing, Is.False);
+        });
+    }
+
+    [Test]
+    public void LayOut_AfterAViewEmptiedTheFieldMidCompositionAndTheFocusLeft_LeavesTheFieldEmpty()
+    {
+        _tree.Focus(_widget);
+        _tree.Compose("\u306b\u307b\u3093", caret: -1);
+
+        _field.Editable.Show("");
+        _tree.Focus(_button);
+        _tree.LayOut(Screen, Screen);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.Text.ToString(), Is.Empty);
+            Assert.That(_field.Editable.IsComposing, Is.False);
+        });
+    }
+
     [Test]
     public void Navigate_CancelMidComposition_LeavesTheFieldWithNoneOfTheHalfComposedText()
     {
