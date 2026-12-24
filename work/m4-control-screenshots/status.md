@@ -1,3 +1,3 @@
-**Now:** All the work is done; the pictures and their timing are measured on your PC
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-24T08:20:00Z
+**Updated:** 2026-12-24T09:05:00Z
