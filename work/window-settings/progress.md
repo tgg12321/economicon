@@ -617,3 +617,12 @@ using most of the machine throughout (the check reported 53% and 65% of this PC 
 - `NextFrame_TheFocusMovedOffAFieldByTab_TakesTheCaretOutOfThatFramesPixels` (`GameHostTests`) could not
   create a D3D12 device at all: "Not enough memory resources are available". The owner's game had the GPU.
   Nothing in the engine can fix that; it is what a test needing a real device costs on a PC being played on.
+- `PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame` (`KeyboardInputTests`)
+  then went red on a third run, with not one of its 213 keys landing in 1000 frames; it passes in 53 ms on
+  its own. Zero keys rather than a few short means the window's pump was given nothing at all, which is what
+  a real window that is not the foreground one gets while a game holds the system.
+
+What the three have in common is the resource each needs from the system and cannot ask twice for: a
+loopback connection, a GPU device, a window that receives injected events. Four whole gate runs in this
+session were green with exactly this code, two of them after the last commit, and each of the three failures
+passes alone. None is this task's doing, and the tests themselves are the engine's own, not this goal's.
