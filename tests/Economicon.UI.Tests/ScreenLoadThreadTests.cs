@@ -22,9 +22,11 @@ public class ScreenLoadThreadTests
 
     private const int AreaHeight = 480;
 
-    // Enough widgets that the load is milliseconds of reading, parsing and checking while a frame of the
-    // screen on view is microseconds: a frame thread that had to wait for the load would draw none.
     private const int WidgetsOfTheArrivingScreen = 500;
+
+    // How long the check of the arriving screen stays open for a frame. Only a frame thread that has to wait
+    // for the load reaches it, and the test then fails rather than hanging.
+    private static readonly TimeSpan LongestWaitForAFrame = TimeSpan.FromSeconds(30);
 
     private const string Showing = "testpack.screens:main";
 
@@ -46,35 +48,36 @@ public class ScreenLoadThreadTests
     {
         using var onView = TestFolder.Create();
         using var arriving = TestFolder.Create();
-        var showing = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        using var held = new HeldOpenType();
+        var kinds = new WidgetTypes();
+        kinds.Register(new NamespacedId("testmod:ui"), held);
+        var showing = new ScreenLibrary(kinds, new ViewModelTypes());
         var shown = ScreenPacks.Written(showing, onView, AScreenOnView);
         Assert.That(shown.Errors, Is.Empty, Faults(shown.Errors));
-        var tree = new WidgetTree();
+        var tree = new WidgetTree(kinds);
         showing.Open(tree, new NamespacedId(Showing), new FixedAdvanceFontFace(), PixelSize);
         var list = DrawListFor(WidgetsOfTheArrivingScreen);
-        var opening = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var opening = new ScreenLibrary(kinds, new ViewModelTypes());
         var loadThread = 0;
         var faults = -1;
-        var reading = false;
         var read = false;
 
         var loader = new ThreadOfItsOwn(() =>
         {
             loadThread = Environment.CurrentManagedThreadId;
-            Volatile.Write(ref reading, true);
             var load = ScreenPacks.Written(opening, arriving, APackOf(WidgetsOfTheArrivingScreen));
             faults = load.Errors.Length;
             Volatile.Write(ref read, true);
         });
-        var framesWhileReading = 0;
         while (!Volatile.Read(ref read))
         {
+            var startedDuringTheCheck = held.IsBeingChecked;
             tree.LayOut(AreaWidth, AreaHeight);
             list.StartFrame(tree.RectangleOf(WidgetTree.Root));
             tree.WriteDrawList(list);
-            if (Volatile.Read(ref reading))
+            if (startedDuringTheCheck)
             {
-                framesWhileReading++;
+                held.LetTheCheckGoOn();
             }
         }
 
@@ -84,8 +87,8 @@ public class ScreenLoadThreadTests
         {
             Assert.That(loadThread, Is.Not.EqualTo(Environment.CurrentManagedThreadId),
                 "the reading and checking ran on a thread of its own");
-            Assert.That(framesWhileReading, Is.GreaterThan(0),
-                "the thread drawing frames kept drawing them while the screen was read and checked");
+            Assert.That(held.AFrameWasDrawnMeanwhile, Is.True,
+                "a whole frame was drawn between the start and the end of one widget's check");
             Assert.That(faults, Is.Zero, "the arriving screen was checked, not only parsed");
             Assert.That(opening.Screens.Select(screen => screen.Id.ToString()), Does.Contain(Arriving));
         });
@@ -97,7 +100,8 @@ public class ScreenLoadThreadTests
     }
 
     // A screen of one column holding a text widget per row, which is the shape the scene opens at 5,000
-    // (src/Economicon.Cli/ScreenOpenUnderLoad.cs) at a size a fast test can read.
+    // (src/Economicon.Cli/ScreenOpenUnderLoad.cs) at a size a fast test can read. Its last row is of the kind
+    // that holds the check open.
     private static string APackOf(int widgets)
     {
         var file = new StringBuilder("[\n  { \"type\": \"engine:screen\", \"id\": \"")
@@ -112,8 +116,9 @@ public class ScreenLoadThreadTests
                 .Append(widget.ToString(CultureInfo.InvariantCulture))
                 .Append("\", \"screen\": \"")
                 .Append(Arriving)
-                .Append("\", \"kind\": \"engine:text\", \"holder\": \"testpack.screens:body\", ")
-                .Append("\"text\": \"row\" }");
+                .Append("\", \"kind\": \"")
+                .Append(widget == widgets - 1 ? "testmod:held-open" : "engine:text")
+                .Append("\", \"holder\": \"testpack.screens:body\", \"text\": \"row\" }");
         }
 
         return file.Append("\n]\n").ToString();
@@ -125,4 +130,40 @@ public class ScreenLoadThreadTests
 
     private static string Faults(IEnumerable<Content.ContentError> errors) =>
         string.Join("; ", errors.Select(fault => fault.Message));
+
+    // A kind whose check stays open until a frame that started after it has been drawn whole. Counting the
+    // frames that happen to land beside a load would ask how the PC shares its processor out; this asks only
+    // whether a frame can be drawn while a load is under way.
+    private sealed class HeldOpenType()
+        : WidgetType(new NamespacedId("testmod:held-open")), IDisposable
+    {
+        private readonly ManualResetEventSlim _checking = new();
+        private readonly ManualResetEventSlim _frameDrawn = new();
+
+        public bool IsBeingChecked => _checking.IsSet;
+
+        public bool AFrameWasDrawnMeanwhile { get; private set; }
+
+        public void LetTheCheckGoOn() => _frameDrawn.Set();
+
+        public void Dispose()
+        {
+            _checking.Dispose();
+            _frameDrawn.Dispose();
+        }
+
+        protected internal override void ReportWhatItCannotUse(WrittenWidget written)
+        {
+            _checking.Set();
+            AFrameWasDrawnMeanwhile = _frameDrawn.Wait(LongestWaitForAFrame);
+        }
+
+        protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
+
+        protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
+        {
+        }
+
+        protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
+    }
 }

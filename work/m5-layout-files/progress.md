@@ -1331,3 +1331,6 @@ It is still the pull request's CI that proves it.
 declares is now added under its own `pack:name` (`ScreenLibrary.AddTheWidgets`), so an agent reads and clicks it by the ID its
 author wrote; emptying the tree forgets those IDs too. Two tests in `ScreenOpenTests` hold both. T14 rewrites that method:
 keep the ID on the add. T14 and T15 are what stands between this goal and its second review.
+
+`ScreenLoadThreadTests` counted the frames that happened to land beside a load and got none on a busy PC. It now holds one
+widget's check open until a frame that started after it was drawn, so it asks the same question whatever the PC is doing.
