@@ -22,6 +22,9 @@ public class IdleGameRunTests
     // window's size changes is how much is drawn, and this task draws nothing into it yet.
     private const string SmallWindow = "64x64";
 
+    /// <summary>One workshop of each kind the committed pack holds, which is what a new game founds.</summary>
+    private const int TheWorkshopsANewGameStandsWith = 3;
+
     private static IdleGameArguments ASmallGame(long ticks) =>
         new(ticks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64);
 
@@ -45,11 +48,43 @@ public class IdleGameRunTests
             Assert.That(report.GetProperty("visible").GetBoolean(), Is.False);
             Assert.That(
                 report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
-                Is.EqualTo(["idle"]).AsCollection);
+                Is.EqualTo(["idle", "idle.look"]).AsCollection);
             Assert.That(report.GetProperty("gpuBackend").GetString(), Is.Not.Empty);
             Assert.That(
                 report.GetProperty("host").GetProperty("hostFrame").GetInt64(),
                 Is.EqualTo(report.GetProperty("frames").GetInt32()));
+        });
+    }
+
+    /// <summary>
+    /// The game drawn as the program really draws it: every workshop the world stands is a sprite on a patch
+    /// of the pack's yard, and the run says what it drew, so an agent reads the picture without opening a
+    /// window (design principle 7).
+    /// </summary>
+    [Test]
+    public void Run_OfTheGame_DrawsEveryStandingWorkshopAndSaysWhatItDrew()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(["--ticks", "3", "--size", SmallWindow], output, error);
+
+        using var json = JsonDocument.Parse(output.ToString());
+        var drawn = json.RootElement.GetProperty("workshops");
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+            Assert.That(drawn.GetProperty("picture").GetString(), Is.EqualTo("idle:workshop"));
+            Assert.That(drawn.GetProperty("yard").GetString(), Is.EqualTo("idle.look:yard"));
+            Assert.That(drawn.GetProperty("shownTick").GetInt64(), Is.GreaterThan(0));
+
+            // One of each kind of workshop is what a new game of the committed pack starts with.
+            Assert.That(drawn.GetProperty("workshops").GetInt32(), Is.EqualTo(TheWorkshopsANewGameStandsWith));
+            Assert.That(drawn.GetProperty("sprites").GetInt32(), Is.EqualTo(TheWorkshopsANewGameStandsWith));
+            Assert.That(drawn.GetProperty("patches").GetInt32(), Is.EqualTo(TheWorkshopsANewGameStandsWith));
+            Assert.That(drawn.GetProperty("spriteDrawCalls").GetInt32(), Is.EqualTo(1));
+            Assert.That(drawn.GetProperty("patchDrawCalls").GetInt32(), Is.EqualTo(1));
+            Assert.That(drawn.GetProperty("ready").GetBoolean(), Is.True);
         });
     }
 

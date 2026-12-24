@@ -22,6 +22,10 @@ namespace IdleGame.Presentation;
 /// <param name="RequestedTicks">How many ticks of the game the line asked the run to play.</param>
 /// <param name="Tick">The tick the world would run next, which says how far the game got.</param>
 /// <param name="GpuBackend">The graphics API the frames were drawn with, or null without a renderer.</param>
+/// <param name="Workshops">
+/// What the last frame drew of the game's workshops: the picture and the material they were drawn with, how
+/// many of each reached the GPU and in how many draw calls.
+/// </param>
 /// <param name="Host">
 /// The host's own frame report as it wrote it: the frame counted, the publication ticks its views read, the
 /// orders it refused and the pumped and response frames of injected input. Nested whole, so the run adds
@@ -38,7 +42,8 @@ public sealed record IdleGameReport(
     long RequestedTicks,
     long Tick,
     string? GpuBackend,
-    string Host)
+    string Host,
+    WorkshopsDrawn Workshops)
 {
     /// <summary>
     /// Whether the run played the game it was asked for: it drew at least one frame and its world reached the
@@ -71,6 +76,7 @@ public sealed record IdleGameReport(
             json.WriteNumber("tick", this.Tick);
             json.WriteString("gpuBackend", this.GpuBackend);
             json.WriteBoolean("played", this.Played);
+            this.Workshops.Write(json, "workshops");
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
             json.WritePropertyName("host");

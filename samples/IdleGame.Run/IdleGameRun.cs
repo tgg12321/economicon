@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -45,16 +46,24 @@ internal sealed class IdleGameRun : IDisposable
     private readonly MetricSampler _metrics;
     private readonly PackSet _packs;
     private readonly GameHost _host;
+    private readonly WorkshopsView _workshops;
     private readonly string _contentRoot;
 
+    // The last frame's counts, copied out of the report the renderer refills every frame.
+    private int _sprites;
+    private int _spriteDrawCalls;
+    private int _patches;
+    private int _patchDrawCalls;
+
     private IdleGameRun(
-        JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, string contentRoot,
-        IdleGameArguments arguments)
+        JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, WorkshopsView workshops,
+        string contentRoot, IdleGameArguments arguments)
     {
         _log = log;
         _metrics = metrics;
         _packs = packs;
         _host = host;
+        _workshops = workshops;
         _contentRoot = contentRoot;
         this.Arguments = arguments;
     }
@@ -96,20 +105,32 @@ internal sealed class IdleGameRun : IDisposable
         ArgumentNullException.ThrowIfNull(contentRoot);
         var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(capacity: 8);
-        var packs = OpenThePack(contentRoot);
+        var packs = OpenThePacks(contentRoot);
+        var (defs, rules, materials) = TheContent(packs);
+
+        // The look is read here, on the thread that opened the packs, and the view is handed the table it
+        // resolves a material from: reading packs is heavy one-off work and never belongs on the thread that
+        // draws (design section 4.2).
+        var workshops = new WorkshopsView(
+            MostWorkshops, PublicationHandover<long>.MinimumBufferCount, materials);
         var host = new GameHost(
             log,
-            // Nothing is drawn yet, so the renderer is given room for one sprite rather than none: a frame
-            // still goes through every pass, which is what this run shows works (work/m7-idle-game, T1).
-            new RendererSettings(FramesInFlight: 2, SpritesPerFrame: 1, RendererSettings.DefaultUploadBytesPerFrame),
+            // Room for every workshop a game stands, which is the most sprites one frame of it draws.
+            new RendererSettings(
+                FramesInFlight: 2, MostWorkshops, RendererSettings.DefaultUploadBytesPerFrame),
             arguments.Width,
             arguments.Height,
             windowTitle: null,
             visible: false,
-            focusable: false);
+            focusable: false,
+            art: new PackArt(packs.Lookup).Open);
         host.StartSimulation(
-            Workers, OrderCapacity, OrderPayloadBytes, jobs => TheGame(log, metrics, packs, arguments.Seed, jobs));
-        return new IdleGameRun(log, metrics, packs, host, TheContentRootUnder(contentRoot), arguments);
+            Workers,
+            OrderCapacity,
+            OrderPayloadBytes,
+            jobs => TheGame(log, metrics, defs, rules, arguments.Seed, jobs, host, workshops));
+        return new IdleGameRun(
+            log, metrics, packs, host, workshops, TheContentRootUnder(contentRoot), arguments);
     }
 
     /// <summary>
@@ -120,6 +141,13 @@ internal sealed class IdleGameRun : IDisposable
     {
         var drawn = _host.NextFrame(Background);
         this.Frames++;
+
+        // Copied out rather than kept: the renderer refills one report every frame, so the numbers of this
+        // one are gone as soon as the next frame ends.
+        _sprites = drawn.SpritesDrawn;
+        _spriteDrawCalls = drawn.DrawCalls - drawn.MeshDrawCalls - drawn.LineDrawCalls;
+        _patches = drawn.MeshInstancesDrawn;
+        _patchDrawCalls = drawn.MeshDrawCalls;
         return drawn;
     }
 
@@ -138,7 +166,17 @@ internal sealed class IdleGameRun : IDisposable
             this.Arguments.Ticks,
             _host.Tick,
             _host.GpuBackend,
-            _host.Report.ToJson());
+            _host.Report.ToJson(),
+            new WorkshopsDrawn(
+                WorkshopsView.WorkshopPicture,
+                WorkshopsView.YardMaterial,
+                _workshops.ShownTick,
+                _workshops.Drawn,
+                _sprites,
+                _spriteDrawCalls,
+                _patches,
+                _patchDrawCalls,
+                _workshops.Ready));
 
     public void Dispose()
     {
@@ -153,12 +191,17 @@ internal sealed class IdleGameRun : IDisposable
     private static string TheContentRootUnder(string contentRoot) =>
         Path.Combine(contentRoot, "IdleGame", "pack");
 
-    // The pack the game plays out of, or a failure naming where it was looked for and what was wrong with
-    // it: nothing else the run does makes sense without its content.
-    private static PackSet OpenThePack(string contentRoot)
+    /// <summary>Where the pack that holds the look of the workshops sits under a content folder.</summary>
+    private static string TheLookRootUnder(string contentRoot) => Path.Combine(contentRoot, "IdleGameLook");
+
+    // The packs the game plays out of, or a failure naming where they were looked for and what was wrong
+    // with them: nothing else the run does makes sense without its content. The look is a pack of its own
+    // over the game's, because a load that runs the simulation alone registers no material def type
+    // (samples/IdleGameLook/pack.json).
+    private static PackSet OpenThePacks(string contentRoot)
     {
-        var root = TheContentRootUnder(contentRoot);
-        var packs = PackSet.Open([root]);
+        ImmutableArray<string> roots = [TheContentRootUnder(contentRoot), TheLookRootUnder(contentRoot)];
+        var packs = PackSet.Open(roots);
         if (packs.Ok)
         {
             return packs;
@@ -167,16 +210,17 @@ internal sealed class IdleGameRun : IDisposable
         var errors = string.Join("; ", packs.Errors.Select(error => error.Message));
         packs.Dispose();
         throw new InvalidOperationException(
-            $"The idle game's pack under '{root}' could not be loaded: {errors}");
+            $"The idle game's packs under '{string.Join("', '", roots)}' could not be loaded: {errors}");
     }
 
-    // The world and the session behind it, built on the thread that owns the world, which is where a
-    // module's own connect hook runs.
-    private static SessionPort TheGame(
-        JsonLinesLog log, MetricSampler metrics, PackSet packs, int seed, JobScheduler jobs)
+    // Everything the packs say, read once on the thread that opened them: the defs and rules the world is
+    // built from, and the material defs a frame draws the yard with.
+    private static (DefDatabase Defs, CompiledRules Rules, PackMaterials Materials) TheContent(PackSet packs)
     {
-        IModule[] modules = [new IdleModule()];
-        var content = ContentLoad.Of(packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules));
+        IModule[] modules = [new IdleModule(), new IdleLookModule()];
+        var materials = new PackMaterials();
+        var content = ContentLoad.Of(
+            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load);
         if (!content.Ok)
         {
             throw new InvalidOperationException(
@@ -184,7 +228,22 @@ internal sealed class IdleGameRun : IDisposable
                 + string.Join("; ", content.Errors.Select(error => error.Message)));
         }
 
-        var world = new WorldBuilder(modules)
+        return (content.Database!, content.Rules, materials);
+    }
+
+    // The world and the session behind it, built on the thread that owns the world, which is where a
+    // module's own connect hook runs.
+    private static SessionPort TheGame(
+        JsonLinesLog log,
+        MetricSampler metrics,
+        DefDatabase defs,
+        CompiledRules rules,
+        int seed,
+        JobScheduler jobs,
+        GameHost host,
+        WorkshopsView workshops)
+    {
+        var world = new WorldBuilder([new IdleModule()])
         {
             // A line names a seed as a whole number; the world takes the whole range, of which that is part.
             Seed = new WorldSeed((ulong)seed),
@@ -193,12 +252,16 @@ internal sealed class IdleGameRun : IDisposable
             Metrics = metrics,
             Jobs = jobs,
             Profiler = new Profiler(TimeProvider.System, ProfilerZones),
-            Defs = content.Database!,
-            Rules = content.Rules,
+            Defs = defs,
+            Rules = rules,
             ChunkSize = ChunkSize,
             MaximumLiveEntityIds = MostWorkshops,
             TimedTickCapacity = TimedTicks,
         }.Build();
+
+        // Here, on the thread that owns the world: the subscription has to be in place before the world's
+        // first publish, and the view reads the buffers it is handed and never the world itself.
+        workshops.Open(host, world);
         var network = new LoopbackNetwork(
             1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
         var session = new PlaySessionBuilder(world, network.PeerAt(0))

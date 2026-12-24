@@ -1,16 +1,9 @@
 #nullable enable
-IdleGame.Presentation.IdleLookModule
-IdleGame.Presentation.IdleLookModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
-IdleGame.Presentation.IdleLookModule.Id.get -> Economicon.Core.NamespacedId
-IdleGame.Presentation.IdleLookModule.IdleLookModule() -> void
-IdleGame.Presentation.IdleLookModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
-IdleGame.Presentation.IdleLookModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
-IdleGame.Presentation.IdleLookModule.Version.get -> Economicon.Sim.ModuleVersion
 IdleGame.Presentation.IdleGameReport
 IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
 IdleGame.Presentation.IdleGameReport.ContentRoot.get -> string!
 IdleGame.Presentation.IdleGameReport.ContentRoot.init -> void
-IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host) -> void
+IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host, out IdleGame.Presentation.WorkshopsDrawn! Workshops) -> void
 IdleGame.Presentation.IdleGameReport.Equals(IdleGame.Presentation.IdleGameReport? other) -> bool
 IdleGame.Presentation.IdleGameReport.Frames.get -> long
 IdleGame.Presentation.IdleGameReport.Frames.init -> void
@@ -20,7 +13,7 @@ IdleGame.Presentation.IdleGameReport.Height.get -> int
 IdleGame.Presentation.IdleGameReport.Height.init -> void
 IdleGame.Presentation.IdleGameReport.Host.get -> string!
 IdleGame.Presentation.IdleGameReport.Host.init -> void
-IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host) -> void
+IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host, IdleGame.Presentation.WorkshopsDrawn! Workshops) -> void
 IdleGame.Presentation.IdleGameReport.Packs.get -> System.Collections.Generic.IReadOnlyList<string!>!
 IdleGame.Presentation.IdleGameReport.Packs.init -> void
 IdleGame.Presentation.IdleGameReport.Played.get -> bool
@@ -35,6 +28,39 @@ IdleGame.Presentation.IdleGameReport.Visible.get -> bool
 IdleGame.Presentation.IdleGameReport.Visible.init -> void
 IdleGame.Presentation.IdleGameReport.Width.get -> int
 IdleGame.Presentation.IdleGameReport.Width.init -> void
+IdleGame.Presentation.IdleGameReport.Workshops.get -> IdleGame.Presentation.WorkshopsDrawn!
+IdleGame.Presentation.IdleGameReport.Workshops.init -> void
+IdleGame.Presentation.IdleLookModule
+IdleGame.Presentation.IdleLookModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+IdleGame.Presentation.IdleLookModule.Id.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.IdleLookModule.IdleLookModule() -> void
+IdleGame.Presentation.IdleLookModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+IdleGame.Presentation.IdleLookModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
+IdleGame.Presentation.IdleLookModule.Version.get -> Economicon.Sim.ModuleVersion
+IdleGame.Presentation.WorkshopsDrawn
+IdleGame.Presentation.WorkshopsDrawn.<Clone>$() -> IdleGame.Presentation.WorkshopsDrawn!
+IdleGame.Presentation.WorkshopsDrawn.Deconstruct(out Economicon.Core.NamespacedId Picture, out Economicon.Core.NamespacedId Yard, out long? ShownTick, out int Workshops, out int Sprites, out int SpriteDrawCalls, out int Patches, out int PatchDrawCalls, out bool Ready) -> void
+IdleGame.Presentation.WorkshopsDrawn.Equals(IdleGame.Presentation.WorkshopsDrawn? other) -> bool
+IdleGame.Presentation.WorkshopsDrawn.PatchDrawCalls.get -> int
+IdleGame.Presentation.WorkshopsDrawn.PatchDrawCalls.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Patches.get -> int
+IdleGame.Presentation.WorkshopsDrawn.Patches.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Picture.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.WorkshopsDrawn.Picture.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Ready.get -> bool
+IdleGame.Presentation.WorkshopsDrawn.Ready.init -> void
+IdleGame.Presentation.WorkshopsDrawn.ShownTick.get -> long?
+IdleGame.Presentation.WorkshopsDrawn.ShownTick.init -> void
+IdleGame.Presentation.WorkshopsDrawn.SpriteDrawCalls.get -> int
+IdleGame.Presentation.WorkshopsDrawn.SpriteDrawCalls.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Sprites.get -> int
+IdleGame.Presentation.WorkshopsDrawn.Sprites.init -> void
+IdleGame.Presentation.WorkshopsDrawn.Workshops.get -> int
+IdleGame.Presentation.WorkshopsDrawn.Workshops.init -> void
+IdleGame.Presentation.WorkshopsDrawn.WorkshopsDrawn(Economicon.Core.NamespacedId Picture, Economicon.Core.NamespacedId Yard, long? ShownTick, int Workshops, int Sprites, int SpriteDrawCalls, int Patches, int PatchDrawCalls, bool Ready) -> void
+IdleGame.Presentation.WorkshopsDrawn.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
+IdleGame.Presentation.WorkshopsDrawn.Yard.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.WorkshopsDrawn.Yard.init -> void
 IdleGame.Presentation.WorkshopsView
 IdleGame.Presentation.WorkshopsView.Drawn.get -> int
 IdleGame.Presentation.WorkshopsView.Failure.get -> System.Exception?
@@ -44,15 +70,20 @@ IdleGame.Presentation.WorkshopsView.Open(Economicon.Host.GameHost! host, System.
 IdleGame.Presentation.WorkshopsView.Ready.get -> bool
 IdleGame.Presentation.WorkshopsView.ShownTick.get -> long?
 IdleGame.Presentation.WorkshopsView.Subscribe(Economicon.Sim.World! world) -> void
+IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount, Economicon.Render.PackMaterials! materials) -> void
+IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<long> rows) -> void
 IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<long> rows) -> void
 IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<long> values, System.Span<long> rows) -> void
-IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<long> rows) -> void
-IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount, Economicon.Render.PackMaterials! materials) -> void
 override IdleGame.Presentation.IdleGameReport.Equals(object? obj) -> bool
 override IdleGame.Presentation.IdleGameReport.GetHashCode() -> int
 override IdleGame.Presentation.IdleGameReport.ToString() -> string!
+override IdleGame.Presentation.WorkshopsDrawn.Equals(object? obj) -> bool
+override IdleGame.Presentation.WorkshopsDrawn.GetHashCode() -> int
+override IdleGame.Presentation.WorkshopsDrawn.ToString() -> string!
 static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
+static IdleGame.Presentation.WorkshopsDrawn.operator !=(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
+static IdleGame.Presentation.WorkshopsDrawn.operator ==(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
 static IdleGame.Presentation.WorkshopsView.CellPixels.get -> int
 static IdleGame.Presentation.WorkshopsView.ColourOf(long kind) -> Economicon.Render.Rgba
 static IdleGame.Presentation.WorkshopsView.PictureTexels.get -> int

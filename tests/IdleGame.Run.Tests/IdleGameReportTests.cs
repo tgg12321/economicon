@@ -14,7 +14,12 @@ public class IdleGameReportTests
 {
     private static IdleGameReport AReport(int frames = 8, long requested = 4, long tick = 12) =>
         new("/content/IdleGame/pack", ["idle"], Seed: 1, Width: 640, Height: 360, Visible: false, frames,
-            requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""");
+            requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""", TheWorkshopsDrawn);
+
+    /// <summary>A frame that drew three workshops, each on its own patch of yard, in one batch of each.</summary>
+    private static WorkshopsDrawn TheWorkshopsDrawn =>
+        new(WorkshopsView.WorkshopPicture, WorkshopsView.YardMaterial, ShownTick: 11, Workshops: 3,
+            Sprites: 3, SpriteDrawCalls: 1, Patches: 3, PatchDrawCalls: 1, Ready: true);
 
     [Test]
     public void ToJson_OfARunThatPlayed_CarriesEveryFieldAndTheHostsReportWhole()
@@ -38,6 +43,45 @@ public class IdleGameReportTests
             Assert.That(report.GetProperty("played").GetBoolean(), Is.True);
             Assert.That(report.GetProperty("host").GetProperty("hostFrame").GetInt64(), Is.EqualTo(8));
         });
+    }
+
+    /// <summary>
+    /// What the drawn workshops add to the report: the picture and the material they were drawn with, named
+    /// by their IDs, how many of each reached the GPU and in how many draw calls. An agent reads it instead
+    /// of opening a window (design principle 7).
+    /// </summary>
+    [Test]
+    public void ToJson_OfARunThatDrewTheWorkshops_NamesThePicturesTheYardAndTheDrawCallsTheyReached()
+    {
+        using var json = JsonDocument.Parse(AReport().ToJson());
+
+        var drawn = json.RootElement.GetProperty("workshops");
+        Assert.Multiple(() =>
+        {
+            Assert.That(drawn.GetProperty("picture").GetString(), Is.EqualTo("idle:workshop"));
+            Assert.That(drawn.GetProperty("yard").GetString(), Is.EqualTo("idle.look:yard"));
+            Assert.That(drawn.GetProperty("shownTick").GetInt64(), Is.EqualTo(11));
+            Assert.That(drawn.GetProperty("workshops").GetInt32(), Is.EqualTo(3));
+            Assert.That(drawn.GetProperty("sprites").GetInt32(), Is.EqualTo(3));
+            Assert.That(drawn.GetProperty("spriteDrawCalls").GetInt32(), Is.EqualTo(1));
+            Assert.That(drawn.GetProperty("patches").GetInt32(), Is.EqualTo(3));
+            Assert.That(drawn.GetProperty("patchDrawCalls").GetInt32(), Is.EqualTo(1));
+            Assert.That(drawn.GetProperty("ready").GetBoolean(), Is.True);
+        });
+    }
+
+    // A run whose world has published nothing drew no workshops, and null is what a reader has to be given
+    // rather than a tick it would have to tell from a real one.
+    [Test]
+    public void ToJson_OfARunThatDrewNoTickYet_WritesTheShownTickAsNull()
+    {
+        var report = AReport() with { Workshops = TheWorkshopsDrawn with { ShownTick = null } };
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.That(
+            json.RootElement.GetProperty("workshops").GetProperty("shownTick").ValueKind,
+            Is.EqualTo(JsonValueKind.Null));
     }
 
     // A run without a renderer reports no backend, and null is what a reader has to be given rather than
