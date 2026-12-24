@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Economicon.Session;
 
 namespace Economicon.Cli;
 
@@ -72,7 +73,7 @@ internal static class CallCommand
         {
             JsonAnswer.Write(
                 output,
-                JsonSerializer.Serialize(MethodListing.OfAServedWorld(), EconJsonContext.Default.MethodListing));
+                JsonSerializer.Serialize(MethodListing.OfTheControlApi(), EconJsonContext.Default.MethodListing));
             return ExitCode.Ok;
         }
 

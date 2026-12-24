@@ -118,7 +118,7 @@ internal sealed class ScaledBarChartTests
             LogicalHeight * scale.Numerator / scale.Denominator,
             scale);
         list.StartFrame(new LaidOutRect(0, 0, LogicalWidth, LogicalHeight));
-        tree.WriteDrawList(list, default);
+        tree.WriteDrawList(list);
 
         plot = chart.PlotIn(tree.RectangleOf(widget));
         return list.Quads.ToArray().Where(quad => quad.Tint == Ink).ToArray();

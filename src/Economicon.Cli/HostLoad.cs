@@ -87,7 +87,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             var publication = new Publication<long>(_buffer, this);
             _host.OpenView(Id, _buffer, () => world.Subscribe(Id, publication), () => world.Unsubscribe(Id), Draw);
             var session = OnePlayerSession.Over(world, null);
-            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+            return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
         });
         _host.Commands.Add(_jump, Id, writer => writer.WriteByte(1));
         Until(() => _host.Tick > 0);

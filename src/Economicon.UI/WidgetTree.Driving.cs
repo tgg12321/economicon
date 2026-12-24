@@ -15,14 +15,13 @@ public sealed partial class WidgetTree
     /// that widget, so a host reads what a click on it gives from the widget itself.
     /// </summary>
     /// <param name="id">The widget to click, as <see cref="IdOf"/> writes it.</param>
-    /// <param name="looks">The looks the frame is reported with, as a drawn frame would have.</param>
     /// <param name="atMilliseconds">
     /// When this frame is, on the clock the screen's frames are timed by: a host passes its own frame clock
     /// so that an injected click does not leave the hover resting since a time no frame reported.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
     /// <exception cref="InvalidOperationException">This screen has not been laid out.</exception>
-    public InputRefusal Click(string id, WidgetLooks looks, long atMilliseconds)
+    public InputRefusal Click(string id, long atMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(id);
         ThrowIfThereAreNoPixelsYet();
@@ -34,8 +33,7 @@ public sealed partial class WidgetTree
         }
 
         ReportPointer(
-            new PointerFrame(x, y) { WentDown = true, WentUp = true, AtMilliseconds = atMilliseconds },
-            looks);
+            new PointerFrame(x, y) { WentDown = true, WentUp = true, AtMilliseconds = atMilliseconds });
         return InputRefusal.None;
     }
 
@@ -102,14 +100,13 @@ public sealed partial class WidgetTree
     /// </summary>
     /// <param name="id">The widget to turn the wheel over, as <see cref="IdOf"/> writes it.</param>
     /// <param name="notches">
-    /// How far the wheel turned, in notches, each worth <see cref="WidgetLooks.WheelStep"/> of
-    /// <paramref name="looks"/>. Above zero turns away from the player.
+    /// How far the wheel turned, in notches, each worth the wheel step of the style of the widget that
+    /// scrolls. Above zero turns away from the player.
     /// </param>
-    /// <param name="looks">The looks the frame is reported with, as a drawn frame would have.</param>
     /// <param name="atMilliseconds">When this frame is, on the clock the screen's frames are timed by.</param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
     /// <exception cref="InvalidOperationException">This screen has not been laid out.</exception>
-    public InputRefusal ScrollBy(string id, int notches, WidgetLooks looks, long atMilliseconds)
+    public InputRefusal ScrollBy(string id, int notches, long atMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(id);
         ThrowIfThereAreNoPixelsYet();
@@ -121,7 +118,7 @@ public sealed partial class WidgetTree
         }
 
         ReportPointer(
-            new PointerFrame(x, y) { WheelNotches = notches, AtMilliseconds = atMilliseconds }, looks);
+            new PointerFrame(x, y) { WheelNotches = notches, AtMilliseconds = atMilliseconds });
         return InputRefusal.None;
     }
 
@@ -133,14 +130,13 @@ public sealed partial class WidgetTree
     /// </summary>
     /// <param name="id">The widget to sort, as <see cref="IdOf"/> writes it.</param>
     /// <param name="column">The column to sort by, below what the widget's kind says can be sorted.</param>
-    /// <param name="looks">The looks the frame is reported with, as a drawn frame would have.</param>
     /// <param name="atMilliseconds">When this frame is, on the clock the screen's frames are timed by.</param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The widget shows no such column, which names the widget and how many columns it does show.
     /// </exception>
     /// <exception cref="InvalidOperationException">This screen has not been laid out.</exception>
-    public InputRefusal SortBy(string id, int column, WidgetLooks looks, long atMilliseconds)
+    public InputRefusal SortBy(string id, int column, long atMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(id);
         ThrowIfThereAreNoPixelsYet();
@@ -152,8 +148,7 @@ public sealed partial class WidgetTree
         }
 
         ReportPointer(
-            new PointerFrame(x, y) { WentDown = true, WentUp = true, AtMilliseconds = atMilliseconds },
-            looks);
+            new PointerFrame(x, y) { WentDown = true, WentUp = true, AtMilliseconds = atMilliseconds });
         return InputRefusal.None;
     }
 
@@ -272,8 +267,7 @@ public sealed partial class WidgetTree
 
     // Why a pointer put on this widget would not be a click of its own, and where on it the pointer goes when
     // it would. Whether it is turned off comes from the widget's own state and not from what the pointer
-    // hits: a disabled button takes no pointer, so hit testing would report it as covered by whatever is
-    // drawn under it and say nothing about why.
+    // hits: a disabled button takes no pointer, and answering only that would say nothing about why.
     //
     // The point is the middle of what is visible of the widget - its box cut down by the clip of every scroll
     // container above it - which is what WebDriver's in-view centre point and UI Automator's visible centre

@@ -85,16 +85,21 @@ public class WrittenChartPictureTests
     /// </summary>
     private static readonly Rgba FlatInk = new(255, 0, 255, 255);
 
-    /// <summary>The colours the open note is drawn in, which nothing else in the picture is drawn in.</summary>
-    private static readonly WidgetLooks NoteLooks = WidgetLooks.Neutral with
-    {
-        Tooltip = new TooltipLooks
-        {
-            Background = new Rgba(246, 246, 250, 255),
-            Text = new Rgba(10, 10, 14, 255),
-            DelayInMilliseconds = NoteDelay,
-        },
-    };
+    /// <summary>The fill of the open note, which nothing else in the picture is drawn in.</summary>
+    private static readonly Rgba NoteBackground = new(246, 246, 250, 255);
+
+    /// <summary>
+    /// The theme the note is drawn in, loaded as a pack's own styles are: only the tooltip kind is styled, so
+    /// the charts themselves keep the style the test sets on them.
+    /// </summary>
+    private static ResolvedTheme NoteTheme => Themes.Resolved(
+        Themes.Style(
+            WidgetTree.Tooltip,
+            $$"""
+            "background": "#f6f6fa",
+            "foreground": "#0a0a0e",
+            "delay": { "milliseconds": {{NoteDelay}} }
+            """));
 
     private App _app;
     private JsonLinesLog _log;
@@ -105,7 +110,6 @@ public class WrittenChartPictureTests
     private UiDrawer _drawer = null!;
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
-    private WidgetLooks _looks;
 
     [OneTimeSetUp]
     public void CreateTheApp()
@@ -128,7 +132,6 @@ public class WrittenChartPictureTests
         _target = _renderer.CreateOffscreenTarget(Width, Height);
         _pixels = new byte[Width * Height * OffscreenTarget.BytesPerPixel];
         _tree = new WidgetTree();
-        _looks = default;
     }
 
     [TearDown]
@@ -242,7 +245,7 @@ public class WrittenChartPictureTests
     [Test]
     public void Draw_ALineChartThePointerRestsOn_WritesItsPictureWithTheNoteOpen()
     {
-        _looks = NoteLooks;
+        _tree.Restyle(NoteTheme);
         var face = TheFace();
         var chart = new LineChartWidget(face, PixelSize) { Style = Style };
         for (var series = 0; series < SeriesCount; series++)
@@ -277,12 +280,12 @@ public class WrittenChartPictureTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(note.IsOpen(_tree, NoteLooks), Is.True, "the note the pointer rested for");
+            Assert.That(note.IsOpen(_tree, NoteDelay), Is.True, "the note the pointer rested for");
             Assert.That(
                 note.Text.Text.Split('\n'),
                 Has.Length.EqualTo(SeriesCount + 1),
                 "one reading a series: " + note.Text.Text);
-            Assert.That(PixelsOf(NoteLooks.Tooltip.Background), Is.GreaterThan(0), "pixels of the note");
+            Assert.That(PixelsOf(NoteBackground), Is.GreaterThan(0), "pixels of the note");
             Assert.That(
                 PixelsOfTheFlatSeries(BesideTheNote(note.Box)),
                 Is.GreaterThan(0),
@@ -352,7 +355,7 @@ public class WrittenChartPictureTests
     }
 
     private void PointAtTheChart(int x, long atMilliseconds) =>
-        _tree.ReportPointer(new PointerFrame(x, Height / 2) { AtMilliseconds = atMilliseconds }, NoteLooks);
+        _tree.ReportPointer(new PointerFrame(x, Height / 2) { AtMilliseconds = atMilliseconds });
 
     private static UiDrawList ADrawListFor(int quads, int lines, int points) =>
         new(
@@ -452,7 +455,7 @@ public class WrittenChartPictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, _looks);
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(Width, Height));
         _drawer.Draw(_list, UiScale.One, Font);

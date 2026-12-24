@@ -1,0 +1,11 @@
+// The pack a game's own look would arrive in, standing in for it with nothing in it that means anything to a
+// game: two neutral themes, one built on the other, and styles for the widget kinds the engine has today. It
+// is handed to the loading call as one source among the others, exactly as a mod beside it is
+// (design principle 3).
+{
+  "id": "testpack.themes",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

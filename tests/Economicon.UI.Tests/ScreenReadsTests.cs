@@ -192,7 +192,7 @@ internal sealed class ScreenReadsTests : IDisposable
     }
 
     private static DrivenInput Clicking(string id) =>
-        screen => screen.Click(id, WidgetLooks.Neutral, AtMilliseconds);
+        screen => screen.Click(id, AtMilliseconds);
 
     // A screen of one named button, which is enough to read back by ID and to click by ID.
     private static WidgetTree AScreenWithAButton()
@@ -203,7 +203,7 @@ internal sealed class ScreenReadsTests : IDisposable
             screen.KindFor(WidgetTree.Button),
             new WidgetLayout { Height = RowHeight },
             new ButtonWidget("buy", new FixedAdvanceFontFace(), PixelSize),
-            "buy");
+            id: "buy");
         screen.LayOut(Screen, Screen);
         return screen;
     }

@@ -44,13 +44,13 @@ internal sealed class NavigationKeyTests
                 tree.KindFor(WidgetTree.List),
                 new WidgetLayout { Height = RowsShown * RowHeight },
                 _rows,
-                "list");
+                id: "list");
             _checkbox = tree.Add(
                 WidgetTree.Root,
                 tree.KindFor(WidgetTree.Checkbox),
                 new WidgetLayout { Height = RowHeight },
                 _box,
-                "checkbox");
+                id: "checkbox");
             return _list;
         });
     }

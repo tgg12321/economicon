@@ -44,15 +44,15 @@ internal sealed class ScreenCopyTests
             new TabsWidget(TabHeaders, HeaderHeight, HeaderPadding, Face, PixelSize));
 
         _label = _tree.Add(
-            _top, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("goods", Face, PixelSize), "label");
+            _top, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("goods", Face, PixelSize), id: "label");
         _button = _tree.Add(
-            _top, _tree.KindFor(WidgetTree.Button), Filling, new ButtonWidget("buy", Face, PixelSize), "buy");
+            _top, _tree.KindFor(WidgetTree.Button), Filling, new ButtonWidget("buy", Face, PixelSize), id: "buy");
         _dead = _tree.Add(
             _top,
             _tree.KindFor(WidgetTree.Button),
             Filling,
             new ButtonWidget("sell", Face, PixelSize) { Enabled = false },
-            "sell");
+            id: "sell");
 
         var chosen = _tree.Add(_tabs, _tree.KindFor(WidgetTree.Row), Filling);
         var other = _tree.Add(_tabs, _tree.KindFor(WidgetTree.Row), Filling);

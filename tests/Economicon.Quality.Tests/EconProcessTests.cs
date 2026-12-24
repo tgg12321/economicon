@@ -143,7 +143,7 @@ public class EconProcessTests
         var connectionFile = Path.Combine(run, ConnectionFileName);
 
         using var held = File.Open(
-            connectionFile, FileMode.Open, FileAccess.Read, Cli.ConnectionFile.SharedSoTheServeCanWithdrawIt);
+            connectionFile, FileMode.Open, FileAccess.Read, Session.ConnectionFile.SharedSoTheServeCanWithdrawIt);
         var stop = await RunEconAsync("call", "host:stop", "--run", run);
 
         var served = await serve.WaitAsync(RunTimeout);

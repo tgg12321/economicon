@@ -116,8 +116,6 @@ public class FocusPictureTests
             MostQuads + MostGlyphs,
             RendererSettings.DefaultUploadBytesPerFrame);
 
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     /// <summary>What the frame is cleared to, which is what shows between the widgets.</summary>
     private static Rgba ClearColour => new(16, 16, 16, 255);
 
@@ -132,7 +130,7 @@ public class FocusPictureTests
         _tree.Focus(_button);
         var onTheButton = DrawAndWrite("focus-on-the-button");
         Assert.That(
-            ColourAt(TopLeftOf(_button)), Is.EqualTo(Looks.FocusMark), "the mark round the focused button");
+            ColourAt(TopLeftOf(_button)), Is.EqualTo(NeutralLook.FocusMark), "the mark round the focused button");
 
         _tree.FocusTheNext();
         _tree.FocusTheNext();
@@ -141,10 +139,10 @@ public class FocusPictureTests
         Assert.Multiple(() =>
         {
             Assert.That(_tree.Focused, Is.EqualTo(_rows), "Tab walked on from the button to the list");
-            Assert.That(ColourAt(TopLeftOf(_rows)), Is.EqualTo(Looks.FocusMark), "the mark round the list");
+            Assert.That(ColourAt(TopLeftOf(_rows)), Is.EqualTo(NeutralLook.FocusMark), "the mark round the list");
             Assert.That(
                 ColourAt(TopLeftOf(_button)),
-                Is.Not.EqualTo(Looks.FocusMark),
+                Is.Not.EqualTo(NeutralLook.FocusMark),
                 "the button the focus left is not marked any more");
             Assert.That(onTheButton, Is.Not.EqualTo(onTheList), "the two pictures");
         });
@@ -259,7 +257,7 @@ public class FocusPictureTests
         _text.StartFrame();
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(Width, Height));
         _drawer.Draw(_list, UiScale.One, Font);

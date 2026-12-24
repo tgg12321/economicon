@@ -22,7 +22,6 @@ internal sealed class ScrollingAndSortingByIdTests
     private const long Frame = 7;
     private const long At = 1_000;
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with { WheelStep = Step };
     private static readonly int[] ColumnWidths = [40, 40];
     private static readonly string[] Headers = ["name", "price"];
     private static readonly string[] Names = ["cloth", "ale", "iron"];
@@ -37,6 +36,10 @@ internal sealed class ScrollingAndSortingByIdTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Scroll, $"\"wheelStep\": {{ \"pixels\": {Step} }}"),
+            Themes.Style(WidgetTree.List, $"\"wheelStep\": {{ \"pixels\": {Step} }}"),
+            Themes.Style(WidgetTree.Table, $"\"wheelStep\": {{ \"pixels\": {Step} }}")));
         _copy = new ScreenCopy();
     }
 
@@ -50,7 +53,7 @@ internal sealed class ScrollingAndSortingByIdTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.ScrollBy("page", -2, Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.ScrollBy("page", -2, At), Is.EqualTo(InputRefusal.None));
             Assert.That(_tree.ScrollOffsetOf(page), Is.EqualTo(2 * Step));
             Assert.That(TheStateOf(page), Does.Contain("scrollOffset=20"));
         });
@@ -66,7 +69,7 @@ internal sealed class ScrollingAndSortingByIdTests
         // page scrolls that page.
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.ScrollBy("inside", -1, Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.ScrollBy("inside", -1, At), Is.EqualTo(InputRefusal.None));
             Assert.That(_tree.ScrollOffsetOf(page), Is.EqualTo(Step));
         });
     }
@@ -79,7 +82,7 @@ internal sealed class ScrollingAndSortingByIdTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.ScrollBy("rows", -1, Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.ScrollBy("rows", -1, At), Is.EqualTo(InputRefusal.None));
             Assert.That(list.ScrollOffset, Is.EqualTo(Step));
         });
     }
@@ -92,7 +95,7 @@ internal sealed class ScrollingAndSortingByIdTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.ScrollBy("goods", -1, Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.ScrollBy("goods", -1, At), Is.EqualTo(InputRefusal.None));
             Assert.That(table.ScrollOffset, Is.EqualTo(Step));
         });
     }
@@ -107,7 +110,7 @@ internal sealed class ScrollingAndSortingByIdTests
         // go, which is what a player's wheel does there too.
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.ScrollBy("page", 3, Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.ScrollBy("page", 3, At), Is.EqualTo(InputRefusal.None));
             Assert.That(_tree.ScrollOffsetOf(page), Is.Zero);
         });
     }
@@ -118,7 +121,7 @@ internal sealed class ScrollingAndSortingByIdTests
         AddAButton("save");
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.ScrollBy("save", -1, Looks, At), Is.EqualTo(InputRefusal.TakesNoWheel));
+        Assert.That(_tree.ScrollBy("save", -1, At), Is.EqualTo(InputRefusal.TakesNoWheel));
     }
 
     [Test]
@@ -127,7 +130,7 @@ internal sealed class ScrollingAndSortingByIdTests
         AddTabsHoldingAPage();
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.ScrollBy("second", -1, Looks, At), Is.EqualTo(InputRefusal.Hidden));
+        Assert.That(_tree.ScrollBy("second", -1, At), Is.EqualTo(InputRefusal.Hidden));
     }
 
     [Test]
@@ -136,7 +139,7 @@ internal sealed class ScrollingAndSortingByIdTests
         AddAPage();
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.ScrollBy("ghost", -1, Looks, At), Is.EqualTo(InputRefusal.NoSuchWidget));
+        Assert.That(_tree.ScrollBy("ghost", -1, At), Is.EqualTo(InputRefusal.NoSuchWidget));
     }
 
     [Test]
@@ -150,10 +153,10 @@ internal sealed class ScrollingAndSortingByIdTests
             _tree.KindFor(WidgetTree.List),
             new WidgetLayout { Height = RowHeight * 2 },
             TheList(),
-            "rows");
+            id: "rows");
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.ScrollBy("rows", -1, Looks, At), Is.EqualTo(InputRefusal.Covered));
+        Assert.That(_tree.ScrollBy("rows", -1, At), Is.EqualTo(InputRefusal.Covered));
     }
 
     [Test]
@@ -164,7 +167,7 @@ internal sealed class ScrollingAndSortingByIdTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.SortBy("goods", 1, Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.SortBy("goods", 1, At), Is.EqualTo(InputRefusal.None));
             Assert.That(table.SortedColumn, Is.EqualTo(1));
             Assert.That(table.SortedDirection, Is.EqualTo(SortDirection.Ascending));
             Assert.That(table.SortedRows.ToArray(), Is.EqualTo(ByPriceSmallestFirst));
@@ -177,11 +180,11 @@ internal sealed class ScrollingAndSortingByIdTests
     {
         var table = AddATable(Headers);
         _tree.LayOut(Screen, Screen);
-        _ = _tree.SortBy("goods", 1, Looks, At);
+        _ = _tree.SortBy("goods", 1, At);
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.SortBy("goods", 1, Looks, At + 1), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.SortBy("goods", 1, At + 1), Is.EqualTo(InputRefusal.None));
             Assert.That(table.SortedDirection, Is.EqualTo(SortDirection.Descending));
             Assert.That(table.SortedRows.ToArray(), Is.EqualTo(ByPriceLargestFirst));
         });
@@ -193,7 +196,7 @@ internal sealed class ScrollingAndSortingByIdTests
         AddATable([]);
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.SortBy("goods", 1, Looks, At), Is.EqualTo(InputRefusal.TakesNoSort));
+        Assert.That(_tree.SortBy("goods", 1, At), Is.EqualTo(InputRefusal.TakesNoSort));
     }
 
     [Test]
@@ -202,7 +205,7 @@ internal sealed class ScrollingAndSortingByIdTests
         AddAList();
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.SortBy("rows", 0, Looks, At), Is.EqualTo(InputRefusal.TakesNoSort));
+        Assert.That(_tree.SortBy("rows", 0, At), Is.EqualTo(InputRefusal.TakesNoSort));
     }
 
     [Test]
@@ -212,7 +215,7 @@ internal sealed class ScrollingAndSortingByIdTests
         _tree.LayOut(Screen, Screen);
 
         var thrown = Assert.Throws<ArgumentOutOfRangeException>(
-            () => _tree.SortBy("goods", Headers.Length, Looks, At));
+            () => _tree.SortBy("goods", Headers.Length, At));
 
         Assert.Multiple(() =>
         {
@@ -228,7 +231,7 @@ internal sealed class ScrollingAndSortingByIdTests
         AddATable(Headers);
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.SortBy("ghost", 0, Looks, At), Is.EqualTo(InputRefusal.NoSuchWidget));
+        Assert.That(_tree.SortBy("ghost", 0, At), Is.EqualTo(InputRefusal.NoSuchWidget));
     }
 
     [Test]
@@ -241,10 +244,10 @@ internal sealed class ScrollingAndSortingByIdTests
             new TabsWidget(["one", "two"], RowHeight, PixelSize, Face, PixelSize));
         _tree.Add(tabs, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 });
         _tree.Add(
-            tabs, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, TheTable(Headers), "goods");
+            tabs, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, TheTable(Headers), id: "goods");
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.SortBy("goods", 0, Looks, At), Is.EqualTo(InputRefusal.Hidden));
+        Assert.That(_tree.SortBy("goods", 0, At), Is.EqualTo(InputRefusal.Hidden));
     }
 
     private static TableWidget TheTable(string[] headers) =>
@@ -261,9 +264,9 @@ internal sealed class ScrollingAndSortingByIdTests
             _tree.KindFor(WidgetTree.Scroll),
             new WidgetLayout { Height = PageHeight },
             null,
-            "page");
+            id: "page");
         _tree.Add(
-            page, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = ContentHeight }, null, "inside");
+            page, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = ContentHeight }, null, id: "inside");
         return page;
     }
 
@@ -273,7 +276,7 @@ internal sealed class ScrollingAndSortingByIdTests
             _tree.KindFor(WidgetTree.Button),
             new WidgetLayout { Grow = 1 },
             new ButtonWidget(id, Face, PixelSize),
-            id);
+            id: id);
 
     private void AddTabsHoldingAPage()
     {
@@ -285,7 +288,7 @@ internal sealed class ScrollingAndSortingByIdTests
         _tree.Add(tabs, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 });
         var second = _tree.Add(tabs, _tree.KindFor(WidgetTree.Scroll), new WidgetLayout { Grow = 1 });
         _tree.Add(
-            second, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = ContentHeight }, null, "second");
+            second, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = ContentHeight }, null, id: "second");
     }
 
     // A list shorter than its own rows, so the rows have somewhere to scroll to inside it.
@@ -297,7 +300,7 @@ internal sealed class ScrollingAndSortingByIdTests
             _tree.KindFor(WidgetTree.List),
             new WidgetLayout { Height = RowHeight * 2 },
             list,
-            "rows");
+            id: "rows");
         return list;
     }
 
@@ -309,7 +312,7 @@ internal sealed class ScrollingAndSortingByIdTests
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Height = RowHeight * 2 },
             table,
-            "goods");
+            id: "goods");
         return table;
     }
 

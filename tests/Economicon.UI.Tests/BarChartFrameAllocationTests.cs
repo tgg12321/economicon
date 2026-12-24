@@ -63,7 +63,7 @@ internal sealed class BarChartFrameAllocationTests
         {
             _chart.Show(_values, Ink);
             _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-            _tree.WriteDrawList(_list, default);
+            _tree.WriteDrawList(_list);
             report = _chart.Report;
         });
 
@@ -90,7 +90,7 @@ internal sealed class BarChartFrameAllocationTests
 
             _chart.Show(_values, Ink);
             _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-            _tree.WriteDrawList(_list, default);
+            _tree.WriteDrawList(_list);
         });
 
         Assert.That(allocated, Is.Zero);

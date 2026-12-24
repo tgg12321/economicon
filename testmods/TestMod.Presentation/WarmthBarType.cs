@@ -54,9 +54,11 @@ public sealed class WarmthBarType : WidgetType
 
     /// <summary>
     /// Writes the bar: its track over the whole widget, the warm part of it over the left of that, and the
-    /// number in the looks' text colour, so a mod's kind honours the looks the frame is drawn with.
+    /// number over them, each in a colour of the style the theme resolved for the mod's own type ID
+    /// (<see cref="Kind"/>), and in the mod's own colours where the theme styles the type nothing. A theme or
+    /// a data mod restyles a mod's kind the way it restyles the engine's.
     /// </summary>
-    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(list);
@@ -65,13 +67,19 @@ public sealed class WarmthBarType : WidgetType
         var glyphs = bar.Glyphs;
         ThrowIfThereIsNoRoom(list, glyphs.Length);
 
+        var style = tree.StyleOf(widget);
         var box = tree.RectangleOf(widget);
-        list.AddQuad(box, WarmthBar.Track);
+        list.AddQuad(box, style.Surface ?? WarmthBar.Track);
         list.AddQuad(
-            new LaidOutRect(box.X, box.Y, bar.FilledWidth(box.Width), box.Height), WarmthBar.Fill);
+            new LaidOutRect(box.X, box.Y, bar.FilledWidth(box.Width), box.Height),
+            style.Accent ?? WarmthBar.Fill);
         if (glyphs.Length > 0)
         {
-            list.AddGlyphRun(tree.ContentBoxOf(widget), bar.PixelSize, looks.Text, glyphs);
+            list.AddGlyphRun(
+                tree.ContentBoxOf(widget),
+                bar.PixelSize,
+                style.Foreground ?? NeutralLook.Text,
+                glyphs);
         }
     }
 

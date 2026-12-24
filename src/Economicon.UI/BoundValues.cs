@@ -140,7 +140,11 @@ public sealed partial class BoundValues<TView>
     /// before the world has published once. Widgets that are not charts pay it no attention.
     /// </param>
     public int Refresh(long tick) =>
-        RefreshedTexts() + RefreshedTruths() + AppendedPoints(tick) + ShownBarCharts();
+        RefreshedTexts()
+        + RefreshedTruths()
+        + RefilledTexts()
+        + AppendedPoints(tick)
+        + ShownBarCharts();
 
     private int RefreshedTexts()
     {

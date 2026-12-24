@@ -75,7 +75,7 @@ internal sealed class BoundValuesAllocationTests
             _ =>
             {
                 var clicked = tree.ReportPointer(
-                    new PointerFrame(1, 1) { WentDown = true, WentUp = true }, WidgetLooks.Neutral);
+                    new PointerFrame(1, 1) { WentDown = true, WentUp = true });
                 given = _bound.Clicked(tree, clicked);
             });
 

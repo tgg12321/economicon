@@ -32,6 +32,8 @@ internal sealed class RowsInTheTreeTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Table, $"\"wheelStep\": {{ \"pixels\": {RowHeight} }}")));
         _copy = new ScreenCopy();
     }
 
@@ -59,7 +61,7 @@ internal sealed class RowsInTheTreeTests
     {
         var widget = AddATable(RowHeight * 4, Headers);
         _tree.LayOut(Screen, Screen);
-        _ = _tree.SortBy("goods", 1, WidgetLooks.Neutral, 1_000);
+        _ = _tree.SortBy("goods", 1, 1_000);
         _tree.LayOut(Screen, Screen);
         _copy.Take(_tree, Frame);
 
@@ -71,7 +73,7 @@ internal sealed class RowsInTheTreeTests
     {
         var widget = AddATable(RowHeight * 4, Headers);
         _tree.LayOut(Screen, Screen);
-        _ = _tree.ScrollBy("goods", -1, WidgetLooks.Neutral with { WheelStep = RowHeight }, 1_000);
+        _ = _tree.ScrollBy("goods", -1, 1_000);
         _tree.LayOut(Screen, Screen);
         _copy.Take(_tree, Frame);
 
@@ -172,7 +174,7 @@ internal sealed class RowsInTheTreeTests
             _tree.KindFor(WidgetTree.List),
             new WidgetLayout { Height = RowHeight * 2 },
             new ListWidget(new WrittenRows([Names]), RowHeight, Face, PixelSize),
-            "rows");
+            id: "rows");
         _tree.LayOut(Screen, Screen);
         _copy.Take(_tree, Frame);
 
@@ -203,7 +205,7 @@ internal sealed class RowsInTheTreeTests
             _tree.KindFor(WidgetTree.List),
             new WidgetLayout { Height = RowHeight * 2 },
             new ListWidget(source, RowHeight, Face, PixelSize),
-            "rows");
+            id: "rows");
         _tree.LayOut(Screen, Screen);
         _copy.Take(_tree, Frame);
 
@@ -253,7 +255,7 @@ internal sealed class RowsInTheTreeTests
             tree.KindFor(LedgerType.Ledger),
             new WidgetLayout { Height = RowHeight },
             new LedgerRows(new WrittenRows([Names])),
-            "ledger");
+            id: "ledger");
         tree.LayOut(Screen, Screen);
         _copy.Take(tree, Frame);
 
@@ -274,10 +276,10 @@ internal sealed class RowsInTheTreeTests
             tree.KindFor(LedgerType.Ledger),
             new WidgetLayout { Height = RowHeight },
             new LedgerRows(new WrittenRows([Names])),
-            "ledger");
+            id: "ledger");
         tree.LayOut(Screen, Screen);
 
-        var refusal = tree.ScrollBy("ledger", -2, WidgetLooks.Neutral, 1_000);
+        var refusal = tree.ScrollBy("ledger", -2, 1_000);
         _copy.Take(tree, Frame);
 
         Assert.Multiple(() =>
@@ -295,7 +297,7 @@ internal sealed class RowsInTheTreeTests
             new WidgetLayout { Height = height },
             new TableWidget(
                 new WrittenRows([Names, Prices]), ColumnWidths, RowHeight, Face, PixelSize, headers),
-            "goods");
+            id: "goods");
 
     // Every row one widget carries, as "<source row>:<cell>,<cell>", in the order the copy holds them.
     private string TheRowsOf(int widget) => Rows.Of(_copy, widget);

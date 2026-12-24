@@ -220,7 +220,7 @@ public sealed class LayoutLoad : IDisposable
     {
         _tree.LayOut(_widthInPixels, _heightInPixels, _scale);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = TableLoad.Tints });
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, _scale);
         _frame++;
         _framesRun++;
@@ -244,7 +244,7 @@ public sealed class LayoutLoad : IDisposable
             tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Height = TableHeight },
             table,
-            "table");
+            id: "table");
         var nested = tree.Add(WidgetTree.Root, columnKind, new WidgetLayout { Grow = 1 }, id: "nested");
 
         var remaining = widgets - tree.Count;

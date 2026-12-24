@@ -6,7 +6,8 @@ namespace Economicon.UI;
 
 /// <summary>
 /// The <c>engine:list</c> kind: the rows of one <see cref="ListWidget"/> that its box reaches, each across
-/// the whole width of the list, with the row the pointer picked in its own colour.
+/// the whole width of the list, in the colours of the style of its kind and class, with the row the pointer
+/// picked in that style's accent.
 /// </summary>
 internal sealed class ListType() : WidgetType(WidgetTree.List)
 {
@@ -17,22 +18,24 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
         return rows.RowTextsRebuilt;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var rows = tree.StateOf<ListWidget>(widget);
         ThrowIfThereIsNoRoom(list, rows.RowsLaidOut);
 
-        var tints = looks.List;
-        list.AddQuad(tree.RectangleOf(widget), tints.Background);
+        ref readonly var style = ref tree.StyleOf(widget);
+        var picked = style.Accent ?? NeutralLook.SelectedRow;
+        var behindARow = style.Surface ?? NeutralLook.RowBackground;
+        var ink = style.Foreground ?? NeutralLook.Text;
+        list.AddQuad(tree.RectangleOf(widget), style.Background ?? NeutralLook.Background);
         foreach (var row in rows.RowsShown)
         {
             var box = rows.RectangleOf(row);
-            list.AddQuad(box, row.Row == rows.SelectedRow ? tints.SelectedRow : tints.RowBackground);
+            list.AddQuad(box, row.Row == rows.SelectedRow ? picked : behindARow);
             var glyphs = rows.GlyphsOf(row);
             if (glyphs.Length > 0)
             {
-                list.AddGlyphRun(box, rows.PixelSize, tints.Text, glyphs);
+                list.AddGlyphRun(box, rows.PixelSize, ink, glyphs);
             }
         }
     }

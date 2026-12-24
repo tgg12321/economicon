@@ -109,6 +109,7 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+    private bool _swallowingAPress;
 
     // The widget whose press this frame belongs to, which its kind is offered the frame for. An index and
     // not a handle: it is read inside the one report that set it and never outlives it.
@@ -241,31 +242,11 @@ public sealed partial class WidgetTree
             ? handle.Widget
             : NoWidget;
 
-    /// <summary>Whether the pointer is over this widget, as the last report of where it is left things.</summary>
-    public bool IsHovered(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return WidgetOf(_hovered) == widget;
-    }
-
-    /// <summary>Whether this widget is being pressed, as the last report of the pointer's button left things.</summary>
-    public bool IsPressed(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return WidgetOf(_pressed) == widget;
-    }
-
-    /// <summary>Whether a widget's kind answers the pointer at all. A container does not; a button does.</summary>
-    public bool TakesPointer(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
-    }
-
     /// <summary>
-    /// Adds a widget of one kind under a parent, holding the state that kind reads, under the ID it is
-    /// named by inside this screen. All of a parent's children must be added together: the tree keeps them
-    /// in one span so that laying out reads them in order.
+    /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's
+    /// children must be added together: the tree keeps them in one span so that laying out reads them in
+    /// order. The style class, where one is given, is the class this widget is drawn by over the plain style
+    /// of its kind: a name a game or a mod picks, such as <c>header</c>.
     ///
     /// <para>
     /// The ID is what an agent drives the widget by (see <see cref="IdOf"/>). A widget added without one is
@@ -273,7 +254,13 @@ public sealed partial class WidgetTree
     /// one, or one starting with <c>/</c>, which is how a place is written, is refused.
     /// </para>
     /// </summary>
-    public int Add(int parent, int kind, WidgetLayout layout, object? state = null, string? id = null)
+    public int Add(
+        int parent,
+        int kind,
+        WidgetLayout layout,
+        object? state = null,
+        string? styleClass = null,
+        string? id = null)
     {
         ThrowIfNotAWidget(parent);
         _types.ThrowIfNotAKind(kind);
@@ -285,24 +272,21 @@ public sealed partial class WidgetTree
             ThrowIfNotAnId(id);
         }
 
-        if (Count == _widgets.Length)
-        {
-            Array.Resize(ref _widgets, _widgets.Length * 2);
-            Array.Resize(ref _states, _widgets.Length);
-            Array.Resize(ref _ids, _widgets.Length);
-        }
-
+        MakeRoomForOneMore();
         var widget = Count++;
         _widgets[widget] = new Widget
         {
             Kind = kind,
-            Layout = layout,
+            Asked = layout,
             Parent = parent,
             Serial = ++_serials,
             ShownChild = EveryChild,
+            StyleClass = styleClass,
+            Style = StyleFor(kind, styleClass),
         };
         _states[widget] = state;
         TakeTheId(widget, id);
+        _widgets[widget].Layout = LaidOutUnderItsStyle(widget);
 
         ref var holder = ref _widgets[parent];
         if (holder.ChildCount == 0)
@@ -315,12 +299,25 @@ public sealed partial class WidgetTree
         if (_types.TypeOf(kind) is not null)
         {
             TakeIntoTheDrawn(widget);
+            TellTheKindItWasRestyled(widget);
         }
 
         // The widget has never been laid out, and its parent has one more child to place.
         ReportChanged(widget);
         ReportChanged(parent);
         return widget;
+    }
+
+    private void MakeRoomForOneMore()
+    {
+        if (Count < _widgets.Length)
+        {
+            return;
+        }
+
+        Array.Resize(ref _widgets, _widgets.Length * 2);
+        Array.Resize(ref _states, _widgets.Length);
+        Array.Resize(ref _ids, _widgets.Length);
     }
 
     /// <summary>
@@ -345,6 +342,11 @@ public sealed partial class WidgetTree
         };
         Count = 1;
         _drawnCount = 0;
+
+        // The root is built afresh above, so its style and the layout its style fills in are resolved again:
+        // a screen rebuilt under a theme is drawn in that theme, not in none.
+        _widgets[Root].Style = StyleFor(ColumnKind, null);
+        _widgets[Root].Layout = LaidOutUnderItsStyle(Root);
     }
 
     private void TakeIntoTheDrawn(int widget)

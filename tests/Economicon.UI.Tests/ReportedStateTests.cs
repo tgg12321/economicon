@@ -51,7 +51,7 @@ internal sealed class ReportedStateTests
     {
         var button = Added(WidgetTree.Button, new ButtonWidget("buy", Face, PixelSize));
         _tree.LayOut(Screen, Screen);
-        _tree.ReportPointer(new PointerFrame(1, 1) { WentDown = true }, WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(1, 1) { WentDown = true });
         _copy.Take(_tree, Frame);
 
         Assert.That(TheStateOf(button), Is.EqualTo("pressed=true"));
@@ -279,7 +279,7 @@ internal sealed class ReportedStateTests
         protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
 
         protected internal override void WriteDrawList(
-            WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+            WidgetTree tree, int widget, UiDrawList list)
         {
         }
 

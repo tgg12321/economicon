@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Render;
 using Economicon.UI;
 using Economicon.UI.Tests;
 using NUnit.Framework;
@@ -103,6 +104,26 @@ public class WarmthBarTests
     }
 
     [Test]
+    public void WriteDrawList_ABarAThemeStylesByItsTypeId_PaintsItInThatStylesColours()
+    {
+        _tree.Restyle(Themes.Resolved(Themes.Style(
+            WarmthBarType.Kind,
+            """
+            "surface": "#010101",
+            "accent": "#020202",
+            "foreground": "#030303"
+            """)));
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(new Rgba(1, 1, 1, 255)), "the track");
+            Assert.That(_list.Quads[1].Tint, Is.EqualTo(new Rgba(2, 2, 2, 255)), "the fill");
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(new Rgba(3, 3, 3, 255)), "the number");
+        });
+    }
+
+    [Test]
     public void WriteDrawList_ABarWithNoWarmthAtAll_PaintsItsTrackAlone()
     {
         _bar.Warmth = 0;
@@ -169,21 +190,21 @@ public class WarmthBarTests
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
     }
     [Test]
     public void Click_TheModsOwnWidgetByItsId_WarmsItToTheMiddleOfItsTrack()
     {
         var bar = new WarmthBar(new FixedAdvanceFontFace(), PixelSize, Warmest);
         _tree.Add(
-            WidgetTree.Root, _tree.KindFor(WarmthBarType.Kind), new WidgetLayout { Grow = 1 }, bar, "warmth");
+            WidgetTree.Root, _tree.KindFor(WarmthBarType.Kind), new WidgetLayout { Grow = 1 }, bar, id: "warmth");
         _tree.LayOut(ScreenWidth, ScreenHeight);
 
         // The click lands at the middle of the bar, which is the warmth the mod's own kind reads off the
         // pointer: a kind the engine knows nothing about is driven by ID through the same path as its own.
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.Click("warmth", WidgetLooks.Neutral, 0), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.Click("warmth", 0), Is.EqualTo(InputRefusal.None));
             Assert.That(bar.Warmth, Is.EqualTo(Warmest / 2));
         });
     }

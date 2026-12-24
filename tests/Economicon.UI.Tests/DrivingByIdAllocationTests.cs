@@ -31,13 +31,13 @@ internal sealed class DrivingByIdAllocationTests
             _tree.KindFor(WidgetTree.Checkbox),
             new WidgetLayout { Grow = 1 },
             new CheckboxWidget("pause", new FixedAdvanceFontFace(), PixelSize),
-            "pause");
+            id: "pause");
         _tree.Add(
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.TextField),
             new WidgetLayout { Grow = 1 },
             new TextFieldWidget(new FixedAdvanceFontFace(), PixelSize),
-            "name");
+            id: "name");
         var kinds = new[] { _tree.KindFor(WidgetTree.Row), _tree.KindFor(WidgetTree.Column) };
         var parents = new List<int> { WidgetTree.Root };
         for (var parent = 0; _tree.Count < Widgets - 2; parent++)
@@ -59,7 +59,7 @@ internal sealed class DrivingByIdAllocationTests
         var allocated = Allocation.Measure(
             WarmUpInputs,
             MeasuredInputs,
-            run => refusal = _tree.Click("pause", WidgetLooks.Neutral, run));
+            run => refusal = _tree.Click("pause", run));
 
         Assert.Multiple(() =>
         {
@@ -103,7 +103,7 @@ internal sealed class DrivingByIdAllocationTests
         var refusal = InputRefusal.None;
 
         var allocated = Allocation.Measure(
-            WarmUpInputs, MeasuredInputs, run => refusal = _tree.Click("nothing", WidgetLooks.Neutral, run));
+            WarmUpInputs, MeasuredInputs, run => refusal = _tree.Click("nothing", run));
 
         Assert.Multiple(() =>
         {

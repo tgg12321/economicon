@@ -108,13 +108,13 @@ public partial class GameHostTests
                     Padding = new Padding(FieldInset, FieldInset, FieldInset, FieldInset),
                 },
                 written,
-                "order-slip");
+                id: "order-slip");
             tree.Add(
                 WidgetTree.Root,
                 tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = WidgetScreen.Pixels, Height = FieldHeight },
                 new ButtonWidget("buy", face, FieldPixelSize),
-                "button");
+                id: "button");
             return widget;
         });
         slip = written;

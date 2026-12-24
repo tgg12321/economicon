@@ -95,7 +95,7 @@ internal sealed class ScreenCopyAllocationTests
                 button,
                 new WidgetLayout { Height = RowHeight },
                 new ButtonWidget("buy", face, PixelSize),
-                named ? $"buy-{widget}" : null);
+                id: named ? $"buy-{widget}" : null);
         }
 
         tree.LayOut(Screen, Screen);

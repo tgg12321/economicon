@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Cli.WithoutSdl.Tests</RootNamespace>
   </PropertyGroup>
@@ -14,5 +14,20 @@
     <!-- The assembly that declares SDL's own P/Invokes, which is where a resolver that refuses to load the
          native library is set. Already the engine's SDL package; nothing new. -->
     <PackageReference Include="ppy.SDL3-CS" />
+    <!-- The stand-in mod whose world a serve here runs, as the other serve tests run it. -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
+    <!-- A serve is driven here exactly as the serve tests drive one - started on a thread, found by its
+         connection file, asked through 'econ call', stopped by a request - so the same helpers do it, rather
+         than a second set that could drift from them (the CLI makes its internals visible here for them). -->
+    <Compile Include="../Economicon.Cli.Tests/ControlCaller.cs" Link="ControlCaller.cs" />
+    <Compile Include="../Economicon.Cli.Tests/FakeClock.cs" Link="FakeClock.cs" />
+    <Compile Include="../Economicon.Cli.Tests/RunsFolder.cs" Link="RunsFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ScenarioFolder.cs" Link="ScenarioFolder.cs" />
+    <Compile Include="../Economicon.Cli.Tests/IServeThread.cs" Link="IServeThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/MainThreadServes.cs" Link="MainThreadServes.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeOnItsOwnThread.cs" Link="ServeOnItsOwnThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeOnTheMainThread.cs" Link="ServeOnTheMainThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/ServeThread.cs" Link="ServeThread.cs" />
+    <Compile Include="../Economicon.Cli.Tests/Serving.cs" Link="Serving.cs" />
   </ItemGroup>
 </Project>

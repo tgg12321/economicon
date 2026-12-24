@@ -42,12 +42,11 @@ public sealed class OrderSlipType : WidgetType
     }
 
     /// <summary>
-    /// Writes the slip: its paper over the whole widget, the order in the looks' text colour, and the caret
-    /// where it stands while the slip holds the keyboard, so a mod's kind honours the looks the frame is
-    /// drawn with.
+    /// Writes the slip: its paper over the whole widget, the order in its style's text colour, and the caret
+    /// where it stands while the slip holds the keyboard, so a mod's own kind is styled by a theme exactly as
+    /// the engine's kinds are.
     /// </summary>
-    protected override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(list);
@@ -56,15 +55,16 @@ public sealed class OrderSlipType : WidgetType
         var glyphs = slip.Glyphs;
         ThrowIfThereIsNoRoom(list, glyphs.Length);
 
+        ref readonly var style = ref tree.StyleOf(widget);
         var box = tree.ContentBoxOf(widget);
-        list.AddQuad(tree.RectangleOf(widget), OrderSlip.Paper);
+        list.AddQuad(tree.RectangleOf(widget), style.Background ?? OrderSlip.Paper);
         if (glyphs.Length > 0)
         {
             list.AddGlyphRun(
                 new LaidOutRect(
                     box.X - slip.Editable.ScrollInPixels, box.Y, slip.LaidOut.Width, box.Height),
                 slip.PixelSize,
-                looks.Text,
+                style.Foreground ?? NeutralLook.Text,
                 glyphs);
         }
 
@@ -78,7 +78,7 @@ public sealed class OrderSlipType : WidgetType
                     box.Y,
                     CaretThickness,
                     box.Height),
-                looks.TextField.Caret);
+                style.Caret ?? NeutralLook.Caret);
         }
     }
 

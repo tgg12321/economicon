@@ -53,22 +53,22 @@ internal sealed class ScreenCopyJsonTests
             new TabsWidget(TabHeaders, HeaderHeight, HeaderPadding, Face, PixelSize));
 
         var label = _tree.Add(
-            top, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("goods", Face, PixelSize), "label");
+            top, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("goods", Face, PixelSize), id: "label");
         _button = _tree.Add(
-            top, _tree.KindFor(WidgetTree.Button), Filling, new ButtonWidget("buy", Face, PixelSize), "buy");
+            top, _tree.KindFor(WidgetTree.Button), Filling, new ButtonWidget("buy", Face, PixelSize), id: "buy");
         _tree.Add(
             top,
             _tree.KindFor(WidgetTree.Button),
             Filling,
             new ButtonWidget("sell", Face, PixelSize) { Enabled = false },
-            "sell");
+            id: "sell");
 
         var chosen = _tree.Add(_tabs, _tree.KindFor(WidgetTree.Row), Filling, id: "goods-tab");
         var other = _tree.Add(_tabs, _tree.KindFor(WidgetTree.Row), Filling, id: "other-tab");
         _tree.Add(
-            chosen, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("shown", Face, PixelSize), "shown");
+            chosen, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("shown", Face, PixelSize), id: "shown");
         _tree.Add(
-            other, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("hidden", Face, PixelSize), "hidden");
+            other, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("hidden", Face, PixelSize), id: "hidden");
 
         _tree.StateOf<TextFieldWidget>(_field).Editable.Show("before");
 
@@ -124,7 +124,7 @@ internal sealed class ScreenCopyJsonTests
             new WidgetLayout { Height = 3 * RowHeight },
             new TableWidget(
                 new WrittenRows([Goods, Prices]), ColumnWidths, RowHeight, Face, PixelSize, ColumnHeaders),
-            "goods");
+            id: "goods");
         tree.LayOut(Screen, Screen, ThreeToTwo);
         _copy.Take(tree, frame: 7, rowLimit: 2);
 

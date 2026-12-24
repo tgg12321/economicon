@@ -22,7 +22,6 @@ internal sealed class DrivingByIdTests
     private const long Frame = 7;
     private const long At = 1_000;
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral;
 
     private WidgetTree _tree = null!;
     private ScreenCopy _copy = null!;
@@ -42,7 +41,7 @@ internal sealed class DrivingByIdTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.Click("save", Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.Click("save", At), Is.EqualTo(InputRefusal.None));
             Assert.That(TheStateOf(button), Is.EqualTo("pressed=true"));
         });
     }
@@ -56,7 +55,7 @@ internal sealed class DrivingByIdTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.Click("pause", Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.Click("pause", At), Is.EqualTo(InputRefusal.None));
             Assert.That(TheStateOf(widget), Does.Contain("checked=true"));
         });
     }
@@ -70,7 +69,7 @@ internal sealed class DrivingByIdTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.Click("/0", Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.Click("/0", At), Is.EqualTo(InputRefusal.None));
             Assert.That(checkbox.Checked, Is.True);
         });
     }
@@ -85,7 +84,7 @@ internal sealed class DrivingByIdTests
         // second row, not the third one the middle of the whole list would land in.
         Assert.Multiple(() =>
         {
-            Assert.That(_tree.Click("rows", Looks, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.Click("rows", At), Is.EqualTo(InputRefusal.None));
             Assert.That(list.SelectedRow, Is.EqualTo(1));
         });
     }
@@ -96,7 +95,7 @@ internal sealed class DrivingByIdTests
         Added(WidgetTree.Button, Button(), "save");
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.Click("cancel", Looks, At), Is.EqualTo(InputRefusal.NoSuchWidget));
+        Assert.That(_tree.Click("cancel", At), Is.EqualTo(InputRefusal.NoSuchWidget));
     }
 
     [Test]
@@ -105,7 +104,7 @@ internal sealed class DrivingByIdTests
         AddTabs();
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.Click("second", Looks, At), Is.EqualTo(InputRefusal.Hidden));
+        Assert.That(_tree.Click("second", At), Is.EqualTo(InputRefusal.Hidden));
     }
 
     [Test]
@@ -118,7 +117,7 @@ internal sealed class DrivingByIdTests
 
         // A disabled button takes no pointer, so what the pointer hits says nothing about why: the refusal
         // comes from the widget's own state.
-        Assert.That(_tree.Click("save", Looks, At), Is.EqualTo(InputRefusal.Disabled));
+        Assert.That(_tree.Click("save", At), Is.EqualTo(InputRefusal.Disabled));
     }
 
     [Test]
@@ -132,12 +131,12 @@ internal sealed class DrivingByIdTests
             _tree.KindFor(WidgetTree.Button),
             new WidgetLayout { Width = Screen, Height = Screen },
             Button(),
-            "save");
+            id: "save");
         _tree.LayOut(Screen, Screen);
 
         // Nothing clips the button down to the row holding it, so it reaches under the sibling drawn after
         // it, and that sibling holds the middle of the button.
-        Assert.That(_tree.Click("save", Looks, At), Is.EqualTo(InputRefusal.Covered));
+        Assert.That(_tree.Click("save", At), Is.EqualTo(InputRefusal.Covered));
     }
 
     [Test]
@@ -145,13 +144,13 @@ internal sealed class DrivingByIdTests
     {
         var scroll = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Scroll), new WidgetLayout { Height = Half });
         var kind = _tree.KindFor(WidgetTree.Button);
-        _tree.Add(scroll, kind, new WidgetLayout { Width = Screen, Height = Half }, Button(), "first");
-        _tree.Add(scroll, kind, new WidgetLayout { Width = Screen, Height = Half }, Button(), "second");
+        _tree.Add(scroll, kind, new WidgetLayout { Width = Screen, Height = Half }, Button(), id: "first");
+        _tree.Add(scroll, kind, new WidgetLayout { Width = Screen, Height = Half }, Button(), id: "second");
         _tree.LayOut(Screen, Screen);
         _tree.ScrollTo(scroll, Half);
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.Click("first", Looks, At), Is.EqualTo(InputRefusal.Covered));
+        Assert.That(_tree.Click("first", At), Is.EqualTo(InputRefusal.Covered));
     }
 
     [Test]
@@ -160,7 +159,7 @@ internal sealed class DrivingByIdTests
         Added(WidgetTree.Text, new TextWidget("warmth", new FixedAdvanceFontFace(), PixelSize), "title");
         _tree.LayOut(Screen, Screen);
 
-        Assert.That(_tree.Click("title", Looks, At), Is.EqualTo(InputRefusal.TakesNoPointer));
+        Assert.That(_tree.Click("title", At), Is.EqualTo(InputRefusal.TakesNoPointer));
     }
 
     [Test]
@@ -256,7 +255,7 @@ internal sealed class DrivingByIdTests
     private static TextFieldWidget Field() => new(new FixedAdvanceFontFace(), PixelSize);
 
     private int Added(NamespacedId kind, object? state, string? id) =>
-        _tree.Add(WidgetTree.Root, _tree.KindFor(kind), new WidgetLayout { Grow = 1 }, state, id);
+        _tree.Add(WidgetTree.Root, _tree.KindFor(kind), new WidgetLayout { Grow = 1 }, state, id: id);
 
     // A list of ten rows of twenty, twice as tall as the container showing it, so that the middle of what is
     // visible of it and the middle of the whole of it are different rows.
@@ -271,7 +270,7 @@ internal sealed class DrivingByIdTests
         var list = new ListWidget(new WrittenRows([names]), RowHeight, new FixedAdvanceFontFace(), PixelSize);
         var scroll = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Scroll), new WidgetLayout { Height = Half });
         _tree.Add(
-            scroll, _tree.KindFor(WidgetTree.List), new WidgetLayout { Height = Screen }, list, "rows");
+            scroll, _tree.KindFor(WidgetTree.List), new WidgetLayout { Height = Screen }, list, id: "rows");
         return list;
     }
 
@@ -284,8 +283,8 @@ internal sealed class DrivingByIdTests
             new WidgetLayout { Grow = 1 },
             new TabsWidget(["one", "two"], RowHeight, 2, new FixedAdvanceFontFace(), PixelSize));
         var kind = _tree.KindFor(WidgetTree.Button);
-        _tree.Add(tabs, kind, new WidgetLayout { Grow = 1 }, Button(), "first");
-        _tree.Add(tabs, kind, new WidgetLayout { Grow = 1 }, Button(), "second");
+        _tree.Add(tabs, kind, new WidgetLayout { Grow = 1 }, Button(), id: "first");
+        _tree.Add(tabs, kind, new WidgetLayout { Grow = 1 }, Button(), id: "second");
     }
 
     private bool IsFocusedInTheNextTree(int widget)

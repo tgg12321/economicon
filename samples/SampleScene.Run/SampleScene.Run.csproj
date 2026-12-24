@@ -16,6 +16,16 @@
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <!-- Its own tests drive its command line and its failures from inside, as econ's tests drive econ's. -->
     <InternalsVisibleTo Include="SampleScene.Run.Tests" />
+    <!-- And the tests that start a run asking for control and drive it with the client that ships: those
+         need a real device, so they live in a project of their own (work/m4-control-screenshots, T9). -->
+    <InternalsVisibleTo Include="SampleScene.Control.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
+         into each of them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
+    <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the

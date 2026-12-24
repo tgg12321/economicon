@@ -31,7 +31,7 @@ public sealed class WarmthSparkType : WidgetType
     /// widget's own rectangle. The clip is the one the tree set, so the line is cut to the area the widget
     /// was given exactly as an engine chart's lines are.
     /// </summary>
-    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(list);

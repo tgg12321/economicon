@@ -5,7 +5,7 @@ namespace Economicon.UI;
 /// <summary>
 /// The state of one widget of the <c>engine:tooltip</c> kind: the note it shows, the widget it belongs to,
 /// and where the last layout put it. A tooltip is open while the pointer has rested on that widget for the
-/// delay the frame's looks give, and it closes the moment the pointer leaves it; nothing else opens or
+/// delay its own style gives, and it closes the moment the pointer leaves it; nothing else opens or
 /// closes it, so a frame of the pointer is all it is told.
 /// </summary>
 /// <remarks>
@@ -63,16 +63,16 @@ public sealed class TooltipWidget
 
     /// <summary>
     /// Whether the tooltip is open: the pointer is over the widget it belongs to and has rested there for
-    /// the delay in <paramref name="looks"/>. A widget that is gone, or a pointer that has left the screen,
-    /// leaves it closed.
+    /// <paramref name="delayInMilliseconds"/>, which is what the tooltip's own style sets. A widget that is
+    /// gone, or a pointer that has left the screen, leaves it closed.
     /// </summary>
-    public bool IsOpen(WidgetTree tree, WidgetLooks looks)
+    public bool IsOpen(WidgetTree tree, int delayInMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(tree);
         var owner = tree.WidgetOf(Owner);
         return owner != WidgetTree.NoWidget
             && tree.IsHovered(owner)
-            && tree.MillisecondsHovered >= looks.Tooltip.DelayInMilliseconds;
+            && tree.MillisecondsHovered >= delayInMilliseconds;
     }
 
     /// <summary>

@@ -18,6 +18,10 @@ public class ControlListenerTests
     // enough to stay a fast test: a drain takes microseconds when the client is reading.
     private static readonly TimeSpan WhileTheClientReadsNothing = TimeSpan.FromMilliseconds(100);
 
+    // How long an accept waits for a client that has already connected: long enough for a busy PC to get
+    // round to it, short enough that a listener the client never reaches fails rather than hangs.
+    private static readonly TimeSpan WhileAListenerTakesAClient = TimeSpan.FromSeconds(5);
+
     private string _name = string.Empty;
 
     [SetUp]
@@ -29,7 +33,7 @@ public class ControlListenerTests
     {
         using var listener = ControlListener.Start(_name);
 
-        Assert.That(listener.Endpoint, EndpointThisMachineAloneReaches($"pipe://{_name}"));
+        Assert.That(listener.Endpoint, EndpointThisMachineAloneReaches(_name));
     }
 
     [Test]
@@ -106,6 +110,43 @@ public class ControlListenerTests
     public Task Drain_OfALoopbackConnectionClosedBeforeTheClientRead_StillDeliversWhatTheHostWrote() =>
         AssertWhatTheHostWroteArrivesThoughItClosedFirst(ControlListener.StartOnLoopback());
 
+    // How every `econ call` ends: the client has its answer and is gone before the host drains. macOS alone
+    // refused the drain there, and the host reported each answered client as lost.
+    [Test]
+    public async Task Drain_OfALoopbackClientThatHasAlreadyGone_ReportsNothing()
+    {
+        using var listener = ControlListener.StartOnLoopback();
+        var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+        await (await ConnectTo(listener.Endpoint)).DisposeAsync();
+        await using var connection = await accepted;
+
+        // Reading the end of the stream is what proves the client's close has arrived.
+        var atTheEnd = await connection.ReadAsync(new byte[1], TestContext.CurrentContext.CancellationToken);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atTheEnd, Is.Zero);
+            Assert.That(() => ControlListener.Drain(connection), Throws.Nothing);
+        });
+    }
+
+    // The connection a killed client leaves: its socket may refuse everything a drain asks of it.
+    [Test]
+    public async Task Drain_OfALoopbackConnectionThatHasBroken_ReportsNothing()
+    {
+        using var listener = ControlListener.StartOnLoopback();
+        var accepted = listener.AcceptAsync(TestContext.CurrentContext.CancellationToken);
+        await using var client = (NetworkStream)await ConnectTo(listener.Endpoint);
+        await using var connection = await accepted;
+
+        // Closing at once, with nothing sent on its way, resets the connection: what a killed client does.
+        client.Socket.LingerState = new LingerOption(enable: true, seconds: 0);
+        client.Socket.Dispose();
+        Assert.That(() => connection.ReadByte(), Throws.InstanceOf<IOException>(), "the reset has arrived");
+
+        Assert.That(() => ControlListener.Drain(connection), Throws.Nothing);
+    }
+
     // Nagle's algorithm holds a small write back until the other side acknowledges the one before it, and
     // Linux acknowledges a loopback segment as much as 40 ms late. A request written as a header and then
     // its content, answered the same way, waits a late acknowledgement in each direction: 88 ms a round trip
@@ -129,7 +170,7 @@ public class ControlListenerTests
         Assert.That(async () => await ConnectTo($"pipe://{_name}", millisecondsToWait: 250), Throws.Exception);
 
     [Test]
-    public async Task Start_AfterAListenerOfTheSameNameWasClosed_TakesTheSameEndpointAndServesAgain()
+    public async Task Start_AfterAListenerOfTheSameNameWasClosed_ServesAgainOnAnAddressOfItsOwn()
     {
         string first;
         using (var closed = ControlListener.Start(_name))
@@ -145,7 +186,42 @@ public class ControlListenerTests
         Assert.Multiple(() =>
         {
             Assert.That(connection, Is.Not.Null);
-            Assert.That(second.Endpoint, EndpointThisMachineAloneReaches(first));
+            Assert.That(second.Endpoint, EndpointThisMachineAloneReaches(_name));
+            Assert.That(second.Endpoint, Is.Not.EqualTo(first));
+        });
+    }
+
+    [Test]
+    public async Task Start_TwiceUnderOneName_LetsAClientOfOneListenerReachThatListenerAndNoOther()
+    {
+        using var first = ControlListener.Start(_name);
+        using var second = ControlListener.Start(_name);
+
+        // The first listener is the one already waiting, so a name the two shared would hand it the client
+        // that addressed the second: what the connection file of two hosts named alike would lead to. Each
+        // accept is given up on rather than waited for forever, so a listener the client never reaches
+        // fails this test instead of hanging it.
+        using var noClientForTheFirst = new CancellationTokenSource();
+        using var theSecondsClient = new CancellationTokenSource(WhileAListenerTakesAClient);
+        var acceptedByFirst = first.AcceptAsync(noClientForTheFirst.Token);
+        var acceptedBySecond = second.AcceptAsync(theSecondsClient.Token);
+
+        await using var client = await ConnectTo(second.Endpoint);
+        Assert.That(
+            async () => await acceptedBySecond,
+            Throws.Nothing,
+            "the listener the client addressed never took it");
+        await using var connection = await acceptedBySecond;
+        await noClientForTheFirst.CancelAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second.Endpoint, Is.Not.EqualTo(first.Endpoint));
+            Assert.That(connection, Is.Not.Null);
+            Assert.That(
+                async () => await acceptedByFirst,
+                Throws.InstanceOf<OperationCanceledException>(),
+                "the client reached the listener it did not address");
         });
     }
 
@@ -201,9 +277,12 @@ public class ControlListenerTests
             $"Windows runs this process as {identity.Name} ({identity.User}), owning what it creates as {identity.Owner}.");
     }
 
-    // A pipe keeps its name, while a loopback listener is given a fresh port each time it binds.
-    private static IResolveConstraint EndpointThisMachineAloneReaches(string pipeEndpoint) =>
-        OperatingSystem.IsWindows() ? Is.EqualTo(pipeEndpoint) : Does.StartWith("tcp://127.0.0.1:");
+    // A pipe is named after what the host asked for and then after the listener itself, and a loopback
+    // listener is given a fresh port each time it binds: either way the address is one listener's own.
+    private static StartsWithConstraint EndpointThisMachineAloneReaches(string namedAfter) =>
+        OperatingSystem.IsWindows()
+            ? Does.StartWith($"pipe://{namedAfter}-")
+            : Does.StartWith("tcp://127.0.0.1:");
 
     // The host writes its last word and closes while the client is reading nothing, and the client comes to
     // read only once the close is long past. A client that waited for the close instead would wait for a

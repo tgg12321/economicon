@@ -130,7 +130,7 @@ internal sealed class ScreenReadsAllocationTests : IDisposable
                 button,
                 new WidgetLayout { Height = RowHeight },
                 new ButtonWidget("buy", face, PixelSize),
-                $"buy-{widget}");
+                id: $"buy-{widget}");
         }
 
         screen.LayOut(ScreenWidth, ScreenHeight);

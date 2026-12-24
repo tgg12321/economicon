@@ -244,7 +244,7 @@ public sealed class WidgetPanels
             _tooltips[panel] = new TooltipWidget(
                 LabelFor("tip", panel), _face, PixelSize, LongestLabel, new Padding(4, 2, 4, 2));
             _tree.Add(
-                WidgetTree.Root, tooltipKind, new WidgetLayout(), _tooltips[panel], IdFor("tip", panel));
+                WidgetTree.Root, tooltipKind, new WidgetLayout(), _tooltips[panel], id: IdFor("tip", panel));
         }
     }
 
@@ -274,13 +274,13 @@ public sealed class WidgetPanels
                 textKind,
                 new WidgetLayout { Height = LabelHeight },
                 new TextWidget(LabelFor("label", panel), _face, PixelSize),
-                IdFor("label", panel));
+                id: IdFor("label", panel));
             _buttons[panel] = _tree.Add(
                 column,
                 _tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Height = LabelHeight },
                 new ButtonWidget(LabelFor("button", panel), _face, PixelSize),
-                IdFor("button", panel));
+                id: IdFor("button", panel));
             _tree.Add(
                 column,
                 _tree.KindFor(WidgetTree.Checkbox),
@@ -289,7 +289,7 @@ public sealed class WidgetPanels
                 {
                     Checked = (panel % 2) == 0,
                 },
-                IdFor("checkbox", panel));
+                id: IdFor("checkbox", panel));
 
             _lists[panel] = new ListWidget(new TableLoadRows(SourceRows, 1), RowHeight, _face, PixelSize);
             _lists[panel].Select(panel % SourceRows);
@@ -298,13 +298,13 @@ public sealed class WidgetPanels
                 _tree.KindFor(WidgetTree.List),
                 new WidgetLayout { Height = RowsShown * RowHeight },
                 _lists[panel],
-                IdFor("list", panel));
+                id: IdFor("list", panel));
             tabsOfPanel[panel] = _tree.Add(
                 column,
                 _tree.KindFor(WidgetTree.Tabs),
                 new WidgetLayout { Grow = 1 },
                 new TabsWidget(TabHeaders, TabHeaderHeight, TabHeaderPadding, _face, PixelSize),
-                IdFor("tabs", panel));
+                id: IdFor("tabs", panel));
         }
 
         var lastColumn = columnOfPanel[^1];
@@ -323,7 +323,7 @@ public sealed class WidgetPanels
                 textKind,
                 new WidgetLayout { Height = LabelHeight },
                 new TextWidget(LabelFor("more", label), _face, PixelSize),
-                IdFor("more", label));
+                id: IdFor("more", label));
         }
     }
 
@@ -370,7 +370,7 @@ public sealed class WidgetPanels
                     Height = table.HeaderHeight + (RowsShown * RowHeight),
                 },
                 table,
-                IdFor("table", panel));
+                id: IdFor("table", panel));
             _tables[panel] = table;
         }
     }

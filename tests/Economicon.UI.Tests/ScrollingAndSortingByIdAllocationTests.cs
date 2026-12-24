@@ -25,7 +25,6 @@ internal sealed class ScrollingAndSortingByIdAllocationTests
 
     private static readonly int[] ColumnWidths = [40, 40];
     private static readonly string[] ColumnHeaders = ["name", "price"];
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with { WheelStep = RowHeight };
 
     private WidgetTree _tree = null!;
     private ScreenCopy _copy = null!;
@@ -42,6 +41,9 @@ internal sealed class ScrollingAndSortingByIdAllocationTests
         }
 
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Scroll, $"\"wheelStep\": {{ \"pixels\": {RowHeight} }}"),
+            Themes.Style(WidgetTree.Table, $"\"wheelStep\": {{ \"pixels\": {RowHeight} }}")));
         _copy = new ScreenCopy();
         // A widget's children are one run of the tree's order, so every child of the root is added before
         // anything is added under one of them.
@@ -50,7 +52,7 @@ internal sealed class ScrollingAndSortingByIdAllocationTests
             _tree.KindFor(WidgetTree.Scroll),
             new WidgetLayout { Height = RowHeight },
             null,
-            "page");
+            id: "page");
         _tree.Add(
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.Table),
@@ -62,7 +64,7 @@ internal sealed class ScrollingAndSortingByIdAllocationTests
                 new FixedAdvanceFontFace(),
                 PixelSize,
                 ColumnHeaders),
-            "goods");
+            id: "goods");
         var filling = _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Column), new WidgetLayout { Grow = 1 });
         _tree.Add(page, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Height = Screen });
 
@@ -89,7 +91,7 @@ internal sealed class ScrollingAndSortingByIdAllocationTests
         var allocated = Allocation.Measure(
             WarmUpInputs,
             MeasuredInputs,
-            run => refusal = _tree.ScrollBy("page", run % 2 == 0 ? -1 : 1, Looks, run));
+            run => refusal = _tree.ScrollBy("page", run % 2 == 0 ? -1 : 1, run));
 
         Assert.Multiple(() =>
         {
@@ -104,7 +106,7 @@ internal sealed class ScrollingAndSortingByIdAllocationTests
         var refusal = InputRefusal.NoSuchWidget;
 
         var allocated = Allocation.Measure(
-            WarmUpInputs, MeasuredInputs, run => refusal = _tree.SortBy("goods", 1, Looks, run));
+            WarmUpInputs, MeasuredInputs, run => refusal = _tree.SortBy("goods", 1, run));
 
         Assert.Multiple(() =>
         {
@@ -119,7 +121,7 @@ internal sealed class ScrollingAndSortingByIdAllocationTests
         var refusal = InputRefusal.None;
 
         var allocated = Allocation.Measure(
-            WarmUpInputs, MeasuredInputs, run => refusal = _tree.ScrollBy("/2", -1, Looks, run));
+            WarmUpInputs, MeasuredInputs, run => refusal = _tree.ScrollBy("/2", -1, run));
 
         Assert.Multiple(() =>
         {

@@ -1,0 +1,63 @@
+[
+  // The language a text falls back to when the one in use has no wording for it. A pack names its default
+  // this way; when no pack names one, the first language declared in load order is the default.
+  {
+    "type": "engine:ui-language",
+    "id": "testpack.themes:english",
+    "code": "en",
+    "isDefault": true
+  },
+  // A second language, so a test can switch between two of them. Its wording is test text, not a translation.
+  {
+    "type": "engine:ui-language",
+    "id": "testpack.themes:second",
+    "code": "xx",
+    "isDefault": false
+  },
+  // One text in both languages: the plain case, no placeholder in it.
+  {
+    "type": "engine:ui-text",
+    "id": "testpack.themes:plain-line.en",
+    "text": "testpack.themes:plain-line",
+    "language": "en",
+    "value": "Test text one."
+  },
+  {
+    "type": "engine:ui-text",
+    "id": "testpack.themes:plain-line.xx",
+    "text": "testpack.themes:plain-line",
+    "language": "xx",
+    "value": "Test text one, second language."
+  },
+  // One text with a placeholder code fills, in both languages, with the slot in a different place in each.
+  {
+    "type": "engine:ui-text",
+    "id": "testpack.themes:with-a-name.en",
+    "text": "testpack.themes:with-a-name",
+    "language": "en",
+    "value": "Test text for {name}."
+  },
+  {
+    "type": "engine:ui-text",
+    "id": "testpack.themes:with-a-name.xx",
+    "text": "testpack.themes:with-a-name",
+    "language": "xx",
+    "value": "{name}: test text, second language."
+  },
+  // A text the second language leaves out, which is what falling back to the default language looks like.
+  {
+    "type": "engine:ui-text",
+    "id": "testpack.themes:default-only.en",
+    "text": "testpack.themes:default-only",
+    "language": "en",
+    "value": "Test text only the default language has."
+  },
+  // A text with braces of its own in it, written doubled so they are not read as a placeholder.
+  {
+    "type": "engine:ui-text",
+    "id": "testpack.themes:with-braces.en",
+    "text": "testpack.themes:with-braces",
+    "language": "en",
+    "value": "Test text with {{braces}} in it."
+  }
+]

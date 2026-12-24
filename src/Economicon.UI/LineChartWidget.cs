@@ -61,6 +61,13 @@ public sealed partial class LineChartWidget
         set => _plot.Style = value;
     }
 
+    /// <summary>
+    /// Draws the chart under this style, which is the resolved style of its widget kind and style class: it
+    /// fills in every colour the chart's own <see cref="Style"/> left at <see cref="ChartStyle.Neutral"/>'s.
+    /// Told once a frame by the widget kind, so a theme that changed reaches the chart in that same frame.
+    /// </summary>
+    internal void ThemedBy(in ResolvedStyle style) => _plot.ThemedBy(style);
+
     /// <summary>How many series the chart draws.</summary>
     public int SeriesCount => _series.Length;
 

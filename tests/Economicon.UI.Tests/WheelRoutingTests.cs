@@ -26,8 +26,6 @@ internal sealed class WheelRoutingTests
     private const int WarmUpTests = 20;
     private const int MeasuredTests = 2_000;
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with { WheelStep = Step };
-
     /// <summary>A point inside the list, which sits at the top of the page.</summary>
     private static readonly (int X, int Y) OverTheList = (10, 10);
 
@@ -42,6 +40,8 @@ internal sealed class WheelRoutingTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(
+            Themes.Style(WidgetTree.Scroll, $"\"wheelStep\": {{ \"pixels\": {Step} }}")));
         var scroll = _tree.KindFor(WidgetTree.Scroll);
         var row = _tree.KindFor(WidgetTree.Row);
         _page = _tree.Add(WidgetTree.Root, scroll, new WidgetLayout { Height = PageHeight });
@@ -123,5 +123,5 @@ internal sealed class WheelRoutingTests
     }
 
     private void Turn((int X, int Y) at, int notches) =>
-        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { WheelNotches = notches }, Looks);
+        _tree.ReportPointer(new PointerFrame(at.X, at.Y) { WheelNotches = notches });
 }
