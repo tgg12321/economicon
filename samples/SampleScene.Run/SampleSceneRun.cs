@@ -10,6 +10,7 @@ using Economicon.DrivenHost;
 using Economicon.Net;
 using Economicon.Platform;
 using Economicon.Render;
+using Economicon.Reports;
 using Economicon.Session;
 using Economicon.Sim;
 using Economicon.UI;
@@ -49,6 +50,9 @@ internal static class SampleSceneRun
 
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
+
+    /// <summary>The view a run asked to fail on the frame thread fails from.</summary>
+    private static NamespacedId TheFailingView => new("sample:failing-on-purpose");
 
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
     public static string WindowTitle => "Economicon sample scene";
@@ -101,7 +105,13 @@ internal static class SampleSceneRun
     /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
     /// </exception>
     public static SampleSceneReport Draw(
-        SampleSceneArguments arguments, int frames, TimeSpan longestWait, TextWriter error, string content)
+        SampleSceneArguments arguments,
+        int frames,
+        TimeSpan longestWait,
+        TextWriter error,
+        string content,
+        CrashGuard? guard = null,
+        TheTickTheRunReached? ticks = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(error);
@@ -126,12 +136,13 @@ internal static class SampleSceneRun
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
-        // A capture and a controlled run are both taken at one named tick: the clock stops the simulation
-        // on it, so a client reaches a run that is where its line said and goes nowhere until it is driven.
-        var clock = arguments.Capture is null && arguments.Control is null
-            ? null
-            : new CaptureClock(arguments.Tick);
-        host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
+        // What a game tells its crash guard once it has a host and its packs. The guard was installed before
+        // either, so a report written from here on names the tick, the packs and the device as well.
+        TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host);
+        var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
+        var clock = TheClockFor(arguments, crash);
+        TheViewThatFails(host, crash);
+        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard);
 
         // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
         // the way a game would, in a window or on the one frame a capture presses it for.
@@ -151,6 +162,50 @@ internal static class SampleSceneRun
         }
 
         return report;
+    }
+
+    // The simulation this run advances, with the guard its thread tells when the world breaks. A run asked
+    // to fail on purpose puts its failure in the advance, which is where the simulation thread and the job
+    // workers of the parallel calls it makes are.
+    private static void StartTheSimulation(
+        GameHost host,
+        SceneView view,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        SampleSceneArguments arguments,
+        CaptureClock? clock,
+        CrashOnPurpose? crash,
+        CrashGuard? guard) =>
+        host.StartSimulation(
+            WorkersFor(crash),
+            16,
+            128,
+            jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock, crash, guard, arguments.Reports),
+            clock,
+            guard: guard);
+
+    // A capture and a controlled run are both taken at one named tick: the clock stops the simulation on it,
+    // so a client reaches a run that is where its line said and goes nowhere until it is driven. A run asked
+    // to fail takes none: it has to reach the tick it fails on, and the picture it was going to write is
+    // never written, because the process ends first.
+    // The simulation's threads: one is all the sample's own work needs, and a run asked to fail on a job
+    // worker needs a second, because a chunk can only fail on a worker where there is one to take it.
+    private static int WorkersFor(CrashOnPurpose? crash) => crash?.NeedsAWorker == true ? 2 : 1;
+
+    private static CaptureClock? TheClockFor(SampleSceneArguments arguments, CrashOnPurpose? crash) =>
+        crash is not null || (arguments.Capture is null && arguments.Control is null)
+            ? null
+            : new CaptureClock(arguments.Tick);
+
+    // Opens the view a run asked to fail on the frame thread fails from, and nothing at all for a run that
+    // was not. Last of the views, so that everything the scene draws is drawn before the frame fails: a
+    // report of a game that crashed with a frame half drawn is what the switch is here to leave.
+    private static void TheViewThatFails(GameHost host, CrashOnPurpose? crash)
+    {
+        if (crash is not null)
+        {
+            host.OpenView(TheFailingView, _ => crash.IfTheFrameWasAskedTo(host.Tick));
+        }
     }
 
     // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
@@ -241,7 +296,10 @@ internal static class SampleSceneRun
         MetricSampler metrics,
         JobScheduler jobs,
         int seed,
-        CaptureClock? clock)
+        CaptureClock? clock,
+        CrashOnPurpose? crash,
+        CrashGuard? guard,
+        string? reportsFolder)
     {
         var world = new WorldBuilder([new SampleSceneModule()])
         {
@@ -269,7 +327,14 @@ internal static class SampleSceneRun
         // thread that reads the clock exists, so the session the clock follows is in place before its first
         // tick and neither thread shares it with the other.
         clock?.Follows(() => session.Tick);
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+        var advance = crash is null || guard is null || reportsFolder is null
+            ? session.TryAdvance
+            : crash.Instead(
+                () => session.Tick,
+                session.TryAdvance,
+                jobs,
+                () => TheWayBack.SaveIt(world, session, reportsFolder, guard));
+        return new SessionPort(advance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and

@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using Economicon.Core;
 using Economicon.Render;
 using Economicon.Reports;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -77,6 +78,30 @@ public partial class GameHostTests
 
         Assert.That(ThreadAFailureCameFrom.Of(error!), Is.EqualTo(EngineThread.Simulation));
         host.Dispose();
+    }
+
+    /// <summary>
+    /// A guard costs two event handlers for the life of the process and nothing at all per frame, so a game
+    /// that installs one draws at the same cost as one that does not (goal.md's budget).
+    /// </summary>
+    [Test]
+    public void NextFrame_FrameAfterFrameWithAGuardInstalled_AllocatesNothing()
+    {
+        var reports = Directory.CreateTempSubdirectory("economicon-host-guarded-").FullName;
+        try
+        {
+            using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+            using var host = new GameHost(
+                log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+            using var guard = CrashGuard.Install(reports, TimeProvider.System, () => host.Tick);
+            host.OpenView(new NamespacedId("test:drawing-nothing"), _ => { });
+
+            Assert.That(Allocation.Measure(10, 64, _ => host.NextFrame(default)), Is.Zero);
+        }
+        finally
+        {
+            Directory.Delete(reports, recursive: true);
+        }
     }
 
     [Test]
