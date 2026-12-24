@@ -24,7 +24,11 @@ public class AssemblyLoadingStaysInTheLoaderTests
         "Assembly.Load",
         "Assembly.ReflectionOnlyLoad",
         "Assembly.UnsafeLoadFrom",
-        "AppDomain.CurrentDomain",
+        // The current domain's own two ways of running code, and not the domain itself: the crash guard
+        // reaches it for the unhandled-error event, which hands the runtime nothing to run
+        // (src/Economicon.Reports/CrashGuard.cs).
+        "AppDomain.CurrentDomain.Load",
+        "AppDomain.CurrentDomain.ExecuteAssembly",
         "LoadFromStream(",
         "LoadFromAssemblyPath(",
         "LoadFromAssemblyName(",

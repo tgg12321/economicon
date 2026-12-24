@@ -1,0 +1,11 @@
+#nullable enable
+Economicon.Reports.CrashGuard
+Economicon.Reports.CrashGuard.Dispose() -> void
+Economicon.Reports.CrashGuard.OnThread(Economicon.Reports.EngineThread kind, System.Action! body) -> void
+Economicon.Reports.EngineThread
+Economicon.Reports.EngineThread.Background = 3 -> Economicon.Reports.EngineThread
+Economicon.Reports.EngineThread.Frame = 0 -> Economicon.Reports.EngineThread
+Economicon.Reports.EngineThread.JobWorker = 2 -> Economicon.Reports.EngineThread
+Economicon.Reports.EngineThread.Simulation = 1 -> Economicon.Reports.EngineThread
+const Economicon.Reports.CrashGuard.ExitCode = 3 -> int
+static Economicon.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached) -> Economicon.Reports.CrashGuard!

@@ -71,7 +71,7 @@ internal sealed class ChunkCall
         {
             // Not swallowed: carried to the thread that made the call, which throws it. Left alone it
             // would end the process from a worker, and skip the count below from any thread.
-            KeepTheLowestChunksFailure(index, failure);
+            KeepTheLowestChunksFailure(index, failure, threadNumber);
         }
 
         if (Interlocked.Decrement(ref _unfinished) == 0)
@@ -127,7 +127,7 @@ internal sealed class ChunkCall
         return false;
     }
 
-    private void KeepTheLowestChunksFailure(int index, Exception failure)
+    private void KeepTheLowestChunksFailure(int index, Exception failure, int threadNumber)
     {
         lock (_failureGate)
         {
@@ -135,6 +135,17 @@ internal sealed class ChunkCall
             {
                 _failure = failure;
                 _failedChunk = index;
+
+                // The thread goes with the failure: thrown again on the caller's thread it says nothing
+                // about where it was raised, and a crash report names that thread
+                // (JobScheduler.ThreadOfTheFailingChunk). Under the gate, because a job may throw one
+                // exception object from several chunks at once and an exception's own data is not made for
+                // two threads. An exception whose type refuses to hold it is left alone: the failure itself
+                // matters more than where it came from.
+                if (!failure.Data.IsReadOnly)
+                {
+                    failure.Data[JobScheduler.FailingThreadKey] = threadNumber;
+                }
             }
         }
     }

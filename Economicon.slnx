@@ -19,6 +19,8 @@
     <Project Path="src/Economicon.HotReload/Economicon.HotReload.csproj" />
     <Project Path="src/Economicon.ModSdk/Economicon.ModSdk.csproj" />
     <Project Path="src/Economicon.Mods/Economicon.Mods.csproj" />
+    <Project Path="src/Economicon.Reports/Economicon.Reports.csproj" />
+    <Project Path="src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
@@ -75,5 +77,6 @@
     <Project Path="tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj" />
     <Project Path="tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj" />
+    <Project Path="tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj" />
   </Folder>
 </Solution>
