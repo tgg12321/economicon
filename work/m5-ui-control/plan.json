@@ -120,7 +120,7 @@
         "T5"
       ],
       "passes": false,
-      "blocked_by": "waits on m4-control-screenshots reaching main"
+      "blocked_by": null
     },
     {
       "id": "T8",
@@ -136,7 +136,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on m4-control-screenshots reaching main"
+      "blocked_by": null
     },
     {
       "id": "T9",
