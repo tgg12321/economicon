@@ -84,9 +84,13 @@ public sealed class SettingsScreen
     /// <param name="displayScale">What the display scales a logical unit by, which the player's scale multiplies.</param>
     public void NextFrame(int widthInPixels, int heightInPixels, float displayScale)
     {
+        // What the player typed is taken once, when he types it: a field left holding a number must not put
+        // that number back into force every frame, or a change made anywhere else while this screen is open
+        // - econ settings set, the control API - would be undone by the frame after it.
         var typed = _tree.StateOf<NumberFieldWidget>(_tree.WidgetOf(_scaleField));
-        if (typed.Refusal == NumberRefusal.None)
+        if (typed.Editable.Changed && typed.Refusal == NumberRefusal.None)
         {
+            typed.Editable.TakeTheChange();
             _view.ScaleTheInterface(typed.WholeNumber);
         }
 

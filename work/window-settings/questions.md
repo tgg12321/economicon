@@ -236,3 +236,52 @@ description points at `econ settings` as the one that reads and writes a player'
 goal item between them: the command line for the file, the control API for a run.
 **To change it later:** a serve would take a player folder on its command line and open a `SettingsFile` over
 it; the answers already carry the folder member that would then be filled in.
+
+## A16 (T8, 2026-12-24): Owner review: the example screen ships with the sample, not in the engine's own pack
+**Question:** Where does the example settings screen's layout file live, and whose code opens it?
+**Options:**
+- The engine's own UI pack (`packs/economicon.ui`, which already ships the navigation keys as data) with a
+  view model in `Economicon.UI`: a game would get a working options screen for nothing. It cannot be done:
+  that pack is loaded by callers which register no presentation def types - `Economicon.Platform`'s own
+  window tests load it for its key bindings, and Platform cannot reference the UI assembly - and an
+  unregistered def type is a content fault (`DefSet.Entries.cs`), so a screen def in that pack would break
+  every such load.
+- A pack of its own under `testmods/packs`, beside the layout packs of `m5-layout-files`: those stand in for
+  a third-party mod's content, and this screen is a game's own.
+- `samples/SettingsScreenPack` with the view model and the frame step in `samples/SampleScene.Presentation`:
+  the sample is where this repo keeps what a game would write, the pack is committed and read by
+  `econ content validate` like any other, and the sweep over every committed pack picks it up off disk.
+**Chosen:** the sample. goal.md puts "the example screen" in scope and the engine's own driven screens
+(`src/Economicon.RenderSmoke/CheckScreen.cs`) are built in code for reading and driving, so an example in
+data belongs with the sample's presentation side; nothing in the engine names it.
+**To change it later:** moving the pack is a folder rename and two paths (the sample's content item and the
+test's folder); moving the view model into the engine would mean giving the engine a presentation def-types
+module of its own, which only `econ` has today.
+
+## A17 (T8, 2026-12-24): A choice setting is picked by one button per option, not from a list of names
+**Question:** Which widget does a layout file give a setting that holds one of several named options?
+**Options:** A list (`engine:list`) would be the natural one, and it cannot show option names: a list reads
+its rows from a bound property, a bound list property is a `RowsOf<TRow>` of unmanaged rows
+(`ViewModelMembers.KindOf`), and no column of such a row holds text. Tabs carry their labels in the layout
+file but are one widget, so no tab has an ID of its own to be driven by. A button per option carries its
+wording in the layout file, has a stable ID, and gives a command the view model declares.
+**Chosen:** a button per option, with the setting's value in force shown in a text widget beside them. The
+display setting is the exception: its options are the screens the machine has, which no file can name, so it
+has one button that moves the window to the next of them and round to the first.
+**To change it later:** a list of options would need a bound property that holds text rows, which is a change
+to the view model generator; the layout file and the view model's commands would then be replaced by one
+binding per setting.
+
+## A18 (T8, 2026-12-24): The scale is typed into a field that starts empty and is taken once
+**Question:** What does the field a whole-number setting is typed into hold, and when is what it holds put
+into force?
+**Options:** A field showing the value in force would be refused by its own range as soon as a digit is typed
+onto it (typing 5 onto 100 reads as 1005), and nothing in the engine's own driving set selects a field's text
+before typing, so an agent could change the setting once at most. A field that starts empty takes a number as
+soon as it reads as one. Reading it every frame would put the typed number back into force every frame,
+undoing a change made meanwhile by `econ settings set` or the control API.
+**Chosen:** an empty field whose number is taken once, when the player types it
+(`EditableText.Changed`/`TakeTheChange`, which is what the engine's own fields document for a view), with the
+percentage in force shown in the text widget beside it.
+**To change it later:** showing the value in the field as well would need an input that selects a field's
+text, which the control API has no method for.

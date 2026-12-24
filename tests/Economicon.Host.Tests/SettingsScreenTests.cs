@@ -3,6 +3,7 @@
 using System.Text;
 using System.Text.Json;
 using Economicon.Content;
+using Economicon.Content.Tests;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -42,6 +43,19 @@ public sealed class SettingsScreenTests
     private const string DisplayShown = "sample.settings:display";
 
     private const string ScaleShown = "sample.settings:interface-scale";
+
+    /// <summary>
+    /// What a player's mod of data alone changes about the example screen: the wording of one button, and
+    /// the holder of the field a scale is typed into, each named by the widget's own ID.
+    /// </summary>
+    private const string TheModsChanges = """
+        [
+          { "type": "engine:widget", "id": "sample.settings:windowed",
+            "patch": { "text": "In a window of its own" } },
+          { "type": "engine:widget", "id": "sample.settings:interface-scale-field",
+            "patch": { "holder": "sample.settings:window-mode-options" } }
+        ]
+        """;
 
     // Two screens, so the display setting has a second option to move to and round from. The system's own
     // displays are never read here: what a window would open on is a list the caller hands over.
@@ -159,6 +173,28 @@ public sealed class SettingsScreenTests
         Assert.That(engine.InterfaceScalePercent, Is.EqualTo(150));
     }
 
+    // The field goes on holding the number the player typed, and a change made anywhere else while the screen
+    // is open is the newer one: the screen takes what was typed once and never puts it back.
+    [Test]
+    public void NextFrame_AfterTheScaleWasSetElsewhereThanTheScreen_LeavesTheNewerScaleInForce()
+    {
+        var screen = TheScreen(out var settings, out var engine);
+        screen.Tree.TypeInto(SettingsScreen.ScaleField, "150");
+        screen.NextFrame(Width, Height, displayScale: 1f);
+
+        settings.SetWhole(EngineSettings.InterfaceScaleId, 125);
+        screen.NextFrame(Width, Height, displayScale: 1f);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(engine.InterfaceScalePercent, Is.EqualTo(125));
+            Assert.That(
+                screen.Tree.TextOf(screen.Tree.WidgetOf(ScaleShown)).ToString(),
+                Is.EqualTo("125"),
+                "and the screen shows the scale that is in force now");
+        });
+    }
+
     [Test]
     public void Take_TheScreenAfterASettingChanged_AnswersTheSameWidgetIdsInTheSameOrder()
     {
@@ -247,11 +283,45 @@ public sealed class SettingsScreenTests
     }
 
     /// <summary>
+    /// A player's own mod over the example screen: the screen is the game's content, so every widget of it is
+    /// reachable by ID from a pack of data alone (.claude/rules/moddability.md). The mod rewords one button
+    /// and moves the field the scale is typed into up beside the window mode's buttons.
+    /// </summary>
+    [Test]
+    public void Open_WithAPlayersModOverTheExampleScreen_BuildsTheScreenTheModAsksFor()
+    {
+        using var folder = TestFolder.Create();
+        var mod = TestPacks.PackAt(
+            folder,
+            "sample.settings-mod",
+            "sample.settings",
+            ("defs/screens.json", TheModsChanges));
+
+        var screen = TheScreen(out _, out _, mod);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                screen.Tree.StateOf<ButtonWidget>(screen.Tree.WidgetOf(Windowed)).Label.Text,
+                Is.EqualTo("In a window of its own"));
+            Assert.That(
+                screen.Tree.ParentOf(screen.Tree.WidgetOf(SettingsScreen.ScaleField)),
+                Is.EqualTo(screen.Tree.WidgetOf("sample.settings:window-mode-options")),
+                "the widget the mod moved is under the holder it named");
+            Assert.That(
+                screen.Click(Windowed, atMilliseconds: 1),
+                Is.EqualTo(InputRefusal.None),
+                "and the button the mod reworded still gives the command the layout bound to it");
+        });
+    }
+
+    /// <summary>
     /// Opens the committed example pack the way a game does - a folder pack through
     /// <see cref="PackSet.Open"/>, the engine's presentation def types through a module, the screen library's
     /// own stage on the load - and builds the screen over a registry of this test's own.
     /// </summary>
-    private static SettingsScreen TheScreen(out PlayerSettings settings, out EngineSettings engine)
+    private static SettingsScreen TheScreen(
+        out PlayerSettings settings, out EngineSettings engine, params string[] mods)
     {
         settings = new PlayerSettings();
         engine = new EngineSettings(settings, [OneScreen, ASecondScreen]);
@@ -260,7 +330,7 @@ public sealed class SettingsScreenTests
             new NamespacedId("sample.settings:screens"),
             ViewModelType.Of<SettingsScreenView>(SettingsScreen.View));
         var screens = new ScreenLibrary(new WidgetTypes(), views);
-        using var packs = PackSet.Open([ThePack]);
+        using var packs = PackSet.Open([ThePack, .. mods]);
         var load = ContentLoad.Of(
             packs, ModuleDefTypes.Of(new ScreenModule()), new RuleValueCatalogue([]), screens.Load);
         Assert.That(

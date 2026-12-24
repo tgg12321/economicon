@@ -714,3 +714,76 @@ an agent reading the listing is not told. `SettingsFile` would have to say how m
 read for the verb to report it; T2's logging covers the same ground for a game. Nothing resets every setting
 at once; a caller walks the listing and resets each, which is two calls per setting. The display cannot be
 read or changed from `econ` at all (A14); the host and T8's example screen are where a player picks a monitor.
+
+## 2026-12-24 — T8: the example settings screen, from a layout file
+
+A pack committed in the repo declares a settings screen with a widget for each kind of setting the engine
+declares, driving one of those widgets by its ID changes the setting it stands for, and what the change put
+into force is what the next frame of the screen and every view of the host is drawn at.
+
+**The layout file.** `samples/SettingsScreenPack` (pack `sample.settings`, no dependencies) declares the view
+its screen reads (`engine:view`, so the engine's own tool checks the bindings with no game behind it), the
+screen `sample.settings:options`, and eleven widgets, each with its own width and height: a text widget per
+setting showing the value in force, three buttons for the window mode (one per option the engine declares it
+with), one button that moves the window to the next display, and a number field for the interface scale whose
+range is the range the setting was declared with. Every widget has an ID named for the setting it is about.
+
+**The code beside it.** `SettingsScreenView` (`samples/SampleScene.Presentation`) is the whole of what a game
+writes: three bound texts and four bound commands over `PlayerSettings` and `EngineSettings`, holding no
+setting of its own, so a change made by `econ settings set` or the control API shows on the screen as surely
+as one made by a click. `SettingsScreen` opens the screen out of a loaded `ScreenLibrary` and is the frame
+step behind it: it takes what was typed into the field once, brings each setting's text up to what is in
+force, writes into the widgets whose text moved, and lays the screen out at the player's own interface scale,
+so a scale typed into the screen is in force on the screen itself on the very next frame.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN`. 13 new tests in `SettingsScreenTests`
+(`tests/Economicon.Host.Tests`): the widget a kind of setting gets and the ID and kind of each of the eleven;
+a click on each of the three window-mode buttons putting that mode in force and showing it in the setting's
+own words; two clicks on the next-display button, to the other screen and round to the first; a scale typed
+by widget ID put into force and the screen laid out at it (24 pixels of text become 36); a scale the setting
+cannot take left alone; a scale set elsewhere while the screen is open left as the newer one; the same widget
+IDs in the same order after a click and a typed scale; the tree read as the JSON `ui:tree` carries; a frame
+with nothing changed allocating zero bytes; a player's data-only mod rewording one button and moving the
+scale field under another holder; and the host's own view drawn at the scale the screen put into force.
+
+Each new test was run against a broken copy of the code before it was trusted: with the click's command not
+given, the field's number not offered and the display's text pinned to a constant, 5 of the 11 then-written
+tests failed; with the field read every frame instead of once, the "set elsewhere" test failed.
+
+**Looked at it:** `dotnet run --project src/Economicon.Cli -- content validate samples/SettingsScreenPack
+--json` exits 0 with `"ok":true`, lists the screen with its pack, file and line, every one of the twelve defs
+with every field it wrote and the line it wrote it on (including `wholeRange.lowest` 50 and
+`wholeRange.highest` 300 on the number field), and no errors - the engine's own tool reads the example with no
+game behind it. The widget tree itself was read as `ui:tree`'s own JSON in the test that prints it.
+
+**Decisions and reasons.** Three assumptions logged: A16 (Owner review: the example ships with the sample,
+because the engine's own UI pack is loaded by callers that register no presentation def types and an
+unregistered def type is a content fault), A17 (a choice setting is picked by one button per option, because
+a list cannot show option names: a bound list property is rows of an unmanaged struct, which holds no text),
+A18 (the scale field starts empty and what is typed is taken once).
+
+- Chose `samples/SettingsScreenPack/pack.json` at the folder's root over a `pack/` folder inside it, as
+  `samples/SampleScenePack` has it: a sample folder with no project and a manifest under `pack/` is what this
+  repo's quality tests read as a modder's own data pack, which no file of the engine and no test but its own
+  may name (`SamplePackNamesTests`), and this pack is the example itself, named by the tests that drive it.
+  The sweep over every committed pack finds it on disk and places it by its ID, so no test lists it.
+- Chose to keep the loading of the pack in the caller rather than in `SettingsScreen`: a game's composition
+  root loads content, and the screen is handed the library the load went into, as the CLI's own screen
+  scenario does (`ScreenOpenUnderLoad`).
+- The view model's bound texts are named `WindowModeInForce`, `DisplayInForce` and `InterfaceScaleInForce`
+  rather than after the settings themselves, because `WindowMode` and `Display` are types of the platform
+  assembly that the same class names.
+
+**Notes for review:** `samples/SampleScene.Presentation/PublicAPI.Unshipped.txt` changed because the task adds
+the screen and its view model to the sample's declared API; the generator's own lookup members come with a
+view model. The other four notes (`src/Economicon.Host`, `src/Economicon.Platform`, `src/Economicon.UI`,
+`testmods/TestMod.Presentation`) are T4's, T5's, T6's and T7's and are unchanged by this task.
+
+**Follow-ups (not tasks):** nothing composes the example screen into a serve yet, so an agent drives it in
+process and not over `econ call`: the sample's own `--control` run serves the host's methods and not a
+screen's, and wiring `ScreenControl` into it (with a font and a frame step for the screen) is the natural next
+step and would be what the owner clicks through himself. The screen is read and driven rather than drawn, as
+the engine's own driven screens are: no program draws it in a window yet. A reset button for the whole screen
+would need `PlayerSettings.Reset` per setting, which T7 left without a call of its own. The display's text
+shows the option the setting holds (the screen's name and where it sits) rather than the name alone, which is
+what `Display.Name` is documented for.
