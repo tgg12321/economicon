@@ -13,7 +13,7 @@ namespace Economicon.UI.Tests;
 /// What a screen costs to read and to open as its widget count grows (goal work/m5-layout-files, T14). A
 /// screen of 5,000 widgets is the size the goal's budget is written for, so neither the load's checks nor the
 /// build into the tree may cost more per widget on a big screen than on a small one: both are measured at two
-/// sizes a doubling apart, and twice the widgets may cost about twice as much and no more.
+/// sizes far apart, and a widget of the large screen may cost only a few times one of the small.
 /// </summary>
 [Category("Slow")]
 public class ScreenScaleTests
@@ -21,30 +21,38 @@ public class ScreenScaleTests
     /// <summary>The widgets one row of the measured screen holds, side by side.</summary>
     private const int WidgetsPerRow = 20;
 
-    /// <summary>
-    /// The smaller of the two screens the doubling is measured over. Twice the size the budget names, because
-    /// the arrays a tree of 5,000 widgets keeps are still small enough for the runtime to hold them with the
-    /// short-lived objects and the arrays of 10,000 are not: a doubling from 5,000 crosses that line and
-    /// measures the crossing as much as the work. Both of these sizes are past it.
-    /// </summary>
-    private const int Smaller = 10_000;
-
-    /// <summary>The larger: twice the widgets, so a cost per widget that grows shows up as more than twice.</summary>
-    private const int Larger = 2 * Smaller;
+    /// <summary>The small screen a widget's cost is compared from.</summary>
+    private const int Smaller = 1_250;
 
     /// <summary>
-    /// How far above twice the smaller's cost the larger may come in. A cost per widget that does not grow
-    /// doubles when the widgets double; one that grows with the screen quadruples. The leeway sits between
-    /// the two, far enough from both that the owner's game taking the machine cannot push a doubling past it.
+    /// How many times the widgets of the small screen the large one holds. Far apart rather than a doubling:
+    /// a cost per widget that grows with the screen is then this many times higher, where a doubling leaves
+    /// only a factor of two between a sound cost and a growing one, and the garbage a larger screen leaves
+    /// took enough of that on a busy PC to fail one run in three (adversary round 2).
     /// </summary>
-    private const double MostOfTwice = 1.6;
+    private const int TimesTheWidgets = 8;
+
+    private const int Larger = TimesTheWidgets * Smaller;
+
+    /// <summary>
+    /// How many times a widget of the small screen one of the large may cost to open. It costs two to four times
+    /// as much, a large tree reaching further into slower memory, and 8.7 times as much where every
+    /// holder looks through the whole screen for its widgets (progress.md, T14).
+    /// </summary>
+    private const double MostTimesTheOpeningOfAWidget = 6;
+
+    /// <summary>
+    /// The same for reading one. It costs about half as much, what a pack costs whatever it holds being
+    /// spread over more widgets, and 2.8 times as much where every check looks through the whole screen.
+    /// </summary>
+    private const double MostTimesTheReadingOfAWidget = 1.5;
 
     /// <summary>
     /// Each measurement is taken this many times and the shortest is kept: other programs on the machine can
     /// only ever make a pass longer, so the shortest of several is the closest to what the work itself costs
     /// (.claude rules, the owner games on this PC).
     /// </summary>
-    private const int Attempts = 5;
+    private const int Attempts = 10;
 
     /// <summary>
     /// How many times one attempt opens the screen before the clock is read. An opening of a few milliseconds
@@ -59,7 +67,7 @@ public class ScreenScaleTests
     private const string SmallerPack = "testpack.screens";
 
     [Test]
-    public void Load_AScreenOfTwiceTheWidgets_CostsAboutTwiceAsMuchAndNoMore()
+    public void LoadAndOpen_AScreenOfEightTimesTheWidgets_CostsNoGrowingAmountPerWidget()
     {
         var smaller = Cost(Smaller);
         var larger = Cost(Larger);
@@ -70,12 +78,12 @@ public class ScreenScaleTests
         {
             Assert.That(
                 larger.Read.TotalMilliseconds,
-                Is.LessThanOrEqualTo(2 * MostOfTwice * smaller.Read.TotalMilliseconds),
-                "reading twice the widgets costs about twice as much");
+                Is.LessThanOrEqualTo(MostTimesTheReadingOfAWidget * TimesTheWidgets * smaller.Read.TotalMilliseconds),
+                "reading a widget costs about the same on a large screen as on a small one");
             Assert.That(
                 larger.Open.TotalMilliseconds,
-                Is.LessThanOrEqualTo(2 * MostOfTwice * smaller.Open.TotalMilliseconds),
-                "opening twice the widgets costs about twice as much");
+                Is.LessThanOrEqualTo(MostTimesTheOpeningOfAWidget * TimesTheWidgets * smaller.Open.TotalMilliseconds),
+                "opening a widget costs about the same on a large screen as on a small one");
         });
     }
 

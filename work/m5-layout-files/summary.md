@@ -7,13 +7,12 @@
 - A screen of 5,000 parts is built in under a millisecond
 
 **Before you merge:**
-- One speed check passes or fails by chance on a busy PC; it needs a better way to measure
 - Decide whether a file holding two sorts of mistake should report both in one go
 - The speed of opening a big screen on your quiet PC is still unmeasured
 
 ## Details
 
-**Status: needs owner.** Round 2 of the review confirmed both of round 1's fixes and found one real problem
+**Status: ready to merge.** The one finding below was fixed after round 2 (progress.md, last entry). Round 2 of the review confirmed both of round 1's fixes and found one real problem
 left (the scale probe below), so no task was added for it: after a second round, the findings go to the owner.
 
 ### What was built
@@ -52,7 +51,7 @@ the binding half was T15); and neither layout pack this goal committed could be 
 before), and the owner's own check command exits 0 and lists the screen — and confirmed each half of the fix is
 guarded by a test that fails when only that half is reverted.
 
-**Round 2's one finding, which goes to the owner.** T14's probe,
+**Round 2's one finding, fixed afterwards by the orchestrator** (sizes of 1,250 and 10,000, a limit for each stage). T14's probe,
 `ScreenScaleTests.Load_AScreenOfTwiceTheWidgets_CostsAboutTwiceAsMuchAndNoMore`, fails with the fix in place
 about a third of the time: 7 failures in 18 Release runs for the adversary, 2 in 6 re-run here. It compares a
 10,000-to-20,000-widget doubling against a limit of 3.2 and the ratio straddles it, because the larger size

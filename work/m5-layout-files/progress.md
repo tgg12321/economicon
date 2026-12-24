@@ -1556,3 +1556,11 @@ goes to him in the summary with the status "needs owner".
 - One flake seen and dismissed: the adversary's first fast check went red on
   `Economicon.Host.Tests.GameHostTests…BoundRowsShowTheNewestPublicationAndReportOnlyTheRowsThatMoved`
   (`TimeoutException` at tick 1), which passes alone, predates this goal and is untouched by the diff.
+
+## 2026-12-24 — Round 2's finding: the scale test no longer rides on a doubling (orchestrator)
+
+`ScreenScaleTests` now compares a widget's cost at 1,250 and at 10,000 widgets, eight times apart, the shortest of ten
+attempts, with a limit for each stage: opening may cost 6 times as much per widget, reading 1.5 times. Readings, Release, this
+PC under six agents: sound, opening 2 to 4 times over 24 runs and reading 0.2 to 0.9; with every holder looking through the
+whole screen again, opening 7.0 to 8.0 (2 of 2 red); with every nesting check doing so, reading 3.3 to 4.6 (2 of 2 red).
+The limits are the test's own, not goal.md's: its frame budgets are T10's and stay as they are.
