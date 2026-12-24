@@ -541,3 +541,4 @@ Economicon.Platform.SettingKind.Choice = 1 -> Economicon.Platform.SettingKind
 Economicon.Platform.SettingKind.Whole = 0 -> Economicon.Platform.SettingKind
 Economicon.Platform.PlayerSettings.List() -> System.Collections.Immutable.ImmutableArray<Economicon.Platform.DeclaredSetting!>
 Economicon.Platform.PlayerSettings.Reset(Economicon.Core.NamespacedId id) -> Economicon.Platform.SettingEffect
+static Economicon.Platform.EngineSettings.DeclareWhereThereIsNoScreen(Economicon.Platform.PlayerSettings! settings) -> void

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
 
@@ -123,4 +123,47 @@ internal sealed class EngineSettingsTests
 
         Assert.That(refused!.Message, Does.Contain("display"));
     }
+
+    // What a tool with no screen declares: the two settings a window is not needed to hold. The display is
+    // left undeclared on purpose, so a player's saved choice of screen is kept as it stands rather than
+    // falling back to a stand-in this process made up (work/window-settings/progress.md, T7).
+    [Test]
+    public void DeclareWhereThereIsNoScreen_OverAFreshRegistry_DeclaresTheWindowModeAndTheInterfaceScaleAndNoDisplay()
+    {
+        var settings = new PlayerSettings();
+
+        EngineSettings.DeclareWhereThereIsNoScreen(settings);
+
+        Assert.That(
+            settings.List().Select(static setting => setting.Id.ToString()),
+            Is.EqualTo(new[] { EngineSettings.InterfaceScaleId.ToString(), EngineSettings.WindowModeId.ToString() }));
+    }
+
+    [Test]
+    public void DeclareWhereThereIsNoScreen_TheTwoItDeclares_AreTheSameAsTheOnesAWindowGets()
+    {
+        var screenless = new PlayerSettings();
+
+        EngineSettings.DeclareWhereThereIsNoScreen(screenless);
+
+        var withAScreen = _settings.List().Where(static setting => setting.Id != EngineSettings.DisplayId);
+        Assert.That(
+            screenless.List().Select(Described),
+            Is.EqualTo(withAScreen.Select(Described)));
+    }
+
+    [Test]
+    public void DeclareWhereThereIsNoScreen_OverARegistryThatAlreadyHasThem_IsRefusedBecauseOneIdIsOneSetting() =>
+        Assert.Throws<ArgumentException>(() => EngineSettings.DeclareWhereThereIsNoScreen(_settings));
+
+    // Everything a declaration fixes, so the two paths are compared by what they declared and not by name.
+    private static string Described(DeclaredSetting setting) => string.Join(
+        '|',
+        setting.Id,
+        setting.Kind,
+        setting.Effect,
+        setting.Minimum,
+        setting.Maximum,
+        setting.Default,
+        string.Join(',', setting.Options));
 }

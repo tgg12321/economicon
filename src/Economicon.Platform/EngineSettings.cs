@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Economicon.Core;
@@ -64,16 +64,25 @@ public sealed class EngineSettings
                 "The system lists no display, so there is none for a window to open on.", nameof(displays));
         }
 
-        // The three modes as the saved file and every command name them, in the order WindowMode declares
-        // them, so the option a choice setting holds is the mode itself and no name is compared on a frame.
-        ImmutableArray<string> modes = ["windowed", "borderless-fullscreen", "maximized"];
-
+        (_mode, _interfaceScale) = DeclareTheWindowAndTheInterface(settings);
         _displays = [.. displays];
-        _mode = settings.DeclareChoice(WindowModeId, modes, modes[(int)WindowMode.Windowed]);
         _display = settings.DeclareChoice(
             DisplayId, [.. _displays.Select(display => display.Id)], _displays[0].Id);
-        _interfaceScale = settings.DeclareWhole(
-            InterfaceScaleId, SmallestInterfaceScale, LargestInterfaceScale, InterfaceScaleWhenUnchanged);
+    }
+
+    /// <summary>
+    /// Declares the engine's settings a window is not needed to hold - the window mode and the interface
+    /// scale - into <paramref name="settings"/>, for a tool that has no screen to offer: <c>econ</c> and a
+    /// served run. The display is left undeclared on purpose, so a player's saved choice of screen is kept
+    /// as it stands and written back untouched rather than falling back to a stand-in a screenless process
+    /// made up (work/window-settings/goal.md, *Agents can see and set them*).
+    /// </summary>
+    /// <param name="settings">The run's registry, which must not have these settings already.</param>
+    /// <exception cref="ArgumentException">Something has already declared one of these IDs.</exception>
+    public static void DeclareWhereThereIsNoScreen(PlayerSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _ = DeclareTheWindowAndTheInterface(settings);
     }
 
     /// <summary>How the window fills the screen: windowed, borderless fullscreen or maximized.</summary>
@@ -128,5 +137,20 @@ public sealed class EngineSettings
         }
 
         return applied;
+    }
+
+    // The two settings every caller declares the same way, whether it has a screen or not: one place, so a
+    // screenless tool cannot drift from what a window gets.
+    private static (ChoiceSetting Mode, WholeSetting InterfaceScale) DeclareTheWindowAndTheInterface(
+        PlayerSettings settings)
+    {
+        // The three modes as the saved file and every command name them, in the order WindowMode declares
+        // them, so the option a choice setting holds is the mode itself and no name is compared on a frame.
+        ImmutableArray<string> modes = ["windowed", "borderless-fullscreen", "maximized"];
+
+        return (
+            settings.DeclareChoice(WindowModeId, modes, modes[(int)WindowMode.Windowed]),
+            settings.DeclareWhole(
+                InterfaceScaleId, SmallestInterfaceScale, LargestInterfaceScale, InterfaceScaleWhenUnchanged));
     }
 }
