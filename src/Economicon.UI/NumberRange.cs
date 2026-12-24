@@ -92,12 +92,14 @@ public readonly record struct NumberRange
     // The text as the number of this range's kind, or why it is not one.
     private bool TryRead(ReadOnlySpan<char> text, out long value, out NumberTextFault fault)
     {
+        // The reader is Core's, qualified because this assembly has a NumberText of its own: a delegate that
+        // writes a number into a text, where Core's reads one out of it.
         if (Kind == NumberKind.WholeNumber)
         {
-            return NumberText.TryParseWhole(text, out value, out fault);
+            return Core.NumberText.TryParseWhole(text, out value, out fault);
         }
 
-        var read = NumberText.TryParseFixed64(text, out var step, out fault);
+        var read = Core.NumberText.TryParseFixed64(text, out var step, out fault);
         value = step.Raw;
         return read;
     }

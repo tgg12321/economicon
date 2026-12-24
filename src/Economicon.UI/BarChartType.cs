@@ -12,16 +12,21 @@ internal sealed class BarChartType() : WidgetType(WidgetTree.BarChart)
     // glyph run is laid out again until it draws.
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        tree.StateOf<BarChartWidget>(widget).WriteDrawList(
+        var chart = tree.StateOf<BarChartWidget>(widget);
+        chart.ThemedBy(tree.StyleOf(widget));
+        chart.WriteDrawList(
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }
 
     // A chart answers the pointer only to fill its note with the value under it: one that was given no note,
     // or has drawn nothing yet, leaves the pointer to whatever is behind it.
+    /// <summary>Reports how many bars the chart holds, one a row of the list it shows.</summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state) =>
+        state.Write("bars", tree.StateOf<BarChartWidget>(widget).BarCount);
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget)
     {
         ArgumentNullException.ThrowIfNull(tree);

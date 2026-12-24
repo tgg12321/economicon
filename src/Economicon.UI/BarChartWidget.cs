@@ -79,6 +79,13 @@ public sealed class BarChartWidget
     /// <summary>The colour every bar is drawn in.</summary>
     public Rgba Colour => _colour;
 
+    /// <summary>
+    /// Draws the chart under this style, which is the resolved style of its widget kind and style class: it
+    /// fills in every colour the chart's own <see cref="Style"/> left at <see cref="ChartStyle.Neutral"/>'s.
+    /// Told once a frame by the widget kind, so a theme that changed reaches the chart in that same frame.
+    /// </summary>
+    internal void ThemedBy(in ResolvedStyle style) => _plot.ThemedBy(style);
+
     /// <summary>What the chart cost the last frame it was written into a draw list.</summary>
     public ChartReport Report => _report;
 
@@ -138,7 +145,7 @@ public sealed class BarChartWidget
         if (_count == 0)
         {
             ThrowIfTheListHasNoRoom(list, 1, 0);
-            list.AddQuad(plot, _plot.Style.PlotBackground);
+            list.AddQuad(plot, _plot.PlotBackground);
             return;
         }
 
@@ -158,7 +165,7 @@ public sealed class BarChartWidget
         var labelled = _plot.LabelsKept;
         ThrowIfTheListHasNoRoom(list, 1 + labelled + _count, labelled);
 
-        list.AddQuad(plot, _plot.Style.PlotBackground);
+        list.AddQuad(plot, _plot.PlotBackground);
         _plot.WriteTheGrid(list, scale, plot);
         WriteTheBars(list, scale, plot, clip);
         list.ClipTo(clip);

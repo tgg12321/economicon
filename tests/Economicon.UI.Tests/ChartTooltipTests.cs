@@ -35,15 +35,20 @@ internal sealed class ChartTooltipTests
         TargetTicks = 2,
     };
 
-    private static readonly WidgetLooks Looks = WidgetLooks.Neutral with
-    {
-        Tooltip = new TooltipLooks
-        {
-            Background = new Rgba(1, 1, 1, 255),
-            Text = new Rgba(2, 2, 2, 255),
-            DelayInMilliseconds = Delay,
-        },
-    };
+    /// <summary>
+    /// A style for the tooltip kind setting the two colours the note draws by and how long it waits, loaded
+    /// as a pack's own styles are, so a note drawn in the wrong colour or opened at the wrong moment shows.
+    /// </summary>
+    private static readonly string NoteStyle = Themes.Style(
+        WidgetTree.Tooltip,
+        $$"""
+        "background": "#010101",
+        "foreground": "#020202",
+        "delay": { "milliseconds": {{Delay}} }
+        """);
+
+    private static readonly Rgba NoteBackground = new(1, 1, 1, 255);
+    private static readonly Rgba NoteInk = new(2, 2, 2, 255);
 
     private LineChartWidget _chart = null!;
     private ChartSeries _series = null!;
@@ -70,6 +75,7 @@ internal sealed class ChartTooltipTests
         _chart.Note = _note;
 
         _tree = new WidgetTree();
+        _tree.Restyle(Themes.Resolved(NoteStyle));
         _widget = _tree.Add(
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.LineChart),
@@ -143,7 +149,7 @@ internal sealed class ChartTooltipTests
 
         _tree.ReportThePointerLeft();
 
-        Assert.That(_note.IsOpen(_tree, Looks), Is.False, "a note of a chart nothing points at is closed");
+        Assert.That(_note.IsOpen(_tree, Delay), Is.False, "a note of a chart nothing points at is closed");
     }
 
     [Test]
@@ -237,13 +243,13 @@ internal sealed class ChartTooltipTests
         {
             Point(at, ++milliseconds);
             _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-            _tree.WriteDrawList(_list, Looks);
+            _tree.WriteDrawList(_list);
         });
 
         Assert.Multiple(() =>
         {
             Assert.That(allocated, Is.Zero);
-            Assert.That(_note.IsOpen(_tree, Looks), Is.True, "the measured frames drew the note");
+            Assert.That(_note.IsOpen(_tree, Delay), Is.True, "the measured frames drew the note");
         });
     }
 
@@ -264,29 +270,29 @@ internal sealed class ChartTooltipTests
 
     private void Point(int x, long atMilliseconds) =>
         _tree.ReportPointer(
-            new PointerFrame(x, ScreenHeight / 2) { AtMilliseconds = atMilliseconds }, Looks);
+            new PointerFrame(x, ScreenHeight / 2) { AtMilliseconds = atMilliseconds });
 
     private void WriteAFrame()
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
     }
 
     /// <summary>The note's own quad in the frame last written, which only an open note writes.</summary>
     private DrawQuad TheNotesBacking() =>
-        _list.Quads.ToArray().Single(quad => quad.Tint == Looks.Tooltip.Background);
+        _list.Quads.ToArray().Single(quad => quad.Tint == NoteBackground);
 
     /// <summary>The run of the note's own text in the frame last written.</summary>
     private DrawGlyphRun TheNotesText() =>
-        _list.GlyphRuns.ToArray().Single(run => run.Tint == Looks.Tooltip.Text);
+        _list.GlyphRuns.ToArray().Single(run => run.Tint == NoteInk);
 
     /// <summary>Whether the frame last written holds the note's own quad, which only an open note writes.</summary>
     private bool NoteDrawnInTheFrame()
     {
         foreach (var quad in _list.Quads)
         {
-            if (quad.Rectangle == _note.Box && quad.Tint == Looks.Tooltip.Background)
+            if (quad.Rectangle == _note.Box && quad.Tint == NoteBackground)
             {
                 return true;
             }

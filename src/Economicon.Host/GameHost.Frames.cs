@@ -21,10 +21,7 @@ public sealed partial class GameHost
         FrameReport report;
         try
         {
-            var frame = new ViewFrame(
-                _renderer, _events.Input, Bindings, Report,
-                _screen is null ? _displayScale : _screen.DisplayScale,
-                PixelSize);
+            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report, DisplayScale, PixelSize);
             foreach (var view in _views)
             {
                 view.Draw(frame);
@@ -37,6 +34,9 @@ public sealed partial class GameHost
             report = _renderer.EndFrame();
             Report.Render = report;
             RecordSubmission(report);
+            // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
+            // which frame the window itself last showed; the report alone can no longer say.
+            _frameShown = report.SubmittedFrame;
         }
 
         // After the views, so a sound a view started in answer to this frame's events is in the samples this
@@ -126,6 +126,7 @@ public sealed partial class GameHost
     }
 
     private long _pumpStart;
+    private long _frameShown = -1;
 
     /// <summary>Drain GPU work between frames and attribute the responses it completes. For measurement only.</summary>
     public void WaitForFrame()
@@ -141,17 +142,16 @@ public sealed partial class GameHost
     /// <summary>Reads one of the last completed frame intervals, by the frame number the render report gives.</summary>
     public TimeSpan CompletedFrameTime(long frame) => _renderer.CompletedFrameTime(frame);
 
-    /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
-    public void ReadPixels(Span<byte> pixels)
-    {
-        RequireOwner();
-        if (_screen is null)
-        {
-            _offscreen!.ReadPixels(pixels);
-        }
-        else
-        {
-            _screen.ReadPixels(pixels);
-        }
-    }
+    /// <summary>
+    /// How many frames the renderer keeps in flight, which is also how many of the latest completed intervals
+    /// <see cref="CompletedFrameTime"/> still holds. A caller collecting every interval reads them at least
+    /// that often, and can say which of them have gone rather than asking for one that has.
+    /// </summary>
+    public int FramesInFlight => _pumpStarts.Length - 1;
+
+    /// <summary>
+    /// The newest GPU completion the renderer has retired, which is the newest frame
+    /// <see cref="CompletedFrameTime"/> can be asked about. Zero before any frame has completed.
+    /// </summary>
+    public long CompletedFrame => Report.Render?.CompletedFrame ?? 0;
 }

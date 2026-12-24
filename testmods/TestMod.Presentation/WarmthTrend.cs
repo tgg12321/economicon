@@ -230,7 +230,7 @@ public sealed class WarmthTrend : IDisposable
 
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, default);
+        _tree.WriteDrawList(_list);
 
         _text.StartFrame();
         _renderer.BeginFrame(_picture, Background, clears: 1);

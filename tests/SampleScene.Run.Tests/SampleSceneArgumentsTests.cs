@@ -94,6 +94,46 @@ public sealed class SampleSceneArgumentsTests
     }
 
     [Test]
+    public void Parse_WithNothingAskingForIt_LeavesControlOff()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Control, Is.Null, "a run serves no control unless the line asks for one");
+    }
+
+    [Test]
+    public void Parse_WithAControlFolder_ServesFromItBehindAHiddenWindow()
+    {
+        var arguments = SampleSceneArguments.Parse(["--control", "runs/sample"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Control, Is.EqualTo("runs/sample"));
+        Assert.That(arguments?.Capture, Is.Null, "a controlled run writes no picture of its own");
+        Assert.That(arguments?.Window, Is.False, "a controlled run is not shown unless the line asks for it");
+    }
+
+    [Test]
+    public void Parse_WithAWindowAndAControlFolder_ShowsTheWindowItServes()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--control", "runs/sample"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Window, Is.True);
+        Assert.That(arguments?.Control, Is.EqualTo("runs/sample"));
+    }
+
+    [Test]
+    public void Parse_WithBothACaptureAndAControlFolder_SaysOnlyOne()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--control", "runs/sample"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--capture").And.Contain("--control"));
+    }
+
+    [Test]
     public void Parse_WithNeitherAWindowNorACapture_SaysOneIsNeeded()
     {
         var arguments = SampleSceneArguments.Parse([], out var error);

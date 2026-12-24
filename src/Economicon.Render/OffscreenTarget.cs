@@ -141,6 +141,12 @@ public sealed unsafe class OffscreenTarget : IDisposable
         }
     }
 
+    /// <summary>The device the target was made on, which a capture acquires its command buffer from.</summary>
+    internal SDL_GPUDevice* Device => _app.Device;
+
+    /// <summary>The colour texture a capture copies its pixels out of.</summary>
+    internal SDL_GPUTexture* Texture => _texture;
+
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_texture is null, this);
 
     /// <summary>A pass that starts by setting every pixel of the target to one colour.</summary>

@@ -30,6 +30,25 @@ internal sealed class TableClickAllocationTests
     private static readonly int[] ColumnWidths = [120, 80];
     private static readonly string[] Headers = ["good", "stock"];
 
+    /// <summary>
+    /// A theme styling the table and its header strip, so the frame is measured with style lookups in place:
+    /// a lookup that read a dictionary or built a value per frame would show up as bytes here.
+    /// </summary>
+    private static readonly ResolvedTheme Theme = Themes.Resolved(
+        Themes.Style(WidgetTree.Table, """
+            "background": "#101010",
+            "surface": "#202020",
+            "accent": "#303030",
+            "foreground": "#404040"
+            """),
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "surface": "#505050",
+            "accent": "#606060"
+            """,
+            TableWidget.HeaderStyleClass));
+
     private WidgetTree _tree = null!;
     private UiDrawList _drawList = null!;
     private TableWidget _table = null!;
@@ -39,6 +58,7 @@ internal sealed class TableClickAllocationTests
     public void SetUp()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         _table = new TableWidget(
             new WrittenRows([Named(Rows), Counted(Rows)]),
             ColumnWidths,
@@ -90,12 +110,12 @@ internal sealed class TableClickAllocationTests
     private void RunFrame()
     {
         var down = _frames++ % 2 == 0 ? DownTheHeader : DownARow;
-        _tree.ReportPointer(new PointerFrame(Screen / 2, down), WidgetLooks.Neutral);
+        _tree.ReportPointer(new PointerFrame(Screen / 2, down));
         _tree.ReportPointer(
-            new PointerFrame(Screen / 2, down) { WentDown = true, IsDown = true }, WidgetLooks.Neutral);
-        _tree.ReportPointer(new PointerFrame(Screen / 2, down) { WentUp = true }, WidgetLooks.Neutral);
+            new PointerFrame(Screen / 2, down) { WentDown = true, IsDown = true });
+        _tree.ReportPointer(new PointerFrame(Screen / 2, down) { WentUp = true });
         _tree.LayOut(Screen, Screen);
         _drawList.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_drawList, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_drawList);
     }
 }

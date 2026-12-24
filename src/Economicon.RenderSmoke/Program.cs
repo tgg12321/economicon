@@ -15,10 +15,20 @@ public static class Program
 {
     public static int Main(string[] args) => args switch
     {
-        ["--host"] => HostSmoke.Run(visible: false),
-        ["--host", "--visible"] => HostSmoke.Run(visible: true),
+        ["--host", .. var hosted] => RunHosted(hosted),
         _ => Run(args, Console.Out, Console.Error),
     };
+
+    private static int RunHosted(string[] args)
+    {
+        if (HostOptions.Parse(args) is not { } options)
+        {
+            Console.Error.WriteLine($"{HostOptions.Usage}. Got: --host {string.Join(' ', args)}");
+            return ExitCode.UsageError;
+        }
+
+        return HostSmoke.Run(options);
+    }
 
     /// <summary>Runs one command line, writing to the given streams, and returns its exit code.</summary>
     public static int Run(string[] args, TextWriter output, TextWriter error)

@@ -253,7 +253,7 @@ internal sealed class WidgetScreen : IDisposable
     {
         for (var x = 0; x < Pixels; x++)
         {
-            if (ColourAt(x, y) == WidgetLooks.Neutral.TextField.Caret)
+            if (ColourAt(x, y) == NeutralLook.Caret)
             {
                 return x;
             }
@@ -296,7 +296,7 @@ internal sealed class WidgetScreen : IDisposable
     {
         ArgumentNullException.ThrowIfNull(tooltip);
 
-        return tooltip.IsOpen(_tree, WidgetLooks.Neutral);
+        return tooltip.IsOpen(_tree, NeutralLook.TooltipDelay);
     }
 
     /// <summary>Whether the host counted the last frame as one a press was pumped in.</summary>
@@ -391,8 +391,7 @@ internal sealed class WidgetScreen : IDisposable
                 IsDown = input.IsMouseButtonHeld(MouseButton.Left),
                 WheelNotches = (int)input.WheelY,
                 AtMilliseconds = _atMilliseconds,
-            },
-            WidgetLooks.Neutral);
+            });
         return new TakenInput
         {
             PointerIsTaken = _tree.PointerIsTaken,
@@ -472,7 +471,7 @@ internal sealed class WidgetScreen : IDisposable
         _text.StartFrame();
         _tree.LayOut(Pixels, Pixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
         _drawer.Draw(_list, UiScale.One, Font);
         if (WhatIsDrawnChanged())
         {

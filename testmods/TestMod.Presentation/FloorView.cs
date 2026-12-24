@@ -30,17 +30,20 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
         commands.Add(new NamespacedId("testpack.bindings:select"), command, writer => writer.WriteByte(97));
     }
 
-    /// <summary>Draw the floor at one pixel per cell, each cell a filled rectangle in its warmth.</summary>
+    /// <summary>
+    /// Registers the floor as a view of the mod's own, each cell a filled rectangle in its warmth at one
+    /// pixel per cell. Laid out from the frame it is handed, never from the host's own size, so the same
+    /// view draws a window's frame and an offscreen picture of whatever size was asked for.
+    /// </summary>
     public void Open(GameHost host, World world)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(world);
-        var (width, height) = host.Size;
-        var camera = OrthographicCamera.OverPixels(width, height);
         host.OpenView(FloorModule.WarmthView, Handover, () => Subscribe(world),
             () => world.Unsubscribe(FloorModule.WarmthView), (frame, lease) =>
             {
-                frame.Renderer.UseCamera(RenderPass.Scene, camera);
+                var (width, height) = frame.SizeInPixels;
+                frame.Renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(width, height));
                 var cells = lease.Rows;
                 for (var i = 0; i < cells.Length; i++)
                 {

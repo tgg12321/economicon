@@ -112,6 +112,12 @@ public sealed partial class GlyphSupply
     internal GlyphAtlas Atlas => _atlas;
 
     /// <summary>
+    /// The thread that opened this supply's first frame, or 0 while none has, so anything else that reads or
+    /// asks for glyphs between frames can refuse a thread that is not the one drawing them.
+    /// </summary>
+    internal int FrameThread => Volatile.Read(ref _frameThread);
+
+    /// <summary>
     /// What the atlas can say about itself, for the frame thread. Reading it allocates nothing.
     /// </summary>
     public AtlasStatistics Statistics => new(

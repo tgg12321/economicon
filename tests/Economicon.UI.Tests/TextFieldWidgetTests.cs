@@ -20,20 +20,44 @@ internal sealed class TextFieldWidgetTests
     /// <summary>Every glyph of the test face advances one pixel size, so a word is as wide as it is long.</summary>
     private const int Advance = PixelSize;
 
-    private static readonly TextFieldLooks Fields = new()
-    {
-        Background = new Rgba(1, 1, 1, 255),
-        DisabledBackground = new Rgba(2, 2, 2, 255),
-        Text = new Rgba(3, 3, 3, 255),
-        DisabledText = new Rgba(4, 4, 4, 255),
-        Selection = new Rgba(5, 5, 5, 255),
-        Caret = new Rgba(6, 6, 6, 255),
-        CaretThickness = CaretThickness,
-        DoubleClickMilliseconds = 400,
-    };
+    /// <summary>
+    /// The colours this fixture's theme gives a field, each unlike every other, so a quad read out of the
+    /// list says which part of the field drew it.
+    /// </summary>
+    private static readonly Rgba Face = new(1, 1, 1, 255);
 
-    private static readonly WidgetLooks Looks =
-        WidgetLooks.Neutral with { TextField = Fields, FocusMarkThickness = 0 };
+    private static readonly Rgba DisabledFace = new(2, 2, 2, 255);
+
+    private static readonly Rgba Ink = new(3, 3, 3, 255);
+
+    private static readonly Rgba DisabledInk = new(4, 4, 4, 255);
+
+    private static readonly Rgba Selection = new(5, 5, 5, 255);
+
+    private static readonly Rgba Caret = new(6, 6, 6, 255);
+
+    private static readonly Rgba Composing = new(7, 7, 7, 255);
+
+    /// <summary>
+    /// A theme styling the field kind in those colours and marking no focus at all, so the quads of a frame
+    /// are the field's own: the mark round a focused widget is the screen's and has its own tests.
+    /// </summary>
+    private static readonly ResolvedTheme Look = Themes.Resolved(
+        Themes.Style(
+            WidgetTree.TextField,
+            $$"""
+            "background": "#010101",
+            "disabledSurface": "#020202",
+            "foreground": "#030303",
+            "disabledForeground": "#040404",
+            "accent": "#050505",
+            "caret": "#060606",
+            "composition": "#070707",
+            "thickness": { "pixels": {{CaretThickness}} }
+            """),
+        Themes.Style(WidgetTree.FocusMark, """
+            "thickness": { "pixels": 0 }
+            """));
 
     private WidgetTree _tree = null!;
     private UiDrawList _list = null!;
@@ -44,6 +68,7 @@ internal sealed class TextFieldWidgetTests
     public void BuildTheScreen()
     {
         _tree = new WidgetTree();
+        _tree.Restyle(Look);
         _field = new TextFieldWidget(new FixedAdvanceFontFace(), PixelSize);
         _widget = _tree.Add(
             WidgetTree.Root, _tree.KindFor(WidgetTree.TextField), new WidgetLayout { Grow = 1 }, _field);
@@ -62,10 +87,10 @@ internal sealed class TextFieldWidgetTests
         Assert.Multiple(() =>
         {
             Assert.That(_list.Quads[0].Rectangle, Is.EqualTo(_tree.RectangleOf(_widget)), "the field's face");
-            Assert.That(_list.Quads[0].Tint, Is.EqualTo(Fields.Background));
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(Face));
             Assert.That(_list.GlyphRuns.Length, Is.EqualTo(1));
             Assert.That(_list.GlyphRuns[0].X, Is.EqualTo(box.X), "the text starts at the field's left edge");
-            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Fields.Text));
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Ink));
             Assert.That(_list.GlyphRuns[0].GlyphCount, Is.EqualTo("grain".Length));
         });
     }
@@ -80,8 +105,8 @@ internal sealed class TextFieldWidgetTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_list.Quads[0].Tint, Is.EqualTo(Fields.DisabledBackground));
-            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Fields.DisabledText));
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(DisabledFace));
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(DisabledInk));
         });
     }
 
@@ -94,7 +119,7 @@ internal sealed class TextFieldWidgetTests
         Draw();
 
         var box = _tree.ContentBoxOf(_widget);
-        var caret = TheQuadTinted(Fields.Caret);
+        var caret = TheQuadTinted(Caret);
         Assert.Multiple(() =>
         {
             Assert.That(caret.X, Is.EqualTo(box.X + ("grain".Length * Advance)), "after the last character");
@@ -110,7 +135,7 @@ internal sealed class TextFieldWidgetTests
 
         Draw();
 
-        Assert.That(ThereIsAQuadTinted(Fields.Caret), Is.False);
+        Assert.That(ThereIsAQuadTinted(Caret), Is.False);
     }
 
     [Test]
@@ -123,7 +148,7 @@ internal sealed class TextFieldWidgetTests
         Draw();
 
         var box = _tree.ContentBoxOf(_widget);
-        var selection = TheQuadTinted(Fields.Selection);
+        var selection = TheQuadTinted(Selection);
         Assert.Multiple(() =>
         {
             Assert.That(_field.Editable.SelectedText.ToString(), Is.EqualTo("depot"));
@@ -141,7 +166,80 @@ internal sealed class TextFieldWidgetTests
 
         Draw();
 
-        Assert.That(ThereIsAQuadTinted(Fields.Selection), Is.False);
+        Assert.That(ThereIsAQuadTinted(Selection), Is.False);
+    }
+
+    /// <summary>
+    /// A theme switched under a field the player is typing in keeps what he was doing: the text, the caret,
+    /// the selection and the keyboard are all still his, and the very next frame is drawn in the new look.
+    /// A switch that lost a half-typed line would cost a player his work (goal.md, <i>Switching while
+    /// running is smooth and complete</i>).
+    /// </summary>
+    [Test]
+    public void Restyle_AThemeSwitchedWhileAFieldHoldsTheKeyboard_KeepsWhatWasTypedAndDrawsItInTheNewLook()
+    {
+        _field.Editable.Show("grain depot");
+        _tree.Focus(_widget);
+        _field.Editable.Move(CaretStep.WordLeft, extendingTheSelection: true);
+        Draw();
+
+        _tree.Restyle(Themes.Resolved(Themes.Style(WidgetTree.TextField, """
+            "background": "#0a0a0a",
+            "foreground": "#0b0b0b",
+            "accent": "#0c0c0c",
+            "caret": "#0d0d0d",
+            "thickness": { "pixels": 1 }
+            """)));
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.Text.ToString(), Is.EqualTo("grain depot"), "the text he typed");
+            Assert.That(_field.Editable.SelectedText.ToString(), Is.EqualTo("depot"), "and what he selected");
+            Assert.That(_field.Editable.Caret, Is.EqualTo("grain ".Length), "and where his caret stands");
+            Assert.That(_tree.IsFocused(_widget), Is.True, "and the keyboard is still the field's");
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(new Rgba(10, 10, 10, 255)), "the new theme's face");
+            Assert.That(ThereIsAQuadTinted(new Rgba(12, 12, 12, 255)), Is.True, "its selection");
+            Assert.That(ThereIsAQuadTinted(new Rgba(13, 13, 13, 255)), Is.True, "and its caret");
+            Assert.That(ThereIsAQuadTinted(Face), Is.False, "and nothing left of the theme before it");
+        });
+    }
+
+    /// <summary>
+    /// What an input method is still composing is marked with a line under exactly those characters, in the
+    /// colour the theme gives it: a player typing Japanese, Chinese or Korean sees which characters are not
+    /// his text yet, and a theme says what that line looks like.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_AFieldAnInputMethodIsComposingIn_MarksTheComposedCharactersUnderTheText()
+    {
+        _field.Editable.Show("grain ");
+        _tree.Focus(_widget);
+        _field.Editable.Compose("de", -1);
+
+        Draw();
+
+        var box = _tree.ContentBoxOf(_widget);
+        var mark = TheQuadTinted(Composing);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.Text.ToString(), Is.EqualTo("grain de"));
+            Assert.That(mark.X, Is.EqualTo(box.X + ("grain ".Length * Advance)), "where the composition starts");
+            Assert.That(mark.Width, Is.EqualTo("de".Length * Advance), "as wide as what is composed");
+            Assert.That(mark.Height, Is.EqualTo(CaretThickness), "as thick as the field's own lines");
+            Assert.That(mark.Y, Is.EqualTo(box.Y + box.Height - CaretThickness), "under the text");
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_AFieldNothingIsComposingIn_MarksNothingUnderTheText()
+    {
+        _field.Editable.Show("grain");
+        _tree.Focus(_widget);
+
+        Draw();
+
+        Assert.That(ThereIsAQuadTinted(Composing), Is.False);
     }
 
     /// <summary>
@@ -168,7 +266,7 @@ internal sealed class TextFieldWidgetTests
                 Is.EqualTo(box.X - _field.Editable.ScrollInPixels),
                 "the run starts as far left of the field as the text is scrolled");
             Assert.That(
-                TheQuadTinted(Fields.Caret).X,
+                TheQuadTinted(Caret).X,
                 Is.LessThanOrEqualTo(box.X + box.Width - CaretThickness),
                 "the caret is drawn inside the field");
         });
@@ -248,7 +346,7 @@ internal sealed class TextFieldWidgetTests
     {
         _tree.LayOut(Screen, Screen);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
     }
 
     private bool ThereIsAQuadTinted(Rgba tint)

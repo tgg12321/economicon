@@ -165,7 +165,7 @@ tick when encoding finishes. A **completed screenshot** is a readable PNG on dis
   - With no screenshot requested, the warmed frame path allocates exactly 0 managed bytes.
     Capture costs and permitted background allocations are reported separately.
   - On the owner's PC in Release, a 2560x1440 capture completes on disk within 1 second and no
-    frame exceeds 13.9 ms while it is taken. Include completion through file close in that interval.
+    frame exceeds 14.5 ms (one skipped screen refresh; owner, 2026-12-23) while it is taken. Include completion through file close in that interval.
 
 - [ ] **`econ serve` renders views supplied by presentation modules.**
   - A caller hands presentation registrations in-process alongside the world's modules.
@@ -283,7 +283,7 @@ The epic's child 12 row governs screenshot acceptance. Measure Release on the ow
 
 | Scenario | Budget | Where the number comes from |
 |----------|--------|-----------------------------|
-| Screenshot while the sample runs | No frame over 13.9 ms while capture is in progress | Epic child 12; frame hitch limit |
+| Screenshot while the sample runs | No frame over 14.5 ms while capture is in progress (one skipped refresh; owner, 2026-12-23) | Epic child 12; frame hitch limit |
 | Screenshot completion | Readable PNG on disk within 1 second of the accepted request | Epic child 12; provisional latency bound |
 | Warmed frame path without a screenshot request | Exactly 0 managed bytes per frame | Epic child 12; allocation rule |
 | Publication consumption | Frame waits for the simulation 0 times | Merged host/publication contract |

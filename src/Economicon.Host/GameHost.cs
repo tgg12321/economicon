@@ -208,6 +208,10 @@ public sealed partial class GameHost : IDisposable
     private (int Width, int Height) PixelSize =>
         _screen is null ? (_offscreen!.Width, _offscreen.Height) : (_screen.Width, _screen.Height);
 
+    // What a view is told about the display: the window's own reading where there is a window, and otherwise
+    // what the host was told at construction. A picture of a view is drawn for the same display as a frame.
+    private float DisplayScale => _screen is null ? _displayScale : _screen.DisplayScale;
+
     /// <summary>Requests a new logical window size. The next frame uses the actual pixel size.</summary>
     public void Resize(int width, int height)
     {
@@ -274,10 +278,14 @@ public sealed partial class GameHost : IDisposable
 
     private void Release()
     {
+        // Captures first: one still being written reads the target it was taken from and the device itself.
+        _captures?.Dispose();
+
         // Drain GPU submissions before releasing the target. Construction may have failed partway.
         _renderer?.Dispose();
         _screen?.Dispose();
         _offscreen?.Dispose();
+        _viewPicture?.Dispose();
         _window?.Dispose();
 
         // Before the App, which owns the SDL the device was opened through. Only a host that opened one of

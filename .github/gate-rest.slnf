@@ -67,7 +67,8 @@
       "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",
       "tests/IdleGame.Tests/IdleGame.Tests.csproj",
       "tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj",
-      "tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj"
+      "tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj",
+      "tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj"
     ]
   }
 }

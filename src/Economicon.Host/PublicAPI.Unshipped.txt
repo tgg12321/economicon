@@ -51,7 +51,6 @@ Economicon.Host.OutboundEvents<T>
 Economicon.Host.OutboundEvents<T>.Take(long tick, System.ReadOnlySpan<T> published) -> void
 Economicon.Host.OutboundEvents<T>.TryRead(out long tick, out T payload) -> bool
 Economicon.Host.SessionPort
-Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Action<long>? takeEvents = null) -> void
 Economicon.Host.SoundFrame
 Economicon.Host.SoundFrame.BlocksMixed.get -> long
 Economicon.Host.SoundFrame.BlocksMixed.init -> void
@@ -97,3 +96,15 @@ virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) 
 Economicon.Host.GameHost.TextInputStarted.get -> bool
 ~override Economicon.Host.SoundFrame.Equals(object obj) -> bool
 ~override Economicon.Host.SoundFrame.ToString() -> string
+Economicon.Host.GameHost.CompletedFrame.get -> long
+Economicon.Host.GameHost.FramesInFlight.get -> int
+Economicon.Host.GameHost.QueueStateHash() -> void
+Economicon.Host.GameHost.QueueStep(long ticks) -> void
+Economicon.Host.GameHost.SpritesTheLastViewPictureSkipped.get -> int
+Economicon.Host.GameHost.TryCaptureFrame(string! path, Economicon.Render.FrameCaptured! captured, out long frame) -> bool
+Economicon.Host.GameHost.TryCaptureView(Economicon.Core.NamespacedId view, int width, int height, Economicon.Render.Rgba clear, string! path, Economicon.Render.FrameCaptured! captured, out long frame, out long? shownTick) -> bool
+Economicon.Host.GameHost.TryReadStateHash(out long tick, out ulong hash) -> bool
+Economicon.Host.GameHost.TryReadStep(out long tick) -> bool
+Economicon.Host.GameHost.WaitForEveryPicture() -> void
+Economicon.Host.HostFrameReport.PublicationTick.get -> long?
+Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null) -> void

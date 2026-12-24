@@ -16,6 +16,18 @@ internal struct Widget
     public int Kind;
 
     /// <summary>
+    /// The number of the style this widget is drawn from, in the theme its tree carries: resolved from its
+    /// kind and its style class when the widget is added and again when the theme changes, never per frame.
+    /// </summary>
+    public int Style;
+
+    /// <summary>
+    /// The style class the screen gave this widget, or nothing for the plain style of its kind. Kept so a
+    /// new theme can resolve the widget's style again without the screen being built afresh.
+    /// </summary>
+    public string? StyleClass;
+
+    /// <summary>
     /// The number this tree gave the widget, counted up once per widget and never given out twice, so a hold
     /// on a widget taken before a rebuild does not come back as whichever widget took its index.
     /// </summary>
@@ -43,6 +55,14 @@ internal struct Widget
     /// <summary>The layout in which this widget was last laid out, which is how a counter can name it.</summary>
     public int LaidOutAt;
 
+    /// <summary>
+    /// The layout the screen asked for, kept apart from <see cref="Layout"/> because a container's style
+    /// fills in what that layout leaves at nothing: a theme that changes has to lay the asked layout under
+    /// the new theme, not under what the last theme made of it.
+    /// </summary>
+    public WidgetLayout Asked;
+
+    /// <summary>What the widget is laid out by: the layout it asked for with its style filled into it.</summary>
     public WidgetLayout Layout;
     public LaidOutRect Rectangle;
 

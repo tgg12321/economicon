@@ -183,7 +183,7 @@ public sealed class ChartLoad : IDisposable
 
         _tree.LayOut(_widthInPixels, _heightInPixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, default);
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, UiScale.One);
         _frame++;
     }
@@ -213,12 +213,14 @@ public sealed class ChartLoad : IDisposable
             WidgetTree.Root,
             tree.KindFor(WidgetTree.LineChart),
             new WidgetLayout { Grow = LineChartShare },
-            chart);
+            chart,
+            id: "line-chart");
         tree.Add(
             WidgetTree.Root,
             tree.KindFor(WidgetTree.BarChart),
             new WidgetLayout { Grow = BarChartShare },
-            bars);
+            bars,
+            id: "bar-chart");
         return tree;
     }
 

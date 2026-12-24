@@ -270,7 +270,7 @@ internal sealed class FocusTests
     [Test]
     public void ReportPointer_APressOnAWidgetThatTakesFocus_MovesTheFocusToIt()
     {
-        _tree.ReportPointer(APressOn(_checkbox), WidgetLooks.Neutral);
+        _tree.ReportPointer(APressOn(_checkbox));
 
         Assert.That(_tree.Focused, Is.EqualTo(_checkbox));
     }
@@ -280,7 +280,7 @@ internal sealed class FocusTests
     {
         _tree.Focus(_button);
 
-        _tree.ReportPointer(APressOn(_label), WidgetLooks.Neutral);
+        _tree.ReportPointer(APressOn(_label));
 
         Assert.That(
             _tree.Focused,
@@ -293,7 +293,7 @@ internal sealed class FocusTests
     {
         _tree.Focus(_button);
 
-        _tree.ReportPointer(APressOn(_dead), WidgetLooks.Neutral);
+        _tree.ReportPointer(APressOn(_dead));
 
         Assert.That(_tree.Focused, Is.EqualTo(_button));
     }

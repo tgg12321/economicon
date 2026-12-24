@@ -116,7 +116,6 @@ const TestMod.Presentation.WidgetSign.Height = 8 -> int
 const TestMod.Presentation.WidgetSign.Width = 16 -> int
 static TestMod.Presentation.FloorLedger.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.FloorLedger.FontId.get -> Economicon.Core.NamespacedId
-static TestMod.Presentation.FloorLedger.Tints.get -> Economicon.UI.TableTints
 static TestMod.Presentation.FloorView.MapSelection(Economicon.Platform.ActionCommands! commands, Economicon.Core.NamespacedId command) -> void
 static TestMod.Presentation.Nameplate.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.Nameplate.FontId.get -> Economicon.Core.NamespacedId
@@ -171,3 +170,5 @@ TestMod.Presentation.WidgetBell.WidgetBell(Economicon.Content.ContentLookup! pac
 const TestMod.Presentation.WidgetBell.Voices = 4 -> int
 static TestMod.Presentation.WidgetBell.Bell.get -> Economicon.Core.NamespacedId
 static TestMod.Presentation.WidgetBell.Chime.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.FloorLedger.Restyle(Economicon.UI.ResolvedTheme! theme) -> void
+TestMod.Presentation.WarmthBar.Warmest.get -> long

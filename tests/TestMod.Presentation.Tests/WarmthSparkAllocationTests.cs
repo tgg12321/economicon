@@ -64,7 +64,7 @@ internal sealed class WarmthSparkAllocationTests
 
             _spark.Show(_warmths);
             _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-            _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+            _tree.WriteDrawList(_list);
         });
 
         Assert.Multiple(() =>

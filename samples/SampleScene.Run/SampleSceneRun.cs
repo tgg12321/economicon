@@ -6,6 +6,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
+using Economicon.DrivenHost;
 using Economicon.Net;
 using Economicon.Platform;
 using Economicon.Render;
@@ -108,14 +109,12 @@ internal static class SampleSceneRun
     /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
     /// </exception>
     public static SampleSceneReport Draw(
-        SampleSceneArguments arguments, int frames, TimeSpan longestWait, string content)
+        SampleSceneArguments arguments, int frames, TimeSpan longestWait, TextWriter error, string content)
     {
         ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(error);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
-        if (arguments.Capture is { } destination)
-        {
-            RefuseADestinationItCannotWrite(destination);
-        }
+        RefuseADestinationItCannotWrite(arguments.Capture);
 
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
@@ -138,7 +137,7 @@ internal static class SampleSceneRun
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
-        var clock = windowed ? null : new CaptureClock(arguments.Tick);
+        var clock = TheClockThatStopsAtTheTick(arguments);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
 
         // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
@@ -146,9 +145,12 @@ internal static class SampleSceneRun
         SceneView.MapTheRecolour(host.Commands);
         StartTheSound(host, sounds);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
-        frame = clock is null
+        frame = clock is not { } held
             ? DrawUntilClosed(host, loading, frame)
-            : TheCapturedFrame(host, view, loading, clock, frame, arguments, longestWait);
+            : arguments.Control is { } runFolder
+                ? ServeUntilStopped(
+                    host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press)
+                : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
 
         var report = ReportOf(arguments, content, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
@@ -158,6 +160,11 @@ internal static class SampleSceneRun
 
         return report;
     }
+
+    // A capture and a controlled run are both taken at one named tick: the clock stops the simulation
+    // on it, so a client reaches a run that is where its line said and goes nowhere until it is driven.
+    private static CaptureClock? TheClockThatStopsAtTheTick(SampleSceneArguments arguments) =>
+        arguments.Capture is null && arguments.Control is null ? null : new CaptureClock(arguments.Tick);
 
     // Opens the machine's own sound device and starts the track, for a run whose line asked for sound. No
     // device is not a failure: the log says so once and the run goes on drawing in silence.
@@ -175,8 +182,13 @@ internal static class SampleSceneRun
     // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
     // it can already tell it cannot write is refused before any of that, with no frame drawn and nothing
     // touched on disk. What only the write itself can discover is reported there instead (Program).
-    private static void RefuseADestinationItCannotWrite(string file)
+    private static void RefuseADestinationItCannotWrite(string? file)
     {
+        if (file is null)
+        {
+            return;
+        }
+
         var full = Path.GetFullPath(file);
         if (Directory.Exists(full))
         {
@@ -205,7 +217,7 @@ internal static class SampleSceneRun
             arguments.Width,
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,
-            visible: windowed,
+            visible: arguments.Window,
             art: new PackArt(packs.Lookup).Open,
             playsSound: arguments.Sound);
 
@@ -289,7 +301,7 @@ internal static class SampleSceneRun
         // thread that reads the clock exists, so the session the clock follows is in place before its first
         // tick and neither thread shares it with the other.
         clock?.Follows(() => session.Tick);
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
@@ -495,6 +507,66 @@ internal static class SampleSceneRun
         }
 
         return string.Join("; ", missing);
+    }
+
+    // A controlled run hands its frames to a client. The scene is drawn ready before the serve opens, so the
+    // first picture a client asks for shows the whole scene; from there every tick and every picture is the
+    // client's to ask for. Each request runs between two frames on this thread, so nothing reads live
+    // simulation state and no second loop advances the world.
+    private static FrameReport ServeUntilStopped(
+        GameHost host,
+        SceneView view,
+        SceneLoadingThread loading,
+        string runFolder,
+        TextWriter error,
+        FrameReport drawn,
+        TimeSpan longestWait,
+        CaptureClock clock,
+        bool press)
+    {
+        // A controlled run is handed to its client at the same specification a capture is taken at, the
+        // press included: the command the bound key asked for has run and the run is held on its own tick
+        // before any client reaches it, so a picture of it is the picture a capture of that line writes.
+        if (press)
+        {
+            DrawUntilTheBoundKeysCommandHasRun(host, view, loading, clock, longestWait);
+        }
+
+        var ticks = new DrivenTicks(host, Background, loading.Wake, clock.RunsOnRealTime);
+        using var control = HostControl.AskedFor(
+            runFolder, folder => HostControl.MethodsFor(ticks, host.RequestStop, folder), error)
+            ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");
+        while (!host.StopRequested && control.Failed is null)
+        {
+            // Through the run and not the host: a client is told how many frames the run has drawn, and a
+            // loop drawing behind its back would leave its own out of that count.
+            drawn = ticks.Draw(Background);
+            control.RunWhatArrived();
+        }
+
+        return control.Failed is null
+            ? SettleWhatTheLastFrameAskedFor(host, view, loading, drawn, longestWait)
+            : throw new InvalidOperationException(control.Failed);
+    }
+
+    // A client can stop a run between the frame that asked a glyph for and the frame that draws it, and the
+    // report the run leaves is of the scene it last drew. Those frames are drawn here, after the serve has
+    // ended: the world stays where the client left it, no tick runs, and only what was already asked for
+    // arrives. Without them a run stopped on a tick whose digits were new reads as a scene it never drew.
+    private static FrameReport SettleWhatTheLastFrameAskedFor(
+        GameHost host, SceneView view, SceneLoadingThread loading, FrameReport drawn, TimeSpan longestWait)
+    {
+        var waited = Stopwatch.StartNew();
+        while ((view.TextReport.GlyphsPending > 0 || view.TextReport.GlyphsDrawn == 0)
+            && view.Readiness.Failure is null
+            && loading.Failure is null
+            && waited.Elapsed < longestWait)
+        {
+            drawn = host.NextFrame(Background);
+            loading.Wake();
+        }
+
+        return drawn;
     }
 
     // A windowed run draws on until the window is closed. NextFrame pumps the events, so closing and resizing
