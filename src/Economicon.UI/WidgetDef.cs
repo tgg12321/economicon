@@ -57,4 +57,13 @@ public sealed record WidgetDef
     /// answers clicks. Resolved at load like <see cref="Binding"/>.
     /// </summary>
     public string? Command { get; init; }
+
+    /// <summary>
+    /// The whole numbers a number field accepts, or nothing for a field of steps or a kind that holds no
+    /// number at all. Exactly one of this and <see cref="StepRange"/> is written for a number field.
+    /// </summary>
+    public WholeRangeDef? WholeRange { get; init; }
+
+    /// <summary>The fixed-point steps a number field accepts; the other half of <see cref="WholeRange"/>.</summary>
+    public StepRangeDef? StepRange { get; init; }
 }
