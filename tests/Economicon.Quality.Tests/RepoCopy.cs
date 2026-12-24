@@ -21,8 +21,7 @@ internal sealed class RepoCopy : IDisposable
 
     /// <summary>
     /// The same files with no repository around them, for a test that only builds the copy and never asks git
-    /// or the gate about it. Committing every file of the worktree is git hashing all of them: 3.5 to 6.7 s on
-    /// the owner's PC (2026-12-10), more than the game build after it, for a history the build never reads.
+    /// or the gate about it. The history it would get is one the build never reads.
     /// </summary>
     public static Task<RepoCopy> CreateFilesOnlyAsync() => CreateAsync(asARepository: false);
 
@@ -127,7 +126,18 @@ internal sealed class RepoCopy : IDisposable
     private async Task InitialiseAsync()
     {
         await GitAsync(Root, "init", "--quiet", "--initial-branch=main");
+        await BorrowTheWorktreesObjectsAsync();
         await CommitAsync("The worktree as the test found it");
+    }
+
+    // git stores each file it adds as a small file of its own unless its repository can already read that
+    // object, so the copy is told where the worktree's are: 0.3 s to add every file rather than 9 on the
+    // owner's PC (2026-12-24). It only reads there; what a test changes is stored in the copy.
+    private async Task BorrowTheWorktreesObjectsAsync()
+    {
+        var objects = await GitAsync(
+            Worktree.Root, "rev-parse", "--path-format=absolute", "--git-path", "objects");
+        await File.WriteAllTextAsync(PathOf(Path.Combine(".git", "objects", "info", "alternates")), objects.Trim() + "\n");
     }
 
     private static async Task<string> GitAsync(string folder, params string[] arguments)
