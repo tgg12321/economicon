@@ -65,6 +65,14 @@ internal sealed record ContentReport
     public DefListing? EngineDefs { get; init; }
 
     /// <summary>
+    /// The screens, themes and text tables this set's packs declared, each with the pack it came from, so an
+    /// agent reads what a game on these packs would open and draw without a window
+    /// (.claude/rules/visibility.md). Left out for every verb but <c>validate</c>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PresentationListing? Presentation { get; init; }
+
+    /// <summary>
     /// The dense ID of every loaded def beside its <c>pack:name</c>, in dense-ID order. Left out where the
     /// table was not asked about.
     /// </summary>

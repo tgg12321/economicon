@@ -1,0 +1,9 @@
+// A mod that breaks the game's screen: it moves a widget under a container no pack declares, so the load
+// reports the mod's own file and line and publishes nothing.
+{
+  "id": "testpack.floor-broken",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.floor"],
+  "carriesCode": false
+}

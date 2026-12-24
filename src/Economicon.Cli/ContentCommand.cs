@@ -5,6 +5,7 @@ using System.Text.Json;
 using Economicon.Content;
 using Economicon.Mods;
 using Economicon.Sim;
+using Economicon.UI;
 
 namespace Economicon.Cli;
 
@@ -71,14 +72,7 @@ internal static partial class ContentCommand
 
         using (packs)
         {
-            // Stage (b) only where the def types are known, and not for the layered answer for one path,
-            // which is about the files of a pack set and says nothing about its defs.
-            // The values a rule may name come from the same modules the def types do. A verb handed none
-            // checks the packs' rules against an empty catalogue, so a pack whose rules name only their own
-            // def's fields loads and one naming a value is reported as naming a value nothing registered.
-            var load = defTypes is { Count: > 0 } && asked.Verb is not (ContentVerb.File or ContentVerb.Code)
-                ? ContentLoad.Of(packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check)
-                : null;
+            var load = TheDefsOf(asked, packs, defTypes, values);
 
             var code = TheCodeOf(asked, packs, load);
 
@@ -93,6 +87,29 @@ internal static partial class ContentCommand
                 output,
                 error);
         }
+    }
+
+    /// <summary>
+    /// Stage (b), the defs of the set, loaded and checked, or null where the def types are not known and for
+    /// the layered answer for one path, which is about the files of a pack set and says nothing about its
+    /// defs. The values a rule may name come from the same modules the def types do: a verb handed none
+    /// checks the packs' rules against an empty catalogue, so a pack whose rules name only their own def's
+    /// fields loads and one naming a value is reported as naming a value nothing registered.
+    /// </summary>
+    private static ContentLoad? TheDefsOf(
+        ContentOptions asked, PackSet packs, DefTypeRegistry? defTypes, RuleValueCatalogue? values)
+    {
+        if (defTypes is not { Count: > 0 } || asked.Verb is ContentVerb.File or ContentVerb.Code)
+        {
+            return null;
+        }
+
+        // The screens of the set are read against the widget kinds the engine registers and the view models
+        // it knows of: a verb reading content runs no game, so a kind or a view model a pack's own code
+        // registers is not among them yet (work/m5-layout-files/plan.json, T7).
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        return ContentLoad.Of(
+            packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check, screens.Load);
     }
 
     /// <summary>
@@ -159,6 +176,7 @@ internal static partial class ContentCommand
             // verb's own code for a name it could not find.
             Def = asked.Verb == ContentVerb.Def ? Printed(asked, load, defTypes, asked.Id!.Value) : null,
             EngineDefs = asked.Verb == ContentVerb.Validate ? EngineDefsOf(asked, load, defTypes) : null,
+            Presentation = asked.Verb == ContentVerb.Validate ? PresentationOf(asked, load) : null,
             Ids = IdsOf(asked, load),
             Written = wrote,
             Fingerprint = Fingerprinted(asked, packs, load, code, defTypes, modules),
@@ -232,6 +250,11 @@ internal static partial class ContentCommand
         if (report.Rules is { } rules)
         {
             WriteRules(rules, report.DefsChecked, output);
+        }
+
+        if (report.Presentation is { } presentation)
+        {
+            WritePresentation(presentation, report.DefsChecked, output);
         }
 
         if (report.Ids is { } ids)

@@ -1,0 +1,21 @@
+[
+  // Moved: the widget the game wrote four levels down goes under the screen's own body, named by its ID
+  // alone with no path through the containers above it, and keeps the binding the game gave it.
+  { "type": "engine:widget", "id": "testpack.floor:reading",
+    "patch": { "holder": "testpack.floor:body" } },
+  // Patched: one property of one widget, with everything else the game wrote left alone.
+  { "type": "engine:widget", "id": "testpack.floor:heading",
+    "patch": { "text": "The warm floor" } },
+  // Removed: the footer is gone from the screen the load builds.
+  { "type": "engine:widget", "id": "testpack.floor:footer", "remove": {} },
+  // Added: a whole screen of the mod's own, over the view model the game already had.
+  { "type": "engine:screen", "id": "testpack.floor-mod:summary",
+    "add": { "view": "testpack.floor:warmth" } },
+  { "type": "engine:widget", "id": "testpack.floor-mod:summary-body",
+    "add": { "screen": "testpack.floor-mod:summary", "kind": "engine:column",
+             "width": { "pixels": 400 }, "height": { "pixels": 200 } } },
+  { "type": "engine:widget", "id": "testpack.floor-mod:summary-place",
+    "add": { "screen": "testpack.floor-mod:summary", "kind": "engine:text",
+             "holder": "testpack.floor-mod:summary-body",
+             "binding": "Place", "height": { "pixels": 24 } } }
+]
