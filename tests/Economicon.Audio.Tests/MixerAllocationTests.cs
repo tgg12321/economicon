@@ -29,16 +29,20 @@ internal sealed class MixerAllocationTests
     [Test]
     public void Render_IntoAWarmedBufferWithEveryVoicePlaying_AllocatesNothing()
     {
-        // One sound longer than every block of the measurement together, played by all the voices at once,
-        // so none of them plays out and leaves its voice while the bytes are being counted. What the samples
-        // hold does not matter to the heap, and one buffer keeps the test's own memory small.
+        // One sound longer than every block of the measurement together, played by all the sound voices at
+        // once, so none of them plays out and leaves its voice while the bytes are being counted. What the
+        // samples hold does not matter to the heap, and one buffer keeps the test's own memory small.
         var sound = new Sound(new float[(WarmUpBlocks + MeasuredBlocks + 1) * BlockSamples], Mixer.SampleRate);
         var mixer = new Mixer(Voices);
-        for (var voice = 0; voice < Voices; voice++)
+        for (var voice = 0; voice < Sounds; voice++)
         {
             mixer.Play(sound, OnNoBus, FullVolume, OwnPitch, loops: false);
         }
 
+        // A real looping track beside them, decoded on its own thread as it plays: the budget is the frame
+        // thread's, and what the decoding thread allocates is not counted here because it is not the frame.
+        using var track = LoopingTrack();
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
         var mixed = new float[BlockSamples];
 
         var allocated = Allocation.Measure(WarmUpBlocks, MeasuredBlocks, _ => mixer.Render(mixed));
@@ -47,7 +51,34 @@ internal sealed class MixerAllocationTests
         {
             Assert.That(allocated, Is.Zero);
             Assert.That(mixer.Playing, Is.EqualTo(Voices), "every voice was still playing through the measured blocks");
+            Assert.That(mixer.PlayingMusic, Is.EqualTo(MusicTracks));
         });
+    }
+
+    [Test]
+    public void Render_WhileAMusicTracksDecoderIsBehind_AllocatesNothing()
+    {
+        // The hitch itself must cost the heap nothing: a game that drops behind for a second would otherwise
+        // collect garbage in the middle of the gap the player is already hearing.
+        var mixer = new Mixer(Voices);
+        using var held = new HeldStream(Fixture.Open("chime.ogg"));
+        using var track = LoopingTrack(held);
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        var mixed = new float[BlockSamples];
+        held.Hold();
+        while (mixer.Starvations == 0)
+        {
+            mixer.Render(mixed);
+        }
+
+        var allocated = Allocation.Measure(WarmUpBlocks, MeasuredBlocks, _ => mixer.Render(mixed));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(mixer.Starvations, Is.EqualTo(1), "the one stretch of silence was counted more than once");
+        });
+        held.Release();
     }
 
     [Test]
@@ -83,4 +114,12 @@ internal sealed class MixerAllocationTests
 
     // No bus at all: what a bus's own volume and mute cost the heap is measured in BusAllocationTests.
     private static Bus OnNoBus => default;
+
+    // The committed sound as a looping track, which never plays out however long a measurement runs.
+    private static MusicTrack LoopingTrack(Stream? file = null)
+    {
+        var open = OggVorbisBlocks.Open(file ?? Fixture.Open("chime.ogg"));
+        Assert.That(open.Refusal, Is.Null, "expected the track to open but it was refused");
+        return MusicTrack.Of(new Economicon.Core.NamespacedId("base:theme"), open.Blocks!, loops: true);
+    }
 }

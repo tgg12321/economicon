@@ -82,6 +82,18 @@ internal sealed class MusicTrack : IDisposable
     public bool Loops => _loops;
 
     /// <summary>
+    /// How many frames of the mixer's own rate are decoded and waiting. This is how far ahead of the mixer
+    /// the decoder is, which is what says whether a track is about to run dry (.claude/rules/visibility.md).
+    /// </summary>
+    public int Ahead => (int)(Volatile.Read(ref _written) - _read);
+
+    /// <summary>
+    /// Whether the file is decoded to its last frame. What is still in the ring plays on after this; a
+    /// looping track never reaches it.
+    /// </summary>
+    public bool Decoded => _decoded;
+
+    /// <summary>
     /// Whether the track is played out: the file is decoded to its end and the ring holds nothing more. A
     /// looping track is never played out.
     /// </summary>

@@ -23,8 +23,7 @@ public sealed partial class Mixer
         // the frame read is interpolated between the two frames it falls between.
         private double _read;
 
-        private int _fadeFrames;
-        private int _fadeLeft;
+        private Fade _fade;
 
         public Voice Voice { get; } = voice;
 
@@ -39,11 +38,9 @@ public sealed partial class Mixer
 
         public float Pitch { get; set; } = pitch;
 
-        public void FadeOver(int frames)
-        {
-            _fadeFrames = frames;
-            _fadeLeft = frames;
-        }
+        public void FadeOut(int frames) => _fade.Out(frames);
+
+        public void FadeIn(int frames) => _fade.In(frames);
 
         // Adds what the sound reaches of the mix at the gain its bus is playing at, and answers whether any
         // of it is still to come. A voice whose bus is muted is mixed at nothing and plays on all the same,
@@ -62,12 +59,12 @@ public sealed partial class Mixer
 
             for (var frame = 0; frame < outputFrames; frame++)
             {
-                if (FadedOut())
+                if (!_fade.Stepped())
                 {
                     return false;
                 }
 
-                var gain = Volume * busGain * FadeGain();
+                var gain = Volume * busGain * _fade.Gain;
                 var at = (int)_read;
                 var fraction = (float)(_read - at);
                 var next = at + 1 < frames ? at + 1 : (Loops ? 0 : at);
@@ -96,28 +93,5 @@ public sealed partial class Mixer
             return true;
         }
 
-        // Steps a fade on by one frame, and answers whether it has run out. The fade's last frame is
-        // silent, so a voice that fades out never ends on a step down from whatever it was still sounding
-        // at; the frame after that is where it ends.
-        private bool FadedOut()
-        {
-            if (_fadeFrames == 0)
-            {
-                return false;
-            }
-
-            if (_fadeLeft == 0)
-            {
-                return true;
-            }
-
-            _fadeLeft--;
-            return false;
-        }
-
-        // The quarter cosine the fade follows: full at the start, nothing at the end, and equal power with
-        // the fade-in that will pair with it (work/engine-audio/progress.md, T2). One outside a fade.
-        private readonly float FadeGain() =>
-            _fadeFrames == 0 ? 1f : MathF.Sin(MathF.PI / 2f * _fadeLeft / _fadeFrames);
     }
 }

@@ -31,6 +31,7 @@ Economicon.Audio.Buses.VolumeOf(Economicon.Audio.Bus bus) -> float
 Economicon.Audio.Mixer
 Economicon.Audio.Mixer.BusOf(Economicon.Audio.Voice voice) -> Economicon.Audio.Bus
 Economicon.Audio.Mixer.Buses.get -> Economicon.Audio.Buses!
+Economicon.Audio.Mixer.FadeIn(Economicon.Audio.Voice voice, float seconds) -> bool
 Economicon.Audio.Mixer.FadeOut(Economicon.Audio.Voice voice, float seconds) -> bool
 Economicon.Audio.Mixer.IsPlaying(Economicon.Audio.Voice voice) -> bool
 Economicon.Audio.Mixer.Mixer(int voiceLimit) -> void
@@ -38,12 +39,15 @@ Economicon.Audio.Mixer.OldestRefusalHeld.get -> long
 Economicon.Audio.Mixer.Play(Economicon.Audio.Sound sound, Economicon.Audio.Bus bus, float volume, float pitch, bool loops) -> Economicon.Audio.Voice
 Economicon.Audio.Mixer.Playing.get -> int
 Economicon.Audio.Mixer.PlayingAt(int at) -> Economicon.Audio.PlayingSound
+Economicon.Audio.Mixer.PlayingMusic.get -> int
 Economicon.Audio.Mixer.RefusalAt(int at) -> Economicon.Audio.SoundRefusal
 Economicon.Audio.Mixer.Refusals.get -> long
 Economicon.Audio.Mixer.RefusalsHeld.get -> int
 Economicon.Audio.Mixer.Render(System.Span<float> mixed) -> void
 Economicon.Audio.Mixer.SetPitch(Economicon.Audio.Voice voice, float pitch) -> bool
 Economicon.Audio.Mixer.SetVolume(Economicon.Audio.Voice voice, float volume) -> bool
+Economicon.Audio.Mixer.Starvations.get -> long
+Economicon.Audio.Mixer.StarvedFrames.get -> long
 Economicon.Audio.Mixer.Stop(Economicon.Audio.Voice voice) -> bool
 Economicon.Audio.Mixer.VoiceLimit.get -> int
 Economicon.Audio.PackSounds
@@ -51,6 +55,8 @@ Economicon.Audio.PackSounds.Load(System.Collections.Immutable.ImmutableArray<Eco
 Economicon.Audio.PackSounds.PackSounds(Economicon.Content.ContentLookup! lookup, Economicon.Audio.Mixer! mixer) -> void
 Economicon.Audio.PackSounds.Play(Economicon.Core.NamespacedId id) -> Economicon.Audio.Voice
 Economicon.Audio.PlayingSound
+Economicon.Audio.PlayingSound.Ahead.get -> int
+Economicon.Audio.PlayingSound.Ahead.init -> void
 Economicon.Audio.PlayingSound.Bus.get -> Economicon.Audio.Bus
 Economicon.Audio.PlayingSound.Bus.init -> void
 Economicon.Audio.PlayingSound.Deconstruct(out Economicon.Audio.Voice Voice, out Economicon.Core.NamespacedId Sound, out Economicon.Audio.Bus Bus, out float Volume, out float Pitch, out bool Loops) -> void
@@ -63,6 +69,10 @@ Economicon.Audio.PlayingSound.PlayingSound() -> void
 Economicon.Audio.PlayingSound.PlayingSound(Economicon.Audio.Voice Voice, Economicon.Core.NamespacedId Sound, Economicon.Audio.Bus Bus, float Volume, float Pitch, bool Loops) -> void
 Economicon.Audio.PlayingSound.Sound.get -> Economicon.Core.NamespacedId
 Economicon.Audio.PlayingSound.Sound.init -> void
+Economicon.Audio.PlayingSound.Starving.get -> bool
+Economicon.Audio.PlayingSound.Starving.init -> void
+Economicon.Audio.PlayingSound.Streams.get -> bool
+Economicon.Audio.PlayingSound.Streams.init -> void
 Economicon.Audio.PlayingSound.Voice.get -> Economicon.Audio.Voice
 Economicon.Audio.PlayingSound.Voice.init -> void
 Economicon.Audio.PlayingSound.Volume.get -> float
@@ -105,6 +115,7 @@ Economicon.Audio.SoundRefusal.Sound.init -> void
 Economicon.Audio.SoundRefusal.SoundRefusal() -> void
 Economicon.Audio.SoundRefusal.SoundRefusal(Economicon.Audio.SoundRefused Cause, Economicon.Core.NamespacedId Sound, string! Reason) -> void
 Economicon.Audio.SoundRefused
+Economicon.Audio.SoundRefused.DecoderStarved = 3 -> Economicon.Audio.SoundRefused
 Economicon.Audio.SoundRefused.UnknownSound = 1 -> Economicon.Audio.SoundRefused
 Economicon.Audio.SoundRefused.Unplayable = 2 -> Economicon.Audio.SoundRefused
 Economicon.Audio.SoundRefused.VoiceLimit = 0 -> Economicon.Audio.SoundRefused
@@ -119,6 +130,7 @@ Economicon.Audio.Voice.Voice(long Number) -> void
 const Economicon.Audio.Buses.DeepestNesting = 8 -> int
 const Economicon.Audio.Mixer.Channels = 2 -> int
 const Economicon.Audio.Mixer.FastestPitch = 4 -> float
+const Economicon.Audio.Mixer.MusicVoices = 4 -> int
 const Economicon.Audio.Mixer.RefusalsRemembered = 64 -> int
 const Economicon.Audio.Mixer.SampleRate = 48000 -> int
 const Economicon.Audio.Mixer.SlowestPitch = 0.25 -> float

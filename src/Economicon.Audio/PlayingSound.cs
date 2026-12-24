@@ -16,4 +16,23 @@ namespace Economicon.Audio;
 /// <param name="Pitch">How fast it is playing against its own recording.</param>
 /// <param name="Loops">Whether it repeats until it is stopped.</param>
 public readonly record struct PlayingSound(
-    Voice Voice, NamespacedId Sound, Bus Bus, float Volume, float Pitch, bool Loops);
+    Voice Voice, NamespacedId Sound, Bus Bus, float Volume, float Pitch, bool Loops)
+{
+    /// <summary>
+    /// Whether this is a music track being decoded as it plays rather than a sound the engine holds whole.
+    /// </summary>
+    public bool Streams { get; init; }
+
+    /// <summary>
+    /// Whether the last mix asked this track for more frames than its decoder had ready, which is silence a
+    /// player would have heard. Never true of a sound the engine holds whole.
+    /// </summary>
+    public bool Starving { get; init; }
+
+    /// <summary>
+    /// How many frames of this track are decoded and waiting to be mixed, which says how much room the
+    /// decoder has before the track would run dry. Zero for a sound the engine holds whole, which has
+    /// nothing to wait for.
+    /// </summary>
+    public int Ahead { get; init; }
+}

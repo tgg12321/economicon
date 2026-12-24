@@ -1,0 +1,400 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Audio.Tests;
+
+/// <summary>
+/// What the mixer makes of a music track: the samples a track being decoded ahead of it reaches the mix as,
+/// the seam a loop goes over, a cross-fade from one track into another, and what it plays and counts when a
+/// decoder falls behind (goal.md, *Music streams*; work/engine-audio/progress.md, T6).
+/// </summary>
+// The bytes held are measured from this process's own heap, so nothing else may run beside this fixture.
+[NonParallelizable]
+internal sealed class MixerMusicTests
+{
+    private const int VoiceLimit = 4;
+    private const float FullVolume = 1f;
+
+    // 512 frames is about 10 ms at the mixer's rate: the order of block a device asks for at a time.
+    private const int BlockFrames = 512;
+
+    // The committed track: 60 seconds, which is 60 seconds of the mixer's own rate once read over it.
+    private const int LongTrackFrames = 60 * Mixer.SampleRate;
+    private const int LongTrackSampleBytes = LongTrackFrames * Mixer.Channels * sizeof(float);
+    private const int FramesOfSlack = 4;
+
+    // What one playing track may hold: its ring, the blocks around it and the decoder's own buffers,
+    // measured at 811 KB over this track (MusicTrackTests), with room for a decoder that buffers differently.
+    private const int MostBytesHeld = 4 * MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
+
+    // Half a second, which fits inside the ring, so a whole cross-fade can be rendered without the decoder
+    // having to keep up with a test that renders as fast as it can.
+    private const float FadeSeconds = 0.5f;
+    private const int FadeFrames = (int)(FadeSeconds * Mixer.SampleRate);
+
+    // The fade's shape at its half-way point: both voices at the quarter cosine of a quarter turn, which is
+    // where a fade out and the fade in paired with it hold their power steady between them.
+    private const float HalfWayGain = 0.70710678f;
+    private const float Tolerance = 0.002f;
+
+    // No bus at all, which is what a mixer with no content loaded plays under: nothing above the voice turns
+    // it down, so these tests read the voice's own volume off the mix.
+    private static Bus OnNoBus => default;
+
+    private static readonly NamespacedId Theme = new("base:theme");
+    private static readonly NamespacedId Other = new("base:other");
+    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
+
+    [Test]
+    public void PlayMusic_WhileItsDecoderIsHeld_PlaysWhatIsDecodedWithoutWaitingOnIt()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var held = new HeldStream(Fixture.Open("chime.ogg"));
+        using var track = TrackOf(held, loops: true);
+        Decoded(track, BlockFrames);
+        held.Hold();
+
+        var mixed = new float[BlockFrames * Mixer.Channels];
+        var started = Stopwatch.StartNew();
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        mixer.Render(mixed);
+        started.Stop();
+
+        Assert.Multiple(() =>
+        {
+            // The decoder is held for as long as the test needs, so anything short of that is proof the
+            // mixer did not wait on it. The bound is loose because the owner games on this PC while agents
+            // work: a frame thread can be held off a core for a while here without the engine being at fault.
+            Assert.That(
+                started.Elapsed,
+                Is.LessThan(TimeSpan.FromSeconds(2)),
+                "starting and mixing a track waited on the decoder");
+            Assert.That(mixed.Any(sample => sample != 0f), Is.True, "the mix was silence");
+            Assert.That(mixer.Starvations, Is.Zero, "the ring was not full enough to mix one block from");
+        });
+        held.Release();
+    }
+
+    [Test]
+    public void Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers()
+    {
+        var atRest = GC.GetTotalMemory(forceFullCollection: true);
+        var mixer = new Mixer(VoiceLimit);
+        using var track = TrackOf(Fixture.Open("tone-long.ogg"), loops: false);
+        var voice = mixer.PlayMusic(track, OnNoBus, FullVolume);
+
+        var frames = RenderedToTheEnd(mixer, track, voice);
+        var held = GC.GetTotalMemory(forceFullCollection: true) - atRest;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(frames, Is.EqualTo(LongTrackFrames).Within(FramesOfSlack));
+            Assert.That(mixer.IsPlaying(voice), Is.False, "the voice outlasted the track");
+            Assert.That(mixer.Starvations, Is.Zero, "the decoder fell behind a test that waited for it");
+            Assert.That(
+                held,
+                Is.LessThan(MostBytesHeld),
+                $"playing the track to its end held {held} bytes, where its samples are {LongTrackSampleBytes}");
+        });
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Render_OverSeveralMinutesOfALoopingTrack_HoldsOnlyItsBuffersHoweverLongItPlays()
+    {
+        // Five minutes of a track that is a minute long, so the file is decoded from its first byte again
+        // five times over: a reader that was left behind at each loop would show here as memory that grew.
+        const int Minutes = 5;
+        var atRest = GC.GetTotalMemory(forceFullCollection: true);
+        var mixer = new Mixer(VoiceLimit);
+        using var track = TrackOf(Fixture.Open("tone-long.ogg"), loops: true);
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        var mixed = new float[BlockFrames * Mixer.Channels];
+
+        for (var block = 0; block < Minutes * 60 * Mixer.SampleRate / BlockFrames; block++)
+        {
+            Decoded(track, BlockFrames);
+            mixer.Render(mixed);
+        }
+
+        var held = GC.GetTotalMemory(forceFullCollection: true) - atRest;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mixer.PlayingMusic, Is.EqualTo(1), "the looping track stopped playing");
+            Assert.That(
+                held,
+                Is.LessThan(MostBytesHeld),
+                $"after {Minutes} minutes of the track it held {held} bytes");
+        });
+    }
+
+    // A file recorded at the mixer's own rate needs no interpolating, so what a looping track mixes is the
+    // file's own samples over and over: a gap, a repeated block or a click at the seam is a difference from
+    // that, and this asserts every sample of two whole passes.
+    [TestCase("chime.ogg", TestName = "Render_AcrossTheLoopPointOfACompressedTrack_CarriesTheWaveformOn")]
+    [TestCase("chime.wav", TestName = "Render_AcrossTheLoopPointOfAnUncompressedTrack_CarriesTheWaveformOn")]
+    public void Render_AcrossTheLoopPointOfATrack_CarriesTheWaveformOn(string file)
+    {
+        var samples = TheFileOf(file);
+        var frames = (samples.Length / Mixer.Channels * 2) + 64;
+        var mixer = new Mixer(VoiceLimit);
+        using var track = TrackOf(Fixture.Open(file), loops: true);
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        Decoded(track, frames);
+
+        var mixed = new float[frames * Mixer.Channels];
+        mixer.Render(mixed);
+
+        Assert.That(mixed, Is.EqualTo(Twice(samples, mixed.Length)).AsCollection);
+    }
+
+    [Test]
+    public void FadeIn_OverATrackFadedOutWithIt_HoldsThePowerSteadyAndLeavesOnlyTheNewTrackPlaying()
+    {
+        // One track in the left channel and one in the right, so one mix says what each voice is playing at:
+        // the left samples are the old track's gain and the right ones the new track's.
+        var mixer = new Mixer(VoiceLimit);
+        using var going = TrackOf(new MemoryStream(OnOneSide(left: true)), loops: true, Theme);
+        using var coming = TrackOf(new MemoryStream(OnOneSide(left: false)), loops: true, Other);
+        var old = mixer.PlayMusic(going, OnNoBus, FullVolume);
+        Decoded(going, FadeFrames + 2);
+
+        var fresh = mixer.PlayMusic(coming, OnNoBus, FullVolume);
+        Decoded(coming, FadeFrames + 2);
+        mixer.FadeOut(old, FadeSeconds);
+        mixer.FadeIn(fresh, FadeSeconds);
+        var mixed = new float[(FadeFrames + 2) * Mixer.Channels];
+        mixer.Render(mixed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mixed[0], Is.EqualTo(1f).Within(Tolerance), "the old track did not start at its own volume");
+            Assert.That(mixed[1], Is.EqualTo(0f).Within(Tolerance), "the new track did not start from silence");
+            Assert.That(
+                mixed[FadeFrames],
+                Is.EqualTo(HalfWayGain).Within(Tolerance),
+                "the old track was not at the quarter cosine half way through the fade");
+            Assert.That(
+                mixed[FadeFrames + 1],
+                Is.EqualTo(HalfWayGain).Within(Tolerance),
+                "the new track was not at the quarter cosine half way through the fade");
+            Assert.That(mixed[^2], Is.EqualTo(0f).Within(Tolerance), "the old track was still sounding at the end");
+            Assert.That(mixed[^1], Is.EqualTo(1f).Within(Tolerance), "the new track was not at its own volume");
+            Assert.That(mixer.IsPlaying(old), Is.False, "the faded-out track still held a voice");
+            Assert.That(mixer.IsPlaying(fresh), Is.True);
+            Assert.That(mixer.PlayingMusic, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void Render_WhileATracksDecoderIsBehind_PlaysSilenceAndCountsTheStretchOnce()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var held = new HeldStream(Fixture.Open("chime.ogg"));
+        using var track = TrackOf(held, loops: true);
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        Decoded(track, MusicTrack.RingFrames);
+        held.Hold();
+
+        // The ring plays as the track until it runs dry; the blocks after that have nothing to play at all.
+        var starved = new float[BlockFrames * Mixer.Channels];
+        while (mixer.Starvations == 0)
+        {
+            mixer.Render(starved);
+        }
+
+        var framesWhenItRanDry = mixer.StarvedFrames;
+        for (var block = 0; block < 4; block++)
+        {
+            mixer.Render(starved);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(starved, Is.All.Zero, "a starved track played something rather than silence");
+            Assert.That(
+                mixer.StarvedFrames - framesWhenItRanDry,
+                Is.EqualTo(4 * BlockFrames),
+                "the frames of silence were not all counted");
+            Assert.That(mixer.Starvations, Is.EqualTo(1), "a stretch of silence was counted more than once");
+            Assert.That(mixer.Refusals, Is.EqualTo(1), "the stretch was reported more than once");
+            Assert.That(mixer.RefusalAt(0).Cause, Is.EqualTo(SoundRefused.DecoderStarved));
+            Assert.That(mixer.RefusalAt(0).Sound, Is.EqualTo(Theme));
+            Assert.That(mixer.PlayingAt(0).Starving, Is.True, "an agent reading the mixer could not see it");
+        });
+        held.Release();
+    }
+
+    [Test]
+    public void Render_AfterADecoderCaughtUpAndFellBehindAgain_CountsBothStretches()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var held = new HeldStream(Fixture.Open("chime.ogg"));
+        using var track = TrackOf(held, loops: true);
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        var mixed = new float[BlockFrames * Mixer.Channels];
+
+        Starve(mixer, track, held, mixed);
+        Starve(mixer, track, held, mixed);
+
+        Assert.That(mixer.Starvations, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void PlayMusic_PastTheMusicVoicesAMixerHas_GivesTheOldestTrackAwayAndSaysSo()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        var tracks = new MusicTrack[Mixer.MusicVoices + 1];
+        var voices = new Voice[tracks.Length];
+        for (var at = 0; at < tracks.Length; at++)
+        {
+            tracks[at] = TrackOf(Fixture.Open("chime.ogg"), loops: true);
+            voices[at] = mixer.PlayMusic(tracks[at], OnNoBus, FullVolume);
+        }
+
+        try
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(mixer.PlayingMusic, Is.EqualTo(Mixer.MusicVoices));
+                Assert.That(mixer.IsPlaying(voices[0]), Is.False, "the oldest track kept its voice");
+                Assert.That(mixer.IsPlaying(voices[^1]), Is.True, "the track just asked for is not playing");
+                Assert.That(mixer.RefusalAt(0).Cause, Is.EqualTo(SoundRefused.VoiceLimit));
+            });
+        }
+        finally
+        {
+            foreach (var track in tracks)
+            {
+                track.Dispose();
+            }
+        }
+    }
+
+    [Test]
+    public void PlayingAt_OverAMixerPlayingASoundAndATrack_ReportsTheTrackAsOneThatStreams()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var track = TrackOf(Fixture.Open("chime.ogg"), loops: true);
+        mixer.Play(new Sound(new float[Mixer.Channels], Mixer.SampleRate), OnNoBus, FullVolume, 1f, loops: false);
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        Decoded(track, BlockFrames);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mixer.Playing, Is.EqualTo(2));
+            Assert.That(mixer.PlayingAt(0).Streams, Is.False);
+            Assert.That(mixer.PlayingAt(1).Streams, Is.True);
+            Assert.That(mixer.PlayingAt(1).Sound, Is.EqualTo(Theme));
+            Assert.That(mixer.PlayingAt(1).Loops, Is.True);
+            Assert.That(mixer.PlayingAt(1).Ahead, Is.GreaterThan(0));
+        });
+    }
+
+    // Holds the decoder until the track runs dry, then lets it catch up again: one stretch of silence.
+    private static void Starve(Mixer mixer, MusicTrack track, HeldStream held, float[] mixed)
+    {
+        Decoded(track, BlockFrames);
+        held.Hold();
+        var starvations = mixer.Starvations;
+        while (mixer.Starvations == starvations)
+        {
+            mixer.Render(mixed);
+        }
+
+        held.Release();
+    }
+
+    // Renders the whole of a track in blocks, waiting for the decoder as a device playing in real time
+    // would, and gives back how many frames it played.
+    private static int RenderedToTheEnd(Mixer mixer, MusicTrack track, Voice voice)
+    {
+        var mixed = new float[BlockFrames * Mixer.Channels];
+        var frames = 0;
+        while (mixer.IsPlaying(voice))
+        {
+            Decoded(track, BlockFrames);
+            mixer.Render(mixed);
+
+            // The last block of a track is a part block: what the voice played of it is what was left.
+            frames += mixer.IsPlaying(voice) ? BlockFrames : LastFramesOf(mixed);
+        }
+
+        return frames;
+    }
+
+    // How many frames of the last block the track reached, found from the end of the mix: the track's own
+    // samples are never exactly zero for a whole frame, so the silence after them is what it did not fill.
+    private static int LastFramesOf(float[] mixed)
+    {
+        var frames = mixed.Length / Mixer.Channels;
+        while (frames > 0 && mixed[((frames - 1) * Mixer.Channels) + 1] == 0f)
+        {
+            frames--;
+        }
+
+        return frames;
+    }
+
+    // Waits until the track has decoded <paramref name="frames"/> frames ahead, which is what a test does
+    // where a device would simply play what is there and let the mixer count what is not.
+    private static void Decoded(MusicTrack track, int frames)
+    {
+        Assert.That(
+            SpinWait.SpinUntil(() => track.Ahead >= frames || track.Decoded, DecodingPatience),
+            Is.True,
+            $"the decoder gave fewer than {frames} frames in time");
+    }
+
+    private static MusicTrack TrackOf(Stream file, bool loops, NamespacedId? id = null)
+    {
+        var open = Begins(file, "OggS"u8) ? OggVorbisBlocks.Open(file) : WavBlocks.Open(file);
+        Assert.That(open.Refusal, Is.Null, "expected the file to open but it was refused");
+        return MusicTrack.Of(id ?? Theme, open.Blocks!, loops);
+    }
+
+    private static bool Begins(Stream file, ReadOnlySpan<byte> mark)
+    {
+        Span<byte> first = stackalloc byte[4];
+        file.ReadExactly(first);
+        file.Position = 0;
+        return first.SequenceEqual(mark);
+    }
+
+    private static float[] TheFileOf(string file)
+    {
+        var read = file.EndsWith(".ogg", StringComparison.Ordinal)
+            ? OggVorbis.Read(Fixture.Open(file))
+            : Wav.Read(Fixture.Open(file));
+        Assert.That(read.Refusal, Is.Null, "expected the file to be read whole but it was refused");
+        return read.Sound.Samples.ToArray();
+    }
+
+    private static float[] Twice(float[] samples, int length)
+    {
+        var twice = new float[length];
+        for (var sample = 0; sample < length; sample++)
+        {
+            twice[sample] = samples[sample % samples.Length];
+        }
+
+        return twice;
+    }
+
+    // A track of full scale in one channel and silence in the other, at the mixer's own rate so that what
+    // comes out of it is what went in, and short enough to be a loop the ring always has ready.
+    private static byte[] OnOneSide(bool left)
+    {
+        var values = new short[256 * 2];
+        for (var frame = 0; frame < 256; frame++)
+        {
+            values[(frame * 2) + (left ? 0 : 1)] = short.MaxValue;
+        }
+
+        return WaveFile.Stereo(values);
+    }
+}

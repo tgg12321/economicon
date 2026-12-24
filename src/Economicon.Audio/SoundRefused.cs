@@ -19,4 +19,11 @@ public enum SoundRefused
     /// the engine reads, or one of its fields named something no pack holds. The content fault says where.
     /// </summary>
     Unplayable,
+
+    /// <summary>
+    /// A music track's decoder did not keep up with the mixer, so silence was played until it caught up.
+    /// One of these is remembered however long the stretch lasted; <see cref="Mixer.StarvedFrames"/> says
+    /// how long.
+    /// </summary>
+    DecoderStarved,
 }

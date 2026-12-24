@@ -31,9 +31,21 @@ public static class AudioStateJson
         using var writer = new Utf8JsonWriter(output);
         writer.WriteStartObject();
         writer.WriteNumber("voiceLimit"u8, mixer.VoiceLimit);
+        writer.WriteNumber("musicVoices"u8, Mixer.MusicVoices);
+        WriteTheStarved(writer, mixer);
         WriteThePlaying(writer, mixer);
         WriteTheBuses(writer, mixer.Buses);
         WriteTheRefused(writer, mixer, from, limit);
+        writer.WriteEndObject();
+    }
+
+    // What the mixer played as silence because a track's decoder was behind: how many stretches of it there
+    // were, and how many frames they came to in all. Zero and zero is what a run with no hitch reads.
+    private static void WriteTheStarved(Utf8JsonWriter writer, Mixer mixer)
+    {
+        writer.WriteStartObject("starved"u8);
+        writer.WriteNumber("times"u8, mixer.Starvations);
+        writer.WriteNumber("frames"u8, mixer.StarvedFrames);
         writer.WriteEndObject();
     }
 
@@ -44,6 +56,7 @@ public static class AudioStateJson
         SoundRefused.VoiceLimit => "voice-limit",
         SoundRefused.UnknownSound => "unknown-sound",
         SoundRefused.Unplayable => "unplayable",
+        SoundRefused.DecoderStarved => "decoder-starved",
         _ => throw new ArgumentOutOfRangeException(nameof(cause), cause, "No such reason for refusing a sound."),
     };
 
@@ -62,6 +75,9 @@ public static class AudioStateJson
             writer.WriteNumber("volume"u8, playing.Volume);
             writer.WriteNumber("pitch"u8, playing.Pitch);
             writer.WriteBoolean("loops"u8, playing.Loops);
+            writer.WriteBoolean("streams"u8, playing.Streams);
+            writer.WriteBoolean("starving"u8, playing.Starving);
+            writer.WriteNumber("ahead"u8, playing.Ahead);
 
             // What the voice really comes to: its own volume under every volume and mute above it. This is
             // the number that answers why a sound a game started cannot be heard.
