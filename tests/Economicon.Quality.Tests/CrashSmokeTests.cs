@@ -163,8 +163,10 @@ public class CrashSmokeTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.EqualTo(EngineError));
-            Assert.That(reported, Is.EqualTo(Economicon.CrashSmoke.Program.GoodSave));
-            Assert.That(reported, Is.Not.EqualTo(Economicon.CrashSmoke.Program.SaveOfTheBrokenState));
+            Assert.That(reported, Is.EqualTo(TheSave));
+            Assert.That(
+                reported,
+                Is.Not.EqualTo(TheSave + Economicon.CrashSmoke.Program.BrokenStateSuffix));
         });
     }
 
@@ -178,7 +180,7 @@ public class CrashSmokeTests
         Assert.Multiple(() =>
         {
             Assert.That(run.ExitCode, Is.EqualTo(Ok));
-            Assert.That(Directory.GetFileSystemEntries(_reports), Is.Empty);
+            Assert.That(Directory.GetDirectories(_reports), Is.Empty);
             Assert.That(run.StandardError, Is.Empty);
         });
     }
@@ -193,7 +195,7 @@ public class CrashSmokeTests
             Assert.That(run.ExitCode, Is.EqualTo(2));
             Assert.That(
                 run.StandardError, Does.Contain("the-cellar").And.Contain(Economicon.CrashSmoke.Program.Usage));
-            Assert.That(Directory.GetFileSystemEntries(_reports), Is.Empty);
+            Assert.That(Directory.GetDirectories(_reports), Is.Empty);
         });
     }
 
@@ -253,6 +255,106 @@ public class CrashSmokeTests
         });
     }
 
+    /// <summary>
+    /// A report is written in its own folder and nowhere else, and never opens the save it names: the way
+    /// back has to be byte for byte what the run left when the player takes it (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_WithASaveInReachOfItsReport_LeavesItByteForByteUnchangedAndWritesNowhereElse()
+    {
+        var run = await RunAsync("frame");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(
+                File.ReadAllText(TheSave), Is.EqualTo(Economicon.CrashSmoke.Program.SaveContents));
+            Assert.That(TheOneReportLeftBehind().GetProperty("lastGoodSave").GetString(), Is.EqualTo(TheSave));
+            Assert.That(Directory.GetFiles(_reports), Is.EqualTo(new[] { TheSave }));
+        });
+    }
+
+    [Test]
+    public async Task Run_WithNoMemoryLeft_LeavesAReportSayingThatIsWhatStoppedIt()
+    {
+        var run = await RunAsync("out-of-memory");
+
+        var error = TheOneReportLeftBehind().GetProperty("error");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(error.GetProperty("type").GetString(), Is.EqualTo("System.OutOfMemoryException"));
+        });
+    }
+
+    /// <summary>
+    /// An out-of-memory error with nowhere to write a report: the one case where the run has to say what
+    /// brought it down and that there is no report without making a single string to say it (goal.md). The
+    /// two runs are compared rather than the words checked, because the words are the system's own.
+    /// </summary>
+    [Test]
+    public async Task Run_WithNoMemoryLeftAndNowhereToWriteAReport_StillLeavesTheSameErrorAndTheSameCode()
+    {
+        var nowhere = AFileWhereTheReportsFolderShouldBe();
+
+        var reported = await RunAsync("out-of-memory");
+        var refused = await RunAsync("out-of-memory", nowhere);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(refused.ExitCode, Is.EqualTo(reported.ExitCode));
+            Assert.That(TheErrorTextOf(refused), Is.EqualTo(TheErrorTextOf(reported)));
+            Assert.That(TheErrorTextOf(refused), Is.Not.Empty);
+            Assert.That(refused.StandardError, Does.Contain("No report was written"));
+            Assert.That(refused.StandardError, Does.Not.Contain("Unhandled exception"));
+        });
+    }
+
+    /// <summary>
+    /// A second error raised on another thread while the first report is being written. The first error is
+    /// the one worth having: the second leaves no second report, no second attempt and no mark on how the
+    /// run ends - and above all it must not let the runtime end the process over the report (goal.md).
+    /// </summary>
+    [Test]
+    public async Task Run_FailingASecondTimeWhileItsReportIsWritten_LeavesOneReportOfTheFirstError()
+    {
+        var run = await RunAsync("second-error");
+
+        var report = TheOneReportLeftBehind();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(report.GetProperty("error").GetProperty("message").GetString(), Is.EqualTo(TheFrameThreadsError));
+            Assert.That(run.StandardError, Does.Not.Contain(Economicon.CrashSmoke.Program.TheSecondError));
+            Assert.That(run.StandardError, Does.Not.Contain("Unhandled exception"));
+        });
+    }
+
+    /// <summary>
+    /// A step nothing can interrupt, held past the whole limit: the run gives the report up and ends all the
+    /// same, with the error and the code every other crash leaves (goal.md). Slow because it waits out the
+    /// whole of a real report's limit, which is the point of it.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public async Task Run_HeldPastTheWholeLimitByAStepNothingCanInterrupt_GivesTheReportUpAndStillEnds()
+    {
+        var run = await RunAsync("stuck-tick");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(run.StandardError, Does.Contain(TheFrameThreadsError));
+            Assert.That(run.StandardError, Does.Contain("No report was written"));
+            Assert.That(run.StandardError, Does.Not.Contain("Unhandled exception"));
+            Assert.That(
+                Directory.GetFiles(_reports, Manifest, SearchOption.AllDirectories),
+                Is.Empty,
+                "a report given up part way leaves no manifest for a reader to trust");
+        });
+    }
+
     // Everything a run says before it says what became of its report: the error itself, which must not
     // depend on whether there was anywhere to write a report.
     private static string TheErrorTextOf(CommandResult run) =>
@@ -276,8 +378,20 @@ public class CrashSmokeTests
 
     private Task<CommandResult> RunAsync(string where) => RunAsync(where, _reports);
 
-    private static Task<CommandResult> RunAsync(string where, string reports) =>
-        Command.RunAsync(AppContext.BaseDirectory, RunTimeout, "dotnet", CrashSmoke, where, "--reports", reports);
+    private Task<CommandResult> RunAsync(string where, string reports) =>
+        Command.RunAsync(
+            AppContext.BaseDirectory,
+            RunTimeout,
+            "dotnet",
+            CrashSmoke,
+            where,
+            "--reports",
+            reports,
+            "--save",
+            TheSave);
+
+    /// <summary>The save the run writes and names as the way back, in reach of the report it leaves.</summary>
+    private string TheSave => Path.Combine(_reports, "before-the-till-jammed.esav");
 
     private string TheOneReportFolder()
     {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Text.Json;
 using Economicon.Core;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,12 @@ public class CrashReportTests
 {
     /// <summary>A run that has loaded no content: the engine's own tools, before a game is in the way.</summary>
     private static readonly CrashFacts NoContentYet = new();
+
+    /// <summary>
+    /// A flush that never returns: a run whose log writer will never run again. Never set and never given
+    /// up, so the thread a report abandoned stays parked here until the test run ends and writes nothing.
+    /// </summary>
+    private static readonly ManualResetEventSlim AFlushThatNeverReturns = new(initialState: false);
 
     /// <summary>A machine nothing was read from: what a report of a run on one holds for each of its facts.</summary>
     private static readonly string[] TheMachinesFacts =
@@ -57,7 +64,7 @@ public class CrashReportTests
         var engine = report.GetProperty("engine");
         Assert.Multiple(() =>
         {
-            Assert.That(report.GetProperty("formatVersion").GetInt32(), Is.EqualTo(CrashReport.FormatVersion));
+            Assert.That(report.GetProperty("formatVersion").GetInt32(), Is.EqualTo(CrashManifest.FormatVersion));
             Assert.That(engine.GetProperty("name").GetString(), Is.EqualTo(EngineInfo.Name));
             Assert.That(engine.GetProperty("contractVersion").GetInt32(), Is.EqualTo(EngineInfo.ContractVersion));
             Assert.That(
@@ -215,12 +222,12 @@ public class CrashReportTests
     [Test]
     public void Write_ForAChainOfErrorsDeeperThanTheLimit_StopsAtTheLimitAndCountsWhatIsLeftOut()
     {
-        var error = ErrorsNestedToADepthOf(CrashReport.InnerErrorDepth + 2);
+        var error = ErrorsNestedToADepthOf(CrashManifest.InnerErrorDepth + 2);
 
         var written = AReportWriter().Write(ARun(), "frame", error);
 
         var deepest = TheReportIn(written).GetProperty("error");
-        for (var level = 0; level < CrashReport.InnerErrorDepth; level++)
+        for (var level = 0; level < CrashManifest.InnerErrorDepth; level++)
         {
             deepest = deepest.GetProperty("inner")[0];
         }
@@ -519,6 +526,122 @@ public class CrashReportTests
         });
     }
 
+    /// <summary>
+    /// A step that holds the report past its own share costs its evidence and not the report: the flush of a
+    /// recording run's commands is the run's own code, and a run whose log writer will never run again must
+    /// still get a manifest, inside the whole limit (goal.md).
+    /// </summary>
+    [Test]
+    public void Write_ForARunWhoseFlushOfItsCommandsNeverReturns_StillLeavesTheManifestInsideTheWholeLimit()
+    {
+        var limit = AShortLimit();
+        var recording = new CommandLogBeingWritten(
+            Path.Combine(_reports, "never-flushed.ecmd"), () => AFlushThatNeverReturns.Wait());
+
+        var took = Stopwatch.StartNew();
+        var written = AReportWriter(limit: limit)
+            .Write(ARun(commandLog: recording), "frame", new InvalidOperationException("the till jammed"));
+        took.Stop();
+
+        var reported = TheReportIn(written).GetProperty("commandLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(took.Elapsed, Is.LessThan(limit.Whole));
+            Assert.That(took.Elapsed, Is.GreaterThanOrEqualTo(limit.CommandLog));
+            Assert.That(reported.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(reported.GetProperty("notCopied").GetString(), Is.EqualTo(CrashReport.TookTooLong));
+            Assert.That(File.Exists(Path.Combine(written, CrashReport.CommandLogFileName)), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// One piece of evidence that cannot be written costs its own line and not the report: a reader is told
+    /// why there is no log rather than left to wonder whether the run kept one (goal.md).
+    /// </summary>
+    [Test]
+    public void Write_WhereTheRunsRecentLogCannotBeWritten_StillLeavesTheManifestSayingWhyThereIsNone()
+    {
+        var recent = new RecentLines(byteCapacity: 4096, lineCapacity: 16);
+        using var log = ALogKeeping(recent);
+        log.CreateLogger("tilly.tills").Write(LogLevel.Warning, "the till jammed");
+
+        var written = AReportWriter(recentLog: recent, newFile: ADiskWithNoRoomFor(CrashReport.LogFileName))
+            .Write(ARun(), "simulation", new InvalidOperationException("the till jammed"));
+
+        var reported = TheReportIn(written).GetProperty("recentLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(reported.GetProperty("file").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(reported.GetProperty("notWritten").GetString(), Is.EqualTo(AFullDisk.NoSpaceLeft));
+            Assert.That(File.Exists(Path.Combine(written, CrashReport.LogFileName)), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// A disk with nothing left on it: the report cannot be written at all, and says so to the run that
+    /// asked for it rather than leaving half a manifest for a reader to trip over. What the run then does
+    /// with the error is the guard's business (<c>Economicon.Quality.Tests.CrashSmokeTests</c>).
+    /// </summary>
+    [Test]
+    public void Write_ToADiskWithNothingLeftOnIt_SaysSoAndLeavesNoHalfWrittenManifest()
+    {
+        var writer = AReportWriter(newFile: ADiskWithNoRoomFor());
+
+        var stopped = Assert.Throws<IOException>(
+            () => writer.Write(ARun(), "frame", new InvalidOperationException("the till jammed")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stopped?.Message, Is.EqualTo(AFullDisk.NoSpaceLeft));
+            Assert.That(
+                Directory.GetFiles(_reports, CrashReport.FileName, SearchOption.AllDirectories), Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// A report writes in its own folder and nowhere else, and never opens the save it names as the way
+    /// back or the command log it copies from: both have to be exactly as the run left them (goal.md).
+    /// </summary>
+    [Test]
+    public void Write_WithASaveAndACommandLogInReach_LeavesThemUnchangedAndWritesOnlyInItsOwnFolder()
+    {
+        var save = Path.Combine(_reports, "harvest.esav");
+        var commands = Path.Combine(_reports, "harvest.ecmd");
+        File.WriteAllBytes(save, [0x45, 0x53, 0x41, 0x56, 0x01, 0x00]);
+        File.WriteAllBytes(commands, [0x45, 0x43, 0x4D, 0x44, 0x07]);
+        var recent = new RecentLines(byteCapacity: 4096, lineCapacity: 16);
+        using var log = ALogKeeping(recent);
+        log.CreateLogger("tilly.tills").Write(LogLevel.Warning, "the till jammed");
+
+        var written = AReportWriter(recentLog: recent).Write(
+            ARun(lastGoodSave: save, commandLog: new CommandLogBeingWritten(commands, () => { })),
+            "simulation",
+            new InvalidOperationException("the till jammed"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.ReadAllBytes(save), Is.EqualTo(new byte[] { 0x45, 0x53, 0x41, 0x56, 0x01, 0x00 }));
+            Assert.That(File.ReadAllBytes(commands), Is.EqualTo(new byte[] { 0x45, 0x43, 0x4D, 0x44, 0x07 }));
+            Assert.That(
+                Directory.GetFileSystemEntries(_reports), Is.EquivalentTo(new[] { save, commands, written }));
+        });
+    }
+
+    // A disk with room for nothing, or for everything but one of the report's files so that a failure of one
+    // piece of evidence is seen on its own. The file is still made and then refuses every write, as a real
+    // disk with nothing left on it does.
+    private static Func<string, Stream> ADiskWithNoRoomFor(string? file = null) =>
+        path => file is null || string.Equals(Path.GetFileName(path), file, StringComparison.Ordinal)
+            ? new AFullDisk(new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            : new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+
+    // Long enough that the steps of a report are told apart, short enough that a test holding one past its
+    // share is still a fast test. The split itself is ReportTimeLimit.Default.
+    private static ReportTimeLimit AShortLimit() => new(
+        Whole: TimeSpan.FromSeconds(2),
+        RecentLog: TimeSpan.FromMilliseconds(100),
+        CommandLog: TimeSpan.FromMilliseconds(100));
+
     private static JsonLinesLog ALogKeeping(RecentLines recent) =>
         new(Stream.Null, world: 1, LogLevel.Information, linesPerTick: 1_000, recent);
 
@@ -545,8 +668,11 @@ public class CrashReportTests
         };
 
     private CrashReport AReportWriter(
-        long tick = 0, RecentLines? recentLog = null, ReportTimeLimit? limit = null) =>
-        new(_reports, TimeProvider.System, () => tick, recentLog, limit ?? ReportTimeLimit.Default);
+        long tick = 0,
+        RecentLines? recentLog = null,
+        ReportTimeLimit? limit = null,
+        Func<string, Stream>? newFile = null) =>
+        new(_reports, TimeProvider.System, () => tick, recentLog, limit ?? ReportTimeLimit.Default, newFile);
 
     private static JsonElement TheReportIn(string folder) =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, CrashReport.FileName))).RootElement;

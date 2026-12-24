@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Reports.Tests</RootNamespace>
+    <!-- A background collection adds bytes nobody allocated to a thread's count, and this project now
+         measures the allocation of the words a crashing run says (Economicon.Testing.Allocation). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
+    <!-- Measures the bytes the ending of a crashing run allocates, which must be none. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <!-- The one test that records a real run and plays it back builds a world of its own and records its
          commands: only a command log a real run wrote proves that the copy in a report replays to the same
          error (goal.md, "Reproducible where it can be"). -->

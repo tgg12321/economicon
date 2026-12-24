@@ -412,3 +412,146 @@ the processor's model, the architecture and the core count in one line, as `Mach
 - A report's `commandLog` says `notCopied` when the copy failed. There is nothing like it yet for the log or
   the machine, which simply read as none. T4, which is about reporting never making things worse, is where a
   report should say what it could not write.
+
+## 2026-12-24 - T4: Keep reporting from making anything worse
+
+A failed report can no longer hide the error a run stopped on, and no step of a report can hold the process
+open. The error goes to the error output **before** the report is attempted, the report is written on a thread
+of its own with the whole limit on it, and each piece of evidence has its own share and its own failure.
+
+### Decision: how a report is kept inside its time limit (T4, 2026-12-24)
+**Options:**
+- *A timer armed when the crash starts, which ends the process when it fires.* Works for every step,
+  including ones nothing can interrupt. Costs a second path through `Environment.Exit` (the timer's thread
+  and the crashing thread both reach it, racing over who says what on the error output), and a timer the
+  dying process has to be able to run - it goes through the thread pool, which a crashing run may have
+  nothing left of.
+- *A bound on each step, with no overall limit.* Keeps the report complete where one step is slow, but
+  `Directory.CreateDirectory` on a disk that has stopped answering, and the run's own answer to "what tick did
+  you reach", are calls nothing can interrupt: the whole of goal.md's five seconds could pass inside one of
+  them with the process still up.
+- *The report on a thread of its own, with the crashing thread waiting the whole limit for it.* Covers every
+  step, interruptible or not. One way out of the process (the thread that waits is the one that exits), no
+  timer, and `Thread.Join` is the one wait a dying process cannot starve, because it does not go through the
+  thread pool. Costs one thread per crash, and a report given up part way leaves a folder with no manifest.
+**Sources:** the runtime's own documentation for the backstop this sits beside
+(https://learn.microsoft.com/en-us/dotnet/api/system.appdomain.unhandledexception, read this session: the
+event does not fire for a stack overflow or an access violation, and the runtime ends the process as soon as
+a handler returns) and
+https://learn.microsoft.com/en-us/dotnet/api/system.environment.exit. The experiment that settled the second
+option: `crash-smoke stuck-tick`, a run whose answer to the tick question never comes, ended in 5.09s with
+exit code 3 and said "No report was written: it took longer than a report may take" - with no overall limit
+that run would not have ended at all.
+**Chosen:** the thread with the whole limit on it (`CrashGuard.SayWhatBecameOfTheReport`), with a share for
+each step that runs code the engine does not own, so the report is usually still *finished* rather than given
+up. The folder with no manifest is the invariant the report already had: a folder holding a manifest is a
+report that was finished, and one without it is a run that died before it could say what it had left.
+
+**The split (goal.md: complete or given up within five seconds).** `ReportTimeLimit.Default`: five seconds
+for the whole report, one second for the copy of the run's recent log, one second for the run's flush of its
+commands and the copy of the file. The two shares go to the two steps that run code the engine does not own -
+a thread that is still logging holds the ring for one line's copy, and a recording run's flush may wait on a
+writer that will never run again - and what is left, at least three seconds, is the manifest's: the folder,
+the rendering and the file, which is the report itself and is worth the rest of the time. The shares are what
+keep a report *complete* when one step is slow; the whole limit is what ends the process when a step nothing
+can interrupt is not. Proved both ways:
+`Write_ForARunWhoseFlushOfItsCommandsNeverReturns_StillLeavesTheManifestInsideTheWholeLimit` (a flush that
+never returns: the manifest is there inside the whole limit and says the commands took too long) and
+`Run_HeldPastTheWholeLimitByAStepNothingCanInterrupt_GivesTheReportUpAndStillEnds` (a real process whose
+tick never comes: given up, exit code 3, the error still on the error output). The second is
+`[Category("Slow")]`: it waits out the whole of a real report's limit, which is the point of it.
+
+**The error before the report.** `CrashGuard.Crashed` now writes what the run stopped on first and what
+became of the report second, in that order. It is what makes the error impossible to lose: the words are out
+before anything that can fail, and what a run says about the error is the same whether a report was written
+or not (`Run_CrashingTheSameWayWithAndWithoutAReport_EndsWithTheSameErrorAndTheSameCode`, the same crash twice
+with the reports folder writable and refused). Only the last line differs, which is the line a reader needs:
+where the report is, or why there is none.
+
+**What the error output holds** is the fixed sentence and `error.Message`, not the type or the stack trace.
+Both of those are strings the runtime makes on first use, and the one run that most needs these words is the
+one that has no memory left to make a string with; the type and the full stack are in the report, where a run
+that could write one puts them.
+
+**No new allocation to say it gave up** (acceptance 3). `SayTheRunStoppedOn` and `SayThereIsNoReportBecause`
+write in pieces - a constant, then a string the exception already holds - rather than composing a line, so
+neither needs the heap. `SayingWhatARunStoppedOnAndThatThereIsNoReport_AllocatesNothing` measures 1,000 runs
+and asserts 0 bytes; with the two calls replaced by one interpolated line it reads 144,000 bytes, so the test
+has teeth. The out-of-memory case is then the two together: `crash-smoke out-of-memory` asks the runtime for
+more memory than any machine's address space holds (`Marshal.AllocHGlobal(nint.MaxValue)`, refused at once and
+costing nothing), which is a real `OutOfMemoryException` and not one this repo raised - the runtime reserves
+the kind, and an error of our own making would not prove the path a real one takes.
+
+**A second failure while the first is being reported** must not *return*. The runtime ends the process the
+moment its unhandled-error handler returns, with its own exit code and its own message written over the report
+still being written; dropping the second error was therefore not enough. It now waits on an event the exit is
+what ends. `Run_FailingASecondTimeWhileItsReportIsWritten_LeavesOneReportOfTheFirstError` raises the second
+error from the one piece of the run's own code a report runs - the flush of its commands - with a handshake so
+that it really is raised while the report is being written; the report is of the first error, complete, and
+nothing of the runtime's own reporting reaches the error output.
+
+**Each piece of evidence fails on its own** (the follow-up T3 left). A log that cannot be written leaves
+`recentLog` as `{"file": null, "notWritten": "<why>"}` rather than as nothing at all, which a reader could not
+tell from a run that kept no log; the three cases are now distinct. The manifest is deleted if it cannot be
+finished, so a folder holding one is still a report that was finished.
+
+**The save and the folder** (acceptance 4). A report writes under its own folder and opens neither the save it
+names nor the command log it copies from for writing. Proved in a unit test with both in reach
+(`Write_WithASaveAndACommandLogInReach_LeavesThemUnchangedAndWritesOnlyInItsOwnFolder`) and in a real crashed
+process, which now writes a real save file: `Run_WithASaveInReachOfItsReport_LeavesItByteForByteUnchangedAndWritesNowhereElse`.
+
+**Routine choices** (one line each). A disk with nothing left on it is given to the report as a stream that
+makes the file and then refuses every write (`AFullDisk`), because no real file system can be made to do that
+on every system the engine builds for; the report takes how it opens a file as a parameter for that one
+reason and a run leaves it as it is. A folder nowhere a report can be written is a file standing where the
+folder should be, which every system refuses the same way and needs no permissions. `CrashReport` was split
+when it passed the 400-line limit: the JSON is now `CrashManifest` (the shape, the rendering, the error chain)
+and `CrashReport` is the folder, the evidence and the limit - the split the file's own two jobs already were.
+A command log copy reports the source file's length rather than the destination's, which is the same number
+and asks nothing of a stream that may be refusing everything.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 85.9s (build 9.4s, fast tests 70.3s, guard
+scan 6.3s), with no new notes. 48 tests in `Economicon.Reports.Tests`, 22 in `CrashSmokeTests` (one of them
+slow, run on its own: 5s). One test per acceptance:
+`Write_ForARunWhoseFlushOfItsCommandsNeverReturns_StillLeavesTheManifestInsideTheWholeLimit` and
+`Run_HeldPastTheWholeLimitByAStepNothingCanInterrupt_GivesTheReportUpAndStillEnds` (1);
+`Write_ToADiskWithNothingLeftOnIt_SaysSoAndLeavesNoHalfWrittenManifest`,
+`Run_WithNowhereToWriteAReport_StillLeavesTheErrorAndTheEngineErrorCode` and
+`Run_FailingASecondTimeWhileItsReportIsWritten_LeavesOneReportOfTheFirstError` (2);
+`SayingWhatARunStoppedOnAndThatThereIsNoReport_AllocatesNothing` and
+`Run_WithNoMemoryLeftAndNowhereToWriteAReport_StillLeavesTheSameErrorAndTheSameCode` (3);
+`Write_WithASaveAndACommandLogInReach_LeavesThemUnchangedAndWritesOnlyInItsOwnFolder` and
+`Run_WithASaveInReachOfItsReport_LeavesItByteForByteUnchangedAndWritesNowhereElse` (4);
+`Run_CrashingTheSameWayWithAndWithoutAReport_EndsWithTheSameErrorAndTheSameCode` (5).
+
+**Proving the tests have teeth.** The allocation test was run with the two calls replaced by one interpolated
+line: 144,000 bytes against a limit of 0. The half-manifest test was run with the deletion taken out: the
+empty `crash.json` stayed and the test failed. The unwritable-folder tests were written first and failed
+exactly as the task describes - the report's own error escaped to the runtime, which printed "Unhandled
+exception" and chose the exit code.
+
+**Looked at, not only tested.** Ran the smoke program four ways and read what each left: a run that could
+write its report (folder with the manifest and the log, exit 3, "Its report is in ..."); one with no memory
+left and nowhere to write ("Insufficient memory to continue the execution of the program." then "No report was
+written: Cannot create ... because a file or directory with the same name already exists.", exit 3); one held
+past the whole limit (5.09s, "No report was written: it took longer than a report may take.", a folder with
+the log and no manifest); and one that failed twice while reporting (one complete report of the first error,
+with the commands copied, 30 bytes, and the tick it had reached).
+
+**Notes for review, with reasons.** None new from the gate. One settings change the work needed:
+- `tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj`: `ConcurrentGarbageCollection` off and a
+  reference to `Economicon.Testing`, because this project now measures the allocation of the words a crashing
+  run says, and a background collection adds bytes nobody allocated to a thread's count.
+
+**Changed tests, with reasons.** Two smoke tests asserted the reports folder held nothing at all for a run
+that left no report; a run now writes a real save file there, so they assert there is no report *folder*,
+which is what they were about. `Run_ThatSavedBeforeAndAfterItsWorldFaulted_...` compares real paths now that
+the save is a real file.
+
+**Follow-ups noticed (not tasks).**
+- A report given up part way leaves a folder holding the evidence and no manifest. T6 counts report folders
+  to keep their number bounded and T8 reads them as JSON; both have to treat such a folder as a report that
+  was never finished, not as a damaged one.
+- The stack trace in a report still holds the path the build came from (T3's follow-up, still T6's).
+- Nothing in `src` hands the guard a ring, a machine with graphics, a save or a command log yet except the
+  smoke program; T9 wires the host.

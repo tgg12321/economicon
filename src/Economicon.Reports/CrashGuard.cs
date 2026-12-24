@@ -234,7 +234,11 @@ public sealed class CrashGuard : IDisposable
         say.WriteLine(folder);
     }
 
-    private static void SayThereIsNoReportBecause(TextWriter say, Exception stopped)
+    /// <summary>
+    /// Says there is no report and why, with nothing of its own to make: a run that stopped because there
+    /// was no memory left is the one that most needs to be able to say so (goal.md).
+    /// </summary>
+    internal static void SayThereIsNoReportBecause(TextWriter say, Exception stopped)
     {
         say.Write(NoReportBecause);
         say.WriteLine(stopped.Message);

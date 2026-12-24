@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Reports;
@@ -17,7 +18,8 @@ public static class Program
 {
     /// <summary>What a run prints when it was asked for something it does not do.</summary>
     public const string Usage =
-        "crash-smoke <frame|simulation|job-worker|background|handled> --reports <folder>";
+        "crash-smoke <frame|simulation|job-worker|background|handled|out-of-memory|second-error|stuck-tick> "
+        + "--reports <folder> --save <file>";
 
     /// <summary>The version of this program, which stands for the version of the game in a report.</summary>
     public static string VersionOfThisProgram =>
@@ -41,17 +43,38 @@ public static class Program
     private const int RecentLogLines = 64;
 
     /// <summary>
-    /// The save this run says it wrote while it was still well, which its report names as the way back.
-    /// Nothing is written there: what is under test is what the report names, not the saving.
+    /// What this run writes in the save it names as the way back. A real file, so that a test can see that
+    /// writing a report never opens the save it names (goal.md).
     /// </summary>
-    public const string GoodSave = "saves/before-the-till-jammed.esav";
+    public const string SaveContents = "the world as it was before the till jammed";
 
-    /// <summary>The save this run says it wrote once its world had faulted, which no report may name.</summary>
-    public const string SaveOfTheBrokenState = "saves/after-the-till-jammed.esav";
+    /// <summary>
+    /// What this run adds to the save's path to name the save it says it wrote once its world had faulted.
+    /// No file is written there and no report may name it: it is the state that broke.
+    /// </summary>
+    public const string BrokenStateSuffix = ".after-the-till-jammed";
+
+    /// <summary>
+    /// What a run raises on a second thread while its first report is being written. The first error is the
+    /// one worth having, so this one must leave no report and no mark on how the run ends.
+    /// </summary>
+    public const string TheSecondError = "The second till would not open either.";
+
+    /// <summary>
+    /// A wait nothing ever ends, which the run asked for a stuck step answers the report's question about
+    /// its tick with. Never set: the process ends under it, which is what the test is about.
+    /// </summary>
+    private static readonly ManualResetEventSlim AWaitThatNeverEnds = new(initialState: false);
+
+    /// <summary>Held until the second failure is on its way, so that it is really raised while the first
+    /// report is being written.</summary>
+    private static readonly ManualResetEventSlim ASecondErrorIsOnItsWay = new(initialState: false);
 
     public static async Task<int> Main(string[] args)
     {
-        if (args is not [var where, "--reports", var reports] || string.IsNullOrEmpty(reports))
+        if (args is not [var where, "--reports", var reports, "--save", var save]
+            || string.IsNullOrEmpty(reports)
+            || string.IsNullOrEmpty(save))
         {
             await Console.Error.WriteLineAsync(Usage).ConfigureAwait(false);
             return ExitCode.UsageError;
@@ -65,17 +88,19 @@ public static class Program
         using var log = new JsonLinesLog(
             Stream.Null, world: 1, LogLevel.Information, linesPerTick: RecentLogLines, recentLog);
         var ticking = log.CreateLogger("crash-smoke.ticks");
-        using var guard = CrashGuard.Install(reports, TimeProvider.System, () => ticks.Reached, recentLog);
+        using var guard = CrashGuard.Install(reports, TimeProvider.System, TickAnsweredBy(where, ticks), recentLog);
 
         // This program is the game of this run, and the only thing it can say about itself truthfully is its
         // own version: a game publishes its content here too, and a report names whatever was published last.
         guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
 
         // The way back: a save of a world that was still well, then one of a world that has faulted, which
-        // the guard refuses. A game calls both from where it really writes a save and finds a fault.
-        guard.SaveWritten(GoodSave);
+        // the guard refuses. A game calls both from where it really writes a save and finds a fault. This
+        // one is a real file, so a test can see that the report named it and never opened it.
+        await File.WriteAllTextAsync(save, SaveContents).ConfigureAwait(false);
+        guard.SaveWritten(save);
         guard.WorldFaulted();
-        guard.SaveWritten(SaveOfTheBrokenState);
+        guard.SaveWritten(save + BrokenStateSuffix);
 
         var run = new TickedRun(ticks, log, ticking);
         return where switch
@@ -85,8 +110,70 @@ public static class Program
             "job-worker" => OnAJobWorker(guard, run),
             "background" => await OnABackgroundTask(guard, run).ConfigureAwait(false),
             "handled" => HandledWhereItHappened(),
+            "out-of-memory" => WithNoMemoryLeft(guard, run),
+            "second-error" => WithASecondErrorWhileTheReportIsWritten(guard, run, save),
+            "stuck-tick" => OnTheFrameThread(guard, run),
             _ => await UnknownPlace(where).ConfigureAwait(false),
         };
+    }
+
+    // What the report asks for as it renders the manifest. A run asked for a stuck step never answers: the
+    // manifest is the step that keeps what is left of the limit, so this is what holds a report past the
+    // whole of it and leaves the guard to give up and end the process all the same.
+    private static Func<long> TickAnsweredBy(string where, SimulationTicks ticks) =>
+        string.Equals(where, "stuck-tick", StringComparison.Ordinal)
+            ? NoTickThisRunWillEverAnswer
+            : () => ticks.Reached;
+
+    private static long NoTickThisRunWillEverAnswer()
+    {
+        AWaitThatNeverEnds.Wait();
+        return 0;
+    }
+
+    private static int WithNoMemoryLeft(CrashGuard guard, TickedRun run)
+    {
+        guard.OnThread(EngineThread.Frame, () =>
+        {
+            run.AdvanceToTheFailure();
+
+            // A real out-of-memory error from the runtime: more memory than any machine's address space
+            // holds, which is refused at once and costs nothing to ask for. An error of this program's own
+            // making would not do - the runtime reserves the kind, and the path a report takes under one is
+            // exactly what is under test.
+            Marshal.AllocHGlobal(nint.MaxValue);
+        });
+        return ExitCode.CheckFailed;
+    }
+
+    // A second failure raised on another thread while the first report is being written, from the one piece
+    // of the run's own code a report runs: the flush of its commands.
+    private static int WithASecondErrorWhileTheReportIsWritten(CrashGuard guard, TickedRun run, string save)
+    {
+        var commands = save + ".ecmd";
+        File.WriteAllText(commands, "the commands this run recorded");
+        guard.CommandLog = new CommandLogBeingWritten(commands, RaiseASecondError);
+        return OnTheFrameThread(guard, run);
+    }
+
+    private static void RaiseASecondError()
+    {
+        var second = new Thread(ThrowOnAThreadNobodyWrapped)
+        {
+            Name = "A second failure",
+            IsBackground = true,
+        };
+        second.Start();
+
+        // The flush returns only once the second failure is on its way, so that the report really is being
+        // written when it is raised.
+        ASecondErrorIsOnItsWay.Wait();
+    }
+
+    private static void ThrowOnAThreadNobodyWrapped()
+    {
+        ASecondErrorIsOnItsWay.Set();
+        throw new InvalidOperationException(TheSecondError);
     }
 
     // The frame loop, which in a game runs on the program's own thread.

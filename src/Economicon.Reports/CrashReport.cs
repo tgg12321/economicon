@@ -1,44 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers;
-using System.Collections.Immutable;
-using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Reflection;
 using System.Security.Cryptography;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using Economicon.Core;
 
 namespace Economicon.Reports;
 
 /// <summary>
-/// The manifest a crash leaves behind: which engine wrote it and what the run had loaded, the kind of thread
-/// the error was raised on, the tick the simulation had reached, and the error with the errors inside it.
-/// Each crash gets a folder of its own under the reports folder, so nothing a run left is ever written over.
+/// The folder a crash leaves behind: the run's most recent log, a copy of the commands it was recording, and
+/// the manifest that says what each of them came to. Each crash gets a folder of its own under the reports
+/// folder, so nothing a run left is ever written over.
 /// </summary>
 /// <remarks>
 /// <para>
-/// One of these is made when the guard is installed, while the process is still well, and it holds everything
-/// the write will need: the reports folder, the engine's own version text and the buffer the manifest is
-/// written into. After the error nothing is gathered but the tick, and failing to get even that costs a line
-/// of the report rather than the whole of it.
+/// One of these is made when the guard is installed, while the process is still well, and it holds the
+/// reports folder and the manifest it will render (<see cref="CrashManifest"/>).
 /// </para>
 /// <para>
-/// Written with <see cref="Utf8JsonWriter"/> and no serializer: the manifest is made in a process that is
-/// already failing, so nothing here reflects over a type or runs a generated writer. The whole manifest is
-/// rendered into the buffer before the file is made, so a report that could not be finished leaves no
-/// half-written file for a reader to trip over.
+/// Each piece of evidence has its own share of the report's time limit (<see cref="ReportTimeLimit"/>) and
+/// its own failure: one that cannot be written, or that takes longer than its share, costs its own line of
+/// the manifest and never the report (goal.md). The manifest is written last and whole, from the buffer the
+/// rendering filled, so a folder holding one is a report that was finished.
 /// </para>
 /// </remarks>
 internal sealed class CrashReport : IDisposable
 {
-    /// <summary>
-    /// The shape of the manifest. A reader checks it first and raises it when a field moves or goes, so a
-    /// report written by one build is never read as if it came from another.
-    /// </summary>
-    internal const int FormatVersion = 1;
-
     /// <summary>
     /// The manifest, at the top of the report folder. It is written last, after every other piece of
     /// evidence, so that a folder holding one is a report that was finished: a reader that finds none knows
@@ -59,32 +45,19 @@ internal sealed class CrashReport : IDisposable
     /// </summary>
     internal const string CommandLogFileName = "commands.ecmd";
 
-    /// <summary>
-    /// How many errors deep a chain is written. Errors that refer to each other would otherwise be written
-    /// until the disk was full, and a report an agent or the owner reads has to stay readable; what is left
-    /// out is counted, never dropped silently.
-    /// </summary>
-    internal const int InnerErrorDepth = 8;
-
     // Six hex digits, as a run folder is named (Economicon.Cli.RunFolder): two crashes in the same second -
     // this process's and another's - still get folders of their own, with nothing for them to agree on.
     private const int RandomIdDigits = 6;
-
-    // Enough for a manifest with a deep chain of errors and a long pack list. The buffer grows if a report
-    // needs more, which allocates: the size is here so that the usual report never has to.
-    private const int BufferBytes = 64 * 1024;
 
     /// <summary>What the manifest says where a step was abandoned for taking longer than its share.</summary>
     internal const string TookTooLong = "it took longer than a report may spend on it";
 
     private readonly string _reportsFolder;
     private readonly TimeProvider _time;
-    private readonly Func<long> _tickReached;
     private readonly RecentLines? _recentLog;
     private readonly ReportTimeLimit _limit;
-    private readonly string _engineBuild;
-    private readonly ArrayBufferWriter<byte> _manifest;
-    private readonly Utf8JsonWriter _json;
+    private readonly Func<string, Stream> _newFileInTheReport;
+    private readonly CrashManifest _manifest;
 
     /// <summary>
     /// Takes everything a report needs that a dying process cannot be asked for.
@@ -97,22 +70,22 @@ internal sealed class CrashReport : IDisposable
         TimeProvider time,
         Func<long> tickReached,
         RecentLines? recentLog,
-        ReportTimeLimit limit)
+        ReportTimeLimit limit,
+        Func<string, Stream>? newFileInTheReport = null)
     {
         _reportsFolder = reportsFolder;
         _time = time;
-        _tickReached = tickReached;
         _recentLog = recentLog;
         _limit = limit;
-        _engineBuild = BuildOfThisEngine();
-        _manifest = new ArrayBufferWriter<byte>(BufferBytes);
-        _json = new Utf8JsonWriter(
-            _manifest,
 
-            // Indented and relaxed escaping, as the engine's own schema files are written
-            // (Economicon.Cli.SchemaFiles): the owner opens this file and reads it, and the default encoder
-            // turns the characters a version string and a stack trace are full of into escapes nobody reads.
-            new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        // The one boundary a report cannot be trusted to have. A disk with nothing left on it refuses every
+        // write and is one of the cases the goal names, and no real file system can be made to do that on
+        // every system the engine builds for. CreateNew, not Create: a file of this name that is somehow
+        // already there belongs to a crash somebody has not read yet, and failing to write this one is
+        // better than losing that. A run leaves this as it is.
+        _newFileInTheReport = newFileInTheReport
+            ?? (path => new FileStream(path, FileMode.CreateNew, FileAccess.Write));
+        _manifest = new CrashManifest(tickReached);
     }
 
     /// <summary>
@@ -129,81 +102,26 @@ internal sealed class CrashReport : IDisposable
         // its presence means the report was finished (see FileName).
         var log = WriteTheRecentLog(folder);
         var commands = CopyTheCommandLog(folder, run.CommandLog);
-        Render(run, thread, error, log, commands);
+        var manifest = _manifest.Render(run, thread, error, log, commands);
 
-        // CreateNew, not Create: a folder of this name that somehow already held a report holds a crash
-        // somebody has not read yet, and the error of failing to write this one is better than losing that.
-        using var file = new FileStream(Path.Combine(folder, FileName), FileMode.CreateNew, FileAccess.Write);
-        file.Write(_manifest.WrittenSpan);
+        var path = Path.Combine(folder, FileName);
+        try
+        {
+            using var file = _newFileInTheReport(path);
+            file.Write(manifest);
+        }
+        catch (Exception)
+        {
+            // Half a manifest must not stay: a folder holding one is a report that was finished (see
+            // FileName), so a reader would read a report that is not there. The caller is told either way.
+            Delete(path);
+            throw;
+        }
+
         return folder;
     }
 
-    public void Dispose() => _json.Dispose();
-
-    // The version stamped on the engine's own assembly. No version is set in this repo, so it reads as the
-    // SDK's default followed by the commit the build came from (source link adds that), which is what a
-    // report needs to be matched to a build. Read here, while the process is still well, and never after.
-    private static string BuildOfThisEngine() =>
-        typeof(CrashReport).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion
-        ?? "unknown";
-
-    private static void WriteVersions(Utf8JsonWriter json, string name, ImmutableArray<VersionedId> loaded)
-    {
-        json.WriteStartArray(name);
-
-        // IsDefaultOrEmpty, not Count: a caller that handed over an array it never made would otherwise take
-        // the report down with it, and the manifest is the last thing this process writes.
-        if (!loaded.IsDefaultOrEmpty)
-        {
-            foreach (var one in loaded)
-            {
-                json.WriteStartObject();
-                json.WriteString("id", one.Id);
-                json.WriteString("version", one.Version);
-                json.WriteEndObject();
-            }
-        }
-
-        json.WriteEndArray();
-    }
-
-    private static void WriteError(Utf8JsonWriter json, Exception error, int depth)
-    {
-        json.WriteStartObject();
-        json.WriteString("type", error.GetType().FullName);
-        json.WriteString("message", error.Message);
-        json.WriteString("stack", error.StackTrace);
-
-        var inner = InnerErrorsOf(error);
-        if (depth == 0)
-        {
-            if (inner.Count > 0)
-            {
-                json.WriteNumber("innerErrorsNotWritten", inner.Count);
-            }
-        }
-        else if (inner.Count > 0)
-        {
-            json.WriteStartArray("inner");
-            foreach (var inside in inner)
-            {
-                WriteError(json, inside, depth - 1);
-            }
-
-            json.WriteEndArray();
-        }
-
-        json.WriteEndObject();
-    }
-
-    // A faulted task hands every failure over as one AggregateException; everything else has at most one.
-    private static ReadOnlyCollection<Exception> InnerErrorsOf(Exception error) => error switch
-    {
-        AggregateException many => many.InnerExceptions,
-        { InnerException: { } one } => new ReadOnlyCollection<Exception>([one]),
-        _ => ReadOnlyCollection<Exception>.Empty,
-    };
+    public void Dispose() => _manifest.Dispose();
 
     /// <summary>
     /// The lines the run's log kept in memory, written beside the manifest. None at all where the run kept
@@ -222,14 +140,14 @@ internal sealed class CrashReport : IDisposable
         try
         {
             RecentLinesKept? kept;
-            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            using (var file = _newFileInTheReport(path))
             {
                 kept = _recentLog.TryCopyTo(file, _limit.RecentLog);
             }
 
             if (kept is not { } lines)
             {
-                File.Delete(path);
+                Delete(path);
                 return new RecentLogCopy(Kept: null, TookTooLong);
             }
 
@@ -280,7 +198,7 @@ internal sealed class CrashReport : IDisposable
 
     // The writer's buffer is put in the file first: the command that brought the run down is in it, and a
     // replay without that command stops before the failure it is meant to reach.
-    private static CommandLogCopy TheCommandsCopiedTo(string path, CommandLogBeingWritten recording)
+    private CommandLogCopy TheCommandsCopiedTo(string path, CommandLogBeingWritten recording)
     {
         try
         {
@@ -293,9 +211,9 @@ internal sealed class CrashReport : IDisposable
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
-            using var to = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            using var to = _newFileInTheReport(path);
             from.CopyTo(to);
-            return new CommandLogCopy(to.Length, NotCopied: null);
+            return new CommandLogCopy(from.Length, NotCopied: null);
         }
         catch (Exception failed)
         {
@@ -322,110 +240,6 @@ internal sealed class CrashReport : IDisposable
         catch (UnauthorizedAccessException)
         {
             return;
-        }
-    }
-
-    private static void WriteCommandLog(Utf8JsonWriter json, CommandLogCopy? copy)
-    {
-        if (copy is not { } commands)
-        {
-            json.WriteNull("commandLog");
-            return;
-        }
-
-        json.WriteStartObject("commandLog");
-        if (commands.NotCopied is { } reason)
-        {
-            json.WriteNull("file");
-            json.WriteString("notCopied", reason);
-        }
-        else
-        {
-            json.WriteString("file", CommandLogFileName);
-            json.WriteNumber("bytes", commands.Bytes);
-        }
-
-        json.WriteEndObject();
-    }
-
-    private static void WriteRecentLog(Utf8JsonWriter json, RecentLogCopy? copy)
-    {
-        if (copy is not { } log)
-        {
-            json.WriteNull("recentLog");
-            return;
-        }
-
-        json.WriteStartObject("recentLog");
-        if (log.Kept is not { } lines)
-        {
-            json.WriteNull("file");
-            json.WriteString("notWritten", log.NotWritten);
-            json.WriteEndObject();
-            return;
-        }
-
-        json.WriteString("file", LogFileName);
-        json.WriteNumber("firstLine", lines.FirstLine);
-        json.WriteNumber("lastLine", lines.LastLine);
-        json.WriteNumber("linesNotKept", lines.LinesNotKept);
-        json.WriteEndObject();
-    }
-
-    private static void WriteMachine(Utf8JsonWriter json, MachineFacts machine)
-    {
-        json.WriteStartObject("machine");
-        json.WriteString("system", machine.System);
-        json.WriteString("processor", machine.Processor);
-        json.WriteString("memory", machine.Memory);
-        json.WriteString("graphicsDevice", machine.GraphicsDevice);
-        json.WriteString("graphicsDriver", machine.GraphicsDriver);
-        json.WriteEndObject();
-    }
-
-    private void Render(
-        CrashedRun run, string thread, Exception error, RecentLogCopy? log, CommandLogCopy? commands)
-    {
-        // The buffer outlives one report: a guard holds one of these, and whatever a report left in it is
-        // not part of the next one.
-        _manifest.ResetWrittenCount();
-        _json.Reset();
-        _json.WriteStartObject();
-        _json.WriteNumber("formatVersion", FormatVersion);
-        _json.WriteStartObject("engine");
-        _json.WriteString("name", EngineInfo.Name);
-        _json.WriteString("build", _engineBuild);
-        _json.WriteNumber("contractVersion", EngineInfo.ContractVersion);
-        _json.WriteNumber("simulationVersion", EngineInfo.SimulationVersion);
-        _json.WriteEndObject();
-        _json.WriteString("game", run.Facts.Game);
-        _json.WriteString("thread", thread);
-        WriteTick(_json);
-        WriteVersions(_json, "mods", run.Facts.Mods);
-        WriteVersions(_json, "packs", run.Facts.Packs);
-        _json.WriteString("contentFingerprint", run.Facts.ContentFingerprint);
-        WriteMachine(_json, run.Machine);
-        _json.WriteString("lastGoodSave", run.LastGoodSave);
-        WriteRecentLog(_json, log);
-        WriteCommandLog(_json, commands);
-        _json.WritePropertyName("error");
-        WriteError(_json, error, InnerErrorDepth);
-        _json.WriteEndObject();
-        _json.Flush();
-    }
-
-    private void WriteTick(Utf8JsonWriter json)
-    {
-        try
-        {
-            json.WriteNumber("tick", _tickReached());
-        }
-        catch (Exception)
-        {
-            // The tick is the only thing a report asks the dying run for, and a run that can no longer answer
-            // - out of memory, or past a lock it will never give back - must cost this line and not the
-            // report.
-            json.WriteNull("tick");
         }
     }
 }
