@@ -1479,3 +1479,80 @@ them.
 - The scale probe `Load_AScreenOfTwiceTheWidgets_CostsAboutTwiceAsMuchAndNoMore` read 14.5 ms against a 13.7
   limit in a **Debug** run on a PC 66% busy, and passes in Release, which is where the gate and CI run it. It
   is a Debug-build artifact of a timing probe, not a regression.
+
+## Adversary round 2 (2026-12-24): FIX FIRST — confirms both fixes, finds the guard itself unreliable
+
+The branch went into round 2 at `860ce9bc` with `pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in
+1,260.0s** (build 95.2s, tests (all) 1,145.9s, guard scan 18.8s) with the same eleven notes and nothing else.
+Round 2 confirms round 1's fixes only; it swept nothing new.
+
+**Both of round 1's own findings are fixed, reproduced by the adversary in its own worktree.**
+
+- *Finding 1 (T14), the screen that cost more than its size.* Opening 1,250 / 2,500 / 5,000 / 10,000 widgets
+  now costs **0.2 / 0.4 / 0.9 / 2.3 ms** — 0.0002 ms a widget at every size — against round 1's
+  9.0 / 51.6 / 181.5 / 659.3 ms. A 5,000-widget screen is built in 0.9 ms inside a 13.9 ms frame. Reverting
+  only `ScreenLibrary.AddTheWidgets` to its per-holder rescan puts opening back to 8.3 / 32.0 / 109.2 / 512.4 ms,
+  and reverting only the by-ID lookups puts reading at 5,000 back from 25.1 ms to 287.4 ms and at 10,000 from
+  42.8 ms to 915.4 ms; the probe fails on the opening assertion in the first case and the reading assertion in
+  the second, so each half of the fix is guarded separately. The widget IDs still enter the control tree as
+  `pack:name` inside the regrouped loop, and `ScreenOpenTests`, `ModdedScreenTests` and
+  `ScreenBindingAllocationTests` are 21 of 21 green in Release.
+- *Finding 3 (T15), the goal's own packs the tool could not read.* `econ content validate
+  testmods/packs/testpack-layout-base --json` exits **0**, `"ok":true`, no faults, and lists
+  `{"id":"testpack.floor:ledger","pack":"testpack.floor","file":"defs/screens.json","line":15,"view":"testpack.floor:warmth"}`
+  — goal.md's *How the owner will check it*, run as it is written. Deleting the pack's `engine:view` def fails
+  4 of `ContentValidateLayoutPackTests`' 7 cases with the old `unknown-view-model … Registered: none.`, so the
+  on-disk sweep really guards every layout pack the repo commits. Finding 2's half that was ours holds too:
+  changing `"binding": "Place"` to `"Plaice"` in a copy of the pack exits 1 with one fault,
+  `unknown-binding … has no bound property called Plaice. It has Place, Warmth, average, Freezing, Readings,
+  Stations.` at `defs/screens.json:31:16`. `src/Economicon.UI/PublicAPI.Unshipped.txt` gains 40 lines, all
+  additions; `unknown-binding` was an existing fault kind, so no new kind was needed; A4 is rewritten.
+
+**The one finding: T14's probe test is not a reliable guard (`tests/Economicon.UI.Tests/ScreenScaleTests.cs:63`,
+`Load_AScreenOfTwiceTheWidgets_CostsAboutTwiceAsMuchAndNoMore`).** The adversary ran it 18 times in Release and
+it **failed 7 of 18 with the fix in place**; the doubling ratio it compares against its 3.2 limit came in at
+0.94, 1.22, 2.49, 2.87, 3.28, 3.40, 4.73, 4.78, 4.86, 5.83 and 6.16, straddling the limit rather than sitting
+under it. Re-run here before it was written down, 6 times in Release on this PC: **2 failures of 6**, one on
+the opening assertion (`Expected ≤ 6.42 / But was 9.73`, 20,000 widgets opening in 9.7 ms against 10,000's
+2.0 ms) and one on the reading assertion (`Expected ≤ 299.2 / But was 315.7`). The test's own premise is what
+breaks: its comment argues another program on the PC can only make a pass longer, but a 20,000-widget screen
+allocates about twice what a 10,000-widget one does, so load and collection lengthen the larger size
+disproportionately and the ratio is not load-neutral. Shortest-of-5 does not settle it at these sizes. Because
+the test is `[Category("Slow")]`, this makes `check.ps1 -Full` and the pull request's CI red at random — the
+full run above passed on one sample and two of my six runs since did not.
+
+This is **not** the fix being wrong: at the four sizes goal.md's own scenario names, the per-widget cost is flat
+and the reverted fix is 7.8x worse, so a probe that asserts the per-widget opening cost at 1,250 / 2,500 /
+5,000 / 10,000 stays within a factor of the smallest would separate fixed from reverted by a wide margin and
+would not ride on a doubling in the noise. That is what the fix should be. **Round 2 adds no task for it**
+(finish-goal, step 4: after a second round that still found real problems, the findings go to the owner), so it
+goes to him in the summary with the status "needs owner".
+
+**Nothing is disagreed with.** The finding reproduces here.
+
+**Round 2's notes (non-blocking).**
+- `econ bench engine --only engine:screen-open-under-load --json` is still over budget on a PC running ten
+  other worktrees: best of three is a maximum frame of 18,497,400 ns against 13,900,000 ns and a first frame
+  270 ms against 250 ms, against round 1's 155,938,200 ns and 525 ms — about 8x better and within sight of the
+  budget, but unproven until T10's quiet window. In that same pass the frames with no screen on them
+  (`table-load` alone) reached 15,541,600 ns while `table-load` benched on its own reads 2,674,700 ns with no
+  hitch, so part of the screen scenario's maximum is the reading thread's garbage pausing the frame thread.
+  Opening 5,000 widgets allocates about 6 MB in one frame and the bench scene is `MayAllocate = true`, so no
+  pass catches that; `ScreenBindingAllocationTests` and `ScreenChartAllocationTests` carry the per-frame proof.
+- `testmods/packs/testpack-mod-screens` still exits 1 from the tool, now on `unknown-def-type:
+  'testmod:warmth-bar-widget'` at `defs/screens.json:12` rather than `unknown-widget-kind`; T15's fourth
+  acceptance item allows this and A12 records why, and the new pack test writes that ending down as expected.
+- `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj` now copies `testmods/packs/**/*` wholesale on top of
+  the five per-pack `Content` items that were already there; it builds and the duplicates resolve, but those
+  five items are redundant now. Follow-up.
+- A pack's `engine:view` declaration and a game's real view model are two statements of one shape and nothing
+  compares them (A4 says so plainly); a declaration that drifts from the code leaves the tool's verdict silent
+  about the drift. Follow-up.
+- `ScreenLibrary.Open` still asks `loaded.Widgets.Where(widget => widget.Screen.Equals(screen))` of every
+  widget of the whole load, which is linear in the load rather than in the screen. Already a follow-up above;
+  it bites a game with many screens before it bites this goal.
+- The eleven gate notes are unchanged from round 1, which cleared every one of them; nothing since removes,
+  skips or loosens a test, raises a budget or adds a suppression.
+- One flake seen and dismissed: the adversary's first fast check went red on
+  `Economicon.Host.Tests.GameHostTests…BoundRowsShowTheNewestPublicationAndReportOnlyTheRowsThatMoved`
+  (`TimeoutException` at tick 1), which passes alone, predates this goal and is untouched by the diff.
