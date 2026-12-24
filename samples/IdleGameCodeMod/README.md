@@ -122,12 +122,12 @@ with an assembly, and every reason it refuses one.
 ## Run it beside the game's other mod
 
 `both-mods.json` is a scenario of all three at once: the game, the mod of files alone beside it, and this
-one. It names them as folders beside each other, so lay the three out that way - the built pack as
-`IdleGameCodeMod/pack`, the scenario beside it, and the game's and the data mod's packs under `IdleGame/pack`
-and `IdleGameMod/pack` - and run it from there:
+one. It names the three packs as folders beside each other, so lay them out that way - this mod's folder
+holding the pack the build laid out and the scenario file, and beside it a folder called IdleGame holding the
+game's pack and one called IdleGameMod holding the data mod's - and run it from inside this mod's folder:
 
 ```
-econ run IdleGameCodeMod/both-mods.json --runs <a folder for the run>
+econ run both-mods.json --runs <a folder for the run>
 ```
 
 The run plays 2,000 ticks with the game's rules checked every tick, gives the orders the file lists (this
