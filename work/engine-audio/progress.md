@@ -972,3 +972,182 @@ five-minute test above loops the minute-long track five times and shows no memor
   `--music` to that step would prove the decoding thread under AOT as well.
 - A `starving` flag says what the last mix did while `ahead` says what is in the ring right now, so the two
   can disagree for an instant after a decoder catches up.
+
+## T7 - Open the real device, and keep the game going without one (2026-12-24)
+
+### Decision: which thread mixes, and how the frame and the device hand over (T7, 2026-12-24)
+
+**Question:** The mixer sums voices; the machine's device asks for samples on a thread SDL owns. Which thread
+does the summing, and what passes between them, so that neither ever waits on the other?
+
+**Options:**
+
+- **The frame thread mixes ahead into a ring of samples; the device's callback copies out of it** (taken).
+  One index each, written by one thread and read by the other through `Volatile`, so there is no lock at all.
+  The mixer keeps the single-owner-thread invariant T1 wrote down, and every answer and every reading of it
+  stays exact. The ring's depth is the delay before a sound asked for is heard and the stall a frame may take
+  before the device runs dry.
+- **The device's callback mixes; the game's calls are queued to it.** What FMOD and Wwise do: the audio thread
+  owns the voices and a command buffer carries play, stop, fade and bus calls to it. No frame stall can starve
+  it, and the delay is one callback. Against it: every call becomes asynchronous, so `Stop`, `SetVolume` and
+  `FadeOut` can no longer answer whether the voice was playing, `PackMusic.Play` can no longer ask the mixer
+  whether a track is already on (`Mixer.VoiceOf`), `PackSounds` and `PackMusic` can no longer write a refusal
+  from the frame thread, and what an agent reads - the voices, the buses, the refusals, the JSON view - has to
+  be published across the threads under a sequence lock. That is the whole surface T1 to T6 built.
+
+**Sources (opened this session):**
+
+- SDL3's own audio documentation: the get-more-data callback "may run from any thread, so if you need to
+  protect shared data, you should use SDL_LockAudioStream to serialize access; **this lock will be held before
+  your callback is called**" (https://wiki.libsdl.org/SDL3/SDL_AudioStreamCallback). That is the lock the frame
+  thread must never take, and it is why a mixer the callback touches cannot also be touched by the frame.
+- "If you don't open a specific physical device, instead opting for the default, SDL can automatically migrate
+  those logical devices to different hardware as circumstances change ... and keep playing; the app doesn't
+  even have to know it happened" (https://wiki.libsdl.org/SDL3/CategoryAudio). That is why the device is opened
+  on `SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK` and never on a named device.
+- `SDL_OpenAudioDeviceStream` "opens audio devices in a paused state, so [SDL_ResumeAudioStreamDevice] is
+  required for audio playback to begin" (https://wiki.libsdl.org/SDL3/SDL_ResumeAudioStreamDevice).
+- The audio events SDL posts are `SDL_EVENT_AUDIO_DEVICE_ADDED`, `_REMOVED` and `_FORMAT_CHANGED`, and there is
+  no event for the system default changing (https://wiki.libsdl.org/SDL3/SDL_EventType,
+  https://wiki.libsdl.org/SDL3/SDL_AudioDeviceEvent). `SDL_INIT_AUDIO` "automatically initializes the events
+  subsystem" (https://wiki.libsdl.org/SDL3/SDL_Init), and the backend comes from the `SDL_AUDIO_DRIVER` hint,
+  which "should be set before SDL is initialized" (https://wiki.libsdl.org/SDL3/SDL_HINT_AUDIO_DRIVER).
+
+**Measurement (experiment, this session):** `econ audio packs/economicon.audio <pack> --play mypack:ping
+--device dummy --render 48000` on this PC, with other programs using about half of it: the device played
+49,040 frames - a whole second at the mixer's rate, taken at a real device's pace by SDL's own backend - with
+2,672 frames still mixed ahead of it and **0 underruns**. The allocation test over the same handover counts 0
+bytes for 500 blocks of the frame's mixing and the device's copy together, with 64 sounds and a track playing.
+
+**Chosen:** the frame thread mixes. goal.md's *Performance* table budgets "64 sounds and one music track,
+frame thread's share" at a median of 0.1 ms a frame and 0 bytes per frame, which puts the mixing on the frame
+thread; T1's own note left "the handover between the frame thread and the device's" to this task and the ring
+of samples is exactly that. It keeps every guarantee T1 to T6 proved, where the second option re-derives them
+all, and it is much the cheaper of the two to reverse. T7's acceptance wording assumed the second
+("the mixing call the callback makes"), so the departure is written up for the owner as A9 in questions.md.
+
+**The number that costs:** 8 blocks of 512 frames, 4,096 frames, **85 ms**. That is how long a sound waits to
+be heard and how long a frame may stall before the device runs dry. 512 frames is 10.7 ms, so a frame of a
+game at 144 fps mixes one block or none. Both are named constants (`SoundDevice.BlockFrames`, `BlocksAhead`).
+
+### How a test is held to SDL's dummy driver, and what fails if the hold is removed
+
+No check on anyone's PC may open a real device (goal.md, *Risks and unknowns*). The hold is in the test code,
+not in the machine or the gate, and it is one line:
+
+- `App` takes `playSound` and `audioDriver`. With `playSound`, it starts `SDL_INIT_AUDIO`, and before it does
+  it sets SDL's `SDL_AUDIO_DRIVER` hint to the named backend **at override priority**, which beats SDL's own
+  environment variable of that name (the same way the video driver is named). Every test that opens a device
+  passes `audioDriver: "dummy"`: `SystemSoundDeviceTests.AppThatPlaysSound`, and `econ audio --device dummy`
+  in `AudioCommandTests`. SDL's dummy backend takes samples at a real device's pace and plays none.
+- **The test that fails if the hold goes:** `Backend_OfAnAppCreatedForTheseTests_IsSdlsSilentOne` asserts
+  `SystemSoundDevice.Backend` is `dummy`. Drop the `audioDriver` argument, or let the machine's variable win,
+  and it fails at once - before any test can make a sound.
+- No other test in the repo starts SDL's audio subsystem at all: `App` leaves it off unless `playSound` asks
+  for it, so a test that does not name a device cannot open one even by accident.
+
+### What was built, and the evidence
+
+- `SoundDevice`: the engine's own seam to a playback device, in `Economicon.Audio`, which names no sound
+  library (design sections 10 and 11). It holds the handover ring, the underrun count, the one log line per
+  change, and the frame's `Pump`. A subclass answers three things: open, close, and what has become of the
+  device. With no device open, `Pump` drops what a device would have taken over the frame, so a sound plays
+  out, ends and gives its voice back exactly as it would on one - which is what makes "no device" behave the
+  same way rather than merely not crash.
+- `SoundDeviceChange`: `None`, `Gone`, `Appeared`. A device that goes is answered by closing and opening the
+  machine's current default, which lands on the right device whether or not SDL would have moved the sound by
+  itself; the ring still holds what was mixed, so what a player misses is only what SDL had already taken.
+- `SystemSoundDevice` (`Economicon.Platform`, where SDL lives): opens
+  `SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, ...)` so the system moves the sound to whatever
+  the player makes default, resumes it (SDL opens a device paused), and feeds it from the handover in whole
+  sample frames. Both SDL callbacks are `[UnmanagedCallersOnly]` static function pointers with a `GCHandle` for
+  the instance: nothing is marshalled and nothing allocates, under NativeAOT as well.
+- Audio device events reach it through `SDL_AddEventWatch` rather than the frame's event pump, because the
+  pump drains every event: a watch runs as the event is posted, so a device is noticed whichever order a host
+  pumps things in and even if it pumps no events at all.
+- `econ audio --device [backend]` plays the mix on the machine's own device and prints what it played; the
+  JSON view carries a `device` object (`playing`, `played`, `ahead`, `underruns`, `underrunFrames`). The
+  device-opening code is in a method of its own marked `NoInlining`, so a run that names no device still loads
+  no SDL (`Economicon.Cli.WithoutSdl.Tests` is green).
+
+- **The fast check: GREEN** (build 13.9s, fast tests 82.3s, guard scan 6.6s), with 41% of this PC in use by
+  other programs. The one new "Notes for review" line is `src/Economicon.Platform/PublicAPI.Unshipped.txt`
+  (reason below).
+- Each acceptance item and the test that proves it:
+  - *the mixer feeds a real SDL3 device, every check under the dummy driver, a test fails if the hold goes*:
+    `SystemSoundDeviceTests` (4) - `Backend_OfAnAppCreatedForTheseTests_IsSdlsSilentOne` (the hold),
+    `Play_OnTheDefaultDevice_TakesTheMixersSamplesOnSdlsOwnThread` (a tenth of a second really played, 0
+    underruns), `SystemSoundDevice_OnAnAppThatStartedNoAudio_SaysSoRatherThanPlayingNothing`,
+    `Dispose_OfADevicePlaying_StopsSdlAskingForSamples`.
+  - *no device at all: the same calls, the game goes on, one log line*:
+    `Play_WithNoDeviceToOpen_SaysSoOnceHoweverManySoundsArePlayed` asserts the single line over 20 sounds, and
+    `Pump_WithNoDeviceToOpen_PlaysSoundsOutAndRefusesThemExactlyAsADeviceWould` runs 60 frames of the same
+    calls on two mixers, one behind a device and one behind none, and asserts the same refusals, the same
+    voices still playing and the same frames mixed ahead.
+  - *a device removed, unplugged or changed*:
+    `Pump_WhenTheDeviceHasGone_SaysSoOnceAndPlaysOnTheNewDefaultWithALoopingVoiceStillLooping` drives the
+    change through the seam with no real device: one log line, the old device closed once, the new default
+    opened once, the looping voice still playing and **still heard in the samples the new device takes**, and
+    no underrun over the change. `Pump_WhenADeviceAppearsWhereThereWasNone_PlaysOnItAndSaysSoOnce` is the
+    other way round.
+  - *the callback allocates nothing and the frame never waits on it*:
+    `MixerAllocationTests.PumpingASoundDeviceWithEveryVoicePlaying_AllocatesNothingOnEitherThread` counts 0
+    bytes over 500 blocks of the frame's mixing and the device's copy with the goal's own 64 sounds and one
+    track; `SoundDeviceTests.Pump_WhileTheDevicesCallbackIsInside_ReturnsWithoutWaitingOnIt` and
+    `BusTests.SetVolumeAndSetMuted_WhileASoundDevicesCallbackIsInside_ReturnWithoutWaitingOnIt` hold the
+    device's thread inside the callback and show play, stop, volume, fade, bus volume, bus mute and the
+    frame's own mixing all returning while it is in there.
+  - *CI runs the device tests on all three systems with no sound card*: they live in
+    `Economicon.Platform.Tests` and `Economicon.Cli.Tests`, which the Windows, Linux x64 and Linux ARM64 gates
+    all run (`.github/gate-rest.slnf`, `.github/gate-cli.slnf`), and the driver is named by the test code, so
+    no CI file needed changing for this.
+  - Also: `Take_OfMoreSamplesThanTheFrameHasMixed_PlaysSilenceAndCountsTheUnderrunOnce` (silence, one stretch
+    however long, the frames beside it) and `Take_OfHalfASampleFrame_IsRefusedRatherThanSwappingTheChannelsOver`.
+- **Looked at, not only tested.** Over a hand-written pack holding a looping sound:
+  `econ audio packs/economicon.audio <pack> --play mypack:ping --device dummy --render 24000` printed
+  `device dummy, played 24520 frame(s), 2616 ahead, 0 underrun(s) over 0 frame(s)` with the voice on
+  `economicon.audio:effects` heard at 1; the same with `--render 48000 --json` printed
+  `"device":{"playing":true,"played":49040,"ahead":2672,"underruns":0,"underrunFrames":0}` beside the voices,
+  the buses and the refusals. Without `--device` the JSON carries no `device` at all and no SDL is loaded.
+
+### Routine choices (one line each)
+
+- **The device seam is an abstract class, not an interface**: it carries the handover ring, the log lines and
+  the no-device behaviour, which every device shares, and `Clipboard` in `Economicon.Platform` already sets
+  that pattern (a system one and a test one behind one abstract type).
+- **`SoundDeviceChange` has no `Moved`**: SDL posts no event for the default changing, so nothing could
+  produce it; a device that goes is answered by reopening on the current default, which covers removed,
+  unplugged and changed alike.
+- **`Pump` takes the frame's length in seconds**: with no device it is how much a device would have taken, and
+  with one it is ignored. One call for a host either way.
+- **The device's log lines sit on `SoundDevice`, not on its subclass**: the one place a run says what became of
+  its sound, so a test device and SDL's own say it the same way and a test can assert the single line.
+- **`econ audio --device` takes an optional backend name**: `--device dummy` is how a check and an agent watch
+  a device work without making a sound on the machine they run on.
+- **A local copy of `LogLines` in the audio tests** over sharing the one in the platform tests:
+  `Economicon.Testing`, which both test projects reference, has no reference to `Economicon.Core` and so could
+  not hold a reader of `JsonLinesLog` without widening a library every project uses.
+
+### Notes for review, with their reasons
+
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: `App` takes `playSound` and `audioDriver` (the audio
+  subsystem and the backend a test holds it to), and `SystemSoundDevice` with its `Backend` is new.
+- `src/Economicon.Audio/PublicAPI.Unshipped.txt`: `SoundDevice`, `SoundDeviceChange` and the `device`
+  parameter `AudioStateJson.Write` now takes.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the list of projects a presentation test
+  project reaches gained `Economicon.Audio`, because `Economicon.Platform` now answers the audio assembly's
+  device seam. The test is the record of that architecture, so the change is the point of it.
+- `tests/Economicon.Cli.Tests/AudioCommandTests.cs` is now `[NonParallelizable]`: `--device` opens an App, and
+  SDL's state is process-wide with one App at a time.
+
+### Follow-ups noticed
+
+- Nothing in a host pumps a sound device yet: `econ audio --device` is the only caller. T8 wires the frame.
+- The ring is pre-filled when the device opens, so the first 85 ms a device plays is whatever the mixer held
+  then - silence, in every run so far. A host that loads content before opening the device never notices.
+- A default device that changes while both devices are still there is moved by SDL itself and the log says
+  nothing, because SDL posts no event for it. Noticing it would mean polling the device list, which allocates.
+- `SoundDevice.Played` and the underrun counts are not yet in `econ inspect` or the control API, only in
+  `econ audio --json`. T8's frame report is where they belong.
+- The 85 ms of lead is a guess backed by one measurement on one machine; T10's ten-minute run on the owner's
+  PC is what will say whether it is too shallow under a real load.

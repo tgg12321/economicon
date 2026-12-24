@@ -130,7 +130,7 @@ public sealed unsafe class SystemSoundDevice : SoundDevice
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (_self.IsAllocated)
+        if (disposing && _self.IsAllocated)
         {
             SDL_RemoveEventWatch(&Watched, GCHandle.ToIntPtr(_self));
             _self.Free();

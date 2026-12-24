@@ -173,8 +173,19 @@ public abstract partial class SoundDevice : IDisposable
     /// any the frame thread has not mixed yet, which is an underrun. What the device's own thread calls, and
     /// all it may call: it allocates nothing, takes no lock and waits on nothing.
     /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="samples"/> is not a whole number of sample frames. Half a frame taken now and half at
+    /// the next ask would swap the channels over for the rest of the run.
+    /// </exception>
     protected void Take(Span<float> samples)
     {
+        if (samples.Length % Mixer.Channels != 0)
+        {
+            throw new ArgumentException(
+                $"A device takes whole sample frames of {Mixer.Channels} samples, not {samples.Length} samples.",
+                nameof(samples));
+        }
+
         var mixed = Volatile.Read(ref _mixed);
         var taken = _taken;
         var ready = (int)Math.Min(samples.Length, mixed - taken);

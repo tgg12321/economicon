@@ -224,5 +224,15 @@ internal sealed class SoundDeviceTests
         });
     }
 
+    [Test]
+    public void Take_OfHalfASampleFrame_IsRefusedRatherThanSwappingTheChannelsOver()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var device = new TestSoundDevice();
+        device.Play(mixer);
+
+        Assert.Throws<ArgumentException>(() => device.TheCallback(new float[Mixer.Channels + 1]));
+    }
+
     private static Sound ASound(float[] samples) => new(samples, Mixer.SampleRate);
 }

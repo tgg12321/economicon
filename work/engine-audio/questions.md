@@ -192,3 +192,30 @@ line as the voices. The device work (T7) may still want a logger of its own for 
 decides only where a starved decoder is reported.
 
 **To change it later:** one more call beside the refusal, wherever the mixer gets a logger.
+
+## A9 (T7, 2026-12-24): Owner review: the frame mixes the sound and the device only copies it
+**Question:** The mixer and the machine's device run on two threads. Which thread mixes, and how do the two
+hand over without either waiting on the other?
+
+**Options:**
+- **The frame thread mixes ahead into a ring and the device's callback copies out of it** (taken). The mixer
+  stays the one thread's that made it, so everything T1 to T6 proved about starting, changing, stopping and
+  reading voices still holds word for word. The callback does nothing but copy: it allocates nothing, takes no
+  lock and never waits on the game. The cost is the ring's depth, which is both how long a sound waits to be
+  heard and how long a frame may stall before the device runs dry: 8 blocks of 512 frames, 85 ms.
+- **The device's callback mixes, and the game's calls are queued to it.** Lowest delay and no stall can starve
+  it, because the audio thread never waits for a frame. But every call a game makes would become asynchronous:
+  `Stop` and the other answers could no longer say whether a voice was playing, `PackMusic` could no longer ask
+  the mixer whether a track is already on, and everything an agent reads - what is playing, the buses, the
+  refusals - would have to be published to the frame thread through a snapshot. That is a rewrite of the whole
+  surface this goal built, and T7's own wording ("the mixing call the callback makes") assumed it.
+
+**Chosen:** the frame mixes. goal.md's own speed table budgets "64 sounds and one music track, **frame thread's
+share**" at 0.1 ms a frame and 0 bytes, which puts the mixing on the frame thread; the first option is the one
+that keeps every guarantee already proved, and it is far the cheaper of the two to reverse. The 85 ms of lead
+is two constants (`SoundDevice.BlockFrames` and `BlocksAhead`): a shallower ring means less delay before a
+click is heard and less room for a frame to stall, and a deeper one the other way round.
+
+**To change it later:** the second option would be a new task of its own: a queue of calls into the mixer, a
+published snapshot for everything read back, and new meanings for the answers `Stop`, `SetVolume`, `FadeOut`
+and `PackMusic.Play` give. Nothing outside `Economicon.Audio` and `Economicon.Platform` would change.
