@@ -34,19 +34,31 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
 
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
-        if (written.Written.Text is null)
+        if (written.Written is { Text: null, Binding: null })
         {
             written.Report(
                 TextField,
                 ContentErrorKind.MissingField,
-                "A text widget says a run of text, so it is written with one.");
+                "A text widget says a run of text, so it is written with one or bound to a view model's "
+                    + "text property.");
         }
     }
 
     protected internal override object? StateFrom(WidgetDef written, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
-        return new TextWidget(written.Text!, face, pixelSize);
+
+        // A bound run of text starts empty and the binding writes what the view model holds into it as the
+        // screen is built, so nothing of the file has to repeat a value the view model already has.
+        return new TextWidget(written.Text ?? "", face, pixelSize);
+    }
+
+    protected internal override BoundKind? ShowsBoundValue => BoundKind.Text;
+
+    protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        binding.Shows(tree.StateOf<TextWidget>(widget));
     }
 
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>

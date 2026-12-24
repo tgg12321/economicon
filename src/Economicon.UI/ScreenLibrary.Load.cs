@@ -28,6 +28,12 @@ public sealed partial class ScreenLibrary
 
     private const string HolderField = "holder";
 
+    private const string ViewField = "view";
+
+    private const string BindingField = "binding";
+
+    private const string CommandField = "command";
+
     /// <summary>
     /// Reads the screen and widget defs of a load into this library, as a loading stage: a value that is no
     /// ID, a widget of a kind nothing registered, a widget on a screen no pack declares, a widget held by one
@@ -43,14 +49,14 @@ public sealed partial class ScreenLibrary
         ArgumentNullException.ThrowIfNull(faults);
 
         var reported = faults.Count;
-        var screens = new List<PackScreen>();
+        var screens = new List<BoundScreen>();
         var widgets = new List<(BoundDef Def, PackWidget Widget)>();
         foreach (var def in defs.IsDefault ? ImmutableArray<BoundDef>.Empty : defs)
         {
             switch (def.Value)
             {
-                case ScreenDef:
-                    screens.Add(new PackScreen { Id = def.Id, Where = def.Where });
+                case ScreenDef written:
+                    screens.Add(TheScreen(def, written, faults));
                     break;
 
                 case WidgetDef written when TheWidget(def, written, faults) is { } widget:
@@ -64,14 +70,45 @@ public sealed partial class ScreenLibrary
 
         ReportScreensAndHoldersThatAreNotThere(screens, widgets, faults);
         ReportWidgetsHeldTooDeepOrInACircle(widgets, faults);
+        ReportBindingsAndCommandsNoViewModelHas(screens, widgets, faults);
         if (faults.Count > reported)
         {
             return;
         }
 
         _loaded = new Loaded(
-            [.. screens.OrderBy(static screen => screen.Id)],
+            [.. screens.Select(static screen => screen.Screen).OrderBy(static screen => screen.Id)],
             [.. widgets.Select(static read => read.Widget)]);
+    }
+
+    // The screen and the view model it names, resolved once: every binding of the screen is checked against
+    // that one lookup, and a view model nothing registered is reported here rather than per bound widget.
+    private BoundScreen TheScreen(BoundDef def, ScreenDef written, ICollection<ContentError> faults)
+    {
+        if (written.View is null)
+        {
+            return new BoundScreen(new PackScreen { Id = def.Id, Where = def.Where }, null);
+        }
+
+        var reported = faults.Count;
+        var view = TheId(def, ViewField, written.View, faults);
+        if (faults.Count > reported)
+        {
+            return new BoundScreen(new PackScreen { Id = def.Id, Where = def.Where }, null);
+        }
+
+        var registered = _views.TypeNamed(view);
+        if (registered is null)
+        {
+            faults.Add(Fault(
+                def.WhereOf(ViewField) ?? def.Where,
+                def.Id,
+                ContentErrorKind.MissingReference,
+                $"'{view}' is no view model this game registered. Registered: {_views.TheRegisteredIds()}."));
+        }
+
+        return new BoundScreen(
+            new PackScreen { Id = def.Id, Where = def.Where, View = view }, registered);
     }
 
     private PackWidget? TheWidget(BoundDef def, WidgetDef written, ICollection<ContentError> faults)
@@ -146,13 +183,13 @@ public sealed partial class ScreenLibrary
     // screen: without either it is on no screen anything can open, and the ID named is almost always a typo
     // for one that is there.
     private static void ReportScreensAndHoldersThatAreNotThere(
-        List<PackScreen> screens,
+        List<BoundScreen> screens,
         List<(BoundDef Def, PackWidget Widget)> widgets,
         ICollection<ContentError> faults)
     {
         foreach (var (def, widget) in widgets)
         {
-            if (!screens.Any(screen => screen.Id.Equals(widget.Screen)))
+            if (!screens.Any(screen => screen.Screen.Id.Equals(widget.Screen)))
             {
                 faults.Add(Fault(
                     def.WhereOf(ScreenField) ?? def.Where,
@@ -246,4 +283,7 @@ public sealed partial class ScreenLibrary
     private static ContentError Fault(
         ContentLocation where, NamespacedId about, ContentErrorKind kind, string message) =>
         new(kind, ContentStage.Checks, where, message) { Ids = [about.ToString()] };
+
+    /// <summary>One screen of the load and the view model its file named, resolved once as it was read.</summary>
+    private sealed record BoundScreen(PackScreen Screen, ViewModelType? View);
 }

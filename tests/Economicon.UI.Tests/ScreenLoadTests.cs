@@ -54,7 +54,7 @@ public class ScreenLoadTests
     {
         using var folder = TestFolder.Create();
         var face = new FixedAdvanceFontFace();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         var load = ScreenPacks.Written(screens, folder, AColumnAndAText);
         Assert.That(load.Errors, Is.Empty, Faults(load));
         var tree = new WidgetTree();
@@ -87,7 +87,7 @@ public class ScreenLoadTests
     {
         using var folder = TestFolder.Create();
         var face = new FixedAdvanceFontFace();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         const string MovesTheDeepestToTheTop = """
             [
               { "type": "engine:widget", "id": "testpack.screens:deep",
@@ -116,7 +116,7 @@ public class ScreenLoadTests
     public void Load_AWidgetOfAKindNothingRegistered_ReportsThePackTheFileAndTheLineOfTheKind()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         const string AKindNothingRegistered = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main" },
@@ -142,7 +142,7 @@ public class ScreenLoadTests
     public void Load_AWidgetHeldByOneOnAnotherScreen_ReportsTheHolder()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         const string AHolderOnAnotherScreen = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main" },
@@ -165,7 +165,7 @@ public class ScreenLoadTests
     public void Load_WidgetsHoldingEachOtherInACircle_ReportsTheCircle()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         const string ACircle = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main" },
@@ -188,7 +188,7 @@ public class ScreenLoadTests
     public void Load_AWidgetNestedDeeperThanAScreenNeeds_ReportsHowDeepItMayBe()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
 
         var load = ScreenPacks.Written(screens, folder, AChainOf(ScreenLibrary.MostNesting + 2));
 
@@ -201,7 +201,7 @@ public class ScreenLoadTests
     public void Load_AWidgetNestedAsDeepAsAScreenMayBe_ReportsNothing()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
 
         var load = ScreenPacks.Written(screens, folder, AChainOf(ScreenLibrary.MostNesting + 1));
 
@@ -225,7 +225,7 @@ public class ScreenLoadTests
     public void Load_ATextWidgetWithNoText_ReportsTheWidget()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         const string ATextWithNoText = """
             [
               { "type": "engine:screen", "id": "testpack.screens:main" },
@@ -244,7 +244,7 @@ public class ScreenLoadTests
     public void Load_AScreenAndItsWidgets_ListsTheScreenWithWhereItCameFrom()
     {
         using var folder = TestFolder.Create();
-        var screens = new ScreenLibrary(new WidgetTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
 
         var load = ScreenPacks.Written(screens, folder, AColumnAndAText);
 

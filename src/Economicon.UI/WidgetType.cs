@@ -175,6 +175,32 @@ public abstract class WidgetType
     }
 
     /// <summary>
+    /// The kind of value a widget of this kind shows when a layout file binds one to it
+    /// (<see cref="WidgetDef.Binding"/>), or null for a kind that shows no bound value at all, which is what a
+    /// container answers. A load checks the bound property a file named against this, so a text widget bound to
+    /// a truth property is a fault of the pack and never a widget showing nothing.
+    /// </summary>
+    protected internal virtual BoundKind? ShowsBoundValue => null;
+
+    /// <summary>
+    /// Whether a click on a widget of this kind gives the command a layout file named on it
+    /// (<see cref="WidgetDef.Command"/>), which is what a button answers. A file naming a command on a kind
+    /// that answers false is a fault of the pack.
+    /// </summary>
+    protected internal virtual bool GivesACommand => false;
+
+    /// <summary>
+    /// Binds the state of one widget of this kind to the view model property and command the layout file
+    /// wrote on it, by handing that state to <paramref name="binding"/>. Called once per widget as a screen is
+    /// built, never on a frame, and only after a load that reported nothing, so the names it carries are names
+    /// the screen's view model has. A widget the file bound nothing to passes through it unchanged, so a kind
+    /// binds whatever it was written with and asks no questions; a kind that binds nothing leaves this alone.
+    /// </summary>
+    protected internal virtual void Bind(WidgetTree tree, int widget, WidgetBinding binding)
+    {
+    }
+
+    /// <summary>
     /// The state one widget of this kind keeps, built from the properties a layout file set on it. Called
     /// only after a load that reported nothing, so what <see cref="ReportWhatItCannotUse"/> let through is
     /// what arrives here. A kind the tree lays out itself keeps no state and answers nothing.

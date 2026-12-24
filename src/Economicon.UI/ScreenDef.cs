@@ -8,8 +8,16 @@ namespace Economicon.UI;
 /// a list could not be changed one widget at a time (work/m5-layout-files/progress.md, the T1 decision).
 /// </summary>
 /// <remarks>
-/// It carries no field yet: a screen's ID and where it was written are what anything outside this run reads
-/// of it, and both come from the def itself. A value that belongs to a whole screen rather than to one of its
-/// widgets - the padding, gap or alignment of its root - becomes a field here when a task needs one.
+/// A value that belongs to a whole screen rather than to one of its widgets - the padding, gap or alignment of
+/// its root - becomes a field here when a task needs one.
 /// </remarks>
-public sealed record ScreenDef;
+public sealed record ScreenDef
+{
+    /// <summary>
+    /// The <c>pack:name</c> of the view model this screen's widgets are bound to, under the ID a game
+    /// registered it by (<see cref="ViewModelTypes"/>), or nothing for a screen that binds to nothing. One
+    /// view model a screen, named by the screen and not by each widget, so a load resolves every binding of
+    /// the screen against one lookup and a mod adding a widget to the screen writes no view model of its own.
+    /// </summary>
+    public string? View { get; init; }
+}

@@ -104,10 +104,10 @@ internal static partial class ContentCommand
             return null;
         }
 
-        // The screens of the set are read against the widget kinds the engine registers: a verb reading
-        // content runs no game, so a kind a pack's own code registers is not among them yet
-        // (work/m5-layout-files/plan.json, T7).
-        var screens = new ScreenLibrary(new WidgetTypes());
+        // The screens of the set are read against the widget kinds the engine registers and the view models
+        // it knows of: a verb reading content runs no game, so a kind or a view model a pack's own code
+        // registers is not among them yet (work/m5-layout-files/plan.json, T7).
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         return ContentLoad.Of(
             packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check, screens.Load);
     }

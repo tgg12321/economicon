@@ -15,17 +15,21 @@ namespace Economicon.UI;
 public sealed partial class ScreenLibrary
 {
     private readonly WidgetTypes _types;
+    private readonly ViewModelTypes _views;
     private Loaded? _loaded;
 
     /// <summary>
-    /// A library reading the screens of a game whose widget kinds are <paramref name="types"/>: the engine's
-    /// own and whatever a mod's code registered beside them, which is what a layout file's <c>kind</c> is
-    /// checked against.
+    /// A library reading the screens of a game whose widget kinds are <paramref name="types"/> and whose view
+    /// models are <paramref name="views"/>: the engine's own kinds and whatever a mod's code registered beside
+    /// them, which is what a layout file's <c>kind</c> is checked against, and the view models a screen's
+    /// <c>view</c> and its widgets' bindings are checked against.
     /// </summary>
-    public ScreenLibrary(WidgetTypes types)
+    public ScreenLibrary(WidgetTypes types, ViewModelTypes views)
     {
         ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(views);
         _types = types;
+        _views = views;
     }
 
     /// <summary>Register <see cref="ScreenDef"/> under this ID with the host's generated JSON metadata.</summary>
@@ -46,18 +50,36 @@ public sealed partial class ScreenLibrary
     /// built into one the caller emptied. <paramref name="face"/> is the font the screen's text is measured
     /// and drawn in, at <paramref name="pixelSize"/> logical pixels.
     /// </summary>
-    /// <exception cref="ArgumentException">No load published a screen of that ID.</exception>
-    public void Build(WidgetTree tree, NamespacedId screen, IFontFace face, int pixelSize)
+    /// <param name="tree">The tree the screen is built into, which the caller emptied.</param>
+    /// <param name="screen">The <c>pack:name</c> of the screen a load published.</param>
+    /// <param name="face">The font the screen's text is measured and drawn in.</param>
+    /// <param name="pixelSize">That font's size, in logical pixels.</param>
+    /// <param name="bindings">
+    /// What the screen's widgets are bound through, of the view model the screen's file names, or null for a
+    /// screen that names none.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// No load published a screen of that ID, or the bindings are of another view model than the one the
+    /// screen names.
+    /// </exception>
+    public void Build(
+        WidgetTree tree,
+        NamespacedId screen,
+        IFontFace face,
+        int pixelSize,
+        ScreenBindings? bindings = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(face);
         var loaded = _loaded;
-        if (loaded is null || !loaded.Screens.Any(published => published.Id.Equals(screen)))
+        if (loaded?.Screens.FirstOrDefault(each => each.Id.Equals(screen)) is not { } published)
         {
             throw new ArgumentException(
                 $"No load published a screen of ID '{screen}'. Published: {ThePublishedScreens(loaded)}.",
                 nameof(screen));
         }
+
+        ThrowIfTheBindingsAreOfAnotherViewModel(published, bindings);
 
         var widgets = loaded.Widgets.Where(widget => widget.Screen.Equals(screen)).ToArray();
 
@@ -79,11 +101,34 @@ public sealed partial class ScreenLibrary
                 }
 
                 var type = _types.TypeOf(widget.Kind);
-                added[widget.Id] = tree.Add(
+                var at = tree.Add(
                     into, widget.Kind, default, type?.StateFrom(widget.Written, face, pixelSize));
+                added[widget.Id] = at;
+                type?.Bind(tree, at, new WidgetBinding
+                {
+                    Screen = bindings,
+                    Shown = widget.Written.Binding,
+                    Given = widget.Written.Command,
+                });
                 toFill.Enqueue(widget.Id);
             }
         }
+    }
+
+    // A screen's widgets were checked against the view model its file names, so building it against another
+    // would resolve names nothing checked: a game wiring the wrong view model to a screen hears about it here
+    // rather than when a widget it never checked turns out to bind nothing.
+    private static void ThrowIfTheBindingsAreOfAnotherViewModel(PackScreen screen, ScreenBindings? bindings)
+    {
+        if (bindings is null || screen.View == bindings.View)
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            $"Screen '{screen.Id}' is written against view model "
+            + $"'{screen.View?.ToString() ?? "none"}', and these bindings are of '{bindings.View}'.",
+            nameof(bindings));
     }
 
     private static string ThePublishedScreens(Loaded? loaded) =>

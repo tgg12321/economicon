@@ -43,4 +43,18 @@ public sealed record WidgetDef
 
     /// <summary>What a kind that shows a run of text says, which is what <c>engine:text</c> reads.</summary>
     public string? Text { get; init; }
+
+    /// <summary>
+    /// The name of the bound property of the screen's view model (<see cref="ScreenDef.View"/>) this widget
+    /// shows, or nothing when it shows a value of its own. The name is the one the view model publishes, not
+    /// the member it was written as, and it is resolved to that lookup's index at load: a name no view model
+    /// has is a fault of the pack rather than a widget that opens blank.
+    /// </summary>
+    public string? Binding { get; init; }
+
+    /// <summary>
+    /// The name of the bound command of the screen's view model a click on this widget gives, for a kind that
+    /// answers clicks. Resolved at load like <see cref="Binding"/>.
+    /// </summary>
+    public string? Command { get; init; }
 }

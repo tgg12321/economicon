@@ -13,4 +13,7 @@ public sealed record PackScreen
 
     /// <summary>Where the screen was declared, which is what an error about it points at.</summary>
     public required ContentLocation Where { get; init; }
+
+    /// <summary>The view model its widgets are bound to, or nothing for a screen that binds to nothing.</summary>
+    public NamespacedId? View { get; init; }
 }
