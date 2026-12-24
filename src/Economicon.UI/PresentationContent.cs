@@ -61,4 +61,47 @@ public sealed class PresentationContent
         };
     }
 
+    /// <summary>
+    /// Registers every font the loaded styles name and that nothing has registered yet, reading each from
+    /// the packs by its ID, and answers how many it registered. A host calls this once per content load,
+    /// before the first switch: a style's font becomes a number here, and <see cref="ThemeArt"/> reports a
+    /// style naming a font nothing registered as a fault. It is what lets a data mod point a style at a font
+    /// of its own, since nothing but the styles says which fonts a look needs
+    /// (work/m5-themes-text/goal.md, <i>Moddability</i>).
+    /// </summary>
+    /// <param name="faults">
+    /// Where a font no pack holds, or a file too large to be one, is reported with its pack and path. A pack
+    /// a player installed is untrusted input, so neither is an exception.
+    /// </param>
+    /// <returns>How many fonts this call registered, which is zero on a second call over the same load.</returns>
+    /// <remarks>
+    /// Reading the files is this call's; reading them into faces is <see cref="FontLibrary.Load"/>'s, off the
+    /// frame thread. The styles are walked in load order, so the numbers a font gets are the same on every
+    /// machine.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="faults"/> is null.</exception>
+    public int RegisterTheFontsTheStylesName(ICollection<ContentError> faults)
+    {
+        ArgumentNullException.ThrowIfNull(faults);
+
+        var registered = 0;
+        foreach (var style in _themes.Styles)
+        {
+            if (style.Font is not { } font || _fonts.TryNumber(font, out _))
+            {
+                continue;
+            }
+
+            var read = _fonts.RegisterFromPacks(_files, font);
+            if (read.Error is { } nowhere)
+            {
+                faults.Add(nowhere);
+                continue;
+            }
+
+            registered++;
+        }
+
+        return registered;
+    }
 }

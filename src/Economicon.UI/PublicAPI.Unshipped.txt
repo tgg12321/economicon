@@ -1135,3 +1135,4 @@ static Economicon.UI.TableWidget.HeaderStyleClass.get -> string!
 virtual Economicon.UI.WidgetType.Restyled(Economicon.UI.WidgetTree! tree, int widget) -> void
 Economicon.UI.WidgetTree.WriteDrawList(Economicon.UI.UiDrawList! list) -> void
 abstract Economicon.UI.WidgetType.WriteDrawList(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.UiDrawList! list) -> void
+Economicon.UI.PresentationContent.RegisterTheFontsTheStylesName(System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> int

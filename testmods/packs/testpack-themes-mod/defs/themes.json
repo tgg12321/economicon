@@ -1,0 +1,13 @@
+[
+  // One colour and one font of the base theme's table style. A patch writes the fields it names over the
+  // style the pack before it declared and leaves every other field of it standing, so the table keeps the
+  // base theme's foreground, sizes and spacing.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-table",
+    "patch": {
+      "surface": "#4b6b32",
+      "font": "testpack.themes-mod:display"
+    }
+  }
+]
