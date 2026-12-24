@@ -99,8 +99,8 @@ public sealed partial class WidgetTree
     //
     // The point is the middle of what is visible of the widget - its box cut down by the clip of every scroll
     // container above it - which is what WebDriver's in-view centre point and UI Automator's visible centre
-    // both put a click at. A widget clipped away entirely has no such point and is refused as covered, since
-    // a player would have to scroll before he could click it either.
+    // both put a click at. Nothing is scrolled into view first: a scroll offset only moves content at the
+    // next layout, so a widget clipped away is refused rather than driven at a point it is not at yet.
     private InputRefusal WhyThePointerCannotReach(int widget, out int x, out int y)
     {
         x = 0;

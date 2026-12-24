@@ -67,3 +67,21 @@ reports two fields of its own through it. A kind may report at most sixteen fiel
 turned down by name, so a part cannot grow the reading without end.
 **To change it later:** the call every kind answers, the three readers around it, each kind's own answer, the
 state block of the screen's reading and the two frozen-shape files.
+
+## A4 (T4, 2026-12-24): A click by name goes to the middle of the part that can be seen
+**Question:** Where in a part of a screen does a click by name land, how is a part something else is drawn
+over told apart from one that can be reached, and does typing by name check what covers the part?
+**Options:** The three tools that drive an interface by name all click the middle of what can be seen of a
+part and all decide "covered" by asking what the pointer would really hit there; none of them checks what
+covers a part before typing into it, because a keyboard does not care what the mouse is over. Clicking some
+point of the part without that check would be one step cheaper but could never tell a covered part from a
+reachable one, which this goal promises. Scrolling a part into view before clicking it, which two of the
+three do, does not work here: moving the content takes until the next time the screen is arranged, so the
+click would press where the part is not yet.
+**Chosen:** the middle of what can be seen, with the pointer's real answer deciding whether the click lands,
+and no such check for typing. A part scrolled out of sight is turned down with that reason, and the next step
+of this goal gives an agent scrolling by name so it can bring the part into view and click again. Whether a
+part is turned off is read from the part itself before anything else, so a part that is off says so instead
+of reading as covered.
+**To change it later:** the one place that works out the point and the reason, two of the reasons an input
+can be turned down, and the tests that pin the point for an engine part and for the stand-in mod's part.

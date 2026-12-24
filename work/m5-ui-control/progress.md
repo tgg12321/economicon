@@ -412,3 +412,114 @@ up is that a kind can report whatever it likes, which is why the fields are boun
 `ScreenCopy.MostFieldsAKindReports` and a kind past it is refused by name.
 **To change it later:** `WidgetType.WriteState`, `ReportedState`, `ReportedField` and the `state` object of the
 JSON, every kind's override, and the two golden files.
+
+## 2026-12-24, T4: click, move focus and type by widget ID
+
+**What changed.** `WidgetTree.Click(id, looks, atMilliseconds)`, `Focus(id)` and `TypeInto(id, text)`
+(`src/Economicon.UI/WidgetTree.Driving.cs`) drive a screen by the IDs T1 gave its widgets, and
+`InputRefusal` says why an input did not reach a widget. Nothing calls a widget's handler behind the screen's
+back: a click builds one `PointerFrame` and hands it to `ReportPointer`, so hit testing runs, the press takes
+the focus as a real press does, and the kind's own `Clicked` answers; typing gives the widget the keyboard
+first, as a press would, and then goes through `Type`, the path a typed key takes.
+
+A click goes to the middle of **what is visible of** the widget - its pixel box cut down by the clip of every
+scroll container above it - and the click lands only when hit testing at that point answers that widget, which
+is how a covered widget is found. Nothing is scrolled into view first (T5 scrolls by ID): a scroll offset only
+moves content at the next layout, so a widget clipped away would be driven at a point it is not at yet.
+
+The refusals, in the order they are asked: `NoSuchWidget`, `Hidden` (the tab it sits under is not chosen),
+`Disabled`, `TakesNoPointer` (a label), `Covered`. Whether a widget is turned off is read from the widget's
+own state (`IsEnabled`) before anything is hit tested, because a disabled button takes no pointer and hit
+testing would otherwise report it as covered and say nothing about why - the acceptance's own point. The
+keyboard asks the same first three and then `TakesNoFocus`, and `TypeInto` adds `TakesNoKeyboard` for a widget
+that takes the focus but reads no text (a button, a list), asked *before* the focus moves so a widget that
+cannot be typed into does not take the keyboard off the one being typed in. `InputRefusal.None` from `Click`
+means the click landed on that widget, which is what a host needs to read the command a click on it gives
+(`ButtonWidget.Submits`): a button has no other answer to a click than the widget the report names.
+
+**Evidence.** `GREEN in 255.1s` (build, fast tests, guard scan; the PC was busy with the owner's game).
+New tests: `DrivingByIdTests` (18: a button pressed in the next tree, a checkbox turned on, a widget named by
+its place, the click point at the middle of the visible part of a list in a scroll container, and each
+refusal for each of the three calls), `DrivingByIdAllocationTests` (4: click, focus, type and a refused click
+on a 1,000-widget screen at 2560 by 2560, 0 bytes over 200 inputs after 20 warm-up ones), and
+`WarmthBarTests.Click_TheModsOwnWidgetByItsId_WarmsItToTheMiddleOfItsTrack` for the mod's own kind.
+
+The tests were proved to bite, each break reverted after: taking the whole box instead of its visible part
+failed the list test; dropping `IsEnabled` failed both disabled tests; dropping `IsShown` failed the hidden
+tests (pointer and keyboard separately); dropping the hit test failed the covered test; pressing and
+releasing in two frames instead of one failed the button's `pressed=true`; not focusing before typing failed
+the typing test; dropping `TakesPointer` and `TakesTheKeyboard` failed the label and the button tests; and
+putting the pointer at the left edge instead of the middle failed the mod's bar.
+
+**What I looked at, not only the tests.** A five-widget screen at 2560 by 1440 (a button, a checkbox, a
+field, a label and a disabled button) driven by ID and printed as the tree's JSON through a throwaway
+explicit test since deleted. Before: every widget `pressed=false`, `checked=false`, the field empty with
+`caret=0`. The nine inputs answered `click save -> None`, `click pause -> None`, `type name -> None`,
+`click title -> TakesNoPointer`, `click stop -> Disabled`, `click ghost -> NoSuchWidget`,
+`focus title -> TakesNoFocus`, `type save -> TakesNoKeyboard`, `click /1 -> None` (a place ID, which is the
+checkbox and turned it back off). After: the field reads `text="Anna"` with `caret=4`, and the checkbox holds
+the focus the click gave it. A button reads `pressed=true` only in the tree taken right after its own click,
+which is what the next pointer report clears - the acceptance's "the next frame's tree", and the reason the
+test takes the copy before anything else is driven.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: `InputRefusal` and its members, and
+`WidgetTree.Click`, `Focus(string)` and `TypeInto`, which this task exists to add.
+
+**Follow-ups.** A widget clipped out of sight is refused rather than scrolled to first, which both WebDriver
+and Playwright do; T5 adds scrolling by ID and is where an agent gets the second call it needs. `TypeInto`
+answers `None` when the kind takes the text and declines it (a field at its longest, a number field that
+refuses the value), so an agent reads the next tree to see what the field kept; `NumberFieldWidget.Refusal`
+is still not reported in the tree (noted in T3 as well). The hit test the cover check costs is not counted in
+`HitTests`, because `ReportPointer` starts that count after it.
+
+### Decision: where in a widget a click by ID is put, and how typed text reaches it (T4, 2026-12-24)
+**Question:** Which point of a widget does a click by ID press, how is a covered widget told apart from one
+that is merely behind something, and does typing by ID hit test or focus first?
+**Options:**
+- *The middle of what is visible of the widget, with hit testing at that point deciding whether the click
+  lands; typing focuses first and hit tests nothing.* What all three systems that drive a UI by name do.
+  W3C WebDriver defines an element's "in-view center point" as the floored midpoint of the rectangle that is
+  "the intersection between the element's" own rectangle and the viewport (section 12.1 Interactability), and
+  Element Click (12.5.1) "scrolls into view the element if it is not already pointer-interactable, and clicks
+  its in-view center point", returning "element click intercepted" when "element's container is obscured by
+  another element". It defines obscured against hit testing: a pointer-interactable element is "the first
+  element, defined by the paint order found at the center point". Element Send Keys (12.5.3) does no such
+  check: step 7.7 is "If element is not the active element run the focusing steps for the element." Playwright
+  runs "Receives Events" for `click` only - "Element is considered receiving pointer events when it is the hit
+  target of the pointer event at the action point", and "when clicking at the point (10;10), Playwright checks
+  whether some other element (usually an overlay) will instead capture the click at (10;10)" - while `fill`
+  checks only Visible, Enabled, Editable and Not Inert, no hit target at all. UI Automator's `UiObject2.click()`
+  "Clicks on this object's center", with `getVisibleCenter()` "Returns a point in the center of this object's
+  visible bounds".
+- *A point inside the widget's own box, without hit testing.* Cheaper by one tree walk and simpler, but it
+  cannot tell a covered widget from a reachable one at all, which is a *Done when* item of this goal and the
+  thing the approach section rejected calling a handler directly for.
+- *Scrolling the widget into view before clicking, as WebDriver and Playwright both do.* Ruled out here, not
+  on the evidence but on this engine: `ScrollTo` only sets an offset and the next **layout** moves the
+  content, and a screen is laid out by its host once a frame, so a click that scrolled first would press a
+  point the widget has not moved to yet. T5 gives an agent scrolling by ID as a call of its own.
+**Sources:** https://www.w3.org/TR/webdriver2/ (sections 12.1, 12.5.1 and 12.5.3, read this session),
+https://playwright.dev/docs/actionability, and
+https://developer.android.com/reference/androidx/test/uiautomator/UiObject2. Measured here: 0 bytes over 200
+clicks, focus moves and typed characters on a 1,000-widget screen (`DrivingByIdAllocationTests`).
+**Chosen:** the first. The middle of the visible part is what a player's pointer would reach and what all
+three systems agree on; hit testing at that point is the only way this engine can tell "covered" from
+"reachable", since the whole point of injecting a pointer frame is that hit testing and focus run. Typing
+follows the same two sources in not hit testing: a field under a tooltip is still typed into, as it is for a
+player whose keyboard does not care what the mouse is over.
+**To change it later:** `WhyThePointerCannotReach`, the `Covered` and `TakesNoPointer` members of
+`InputRefusal`, and the click-point tests of `DrivingByIdTests` and `WarmthBarTests`.
+
+### Decision: one frame or two for a click by ID (T4, 2026-12-24)
+**Question:** Does a click by ID report a press frame and then a release frame, as a mouse does across two
+frames, or one frame in which the button goes down and comes up?
+**Options:** Two frames is what a real mouse leaves, but `ReportPointer` clears the press at the start of
+every report, so the tree an agent reads after the release shows `pressed=false` and nothing of the click is
+left to see. One frame is already a click the engine documents - "a press and its release inside one frame are
+one click too, and that widget still reads as pressed so the frame drawn next shows it"
+(`WidgetTree.Pointer.cs`) - and it leaves exactly what the acceptance asks for: the next tree shows the button
+pressed and the click has fired.
+**Sources:** the engine's own `ReportPointer` and the experiment above - with two frames the button's
+`pressed` reads false in the next tree, which is the test `Click_AButtonById_LeavesItPressedInTheNextTree`
+catching it.
+**Chosen:** one frame, which is cheap to reverse: it is the one `PointerFrame` built in `Click`.
