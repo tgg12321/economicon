@@ -116,7 +116,7 @@ public class SavedGamesTests
     public void AskIfItIsTime_WithTheTimerSwitchedOff_NeverAsksForASave()
     {
         var clock = new StandingClock();
-        using var game = APlayingGame(clock, SavedGames.NoTimer);
+        using var game = APlayingGame(clock, TimeSpan.Zero);
 
         clock.Timestamp += TimeSpan.FromHours(1).Ticks;
         var asked = game.Saves.AskIfItIsTime();
@@ -195,7 +195,7 @@ public class SavedGamesTests
     private static readonly TimeSpan Autosave = TimeSpan.FromSeconds(60);
 
     private APlayingGameOfItsOwn APlayingGame(TimeProvider? clock = null, TimeSpan? autosave = null) =>
-        new(_folder, clock ?? new StandingClock(), autosave ?? SavedGames.NoTimer);
+        new(_folder, clock ?? new StandingClock(), autosave ?? TimeSpan.Zero);
 
     /// <summary>A clock that stands still until a test moves it, counting in the units .NET ticks count in.</summary>
     private sealed class StandingClock : TimeProvider

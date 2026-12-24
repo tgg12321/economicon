@@ -17,21 +17,6 @@ namespace IdleGame.Rendering.Tests;
 [NonParallelizable]
 public class SavingWhileItPlaysTests
 {
-    /// <summary>How many workshops the pack under test stands, which is the game the budget is stated at.</summary>
-    private const int AThousandWorkshops = 1_000;
-
-    /// <summary>What the game's own pack says of every kind: one of it stands when a game opens.</summary>
-    private const string OneOfAKindStanding = "\"startingCount\": 1,";
-
-    /// <summary>What the game's own pack caps every kind at.</summary>
-    private const string TheCapOnAKind = "\"mostOwned\": 120";
-
-    /// <summary>
-    /// How many of each kind stand when the crowded game opens, as the engine's own crowded fixtures divide
-    /// a thousand across the chain (tests/IdleGame.Tests/packs/many).
-    /// </summary>
-    private static readonly int[] WorkshopsPerKind = [500, 300, 200];
-
     /// <summary>How many frames are drawn after the save is asked for, to catch one that waited.</summary>
     private const int FramesWatched = 2_000;
 
@@ -69,7 +54,7 @@ public class SavingWhileItPlaysTests
     public void AskForASave_OfAThousandWorkshops_WritesItWithoutCostingTheFramesAnything()
     {
         var saves = Path.Combine(_root, "saves");
-        using var game = IdleGameRun.Open(ACrowdedGame(saves), _root);
+        using var game = IdleGameRun.Open(ACrowdedLine(saves), _root);
         WarmedFrame.Warm(game);
         var withNoSave = FramesOf(game, FramesWatched);
 
@@ -83,7 +68,7 @@ public class SavingWhileItPlaysTests
             $"{written.Slots[1].Bytes} bytes; middle frame {Middle(withNoSave):F3} ms and longest {Longest(withNoSave):F3} ms with no save, middle {Middle(whileSaving):F3} ms and longest {Longest(whileSaving):F3} ms while saving"));
         Assert.Multiple(() =>
         {
-            Assert.That(game.Report().Workshops.Workshops, Is.EqualTo(AThousandWorkshops));
+            Assert.That(game.Report().Workshops.Workshops, Is.EqualTo(ACrowdedGame.Workshops));
             Assert.That(written.Written, Is.EqualTo(1), written.Failure);
             Assert.That(written.Slots[1].Tick, Is.Not.Null, written.Slots[1].Refused);
             Assert.That(
@@ -120,9 +105,9 @@ public class SavingWhileItPlaysTests
 
     // A line that plays the crowded game out of a content root of this test's own making, with its own
     // folder of slots and the game's own timer off, so the only save written is the one asked for.
-    private IdleGameArguments ACrowdedGame(string saves)
+    private IdleGameArguments ACrowdedLine(string saves)
     {
-        ACrowdedPackUnder(_root);
+        ACrowdedGame.LaidOutUnder(_root);
         return new IdleGameArguments(
             Ticks: 1,
             IdleGameArguments.DefaultSeed,
@@ -131,49 +116,5 @@ public class SavingWhileItPlaysTests
             Report: null,
             saves,
             AutosaveSeconds: 0);
-    }
-
-    // The game's own packs copied into a content root of this test's own, with the workshop kinds patched to
-    // stand a thousand workshops the moment the game opens. A copy and not a pack beside them, because the
-    // run reads its two packs from fixed places under the root it is given.
-    private static void ACrowdedPackUnder(string root)
-    {
-        var beside = IdleGameRun.BesideTheProgram;
-        Copy(Path.Combine(beside, "IdleGame", "pack"), Path.Combine(root, "IdleGame", "pack"));
-        Copy(Path.Combine(beside, "IdleGameLook"), Path.Combine(root, "IdleGameLook"));
-        var kinds = Path.Combine(root, "IdleGame", "pack", "defs", "workshops.json");
-
-        // The cap rises with the count: a kind may not stand more of itself than it allows to be owned.
-        var patched = File.ReadAllText(kinds).Replace(
-            TheCapOnAKind,
-            FormattableString.Invariant($"\"mostOwned\": {WorkshopsPerKind[0]}"),
-            StringComparison.Ordinal);
-
-        // One kind at a time, in the order the file names them, so the three come to a thousand.
-        foreach (var standing in WorkshopsPerKind)
-        {
-            var at = patched.IndexOf(OneOfAKindStanding, StringComparison.Ordinal);
-            Assert.That(at, Is.Not.Negative, "the game's pack no longer stands one workshop of each kind");
-            patched = string.Concat(
-                patched.AsSpan(0, at),
-                FormattableString.Invariant($"\"startingCount\": {standing},"),
-                patched.AsSpan(at + OneOfAKindStanding.Length));
-        }
-
-        File.WriteAllText(kinds, patched);
-    }
-
-    private static void Copy(string from, string to)
-    {
-        Directory.CreateDirectory(to);
-        foreach (var file in Directory.EnumerateFiles(from))
-        {
-            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
-        }
-
-        foreach (var folder in Directory.EnumerateDirectories(from))
-        {
-            Copy(folder, Path.Combine(to, Path.GetFileName(folder)));
-        }
     }
 }

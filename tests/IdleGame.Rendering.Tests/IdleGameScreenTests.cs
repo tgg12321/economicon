@@ -28,8 +28,13 @@ public class IdleGameScreenTests
     /// </summary>
     private const int MoreOrdersThanTheQueueHolds = 200;
 
-    private static IdleGameArguments ASmallGame(long ticks) =>
-        new(ticks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64);
+    private readonly SavesOfItsOwn _saves = new();
+
+    [OneTimeTearDown]
+    public void RemoveTheSaves() => _saves.Dispose();
+
+    private IdleGameArguments ASmallGame(long ticks) =>
+        new(ticks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64, Report: null, _saves.Folder);
 
     /// <summary>
     /// The numbers a screen shows, filled from the game's own publications: the purse the world started the
@@ -41,7 +46,7 @@ public class IdleGameScreenTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var code = Program.Run(["--ticks", "3", "--size", SmallWindow], output, error);
+        var code = Program.Run(["--ticks", "3", "--size", SmallWindow, "--saves", _saves.Folder], output, error);
 
         using var json = JsonDocument.Parse(output.ToString());
         var shown = json.RootElement.GetProperty("readings");

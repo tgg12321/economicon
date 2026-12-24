@@ -44,3 +44,31 @@ the view model as a list when the game is opened.
 **To change it later:** an upgrade whose cost a rule effect could change would need the cost in a store and a
 second column in the publication; the view model's row already holds the field, so only where it is filled
 from would move.
+
+## A3 (T4, 2026-12-24): Owner review: the saving test proves the save costs no frames, not the frame limit itself
+
+**Question:** T4 is to show that no frame goes over 13.9 ms while a save of a thousand-workshop game is
+written. On this PC the frames pass that limit with no save asked for at all - the owner games on it while
+agents work, and the gate's own report said other programs used 40 to 67% of it during these runs. What does
+T4's test assert?
+
+**Options:**
+- *The limit itself, 13.9 ms, in T4.* What the goal's own wording says, but it fails here for a reason that
+  has nothing to do with saving: measured with the save taken out, the longest frame of the same stretch was
+  still 34 to 57 ms. A test that is red whenever the owner is playing something is a test the gate cannot
+  keep, and getting it green would mean a looser number, which is his to decide and not mine.
+- *That the save costs the frames nothing, in T4, and the limit on a quiet PC, in T10.* The test plays a
+  thousand-workshop game for 2,000 frames with no save, asks for one, plays 2,000 more, and compares the two
+  stretches' middle frame with a millisecond of slack. It is red if saving ever starts costing the frames,
+  whatever the PC is doing, and it is the question T4 is really about. The limit is already the second thing
+  T10 measures, word for word, on the quiet PC the orchestrator arranges.
+- *Mark T4's frame test slow and skip it here.* It would assert the right number and never run until T10's
+  window, so nothing would be proved either way in between.
+
+**Chosen:** the second. T4's `SavingWhileItPlaysTests` asserts the comparison: middle frame 1.03, 1.03 and
+1.14 ms with no save against 1.16, 1.15 and 1.16 ms while saving, over three runs. The limit of 13.9 ms is
+not loosened anywhere and nothing stored is re-recorded; it stays exactly as the goal states it and is
+proved in T10, whose second acceptance item is already this same sentence.
+
+**To change it later:** nothing would have to be rebuilt - the test keeps both stretches' longest frames and
+prints them, so asserting the absolute limit instead is one assertion, on a PC quiet enough to hold it.

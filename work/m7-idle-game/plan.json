@@ -64,7 +64,7 @@
         "A damaged, truncated or foreign save is refused with a message naming the slot and what is wrong, and the program keeps running."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

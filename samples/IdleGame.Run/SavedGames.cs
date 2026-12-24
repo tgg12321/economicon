@@ -32,16 +32,6 @@ namespace IdleGame.Run;
 /// </remarks>
 internal sealed class SavedGames : IDisposable
 {
-    /// <summary>
-    /// How often the game saves itself when nothing else is asked for: every minute, which is short enough
-    /// that a crash costs a player little and long enough that the writing thread is idle almost always
-    /// (work/m7-idle-game/progress.md, T4).
-    /// </summary>
-    public static readonly TimeSpan EveryMinute = TimeSpan.FromMinutes(1);
-
-    /// <summary>The interval that switches the game's own timer off, leaving only the saves asked for.</summary>
-    public static readonly TimeSpan NoTimer = TimeSpan.Zero;
-
     /// <summary>What the asked-for slot holds while no save has been asked for.</summary>
     private const int NothingAsked = -1;
 

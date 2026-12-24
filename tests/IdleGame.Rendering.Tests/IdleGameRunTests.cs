@@ -25,8 +25,13 @@ public class IdleGameRunTests
     /// <summary>One workshop of each kind the committed pack holds, which is what a new game founds.</summary>
     private const int TheWorkshopsANewGameStandsWith = 3;
 
-    private static IdleGameArguments ASmallGame(long ticks) =>
-        new(ticks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64);
+    private readonly SavesOfItsOwn _saves = new();
+
+    [OneTimeTearDown]
+    public void RemoveTheSaves() => _saves.Dispose();
+
+    private IdleGameArguments ASmallGame(long ticks) =>
+        new(ticks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64, Report: null, _saves.Folder);
 
     [Test]
     public void Run_OfTheGame_PlaysItInAHiddenWindowAndSaysSoAsJson()
@@ -34,7 +39,7 @@ public class IdleGameRunTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var code = Program.Run(["--ticks", "2", "--size", SmallWindow], output, error);
+        var code = Program.Run(["--ticks", "2", "--size", SmallWindow, "--saves", _saves.Folder], output, error);
 
         using var json = JsonDocument.Parse(output.ToString());
         var report = json.RootElement;
@@ -67,7 +72,7 @@ public class IdleGameRunTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var code = Program.Run(["--ticks", "3", "--size", SmallWindow], output, error);
+        var code = Program.Run(["--ticks", "3", "--size", SmallWindow, "--saves", _saves.Folder], output, error);
 
         using var json = JsonDocument.Parse(output.ToString());
         var drawn = json.RootElement.GetProperty("workshops");
@@ -97,7 +102,7 @@ public class IdleGameRunTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var code = Program.Run(["--size", SmallWindow, "--report", file], output, error);
+        var code = Program.Run(["--size", SmallWindow, "--report", file, "--saves", _saves.Folder], output, error);
 
         Assert.Multiple(() =>
         {
@@ -117,7 +122,7 @@ public class IdleGameRunTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var code = Program.Run(["--ticks", "1", "--size", SmallWindow], output, error);
+        var code = Program.Run(["--ticks", "1", "--size", SmallWindow, "--saves", _saves.Folder], output, error);
 
         using var json = JsonDocument.Parse(output.ToString());
         var drawn = json.RootElement.GetProperty("workshops");
@@ -145,8 +150,8 @@ public class IdleGameRunTests
         using var error = new StringWriter();
 
         var code = Program.Run(
-            ["--ticks", "1000000", "--size", SmallWindow], output, error, content: null,
-            longestPlay: TimeSpan.FromMilliseconds(50));
+            ["--ticks", "1000000", "--size", SmallWindow, "--saves", _saves.Folder], output, error,
+            content: null, longestPlay: TimeSpan.FromMilliseconds(50));
 
         Assert.Multiple(() =>
         {

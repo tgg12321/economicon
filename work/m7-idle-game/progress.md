@@ -425,3 +425,228 @@ it allocates nothing.
   taken or what it needs. The task that lets the owner play by hand will want it.
 - The view model's lists are bound but nothing reads them as a table yet, so no frame reports rows rebuilt;
   the screens' task is where that number starts moving.
+
+## 2026-12-24 — gate fix: the allocation test measured frames that drew nothing
+
+The session opened on a red gate: `Frame_OfAWarmedRun_AllocatesNoBytesOnTheFrameThread` read 1,128 bytes
+where it wanted none, and passed when run on its own. The cause was the test, not the frame path. It warmed
+for 32 frames and then measured 32 more; on an idle PC all 64 fall before the world's first publication, so
+it measured frames that drew nothing at all. The frame that first takes a publication is the frame that asks
+the renderer for the picture, creates the yard's mesh and prepares the materials - setup the view does once
+and never again (`WorkshopsView.PrepareTheYard`, built that way in T2) - and that frame costs 1,128 bytes.
+Whether it falls inside the measurement depends only on how fast the PC drew the frames before it, which is
+why the gate saw it while the owner's PC was 48% busy and an idle run never did.
+
+Found by probing: a loop of 20,000 frames printing every frame that allocated anything reported exactly two,
+at frames 277 and 278 (144 bytes and 984), the second being the frame where the shown tick went from nothing
+to 0, the workshops drawn from 0 to 3 and the price points from 0 to 1. 1,128 bytes, the gate's own number,
+and nothing after it.
+
+Warm now means a frame has drawn the whole game, not a number of frames: the test waits on the run's own
+`HasPlayed`, through a new `WarmedFrame.Warm` (`tests/IdleGame.Rendering.Tests/WarmedFrame.cs`), and then
+asserts what it measured - that the measured frames each drew the three workshops - so a frame that drew
+nothing can never again be read as a frame that allocated nothing. This is strictly stronger than what it
+replaced: the measured frames now really draw.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 173.9s. `Frame_OfAWarmedRun_AllocatesNoBytesOnTheFrameThread`
+green on its own and in its project. Commit `fix: measure the frame once the game has drawn itself`.
+
+## 2026-12-24 — T4: saves in slots, by hand and on a timer, off the frame thread
+
+**What T4 built.**
+- *Where a game's saves live and what each slot holds* (`samples/IdleGame.Run/SaveSlots.cs`): four slots in
+  one folder, each one file of the engine's own save format, listed for the cost of the first bytes of each
+  file - the tick, when it was written and how big it is - with no world built and nothing restored. It also
+  loads a slot into a world and answers what was wrong with one it will not load.
+- *What a slot holds, for a screen and for an agent* (`samples/IdleGame.Presentation/SavedSlot.cs`,
+  `SavesShown.cs`): the slot, the tick, the time, the size and the refusal, written as JSON.
+- *Saving while the game plays* (`samples/IdleGame.Run/SavedGames.cs`): three threads have a part. The one
+  that draws asks for a save and reads the wall clock; the one that owns the world copies it at a tick
+  boundary (`WorldSnapshot.TakeAgain`) and takes the session's state beside it; a thread of its own
+  compresses the copy and writes it to the slot. One copy is kept and reused, so a save asked for while one
+  is being written waits for the next boundary instead of making a tick wait for a disk, and the timer never
+  takes the place of a save a player asked for. A save that could not be written is kept and reported.
+- *The run uses all of it* (`samples/IdleGame.Run/IdleGameRun.cs`, `Program.cs`, `IdleGameArguments.cs`): the
+  line takes `--saves <folder>`, `--autosave-seconds <n>` (0 for none) and `--save-slot <n>`; the frame asks
+  the timer once a frame; the program waits for the saves it asked for before it reports; and the report
+  gained a `saves` object naming the folder, the interval, how many saves were written, what a failed save
+  threw and what every slot holds.
+- *A save says what it needs*: `IdleGameRun` now takes the content fingerprint of the load and the packs
+  together, so a slot names the packs and versions its save was made with.
+
+**Evidence.** New tests: 10 in `tests/IdleGame.Run.Tests/SaveSlotsTests.cs` (where saves live, an empty
+folder's four slots, a written slot listed with its tick and time, a write that fails part way leaving the
+previous save whole, a half-written file left behind not being read as a slot, damaged bytes refused naming
+the slot, a whole save loading, and a truncated, a foreign and an empty slot each refused on load naming the
+slot); 7 in `SavedGamesTests.cs` (a save asked for written at the tick the copy was taken, nothing written
+when nothing was asked for, the timer only once its interval has passed, the timer off never saving, the
+timer not taking the place of a save asked for by hand, a save that cannot be written kept and reported, and
+0 bytes allocated over 32 measured asks on the frame path); 1 in `IdleGameReportTests` (the saving in the
+report's JSON); the `--saves`, `--autosave-seconds` and `--save-slot` options and six refusals in
+`IdleGameArgumentsTests`; and 2 marked slow in `tests/IdleGame.Rendering.Tests`
+(`SavingWhileItPlaysTests`, `SaveSurvivesAKillTests`).
+
+**Looked at, not only tested.** Ran the program itself,
+`dotnet run -c Release --project samples/IdleGame.Run -- --ticks 3 --size 320x180 --saves <folder>
+--save-slot 2 --autosave-seconds 0`, and read its report: `saves:{folder:..., autosaveSeconds:0, written:1,
+failure:null, slots:[...]}` with slot 2 at `tick 4, 992 bytes, writtenAt 2026-12-24T19:55:51Z` and the other
+three holding nothing - which is a save written, found and listed without a window or a debugger.
+
+**The frame budget while a save is written.** `SavingWhileItPlaysTests` plays a thousand-workshop game (the
+game's own pack with the workshop kinds patched to stand 500, 300 and 200, which is the path a mod takes),
+draws 2,000 frames with no save, asks for one and draws 2,000 more. Measured here, three runs:
+middle frame **1.03, 1.03 and 1.14 ms with no save** against **1.16, 1.15 and 1.16 ms while saving** - the
+save costs the frames nothing. The longest frames of the same stretches were 56.6, 56.0 and 57.4 ms with no
+save against 89.3, 18.8 and 18.6 ms while saving: the owner games on this PC while agents work, and a
+stretch of frames here passes 13.9 ms with no save asked for at all, as often as with one. The limit itself
+is not loosened and is proved on the quiet PC in T10, whose second acceptance item is that same sentence;
+A3 records the split.
+
+Those three runs were of the build that carries the checks. Run once in the build games ship as, while the
+PC happened to be quieter, the same test reported **middle frame 0.138 ms and longest 6.401 ms with no save
+against middle 0.146 ms and longest 8.547 ms while saving** - both stretches inside 13.9 ms, and the save
+again costing the frames nothing. One quiet pass is not the measurement T10 is for, so nothing is claimed
+from it, but it is the first sign the limit holds here at all.
+
+**What the killed-program test does and does not prove.** `SaveSurvivesAKillTests` puts a save in the
+timer's slot through a run of the program, starts a second program saving itself into the same slot every
+second, waits on the folder itself for the file a save is written to appearing (a watcher, not a guessed
+wait), kills the program the moment it does, then lists and loads the slot: three runs for three, the kill
+landed while a save was being written and the slot held a whole save that loaded into a world of the same
+modules; run again in the build games ship as, the slot held 989 bytes at tick 2 after the kill, where the
+save already there was 989 bytes. It is the end-to-end check the goal asks for, but it is not what pins the atomicity down: a save of
+this game is about a kilobyte, so the window between its first byte and its last is microseconds, and a
+watcher cannot get a kill into it. Proved by mutation: with `SaveSlots.Write` changed to write straight to
+the slot file (and still to make the file the watcher waits on), the killed-program test **still passed**,
+while `Write_ThatFailsPartWay_LeavesThePreviousSaveInThatSlotWhole` failed at once - the slot held 8 bytes
+where a 201-byte save had been. That unit test is the one that catches a non-atomic write; both are kept and
+the kill test's own remarks say so.
+
+**Tests now save into a folder of their own.** Every idle test that opens the game names a saves folder
+(`tests/IdleGame.Rendering.Tests/SavesOfItsOwn.cs`); before this they took the default, which is the
+player's real folder on the machine the test runs on - the owner's PC (the orchestrator's note above). No
+test wrote there, because none ran as long as the minute between autosaves, but a lowered interval would
+have.
+
+### Decision: where a game's saves live on each system (T4, 2026-12-24)
+**Options:**
+- *The folder .NET calls local application data*, which the runtime maps per system: the local app data
+  folder on Windows, `$XDG_DATA_HOME` or `~/.local/share` on Linux, and `~/Library/Application Support` on
+  macOS. One call, no test of which system this is, and each answer is that system's own convention.
+- *A switch on the operating system*, naming each folder itself. The same three answers, written out, and a
+  fourth system to support is a code change.
+- *Beside the program*, as a portable game does. Simple, but a game installed where a player cannot write
+  cannot save at all, and nothing a player backs up covers it.
+**Sources:** read this session: the XDG Base Directory specification
+(<https://specifications.freedesktop.org/basedir/latest/>), which gives `$XDG_DATA_HOME` with
+`$HOME/.local/share` as its fallback; Godot's file-path documentation
+(<https://docs.godotengine.org/en/4.7/tutorials/io/data_paths.html>), which puts `user://` under the
+per-user app data folder on Windows, `~/Library/Application Support` on macOS and `~/.local/share` on Linux
+and honours the XDG variables there; and the .NET runtime's own source for these folders,
+`System/Environment.GetFolderPathCore.Unix.cs`
+(<https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Environment.GetFolderPathCore.Unix.cs>),
+where `LocalApplicationData` reads `XDG_DATA_HOME` and falls back to `$HOME/.local/share` on Linux and is
+routed to `NSApplicationSupportDirectory` on macOS. Checked on this machine: it answers the local app data
+folder inside the signed-in user's own profile, and a test asserts that.
+**Chosen:** the one call, `Environment.SpecialFolder.LocalApplicationData`, with
+`Economicon/IdleGame/saves` under it. It gives each system its own convention with no switch to keep, and
+`--saves <folder>` names another for a test, a gate or an agent. A system that names no such folder is
+refused with a message telling the player to name one, rather than saving where he will never find it.
+
+### Decision: how a save gets off the frame thread without a tick waiting (T4, 2026-12-24)
+**Options:**
+- *The engine's `SnapshotWriter`*, which already divides exactly this way: the world's thread copies into a
+  pooled snapshot, the host's thread compresses and writes. But it writes the world's own bytes alone, with
+  no head and no session, so what it writes is not a save `SaveReader` lists or loads - the engine uses it
+  for a run's snapshots, not for a game's saves (`src/Economicon.Cli/SnapshotWriteThread.cs`).
+- *`SaveWriter.Write` with a snapshot the game keeps and copies again*, on a thread of the game's own. The
+  copy is `WorldSnapshot.TakeAgain` on the world's thread, which allocates nothing; the head, the session,
+  the compressing and the writing all happen on the saving thread. This is the division the format itself
+  promises (`docs/formats/save-file.md`, *A tick costs it nothing*) and what the engine's own remarks say a
+  game host writes "the same dozen lines of its own" for.
+- *`SaveWriter.Write` on the frame thread*, as `econ run --save` does at the end of a run. A frame would wait
+  for the whole save, which the frame rule forbids outright.
+**Sources:** the repo, read this session: `src/Economicon.Persistence/SnapshotWriter.cs:1-215` (the handover,
+and that it writes `WorldSnapshot.WriteTo` alone), `SaveWriter.cs:29-131` (head, world, session),
+`src/Economicon.Cli/SnapshotWriteThread.cs` (a thread of its own rather than the thread pool, because the
+work blocks for as long as a disk takes), `src/Economicon.Host/SessionPort.cs:24` (the hook that runs on the
+simulation thread after every tick that closed) and `src/Economicon.Session/PlaySession.cs:196-226` with
+`PlaySession.Saves.cs:71-79` (the turn for the tick about to run is gathered inside `TryAdvance`, so after it
+returns the session is behind its world and `StateToSave` is allowed).
+**Chosen:** the second. The game keeps one `WorldSnapshot`, copies into it in the host's own after-a-tick
+hook, and a thread of the game's own calls `SaveWriter.Write`, so what lands in a slot is a whole save the
+engine lists and loads. One copy and not a pool: a game saves at most once at a time, and a second ask waits
+for a tick boundary rather than costing a second copy of the world.
+
+### Decision: four slots, one for the timer, named by number (T4, 2026-12-24)
+**Options:**
+- *Four slots, slot 0 the timer's and 1 to 3 a player's*, all one format, all in one listing. A game to come
+  back to can sit beside one being played, and the timer can never write over a save made by hand.
+- *One autosave slot and three named by the player*. The same four files, but a name is text a player types,
+  which is a screen and a validation this goal has no need of yet.
+- *Many slots*, as a strategy game has. A screen of slots to scroll, for a game whose whole state is a
+  kilobyte and whose player has one game running.
+**Sources:** no source settles a slot count; it is the goal's to decide (goal.md, *Agents decide*). The
+engine's own save format puts no limit on either side (`docs/formats/save-file.md`).
+**Chosen:** four, numbered, with slot 0 the timer's. A number is what an agent names a slot by on the line
+and in the report, and the screens task gives each a plain label from pack text.
+
+### Decision: how a slot is replaced so a killed program loses nothing (T4, 2026-12-24)
+**Options:**
+- *Write to a file beside the slot, push it to the disk, then move it onto the slot.* The move is one change
+  to the folder, so a program killed at any instant leaves either the save that was there or the new one.
+- *Write straight to the slot.* A program killed between the first byte and the last leaves a save cut short,
+  which is the one thing the goal says must not happen.
+- *Write beside the slot and keep the old one as a backup* (`File.Replace`). The same promise with a third
+  file, but it throws where the slot holds nothing, so the first save of a game needs the other path anyway.
+**Sources:** read this session: Microsoft's own archived note on atomic writes
+(<https://learn.microsoft.com/en-us/archive/blogs/adioltean/how-to-do-atomic-writes-in-a-file>), which says
+file systems do not make data updates atomic and that the way round it is that "metadata changes are atomic.
+Rename is such a case", and whose sequence is copy, write, flush, rename; `File.Replace`'s own documentation
+(<https://learn.microsoft.com/en-us/dotnet/api/system.io.file.replace>), which raises an exception across
+volumes and says nothing about atomicity; and `FileStream.Flush(Boolean)`
+(<https://learn.microsoft.com/en-us/dotnet/api/system.io.filestream.flush>), whose `true` overload "clears
+all intermediate file buffers" and is to be used "when you want to ensure that all buffered data in
+intermediate file buffers is written to disk".
+**Chosen:** the first. The file is made beside the slot so the move stays on one volume, the stream is
+flushed with `flushToDisk: true` before it closes, and `File.Move(..., overwrite: true)` puts it in place
+whether or not the slot held anything. A write that failed takes its own file away and leaves the slot
+untouched. A file left behind by a write that never finished is not a slot and is never listed as one.
+
+### Decision: how often the game saves itself (T4, 2026-12-24)
+**Options:** every minute, which is short enough that a crash costs a player little of an idle game's slow
+progress and long enough that the saving thread is idle almost always; or every few minutes, which is less
+work and more lost; or every tick, which is a disk write a second for a kilobyte of state.
+**Sources:** none opened; the interval is the goal's to decide (goal.md, *Agents decide*) and nothing in it
+is costly to change - the line names another with `--autosave-seconds`.
+**Chosen:** a minute, as `IdleGameArguments.DefaultAutosaveSeconds`, a seconds count rather than a span of
+time: a program that draws holds no static field of its own (the quality suite's own rule, which caught the
+two it first had), and a count that small is a constant. A routine choice recorded here rather than
+researched.
+
+**Routine choices, one line each.** Chose `.esav` for a slot's file, the extension the engine's own format
+list gives a save (`src/Economicon.Cli/Verbs.Formats.cs:20`). Chose to report when a slot was written from
+the file's own last-write time rather than writing a time into the save: the save format carries no time, and
+the file system already knows. Chose to leave a save asked for pending when one is being written, rather than
+refusing and counting it as `SnapshotWriter` does: a player's save by hand is never dropped, and a tick never
+waits either way. Chose to end the saving thread on the first save that throws, keeping what it threw for the
+report, rather than carrying on: the next save would almost certainly throw the same thing, and the report
+says so where an agent reads it.
+
+**Reasons for this change's "Notes for review" lines.**
+- `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: the drawing side gained what a slot and a run's
+  saving hold (`SavedSlot`, `SavesShown`) and the report gained a member, so a project with the public API
+  analyzer declares them; the report's old constructor and deconstructor lines went with the member.
+- `tests/IdleGame.Run.Tests/IdleGame.Run.Tests.csproj`: concurrent garbage collection is off, as it is in the
+  other projects with allocation tests, because a background collection makes an allocation test read bytes
+  nobody allocated; and it gained the engine's testing project, which is where that allocation counter lives.
+
+**Follow-ups noticed (not this goal's work unless a *Done when* item needs them).**
+- `window-settings` is to give the engine the player's own folder (the orchestrator's note). When it reaches
+  `main`, `SaveSlots.DefaultFolder` should be that folder's saves rather than working the place out itself;
+  the task that adds the settings screen is where that belongs.
+- Nothing loads a slot into the running game yet: `SaveSlots.Load` exists and is tested, but no line or
+  button calls it. Carrying a game on from a slot is the time-away task's own work.
+- The engine has no public way to prepare a snapshot's chunk buffers before its first write
+  (`WorldSnapshot.PrepareToWriteAt` is internal), so a game's first save allocates them on the saving
+  thread. It costs no frame and no tick, so nothing here needs it.

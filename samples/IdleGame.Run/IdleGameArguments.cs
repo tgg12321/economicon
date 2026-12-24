@@ -43,8 +43,10 @@ internal sealed record IdleGameArguments(
     public const long FewestTicks = 1;
 
     /// <summary>
-    /// How often the game saves itself when the line names no interval: every minute
-    /// (work/m7-idle-game/progress.md, T4).
+    /// How often the game saves itself when the line names no interval: every minute, which is short enough
+    /// that a crash costs a player little of an idle game's slow progress and long enough that the writing
+    /// thread is idle almost always (work/m7-idle-game/progress.md, T4). A seconds count and not a TimeSpan,
+    /// because a program that draws holds no static field of its own.
     /// </summary>
     public const int DefaultAutosaveSeconds = 60;
 
