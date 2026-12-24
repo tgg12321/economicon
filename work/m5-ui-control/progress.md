@@ -714,3 +714,13 @@ T7 and T8 wait on `m4-control-screenshots` reaching `main` (its `ControlServer`,
 `--control` command line are not there yet: checked `origin/main` this session), and T9 waits on the quiet
 window the orchestrator arranges for the held timings. Every task that could be worked without them is done,
 so the goal stops here until one of those arrives.
+
+## Orchestrator note (2026-12-24): main merged in, T7 and T8 are open
+- `m4-control-screenshots`, `m5-themes-text` and the charts are on `main` and merged here; the fast check is green.
+- `WidgetTree.Add` takes `styleClass` and then `id`, both strings: **always name them** (`id: "buy"`), or an ID
+  silently becomes a style class.
+- `WidgetLooks` is gone, so `Click`, `ScrollBy` and `SortBy` no longer take it; the wheel step is the scrolling
+  widget's own style, else the neutral look's.
+- A disabled widget still answers no pointer but now blocks it (`BlocksPointer`), so nothing behind it is clicked.
+- T7, T8: use the control server in `Economicon.Session` and the pattern `m4-control-screenshots` left in the host.
+  Never show a window on the owner's PC in a test: hidden or offscreen only.
