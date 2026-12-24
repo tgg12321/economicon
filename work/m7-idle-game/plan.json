@@ -36,7 +36,9 @@
         "A warmed frame of the view at 1,000 workshops allocates 0 bytes, and a test writes a picture of it that a human can look at.",
         "The view reaches the engine only through its public API, and no engine file names the game."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -49,7 +51,9 @@
         "A bound button's click reaches the simulation as each of the game's five player commands, with a refused queue counted in the host's frame report rather than thrown.",
         "The market's price history is a chart series bound to the published prices: one point per publication and never the same tick twice."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -63,7 +67,9 @@
         "A program killed while a save is being written leaves the previous save in that slot whole and loadable, proved by a test that kills a child process mid-write.",
         "A damaged, truncated or foreign save is refused with a message naming the slot and what is wrong, and the program keeps running."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -77,7 +83,9 @@
         "Missed time past the cap runs the cap's ticks and no more, and a clock set back before the save's own time runs none.",
         "A stopped catch-up can be saved and carried on from, and the run reports the ticks missed, run and left as JSON."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -91,9 +99,11 @@
         "Every colour, label and number on both screens comes from the pack's theme and text files by ID, with none written in code.",
         "A warmed frame showing either screen at 1,000 workshops allocates 0 bytes."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": false,
-      "blocked_by": "waits on `m5-layout-files` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T7",
@@ -105,9 +115,11 @@
         "Every one of the game's player commands is reachable from the window, proved by a test that fails when a command has no widget bound to it.",
         "A warmed frame of the upgrades screen allocates 0 bytes."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": false,
-      "blocked_by": "waits on `m5-layout-files` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T8",
@@ -119,9 +131,11 @@
         "Two runs of one world whose player settings differ give the same state hash, and no simulation assembly reaches the settings registry.",
         "Every test here runs against a player folder handed to it, and a test shows the program never falls back to the real one when a folder is handed in."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": false,
-      "blocked_by": "waits on `window-settings` and `m5-layout-files` reaching main"
+      "blocked_by": "waits on `window-settings` reaching main"
     },
     {
       "id": "T9",
@@ -132,7 +146,10 @@
         "The same steps run in CI on Windows x64, Linux x64 and macOS ARM64, with the run's output, reports and pictures kept as artifacts, including after a failure (`.github/workflows/ci.yml` is this task's to change, with its reason in progress.md).",
         "The test refuses to invent a result: a failure to start, a timeout, an unavailable renderer, a missing save or an unreadable report each fails with its own reason and a nonzero exit."
       ],
-      "depends": ["T4", "T7"],
+      "depends": [
+        "T4",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -145,7 +162,10 @@
         "Catching up eight hours away in a normal game is measured and reported with its command and numbers, for the epic to set a budget from.",
         "The first baseline of each new scenario is recorded from quiet passes and committed (`benchmarks/baselines.jsonl` is this task's to change, with its reason in progress.md); nothing already stored is re-recorded."
       ],
-      "depends": ["T8", "T9"],
+      "depends": [
+        "T8",
+        "T9"
+      ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges and the owner's 2026-12-22 pause on heavy performance runs"
     }
