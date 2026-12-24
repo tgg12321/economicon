@@ -123,7 +123,7 @@ public sealed class ToolsScreen
     /// <summary>
     /// Clicks <paramref name="id"/> and gives whatever command the widget the click landed on was bound to,
     /// which is the step a game's own frame takes with the widget reporting the pointer answered. Whatever is
-    /// typed into the tools' two entry fields is read off them first, so a command runs against the line as
+    /// typed into the tools' three entry fields is read off them first, so a command runs against the line as
     /// it stands.
     /// </summary>
     /// <param name="id">The <c>pack:name</c> of the widget to click.</param>
@@ -139,9 +139,6 @@ public sealed class ToolsScreen
 
         return refusal;
     }
-
-    /// <summary>Shows one line in the console's transcript, which is how a host reports what it ran itself.</summary>
-    public void Show(string line) => _view.Show(line);
 
     /// <summary>
     /// Lists the tunables of the world in the panel, one to a line with its type, range and value. The host

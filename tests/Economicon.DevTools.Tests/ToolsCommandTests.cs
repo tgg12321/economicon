@@ -44,6 +44,19 @@ public class ToolsCommandTests
     }
 
     [Test]
+    public void ListTheTunables_WhatTheHostRead_ShowsEveryLineOfItInThePanelsOwnWidget()
+    {
+        using var tools = Open();
+
+        tools.Screen.ListTheTunables("sample:growth  fixed point  0.5 to 2  1.0\nsample:crowd  whole  0 to 99  7");
+        tools.Screen.Refresh(-1);
+
+        Assert.That(
+            tools.Shown("economicon.devtools:tunables-listing"),
+            Is.EqualTo("sample:growth  fixed point  0.5 to 2  1.0\nsample:crowd  whole  0 to 99  7"));
+    }
+
+    [Test]
     public void Set_ATunableNamedAndAValueTyped_ShowsWhatTheChangeWasAnsweredWith()
     {
         using var tools = Open();

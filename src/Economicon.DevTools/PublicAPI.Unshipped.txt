@@ -19,7 +19,6 @@ Economicon.DevTools.ToolsScreen.IsOpen.get -> bool
 Economicon.DevTools.ToolsScreen.ListTheTunables(string! listing) -> void
 Economicon.DevTools.ToolsScreen.Open(Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.DevTools.ToolsScreen.Refresh(long tick) -> int
-Economicon.DevTools.ToolsScreen.Show(string! line) -> void
 Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change) -> void
 Economicon.DevTools.ToolsScreen.Tree.get -> Economicon.UI.WidgetTree!
 Economicon.DevTools.TunableChange

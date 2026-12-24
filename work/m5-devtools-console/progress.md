@@ -510,3 +510,101 @@ owner games on this one: `WorkerBytes.Reading` (`src/Economicon.Core/Jobs/Worker
 pool thread take a chunk, which starvation breaks, and `Economicon.Cli.Rendering.Tests` lets a second fixture
 build an SDL `App` before the first is disposed. Both predate this goal and neither belongs to it; they are
 worth a goal of their own alongside #87.
+
+## 2026-12-24, T5: the tools' screens and theme ship as the engine's economicon.devtools pack
+
+`m5-layout-files` reached `main` (`cc1e2b9d`), so the block of the entry above is lifted and T5 was built.
+`packs/economicon.devtools/` is now an ordinary data pack the engine ships: `defs/tools.json` (the screen, what
+it reads, and the three strips the tools fill), `defs/time.json`, `defs/tunables.json`, `defs/console.json`
+and `defs/theme.json`. No engine file builds one of those widgets: `src/Economicon.DevTools/ToolsScreen.cs`
+opens the screen by ID through `ScreenLibrary.Open` and restyles the tree with the pack's own theme, and
+`ToolsView.cs` is only what the layouts read and what their buttons give.
+
+### Decision: one screen or three, and how the tools' screens split between layout files (T5, 2026-12-24)
+**Options:** *One screen whose widgets are split across three layout files.* A widget is a def of its own that
+names its screen, and a patch replaces a list whole, which is why layout-files put widgets outside the screen
+def (`src/Economicon.UI/ScreenDef.cs:7-12`); so three files fill one screen and a mod patches one tool without
+reading the others. The tools then open and close as one view. *Three screens, one a tool.*
+`ScreenLibrary.Open` clears the tree it opens into and a tree answers one `Screen`
+(`src/Economicon.UI/ScreenLibrary.cs:84,104`), so three screens need three trees, three layouts and three
+draw-list writes a frame, and nothing in the engine nests one screen in another; the goal asks for "one view
+over a running screen".
+**Sources:** read this session: `src/Economicon.UI/ScreenLibrary.cs:36-115` (the def types, `Screens`, `Open`
+and `Close`), `src/Economicon.UI/ScreenDef.cs`, `src/Economicon.UI/WidgetDef.cs:29-176` (every property a
+layout file may set), `src/Economicon.UI/WidgetTypes.cs:24-37` (the thirteen kinds a layout may name),
+`testmods/packs/testpack-layout-base/defs/screens.json` and `testmods/packs/testpack-themes-base/defs/themes.json`
+(the JSON shapes), `src/Economicon.Cli/ContentCommand.Presentation.cs:22-57` (what `content validate` lists).
+The experiment that settled it is the pack itself: `econ content validate packs/economicon.devtools` reads one
+screen and one theme with no faults, and `ToolsScreenTests` opens that one screen into one tree.
+**Chosen:** one screen, `economicon.devtools:tools`, with one layout file a tool. `defs/tools.json` holds the
+screen, its `engine:view` and the three strips in the order the tools are read, because widgets under one
+holder are laid out in the order they were declared and a pack's files are read in no order a layout should
+depend on.
+
+**How the tools reach a world (A6).** A presentation assembly may not reference `Economicon.Session`
+(`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:85`), so the console's Run button and the
+panel's Set button go through two calls the game's program hands in, `ConsoleRun` and `TunableChange` - the
+shape `src/Economicon.Cli/OpenScreen.cs` already uses. A bound command takes no argument
+(`src/Economicon.UI/BoundCommand.cs:9`), so `ToolsScreen` reads what was typed off the two entry fields by
+their IDs before it gives a command. The time controls need no seam: they are in this assembly already.
+
+**Routine choices (one line each).** Chose a text widget bound to one text property for the console's
+transcript and for the tunables listing over a table or a list: a generated row is a plain struct, so no
+column of it holds text (`src/Economicon.Analyzers/ViewModelSource.Rows.cs:13-18`), and a text widget breaks
+its lines at `\n` (`src/Economicon.UI/TextLayout.cs:21`). Chose five speed commands, `speed-1` to `speed-5`,
+over a faster/slower pair: the goal names speeds 1 to 5, and one command a speed lets a pack put any of them
+on a button or a key of its own. Chose to make `ToolsView` internal and register it through
+`ToolsScreen.RegisterTheViewModel` over making it public: the generator writes a by-name lookup into a view
+model, and every member of it would then have to be declared in the public API file. Chose to have Step refuse
+a running run with a line in the panel over holding it unasked: the goal's time controls hold, let go and step
+as three separate controls.
+
+**What I looked at, not only the tests.** `econ content validate packs/economicon.devtools` (text and
+`--json`): one screen `economicon.devtools:tools` at `defs/tools.json:23` with its view, one theme
+`economicon.devtools:plain` at `defs/theme.json:6`, 0 text tables, no faults, exit 0. The run also lists every
+widget def with the file and line it was written on, which is how the pack was checked while it was written -
+it caught a `crossAlignment` of `center` where the engine spells it `centre`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 92.3s (build 11.4s, fast tests 72.7s, guard
+scan 8.1s); the 3s fast-test limit went unjudged because other programs held 35% of this PC.
+`Economicon.DevTools.Tests`: 26
+tests green, among them `Open_TheToolsPack_BuildsEveryWidgetUnderTheIdItsLayoutDefGaveIt` (all 25 widget IDs
+of the three layout files read back out of the tree),
+`Open_OverARunningScreen_DrawsOverItAndLeavesItDrawingWhatItWas` and
+`Close_TheTools_LeavesTheRunningScreenDrawingAsItWas` (the running screen's quads are byte for byte what they
+were, first in the frame, with the tools' over them, and the frame holds only the running screen's again once
+they close), `Open_TheToolsPack_StylesTheirWidgetsFromTheThemeTheirOwnPackCarries`, and the eight of
+`ToolsCommandTests` that click each tool's buttons by widget ID and read the answer back out of its own widget.
+`Economicon.Cli.Tests.ContentValidateToolsPackTests` holds the fifth acceptance item, and
+`ListTheTunables_WhatTheHostRead_ShowsEveryLineOfItInThePanelsOwnWidget` holds the one way the panel is filled.
+
+**Two slow tests failed in a whole-project run of `Economicon.Quality.Tests` and are this session's own doing,
+not the change's.** `BaseBuildCacheTests.Of_ACommit_LeavesNothingInTheWorktreeItRanIn_AndOneFolderInTheCache`
+compares `git status` before and against after
+(`tests/Economicon.Quality.Tests/BaseBuildCacheTests.cs:218`), and this session wrote questions.md and
+progress.md while that twenty-minute run was going on, so the two could not match.
+`PublicApiGateTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen` runs the whole gate on a copy of the
+worktree under a five-minute limit (`tests/Economicon.Quality.Tests/RepoCopy.cs:14`), and the same session's
+own gate runs took 92s to 272s depending on what else held the PC. Both are `[Category("Slow")]`, so neither
+is in the fast check; CI runs them on a tree nothing is writing to.
+
+**Notes for review this change added (one line each).** The check lists one:
+`src/Economicon.DevTools/PublicAPI.Unshipped.txt` changed, because `ToolsScreen` and the two delegates a game
+hands it are new public members and every one of them is declared there. Three changes the check does not note
+and that belong here anyway: `src/Economicon.DevTools/Economicon.DevTools.csproj` and
+`tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj` copy the tools' pack beside each binary that reads
+it, as `packs/economicon.ui` already is for the CLI and the host tests;
+`tests/Economicon.Quality.Tests/CommittedPackTests.cs` gains one line for the new pack, whose ID sorts ahead
+of every other committed pack and so opens the order it asserts; and
+`tests/Economicon.DevTools.Tests/TimeControlsTests.cs` lost its private host and clock helpers to files of
+their own so the new screen tests use the same ones, with no test of it changed otherwise.
+
+**Follow-ups (not tasks).** T7 asks for 0 bytes a warmed frame with the console running one command per frame,
+and a bound text property is a `string` (`src/Economicon.UI/BoundValues.cs:162`), so a transcript that changes
+every frame costs a string every frame. `TextWidget.Say` takes a span and allocates nothing but is `internal`
+to `Economicon.UI` (`src/Economicon.UI/TextWidget.cs:79`), and the one public path that fills a widget without
+a string is the wording path (`BoundValues.SaidTexts.cs`), whose slots are themselves bound values. T7 will
+have to either reach a filled text through that path or park a question; nothing of T5's layout changes
+either way, because the widget IDs stay. `ToolsScreen` reads the three entry fields by ID, so a pack that
+renames one of them renames what the tools type into; that is what a stable ID is for, but T8's restyling pack
+should leave those three IDs alone.

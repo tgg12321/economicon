@@ -100,3 +100,47 @@ call moved and every existing method's test passed unchanged.
 
 **To change it later:** the three moved files, the one registration parameter, and every module that
 registers a console command, which today is the stand-in mod and the test modules.
+
+## A5 (T5, 2026-12-24): The three tools are one screen, with one layout file each under it
+
+**Question:** Are the console, the tunables panel and the time controls one screen of the tools' pack or
+three, given that a widget tree holds one screen at a time?
+
+**Options:**
+- *One screen, its widgets split across three layout files.* A widget is a def that names its screen
+  (`ScreenDef.cs`), so three files fill one screen and a mod patches one tool's widgets without reading the
+  others. The tools then open and close as one view, which is what the goal asks for, and one widget tree and
+  one view model serve all three.
+- *Three screens, one a tool.* `ScreenLibrary.Open` empties the tree it opens into
+  (`src/Economicon.UI/ScreenLibrary.cs:84`), so three screens would need three trees, three layouts and three
+  draw-list writes a frame, and the tools would open and close three times over. Nothing in the engine nests
+  one screen inside another.
+
+**Chosen:** one screen, `economicon.devtools:tools`, with `defs/time.json`, `defs/tunables.json` and
+`defs/console.json` each filling one strip of it and `defs/tools.json` holding the screen, its view and the
+three strips in the order they are read. The strips are in one file because widgets under one holder are laid
+out in the order they were declared, and a pack's files are read in no order a layout should depend on.
+
+**To change it later:** the `screen` field of every widget def of the pack, the three strips' holders, and
+`ToolsScreen.Open`, which opens one screen ID.
+
+## A6 (T5, 2026-12-24): The tools reach a world's console and tunables through two calls the game hands in
+
+**Question:** How do the console's Run button and the panel's Set button reach the registry and the tunables,
+when a presentation assembly may not name a world or a session?
+
+**Options:**
+- *Two delegates the game's program hands to the tools* (`ConsoleRun`, `TunableChange`), each answering the
+  line to show. This is the shape the engine already uses for a screen a serve drives
+  (`src/Economicon.Cli/OpenScreen.cs:25`), and `PresentationArchitectureTests` forbids the alternative
+  outright: `Economicon.Session` is on the list of assemblies no presentation project may reference
+  (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:85`).
+- *A reference from the tools to `Economicon.Session`.* Red: the architecture test fails the build, and the
+  goal's own A1 says the host never references the tools and the tools never reach the sim.
+
+**Chosen:** the two delegates. The tools' view model holds the line typed into each field, which
+`ToolsScreen` reads off the field by its ID before it gives a command, because a bound command takes no
+argument (`src/Economicon.UI/BoundCommand.cs:9`).
+
+**To change it later:** the two delegate types, the two command methods of `ToolsView`, and whatever a game's
+program passes for them; the layout files and the widget IDs stay as they are.

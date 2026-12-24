@@ -1,3 +1,3 @@
-**Now:** Waiting for the screens-from-files work to reach the main line before the tools can be built
-**Health:** stuck
-**Updated:** 2026-12-24T21:50:01Z
+**Now:** The tools' three panels now come from data files anyone can change; 5 of 9 steps done
+**Health:** on-track
+**Updated:** 2026-12-24T23:50:58Z

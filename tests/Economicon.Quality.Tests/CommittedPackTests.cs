@@ -48,6 +48,9 @@ public class CommittedPackTests
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
+        // The engine's own in-game tools, whose ID sorts ahead of every other committed pack and so opens
+        // the order (work/m5-devtools-console/progress.md, T5).
+        "economicon.devtools IdTieBreak -",
         "economicon.ui IdTieBreak -",
         "idle IdTieBreak -",
         "idlegame.added-upgrade IdTieBreak -",
