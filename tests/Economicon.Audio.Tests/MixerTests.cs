@@ -17,6 +17,11 @@ internal sealed class MixerTests
     private const bool Once = false;
     private const bool Looping = true;
 
+    // No bus at all, which is what a mixer with no content loaded plays a sound under: nothing above the
+    // voice turns it down, so these tests read the voice's own volume off the mix. What a bus does to a
+    // voice is BusTests.
+    private static Bus OnNoBus => default;
+
     // Two stereo frames, each channel its own value, so a test can tell left from right and frame from frame.
     private static readonly float[] TwoFrames = [0.25f, -0.25f, 0.5f, -0.5f];
 
@@ -34,7 +39,7 @@ internal sealed class MixerTests
     public void Render_WithOneSoundPlaying_GivesThatSoundsSamples()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Once);
+        mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[TwoFrames.Length];
         mixer.Render(mixed);
@@ -46,7 +51,7 @@ internal sealed class MixerTests
     public void Render_PastTheEndOfASound_GivesSilence()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Once);
+        mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[TwoFrames.Length * 2];
         mixer.Render(mixed);
@@ -58,7 +63,7 @@ internal sealed class MixerTests
     public void Render_AcrossTwoCalls_CarriesOnWhereTheFirstLeftOff()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Once);
+        mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[2];
         mixer.Render(mixed);
@@ -71,8 +76,8 @@ internal sealed class MixerTests
     public void Render_WithSeveralSoundsPlaying_SumsThem()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Once);
-        mixer.Play(SoundOf(TwoEvenFrames), FullVolume, OwnPitch, Once);
+        mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Once);
+        mixer.Play(SoundOf(TwoEvenFrames), OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[TwoFrames.Length];
         mixer.Render(mixed);
@@ -84,8 +89,8 @@ internal sealed class MixerTests
     public void Render_WithASumPastFullScale_HoldsAtFullScale()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(ThreeQuartersOfFullScale), FullVolume, OwnPitch, Once);
-        mixer.Play(SoundOf(ThreeQuartersOfFullScale), FullVolume, OwnPitch, Once);
+        mixer.Play(SoundOf(ThreeQuartersOfFullScale), OnNoBus, FullVolume, OwnPitch, Once);
+        mixer.Play(SoundOf(ThreeQuartersOfFullScale), OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[2];
         mixer.Render(mixed);
@@ -99,8 +104,8 @@ internal sealed class MixerTests
         var sound = SoundOf(TwoEvenFrames);
         var mixer = new Mixer(VoiceLimit);
 
-        var first = mixer.Play(sound, FullVolume, OwnPitch, Once);
-        var second = mixer.Play(sound, FullVolume, OwnPitch, Once);
+        var first = mixer.Play(sound, OnNoBus, FullVolume, OwnPitch, Once);
+        var second = mixer.Play(sound, OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[2];
         mixer.Render(mixed);
@@ -121,10 +126,10 @@ internal sealed class MixerTests
         var middle = SoundOf(Long(0.25f));
         var newest = SoundOf(Long(0.125f));
         var mixer = new Mixer(2);
-        var giving = mixer.Play(oldest, FullVolume, OwnPitch, Once);
-        mixer.Play(middle, FullVolume, OwnPitch, Once);
+        var giving = mixer.Play(oldest, OnNoBus, FullVolume, OwnPitch, Once);
+        mixer.Play(middle, OnNoBus, FullVolume, OwnPitch, Once);
 
-        mixer.Play(newest, FullVolume, OwnPitch, Once);
+        mixer.Play(newest, OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[2];
         mixer.Render(mixed);
@@ -141,10 +146,10 @@ internal sealed class MixerTests
     public void Play_AfterASoundHasPlayedOut_TakesTheVoiceItLeft()
     {
         var mixer = new Mixer(1);
-        var played = mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Once);
+        var played = mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Once);
         mixer.Render(new float[TwoFrames.Length]);
 
-        var next = mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Once);
+        var next = mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Once);
 
         Assert.Multiple(() =>
         {
@@ -157,7 +162,7 @@ internal sealed class MixerTests
     public void Play_AtHalfVolume_HalvesTheSoundsSamples()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(TwoFrames), volume: 0.5f, OwnPitch, Once);
+        mixer.Play(SoundOf(TwoFrames), OnNoBus, volume: 0.5f, OwnPitch, Once);
 
         var mixed = new float[2];
         mixer.Render(mixed);
@@ -169,7 +174,7 @@ internal sealed class MixerTests
     public void SetVolume_OnAPlayingVoice_ChangesTheSamplesFromTheNextBlockOn()
     {
         var mixer = new Mixer(VoiceLimit);
-        var voice = mixer.Play(SoundOf(Ramp), FullVolume, OwnPitch, Looping);
+        var voice = mixer.Play(SoundOf(Ramp), OnNoBus, FullVolume, OwnPitch, Looping);
         var before = new float[2];
         mixer.Render(before);
 
@@ -190,7 +195,7 @@ internal sealed class MixerTests
     public void SetPitch_OnAPlayingVoice_ReadsTheSoundFasterFromTheNextBlockOn()
     {
         var mixer = new Mixer(VoiceLimit);
-        var voice = mixer.Play(SoundOf(Ramp), FullVolume, OwnPitch, Looping);
+        var voice = mixer.Play(SoundOf(Ramp), OnNoBus, FullVolume, OwnPitch, Looping);
         mixer.Render(new float[2]);
 
         var changed = mixer.SetPitch(voice, 2f);
@@ -210,7 +215,7 @@ internal sealed class MixerTests
     public void Play_AtHalfPitch_ReadsEachFrameTwiceOverAndInterpolatesBetweenThem()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(Ramp), FullVolume, pitch: 0.5f, Once);
+        mixer.Play(SoundOf(Ramp), OnNoBus, FullVolume, pitch: 0.5f, Once);
 
         var mixed = new float[8];
         mixer.Render(mixed);
@@ -222,7 +227,7 @@ internal sealed class MixerTests
     public void Render_OfASoundRecordedBelowTheMixersRate_ReadsItAsSlowlyAsItsOwnRateAsks()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(new Sound(Ramp, Mixer.SampleRate / 2), FullVolume, OwnPitch, Once);
+        mixer.Play(new Sound(Ramp, Mixer.SampleRate / 2), OnNoBus, FullVolume, OwnPitch, Once);
 
         var mixed = new float[8];
         mixer.Render(mixed);
@@ -237,7 +242,7 @@ internal sealed class MixerTests
         // the second pass begins exactly where the first would have carried on.
         float[] twoCycles = [.. SineCycle, .. SineCycle];
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(SineCycle), FullVolume, OwnPitch, Looping);
+        mixer.Play(SoundOf(SineCycle), OnNoBus, FullVolume, OwnPitch, Looping);
 
         var mixed = new float[twoCycles.Length];
         mixer.Render(mixed);
@@ -249,7 +254,7 @@ internal sealed class MixerTests
     public void Render_OfALoopingVoice_NeverEndsTheVoice()
     {
         var mixer = new Mixer(VoiceLimit);
-        var voice = mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Looping);
+        var voice = mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Looping);
 
         mixer.Render(new float[TwoFrames.Length * 5]);
 
@@ -260,7 +265,7 @@ internal sealed class MixerTests
     public void Stop_OnAPlayingVoice_TakesItOutOfTheVerySamplesRenderedNext()
     {
         var mixer = new Mixer(VoiceLimit);
-        var voice = mixer.Play(SoundOf(Long(0.5f)), FullVolume, OwnPitch, Looping);
+        var voice = mixer.Play(SoundOf(Long(0.5f)), OnNoBus, FullVolume, OwnPitch, Looping);
 
         var stopped = mixer.Stop(voice);
 
@@ -279,7 +284,7 @@ internal sealed class MixerTests
     public void FadeOut_OverAGivenTime_FallsOnTheQuarterCosineAndEndsOnSilence()
     {
         var mixer = new Mixer(VoiceLimit);
-        var voice = mixer.Play(SoundOf(Long(FullVolume)), FullVolume, OwnPitch, Looping);
+        var voice = mixer.Play(SoundOf(Long(FullVolume)), OnNoBus, FullVolume, OwnPitch, Looping);
 
         mixer.FadeOut(voice, FadeFrames / (float)Mixer.SampleRate);
 
@@ -293,7 +298,7 @@ internal sealed class MixerTests
     public void FadeOut_OnceTheFadeIsDone_LeavesNoVoiceAndNoSound()
     {
         var mixer = new Mixer(VoiceLimit);
-        var voice = mixer.Play(SoundOf(Long(FullVolume)), FullVolume, OwnPitch, Looping);
+        var voice = mixer.Play(SoundOf(Long(FullVolume)), OnNoBus, FullVolume, OwnPitch, Looping);
         mixer.FadeOut(voice, FadeFrames / (float)Mixer.SampleRate);
         mixer.Render(new float[FadeFrames * Mixer.Channels]);
 
@@ -312,7 +317,7 @@ internal sealed class MixerTests
     public void FadeOut_OverNoTimeAtAll_IsAStop()
     {
         var mixer = new Mixer(VoiceLimit);
-        var voice = mixer.Play(SoundOf(Long(FullVolume)), FullVolume, OwnPitch, Looping);
+        var voice = mixer.Play(SoundOf(Long(FullVolume)), OnNoBus, FullVolume, OwnPitch, Looping);
 
         mixer.FadeOut(voice, 0f);
 
@@ -323,9 +328,9 @@ internal sealed class MixerTests
     public void Stop_OnAVoiceThatHasAlreadyEnded_IsRefusedRatherThanLandingOnAnother()
     {
         var mixer = new Mixer(VoiceLimit);
-        var played = mixer.Play(SoundOf(TwoFrames), FullVolume, OwnPitch, Once);
+        var played = mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, OwnPitch, Once);
         mixer.Render(new float[TwoFrames.Length]);
-        var next = mixer.Play(SoundOf(Long(0.5f)), FullVolume, OwnPitch, Looping);
+        var next = mixer.Play(SoundOf(Long(0.5f)), OnNoBus, FullVolume, OwnPitch, Looping);
 
         Assert.Multiple(() =>
         {
@@ -341,7 +346,7 @@ internal sealed class MixerTests
     public void Stop_OnAHandleOfNoVoiceAtAll_IsRefused()
     {
         var mixer = new Mixer(VoiceLimit);
-        mixer.Play(SoundOf(Long(0.5f)), FullVolume, OwnPitch, Looping);
+        mixer.Play(SoundOf(Long(0.5f)), OnNoBus, FullVolume, OwnPitch, Looping);
 
         Assert.That(mixer.Stop(default), Is.False);
     }
@@ -353,7 +358,7 @@ internal sealed class MixerTests
         var mixer = new Mixer(VoiceLimit);
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => mixer.Play(SoundOf(TwoFrames), volume, OwnPitch, Once));
+            () => mixer.Play(SoundOf(TwoFrames), OnNoBus, volume, OwnPitch, Once));
     }
 
     [Test]
@@ -362,7 +367,7 @@ internal sealed class MixerTests
         var mixer = new Mixer(VoiceLimit);
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => mixer.Play(new Sound(TwoFrames, 0), FullVolume, OwnPitch, Once));
+            () => mixer.Play(new Sound(TwoFrames, 0), OnNoBus, FullVolume, OwnPitch, Once));
     }
 
     [TestCase(0.1f)]
@@ -372,7 +377,7 @@ internal sealed class MixerTests
         var mixer = new Mixer(VoiceLimit);
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => mixer.Play(SoundOf(TwoFrames), FullVolume, pitch, Once));
+            () => mixer.Play(SoundOf(TwoFrames), OnNoBus, FullVolume, pitch, Once));
     }
 
     // Eight frames the fade runs over, which is long enough to see its shape and short enough to write out.

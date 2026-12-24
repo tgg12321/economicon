@@ -36,7 +36,7 @@ internal sealed class MixerAllocationTests
         var mixer = new Mixer(Voices);
         for (var voice = 0; voice < Voices; voice++)
         {
-            mixer.Play(sound, FullVolume, OwnPitch, loops: false);
+            mixer.Play(sound, OnNoBus, FullVolume, OwnPitch, loops: false);
         }
 
         var mixed = new float[BlockSamples];
@@ -59,12 +59,12 @@ internal sealed class MixerAllocationTests
         var mixer = new Mixer(Voices);
         for (var voice = 0; voice < Voices - 1; voice++)
         {
-            mixer.Play(sound, FullVolume, OwnPitch, loops: true);
+            mixer.Play(sound, OnNoBus, FullVolume, OwnPitch, loops: true);
         }
 
         var allocated = Allocation.Measure(WarmUpBlocks, MeasuredBlocks, _ =>
         {
-            var voice = mixer.Play(sound, FullVolume, OwnPitch, loops: true);
+            var voice = mixer.Play(sound, OnNoBus, FullVolume, OwnPitch, loops: true);
             mixer.SetVolume(voice, 0.5f);
             mixer.SetPitch(voice, 2f);
             mixer.FadeOut(voice, 0.25f);
@@ -80,4 +80,7 @@ internal sealed class MixerAllocationTests
 
     private const float FullVolume = 1f;
     private const float OwnPitch = 1f;
+
+    // No bus at all: what a bus's own volume and mute cost the heap is measured in BusAllocationTests.
+    private static Bus OnNoBus => default;
 }

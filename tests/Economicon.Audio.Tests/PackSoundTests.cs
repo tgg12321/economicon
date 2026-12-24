@@ -9,14 +9,16 @@ namespace Economicon.Audio.Tests;
 
 /// <summary>
 /// Playing a pack's sound by ID: the def binds through the content loader like any other, its file is found
-/// over the load order the way a texture's is, and whatever a pack ships wrong is reported with the pack,
-/// the file and what was wrong (work/engine-audio/progress.md, T2).
+/// over the load order the way a texture's is, it plays under the bus it names, and whatever a pack ships
+/// wrong is reported with the pack, the file and what was wrong (work/engine-audio/progress.md, T2 and T3).
 /// </summary>
 internal sealed class PackSoundTests
 {
     private const int VoiceLimit = 4;
 
     private const string ThunderFile = "audio/base/thunder.wav";
+
+    private const string Music = "economicon.audio:music";
 
     private static readonly NamespacedId Thunder = new("base:thunder");
 
@@ -31,23 +33,22 @@ internal sealed class PackSoundTests
     private static readonly float[] LoopedAtHalfVolumeAndDoublePitch =
         [0.25f, -0.25f, 0.25f, -0.25f, 0.25f, -0.25f, 0.25f, -0.25f];
 
-    private string _folder = string.Empty;
+    private AudioPacks _packs = null!;
 
     [SetUp]
-    public void CreateTheFolder() =>
-        _folder = Directory.CreateTempSubdirectory("economicon-pack-sounds-").FullName;
+    public void WriteThePacks() => _packs = new AudioPacks();
 
     [TearDown]
-    public void RemoveTheFolder() => Directory.Delete(_folder, recursive: true);
+    public void RemoveThePacks() => _packs.Dispose();
 
     [Test]
     public void Play_ForASoundOnePackHolds_PlaysTheSamplesOfThatPacksFile()
     {
-        Write("base", Defs(Sound("thunder", "thunder.wav")), (ThunderFile, Wave(BaseFrames)));
-        using var packs = Open("base");
+        Write("base", DefOfThunder("thunder.wav"), (ThunderFile, Wave(BaseFrames)));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, sounds);
+        var load = Load(packs, mixer, sounds);
 
         var voice = sounds.Play(Thunder);
 
@@ -56,7 +57,7 @@ internal sealed class PackSoundTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(load.Ok, Is.True);
+            Assert.That(load.Ok, Is.True, Faults(load));
             Assert.That(voice.Exists, Is.True);
             Assert.That(mixed, Is.EqualTo(BaseSamples).AsCollection);
         });
@@ -65,12 +66,12 @@ internal sealed class PackSoundTests
     [Test]
     public void Play_ForASoundALaterPackShipsTheSameFilePathFor_PlaysTheLaterPacksFile()
     {
-        Write("base", Defs(Sound("thunder", "thunder.wav")), (ThunderFile, Wave(BaseFrames)));
+        Write("base", DefOfThunder("thunder.wav"), (ThunderFile, Wave(BaseFrames)));
         Write("mod", defs: null, (ThunderFile, Wave(ModFrames)));
-        using var packs = Open("base", "mod");
+        using var packs = _packs.OpenBesideTheEnginesOwn("base", "mod");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, sounds);
+        var load = Load(packs, mixer, sounds);
 
         sounds.Play(Thunder);
 
@@ -79,7 +80,7 @@ internal sealed class PackSoundTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(load.Ok, Is.True);
+            Assert.That(load.Ok, Is.True, Faults(load));
             Assert.That(mixed, Is.EqualTo(ModSamples).AsCollection, "the last pack in the load order wins");
         });
     }
@@ -87,11 +88,11 @@ internal sealed class PackSoundTests
     [Test]
     public void Play_OfTheSameSoundIdTwice_GivesTwoVoicesThatBothSound()
     {
-        Write("base", Defs(Sound("thunder", "thunder.wav", volume: "0.25")), (ThunderFile, Wave(BaseFrames)));
-        using var packs = Open("base");
+        Write("base", DefOfThunder("thunder.wav", volume: "0.25"), (ThunderFile, Wave(BaseFrames)));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        Load(packs, sounds);
+        Load(packs, mixer, sounds);
 
         var first = sounds.Play(Thunder);
         var second = sounds.Play(Thunder);
@@ -112,12 +113,12 @@ internal sealed class PackSoundTests
     {
         Write(
             "base",
-            Defs(Sound("thunder", "thunder.wav", volume: "0.5", pitch: "2", loops: "true")),
+            DefOfThunder("thunder.wav", volume: "0.5", pitch: "2", loops: "true"),
             (ThunderFile, Wave(BaseFrames)));
-        using var packs = Open("base");
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, sounds);
+        var load = Load(packs, mixer, sounds);
 
         sounds.Play(Thunder);
 
@@ -126,19 +127,56 @@ internal sealed class PackSoundTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(load.Ok, Is.True);
+            Assert.That(load.Ok, Is.True, Faults(load));
             Assert.That(mixed, Is.EqualTo(LoopedAtHalfVolumeAndDoublePitch).AsCollection);
+        });
+    }
+
+    [Test]
+    public void Play_ForASoundWhoseDefNamesABus_PlaysItUnderThatBus()
+    {
+        Write("base", DefOfThunder("thunder.wav", bus: Music), (ThunderFile, Wave(BaseFrames)));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
+        var mixer = new Mixer(VoiceLimit);
+        var sounds = new PackSounds(packs.Lookup, mixer);
+        var load = Load(packs, mixer, sounds);
+
+        var voice = sounds.Play(Thunder);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.True, Faults(load));
+            Assert.That(mixer.BusOf(voice), Is.EqualTo(mixer.Buses.Find(new NamespacedId(Music))));
+        });
+    }
+
+    [Test]
+    public void Play_ForASoundWhoseDefNamesNoBus_PlaysItUnderTheBusASoundThatNamesNonePlaysOn()
+    {
+        Write("base", DefOfThunder("thunder.wav"), (ThunderFile, Wave(BaseFrames)));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
+        var mixer = new Mixer(VoiceLimit);
+        var sounds = new PackSounds(packs.Lookup, mixer);
+        var load = Load(packs, mixer, sounds);
+
+        var voice = sounds.Play(Thunder);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.True, Faults(load));
+            Assert.That(mixer.BusOf(voice), Is.EqualTo(mixer.Buses.Find(Buses.DefaultBus)));
+            Assert.That(mixer.BusOf(voice).Exists, Is.True);
         });
     }
 
     [Test]
     public void Play_ForAnIdNoPackHoldsASoundFor_GivesNoVoiceAndNoSound()
     {
-        Write("base", Defs(Sound("thunder", "thunder.wav")), (ThunderFile, Wave(BaseFrames)));
-        using var packs = Open("base");
+        Write("base", DefOfThunder("thunder.wav"), (ThunderFile, Wave(BaseFrames)));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        Load(packs, sounds);
+        Load(packs, mixer, sounds);
 
         var voice = sounds.Play(new NamespacedId("base:nothing"));
 
@@ -152,10 +190,9 @@ internal sealed class PackSoundTests
     [Test]
     public void Load_WhenNoPackHoldsTheSoundsFile_FaultsNamingTheSoundAndThePathItLookedFor()
     {
-        Write("base", Defs(Sound("thunder", "thunder.wav")), ("audio/base/other.wav", Wave(BaseFrames)));
-        using var packs = Open("base");
+        Write("base", DefOfThunder("thunder.wav"), ("audio/base/other.wav", Wave(BaseFrames)));
 
-        var fault = OneFault(packs);
+        var fault = OneFault();
 
         Assert.Multiple(() =>
         {
@@ -168,10 +205,9 @@ internal sealed class PackSoundTests
     [Test]
     public void Load_WhenTheFileIsNotAFormTheEngineReads_FaultsNamingThePackTheFileAndWhatWasWrong()
     {
-        Write("base", Defs(Sound("thunder", "thunder.wav")), (ThunderFile, "this is not a sound"u8.ToArray()));
-        using var packs = Open("base");
+        Write("base", DefOfThunder("thunder.wav"), (ThunderFile, "this is not a sound"u8.ToArray()));
 
-        var fault = OneFault(packs);
+        var fault = OneFault();
 
         Assert.Multiple(() =>
         {
@@ -187,10 +223,9 @@ internal sealed class PackSoundTests
     public void Load_WhenTheFilesNameIsNotOneTheEngineWillLookFor_FaultsNamingTheNameAndWhy(
         string name, string said)
     {
-        Write("base", Defs(Sound("thunder", name)), (ThunderFile, Wave(BaseFrames)));
-        using var packs = Open("base");
+        Write("base", DefOfThunder(name), (ThunderFile, Wave(BaseFrames)));
 
-        var fault = OneFault(packs);
+        var fault = OneFault();
 
         Assert.Multiple(() =>
         {
@@ -209,19 +244,49 @@ internal sealed class PackSoundTests
     {
         Write(
             "base",
-            Defs(string.Equals(field, "volume", StringComparison.Ordinal)
-                ? Sound("thunder", "thunder.wav", volume: value)
-                : Sound("thunder", "thunder.wav", pitch: value)),
+            string.Equals(field, "volume", StringComparison.Ordinal)
+                ? DefOfThunder("thunder.wav", volume: value)
+                : DefOfThunder("thunder.wav", pitch: value),
             (ThunderFile, Wave(BaseFrames)));
-        using var packs = Open("base");
 
-        var fault = OneFault(packs);
+        var fault = OneFault();
 
         Assert.Multiple(() =>
         {
             Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.FieldOutOfRange));
-            Assert.That(fault.Ids, Is.EqualTo(new[] { "engine:sound", "base:thunder", field }).AsCollection);
+            Assert.That(fault.Ids, Is.EqualTo(TheFieldOfThunder(field)).AsCollection);
             Assert.That(fault.Message, Does.Contain("base:thunder").And.Contain(field));
+        });
+    }
+
+    [Test]
+    public void Load_WhenASoundNamesABusNoPackHoldsOneFor_FaultsNamingTheSoundAndTheBus()
+    {
+        Write("base", DefOfThunder("thunder.wav", bus: "base:nowhere"), (ThunderFile, Wave(BaseFrames)));
+
+        var fault = OneFault();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.FieldOutOfRange));
+            Assert.That(fault.Ids, Is.EqualTo(TheFieldOfThunder("bus")).AsCollection);
+            Assert.That(fault.Message, Does.Contain("base:thunder").And.Contain("base:nowhere"));
+        });
+    }
+
+    [Test]
+    public void Load_WithNoBusAtAllAndASoundThatNamesNone_FaultsNamingTheBusItWouldHavePlayedOn()
+    {
+        Write("base", DefOfThunder("thunder.wav"), (ThunderFile, Wave(BaseFrames)));
+        using var packs = _packs.Open("base");
+        var mixer = new Mixer(VoiceLimit);
+
+        var load = Load(packs, mixer, new PackSounds(packs.Lookup, mixer));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors, Has.Length.EqualTo(1));
+            Assert.That(load.Errors[0].Message, Does.Contain(Buses.DefaultBus.ToString()));
         });
     }
 
@@ -230,13 +295,15 @@ internal sealed class PackSoundTests
     {
         Write(
             "base",
-            Defs(Sound("thunder", "thunder.wav"), Sound("missing", "nowhere.wav")),
+            AudioDefs.File(
+                AudioDefs.Sound("base:thunder", "thunder.wav"),
+                AudioDefs.Sound("base:missing", "nowhere.wav")),
             (ThunderFile, Wave(BaseFrames)));
-        using var packs = Open("base");
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
 
-        var load = Load(packs, sounds);
+        var load = Load(packs, mixer, sounds);
 
         sounds.Play(Thunder);
         var mixed = new float[BaseSamples.Length];
@@ -250,70 +317,37 @@ internal sealed class PackSoundTests
         });
     }
 
-    // The def type, the sound and the field a fault about the sound's file names.
-    private static readonly string[] TheFileFieldOfThunder = ["engine:sound", "base:thunder", "file"];
+    // The def type, the sound and the field a fault about one of the sound's fields names.
+    private static string[] TheFieldOfThunder(string field) => ["engine:sound", "base:thunder", field];
+
+    private static readonly string[] TheFileFieldOfThunder = TheFieldOfThunder("file");
 
     private static byte[] Wave(short[] frames) => WaveFile.Stereo(frames);
 
-    private static string Defs(params string[] defs) => $"[\n{string.Join(",\n", defs)}\n]";
+    // The one sound def these tests play, as a def file holding it alone.
+    private static string DefOfThunder(
+        string file, string volume = "1", string pitch = "1", string loops = "false", string? bus = null) =>
+        AudioDefs.File(AudioDefs.Sound("base:thunder", file, volume, pitch, loops, bus));
 
-    // A sound def, with every field written out because a def file holds no optional number
-    // (work/engine-audio/questions.md, A1).
-    private static string Sound(
-        string name, string file, string volume = "1", string pitch = "1", string loops = "false") =>
-        $$$"""
-        {"type":"engine:sound","id":"base:{{{name}}}","add":{"file":"{{{file}}}","volume":{{{volume}}},"pitch":{{{pitch}}},"loops":{{{loops}}}}}
-        """.Trim();
+    private static string Faults(ContentLoad load) => string.Join("; ", load.Errors.Select(fault => fault.Message));
 
-    private static ContentLoad Load(PackSet packs, PackSounds sounds) =>
-        ContentLoad.Of(packs, ModuleDefTypes.Of(new SoundModule()), new RuleValueCatalogue([]), sounds.Load);
+    private static ContentLoad Load(PackSet packs, Mixer mixer, PackSounds sounds) =>
+        ContentLoad.Of(
+            packs,
+            ModuleDefTypes.Of(new SoundModule()),
+            new RuleValueCatalogue([]),
+            mixer.Buses.Load,
+            sounds.Load);
 
-    private static ContentError OneFault(PackSet packs)
+    private void Write(string pack, string? defs, params (string Path, byte[] Bytes)[] files) =>
+        _packs.Write(pack, defs, files);
+
+    private ContentError OneFault()
     {
-        var load = Load(packs, new PackSounds(packs.Lookup, new Mixer(VoiceLimit)));
-        Assert.That(load.Errors, Has.Length.EqualTo(1));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
+        var mixer = new Mixer(VoiceLimit);
+        var load = Load(packs, mixer, new PackSounds(packs.Lookup, mixer));
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
         return load.Errors[0];
-    }
-
-    private PackSet Open(params string[] packsInLoadOrder) =>
-        PackSet.Open([.. packsInLoadOrder.Select(pack => Path.Combine(_folder, pack))]);
-
-    private void Write(string pack, string? defs, params (string Path, byte[] Bytes)[] files)
-    {
-        var root = Path.Combine(_folder, pack);
-        var dependencies = string.Equals(pack, "base", StringComparison.Ordinal) ? string.Empty : ""","dependencies":["base"]""";
-        Directory.CreateDirectory(root);
-        File.WriteAllText(
-            Path.Combine(root, PackManifest.FileName),
-            $$"""{"id":"{{pack}}","version":"1.0.0","gameVersions":"(,)"{{dependencies}}}""");
-        if (defs is not null)
-        {
-            Directory.CreateDirectory(Path.Combine(root, "defs"));
-            File.WriteAllText(Path.Combine(root, "defs", "sounds.json"), defs);
-        }
-
-        foreach (var (path, bytes) in files)
-        {
-            var file = Path.Combine(root, path);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllBytes(file, bytes);
-        }
-    }
-
-    // The sound def type has to be registered by whoever loads it, exactly as a game or a mod would.
-    private sealed class SoundModule : IModule
-    {
-        public NamespacedId Id => new("base:sound-module");
-
-        public ModuleVersion Version => new(1, 0, 0);
-
-        public IReadOnlyList<NamespacedId> DependsOn => [];
-
-        public void Register(ModuleBuilder builder)
-        {
-        }
-
-        public void RegisterDefTypes(DefTypeRegistry defTypes) =>
-            defTypes.Add<SoundDef>(PackSounds.DefType, SoundJson.Default);
     }
 }

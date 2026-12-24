@@ -15,8 +15,9 @@ namespace Economicon.Audio;
 /// </summary>
 /// <remarks>
 /// Register <see cref="SoundDef"/> under <see cref="DefType"/> in the module and pass <see cref="Load"/> to
-/// <c>ContentLoad.Of</c>. <see cref="Load"/> reads and decodes every sound, so <see cref="Play"/> never
-/// touches a file: the frame thread waits on nothing (goal.md, *Performance*).
+/// <c>ContentLoad.Of</c> after <see cref="Buses.Load"/>, whose tree holds the bus each sound names.
+/// <see cref="Load"/> reads and decodes every sound, so <see cref="Play"/> never touches a file: the frame
+/// thread waits on nothing (goal.md, *Performance*).
 /// </remarks>
 public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
 {
@@ -62,7 +63,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     /// </summary>
     public Voice Play(NamespacedId id) =>
         _sounds.TryGetValue(id, out var sound)
-            ? mixer.Play(sound.Sound, sound.Volume, sound.Pitch, sound.Loops)
+            ? mixer.Play(sound.Sound, sound.Bus, sound.Volume, sound.Pitch, sound.Loops)
             : default;
 
     // A file name, not a path: a sound's folder is the one its own ID names, so a def that reached out of
@@ -85,46 +86,77 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
             Ids = error.Ids,
         };
 
+    private static ContentError Fault(BoundDef def, ContentErrorKind kind, string field, string message) =>
+        new(kind, ContentStage.Checks, def.WhereOf(field) ?? def.Where, $"Sound '{def.Id}', {field}: {message}")
+        {
+            Ids = [def.TypeId.ToString(), def.Id.ToString(), field],
+        };
+
     private void Read(BoundDef def, SoundDef sound, ICollection<ContentError> faults)
     {
         if (ReasonItIsNotAFileName(sound.File) is { } wrongName)
         {
-            Report(ContentErrorKind.WrongFieldType, "file", wrongName);
+            faults.Add(Fault(def, ContentErrorKind.WrongFieldType, "file", wrongName));
             return;
         }
 
         var volume = (float)sound.Volume;
         if (volume is < 0f or > 1f)
         {
-            Report(ContentErrorKind.FieldOutOfRange, "volume", "Expected a number from zero to one.");
+            faults.Add(Fault(
+                def, ContentErrorKind.FieldOutOfRange, "volume", "Expected a number from zero to one."));
             return;
         }
 
         var pitch = (float)sound.Pitch;
         if (pitch < Mixer.SlowestPitch || pitch > Mixer.FastestPitch)
         {
-            Report(
+            faults.Add(Fault(
+                def,
                 ContentErrorKind.FieldOutOfRange,
                 "pitch",
                 FormattableString.Invariant(
-                    $"Expected a number from {Mixer.SlowestPitch} to {Mixer.FastestPitch}."));
+                    $"Expected a number from {Mixer.SlowestPitch} to {Mixer.FastestPitch}.")));
+            return;
+        }
+
+        if (TheBusOf(def, sound.Bus, faults) is not { } bus)
+        {
             return;
         }
 
         if (SamplesOf(def, sound.File, faults) is { } samples)
         {
-            _sounds[def.Id] = new Playing(samples, volume, pitch, sound.Loops);
+            _sounds[def.Id] = new Playing(samples, bus, volume, pitch, sound.Loops);
+        }
+    }
+
+    // The bus the sound plays under: the one its def names, or the bus a sound that names none plays on
+    // (Buses.DefaultBus). Nothing at all, with the fault reported, when this load holds no such bus - a
+    // sound with no bus would escape every volume a player sets.
+    private Bus? TheBusOf(BoundDef def, string? named, ICollection<ContentError> faults)
+    {
+        if (named is not null && NamespacedId.ReasonItIsNotAnId(named) is { } wrong)
+        {
+            faults.Add(Fault(def, ContentErrorKind.WrongFieldType, "bus", wrong));
+            return null;
         }
 
-        void Report(ContentErrorKind kind, string field, string message) =>
-            faults.Add(new ContentError(
-                kind,
-                ContentStage.Checks,
-                def.WhereOf(field) ?? def.Where,
-                $"Sound '{def.Id}', {field}: {message}")
-            {
-                Ids = [def.TypeId.ToString(), def.Id.ToString(), field],
-            });
+        var id = named is null ? Buses.DefaultBus : new NamespacedId(named);
+        var bus = mixer.Buses.Find(id);
+        if (bus.Exists)
+        {
+            return bus;
+        }
+
+        faults.Add(Fault(
+            def,
+            ContentErrorKind.FieldOutOfRange,
+            "bus",
+            named is null
+                ? $"No pack holds a bus '{id}', which is the bus a sound that names none plays on."
+                : $"No pack holds a bus '{id}'."));
+        return null;
     }
 
     // The sound a def's file holds, or nothing at all with the fault that stopped it reported: the file is
@@ -164,6 +196,6 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         return null;
     }
 
-    // A sound ready to play: its samples and the def's own volume, pitch and looping.
-    private readonly record struct Playing(Sound Sound, float Volume, float Pitch, bool Loops);
+    // A sound ready to play: its samples, the bus it plays under and the def's own volume, pitch and looping.
+    private readonly record struct Playing(Sound Sound, Bus Bus, float Volume, float Pitch, bool Loops);
 }

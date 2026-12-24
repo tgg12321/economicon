@@ -6,7 +6,7 @@ namespace Economicon.Audio;
 
 /// <summary>Pack fields of a sound the game can play by ID.</summary>
 /// <remarks>
-/// Every field is required because a def file holds no optional number: the binder takes a field that is
+/// Every number is required because a def file holds no optional number: the binder takes a field that is
 /// required or of a nullable reference type, and a nullable <see cref="Fixed64"/> is neither
 /// (work/engine-audio/questions.md, A1). A pack that wants defaults gives one def the plain values and
 /// parents the rest on it, which is what <c>parent</c> is for.
@@ -27,4 +27,10 @@ public sealed record SoundDef
 
     /// <summary>Whether the sound repeats until it is stopped.</summary>
     public required bool Loops { get; init; }
+
+    /// <summary>
+    /// The volume bus the sound plays under, or nothing at all to play it on the bus a sound that names none
+    /// plays on (<see cref="Buses.DefaultBus"/>).
+    /// </summary>
+    public string? Bus { get; init; }
 }

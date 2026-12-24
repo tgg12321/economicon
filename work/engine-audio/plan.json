@@ -52,7 +52,7 @@
         "A bus's volume and mute are read back from the public API, a volume outside the range the def allows is refused with a message naming the bus, and setting either allocates exactly 0 bytes."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

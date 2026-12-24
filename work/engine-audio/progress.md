@@ -357,3 +357,134 @@ loader, exactly as a game or a mod would; `MixerTests.Play_WithEveryVoiceTaken_I
   track; T6's streaming is where that splits.
 - One mixer belongs to one thread. T7, which gives the device a thread of its own, is where the handover
   between the frame thread and the device's belongs.
+
+## 2026-12-24 — T3: volume buses as defs that change what is already playing
+
+### Decision: the shape of the bus tree, and how a bus names its place in it (T3, 2026-12-24)
+
+**Question:** how are buses arranged, how does a bus's volume combine with the one above it, and does a bus
+name its parent or its children?
+
+**Options:**
+- **One tree with a single root, each bus naming the bus it feeds, gains multiplied down the chain, mute as a
+  gain of nothing that everything under it inherits** (chosen). Pindrop, Google's game audio library, is the
+  closest prior art with buses in data files: "A bus data file must be supplied by the user which contains a
+  list of Bus defintions and how they are related", "There is always a single `master` bus. This is the root
+  bus from which all other buses descend", "all changes to that bus's gain level affect all children of that
+  bus as well", and "All SoundCollectionDefs define which bus they are to be played on" - a tree with one
+  root, defined in data, with a sound naming its bus, which is exactly the shape this task asks for. Unity's
+  mixer is the same tree built in a tool ("Right-click on an existing AudioGroup ... and select **Add child
+  group** or **Add sibling group**", "This parents the target AudioGroup above the one selected") with a mute
+  per group ("**Mute** - This toggle includes the current AudioGroup in the audible mix or excludes it from
+  being heard in the global mix"). Neither page states whether gains multiply or whether a muted parent
+  silences its children, so the rule here is the engine's own, written down and tested: a bus plays at its
+  own volume times the gain of the bus it feeds, and a muted bus plays at nothing, which leaves everything
+  under it at nothing too. Multiplying is what makes a master volume mean what a player expects - halving it
+  halves everything - and makes mute and a volume of zero the same thing, which is what FMOD's Studio docs
+  say of theirs.
+- **A bus naming its children instead**, as Pindrop's `child_buses` does. Rejected on moddability: a mod
+  adding one bus would have to patch the list on the bus above it, where naming the bus it feeds means a mod
+  adds a def and nothing else changes. The same shape either way; only who writes the edge differs.
+- **A left-to-right chain rather than a tree**, which is Godot's: "Routing always passes audio from buses on
+  the right to buses further to the left. This avoids infinite routing loops." Rejected because the order a
+  pack's defs happen to load in is no place to hang a routing rule, and a mod inserting a bus would shift
+  everything after it. Godot gets cycle-freedom for nothing this way; a tree has to refuse a cycle itself,
+  which is one of the refusals below.
+- **A gain per bus with no tree at all** (a flat list of named volumes). Rejected: a player's master volume
+  would then have to be applied by every caller, and nothing would stop a mod's bus escaping it.
+
+**Sources** (opened this session): https://google.github.io/pindrop/pindrop_guide_buses.html,
+https://docs.unity.com/en-us/engine/current/manual/audio/mixer/overview,
+https://docs.unity.com/en-us/engine/current/manual/audio/mixer/specifics,
+https://docs.godotengine.org/en/stable/tutorials/audio/audio_buses.html. (FMOD's own mixing page answered
+HTTP 200 with an empty body, twice, so what FMOD does is cited only where the search result quoted its text.)
+
+**Chosen:** one tree, one root, a bus naming the bus it feeds, gains multiplied, mute inherited. The buses
+are kept in an order where a bus always comes after the bus it feeds, so every gain is one forward pass over
+an array: setting a volume or a mute allocates nothing and reaches the next block mixed.
+
+### The tree's shape, its depth limit, and what is refused
+
+- **Shape.** Exactly one bus feeds no other; that bus is the root and every other bus reaches it. The
+  engine's own pack (`packs/economicon.audio`) ships three: `master` as the root, with `music` and `effects`
+  feeding it. A mod adds buses under any of them.
+- **Depth limit.** `Buses.DeepestNesting` is 8: a bus may sit at most eight buses under the root. The engine
+  ships one deep, and no mixer tree in the prior art above goes past three or four, so eight is room to
+  spare; the limit is there so a pack cannot write a chain whose volumes multiply down to nothing or whose
+  placing pass walks for ever.
+- **Refused at load, each with the pack, the file and the line** (`BusTests`): a bus feeding one no pack
+  holds (`Load_WhenABusFeedsOneNoPackHoldsABusFor_FaultsNamingTheBusAndTheOneItNames`); two buses feeding
+  each other (`Load_WhenTwoBusesFeedEachOther_FaultsNamingEachOfThem`); a bus feeding itself
+  (`Load_WhenABusFeedsItself_FaultsNamingIt`); a bus past the depth limit
+  (`Load_WhenABusIsNestedDeeperThanTheEngineAllows_FaultsNamingTheOneTooDeep`); a second bus feeding none
+  (`Load_WithASecondBusThatFeedsNoOther_FaultsNamingTheBusThatAlreadyFeedsNone`); and a volume outside zero
+  to one (`Load_WhenABusVolumeIsOutsideTheRangeTheMixerTakes_FaultsNamingTheBusAndTheField`). A load that
+  reported any of them leaves no bus at all, so nothing plays at a gain nobody wrote
+  (`Load_ThatWasRefused_LeavesNoBusForAnythingToPlayUnder`).
+
+### The bus a sound that names none plays on
+
+`Buses.DefaultBus` is `economicon.audio:effects`: a game's sounds are mostly effects, and music is the one a
+player sets apart. A sound names its bus in its def's `bus` field, which is optional because it is a string
+and so a nullable reference type the binder takes (questions.md, A1 covers why no *number* may be left out).
+A load that holds no bus of that ID refuses every sound naming none, with the message naming that bus
+(`Load_WithNoBusAtAllAndASoundThatNamesNone_FaultsNamingTheBusItWouldHavePlayedOn`), so a game that ships its
+own buses is told exactly what to add. A voice's bus reads back from `Mixer.BusOf`, for a sound that named one
+and for one that named none (`Play_ForASoundWhoseDefNamesABus_PlaysItUnderThatBus`,
+`Play_ForASoundWhoseDefNamesNoBus_PlaysItUnderTheBusASoundThatNamesNonePlaysOn`).
+
+### Routine choices (one line each)
+
+- **`feeds` over `parent` for the bus a bus feeds**: `parent` is reserved, because it is the field every def
+  inherits another's fields by (src/Economicon.Content/ReservedFieldNames.cs:21), so a bus def could not
+  declare it at all; `feeds` also leaves a bus free to use def inheritance for its volume.
+- **The bus a def names is plain text the audio loader resolves, over `ContentRef`**: a reference resolves
+  over every def of a load with nothing saying its kind, so a bus naming a sound would resolve and the audio
+  loader would have to check the kind anyway, and `def.WhereOf(field)` already gives a plain field the pack,
+  file and line a fault needs.
+- **Mute is not a def field**: nothing asks a pack to ship a bus already muted, and mute is a thing a player
+  does at runtime. A pack that wants a bus silent ships it at volume zero.
+- **Reading a bus the load never gave throws rather than answering**: unlike a voice, a bus does not end on
+  its own, so a handle naming none is a mistake in the caller and not a sound that finished.
+
+### What was built, and the evidence
+
+- `src/Economicon.Audio/BusDef.cs`, `Bus.cs`, `Buses.cs`: the def, the handle, and the tree with its load,
+  its refusals and the volume and mute a game sets and reads back.
+- `packs/economicon.audio/`: the engine's own audio pack, read off disk as any mod's is. Its three buses load
+  through the engine's own loader (`Load_OfTheEnginesOwnAudioPack_HoldsMasterWithMusicAndEffectsUnderIt`).
+- `src/Economicon.Audio/Mixer.cs`: `Play` takes the bus a voice plays under, `BusOf` reads it back, and
+  `Render` mixes each voice at its bus's gain. A muted voice is mixed at nothing and plays on all the same.
+- `src/Economicon.Audio/SoundDef.cs`, `PackSounds.cs`: a sound names its bus, or plays on the default one, and
+  a bus no pack holds is a fault naming the sound and the bus.
+- Tests (82 in tests/Economicon.Audio.Tests, all green; the fast check GREEN in 152.9s). The samples a bus
+  changes: `SetVolume_OnTheBusAVoiceIsPlayingUnder_ChangesTheSamplesRenderedNext`,
+  `SetVolume_OnTheBusThatAVoicesOwnBusFeeds_ChangesTheSamplesRenderedNext`,
+  `SetMuted_OnABusAVoiceIsPlayingUnder_SilencesItAndLeavesItPlayingOnWhereItGotTo` (which asserts the fifth
+  and sixth frames of a ramp, so a voice that had paused or restarted while muted would fail it).
+  Read-back and refusal: `SetVolumeAndSetMuted_OnABus_AreWhatTheBusReadsBackAs`,
+  `SetVolume_OutsideTheRangeABusTakes_IsRefusedWithAMessageNamingTheBus`,
+  `Find_ForAnIdNoPackHoldsABusFor_GivesNoBus`. Zero bytes:
+  `BusAllocationTests.SettingABusesVolumeAndMute_OnTheEnginesOwnBuses_AllocatesNothing`.
+- **The tests were checked against the code, not only run.** Three mutations of the implementation were run
+  to prove the new tests bite: dropping the parent's gain from the product failed
+  `SetVolume_OnTheBusThatAVoicesOwnBusFeeds_...` alone, and ignoring mute in the gain failed
+  `SetMuted_OnABusAVoiceIsPlayingUnder_...` alone. (A third, returning full gain for every bus, the analyzers
+  refused to compile, which is its own evidence.)
+- **Looked at, not only tested.** `econ content validate packs/economicon.audio --json` reads the committed
+  pack, places it in the load order and finds all three bus defs at their lines, and reports each as
+  `unknown-def-type` because the CLI registers no audio def type yet. That registration is T4's own work
+  ("report every sound fault in one validate run"), which is why nothing here wires it.
+
+**Notes for review, with their reasons:** `src/Economicon.Audio/PublicAPI.Unshipped.txt` is the project's
+declared public API, which the build requires for every public member (`Mixer.Play` changed shape again, and
+the bus def, handle and tree are new).
+
+**Follow-ups noticed:**
+- Nothing registers the sound and bus def types with the engine's own host yet, so neither `econ content
+  validate` nor a game sees them; T4 and T7 are where that lands.
+- A second content load replaces the whole bus tree, and a voice holds its bus as a place in the load that
+  started it. Nothing in the repo reloads content while sound plays; when T7 gives the device a thread, the
+  handover should stop every voice before a reload.
+- `Buses.DefaultBus` names a pack ID in engine code, which is the one place the engine's own audio pack is
+  named outside data. A game that ships neither that pack nor a bus on every sound is told so at load.

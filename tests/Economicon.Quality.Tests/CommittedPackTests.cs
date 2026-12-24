@@ -35,14 +35,16 @@ public class CommittedPackTests
     /// lost its place the same way to idlegame.added-upgrade, which sorts ahead of it and depends on idle
     /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
     /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6).
-    /// The engine's own navigation pack sorts ahead of every other committed pack and so opens the order,
-    /// and the mod that rebinds it sits where its ID puts it rather than after it
-    /// (work/m5-keyboard-text-entry/progress.md, T3). A pack
+    /// The engine's own navigation pack sorts ahead of every other committed pack but the engine's own audio
+    /// pack, which opens the order from the day the engine shipped volume buses as data
+    /// (work/engine-audio/progress.md, T3), and the mod that rebinds the navigation keys sits where its ID
+    /// puts it rather than after it (work/m5-keyboard-text-entry/progress.md, T3). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
+        "economicon.audio IdTieBreak -",
         "economicon.ui IdTieBreak -",
         "idle IdTieBreak -",
         "idlegame.added-upgrade IdTieBreak -",

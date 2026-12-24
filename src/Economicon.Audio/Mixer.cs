@@ -57,13 +57,19 @@ public sealed class Mixer
     public int Playing => _playing;
 
     /// <summary>
-    /// Starts <paramref name="sound"/> playing at <paramref name="volume"/> (0 to 1) and
-    /// <paramref name="pitch"/> (<see cref="SlowestPitch"/> to <see cref="FastestPitch"/>), repeating while
-    /// <paramref name="loops"/>, and gives back the voice it plays on. Past the voice limit the voice that
-    /// has been playing longest gives way, so a sound asked for is always heard
+    /// The volume buses these voices play under, which a content load fills and a game sets a volume or a
+    /// mute on while sound is playing (work/engine-audio/progress.md, T3). One mixer holds one tree.
+    /// </summary>
+    public Buses Buses { get; } = new();
+
+    /// <summary>
+    /// Starts <paramref name="sound"/> playing under <paramref name="bus"/> at <paramref name="volume"/>
+    /// (0 to 1) and <paramref name="pitch"/> (<see cref="SlowestPitch"/> to <see cref="FastestPitch"/>),
+    /// repeating while <paramref name="loops"/>, and gives back the voice it plays on. Past the voice limit
+    /// the voice that has been playing longest gives way, so a sound asked for is always heard
     /// (work/engine-audio/progress.md, T2).
     /// </summary>
-    public Voice Play(Sound sound, float volume, float pitch, bool loops)
+    public Voice Play(Sound sound, Bus bus, float volume, float pitch, bool loops)
     {
         // A rate of nothing would leave the voice reading its first frame for ever, which is a silent hang
         // rather than a sound: a sound without a rate is no sound at all.
@@ -74,12 +80,21 @@ public sealed class Mixer
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pitch, FastestPitch);
 
         var slot = _playing < _voices.Length ? _playing++ : Oldest();
-        _voices[slot] = new Sounding(new Voice(++_started), sound, volume, pitch, loops);
+        _voices[slot] = new Sounding(new Voice(++_started), sound, bus, volume, pitch, loops);
         return _voices[slot].Voice;
     }
 
     /// <summary>Whether <paramref name="voice"/> is still playing.</summary>
     public bool IsPlaying(Voice voice) => SlotOf(voice) >= 0;
+
+    /// <summary>
+    /// The bus <paramref name="voice"/> plays under, or no bus at all when it has already ended.
+    /// </summary>
+    public Bus BusOf(Voice voice)
+    {
+        var slot = SlotOf(voice);
+        return slot < 0 ? default : _voices[slot].Bus;
+    }
 
     /// <summary>
     /// Plays <paramref name="voice"/> at <paramref name="volume"/> (0 to 1) from the next samples rendered
@@ -174,7 +189,7 @@ public sealed class Mixer
         var voice = 0;
         while (voice < _playing)
         {
-            if (_voices[voice].AddTo(mixed))
+            if (_voices[voice].AddTo(mixed, Buses.GainOf(_voices[voice].Bus)))
             {
                 voice++;
             }
@@ -234,10 +249,10 @@ public sealed class Mixer
         return -1;
     }
 
-    // A sound playing: where in it the mixer has got, how loud and how fast it is playing, and how far
-    // through a fade it is.
+    // A sound playing: the bus it plays under, where in it the mixer has got, how loud and how fast it is
+    // playing, and how far through a fade it is.
     [StructLayout(LayoutKind.Auto)]
-    private struct Sounding(Voice voice, Sound sound, float volume, float pitch, bool loops)
+    private struct Sounding(Voice voice, Sound sound, Bus bus, float volume, float pitch, bool loops)
     {
         private readonly Sound _sound = sound;
         private readonly bool _loops = loops;
@@ -252,6 +267,8 @@ public sealed class Mixer
 
         public Voice Voice { get; } = voice;
 
+        public Bus Bus { get; } = bus;
+
         public float Volume { get; set; } = volume;
 
         public float Pitch { get; set; } = pitch;
@@ -262,8 +279,10 @@ public sealed class Mixer
             _fadeLeft = frames;
         }
 
-        // Adds what the sound reaches of the mix, and answers whether any of it is still to come.
-        public bool AddTo(Span<float> mixed)
+        // Adds what the sound reaches of the mix at the gain its bus is playing at, and answers whether any
+        // of it is still to come. A voice whose bus is muted is mixed at nothing and plays on all the same,
+        // so it is heard again from where it got to rather than from its start.
+        public bool AddTo(Span<float> mixed, float busGain)
         {
             var samples = _sound.Samples.Span;
             var frames = _sound.Frames;
@@ -282,7 +301,7 @@ public sealed class Mixer
                     return false;
                 }
 
-                var gain = Volume * FadeGain();
+                var gain = Volume * busGain * FadeGain();
                 var at = (int)_read;
                 var fraction = (float)(_read - at);
                 var next = at + 1 < frames ? at + 1 : (_loops ? 0 : at);
