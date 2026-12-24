@@ -105,6 +105,21 @@ internal sealed class OggVorbisTests
     }
 
     [Test]
+    public void Read_OfATrackLongerThanASoundKeptWhole_IsRefusedSayingHowLongItSaysItIs()
+    {
+        // The committed minute-long track, which is sixty times what the committed sound is: a file says how
+        // long it is in its last page, and nothing stops a pack from saying hours. Read whole it would have
+        // the engine allocate them; a track this long is music and is read block by block instead.
+        var read = OggVorbis.Read(Fixture.Open("tone-long.ogg"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read.Sound.Samples.Length, Is.Zero);
+            Assert.That(read.Refusal, Does.Contain("keeps a sound whole for"));
+        });
+    }
+
+    [Test]
     public void Read_OfAFileThatOnlyEverOpened_ClosesTheStreamItWasGiven()
     {
         var file = Fixture.Open("chime.ogg");

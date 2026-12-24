@@ -606,3 +606,209 @@ Routine choices, one line each:
   revisiting.
 - `AudioStateJson` and `AudioCommand.WriteText` walk the mixer twice, once each. If the view grows a field,
   both have to gain it; a test over the text would catch that and there is none.
+
+## 2026-12-24 — T5: the compressed format, decoded in blocks
+
+### Decision: which compressed sound format, and whether to own its decoder (T5, 2026-12-24)
+
+**Question:** The engine reads WAVE and one compressed format (goal.md, *Scope*). Which format, and is its
+decoder adopted or written here, judged on an AGPL-compatible licence, a NativeAOT publish with warnings as
+errors, the two ARM64 CI machines, bytes held per streamed track, and what a mod author can produce?
+
+**Options:**
+
+- **Ogg Vorbis, decoded by NVorbis** (taken). MIT, copyright Andrew Ward, stated in the repo's LICENSE and on
+  the package's licence page: AGPL-compatible. "Designed to run in partial trust environments and does not
+  require P/Invoke or unsafe code", built for .NET Standard 2.0, latest stable 0.10.5 (16 October 2022); a
+  1.0.0-rc.2 prerelease was published 13 July 2026. `VorbisReader` takes a `System.IO.Stream`, reads
+  interleaved floats into a caller's buffer with `ReadSamples`, and reports `TotalSamples`, so a track is read
+  forwards in blocks out of a pack's file.
+- **QOA, with a decoder of our own.** The specification is one page, CC0, and the reference en- and decoder
+  "fits in about 400 lines of C" (MIT), so a decoder alone is inside the 150 lines the *Build or adopt* rule
+  allows us to own. Against it: 3.2 bits per sample fixed, and on the one published measurement the same
+  2h43m track is 333 MB as QOA against 200 MB as Vorbis - two thirds larger for worse quality. Its only
+  encoder is `qoaconv`, built from C source; neither page names a sound editor, a DAW or ffmpeg that writes
+  it.
+- **Opus, decoded by Concentus.** 2.2.3, 17 November 2026, a portable C# port of libopus, and the smallest
+  files of the four codecs measured below. But the package "does NOT contain code to parse .ogg or .opus
+  container files", so the container is a second package (Concentus.Oggfile) on top - two adopted libraries
+  where Vorbis needs one.
+
+**Sources** (opened in this session):
+
+- https://github.com/NVorbis/NVorbis and https://raw.githubusercontent.com/NVorbis/NVorbis/master/LICENSE -
+  the MIT text, "Copyright (c) 2020 Andrew Ward"; the README's streaming example and its statement about
+  P/Invoke and unsafe code.
+- https://www.nuget.org/packages/NVorbis and .../1.0.0-rc.2 - versions, dates, target frameworks and
+  dependencies.
+- https://github.com/NVorbis/NVorbis/blob/master/NVorbis/VorbisReader.cs - the public constructors
+  (`VorbisReader(Stream, bool closeOnDispose = true)`), `ReadSamples`, `SeekTo`, `TotalSamples`, and that the
+  file uses no reflection, `dynamic` or `Activator`.
+- https://qoaformat.org/ and https://phoboslab.org/log/2023/04/qoa-specification - 3.2 bits per sample, the
+  400-line reference en-/decoder, `qoaconv`, and the benchmark table (qoa 333 MB, vorbis 200 MB, mp3 149 MB,
+  opus 116 MB, flac 552 MB for the same 1650 MB WAV).
+- https://www.nuget.org/packages/Concentus - version, date, frameworks, and "does NOT contain code to parse
+  .ogg or .opus container files".
+
+**Measurements** (this session, this PC):
+
+- **NativeAOT with warnings as errors.** `dotnet publish src/Economicon.Cli -c Release -r win-x64
+  -p:PublishAot=true` with `<TrimmerRootAssembly Include="NVorbis" />`, which makes the compiler analyse all
+  of NVorbis rather than only what `econ` reaches: exit 0, no trim or AOT warning, under the repo's
+  `TreatWarningsAsErrors`. `econ.exe` grew from 14,549,504 to 14,787,072 bytes - 233 KB for the whole decoder
+  rooted. The publish was run again at the end over the real reader and the same step the CI job now runs,
+  and the native binary validated and played the committed file (see *Evidence*).
+- **Bytes held per streamed track.** The committed 60-second track decodes to 10,584,000 bytes of samples.
+  Read in 4096-frame blocks, the heap held 19,752 bytes half way through and 5,984 at the end (0.10.5), and
+  22,240 / 8,472 (1.0.0-rc.2) - a block, not the track.
+- **Garbage over the same track.** 8,115,752 to 8,399,144 bytes allocated on 0.10.5, 2,331,664 to 2,346,848 on
+  1.0.0-rc.2. None of it is live, and it is allocated on whichever thread decodes rather than on the frame
+  thread (T6 owns that path and its allocation test).
+
+**Chosen:** Ogg Vorbis, decoded by NVorbis 0.10.5, for one reason above the rest: a mod author can produce it.
+Every sound editor, DAW and converter exports `.ogg`; `.qoa` needs a converter built from C source. A feature
+a mod cannot reach is unfinished (.claude/rules/moddability.md), and a format a modder cannot export is one
+they cannot ship sound in. The engine already adopts a pure-managed reader of a complex standard format for
+exactly this shape of problem (FontStashSharp's TrueType reader, `quality/Packages.props`), a Vorbis decoder
+is thousands of lines and far past what *Build or adopt* lets us own, and Ogg Vorbis is also smaller per
+second than QOA. The stable 0.10.5 was taken over the 1.0.0-rc.2 prerelease: the property the goal needs -
+bytes held bounded by the block - holds in both, the prerelease's advantage is garbage on a background
+thread, and moving to 1.0.0 when it ships is a one-line version bump, so the cheaper option to reverse was
+taken (*Decide with evidence*). This is also A6 in questions.md, headed "Owner review:", because it adds a
+package goal.md does not name.
+
+### Decision: how a pack hands a track to a decoder (T5, 2026-12-24)
+
+**Question:** A music track must not be decoded whole into memory (goal.md, *Done when*), but `ContentPack`
+only read a file whole. How does a decoder get at a pack's file?
+
+**Options:**
+
+- **`ContentPack.OpenRead`, a stream per kind of pack** (taken). A folder pack opens the file where it lies,
+  so only the reader's buffer is held. An archive hands over the entry's bytes, read through every limit
+  exactly as `Read` does, as a `MemoryStream` over them.
+- **A stream over the archive entry itself.** `ZipArchiveEntry.Open()` gives a stream that cannot be seeked,
+  and the decoder reads the file's last page to learn the track's length, so it cannot open one at all. The
+  entry would also come off the archive the loader is reading from, on another thread.
+- **Unpack the entry to a temporary file.** `ZipPack`'s own rule is that no entry is ever written to disk.
+
+**Measurement:** the committed 60-second track is 77,341 bytes packed and 10,584,000 bytes of samples, so an
+archive holds 0.7% of what the decoded track would cost; a folder pack holds none of it.
+
+**Chosen:** `OpenRead`, with the archive reading its entry whole. The goal's item is about the samples, which
+are many times the packed bytes and are never held whole either way, and the limits an archive exists to
+enforce stay exactly where they were. A folder pack - what a developer and a loose mod folder use - streams
+properly. `MaxFileBytes` is not weighed on a folder pack's stream, because that limit is there to bound the
+memory a whole file takes and a stream takes none of it.
+
+### The boundary: how long a sound the engine keeps whole
+
+A file says how long it is in its last Ogg page, and a pack's file is untrusted input: a file claiming to be
+hours long would have the engine allocate them before a sample had been decoded - the very bug `ZipPack`
+refuses an archive's declared sizes for. `OggVorbis.MostFramesKeptWhole` is 1,048,576 frames, 8 MB of samples
+at the mixer's two channels and about 22 seconds at its rate. Past that the file is refused with what it
+claimed, and the caller reads it block by block instead, which is what a music voice will do (T6). The
+committed minute-long track is the test of that boundary.
+
+### Routine choices (one line each)
+
+- **`.ogg` beside `.wav` rather than instead of it**: a short effect is already samples once read, so nothing
+  is saved by compressing it; the compressed format is there for length, not for every sound.
+- **`WavRead` renamed `SoundRead`**: both readers now give the same pair, and a second near-duplicate type
+  would be one more thing to keep in step (.claude/rules/code-quality.md).
+- **No sample-rate check on an Ogg file**, where the WAVE reader has one: every Ogg page carries a checksum,
+  so a rate the engine accepted is the rate the encoder wrote, and a voice reads any rate over the mixer's. A
+  WAVE header has nothing of the kind, which is why its check stays.
+- **A 4096-frame block**: 32 KB at the mixer's two channels, inside the per-core cache of every PC the engine
+  targets, about 93 ms of 44.1 kHz audio, and 650 reads a minute rather than tens of thousands.
+- **`ReasonFor` reads the decoder's message**: NVorbis reports every refusal of an unreadable file as
+  `ArgumentException` and separates them only by message; the two it has tell "no Ogg pages at all" from
+  "pages, but no Vorbis audio that decodes".
+
+### The fixtures, and how they were made
+
+Four files are committed beside the audio tests. `chime.wav` and `chime.ogg` are 0.2 seconds at the mixer's
+own 48,000 Hz, stereo, 440 Hz left and 660 Hz right under a raised-cosine envelope so the file begins and
+ends at silence; the WAVE file holds the 16-bit values the Vorbis file was encoded from, so the pair is the
+same audio in two formats and no resampling stands between the test and the comparison. `tone-long.ogg` is 60
+seconds of 22,050 Hz mono sweeping 200 to 800 Hz, 77,341 bytes packed. `six-channel.ogg` is 0.05 seconds over
+six channels, which is more than the mixer has.
+
+They were written by a throwaway tool under `tmp/` (gitignored, not part of the engine) using
+`OggVorbisEncoder` 1.2.2 (MIT, Steve Lillis) - a scratch encoder, never a dependency of the engine; only the
+files it wrote are committed. That encoder swallows its first written blocks as the lapping block, so the
+audio is written behind a lead-in of silence and the stream begins at frame zero; how long the lead-in has to
+be depends on the rate and quality the encoder chose (1024 frames at 48 kHz, 512 at 22,050), so the tool
+measures it: encode, decode with NVorbis, and keep the file whose decoded length is the length asked for.
+
+**The tolerance.** `OggVorbisTests` compares every sample of the decoded `chime.ogg` with `chime.wav` at
+0.03. The worst sample of the pair is out by between 0.010 and 0.015, measured by tightening the tolerance
+until the test failed (0.010 red, 0.015 green). Twice the measured worst leaves room for a decoder whose
+floating point rounds differently on the ARM64 machines while still refusing a decode out by more than 3% of
+full scale - and a shift of even one sample, or the wrong file played, is out by far more than that, which is
+how the test caught the two fixtures that were misaligned before the lead-in was measured.
+
+### What was built, and the evidence
+
+- `OggVorbisBlocks`: one Ogg Vorbis file open for reading forwards, `BlockFrames` at a time, holding one
+  block whatever the track's length; mono is spread to both of the mixer's channels as the WAVE reader does.
+- `OggVorbis.Read`: the whole sound, for a sound a voice must start without waiting, bounded by
+  `MostFramesKeptWhole`.
+- `ContentPack.OpenRead` and `PackFile.OpenRead`, with `FolderPack` and `ZipPack` answering it their own ways.
+- `PackSounds` reads `.ogg` beside `.wav`, decoding a compressed file out of the open pack file.
+- The `native-aot` CI job builds a pack from the very file the audio tests are held to and has the published
+  binary validate and play it.
+
+- **The fast check: GREEN** (build 42.3s, fast tests 95.8s, guard scan 6.4s), with 49% of this PC in use by
+  other programs.
+- Audio tests: `OggVorbisTests` (9) - the pair's rate and length, its samples within the tolerance, an empty
+  file, bytes that are not Ogg, a file cut short, a file whose bytes were garbled, six channels, a track past
+  what is kept whole, and that the stream handed in is closed. `OggVorbisBlocksTests` (2) - every frame of the
+  60-second track out of a real `FolderPack` through `ContentLookup`, and the bytes held half way through and
+  at the end. `PackSoundTests` gained `Play_ForASoundWhoseFileIsTheCompressedFormat_PlaysTheSameAudioAsTheWaveOfIt`
+  and three damage cases (empty, cut short, garbled), each asserting the pack, the file, the sound's ID in the
+  message and that nothing plays.
+- Content tests: `PackFileOpenTests` (8) - both kinds of pack give every byte, an archive's stream can be
+  seeked, and a missing path, a path out of the pack, a closed pack of either kind and an entry over the file
+  size limit are all refused with the pack and the path.
+- Quality tests: `CompressedSoundNativeStepsTests` (3) - the native job builds its pack from the committed
+  fixture and runs both the validate and the play through the published binary. `NVorbis` joined
+  `PresentationAssembly.AdoptedLibraryTypeName`, so no presentation project may name a decoder type in its
+  declared public API.
+- **Looked at, not only tested.** Over a hand-written pack holding `chime.ogg`:
+  `econ audio packs/economicon.audio <pack> --play base:chime --json` printed the voice on
+  `economicon.audio:effects` at volume 1 with `heardAt` 1 and no refusals; `econ content validate` over it
+  printed no faults and exited 0, and over a copy of the pack whose file was cut to 2800 bytes printed
+  `checks base/audio/base/chime.ogg: file-unreadable: Could not play the sound 'base:chime' at
+  audio/base/chime.ogg: its Ogg stream holds no Vorbis audio that can be decoded, so it is cut short or
+  damaged.` and exited 1. The same three commands were then run against the NativeAOT publish of `econ`
+  (`dotnet publish ... -p:PublishAot=true`, exit 0 with no trim or AOT warning): the native binary printed
+  the same JSON, exited 0 on the good pack and 1 on the damaged one.
+- **ARM64**: the two ARM64 machines (`ubuntu-24.04-arm` and `macos-latest`, `.github/ci-machines.ps1`) run the
+  gate, whose fast tests are these tests, so the decoder runs on both as soon as this branch's CI does.
+
+### Notes for review, with their reasons
+
+- `quality/Packages.props:38`: `NVorbis` 0.10.5 added, the decoder of the engine's one compressed sound
+  format, for `Economicon.Audio` alone. MIT, pure managed. The decision record above is the reason;
+  questions.md A6 carries it for the owner.
+- `.github/workflows/ci.yml`: the `native-aot` job gained two steps, because the acceptance asks that the
+  decoder *run* in that publish and not only be carried by it. Nothing was removed or allowed to fail.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: the declared public API gained `ContentPack.OpenRead`,
+  `PackFile.OpenRead` and `PackFileOpen`, which the build requires for every public member.
+- `src/Economicon.Audio/PublicAPI.Unshipped.txt`: the same, for `PackSounds.CompressedFileSuffix`.
+- `tests/Economicon.Audio.Tests/PackSoundTests.cs`: the `[TestCase("thunder.ogg", ".wav")]` row became
+  `[TestCase("thunder.mp3", ".wav")]`, because this task makes `.ogg` a name the engine does look for. The
+  case it stands for - a file name of a format the engine reads neither of - is still covered.
+- The `.slnf`, `InfoCommandTests` and `EconProcessTests` notes are T1's and T4's, unchanged.
+
+### Follow-ups noticed
+
+- `Wav.Read` sizes its sample array from the file's data chunk, which is bounded by the pack's
+  `MaxFileBytes`, so a 64 MB WAVE file becomes 256 MB of floats. Not a bomb, because the bytes had to arrive
+  first, but a WAVE file has no business being that long either; `MostFramesKeptWhole` would fit it too.
+- NVorbis 0.10.5 allocates about 8 MB of garbage per minute of decoded audio, 1.0.0-rc.2 about 2.3 MB. When
+  1.0.0 ships, the version bump is worth taking for that alone.
+- An archive hands a streamed read the entry's bytes rather than streaming them. If a game ever ships music
+  inside a zip and the packed bytes matter, `ZipArchiveEntry.DataOffset` (.NET 9) over the engine's own file
+  handle would let a stored entry be read where it lies.

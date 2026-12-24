@@ -80,7 +80,7 @@
         "The decoder runs in the NativeAOT publish the gate already checks and on both ARM64 CI machines; where a package was adopted, `quality/Packages.props` and the shipped-package tests carry it with a one-line reason in progress.md."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -38,8 +38,12 @@ internal sealed class OggVorbisBlocks : IDisposable
     /// <summary>The rate the file was recorded at, which a voice reads its samples over the mixer's.</summary>
     public int SampleRate => _reader.SampleRate;
 
-    /// <summary>Sample frames the file declares, so a caller can size what it decodes whole.</summary>
-    public int Frames => (int)_reader.TotalSamples;
+    /// <summary>
+    /// Sample frames the file declares in its last page. A count, not a promise: a pack's file is untrusted
+    /// input, so a caller that sizes anything by this bounds it first
+    /// (<see cref="OggVorbis.MostFramesKeptWhole"/>), and <see cref="Read"/> itself never trusts it at all.
+    /// </summary>
+    public long Frames => _reader.TotalSamples;
 
     /// <summary>
     /// Opens <paramref name="file"/> as Ogg Vorbis, or gives the reason the engine will not read it. A

@@ -10,6 +10,16 @@ namespace Economicon.Audio;
 internal static class OggVorbis
 {
     /// <summary>
+    /// The most sample frames a sound kept whole may hold: 8 MB of samples at the mixer's two channels,
+    /// about 22 seconds at its rate. A file says how long it is in its last page, and a pack's file is
+    /// untrusted input, so one claiming to be hours long would otherwise have the engine allocate them before
+    /// a sample of it had been decoded (.claude/rules/moddability.md; the same rule an archive's declared
+    /// sizes are held to in ZipPack). Anything longer than this is music and is read block by block
+    /// (<see cref="OggVorbisBlocks"/>).
+    /// </summary>
+    public const int MostFramesKeptWhole = 1024 * 1024;
+
+    /// <summary>
     /// The whole sound <paramref name="file"/> holds, or the reason the engine will not read it. For a sound
     /// a voice must start without waiting: a track too long to hold is read block by block instead
     /// (<see cref="OggVorbisBlocks"/>). The stream is closed either way.
@@ -23,7 +33,13 @@ internal static class OggVorbis
         }
 
         using var blocks = open.Blocks!;
-        var samples = new float[blocks.Frames * Mixer.Channels];
+        if (blocks.Frames > MostFramesKeptWhole)
+        {
+            return SoundRead.Refused(
+                $"it says it holds {blocks.Frames} sample frames, more than the {MostFramesKeptWhole} the engine keeps a sound whole for");
+        }
+
+        var samples = new float[(int)blocks.Frames * Mixer.Channels];
         var read = blocks.Read(samples);
 
         // The file declares its length in its last page, and a page that says more than the stream holds is

@@ -123,3 +123,31 @@ host calls, so nothing is rewritten when T7 arrives.
 
 **To change it later:** serving it is one entry in `ServedMethods`, one line in `ServedWorld.Methods` and a
 handler that calls `AudioStateJson.Write` on the host's mixer.
+
+## A6 (T5, 2026-12-24): Owner review: music and long sounds use Ogg Vorbis, read by an adopted library
+**Question:** The engine reads one compressed sound format beside WAVE. Which format, and is its decoder
+adopted or written here?
+
+**Options:**
+- **Ogg Vorbis, decoded by NVorbis 0.10.5** (taken). MIT, copyright Andrew Ward; pure managed, no P/Invoke
+  and no unsafe code. A publish of `econ` with NativeAOT and the whole library forced into the compiler's
+  analysis came out clean under the repo's warnings-as-errors, and added 233 KB to the binary. Reading the
+  committed 60-second track in blocks held about 20 KB at a time, where its samples are 10.6 MB. Every sound
+  editor, DAW and converter exports `.ogg`.
+- **QOA, with a decoder of our own.** The specification is one page and public domain, and a decoder is small
+  enough for the *Build or adopt* rule to let us own it. Against it: two thirds larger files than Vorbis for
+  worse quality on the only published measurement, and its one encoder has to be built from C source, so a
+  modder could not easily make a file the engine reads.
+- **Opus, decoded by Concentus.** The smallest files, but the package does not read the Ogg container at all,
+  so it would mean two adopted libraries instead of one.
+
+**Chosen:** Ogg Vorbis with NVorbis. Moddability decided it: a format a modder cannot export is one they
+cannot ship sound in. The engine already adopts a pure-managed reader of a complex standard format for the
+same shape of problem (the TrueType reader behind the fonts). The stable release was taken over the 1.0.0
+prerelease because the property the goal needs holds in both and a version bump is cheap to make later. The
+full record, with the sources and the measurements, is in progress.md, T5.
+
+**To change it later:** the decoder lives behind `OggVorbis` and `OggVorbisBlocks`, whose types no public API
+names, so another library or a decoder of our own is a change to those two files, the package reference, and
+the committed fixtures the tests read. The format a pack ships would change with it, so content already
+written for a game would have to be re-exported - which is the part that gets expensive once a game ships.
