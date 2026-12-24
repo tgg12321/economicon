@@ -1,0 +1,102 @@
+# Temporary: finds what the Windows software driver is failing on before it faults inside SDL's uniform push
+# (work/m4-frame-bench, T11). Pushed to a t11-probe/** branch alone, so nothing else runs beside it, and
+# deleted once the cause is in progress.md. Nothing on the goal branch depends on it.
+name: t11-probe
+
+on:
+  push:
+    branches: ['t11-probe/**']
+
+jobs:
+  fault:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # What the driver says it is and how much memory it reports, which is one of the two things a failed
+      # uniform-buffer allocation could be about.
+      - name: The adapter
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_VideoController |
+            Format-List Name,DriverVersion,AdapterRAM,VideoProcessor,Status
+          Get-CimInstance Win32_OperatingSystem |
+            Format-List TotalVisibleMemorySize,FreePhysicalMemory
+      - name: Build econ
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      # The failing run exactly as the nightly makes it, with .NET told to write a dump when it faults. SDL
+      # sets its error text before the dereference that kills the process, so the reason is in the dump's
+      # heap even though nothing printed it.
+      - name: The scene that faults, with a dump of the fault
+        id: fault
+        timeout-minutes: 120
+        shell: pwsh
+        env:
+          DOTNET_DbgEnableMiniDump: 1
+          DOTNET_DbgMiniDumpType: 2
+          DOTNET_DbgMiniDumpName: ${{ runner.temp }}/t11/econ.%p.dmp
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/t11" | Out-Null
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation `
+            --only presentation:frame-load --nightly --baselines benchmarks/runner-baselines.jsonl --json `
+            > "$env:RUNNER_TEMP/t11/report.json" 2> "$env:RUNNER_TEMP/t11/stderr.txt"
+          Write-Host "econ exited with $LASTEXITCODE"
+          # The fault is what this step is for: it reports the code and leaves the steps below to read it.
+          exit 0
+      - name: What SDL said, out of the dump
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP/t11" | Format-Table Name,Length
+          Write-Host '--- standard error ---'
+          Get-Content "$env:RUNNER_TEMP/t11/stderr.txt" -Tail 40 -ErrorAction SilentlyContinue
+          foreach ($dump in Get-ChildItem "$env:RUNNER_TEMP/t11/*.dmp" -ErrorAction SilentlyContinue) {
+            Write-Host "--- $($dump.Name), $([math]::Round($dump.Length / 1MB)) MB ---"
+            # SDL formats its GPU failures as "<what>! Error Code: 0x...", or as the system's own words for
+            # the HRESULT; the device-removed reason is formatted the same way.
+            Select-String -LiteralPath $dump.FullName -Encoding ascii -AllMatches -Pattern @(
+              'Error Code: 0x[0-9A-Fa-f]+',
+              'Failed to [a-z ]{3,60}!',
+              'Could not [a-z ]{3,60}',
+              'DXGI_ERROR_[A-Z_]+',
+              'The GPU device instance has been suspended',
+              'device removed|device hung|out of memory|insufficient memory') |
+              ForEach-Object { $_.Matches.Value } | Sort-Object -Unique | Select-Object -First 80
+          }
+      # The same scene with SDL in debug mode, which is the only way its driver's own messages and the
+      # Direct3D debug layer's are written at all. It validates every call, so it is slower and allocates:
+      # this step is evidence, never a measurement.
+      - name: The same scene with the driver's own messages
+        if: ${{ !cancelled() }}
+        timeout-minutes: 120
+        shell: pwsh
+        env:
+          ECONOMICON_GPU_DIAGNOSTICS: 1
+        run: |
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench presentation `
+            --only presentation:frame-load --nightly --baselines benchmarks/runner-baselines.jsonl --json `
+            > "$env:RUNNER_TEMP/t11/report-diagnostics.json" 2> "$env:RUNNER_TEMP/t11/diagnostics.txt"
+          Write-Host "econ exited with $LASTEXITCODE"
+          # Thousands of identical per-frame warnings would bury the few lines that matter, so each distinct
+          # message is counted once, and the last lines are printed as they stand: those are the failing ones.
+          Write-Host '--- every distinct message ---'
+          Get-Content "$env:RUNNER_TEMP/t11/diagnostics.txt" |
+            ForEach-Object { $_ -replace '0x[0-9A-Fa-f]{6,}', '0x…' } |
+            Group-Object | Sort-Object Count -Descending |
+            Select-Object Count,Name -First 60 | Format-Table -Wrap
+          Write-Host '--- the last 60 lines ---'
+          Get-Content "$env:RUNNER_TEMP/t11/diagnostics.txt" -Tail 60
+          # As above: a run that faults is the evidence this step came for.
+          exit 0
+      - name: Upload what the runs left
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: t11-probe
+          path: |
+            ${{ runner.temp }}/t11/*.json
+            ${{ runner.temp }}/t11/*.txt
+          if-no-files-found: warn
