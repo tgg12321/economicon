@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Reflection;
+using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Reports;
+using Microsoft.Extensions.Logging;
 
 namespace Economicon.CrashSmoke;
 
@@ -29,6 +31,15 @@ public static class Program
     /// </summary>
     private const int TicksBeforeTheFailure = 7;
 
+    /// <summary>
+    /// What this run's log keeps in memory for its report. Small on purpose: a run of this program writes a
+    /// handful of lines, and a ring this size shows that the report takes them from memory, since the log's
+    /// own stream here goes nowhere at all.
+    /// </summary>
+    private const int RecentLogBytes = 8 * 1024;
+
+    private const int RecentLogLines = 64;
+
     public static async Task<int> Main(string[] args)
     {
         if (args is not [var where, "--reports", var reports] || string.IsNullOrEmpty(reports))
@@ -38,39 +49,47 @@ public static class Program
         }
 
         var ticks = new SimulationTicks();
-        using var guard = CrashGuard.Install(reports, TimeProvider.System, () => ticks.Reached);
+
+        // The log writes to nowhere, so whatever the report holds of it came from the ring and not from a
+        // file: a game's log writes to its run folder and keeps the same ring beside it.
+        var recentLog = new RecentLines(RecentLogBytes, RecentLogLines);
+        using var log = new JsonLinesLog(
+            Stream.Null, world: 1, LogLevel.Information, linesPerTick: RecentLogLines, recentLog);
+        var ticking = log.CreateLogger("crash-smoke.ticks");
+        using var guard = CrashGuard.Install(reports, TimeProvider.System, () => ticks.Reached, recentLog);
 
         // This program is the game of this run, and the only thing it can say about itself truthfully is its
         // own version: a game publishes its content here too, and a report names whatever was published last.
         guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
 
+        var run = new TickedRun(ticks, log, ticking);
         return where switch
         {
-            "frame" => OnTheFrameThread(guard, ticks),
-            "simulation" => OnTheSimulationThread(guard, ticks),
-            "job-worker" => OnAJobWorker(guard, ticks),
-            "background" => await OnABackgroundTask(guard, ticks).ConfigureAwait(false),
+            "frame" => OnTheFrameThread(guard, run),
+            "simulation" => OnTheSimulationThread(guard, run),
+            "job-worker" => OnAJobWorker(guard, run),
+            "background" => await OnABackgroundTask(guard, run).ConfigureAwait(false),
             "handled" => HandledWhereItHappened(),
             _ => await UnknownPlace(where).ConfigureAwait(false),
         };
     }
 
     // The frame loop, which in a game runs on the program's own thread.
-    private static int OnTheFrameThread(CrashGuard guard, SimulationTicks ticks)
+    private static int OnTheFrameThread(CrashGuard guard, TickedRun run)
     {
         guard.OnThread(EngineThread.Frame, () =>
         {
-            AdvanceToTheFailure(ticks);
+            run.AdvanceToTheFailure();
             throw new InvalidOperationException("The till would not open on the frame thread.");
         });
         return ExitCode.CheckFailed;
     }
 
-    private static int OnTheSimulationThread(CrashGuard guard, SimulationTicks ticks)
+    private static int OnTheSimulationThread(CrashGuard guard, TickedRun run)
     {
         var simulation = new Thread(() => guard.OnThread(EngineThread.Simulation, () =>
         {
-            AdvanceToTheFailure(ticks);
+            run.AdvanceToTheFailure();
             throw new InvalidOperationException("The till would not open on the simulation thread.");
         }))
         {
@@ -84,20 +103,20 @@ public static class Program
 
     // A chunk that throws on a worker is thrown again on the thread that made the call, so the guard here is
     // the frame thread's and the report still has to name the worker.
-    private static int OnAJobWorker(CrashGuard guard, SimulationTicks ticks)
+    private static int OnAJobWorker(CrashGuard guard, TickedRun run)
     {
         using var jobs = new JobScheduler(threadCount: 2);
         guard.OnThread(EngineThread.Frame, () =>
         {
-            AdvanceToTheFailure(ticks);
+            run.AdvanceToTheFailure();
             jobs.Run(new ChunksThatFailOnAWorker(), ChunksThatFailOnAWorker.Chunks, chunkSize: 1);
         });
         return ExitCode.CheckFailed;
     }
 
-    private static async Task<int> OnABackgroundTask(CrashGuard guard, SimulationTicks ticks)
+    private static async Task<int> OnABackgroundTask(CrashGuard guard, TickedRun run)
     {
-        AdvanceToTheFailure(ticks);
+        run.AdvanceToTheFailure();
         await Task.Run(() => guard.OnThread(EngineThread.Background, () =>
             throw new InvalidOperationException("The till would not open on a background task.")))
             .ConfigureAwait(false);
@@ -127,11 +146,20 @@ public static class Program
         return ExitCode.UsageError;
     }
 
-    private static void AdvanceToTheFailure(SimulationTicks ticks)
+    /// <summary>
+    /// The run's tick counter and its log together: a tick advances the counter and leaves a line, so the
+    /// report holds the ticks the run really reached before it failed.
+    /// </summary>
+    private sealed class TickedRun(SimulationTicks ticks, JsonLinesLog log, JsonLinesLogger ticking)
     {
-        for (var tick = 0; tick < TicksBeforeTheFailure; tick++)
+        internal void AdvanceToTheFailure()
         {
-            ticks.Advance();
+            for (var tick = 0; tick < TicksBeforeTheFailure; tick++)
+            {
+                ticks.Advance();
+                log.Tick = ticks.Reached;
+                ticking.Write(LogLevel.Information, "Tick {Tick} ran", ticks.Reached);
+            }
         }
     }
 }

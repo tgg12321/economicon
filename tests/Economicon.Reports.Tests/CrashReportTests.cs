@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Reports.Tests;
@@ -137,7 +138,7 @@ public class CrashReportTests
         var facts = run.FactsForAReport();
         run.Breaks();
 
-        var written = new CrashReport(_reports, TimeProvider.System, run.TickReached)
+        var written = new CrashReport(_reports, TimeProvider.System, run.TickReached, recentLog: null)
             .Write(facts, "simulation", new InvalidOperationException("the till jammed"));
 
         var report = TheReportIn(written);
@@ -235,7 +236,7 @@ public class CrashReportTests
     {
         var clock = new StandingClock(new DateTimeOffset(2026, 12, 24, 9, 16, 1, TimeSpan.Zero));
         var tick = 1L;
-        using var writer = new CrashReport(_reports, clock, () => tick);
+        using var writer = new CrashReport(_reports, clock, () => tick, recentLog: null);
 
         var first = writer.Write(NoContentYet, "frame", new InvalidOperationException("one"));
         tick = 2;
@@ -254,7 +255,7 @@ public class CrashReportTests
     {
         var folder = Path.Combine(_reports, "reports", "crashes");
 
-        var written = new CrashReport(folder, TimeProvider.System, () => 0)
+        var written = new CrashReport(folder, TimeProvider.System, () => 0, recentLog: null)
             .Write(NoContentYet, "frame", new InvalidOperationException("one"));
 
         Assert.That(written, Does.StartWith(folder));
@@ -289,7 +290,85 @@ public class CrashReportTests
             Does.Contain("the till <jammed> + would not open"));
     }
 
-    private CrashReport AReportWriter(long tick = 0) => new(_reports, TimeProvider.System, () => tick);
+    // The log's own file is written by a thread of its own and a line may still be in a buffer when the
+    // process dies, so the report takes the lines from memory. They go beside the manifest as the log's own
+    // JSON Lines, which every tool that reads a run's log already reads.
+    [Test]
+    public void Write_ForARunKeepingItsRecentLog_LeavesTheLinesBesideTheManifestWithTheRangeItKept()
+    {
+        var recent = new RecentLines(byteCapacity: 4096, lineCapacity: 16);
+        using var log = ALogKeeping(recent);
+        var logger = log.CreateLogger("tilly.tills");
+        logger.Write(LogLevel.Information, "the till opened");
+        logger.Write(LogLevel.Warning, "the till jammed");
+
+        var written = AReportWriter(recentLog: recent)
+            .Write(NoContentYet, "simulation", new InvalidOperationException("the till jammed"));
+
+        var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
+        var kept = TheReportIn(written).GetProperty("recentLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(lines, Has.Length.EqualTo(2));
+            Assert.That(TheMessageOf(lines[0]), Is.EqualTo("the till opened"));
+            Assert.That(TheMessageOf(lines[1]), Is.EqualTo("the till jammed"));
+            Assert.That(kept.GetProperty("file").GetString(), Is.EqualTo(CrashReport.LogFileName));
+            Assert.That(kept.GetProperty("firstLine").GetInt64(), Is.EqualTo(1));
+            Assert.That(kept.GetProperty("lastLine").GetInt64(), Is.EqualTo(2));
+            Assert.That(kept.GetProperty("linesNotKept").GetInt64(), Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Write_ForARunWhoseRingDroppedLines_SaysHowManyItNoLongerHeld()
+    {
+        var recent = new RecentLines(byteCapacity: 256, lineCapacity: 2);
+        using var log = ALogKeeping(recent);
+        var logger = log.CreateLogger("tilly.tills");
+        logger.Write(LogLevel.Information, "one");
+        logger.Write(LogLevel.Information, "two");
+        logger.Write(LogLevel.Information, "three");
+
+        var written = AReportWriter(recentLog: recent)
+            .Write(NoContentYet, "simulation", new InvalidOperationException("the till jammed"));
+
+        var lines = File.ReadAllLines(Path.Combine(written, CrashReport.LogFileName));
+        var kept = TheReportIn(written).GetProperty("recentLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(lines, Has.Length.EqualTo(2));
+            Assert.That(TheMessageOf(lines[0]), Is.EqualTo("two"));
+            Assert.That(kept.GetProperty("firstLine").GetInt64(), Is.EqualTo(2));
+            Assert.That(kept.GetProperty("lastLine").GetInt64(), Is.EqualTo(3));
+            Assert.That(kept.GetProperty("linesNotKept").GetInt64(), Is.EqualTo(1));
+        });
+    }
+
+    // A run whose log keeps no recent lines - the engine's own tools, a game that logs nowhere - still gets a
+    // whole report: the manifest says there is no log rather than naming a file that is not there.
+    [Test]
+    public void Write_ForARunKeepingNoRecentLog_SaysSoAndLeavesNoLogFile()
+    {
+        var written = AReportWriter().Write(NoContentYet, "frame", new InvalidOperationException("the till jammed"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(TheReportIn(written).GetProperty("recentLog").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(File.Exists(Path.Combine(written, CrashReport.LogFileName)), Is.False);
+        });
+    }
+
+    private static JsonLinesLog ALogKeeping(RecentLines recent) =>
+        new(Stream.Null, world: 1, LogLevel.Information, linesPerTick: 1_000, recent);
+
+    private static string? TheMessageOf(string line)
+    {
+        using var parsed = JsonDocument.Parse(line);
+        return parsed.RootElement.GetProperty("message").GetString();
+    }
+
+    private CrashReport AReportWriter(long tick = 0, RecentLines? recentLog = null) =>
+        new(_reports, TimeProvider.System, () => tick, recentLog);
 
     private static JsonElement TheReportIn(string folder) =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, CrashReport.FileName))).RootElement;

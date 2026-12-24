@@ -39,8 +39,18 @@ internal sealed class CrashReport : IDisposable
     /// </summary>
     internal const int FormatVersion = 1;
 
-    /// <summary>The manifest, at the top of the report folder; the rest of the evidence follows in later tasks.</summary>
+    /// <summary>
+    /// The manifest, at the top of the report folder. It is written last, after every other piece of
+    /// evidence, so that a folder holding one is a report that was finished: a reader that finds none knows
+    /// the run died before it could say what it had left.
+    /// </summary>
     internal const string FileName = "crash.json";
+
+    /// <summary>
+    /// The run's most recent log lines, beside the manifest, in the JSON Lines a run's own log is written in,
+    /// so that every tool that reads a log reads this one too.
+    /// </summary>
+    internal const string LogFileName = "log.jsonl";
 
     /// <summary>
     /// How many errors deep a chain is written. Errors that refer to each other would otherwise be written
@@ -57,9 +67,15 @@ internal sealed class CrashReport : IDisposable
     // needs more, which allocates: the size is here so that the usual report never has to.
     private const int BufferBytes = 64 * 1024;
 
+    // How long the report waits for the ring while a thread that is still logging holds it. A report has
+    // five seconds for everything it writes (goal.md), and the lines are worth a moment of that; a thread
+    // holds the ring for one line's copy, so this is only ever reached when the dying process cannot run it.
+    private static readonly TimeSpan WaitForTheLog = TimeSpan.FromSeconds(1);
+
     private readonly string _reportsFolder;
     private readonly TimeProvider _time;
     private readonly Func<long> _tickReached;
+    private readonly RecentLines? _recentLog;
     private readonly string _engineBuild;
     private readonly ArrayBufferWriter<byte> _manifest;
     private readonly Utf8JsonWriter _json;
@@ -70,11 +86,13 @@ internal sealed class CrashReport : IDisposable
     /// needed; <paramref name="tickReached"/> is asked, as the report is written, for the tick the simulation
     /// had reached.
     /// </summary>
-    internal CrashReport(string reportsFolder, TimeProvider time, Func<long> tickReached)
+    internal CrashReport(
+        string reportsFolder, TimeProvider time, Func<long> tickReached, RecentLines? recentLog)
     {
         _reportsFolder = reportsFolder;
         _time = time;
         _tickReached = tickReached;
+        _recentLog = recentLog;
         _engineBuild = BuildOfThisEngine();
         _manifest = new ArrayBufferWriter<byte>(BufferBytes);
         _json = new Utf8JsonWriter(
@@ -92,13 +110,14 @@ internal sealed class CrashReport : IDisposable
     /// <exception cref="IOException">The folder cannot be made or written in.</exception>
     internal string Write(CrashFacts facts, string thread, Exception error)
     {
-        // Rendered before the folder is made, so a report that could not be finished leaves nothing behind
-        // rather than an empty folder for a reader to puzzle over.
-        Render(facts, thread, error);
-
         var stamped = _time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var id = $"crash-{stamped}-{RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true)}";
         var folder = Directory.CreateDirectory(Path.Combine(_reportsFolder, id)).FullName;
+
+        // The evidence first and the manifest last, so that the manifest can say what each piece came to and
+        // its presence means the report was finished (see FileName).
+        var log = WriteTheRecentLog(folder);
+        Render(facts, thread, error, log);
 
         // CreateNew, not Create: a folder of this name that somehow already held a report holds a crash
         // somebody has not read yet, and the error of failing to write this one is better than losing that.
@@ -174,7 +193,48 @@ internal sealed class CrashReport : IDisposable
         _ => ReadOnlyCollection<Exception>.Empty,
     };
 
-    private void Render(CrashFacts facts, string thread, Exception error)
+    // The lines the run's log kept in memory, written beside the manifest. None where the run kept none, or
+    // where a thread that is still logging held the ring for longer than the report may wait for it: the
+    // lines are evidence, never a reason for the report itself to be late or missing.
+    private RecentLinesKept? WriteTheRecentLog(string folder)
+    {
+        if (_recentLog is null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(folder, LogFileName);
+        RecentLinesKept? kept;
+        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        {
+            kept = _recentLog.TryCopyTo(file, WaitForTheLog);
+        }
+
+        if (kept is null)
+        {
+            File.Delete(path);
+        }
+
+        return kept;
+    }
+
+    private static void WriteRecentLog(Utf8JsonWriter json, RecentLinesKept? kept)
+    {
+        if (kept is not { } lines)
+        {
+            json.WriteNull("recentLog");
+            return;
+        }
+
+        json.WriteStartObject("recentLog");
+        json.WriteString("file", LogFileName);
+        json.WriteNumber("firstLine", lines.FirstLine);
+        json.WriteNumber("lastLine", lines.LastLine);
+        json.WriteNumber("linesNotKept", lines.LinesNotKept);
+        json.WriteEndObject();
+    }
+
+    private void Render(CrashFacts facts, string thread, Exception error, RecentLinesKept? log)
     {
         // The buffer outlives one report: a guard holds one of these, and whatever a report left in it is
         // not part of the next one.
@@ -194,6 +254,7 @@ internal sealed class CrashReport : IDisposable
         WriteVersions(_json, "mods", facts.Mods);
         WriteVersions(_json, "packs", facts.Packs);
         _json.WriteString("contentFingerprint", facts.ContentFingerprint);
+        WriteRecentLog(_json, log);
         _json.WritePropertyName("error");
         WriteError(_json, error, InnerErrorDepth);
         _json.WriteEndObject();

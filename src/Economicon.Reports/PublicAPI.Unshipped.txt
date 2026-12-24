@@ -38,7 +38,7 @@ override Economicon.Reports.CrashFacts.ToString() -> string!
 override Economicon.Reports.VersionedId.GetHashCode() -> int
 static Economicon.Reports.CrashFacts.operator !=(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
 static Economicon.Reports.CrashFacts.operator ==(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
-static Economicon.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached) -> Economicon.Reports.CrashGuard!
+static Economicon.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached, Economicon.Core.RecentLines? recentLog = null) -> Economicon.Reports.CrashGuard!
 static Economicon.Reports.ReportsFolder.Default(string! game) -> string!
 static Economicon.Reports.VersionedId.operator !=(Economicon.Reports.VersionedId left, Economicon.Reports.VersionedId right) -> bool
 static Economicon.Reports.VersionedId.operator ==(Economicon.Reports.VersionedId left, Economicon.Reports.VersionedId right) -> bool

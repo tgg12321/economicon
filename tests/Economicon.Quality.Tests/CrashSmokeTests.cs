@@ -19,6 +19,8 @@ public class CrashSmokeTests
 
     private const int Ok = 0;
 
+    private const string Manifest = "crash.json";
+
     /// <summary>A run does no work at all; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
@@ -100,6 +102,30 @@ public class CrashSmokeTests
         });
     }
 
+    /// <summary>
+    /// The run's own log reaches its report from memory: this program's log writes to nowhere at all, so a
+    /// report that holds the ticks it ran took them from the ring and not from a file on disk.
+    /// </summary>
+    [Test]
+    public async Task Run_FailingAfterSomeTicks_LeavesTheRunsOwnRecentLogBesideTheManifest()
+    {
+        var run = await RunAsync("simulation");
+
+        var folder = TheOneReportFolder();
+        var kept = TheOneReportLeftBehind().GetProperty("recentLog");
+        var lines = File.ReadAllLines(Path.Combine(folder, kept.GetProperty("file").GetString()!));
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(lines, Has.Length.EqualTo(TickReached));
+            Assert.That(TheTickOf(lines[0]), Is.EqualTo(1));
+            Assert.That(TheTickOf(lines[^1]), Is.EqualTo(TickReached));
+            Assert.That(kept.GetProperty("firstLine").GetInt64(), Is.EqualTo(1));
+            Assert.That(kept.GetProperty("lastLine").GetInt64(), Is.EqualTo(TickReached));
+            Assert.That(kept.GetProperty("linesNotKept").GetInt64(), Is.Zero);
+        });
+    }
+
     // A failure the engine catches where it happens - a refused command, a load that failed - is not a crash.
     // Reporting one would bury the reports that matter and end a run that was never in trouble.
     [Test]
@@ -129,6 +155,12 @@ public class CrashSmokeTests
         });
     }
 
+    private static long TheTickOf(string line)
+    {
+        using var parsed = JsonDocument.Parse(line);
+        return parsed.RootElement.GetProperty("tick").GetInt64();
+    }
+
     private Task<CommandResult> RunAsync(string where) =>
         Command.RunAsync(AppContext.BaseDirectory, RunTimeout, "dotnet", CrashSmoke, where, "--reports", _reports);
 
@@ -139,12 +171,9 @@ public class CrashSmokeTests
         return folders[0];
     }
 
-    // Whatever the report's file is called: what a crash leaves is a folder of its own, and the files in it
-    // are the engine's business and not this test's.
-    private JsonElement TheOneReportLeftBehind()
-    {
-        var files = Directory.GetFiles(TheOneReportFolder());
-        Assert.That(files, Has.Length.EqualTo(1), "the report folder holds the report");
-        return JsonDocument.Parse(File.ReadAllText(files[0])).RootElement;
-    }
+    // The manifest at the top of the report folder. Named here because a report now holds the run's evidence
+    // beside it; that this is the name the engine writes it under is checked in Economicon.Reports.Tests,
+    // which can see the engine's own constant.
+    private JsonElement TheOneReportLeftBehind() =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(TheOneReportFolder(), Manifest))).RootElement;
 }

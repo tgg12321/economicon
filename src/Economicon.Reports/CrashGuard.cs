@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Core.Jobs;
 
 namespace Economicon.Reports;
@@ -58,15 +59,18 @@ public sealed class CrashGuard : IDisposable
     /// Installs the process-wide handler and answers the guard that holds it.
     /// <paramref name="reportsFolder"/> is where each crash gets a folder of its own, made when one is
     /// needed. <paramref name="tickReached"/> is asked, as the report is written, for the tick the
-    /// simulation had reached; a program with no simulation yet answers zero.
+    /// simulation had reached; a program with no simulation yet answers zero. <paramref name="recentLog"/>
+    /// is the ring the run's log keeps its most recent lines in, which the report puts beside the manifest;
+    /// a run whose log keeps none leaves it out and its report holds no log.
     /// </summary>
-    public static CrashGuard Install(string reportsFolder, TimeProvider time, Func<long> tickReached)
+    public static CrashGuard Install(
+        string reportsFolder, TimeProvider time, Func<long> tickReached, RecentLines? recentLog = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(reportsFolder);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(tickReached);
 
-        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached));
+        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached, recentLog));
         AppDomain.CurrentDomain.UnhandledException += guard._onUnhandled;
         return guard;
     }
