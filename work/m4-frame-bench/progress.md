@@ -2300,3 +2300,49 @@ loosened, no analyzer suppressed, no budget moved and no baseline replaced.
 - A scene handed to `Program.Run(..., drawnScenes)` for any suite but the acceptance is ignored rather than
   refused, since `BenchCommand` keeps only the scenarios whose pack is the suite asked for. Nothing reaches
   it: the one caller asks for the acceptance.
+
+## 2026-12-24 — Quiet window 4: T15's record is stored; the combined scene misses its budget (orchestrator)
+
+**Conditions.** `origin/main` (6b355fe9) merged in first. 04:49 to 05:07, owner away over five hours, no game, every other
+lane frozen, inside the agent job (16 logical processors), CPU 0 to 2 %, Release, Direct3D 12, 2560x1440, RTX 3090
+(driver 621.40). Reports in `tmp/window-4/` (not in git).
+
+**The mod's row is recorded.** Five passes, medians 44.0 to 45.8 microseconds; the stored entry is 44,900 / 106,500 /
+232,300 ns. One line was added to `benchmarks/baselines.jsonl`, the recording file is gone and the other entries are
+untouched. In the judged run after it the row had no failure (median 43,900 ns).
+
+**The nine-row acceptance exits 1, on `frame-load` alone.** The seven other engine rows had no failure in any pass.
+`frame-load`, ms (budget p99 6.9; record 4.31 / 5.27 / 9.51):
+
+| pass | median | p99 | max | |
+|---|---|---|---|---|
+| record 1 | 5.19 | **7.41** | 8.40 | over budget |
+| record 2 | 5.16 | **7.68** | 12.57 | over budget |
+| record 3 | 4.75 | **6.94** | 7.86 | over budget; a frame waited for a load once |
+| record 4 | 4.68 | 6.71 | 11.00 | +27.3 % on its record |
+| record 5 | 4.70 | 6.76 | 9.01 | +28.2 % on its record |
+| acceptance | 4.69 | 6.73 | 8.88 | +27.7 % on its record |
+
+**It is not a regression since the record.** Three builds in turn, four rounds each, 05:11 to 05:30, same conditions,
+`econ bench presentation --only presentation:frame-load` (median / p99 ms):
+
+| round | 3eb57845 (the commit of the record) | 24e061b9 (before today's merge) | the merge |
+|---|---|---|---|
+| 1 | 4.71 / 6.85 | 4.63 / 6.51 | 4.69 / 6.94 |
+| 2 | 4.60 / 6.60 | 4.68 / 6.64 | 4.74 / 6.81 |
+| 3 | 4.64 / 6.68 | 4.61 / 6.63 | 4.77 / 6.81 |
+| 4 | 4.59 / 6.69 | 4.66 / 6.63 | 4.75 / 7.29 |
+
+- The code of the record reads 6.6 to 6.9 tonight, so the stored 5.27 is a state of the machine, not of the code. T10's
+  table shows the same two speeds in one evening (passes 6 and 7 at 6.2, passes 8 to 10 at 5.2). What switches it is
+  **not known**.
+- The merge of main reads 0.06 to 0.16 ms slower at the median than the commit before it in every round, and slower at
+  p99 in every round. Inside every tolerance, but the scene has no room for it.
+- The time is the frame thread's: `cpuTimeToSubmitMilliseconds` is about the whole frame time and the wait for a frame in flight is 0.
+
+No budget, tolerance or record was changed. T16 is new: a *Done when* item is not met without it.
+
+**Next session:** T15 needs only its last line, `scripts/check.ps1 -Full` green; do it once, after T16's change. Then T16.
+Other lanes run beside you, so judge a change by paired alternating runs and by CPU profiles, not by one run. Do not wait
+for a quiet window or online runs in a session: when only the quiet acceptance is left, block T16 with "waits on a quiet
+window the orchestrator arranges".

@@ -485,3 +485,6 @@ lightest of the nine (48 microseconds against a 2 ms median budget), so whatever
 other light row - judging it on its limits alone rather than against its own record - should be decided for
 this row in the same breath.
 **Answer:** _(owner)_
+
+**Answer to Q18 (orchestrator, 2026-12-24):** the quiet window was held. The add-on picture's record is stored. The run
+that judges the whole set failed on the combined scene alone, which is its own task now (T16, progress.md).

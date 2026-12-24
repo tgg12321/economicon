@@ -1,3 +1,3 @@
-**Now:** The add-on's picture now runs with the rest; its speed record needs a quiet half hour
+**Now:** Making the heaviest combined picture faster; it misses its limit on some quiet runs
 **Health:** slowed
-**Updated:** 2026-12-24T10:18:00Z
+**Updated:** 2026-12-24T11:31:37Z
