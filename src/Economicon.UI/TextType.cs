@@ -29,6 +29,18 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<TextWidget>(widget).Text;
 
+    /// <summary>
+    /// Reports the property the text shows when a view model bound one, and nothing at all otherwise: a
+    /// label's run of text is already what the widget says.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        if (tree.StateOf<TextWidget>(widget).BoundTo is { } property)
+        {
+            state.Write("bound", property);
+        }
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
 
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>

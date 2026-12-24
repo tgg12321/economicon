@@ -18,6 +18,17 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
 
     // A click on a header sorts the table by that column, so the table answers the pointer rather than
     // letting the click fall through to the container behind it, wherever on the table it lands.
+    /// <summary>
+    /// Reports the row the table has picked, as a row of its source and not a place on the screen, and how
+    /// many rows that source holds.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var table = tree.StateOf<TableWidget>(widget);
+        state.Write("selectedRow", table.SelectedRow);
+        state.Write("rowCount", table.Rows.RowCount);
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
     // One stop, as a list is: the arrow keys move through the rows and the headers inside it.

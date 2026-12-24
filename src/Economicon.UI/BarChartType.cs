@@ -22,6 +22,10 @@ internal sealed class BarChartType() : WidgetType(WidgetTree.BarChart)
 
     // A chart answers the pointer only to fill its note with the value under it: one that was given no note,
     // or has drawn nothing yet, leaves the pointer to whatever is behind it.
+    /// <summary>Reports how many bars the chart holds, one a row of the list it shows.</summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state) =>
+        state.Write("bars", tree.StateOf<BarChartWidget>(widget).BarCount);
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget)
     {
         ArgumentNullException.ThrowIfNull(tree);

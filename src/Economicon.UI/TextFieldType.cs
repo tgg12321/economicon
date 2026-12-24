@@ -71,6 +71,18 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
     protected internal override bool IsEnabled(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Enabled;
 
+    /// <summary>
+    /// Reports where the caret sits and what is selected, in characters from the start of the field. The
+    /// text itself is already what the widget says. An empty selection has both ends at the caret.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var editable = tree.StateOf<TextFieldWidget>(widget).Editable;
+        state.Write("caret", editable.Caret);
+        state.Write("selectionFrom", editable.SelectionFrom);
+        state.Write("selectionTo", editable.SelectionTo);
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Enabled;
 

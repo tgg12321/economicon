@@ -1261,3 +1261,25 @@ virtual Economicon.UI.WidgetType.TextOf(Economicon.UI.WidgetTree! tree, int widg
 Economicon.UI.ScreenCopyJson
 static Economicon.UI.ScreenCopyJson.Write(Economicon.UI.ScreenCopy! copy, System.IO.Stream! output) -> void
 static Economicon.UI.ScreenCopyJson.WriteTo(System.Text.Json.Utf8JsonWriter! writer, Economicon.UI.ScreenCopy! copy) -> void
+Economicon.UI.ButtonWidget.Submits.get -> string?
+Economicon.UI.CheckboxWidget.BoundTo.get -> string?
+Economicon.UI.ReportedField
+Economicon.UI.ReportedField.Kind.get -> Economicon.UI.ReportedFieldKind
+Economicon.UI.ReportedField.Name.get -> System.ReadOnlySpan<char>
+Economicon.UI.ReportedField.ReportedField() -> void
+Economicon.UI.ReportedField.Text.get -> System.ReadOnlySpan<char>
+Economicon.UI.ReportedField.Truth.get -> bool
+Economicon.UI.ReportedField.Whole.get -> long
+Economicon.UI.ReportedFieldKind
+Economicon.UI.ReportedFieldKind.Text = 0 -> Economicon.UI.ReportedFieldKind
+Economicon.UI.ReportedFieldKind.Truth = 2 -> Economicon.UI.ReportedFieldKind
+Economicon.UI.ReportedFieldKind.Whole = 1 -> Economicon.UI.ReportedFieldKind
+Economicon.UI.ReportedState
+Economicon.UI.ReportedState.Write(string! name, System.ReadOnlySpan<char> text) -> void
+Economicon.UI.ReportedState.Write(string! name, bool truth) -> void
+Economicon.UI.ReportedState.Write(string! name, long whole) -> void
+Economicon.UI.ScreenCopy.FieldCountOf(int at) -> int
+Economicon.UI.ScreenCopy.FieldOf(int at, int field) -> Economicon.UI.ReportedField
+Economicon.UI.TextWidget.BoundTo.get -> string?
+const Economicon.UI.ScreenCopy.MostFieldsAKindReports = 16 -> int
+virtual Economicon.UI.WidgetType.WriteState(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.ReportedState! state) -> void

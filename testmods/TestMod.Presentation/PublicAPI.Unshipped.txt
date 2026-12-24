@@ -161,3 +161,4 @@ TestMod.Presentation.WarmthSparkType.WarmthSparkType() -> void
 static TestMod.Presentation.WarmthSpark.Backing.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WarmthSpark.Line.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WarmthSparkType.Kind.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.WarmthBar.Warmest.get -> long

@@ -56,6 +56,35 @@ public class WarmthBarTests
     }
 
     [Test]
+    public void Take_TheModsOwnWidget_ReportsTheStateFieldsTheModDeclaredForIt()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        var copy = new ScreenCopy();
+        copy.Take(_tree, frame: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(copy.KindOf(_widget).ToString(), Is.EqualTo(WarmthBarType.Kind.ToString()));
+            Assert.That(copy.FieldCountOf(_widget), Is.EqualTo(2));
+            Assert.That(copy.FieldOf(_widget, 0).Name.ToString(), Is.EqualTo("warmth"));
+            Assert.That(copy.FieldOf(_widget, 0).Whole, Is.EqualTo(SomeWarmth));
+            Assert.That(copy.FieldOf(_widget, 1).Name.ToString(), Is.EqualTo("warmest"));
+            Assert.That(copy.FieldOf(_widget, 1).Whole, Is.EqualTo(Warmest));
+        });
+    }
+
+    [Test]
+    public void Take_TheModsOwnWidgetAfterItWasWarmed_ReportsTheWarmthItHoldsNow()
+    {
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        var copy = new ScreenCopy();
+        _bar.Warmth = Warmest;
+        copy.Take(_tree, frame: 2);
+
+        Assert.That(copy.FieldOf(_widget, 0).Whole, Is.EqualTo(Warmest));
+    }
+
+    [Test]
     public void WriteDrawList_ABarPartlyWarm_PaintsItsTrackAndAFillAsWideAsItsShareOfIt()
     {
         Draw();

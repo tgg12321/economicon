@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Core;
 
 namespace Economicon.UI;
 
@@ -25,9 +26,27 @@ public sealed class ScreenCopy
     /// </summary>
     public const int LargestLimit = 2_000;
 
+    /// <summary>
+    /// The most state fields one widget's kind may report. A kind declares its fields in its own code, so
+    /// this is the boundary on a kind that reports per row or per point instead of per widget: it is refused
+    /// by name rather than growing one widget's entry without end.
+    /// </summary>
+    public const int MostFieldsAKindReports = 16;
+
+    private readonly ReportedState _state;
     private CopiedWidget[] _widgets = new CopiedWidget[DefaultLimit];
+    private CopiedField[] _fields = new CopiedField[2 * DefaultLimit];
     private char[] _text = new char[4 * DefaultLimit];
     private int _written;
+    private int _fieldCount;
+
+    // Which kind is reporting right now and where its widget's fields begin, so that a kind reporting past
+    // the boundary is refused by the ID of the kind that did it. Read inside one Take and never outside it.
+    private NamespacedId _reportingKind;
+    private int _reportingFieldAt;
+
+    /// <summary>A copy that has taken no screen yet.</summary>
+    public ScreenCopy() => _state = new ReportedState(this);
 
     /// <summary>The frame this copy was taken at, which is what an agent's next answer is compared against.</summary>
     public long Frame { get; private set; }
@@ -84,6 +103,7 @@ public sealed class ScreenCopy
         // it has not been laid out, so it has no pixels - holds nothing rather than half a screen.
         Count = 0;
         _written = 0;
+        _fieldCount = 0;
         From = from;
         var focused = tree.Focused;
         for (var at = 0; at < count; at++)
@@ -187,10 +207,67 @@ public sealed class ScreenCopy
         return _widgets[at].Focused;
     }
 
+    /// <summary>
+    /// How many fields the kind of the widget at <paramref name="at"/> reported about it. A kind that
+    /// reports nothing of its own - a container, a label nothing is bound to - reports none.
+    /// </summary>
+    public int FieldCountOf(int at)
+    {
+        ThrowIfNotInThisCopy(at);
+        return _widgets[at].FieldCount;
+    }
+
+    /// <summary>
+    /// Field <paramref name="field"/> of what the kind of the widget at <paramref name="at"/> reported, in
+    /// the order the kind wrote them.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="at"/> is outside this copy, or that widget reported fewer fields than that.
+    /// </exception>
+    public ReportedField FieldOf(int at, int field)
+    {
+        ThrowIfNotInThisCopy(at);
+        ArgumentOutOfRangeException.ThrowIfNegative(field);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(field, _widgets[at].FieldCount);
+        ref var reported = ref _fields[_widgets[at].FieldAt + field];
+        return new ReportedField(
+            _text.AsSpan(reported.NameAt, reported.NameLength),
+            reported.Kind,
+            _text.AsSpan(reported.TextAt, reported.TextLength),
+            reported.Whole);
+    }
+
+    // Takes one field a kind reported about the widget being copied. The name and the text are copied into
+    // the copy's own buffer: a kind's name is a constant of its own, but its text is a run over state the
+    // player goes on typing into, and the copy answers the frame it was taken at.
+    internal void TakeAField(string name, ReportedFieldKind kind, ReadOnlySpan<char> text, long whole)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ThrowIfThatIsOneFieldTooMany();
+        if (_fields.Length == _fieldCount)
+        {
+            Array.Resize(ref _fields, _fields.Length * 2);
+        }
+
+        ref var reported = ref _fields[_fieldCount++];
+        reported.NameLength = Written(name, out var nameAt);
+        reported.NameAt = nameAt;
+        reported.TextLength = Written(text, out var textAt);
+        reported.TextAt = textAt;
+        reported.Whole = whole;
+        reported.Kind = kind;
+    }
+
     private void Copy(WidgetTree tree, int widget, int at, int focused)
     {
         var childCount = tree.ChildCountOf(widget);
+        _reportingKind = tree.IdOfKind(tree.KindOf(widget));
+        _reportingFieldAt = _fieldCount;
+        tree.WriteTheStateOf(widget, _state);
+
         ref var copied = ref _widgets[at];
+        copied.FieldAt = _reportingFieldAt;
+        copied.FieldCount = _fieldCount - _reportingFieldAt;
         copied.IdLength = tree.TheIdLengthOf(widget);
         copied.IdAt = RoomFor(copied.IdLength);
         tree.WriteTheIdOf(widget, _text.AsSpan(copied.IdAt, copied.IdLength));
@@ -233,6 +310,22 @@ public sealed class ScreenCopy
     {
         ArgumentOutOfRangeException.ThrowIfNegative(at);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(at, Count);
+    }
+
+    private void ThrowIfThatIsOneFieldTooMany()
+    {
+        if (_fieldCount - _reportingFieldAt < MostFieldsAKindReports)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "Widget kind '{0}' reports more than the {1} state fields one widget carries. A kind reports "
+                + "what an agent reads the widget by, not what it holds per row or per point.",
+                _reportingKind,
+                MostFieldsAKindReports));
     }
 
     private static void ThrowIfNotALimit(int limit)

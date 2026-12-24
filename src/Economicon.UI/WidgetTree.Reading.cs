@@ -2,8 +2,9 @@
 
 namespace Economicon.UI;
 
-// What a reader of the screen asks every widget, whatever kind it is: what it says and whether it is turned
-// on. Each is the kind's answer, so a kind a mod registers is read by the same two calls as the engine's own.
+// What a reader of the screen asks every widget, whatever kind it is: what it says, whether it is turned on
+// and what state it reports. Each is the kind's own answer, so a kind a mod registers is read by the same
+// calls as the engine's own.
 public sealed partial class WidgetTree
 {
     /// <summary>
@@ -27,5 +28,15 @@ public sealed partial class WidgetTree
         ThrowIfNotAWidget(widget);
         var type = _types.TypeOf(_widgets[widget].Kind);
         return type is null || type.IsEnabled(this, widget);
+    }
+
+    /// <summary>
+    /// Has a widget's kind report the state an agent reads it by into <paramref name="state"/>. A container,
+    /// which the tree lays out itself and no kind serves, reports nothing.
+    /// </summary>
+    internal void WriteTheStateOf(int widget, ReportedState state)
+    {
+        ThrowIfNotAWidget(widget);
+        _types.TypeOf(_widgets[widget].Kind)?.WriteState(this, widget, state);
     }
 }

@@ -29,6 +29,12 @@ internal struct CopiedWidget
     public int FirstChild;
 
     public int ChildCount;
+
+    /// <summary>Where this widget's run of reported state fields begins, and how many it holds.</summary>
+    public int FieldAt;
+
+    public int FieldCount;
+
     public LaidOutRect Rectangle;
     public LaidOutRect PixelRectangle;
     public bool Shown;

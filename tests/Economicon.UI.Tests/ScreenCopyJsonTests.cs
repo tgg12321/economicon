@@ -48,7 +48,7 @@ internal sealed class ScreenCopyJsonTests
             new WidgetLayout { Height = 2 * RowHeight },
             new TabsWidget(TabHeaders, HeaderHeight, HeaderPadding, Face, PixelSize));
 
-        _tree.Add(
+        var label = _tree.Add(
             top, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("goods", Face, PixelSize), "label");
         _button = _tree.Add(
             top, _tree.KindFor(WidgetTree.Button), Filling, new ButtonWidget("buy", Face, PixelSize), "buy");
@@ -67,6 +67,13 @@ internal sealed class ScreenCopyJsonTests
             other, _tree.KindFor(WidgetTree.Text), Filling, new TextWidget("hidden", Face, PixelSize), "hidden");
 
         _tree.StateOf<TextFieldWidget>(_field).Editable.Show("before");
+
+        // One widget showing a view model property and one button giving a command, so the golden records
+        // what a bound widget reports as well as what an unbound one does.
+        var view = new WarmthView { Place = "goods" };
+        var bound = new BoundValues<WarmthView>(view);
+        bound.Shows(_tree.StateOf<TextWidget>(label), "Place", view.Text);
+        bound.Gives(_tree, _button, "warm", view.Give);
         _tree.Focus(_button);
         _tree.LayOut(Screen, Screen, ThreeToTwo);
         _copy = new ScreenCopy();
@@ -90,6 +97,17 @@ internal sealed class ScreenCopyJsonTests
         _copy.Take(_tree, frame: 7, from: 3, limit: 2);
 
         Golden.Verify(Written(_copy), "ScreenCopyPageJson");
+    }
+
+    [Test]
+    public void Write_AWidgetWhoseKindReportsNothing_CarriesAnEmptyStateObjectAndNoFields()
+    {
+        _copy.Take(_tree, frame: 7);
+
+        Assert.That(
+            Written(_copy),
+            Does.Contain(@"""id"":""other-tab"",""kind"":""engine:row"",")
+                .And.Contain(@"""focused"":false,""state"":{}},{""widget"":9"));
     }
 
     [Test]

@@ -29,6 +29,12 @@ namespace Economicon.UI;
 /// <c>shown</c>, <c>disabled</c>, <c>focused</c>: whether the screen shows it, whether it is turned off, and
 /// whether the keyboard belongs to it.
 /// </description></item>
+/// <item><description>
+/// <c>state</c>: what the widget's own kind reports about it, each field under a name of that kind's own - a
+/// button whether it is pressed, a field its caret, a table the row it picked, a widget what it is bound to.
+/// A container and any other kind that reports nothing carries an empty object, so a reader finds
+/// <c>state</c> on every widget and needs no test for it.
+/// </description></item>
 /// </list>
 /// Nothing here is read from the tree: a copy answers from itself, so the frame may rebuild the screen while
 /// this runs.
@@ -96,6 +102,31 @@ public static class ScreenCopyJson
         writer.WriteBoolean("shown", copy.IsShown(at));
         writer.WriteBoolean("disabled", copy.IsDisabled(at));
         writer.WriteBoolean("focused", copy.IsFocused(at));
+        WriteState(writer, copy, at);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteState(Utf8JsonWriter writer, ScreenCopy copy, int at)
+    {
+        writer.WriteStartObject("state");
+        for (var field = 0; field < copy.FieldCountOf(at); field++)
+        {
+            var reported = copy.FieldOf(at, field);
+            writer.WritePropertyName(reported.Name);
+            switch (reported.Kind)
+            {
+                case ReportedFieldKind.Text:
+                    writer.WriteStringValue(reported.Text);
+                    break;
+                case ReportedFieldKind.Truth:
+                    writer.WriteBooleanValue(reported.Truth);
+                    break;
+                default:
+                    writer.WriteNumberValue(reported.Whole);
+                    break;
+            }
+        }
+
         writer.WriteEndObject();
     }
 

@@ -50,6 +50,22 @@ public abstract class WidgetType
     protected internal virtual ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) => default;
 
     /// <summary>
+    /// Writes what an agent reads this widget by beyond its text and its box: whether a button is being
+    /// pressed, where a field's caret sits, which row a table has picked, what a widget is bound to. Each
+    /// field goes in under a name of this kind's own, and a kind with nothing of its own to report leaves
+    /// this alone and carries no fields at all.
+    /// </summary>
+    /// <remarks>
+    /// Called once per widget while a screen is copied (<see cref="ScreenCopy.Take"/>), on the frame path, so
+    /// a kind writes only runs of state it already holds: building a string or a number's digits here would
+    /// allocate on every frame a host copies. A kind may report at most
+    /// <see cref="ScreenCopy.MostFieldsAKindReports"/> fields.
+    /// </remarks>
+    protected internal virtual void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+    }
+
+    /// <summary>
     /// Whether this widget is turned on. A kind that cannot be turned off leaves this alone and is always
     /// on. This is what an agent is refused a click by, and it is separate from
     /// <see cref="TakesPointer"/>, which a kind also answers false to while it is merely covered.
