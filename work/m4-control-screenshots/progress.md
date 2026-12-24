@@ -1689,3 +1689,83 @@ the owner's 14.5 ms.
 hundred frames, with nothing being captured, and stutters 40-90 ms for its first second or two after the
 window appears - both belong to the frame-pacing goals, with the numbers above as the starting evidence. The
 earlier sessions' follow-ups still stand.
+
+## Adversary round 2 (2026-12-24, commit afeca175)
+
+**Verdict: SHIP.** No findings. The round confirmed round 1's three fixes and swept nothing new, as a second
+round must. Each fix was reverted alone in the review's own throwaway worktree and the task's probe turned
+red:
+
+- **T11.** `ControlListener.cs:105` back to `StartOnPipe(name)`: `ControlListenerTests` 3 red of 15, the probe
+  `Start_TwiceUnderOneName_LetsAClientOfOneListenerReachThatListenerAndNoOther` among them, and
+  `ControlServerTests` red on the second probe with the original bug reproduced exactly - both runs on
+  `pipe://economicon-20261224-000000-aaa111` and 10 of 20 asks refused `-32001`. Restored: 15/15 and 11/11.
+  Only the Windows `StartOnPipe` branch is touched, `ControlServer` is the sole caller of `Start`, every
+  consumer reads `.Endpoint`, and nothing anywhere builds an endpoint out of a run id.
+- **T12.** Both halves reverted separately - the sample's wiring back to `RunOnTo(long.MaxValue)`, and the
+  clock's handed-back branch back to a 1000 ms jump - each turning
+  `ControlledRun_Resumed_RunsOnAtTheSpeedItWasGiven` red at 636,596 and 725,335 ticks a second against the
+  limit of 40. Restored: the slow suite 9/9, `CaptureClockTests` 5/5.
+- **T13.** Round 1's own mutation restored in `DrivenTicks.cs:185`:
+  `Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom` red ("Expected: 7, But was:
+  1,286,113") with the other 25 cases of the fixture green, so the new test is precisely what catches it.
+
+**Weakened-check sweep of `5877563c..HEAD`:** additions and two renames, nothing else. The renamed listener
+test still asserts what it did and now asserts more; `ControlledRun_Resumed_RunsOnAtTheSpeedItWasGiven` keeps
+the old assertion and adds the rate. No test removed or skipped, no suppression, no baseline re-recorded, no
+budget lowered. goal.md's 14.5 ms came in from `main` (`8b4234b6`, an ancestor of `origin/main`), not from
+this branch, which is why no protected file is red.
+
+**T10 and A14: judged honest and supported.** The owner's 14.5 ms stands unchanged; all 19 runs are in the
+record with their load, all 12 misses and the 44.68 ms frame kept; the attribution rests on controls rather
+than assertion (20 matched capture rounds against 20 quiet rounds in the same minute, and the worst
+no-capture frame at least the worst capture frame in 19 of 19 runs). `-SettleSeconds` is a legitimate
+steady-state measurement, not a hiding mechanism: it is off by default, the run is still held at the tick its
+line names so every fingerprint matches the committed references, and the pre-settle miss stays recorded. The
+review also confirmed `m4-d3d12-frame-budget` is in `origin/main` (`085f835b`), so the measurement was taken
+with the Direct3D 12 correction in.
+
+**CI: no real hole in the three-system proof.** Of the four commits after `fbca3f41` (the commit run
+51423058924 proved), only `CaptureClock` is a production change reaching Linux or macOS and it is
+OS-independent; the listener change lives inside the Windows-only `StartOnPipe` branch, T13 is test-only and
+T10 is a script parameter that is off by default. What is unproved off Windows is the four new tests
+themselves, which the pull request's own run covers before anything merges. The review's judgement: the local
+full gate plus the pull request's run are sufficient, and the pull request's run must be green.
+
+**The six notes for review** were each checked against their reason here and none hides a failure. The guard
+scan naming only one renamed test is correct: it compares against the merge base, and
+`ControlledRun_Resumed_RunsOnOfItsOwnAgain` was born on this branch.
+
+**Follow-ups from round 2** (not tasks; none blocks):
+
+- `CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock` asserts 50 ms within
+  50 ms, so a handed-back clock that still jumped 1000 ms a read passed the whole fast tier; only the slow
+  sample test kills it. A lower bound (`Is.GreaterThan(25ms)`) would let the fast tier guard the hand-back.
+- That test's 100 ms ceiling is the likeliest flake on a slow or loaded build server, and
+  `Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom`, with its spinning publisher
+  thread, the second.
+- Round 1's recorded follow-up about a reply reading `"tick":100,"shownTick":99` is still visible on a live
+  run. Unchanged, still a follow-up.
+- `work/m4-d3d12-frame-budget/status.md` still reads "waiting for you to merge" though that goal is in
+  `main`. Another goal's file; nothing for this one to do.
+
+## 2026-12-24, finish: the gates at handoff
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on `afeca175`: **GREEN in 1,211.3s** (build 80.3s, all tests
+  1,123.3s, guard scan 7.7s). Run locally because the goal changes what the graphics card draws (workflow doc,
+  *Review once per goal*). Six notes for review, each with its reason in this file.
+- **Full-gate time before and after**, both on this PC within the same hour: the branch's merge base
+  (`8b4234b6`) measured **GREEN in 883.2s** (build 99.3s, all tests 778.8s, guard scan 5.1s) in a throwaway
+  worktree under `artifacts/`, against the 1,211.3s above. The goal adds about five and a half minutes, nearly
+  all of it slow tests. Other agents' builds loaded the PC through both runs, so the pair bounds the growth
+  rather than measuring it exactly. The throwaway worktree was removed afterwards.
+- `../tradegame-game`'s gate against this worktree: that repo on `main` at `ea0ed96`, `git status --porcelain`
+  empty before and after, `EngineRoot` set to this worktree's path with its trailing slash,
+  `pwsh -NoProfile -File scripts/check.ps1 -Full` from that repo -> **GREEN in 9.9s** (build 4.7s, tests 5.1s,
+  guard scan 0.2s), exit 0. No file there was changed and no commit made there. That it was this worktree's
+  engine: the game's `Economicon.Core.dll` under its Release output is byte for byte this worktree's build
+  (both MD5 `7980edaeaa9a41d9797acffe64e4de24`), where the main checkout's copy is
+  `5cf31e66cc811939a7fc1d597de461fc`.
+- Three-OS, NativeAOT, hash comparison, multi-peer and the existing sample checks: green on run 51423058924
+  at `fbca3f41`. No CI run has been started on the branch since; the pull request's own run covers the four
+  commits after it, as adversary round 2 judged.
