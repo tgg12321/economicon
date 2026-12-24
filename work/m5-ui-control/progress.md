@@ -905,3 +905,67 @@ and `focused: true`, and the mod's bar warm where the click landed.
 program that composes one; `m5-sample-screen` is where the sample's own screen belongs, and handing it to the
 sample's serve is a line of that goal's work. A read and an input still share one slot on a serve as on a
 host, so a second client waits for the first.
+
+## Adversary round 1 (2026-12-24)
+
+**Verdict: FIX FIRST**, one blocking finding. Reviewed commit `da7b46b7` on `goal/m5-ui-control`.
+
+**Finding 1 (untested, blocking) - became T10.** `src/Economicon.UI/ScreenCopy.Rows.cs:148` clamps a table's
+rows to the row limit on the rows-on-show path, which is the path every default `ui:tree` read takes
+(`fromRow` defaults to `TheRowsOnShow`). Nothing in the repo tests that clamp. The adversary mutated
+`Math.Min(rows.LaidOut, RowLimit)` to `rows.LaidOut` and the whole fast gate stayed green (`GREEN in 518.4s`,
+`Economicon.UI.Tests` 1,602 passed): a table laying out more rows than the limit would answer with every one
+of them while still reporting `"limit": 50` and `"next": null`, an unbounded answer that contradicts itself,
+on the default path. Only the paged path is pinned, and only incidentally inside
+`ScrollingAndSortingByIdAllocationTests`. Both host screens carry 3-row tables, so no control-API test
+reaches it either. Bounded output by default is one of goal.md's *Decisions already made* and T5's third
+acceptance line, so this is a task, not a follow-up. The code is correct; the task adds the test.
+
+**The full gate was red here, on a pre-existing race, not on this goal.**
+`pwsh -NoProfile -File scripts/check.ps1 -Full` came back `RED in 1,243.4s` on
+`HostControlTests.Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom`, inside the nested
+gate `PublicApiGateTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen` runs
+(`PublicationTick Expected: greater than 7 But was: 7`). That test comes from `m4-control-screenshots`, is
+unchanged by this goal and is present at the merge base `6b355fe9`; the only change this goal makes to
+`src/DrivenHost/HostControl.cs` is moving `TryOpenTheArguments` out to `AskedArguments.TryOpen`, with no
+behaviour change. It races a background publisher against a file write and loses under load: it passed here
+on its own (`Failed: 0, Passed: 1`), and the adversary saw the same thing - red once on a 44%-busy PC,
+`GREEN in 227.1s` on a clean tree, 3/3 passing when its project runs alone, with every slow project green in
+Release (`Economicon.UI.Tests` 4/4, `Economicon.Cli.Tests` 257/257, `Economicon.RenderSmoke.Tests` 3/3). The
+nested gate runs the fast suite four times on one tree, so it is the most loaded moment the gate has, and it
+reaches that race on `main` exactly as it does here. Recorded as a follow-up against
+`m4-control-screenshots`, not a task here; the full gate is run again in round 2 to confirm.
+
+**Probes that held** (the adversary's, as evidence the suite bites): mutations killed by the suite include
+dropping the covered check, reading `disabled` off the hit test instead of state, dropping `TypeInto`'s
+keyboard check, dropping the half-screen `Count = 0` reset, dropping the scroll container's own state fields,
+answering an input with frame-1, lifting the 16-field-per-kind cap, resolving an unknown ID to the root, not
+clearing stale row state when a copy is reused, and defaulting `ui:tree`'s `fromRow` to 0. `DefaultLimit`
+cannot change silently (RS0017). Four agent threads x 25 reads against a live frame loop gave 100 whole,
+self-consistent answers. The JSON is byte-identical under `InvariantCulture`, `de-DE` and `tr-TR`. Its own
+light timing runs (Release, PC not idle) put a 200-widget answer at 0.189 ms median / 6.46 ms max with 0 bytes
+on the asking thread, and 2,000 widgets at 3.046 ms median / 49.1 ms max, all inside the 13.9 ms frame and
+100 ms answer budgets; T9's owner-PC timings stay open as goal.md directs.
+
+**Notes for review: all five accounted for.** The adversary confirmed each of the five lines
+`check.ps1` reports has a reason in progress.md (the two `PublicAPI.Unshipped.txt` files under T1/T2/T3/T5/T6,
+the three `.verified.txt` goldens under T2/T3/T5) and that no process file, CI file, package or test was
+changed, removed, renamed or skipped: `git diff --diff-filter=DR` shows one source-file rename only.
+
+**Follow-ups the round added** (none is a task; the goal's own use reaches none of them):
+- `HostControlTests.Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom` races under
+  load; a follow-up against `m4-control-screenshots`, whose test it is.
+- `econ call ui:click --widget ghost` answers `{"refusal":"noSuchWidget"}` with exit code 0, so a shell
+  chaining with `&&` does not notice a refused input; only a bad argument exits 3. A5 records that choice.
+- `ui:scroll --notches -2147483648` wraps `notches * wheelStep` and scrolls the wrong way instead of being
+  refused or saturating.
+- `WidgetOf("/00")` resolves to the same widget as `WidgetOf("/0")`, so a place is not a canonical name.
+- `ScreenCopyJson.Write` allocates a fresh `Utf8JsonWriter` per call (114 KB at 200 widgets, 2.17 MB at
+  2,000) and is now used only by its own test; `ScreenReads` keeps a writer. T2's follow-up already names it.
+- One read/input slot and one `ScreenCopy` in `ScreenReads` means two screens or two pages cannot be read at
+  once, and `ScreenControl`/`ScreenArguments` hold one optional second argument per method
+  (`TheSecondArgumentOf`), so the first input needing two extras rewrites that switch.
+- `ScreenControl.cs`, `ScreenArguments.cs` and `AskedArguments.cs` are compiled into each composing program
+  rather than shared, so a third host gets a third copy.
+- The owner's *How the owner will check it* says "see it change on screen", but a served screen is laid out
+  and never drawn (A11): the summary must say he sees the change in the data, not in a window.

@@ -151,6 +151,21 @@
       ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges"
+    },
+    {
+      "id": "T10",
+      "title": "Pin the row bound on the default read, the path every ui:tree takes",
+      "acceptance": [
+        "A test in tests/Economicon.UI.Tests holds a table that lays out more rows than the default row limit and reads it the way a default answer does (no fromRow asked): the answer holds at most the row limit, reports the table's full row total, and names the next row to ask for.",
+        "The test fails when the clamp on the rows-on-show path in src/Economicon.UI/ScreenCopy.Rows.cs is reverted to answering every laid-out row, and passes on the code as it stands; no production change is needed unless the probe shows one.",
+        "pwsh -NoProfile -File scripts/check.ps1 is green."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "why": "Adversary round 1 (2026-12-24): the row limit on the rows-on-show path is unprotected. The whole fast gate stayed green with the clamp mutated away, which would let a default answer carry every laid-out row while still reporting the limit and no next row. Bounded output by default is one of the goal's Decisions already made and T5's acceptance."
     }
   ]
 }
