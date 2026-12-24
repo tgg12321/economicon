@@ -1242,7 +1242,7 @@ Economicon.UI.ScreenCopy.IsFocused(int at) -> bool
 Economicon.UI.ScreenCopy.IsShown(int at) -> bool
 Economicon.UI.ScreenCopy.KindOf(int at) -> System.ReadOnlySpan<char>
 Economicon.UI.ScreenCopy.Limit.get -> int
-Economicon.UI.ScreenCopy.More.get -> bool
+Economicon.UI.ScreenCopy.Next.get -> int?
 Economicon.UI.ScreenCopy.ParentOf(int at) -> int
 Economicon.UI.ScreenCopy.PixelRectangleOf(int at) -> Economicon.UI.LaidOutRect
 Economicon.UI.ScreenCopy.RectangleOf(int at) -> Economicon.UI.LaidOutRect
@@ -1258,3 +1258,6 @@ const Economicon.UI.ScreenCopy.DefaultLimit = 200 -> int
 const Economicon.UI.ScreenCopy.LargestLimit = 2000 -> int
 virtual Economicon.UI.WidgetType.IsEnabled(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.TextOf(Economicon.UI.WidgetTree! tree, int widget) -> System.ReadOnlySpan<char>
+Economicon.UI.ScreenCopyJson
+static Economicon.UI.ScreenCopyJson.Write(Economicon.UI.ScreenCopy! copy, System.IO.Stream! output) -> void
+static Economicon.UI.ScreenCopyJson.WriteTo(System.Text.Json.Utf8JsonWriter! writer, Economicon.UI.ScreenCopy! copy) -> void

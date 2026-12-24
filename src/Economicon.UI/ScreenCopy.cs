@@ -44,8 +44,11 @@ public sealed class ScreenCopy
     /// <summary>How many widgets this copy holds, which is at most <see cref="Limit"/>.</summary>
     public int Count { get; private set; }
 
-    /// <summary>Whether the screen holds widgets past the ones in this copy.</summary>
-    public bool More => From + Count < Total;
+    /// <summary>
+    /// The widget the next copy of this screen should start at, or none when this copy reached the last one.
+    /// What every other bounded answer of this engine reports its next page by.
+    /// </summary>
+    public int? Next => From + Count < Total ? From + Count : null;
 
     /// <summary>
     /// Takes the screen <paramref name="tree"/> shows as it stands, at the frame numbered
