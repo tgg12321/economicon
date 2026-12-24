@@ -24,16 +24,15 @@ internal static class ModsOwnLines
     internal const int CharactersFromAMod = 4 * 1024;
 
     /// <summary>
-    /// The lines each mod of the run adds to the report, gathered before the manifest is rendered. Every one
-    /// of them is a mod's own code running in a process that is already failing, so they run on a thread of
-    /// their own with their own share of the limit: a mod that will never return costs the lines of the mods
-    /// after it and never the report, and whatever the mods before it wrote is in the manifest all the same.
+    /// The lines each mod of <paramref name="mods"/> adds, gathered before the manifest is rendered and
+    /// given up after <paramref name="limit"/>.
     /// </summary>
     internal static ImmutableArray<LinesAModWrote> Of(ImmutableArray<ModInTheRun> mods, TimeSpan limit)
     {
         // IsDefaultOrEmpty, not Length: a run that handed over an array it never made must not take the
-        // report down with it (ReportJson).
-        if (mods.IsDefaultOrEmpty)
+        // report down with it (ReportJson). No thread at all where no mod has lines to add, which is every
+        // run of the engine's own tools and every game whose mods leave the method alone.
+        if (mods.IsDefaultOrEmpty || TheFirstWithLines(mods) is not { } first)
         {
             return [];
         }
@@ -53,10 +52,25 @@ internal static class ModsOwnLines
         }
         catch (Exception failed)
         {
-            // There was not enough left to start the thread at all: no memory for one. The mods' lines cost
-            // their own place in the manifest and never the report.
-            return [new LinesAModWrote(mods[0], Lines: null, Cut: 0, failed.Message)];
+            // There was not enough left to start the thread at all: no memory for one. It is recorded
+            // against the mod that would have been asked first, as a mod that held the thread up is, so that
+            // a reader is told there are no lines and why; the mods' lines cost their own place in the
+            // manifest and never the report.
+            return [new LinesAModWrote(first, Lines: null, Cut: 0, failed.Message)];
         }
+    }
+
+    private static ModInTheRun? TheFirstWithLines(ImmutableArray<ModInTheRun> mods)
+    {
+        foreach (var mod in mods)
+        {
+            if (mod.ReportLines is not null)
+            {
+                return mod;
+            }
+        }
+
+        return null;
     }
 
     private static void FillIn(LinesAModWrote?[] written, ImmutableArray<ModInTheRun> mods)

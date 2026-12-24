@@ -809,3 +809,112 @@ found nothing stays as quiet as it was.
   not.
 - The engine's own log writer could keep private text out of the log file itself, not only out of the copy a
   report holds. Out of this goal: the log file is the run's own and never leaves the PC on its own.
+
+## 2026-12-24 - T7: Name the mod an error came from, and let a mod add its own lines
+
+A crash report now says which mod an error was raised in, lists every mod its stack passed through, and
+carries the lines each mod wrote about itself. A run publishes what the report needs through
+`CrashGuard.ModsInTheRun`: one `ModInTheRun` per module it loaded, each with the pack's id and version, the
+module's id, a type of the mod's own assembly, and the mod's own report-lines method. A module declares
+those lines by overriding `IModule.WriteCrashReportLines`, which is the same public module API the base game
+registers through, so nothing here is reachable only by the engine.
+
+The manifest gained three fields, after `error`: `modThatRaisedIt` (the pack id, version and module, or
+null), `modsInTheStack` (the same shape, innermost first, once each) and `modLines` (per mod: what it wrote,
+how many characters were cut, and why there is no more). The format version stays 1: fields were added, none
+moved or went. A report of a run that did not end writes null and two empty lists - that process is gone and
+there is nobody left to ask.
+
+### Decision: how a mod is found from an error (T7, 2026-12-24)
+**Options:**
+- *The assembly behind each stack frame (chosen).* `new StackTrace(error).GetFrames()`, then
+  `frame.GetMethod()?.Module.Assembly`, compared against the assembly each mod's handed-over type is in. A
+  pack's code is loaded into a context of its own (`src/Economicon.Mods/PackAssemblies.cs:17`), so two packs
+  shipping one file are two assemblies and each is named as itself - which the loader's own tests already
+  care about (`testmods/TestMod.Rebuilt.One`, `.Two`).
+- *The load context each frame's assembly is in.* One step further and it would name a pack's private
+  libraries too, but it makes a second project name the runtime's assembly loading, which
+  `tests/Economicon.Quality.Tests/AssemblyLoadingStaysInTheLoaderTests.cs:18` keeps to the loader alone, and
+  it names the pack that lent a library rather than the pack that called it. Tried first, and dropped when
+  that test failed on it.
+- *The module the world says was running.* `WorldFault.Module` (`src/Economicon.Sim/WorldFault.cs:13`) is
+  already there and needs no stack at all, but it only knows a failure inside a tick: a mod's own thread, its
+  loading and its setup would name nobody.
+
+**Sources:** the repo's own loader and quality rule, at the lines above;
+https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.stackframe.getmethod (its
+`RequiresUnreferencedCode` says "Metadata for the method might be incomplete or removed. Consider using
+DiagnosticMethodInfo.Create instead");
+https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.diagnosticmethodinfo (the trim-safe stand-in
+carries `DeclaringAssemblyName`, `DeclaringTypeName` and `Name` - names only, no assembly, so it cannot tell
+two packs' copies of one file apart). The experiment: a test loads one mod file into two load contexts and
+the report names each as itself
+(`Write_ForAnErrorWhoseStackPassesThroughTwoMods_NamesTheOneItWasRaisedIn_AndKeepsBoth`).
+
+**Chosen:** The assembly behind each frame, walked innermost first and through the errors inside the error,
+because the engine hands a failure on wrapped in what it was doing and the raise is in the error at the
+bottom of that chain. The first mod found is the one it was raised in, so one ordered list answers both
+questions the task asks.
+
+### What a trimmed build does with this
+The native build games ship as loads no pack code at all: `PackCodeSet` makes no load context when
+`RuntimeFeature.IsDynamicCodeSupported` is false (`src/Economicon.Mods/PackCodeSet.cs:32,59`), and such a run
+refuses every pack that carries code. So a run whose frames the trimmer stripped has no mods to name, and the
+walk finds nothing because there is nothing to find. That is why the one suppression below is sound.
+
+### Evidence
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 123.7s (build 25.2s, fast tests 91.1s, guard scan 7.0s),
+with two new notes, both answered below. Nine tests in `ModsInAReportTests`, one per acceptance item:
+`Write_ForAnErrorRaisedInAModsCode_NamesThePackItCameFromAndTheModule` (a module of a mod loaded from its
+file, registered into a world, raising from a tick) and
+`Write_ForAnErrorNoModsCodeIsIn_NamesNoMod` (1 and 2);
+`Write_ForAnErrorWhoseStackPassesThroughTwoMods_NamesTheOneItWasRaisedIn_AndKeepsBoth` and
+`Write_ForAnErrorWithAModsOwnErrorInsideIt_NamesTheModTheInnerOneWasRaisedIn` (3);
+`Write_ForAModThatAddsItsOwnLinesThroughItsModule_HoldsThemAgainstThatMod`,
+`Write_ForAModWritingMoreThanAReportHoldsOfOne_KeepsTheBoundAndSaysWhatWasCut`,
+`Write_ForAModWhoseLinesNeverCome_SaysSoAndStillHoldsEverythingElse` and
+`Write_ForAModThatAddsNoLines_HoldsNoneForIt` (4);
+`Write_ForAModWhoseLinesThrow_RecordsItAgainstThatModAndWritesTheNextModsLines` (5).
+
+**Looked at, not only tested.** Read the manifest of a report written from a world whose mod threw on a
+tick: the stack begins `at TestMod.Throws.Jams.Now()` and `modThatRaisedIt` is
+`{"id": "testthrows", "version": "1.4.0", "module": "testthrows:jamming-till"}`, with the same entry as the
+one line of `modsInTheStack`. Read another whose first mod threw while writing its lines: `modLines` holds
+that mod with `"notWritten": "the till has no paper"` and the next mod with its line in full, and the error
+is complete beside them. Then crashed `Economicon.CrashSmoke` on the simulation thread for real: it reported
+tick 7, named no mod and left both lists empty, which is what a run with no mods must leave.
+
+**Notes for review, with reasons.** Two new:
+- `src/Economicon.Reports/ModsInTheStack.cs:70`, `UnconditionalSuppressMessage` for IL2026 on
+  `StackFrame.GetMethod()`: the method behind a frame is the only way to the assembly it was built from, and
+  the trim-safe stand-in gives names and no assembly. A trimmed build loads no pack code, so it has no mods
+  to name (see above); the justification on the attribute says so and points here.
+- `tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj:11`, `IsAotCompatible` cleared: the mod
+  tests load a mod's assembly from its file and reach a type of it by name, which is what the pack loader
+  does and what the trim and ahead-of-time analysers refuse. A test assembly is never trimmed and never
+  published ahead of time; the loader the engine ships stays under the analysis.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: one line, `IModule.WriteCrashReportLines`, the public module
+  API a mod adds its report lines through.
+- `src/Economicon.Reports/PublicAPI.Unshipped.txt`: `ModInTheRun` and `CrashGuard.ModsInTheRun`, which a game
+  or a host hands the run's mods over through.
+
+**Changed tests, with reasons.** None removed, skipped or weakened. `AWorldToRecord` is now `AWorldToRun` and
+takes the modules to build with, because a second test needs a world whose tick throws and not a recorded
+one; `RecordedRunTests` follows the rename and is otherwise untouched. `AShortLimit` in `CrashReportTests`
+names the new share of the time limit.
+
+**Routine choices** (one line each). Gathering a mod's lines moved out of `CrashReport` into `ModsOwnLines`,
+because the file would have gone past the 400-line limit. `InnerErrorsOf` moved out of `CrashManifest` into
+`InnerErrors`, because the walk for a mod reads the same chain the manifest writes and neither should keep a
+copy of the rule. A mod that wrote nothing, cut nothing and threw nothing gets no line in `modLines`: it is
+already in the report's list of what the run had loaded.
+
+**Follow-ups noticed (not tasks).**
+- No host hands the guard its mods yet: `CrashGuard.ModsInTheRun` is published by a run, and the only run in
+  this repo that installs a guard is the smoke program, which loads no packs. The host task (T9) is where a
+  real game's list comes from; a game repo does it through the same property.
+- A frame of a pack's private library names no mod on its own (the frame below it, the pack's own call,
+  does). Covering it would mean handing over every assembly a pack loaded, which the loader already lists in
+  `CodePack.Hashed`.
+- A mod that holds the lines thread past its share stops the mods after it from being asked. A reader sees
+  the mods that answered and the one that held it up, and nothing about the rest.

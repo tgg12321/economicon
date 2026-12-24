@@ -176,3 +176,54 @@ the price of never removing what this start just wrote.
 `DOTNET_DbgEnableMiniDump=1` themselves, and that stays their choice and not the engine's.
 
 **To change it later:** A line in whatever the game launches with. No code here depends on it.
+
+## A9 (T7, 2026-12-24): The mod an error came from is found by the assembly each frame was built from
+
+**Question:** How does a report tell which mod an error was raised in, when the error is just an exception
+and a mod is just code the run loaded?
+
+**Options:**
+- *By the assembly behind each frame of the stack (chosen).* The run hands the guard one entry per module it
+  loaded, each with a type of that mod's own assembly; the report walks the error's frames, asks each for the
+  assembly it was built from, and names the mod whose assembly matches. Two packs shipping the same file are
+  two assemblies, because each pack's code is loaded into a context of its own, so each is still named as
+  itself.
+- *By the load context each frame's assembly was loaded into.* The same walk, one step further: a pack's
+  private libraries are in the pack's own context too, so a frame of a library no manifest names would be
+  named as that pack. It would also make a second place in the engine name the runtime's assembly loading,
+  which one rule says only the loader may do, and a pack that lends a library to another pack would have the
+  lender named for the borrower's call.
+- *By the module the world says was running.* The world already records which module's system failed, so a
+  tick's failure needs no stack at all - but it covers only a failure inside a tick, and a mod's own thread,
+  its loading and its setup would name nobody.
+
+**Chosen:** The assembly behind each frame. It needs nothing of the loader, names the mod whose own code made
+the call in every case the goal reaches, and still tells two builds of one mod apart. A frame of a pack's
+private library names no mod by itself; the frame below it is the mod's own call, which is the mod a reader
+is looking for.
+
+**To change it later:** One method reads a frame's assembly (`ModsInTheStack.ModOf`). What a run hands over
+would have to carry more than one type per module to cover a pack's other assemblies, which is an addition to
+the public list and not a change to it.
+
+## A10 (T7, 2026-12-24): A mod gets 4,096 characters and one second of a report between them
+
+**Question:** How much of a crash report may a mod's own lines take, in size and in time?
+
+**Options:**
+- *4,096 characters per mod, one second for all mods together (chosen).* Room for a mod to say what it was
+  doing and the numbers that go with it. The lines of every mod run on one thread with one share of the five
+  seconds a report has, beside the share the recent log has and the share the command log has, leaving two
+  seconds for the manifest itself.
+- *A share of the time each.* A run with thirty mods would either give each too little to be worth having or
+  take the whole report's time; and a thread apiece in a process that may be out of memory is the one thing
+  a report should not ask for.
+- *No bound on size, a bound on time only.* A mod writing in a loop would fill the disk the report is being
+  written to, which is exactly what a report must not make worse.
+
+**Chosen:** The pair above. What a mod writes past its characters is counted and dropped, and the count is in
+the report against that mod; a mod that holds the thread past the share is recorded as having taken too long
+and the mods after it are not asked, which the report says by naming only what it has.
+
+**To change it later:** Both are one constant each (`ModsOwnLines.CharactersFromAMod`,
+`ReportTimeLimit.Default`). Reports already written are unaffected: each says what it cut.
