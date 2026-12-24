@@ -1,0 +1,15 @@
+// The mod's own screen: a column of the engine's own kind holding a bar of the mod's own kind, named by the
+// ID the mod registered it under. The bar's 'warmest' is a property no engine def type has a name for, so
+// the entry is written under the def type the mod declares (testmod:warmth-bar-widget).
+[
+  { "type": "engine:screen", "id": "testmod.floor:warmth" },
+  { "type": "engine:widget", "id": "testmod.floor:body",
+    "screen": "testmod.floor:warmth", "kind": "engine:column",
+    "width": { "pixels": 200 }, "height": { "pixels": 60 } },
+  { "type": "engine:widget", "id": "testmod.floor:heading",
+    "screen": "testmod.floor:warmth", "kind": "engine:text", "holder": "testmod.floor:body",
+    "text": "Warmth", "height": { "pixels": 16 } },
+  { "type": "testmod:warmth-bar-widget", "id": "testmod.floor:bar",
+    "screen": "testmod.floor:warmth", "kind": "testmod:warmth-bar", "holder": "testmod.floor:body",
+    "warmest": 20, "width": { "pixels": 160 }, "height": { "pixels": 24 } }
+]

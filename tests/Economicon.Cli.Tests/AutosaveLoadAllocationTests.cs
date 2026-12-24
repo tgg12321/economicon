@@ -47,6 +47,12 @@ public class AutosaveLoadAllocationTests
     /// <summary>The run's last measured save, which is the one a run may deliberately collect through.</summary>
     private const int LastSaveTick = WarmUpTicks + MeasuredTicks - 1;
 
+    /// <summary>
+    /// The runs the larger world may take before one of its saves is written with no collection in its window.
+    /// The macOS machine once landed one in all three saves of a run, and a rerun of the same commit passed.
+    /// </summary>
+    private const int MostRuns = 4;
+
     /// <summary>Long enough that only a save that is never written runs it out.</summary>
     private static readonly TimeSpan LongEnoughForASave = TimeSpan.FromSeconds(30);
 
@@ -83,7 +89,7 @@ public class AutosaveLoadAllocationTests
     public void Saves_OfAWorldSixteenTimesTheSize_AllocateOnTheWritingThreadOnlyForTheirChunks()
     {
         var small = SavesOfAGridOf(SmallGrid, collectThroughTheLastSave: true);
-        var large = SavesOfAGridOf(LargeGrid, collectThroughTheLastSave: false);
+        var large = SavesWithOneNoCollectionLandedIn(LargeGrid);
 
         Assert.Multiple(() =>
         {
@@ -150,6 +156,20 @@ public class AutosaveLoadAllocationTests
         }
 
         return told.ToString();
+    }
+
+    // The saves of the larger world, run again while every one of them reads over the bound. A reading is only
+    // ever too high, so one under the bound settles it, and a save that really allocates more is over it in
+    // every run and still fails.
+    private static (long UncompressedBytes, List<long> Saves) SavesWithOneNoCollectionLandedIn(int side)
+    {
+        var (uncompressed, saves) = SavesOfAGridOf(side, collectThroughTheLastSave: false);
+        for (var run = 1; run < MostRuns && Lowest(saves) > BoundFor(uncompressed); run++)
+        {
+            saves.AddRange(SavesOfAGridOf(side, collectThroughTheLastSave: false).Saves);
+        }
+
+        return (uncompressed, saves);
     }
 
     // One run at a grid of that width and height, and what the writing thread counted for each measured save.

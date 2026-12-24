@@ -27,7 +27,9 @@ public sealed partial class LineChartWidget
     private readonly ChartPlot _plot;
 
     private ChartSeries[] _series = [];
-    private Rgba[] _colours = [];
+    // A series the caller left no colour for is drawn in the one the theme gives the chart, which is
+    // read every frame, so a theme that changed reaches the series in the same frame it reaches the plot.
+    private Rgba?[] _colours = [];
     private int[] _drawnPerSeries = [];
 
     // The reading of each series the note last said, so that a pointer resting on the same reading writes no
@@ -87,9 +89,12 @@ public sealed partial class LineChartWidget
     /// reduces the series to its own plot from then on, so the caller only appends points to it.
     /// </summary>
     /// <param name="series">The history to draw; the caller keeps appending to it.</param>
-    /// <param name="colour">The colour to draw it in, alpha premultiplied, as a sprite's tint is.</param>
+    /// <param name="colour">
+    /// The colour to draw it in, alpha premultiplied, as a sprite's tint is, or nothing to leave it to the
+    /// theme, which draws it in the accent of the chart's own style.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="series"/> is null.</exception>
-    public int Add(ChartSeries series, Rgba colour)
+    public int Add(ChartSeries series, Rgba? colour)
     {
         ArgumentNullException.ThrowIfNull(series);
 
@@ -113,12 +118,15 @@ public sealed partial class LineChartWidget
         return _series[series];
     }
 
-    /// <summary>The colour a series is drawn in.</summary>
+    /// <summary>
+    /// The colour a series is drawn in: the one it was added with, or the one the theme gives the chart where
+    /// it was added with none.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The chart has no series of that number.</exception>
     public Rgba ColourOf(int series)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(series);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(series, _series.Length);
-        return _colours[series];
+        return _colours[series] ?? _plot.Ink;
     }
 }

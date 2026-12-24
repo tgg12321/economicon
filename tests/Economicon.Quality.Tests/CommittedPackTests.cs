@@ -40,7 +40,11 @@ public class CommittedPackTests
     /// The engine's own navigation pack sorts ahead of every other committed pack but the engine's own audio
     /// pack, which opens the order from the day the engine shipped volume buses as data
     /// (work/engine-audio/progress.md, T3), and the mod that rebinds the navigation keys sits where its ID
-    /// puts it rather than after it (work/m5-keyboard-text-entry/progress.md, T3). A pack
+    /// puts it rather than after it (work/m5-keyboard-text-entry/progress.md, T3).
+    /// The five that showed a data mod changing a screen came
+    /// in as a pack of screens and four mods of it, two of them mods of the mod: each of the two whose ID
+    /// puts it right after the pack it depends on follows that dependency, and the other two sit where their
+    /// IDs put them (work/m5-layout-files/progress.md, T6). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
@@ -59,11 +63,20 @@ public class CommittedPackTests
         "idlegame.odd-workshops IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
+
+        // The pack of the mod that carries code of its own, whose layout file names a widget kind that mod
+        // registered (work/m5-layout-files/progress.md, T7). Its ID sorts ahead of every testpack.
+        "testmod.floor IdTieBreak -",
         "testpack.base IdTieBreak -",
         "testpack.a-mod FollowsDependency testpack.base",
         "testpack.asks-for-any-version IdTieBreak -",
         "testpack.asks-for-versions IdTieBreak -",
         "testpack.bindings IdTieBreak -",
+        "testpack.floor IdTieBreak -",
+        "testpack.floor-broken FollowsDependency testpack.floor",
+        "testpack.floor-mod IdTieBreak -",
+        "testpack.floor-clash FollowsDependency testpack.floor-mod",
+        "testpack.floor-later IdTieBreak -",
         "testpack.fonts-base IdTieBreak -",
         "testpack.fonts-mod FollowsDependency testpack.fonts-base",
         "testpack.rebind IdTieBreak -",

@@ -1,3 +1,3 @@
-**Now:** Claude reading and clicking the screens is finished; screens described in mod files is next
+**Now:** Screens described in mod files is finished; the sample screen and developer tools come next
 **Health:** on-track
-**Updated:** 2026-12-24T15:45:00Z
+**Updated:** 2026-12-24T22:10:00Z

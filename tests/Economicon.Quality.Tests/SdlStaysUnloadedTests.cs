@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Economicon.Cli;
 using NUnit.Framework;
 
@@ -9,13 +10,17 @@ namespace Economicon.Quality.Tests;
 /// <summary>
 /// econ brings presentation along for its presentation bench suite, and a verb that does not render still
 /// starts no SDL: the native library is never loaded and SDL never runs (goal.md of
-/// work/m4-platform-input, *Done when*, "Verbs that do not render start no SDL"). One process, in one test,
-/// because what it reads is of the process and not of a call: SDL loaded by an earlier verb would still be
-/// there for the next.
+/// work/m4-platform-input, *Done when*, "Verbs that do not render start no SDL"). Checking a pack's screens is
+/// such a verb and the one that reaches furthest into presentation: it loads the retained UI to read a layout
+/// and still starts nothing of the window system (goal.md of work/m5-layout-files, *Visible*). One process, in
+/// one test, because what it reads is of the process and not of a call: SDL loaded by an earlier verb would
+/// still be there for the next.
 /// </summary>
-// Nothing else in this assembly starts SDL, and this fixture runs beside no other, so what the process has
-// loaded is this test's own doing. Of the slow tier: starting SDL and finding the machine's gamepads takes
-// about a second (work/m4-platform-input/progress.md, T4).
+// Nothing else in this assembly starts SDL, and this fixture runs beside no other, so SDL in the process is
+// this test's own doing. The engine's managed assemblies are another matter: other fixtures load them, so
+// the one reading that needs them unloaded first takes it in a load context of its own (EconOfItsOwn). Of
+// the slow tier: starting SDL and finding the machine's gamepads takes about a second
+// (work/m4-platform-input/progress.md, T4).
 [NonParallelizable]
 [Category("Slow")]
 public class SdlStaysUnloadedTests
@@ -27,10 +32,37 @@ public class SdlStaysUnloadedTests
     // presentation (EngineDescription).
     private const string ThePresentationAssembly = """{"name":"Economicon.Platform","tier":null,"presentation":true}""";
 
+    private const string AManifest = """
+        {
+          "id": "screens",
+          "version": "1.0.0",
+          "gameVersions": "(,)",
+          "dependencies": []
+        }
+        """;
+
+    private const string AScreenOfTwoWidgets = """
+        [
+          { "type": "engine:screen", "id": "screens:main" },
+          { "type": "engine:widget", "id": "screens:body", "screen": "screens:main",
+            "kind": "engine:column" },
+          { "type": "engine:widget", "id": "screens:greeting", "screen": "screens:main",
+            "kind": "engine:text", "holder": "screens:body", "text": "Trade" }
+        ]
+        """;
+
+    // Declared, not suppressed: the screen check runs out of a load context of its own, which is loading an
+    // assembly nothing references (EconOfItsOwn), and no test of this project is trimmed.
+    [RequiresUnreferencedCode("Runs the screen check out of a load context of its own.")]
     [Test]
-    public void EconInfoAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt()
+    public void EconInfoEconContentValidateAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt()
     {
         Assert.That(WhateverNamesSdl(), Is.Empty, "something had started SDL before this test ran");
+
+        // The screen check first, so that the retained UI being loaded afterwards is this verb's own doing
+        // and nothing else's.
+        ValidateAPackOfScreens();
+
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -56,6 +88,40 @@ public class SdlStaysUnloadedTests
         runFrame(0);
 
         Assert.That(WhateverNamesSdl(), Contains.Item("SDL3-CS"));
+    }
+
+    // econ content validate over a pack whose one screen is a container holding a text widget: reading a
+    // layout is what makes this verb load the retained UI, and nothing of it reaches a window. The verb runs
+    // out of a load context of its own (EconOfItsOwn), so the assemblies it pulls in are this run of it and
+    // nothing else: by the time a whole run of this assembly reaches this fixture, other fixtures have
+    // loaded Economicon.UI into the default context, where no "not loaded before" reading is left to take.
+    [RequiresUnreferencedCode("Runs the screen check out of a load context of its own.")]
+    private static void ValidateAPackOfScreens()
+    {
+        var pack = Path.Combine(Path.GetTempPath(), $"economicon-screens-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(pack, "defs"));
+        try
+        {
+            File.WriteAllText(Path.Combine(pack, "pack.json"), AManifest);
+            File.WriteAllText(Path.Combine(pack, "defs", "screens.json"), AScreenOfTwoWidgets);
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            var econ = new EconOfItsOwn();
+
+            var exitCode = econ.Run(["content", "validate", pack, "--json"], output, error);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(Ok), error.ToString());
+                Assert.That(econ.Loaded, Contains.Item("Economicon.UI"));
+                Assert.That(econ.Loaded.Where(NamesSdl), Is.Empty, "econ content validate loaded SDL");
+                Assert.That(WhateverNamesSdl(), Is.Empty, "econ content validate loaded SDL");
+            });
+        }
+        finally
+        {
+            Directory.Delete(pack, recursive: true);
+        }
     }
 
     // econ bench engine, stopped by a pair of options that say nothing together, which is read after the

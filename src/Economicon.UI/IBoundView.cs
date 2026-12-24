@@ -29,6 +29,13 @@ public interface IBoundView
     public static abstract BoundKind KindOf(int index);
 
     /// <summary>
+    /// How many columns the bound property at <paramref name="index"/> holds a row of, or zero for a property
+    /// that holds no rows. A content load reads it to check a table's written columns against the rows it is
+    /// bound to, before any screen is built from them.
+    /// </summary>
+    public static abstract int ColumnsOf(int index);
+
+    /// <summary>
     /// How often the bound property at <paramref name="index"/> has been set to a value other than the one it
     /// held. A binding writes into its widget when this moved, and leaves it alone when it did not.
     /// </summary>

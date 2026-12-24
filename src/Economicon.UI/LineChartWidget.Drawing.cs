@@ -97,7 +97,7 @@ public sealed partial class LineChartWidget
                 drawn = 2;
             }
 
-            list.AddPolyline(_polyline.AsSpan(0, drawn), width, _colours[series]);
+            list.AddPolyline(_polyline.AsSpan(0, drawn), width, _colours[series] ?? _plot.Ink);
             segments += drawn - 1;
         }
 
