@@ -35,6 +35,40 @@ public class CrashEndingAllocationTests
         Assert.That(allocated, Is.Zero);
     }
 
+    /// <summary>
+    /// While nothing is wrong a guard costs a frame and a tick nothing at all: it is installed once, its
+    /// marker is written off the frame thread and only when what a report would hold changes, and what a
+    /// frame reads of it - the way back, what the run has loaded - is one reference each (goal.md's budget).
+    /// </summary>
+    [Test]
+    public void AGuardWatchingARunThatIsWell_PerFrameAndPerTick_AllocatesNothing()
+    {
+        var reports = Directory.CreateTempSubdirectory("economicon-crash-frames-").FullName;
+        try
+        {
+            using var guard = CrashGuard.Install(reports, TimeProvider.System, () => 0);
+
+            var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => AFrameAndATick(guard));
+
+            Assert.That(allocated, Is.Zero);
+        }
+        finally
+        {
+            Directory.Delete(reports, recursive: true);
+        }
+    }
+
+    // What a frame and a tick ask the guard for: a tick does the work the guard will be asked about if it
+    // fails, and a frame reads what the run published to decide whether to offer the way back.
+    private static void AFrameAndATick(CrashGuard guard)
+    {
+        guard.OnThread(EngineThread.Simulation, static () => { });
+        _ = guard.Facts;
+        _ = guard.Machine;
+        _ = guard.LastGoodSave;
+        _ = guard.LogFile;
+    }
+
     // Written to nowhere at all, so that what is measured is the engine's own path to the words and not the
     // console's encoding of them.
     private static void SayTheRunEnded()

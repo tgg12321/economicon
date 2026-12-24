@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Reports.Tests;
+
+/// <summary>
+/// The marker file of the run this process is: written as the run starts, written again as what a report of
+/// it would hold changes, and gone once the run has ended properly.
+/// </summary>
+public class RunMarkerFileTests
+{
+    /// <summary>A write goes to a thread from the pool; a second of waiting means it never happened.</summary>
+    private static readonly TimeSpan UntilItIsWritten = TimeSpan.FromSeconds(5);
+
+    private string _reports = string.Empty;
+    private int _wroteOn;
+
+    [SetUp]
+    public void MakeAReportsFolder() =>
+        _reports = Directory.CreateTempSubdirectory("economicon-run-marker-").FullName;
+
+    [TearDown]
+    public void RemoveTheReportsFolder() => Directory.Delete(_reports, recursive: true);
+
+    [Test]
+    public void Write_AsARunStarts_LeavesOneMarkerHoldingWhatThatRunsReportIsMadeOf()
+    {
+        using var marker = new RunMarkerFile(_reports);
+
+        marker.Write(ARunThatHasSavedOnce(), logFile: "runs/today/log.jsonl");
+
+        var written = TheOneMarker();
+        Assert.Multiple(() =>
+        {
+            Assert.That(written.ProcessId, Is.EqualTo(Environment.ProcessId));
+            Assert.That(written.Facts.Game, Is.EqualTo("1.4.0"));
+            Assert.That(written.LogFile, Is.EqualTo("runs/today/log.jsonl"));
+            Assert.That(written.LastGoodSave, Is.EqualTo("saves/harvest.esav"));
+            Assert.That(written.MachineFingerprint, Is.EqualTo(RunMarker.FingerprintOfThisMachine()));
+        });
+    }
+
+    /// <summary>
+    /// The frame thread never waits on a disk (goal.md's budget), and a game publishes its save from wherever
+    /// it writes one - which may be the frame. So every write after the first goes to a thread of its own.
+    /// </summary>
+    [Test]
+    public void Publish_FromTheThreadTheRunIsOn_WritesTheMarkerOnAnotherThread()
+    {
+        using var marker = new RunMarkerFile(_reports, NoteTheThreadAndOpen);
+
+        marker.Publish(ARunThatHasSavedOnce(), logFile: null);
+
+        Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref _wroteOn) != 0, UntilItIsWritten), Is.True);
+        Assert.That(Volatile.Read(ref _wroteOn), Is.Not.EqualTo(Environment.CurrentManagedThreadId));
+    }
+
+    // What a report of the run would hold changes as the run goes on - content loaded, a mod added, a save
+    // written - and what a later start reports is the run as it last was.
+    [Test]
+    public void Publish_AfterTheRunSavedAgain_LeavesTheLastPictureOfIt()
+    {
+        using var marker = new RunMarkerFile(_reports);
+        marker.Write(ARunThatHasSavedOnce(), logFile: null);
+
+        marker.Publish(ARunThatHasSavedOnce() with { LastGoodSave = "saves/midwinter.esav" }, logFile: null);
+
+        Assert.That(
+            SpinWait.SpinUntil(
+                () => string.Equals(
+                    TheMarkerIfItReads()?.LastGoodSave, "saves/midwinter.esav", StringComparison.Ordinal),
+                UntilItIsWritten),
+            Is.True);
+    }
+
+    [Test]
+    public void Remove_OnARunThatEndedProperly_LeavesNothingForALaterStartToFind()
+    {
+        var marker = new RunMarkerFile(_reports);
+        marker.Write(ARunThatHasSavedOnce(), logFile: null);
+
+        marker.Dispose();
+
+        Assert.That(RunMarkerFile.In(_reports), Is.Empty);
+    }
+
+    /// <summary>
+    /// A run has to start where nothing can be written - its own report says so when it crashes (goal.md) -
+    /// so a marker that cannot be written costs the notice and never the run.
+    /// </summary>
+    [Test]
+    public void Write_WhereTheReportsFolderCannotBeMade_LeavesTheRunToGoOn()
+    {
+        var nowhere = Path.Combine(_reports, "not-a-folder");
+        File.WriteAllText(nowhere, "a file stands where the reports folder would go");
+        using var marker = new RunMarkerFile(nowhere);
+
+        Assert.DoesNotThrow(() => marker.Write(ARunThatHasSavedOnce(), logFile: null));
+        Assert.That(RunMarkerFile.In(nowhere), Is.Empty);
+    }
+
+    /// <summary>
+    /// Two starts at once - a game and the engine's own tools - must not both report the one run that died:
+    /// the marker is taken on by whichever moves it first, and the other finds nothing to move.
+    /// </summary>
+    [Test]
+    public void Claim_OfOneMarkerByTwoStarts_IsWonOnceAndLeavesTheOtherNothing()
+    {
+        using var marker = new RunMarkerFile(_reports);
+        marker.Write(ARunThatHasSavedOnce(), logFile: null);
+        var path = RunMarkerFile.In(_reports)[0];
+
+        var first = RunMarkerFile.Claim(path);
+        var second = RunMarkerFile.Claim(path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.Not.Null);
+            Assert.That(second, Is.Null);
+            Assert.That(File.Exists(first!), "the start that won it has the marker to report from");
+        });
+    }
+
+    [Test]
+    public void In_AFolderNoRunHasWrittenIn_IsEmptyRatherThanAFailure()
+    {
+        Assert.That(RunMarkerFile.In(Path.Combine(_reports, "no-such-folder")), Is.Empty);
+    }
+
+    private static CrashedRun ARunThatHasSavedOnce() =>
+        new(new CrashFacts { Game = "1.4.0" }) { LastGoodSave = "saves/harvest.esav" };
+
+    private FileStream NoteTheThreadAndOpen(string path)
+    {
+        Volatile.Write(ref _wroteOn, Environment.CurrentManagedThreadId);
+        return new FileStream(path, FileMode.Create, FileAccess.Write);
+    }
+
+    private RunMarker TheOneMarker()
+    {
+        Assert.That(
+            SpinWait.SpinUntil(() => TheMarkerIfItReads() is not null, UntilItIsWritten),
+            Is.True,
+            "a marker this build wrote is one it can read");
+        return TheMarkerIfItReads()!;
+    }
+
+    // None while the marker is being moved into place, which is the one moment a reader cannot open it.
+    private RunMarker? TheMarkerIfItReads()
+    {
+        var markers = RunMarkerFile.In(_reports);
+        Assert.That(markers, Has.Length.LessThan(2), "one run, one marker");
+        try
+        {
+            return markers.Length == 1 ? RunMarker.Parse(File.ReadAllBytes(markers[0])) : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+}
