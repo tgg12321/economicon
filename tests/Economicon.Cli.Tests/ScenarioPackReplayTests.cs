@@ -24,6 +24,14 @@ public class ScenarioPackReplayTests
     private const int OverOtherContent = 3;
     // What a file the reader refuses as a replay at all leaves the shell.
     private const int CannotReadTheFile = 2;
+    // What a run whose claim did not hold leaves the shell (design section 9).
+    private const int ScenarioFailed = 1;
+
+    // A count the sample pack's shelf never holds, so a run claiming it fails on the claim and not on a rule.
+    private const int NotWhatThePackShelves = DefsOfTheSamplePack + 1;
+
+    // The bundle a failing run leaves beside its report, as the engine names the file.
+    private const string TheBundleFile = "failure.ebun";
 
     // The ID the sample base pack's manifest declares, which a refusal over it names it by.
     private const string ThePackOfTheRun = "sample";
@@ -206,6 +214,28 @@ public class ScenarioPackReplayTests
         });
     }
 
+    // The bug this catches: a run over packs whose claim fails making its failure bundle out of its own
+    // replay with none of the content it ran over named, so the playback that bundle is built from is
+    // refused as recorded elsewhere - and the verb leaves a stack trace where the claim it failed should be.
+    [Test]
+    public void Run_OverAPackWhoseClaimFails_BundlesTheFailure_AndSaysNoMoreThanTheClaim()
+    {
+        var path = _scenarios.Write(ShelfScenario(overThePack: true, shelved: NotWhatThePackShelves));
+
+        var code = TheVerb(
+            ["run", path, "--runs", _runs.Path, "--threads", OneThread], out var output, out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ScenarioFailed), error);
+            Assert.That(error, Does.Not.Contain("   at Economicon."), "a stack trace is not an error message");
+            Assert.That(output, Does.Contain("shelf:stock/0/0"), "the claim that failed");
+            Assert.That(
+                File.Exists(Path.Combine(_runs.Runs()[0], TheBundleFile)),
+                "the run left no bundle of the failure");
+        });
+    }
+
     // A pack that is no pack is the command line's fault and is said as one, with the fault's own stage,
     // pack and file, before anything is played back.
     [Test]
@@ -284,7 +314,7 @@ public class ScenarioPackReplayTests
     private static string Named(string pack) =>
         FormattableString.Invariant($"\"{pack.Replace('\\', '/')}\"");
 
-    private static string ShelfScenario(bool overThePack) =>
+    private static string ShelfScenario(bool overThePack, int shelved = -1) =>
         $$"""
         {
           "formatVersion": 3,
@@ -299,7 +329,7 @@ public class ScenarioPackReplayTests
           "ticks": {{Ticks}},
           "settings": { "checkpointInterval": 2 },
           "assertions": [
-            { "select": "shelf:stock/0/0", "expected": {{(overThePack ? DefsOfTheSamplePack : 0)}} },
+            { "select": "shelf:stock/0/0", "expected": {{(shelved >= 0 ? shelved : overThePack ? DefsOfTheSamplePack : 0)}} },
             { "select": "shelf:stock/0/1", "expected": {{(overThePack ? CountOfTheThing : 0)}} }
           ]
         }
