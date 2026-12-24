@@ -1,3 +1,3 @@
-**Now:** One check fixed; one more to steady before the review, both about running on a busy PC
-**Health:** slowed
-**Updated:** 2026-12-24T15:29:58Z
+**Now:** Both busy-PC checks hold now; the whole test run is green and ready for review
+**Health:** on-track
+**Updated:** 2026-12-24T16:10:13Z

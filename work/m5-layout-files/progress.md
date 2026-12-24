@@ -1148,3 +1148,85 @@ plays (`scripts/agent-job.ps1`), so the test process read 24 processors and the 
 check that holds only while the set stands still, which is the one thing the workflow says a check on this PC
 may not be. It is not of this goal - it fails the same way on the commit the goal started from - but goal.md's
 *Done when* asks for a green full gate, so it earns a task rather than a follow-up: **T13**.
+
+## T13 (2026-12-24): econ info's line holds while the PC's cores are taken away
+
+**What changed.** The test that compares the whole `econ info --json` line
+(`tests/Economicon.Quality.Tests/EconProcessTests.cs:39`) now starts that econ knowing how many logical
+processors it may use, and builds the count in the expected line from the same reading. `RunningCommand.Start`
+takes the environment to set in the program it starts (one more argument, defaulted to none, so its other
+call sites are unchanged). No production code changed; the test still asserts the whole line, exit code and both streams, the
+job-thread count included.
+
+**Why it was red.** The count is the one fact about the machine in that line
+(`src/Economicon.Cli/JobThreads.cs:16`, the processors the process may use less one). The processors a process
+may use are fixed as it starts, so the test process and the econ it starts seconds later each read their own.
+On this PC they disagree: the agent job confines agent work to a set of processors, and the set it would be
+made with now is not the set the job that holds the running sessions was made with --
+`pwsh scripts/agent-job.ps1 -Show` printed `agents get processors 16-31 (mask 0xFFFF0000)` over members
+running at `affinity 0xFFFFFF00`, which is 16 against 24: exactly the two readings in the failure.
+
+**Decision record below**; three probes, each run in this session:
+- *The two readings differ, fix not yet in.* With every started program given 8 processors fewer
+  (`DOTNET_PROCESSOR_COUNT` in `RunningCommand`), the test failed on `"jobThreads":15` against an expected
+  `"jobThreads":23` -- the owner's failure, to the number.
+- *The pin beats what the machine would tell the child.* Inside the agent job, which allows 24 processors,
+  `econ info --json` reports `"jobThreads":23`; the same econ given 32 reports `"jobThreads":31`, and given 16
+  reports `"jobThreads":15`. So the count the test hands over wins over the job's own limit, in both
+  directions, which is what makes the line stand still. (Plain process affinity does not move the reading at
+  all on this machine: a pwsh at affinity `0xFFFF` started a child that still read 24. The job object is the
+  mechanism, not process affinity.)
+- *econ reporting a count that is not the default.* With `EngineDescription` reporting
+  `Environment.ProcessorCount` instead of `JobThreads.Default`, the test failed on `"jobThreads":24` against
+  an expected `"jobThreads":23`. So the assert still holds econ to the default for the processors it may use.
+
+**Evidence.**
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput"`:
+  1 passed, 205 ms.
+- `pwsh -NoProfile -File scripts/check.ps1`: build ok, fast tests ok, guard scan ok, GREEN in 125.4s.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: build ok, **all tests ok in 965.1s**, guard scan ok,
+  **GREEN in 1,111.3s**. This is the run the goal's *Done when* asks for, and the first green one on the
+  branch; the two runs before it failed on this one test.
+
+**What I looked at, not only the tests.** `econ info` by hand: `Runtime: .NET 10.0.16, 24 logical cores` /
+`Job threads by default: 23 (the logical cores less one, at least one)`, and the same econ told it may use 6
+printing `6 logical cores` / `Job threads by default: 5`. So the count follows the processors the process may
+use, through the runtime's own reading, with nothing in econ that knows it is under test.
+
+**Notes for review, with reasons.** One new line:
+- `tests/Economicon.Quality.Tests/EconProcessTests.cs:55 : skips or retries a test` is the guard scan matching
+  its own pattern `\[.*\b(Ignore|Explicit|Platform|Retry)\b` against the expected JSON line, which lists
+  `Economicon.Platform` inside a `[`. Nothing is skipped, ignored, retried or made conditional; the line is in
+  the diff only because the count in it is now built from the reading handed to the child.
+
+**Follow-up noticed.** `Machine.OfThisProcess()` (`src/Economicon.Cli/Machine.cs:32`) reads the same count for
+the four facts a benchmark baseline is stored under, so a baseline recorded while the job holds 16 processors
+is filed under a different machine than one recorded at 24. Nothing reads it in the gate today; it is worth
+knowing for the measurements T10 waits on, which are taken on this PC.
+
+### Decision: how to make a line holding a machine fact stand still (T13, 2026-12-24)
+**Options:**
+- *Tell the child how many processors it may use* (`DOTNET_PROCESSOR_COUNT`). The runtime answers
+  `Environment.ProcessorCount` with it and leaves affinity and any CPU quota out of the answer, so the two
+  readings cannot drift apart. The whole line stays compared, the count included, and production code and the
+  verb's own path are untouched. Costs one argument on the test's process helper.
+- *Read the count out of the child and compare against that.* Needs a second fact in the JSON line or a second
+  process to ask, which is a change to a public line for a test's sake.
+- *Take the count out of the comparison, or widen the matcher.* Ruled out by the task and by the rule on
+  weakening a check: the count is the only evidence in the gate that the verb reports what it reads.
+**Sources:** `dotnet/runtime` `src/coreclr/inc/clrconfigvalues.h`, read this session:
+`RETAIL_CONFIG_DWORD_INFO_EX(EXTERNAL_ProcessorCount, W("PROCESSOR_COUNT"), 0, "Specifies the number of
+processors available for the process, which is returned by Environment.ProcessorCount",
+CLRConfig::LookupOptions::ParseIntegerAsBase10)`, with the header's rule "CLRConfig will look in environment
+variables (adding DOTNET_ to the name) for this value"; and `src/coreclr/vm/util.cpp`, where
+`GetCurrentProcessCpuCount` takes a configured value of 1 to 65535 *before* process affinity, CPU groups and
+the Windows job CPU rate cap ("If the configuration value has been set, it takes precedence. Otherwise, take
+into account process affinity and CPU quota limit."). No learn.microsoft.com page documents the variable;
+`https://learn.microsoft.com/en-us/dotnet/api/system.environment.processorcount` does say the value "is fixed
+at .NET runtime startup for the process lifetime", which is why two processes read different counts at all.
+Measured here, inside the agent job that allows 24 processors: no pin -> 23 job threads, pinned to 32 -> 31,
+pinned to 16 -> 15.
+**Chosen:** tell the child. It is the only option that keeps the whole line under comparison without touching
+what econ prints, it works the same on every system the gate runs on (the override sits ahead of the
+platform split in `util.cpp`), and this test always starts the JIT build through `dotnet`, so no NativeAOT
+question arises. To change it later: drop one argument at one call site.
