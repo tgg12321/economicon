@@ -107,7 +107,7 @@
         "Every gap in the public API the guide had to work around is a follow-up line in progress.md, or the smallest public member that closes it, with its declared API file updated and the reason in progress.md"
       ],
       "depends": ["T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

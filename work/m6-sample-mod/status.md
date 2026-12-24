@@ -1,3 +1,3 @@
-**Now:** The engine now refuses the bad versions of the example mod; 7 of 9 steps done
-**Health:** on-track
-**Updated:** 2026-12-24T02:52:00Z
+**Now:** The guide is finished; only the mod screen is left, and it waits on the interface work
+**Health:** stuck
+**Updated:** 2026-12-24T03:26:00Z

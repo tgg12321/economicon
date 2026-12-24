@@ -665,3 +665,82 @@ fresh pack - a reminder of why the fixtures pack their own
 feed and point the restore at a package folder of their own.
 
 **Follow-ups noticed (not tasks):** none new.
+
+## 2026-12-24: T8 - the guide from an empty folder to a modded mod
+
+The page (`docs/modding/code-mods.md`) stopped at a built pack its own check accepts. It now goes on to the
+two steps the goal names: a run that loads that pack, with the mod's store printed as it changes, and a pack
+carrying no code at all that patches one of the mod's defs. Two sections, and nothing else of the page moved.
+
+- **11. Run it.** A scenario naming the mod's module and the mod's own pack folder - and nothing else, no
+  base game, no engine module: the mod's store ticks in a world built from its pack alone, which is what the
+  run's `World built from 1 pack: sample.code 1.0.0` says. `econ run tally.json --watch
+  sample.code:tallies/0/0` then prints every change to the first part's tally with the tick and the system
+  that made it, so the page shows a modder their own arithmetic without a window and without a path only the
+  run knows.
+- **12. Let your mod be modded.** The committed `samples/SampleCodeModPatch` as the page's own last files,
+  written beside the mod's folder, and a second scenario naming both pack folders. The same watched tally
+  grows by 7 a tick instead of 3.
+
+**`--watch` over `econ inspect` for the page.** A run folder is named by the second it started and six random
+digits (`src/Economicon.Cli/RunFolder.cs:25`), so no page can give a literal `econ inspect
+runs/.../world.snapshot` command: the path exists only after the run. `--watch` needs no path, prints every
+tick rather than one, and names the system that wrote each change, which is the mod's own. `econ inspect` over
+a kept snapshot is still proved, by `SampleCodeModRunTests`, which knows the folder because it made it.
+
+**The scenarios are the page's own files, as A2 settled.** Two of them, `tally.json` and
+`tally-and-patch.json`, because `econ run` has no `--pack` and a scenario is the only place a run's packs are
+named: the page cannot add a pack to a run without a second scenario, and rewriting the first one would leave
+the page with two files of one name. A scenario takes no comments, which a pack's own files do, so the page
+says so.
+
+**Evidence.** `check.ps1` GREEN in 142.4s (build 57.6s, fast tests 76.9s, guard scan 7.5s) while other
+programs used 28% of this PC; it added no new "Notes for review" line. `dotnet test --filter` over
+`ModdingGuide`: 6 of 6 pass; over `SampleCodeMod`, `SamplePackNames` and `CommittedPack`: 34 of 34, so the
+helper pulled out of `SampleCodeModRunTests` left every fixture that runs the mod alone. The new tests are
+`GuidesRun_ShowsTheModsOwnStoreGrowingByItsDefsStepEveryTick` and
+`GuidesRunWithThePackThatModsTheMod_ShowsThePatchedStepInTheModsStore`; each holds the run's output to the
+whole four-tick block of watch lines, as one substring, so a missing, reordered or differently-numbered tick
+fails.
+
+**The tests have teeth.** Run red three ways on the page itself, each reverted: the patch pack dropped from
+the second scenario's `packs` (the patched test failed, naming the mod's own steps in the output it got); the
+first run's watch moved to the store's other row (the run test failed on the second part's numbers); and one
+line cut from the patch pack's manifest block (the committed-files test failed). Both run tests were also red
+before the tick numbering was right, which is how the page's own example output was corrected - a run counts
+its ticks from 0, and the page said 1.
+
+**One sample, not two, now covers both packs.** `GuidesFiles_AreTheCommittedSample` became
+`GuidesFiles_AreTheCommittedSampleAndThePackThatModsIt` (renamed because the task widens what it checks): every
+file the page writes but its own three - the restore settings and the two scenarios - must be a committed file,
+byte for byte, and every file of both committed packs must be written by the page. The pack that mods the mod
+is found by the dependency its manifest declares, never named, as `SamplePackNamesTests` requires; that lookup
+was `SampleCodeModRunTests.ThePatchPack` and is now `ModOfTheSampleMod`, shared by the two fixtures that need
+it.
+
+**What I looked at.** The page's own two commands, run by the fixture in a folder of its own outside the
+checkout, from a feed packed in this session - their whole standard output, read from the first (red) run:
+`Ran 'sample.code:tally-run': 4 of 4 ticks of 2 systems, seed 1. Pass.`, `World built from 1 pack: sample.code
+1.0.0`, the four watch lines growing 0 -> 3 -> 6 -> 9 -> 12 in `'sample.code:tallying'`, and `4 watch
+changes`; then the same for the patched run, `World built from 2 packs: sample.code 1.0.0, sample.code.mod
+1.0.0` and 0 -> 7 -> 14 -> 21 -> 28. That output is where the page's own example block comes from, copied
+rather than written.
+
+**Gaps the page worked around (follow-ups, none reached by a *Done when* item):**
+- **A run folder cannot be named in advance.** The decision above: no document, and no script that is not
+  reading the run's own output, can give a literal path to the snapshot a run just wrote. The smallest thing
+  that would close it is an option naming the run (`econ run --run-id`), which is new command-line surface no
+  item of this goal needs.
+- **A scenario takes no comments**, while a pack's manifest and def files do (`ScenarioFile.Parse` reads it
+  with plain `JsonDocument.Parse`). The page has to say so; a modder who writes one finds out by a refusal.
+- **The pack folder's path is spelled out by hand**, configuration and target framework and all
+  (`bin/Debug/net10.0/pack`). The SDK package lays the folder out and neither prints nor publishes where, so
+  every scenario, script and page that names it hard-codes a build's layout.
+- Carried from earlier tasks, unchanged: `econ run` says a scenario names a module it does not have rather
+  than naming the pack folder it could not find; the sample mod's assembly is not byte-reproducible across
+  folders.
+
+**No task is workable after this one.** T9, the mod's screen, waits on `m5-layout-files` and
+`m5-sample-screen` reaching `main`; both are on `main` as a goal.md and nothing else, so neither has been
+worked yet. Every other task of the plan passes. status.md is `stuck` for that reason and not for a question:
+nothing here is waiting on an answer.
