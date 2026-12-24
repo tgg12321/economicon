@@ -32,7 +32,14 @@ public sealed class WidgetTypes
         Register(Engine, new ListType());
         Register(Engine, new CheckboxType());
         Register(Engine, new TabsType());
+        Register(Engine, new TextFieldType(WidgetTree.TextField));
+
+        // The same kind under a second ID: a number field is drawn, pointed at and typed in exactly as a
+        // text field is, and only the state behind it reads a number out of the text (NumberFieldWidget).
+        Register(Engine, new TextFieldType(WidgetTree.NumberField));
         Register(Engine, new TooltipType());
+        Register(Engine, new LineChartType());
+        Register(Engine, new BarChartType());
     }
 
     /// <summary>How many kinds are registered.</summary>

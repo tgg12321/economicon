@@ -26,4 +26,13 @@ public readonly record struct PassReport(RenderPass Pass, int DrawCalls, int Bat
     public int MeshUploadedBytes { get; init; }
 
     public int MeshesPending { get; init; }
+
+    /// <summary>How many line segments the pass drew (<see cref="IRenderer.DrawLine"/>).</summary>
+    public int LineSegmentsDrawn { get; init; }
+
+    /// <summary>How many runs of neighbouring line segments the pass drew.</summary>
+    public int LineBatches { get; init; }
+
+    /// <summary>How many times the pass told the GPU to draw line segments.</summary>
+    public int LineDrawCalls { get; init; }
 }

@@ -155,12 +155,11 @@ public class WidgetPictureTests
     public void Draw_TheScreenAtRestThenHoveredThenPressed_WritesAPictureOfEachThatIsTheSameBytesTwice()
     {
         var atRest = DrawAndWrite("widgets-at-rest");
-        Assert.That(ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1), Is.EqualTo(Looks.ButtonFace), "at rest");
+        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(Looks.ButtonFace), "at rest");
 
         HoverTheButtonUntilItsTooltipOpens();
         var hovered = DrawAndWrite("widgets-hovered");
-        Assert.That(
-            ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1), Is.EqualTo(Looks.HoveredButtonFace), "hovered");
+        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(Looks.HoveredButtonFace), "hovered");
         Assert.That(_tooltip.IsOpen(_tree, Looks), Is.True, "the tooltip the rested pointer opened");
 
         PressTheButton();
@@ -168,14 +167,20 @@ public class WidgetPictureTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(
-                ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1), Is.EqualTo(Looks.PressedButtonFace), "pressed");
+            Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(Looks.PressedButtonFace), "pressed");
             Assert.That(atRest, Is.Not.EqualTo(hovered), "the picture at rest against the hovered one");
             Assert.That(hovered, Is.Not.EqualTo(pressed), "the hovered picture against the pressed one");
         });
     }
 
     private LaidOutRect ButtonBox => _tree.PixelRectangleOf(_button);
+
+    /// <summary>
+    /// The button's own face, read a mark's thickness inside its box: a press gives the button the keyboard,
+    /// and the mark that follows lies along the box's edges.
+    /// </summary>
+    private Rgba ColourAtTheFaceOfTheButton() =>
+        ColourAt(ButtonBox.X + Looks.FocusMarkThickness + 1, ButtonBox.Y + Looks.FocusMarkThickness + 1);
 
     /// <summary>
     /// One screen of every widget: a text, a button and a checkbox across the top, tabs holding a table of

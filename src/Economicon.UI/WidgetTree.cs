@@ -52,10 +52,28 @@ public sealed partial class WidgetTree
     public static NamespacedId Tabs => new("engine:tabs");
 
     /// <summary>
+    /// A widget showing one <see cref="TextFieldWidget"/>: a line of text the player types in, with a caret
+    /// and a selection of its own.
+    /// </summary>
+    public static NamespacedId TextField => new("engine:text-field");
+
+    /// <summary>
+    /// A widget showing one <see cref="NumberFieldWidget"/>: a text field whose text is read as one of the
+    /// engine's exact numbers, marked while it holds something the field's range does not.
+    /// </summary>
+    public static NamespacedId NumberField => new("engine:number-field");
+
+    /// <summary>
     /// A widget showing one <see cref="TooltipWidget"/>: a note that opens over everything else once the
     /// pointer has rested on the widget it belongs to.
     /// </summary>
     public static NamespacedId Tooltip => new("engine:tooltip");
+
+    /// <summary>A widget showing one <see cref="LineChartWidget"/>: a plot, its axes and its series.</summary>
+    public static NamespacedId LineChart => new("engine:line-chart");
+
+    /// <summary>A widget showing one <see cref="BarChartWidget"/>: a plot, its axes and one bar a value.</summary>
+    public static NamespacedId BarChart => new("engine:bar-chart");
 
     /// <summary>
     /// A container that places its children top to bottom like a column, moves them up by how far it is
@@ -81,6 +99,11 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+
+    // The widget whose press this frame belongs to, which its kind is offered the frame for. An index and
+    // not a handle: it is read inside the one report that set it and never outlives it.
+    private int _pressing = NoWidget;
+    private WidgetHandle _focused;
     private long _hoveredSince;
     private readonly FlexibleLayout _layout = new();
 
@@ -178,27 +201,6 @@ public sealed partial class WidgetTree
             box.Y + padding.Top,
             AtLeastNothing(box.Width - padding.Left - padding.Right),
             AtLeastNothing(box.Height - padding.Top - padding.Bottom));
-    }
-
-    /// <summary>
-    /// Where a widget sits in the pixels of the target it was last laid out for: each edge of its logical
-    /// rectangle rounded once, so that widgets sharing a logical edge share its pixel too.
-    /// </summary>
-    public LaidOutRect PixelRectangleOf(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return PixelsOf(_widgets[widget].Rectangle);
-    }
-
-    /// <summary>
-    /// Where a logical rectangle of this screen sits in the pixels of the target it was last laid out for,
-    /// rounded the same way a widget's own rectangle is. What a widget lays out inside itself, such as a
-    /// table's cells, is in the same logical units as the tree, and this is how it reaches pixels.
-    /// </summary>
-    public LaidOutRect PixelsOf(LaidOutRect logical)
-    {
-        ThrowIfThereAreNoPixelsYet();
-        return _scale.PixelsOf(logical);
     }
 
     /// <summary>

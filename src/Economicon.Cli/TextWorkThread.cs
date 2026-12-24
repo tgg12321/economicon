@@ -16,11 +16,17 @@ namespace Economicon.Cli;
 /// </remarks>
 internal sealed class TextWorkThread : IDisposable
 {
+    // A kernel event and not a ManualResetEventSlim, because this thread's own waiting is on the count the
+    // scenes' allocation tests read: the slim event spins before it blocks and creates its lock object the
+    // first time a wait has to block for real, which is 24 bytes on this thread at whatever moment the PC is
+    // first busy enough to lose the spin - inside a measured frame as readily as before one. The renderer's
+    // upload thread waits on a kernel event for the same reason (TextureUploads).
+    private readonly AutoResetEvent _asked = new(initialState: false);
+    private readonly ManualResetEventSlim _idle = new(initialState: true);
     private readonly Action _pass;
     private readonly Thread _thread;
-    private readonly ManualResetEventSlim _asked = new(initialState: false);
-    private readonly ManualResetEventSlim _idle = new(initialState: true);
     private bool _stopping;
+    private bool _wanted;
     private long _bytesAllocated;
 
     public TextWorkThread(Action pass)
@@ -52,6 +58,7 @@ internal sealed class TextWorkThread : IDisposable
     public void Wake()
     {
         _idle.Reset();
+        Volatile.Write(ref _wanted, true);
         _asked.Set();
     }
 
@@ -76,16 +83,19 @@ internal sealed class TextWorkThread : IDisposable
         {
             while (true)
             {
-                _asked.Wait();
+                _asked.WaitOne();
                 if (Volatile.Read(ref _stopping))
                 {
                     return;
                 }
 
-                _asked.Reset();
+                // Cleared before the pass, so a wake that arrives while it runs leaves the thread wanted and
+                // the pass after it is not reported idle. An auto-reset event has taken its own signal here,
+                // and a wake during the pass puts it back, so that pass runs without waiting.
+                Volatile.Write(ref _wanted, false);
                 _pass();
                 Volatile.Write(ref _bytesAllocated, GC.GetAllocatedBytesForCurrentThread());
-                if (!_asked.IsSet)
+                if (!Volatile.Read(ref _wanted))
                 {
                     _idle.Set();
                 }

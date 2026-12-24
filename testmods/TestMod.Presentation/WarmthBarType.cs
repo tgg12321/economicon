@@ -30,12 +30,16 @@ public sealed class WarmthBarType : WidgetType
 
     /// <summary>
     /// The registry the mod's screens are built with: the engine's kinds, as any screen has them, and the
-    /// mod's own beside them.
+    /// mod's own beside them - the warmth bar the pointer warms, the order slip the keyboard writes on
+    /// (<see cref="OrderSlipType"/>), and the spark that draws a line of the mod's own
+    /// (<see cref="WarmthSparkType"/>).
     /// </summary>
     public static WidgetTypes RegisteredBesideTheEngineKinds()
     {
         var types = new WidgetTypes();
         types.Register(Registrant, new WarmthBarType());
+        types.Register(Registrant, new OrderSlipType());
+        types.Register(Registrant, new WarmthSparkType());
         return types;
     }
 

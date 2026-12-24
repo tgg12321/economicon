@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using Economicon.Core;
 using Microsoft.Extensions.Logging;
 
@@ -32,6 +33,8 @@ public sealed unsafe partial class Renderer
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(settings.MeshInstancesPerFrame, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.MeshInstancesPerFrame, int.MaxValue / sizeof(MeshInstance), nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(settings.LineSegmentsPerFrame, nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(settings.LineSegmentsPerFrame, int.MaxValue / LineInstance.Bytes, nameof(settings));
         var bytesOfTheLongestRow = SizeEveryBackendGuarantees * OffscreenTarget.BytesPerPixel;
         if (settings.UploadBytesPerFrame < bytesOfTheLongestRow)
         {
@@ -39,6 +42,35 @@ public sealed unsafe partial class Renderer
                 nameof(settings),
                 settings.UploadBytesPerFrame,
                 $"A frame carries at least one row of the largest texture this renderer allows, which is {bytesOfTheLongestRow} bytes.");
+        }
+    }
+
+    // A line has to have a segment to draw and a width to draw it at, and every number in it has to be one
+    // the camera can map: a point that is not finite would reach the GPU as a quad of no position at all.
+    private static void CheckTheLine(ReadOnlySpan<Vector2> points, float width)
+    {
+        if (points.Length < 2)
+        {
+            throw new ArgumentException(
+                $"A line is drawn through at least two points, one segment; this one has {points.Length}.",
+                nameof(points));
+        }
+
+        if (width <= 0 || !float.IsFinite(width))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(width), width, "A line's width is a finite number of world units above 0.");
+        }
+
+        for (var point = 0; point < points.Length; point++)
+        {
+            if (!float.IsFinite(points[point].X) || !float.IsFinite(points[point].Y))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(points),
+                    points[point],
+                    $"A line's points are world points of two finite numbers; point {point} is not.");
+            }
         }
     }
 

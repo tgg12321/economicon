@@ -242,6 +242,7 @@ internal sealed partial class SimulationDriver : IDisposable
         }
     }
 
+    /// <summary>Run one tick if the session can, and carry what it published out to the frame.</summary>
     private bool TryRunOneTick()
     {
         if (!_session.TryAdvance())
@@ -251,7 +252,12 @@ internal sealed partial class SimulationDriver : IDisposable
         }
 
         Volatile.Write(ref _waiting, -1);
-        Volatile.Write(ref _tick, _session.Tick());
+        var closed = _session.Tick() - 1;
+
+        // Carried before the new tick is published, so a frame that sees the tick finds that tick's events
+        // already in the buffer. Tick is the tick the session runs next, so the one that closed is one behind.
+        _session.TakeEvents?.Invoke(closed);
+        Volatile.Write(ref _tick, closed + 1);
         return true;
     }
 

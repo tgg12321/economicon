@@ -59,5 +59,8 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
     public void DrawRectangle(RenderPass pass, Vector2 position, Vector2 size, Rgba tint, int sortKey = 0) =>
         inner.DrawRectangle(pass, position, size, tint, sortKey);
 
+    public void DrawLine(RenderPass pass, ReadOnlySpan<Vector2> points, float width, Rgba tint, int sortKey = 0) =>
+        inner.DrawLine(pass, points, width, tint, sortKey);
+
     public FrameReport EndFrame() => inner.EndFrame();
 }

@@ -115,7 +115,7 @@ public partial class GameHostTests
             SceneRecolour.ByteCount,
             jobs => Build(
                 log, metrics, jobs, gate, probe, new SampleSceneModule(OneFigure, SampleSceneModule.DefaultTints),
-                SampleSceneModule.Recolour),
+                command: SampleSceneModule.Recolour),
             clock,
             playerSlot: 1);
         SceneView.MapTheRecolour(host.Commands);

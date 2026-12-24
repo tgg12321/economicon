@@ -127,12 +127,26 @@ public sealed partial class TableWidget
                 continue;
             }
 
-            var alreadySmallestFirst = column == SortedColumn && SortedDirection == SortDirection.Ascending;
-            SortBy(column, alreadySmallestFirst ? SortDirection.Descending : SortDirection.Ascending);
+            // The click leaves the keyboard on the header it landed on, so activating sorts the same column
+            // the other way round, as a second click would.
+            SortByTheHeader(column);
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Sorts by one column, smallest first, and the other way round when the table is already sorted that
+    /// column's way, which is what both a click on its header and activating the keyboard's header do. The
+    /// keyboard is left on that header, so the next activation turns the same column round.
+    /// </summary>
+    private void SortByTheHeader(int column)
+    {
+        var alreadySmallestFirst = column == SortedColumn && SortedDirection == SortDirection.Ascending;
+        HeaderIsFocused = true;
+        FocusedColumn = column;
+        SortBy(column, alreadySmallestFirst ? SortDirection.Descending : SortDirection.Ascending);
     }
 
     /// <summary>How many glyphs every header's name comes to, which is what a frame needs room for.</summary>

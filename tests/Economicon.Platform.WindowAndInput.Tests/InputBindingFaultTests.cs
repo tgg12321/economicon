@@ -17,6 +17,7 @@ public class InputBindingFaultTests
     private const int ActionLine = 5;
     private const int DeviceLine = 6;
     private const int InputLine = 7;
+    private const int ModifiersLine = 8;
 
     [Test]
     public void Load_ABindingNamingAKeyTheEngineDoesNotHave_FailsOnTheLineOfTheInput()
@@ -101,6 +102,35 @@ public class InputBindingFaultTests
             Assert.That(fault.Where.Pack, Is.EqualTo(BindingPack.Id));
             Assert.That(fault.Where.Line, Is.EqualTo(DefLine), "the line the def opens on");
             Assert.That(fault.Message, Does.Contain("input"));
+        });
+    }
+
+    [Test]
+    public void Load_ABindingNamingAModifierTheEngineDoesNotRead_FailsOnTheLineOfTheModifiers()
+    {
+        using var pack = BindingPack.Holding($$"""
+            [
+              {
+                "type": "{{InputBindings.DefType}}",
+                "id": "{{BindingPack.Id}}:walk-on-w",
+                "action": "{{BindingPack.Id}}:walk",
+                "device": "keyboard",
+                "input": "W",
+                "modifiers": ["ctrl"]
+              }
+            ]
+            """);
+
+        var load = pack.LoadInto(new InputBindings());
+
+        var fault = TheOneFault(load);
+        Assert.Multiple(() =>
+        {
+            Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.WrongFieldType));
+            Assert.That(fault.Stage, Is.EqualTo(ContentStage.Checks));
+            Assert.That(fault.Where.Pack, Is.EqualTo(BindingPack.Id));
+            Assert.That(fault.Where.Line, Is.EqualTo(ModifiersLine));
+            Assert.That(fault.Message, Does.Contain("'ctrl'").And.Contain("control"));
         });
     }
 

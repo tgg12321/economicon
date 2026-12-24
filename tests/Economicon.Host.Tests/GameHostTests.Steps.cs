@@ -53,6 +53,31 @@ public partial class GameHostTests
     }
 
     [Test]
+    public void StepCarriesTheEventsOfEveryTickItRuns()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim(true);
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        var probe = new Probe(entered, release);
+        var ticker = new Ticker();
+        var events = host.OpenEvents<long>(Ticked);
+        var arrived = new List<(long Tick, long Payload)>(16);
+        host.OpenView(Drain, _ => DrainInto(events, arrived));
+        host.StartSimulation(1, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe, ticker,
+            tick => events.Take(tick, ticker.Made!.OutboundLastTick)), new Clock());
+        host.QueueSpeed(0);
+        Applied(host, 0, 0);
+
+        host.QueueStep(2);
+        Stepped(host, 2);
+        host.NextFrame(default);
+
+        Assert.That(arrived, Is.EqualTo(new[] { (0L, 0L), (0L, 1L), (1L, 10L), (1L, 11L) }));
+    }
+
+    [Test]
     public void StepAskedDuringATickRunsAtTheNextBoundaryOnce()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
