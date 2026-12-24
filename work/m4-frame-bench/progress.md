@@ -2346,3 +2346,160 @@ No budget, tolerance or record was changed. T16 is new: a *Done when* item is no
 Other lanes run beside you, so judge a change by paired alternating runs and by CPU profiles, not by one run. Do not wait
 for a quiet window or online runs in a session: when only the quiet acceptance is left, block T16 with "waits on a quiet
 window the orchestrator arranges".
+
+## 2026-12-24 — T16: where the combined frame's time goes, and two costs out of the engine's frame path
+
+**What the frame thread spends its time on (Done when item 1).** Release, `direct3d12`, RTX 3090
+(driver 621.40), 2560x1440, 2 frames in flight, **the PC in use throughout** (other programs 44 to 52 %), so
+every absolute number below is this machine busy; the proportions and the paired ratios are what they say.
+
+*By zone.* `bench presentation --only presentation:frame-load --json --hitch-over 6700` (`tmp/t16/slow.json`,
+not in git) kept the first 16 frames over 6.7 ms with the zones their own frame closed. Of a frame's CPU time:
+`frame:pump` 0.1 to 0.4 %, `frame:views` 66 to 74 %, `frame:submit` 25 to 33 %. The capture holds the
+*first* frames over the line, so these sit in the first thirty measured frames, while the art was still
+arriving; what they say is the split, not the time.
+
+*By the engine code under the zones.* Two experiments run in this session, in `Economicon.Render.Tests` (a
+scratch fixture, measured and then deleted; the numbers are the median of 24 to 64 rounds after warm-up).
+
+The first drove a real renderer at 2560x1440 with the composition's own sprite load, so it is `frame:views`
+and `frame:submit` split by the calls the scene makes:
+
+| one frame of | median |
+|---|---|
+| 100,000 `DrawSprite` into the scene pass over 8 textures | 1,643 us |
+| 20,000 glyph-shaped `DrawSprite` into the interface pass | 330 us |
+| `EndFrame` of that frame (no meshes in it) | 1,042 us |
+
+With `SpriteQueue.Add` taken out of `Renderer.DrawSprite` and nothing else changed, the same loops read 696 us
+and 147 us: **7.0 ns a sprite is the renderer's refusals** (frame running, pass draws, filter, texture not
+disposed, the source inside the texture, a camera given, pixels arrived) and **9.5 ns a sprite is the queue's
+own work** (the clip test, the 40-byte record, and five arrays written).
+
+The second drove `SpriteOrder` and the walks around it over a frame-load frame's own 130,130 keys
+(100,000 field sprites over 8 sort keys, 111 more scene sprites, 10,011 mesh instances, 8 overlay sprites,
+20,000 glyphs):
+
+| per-item pass over the frame's order | median |
+|---|---|
+| the sort | 666 us |
+| the walk that fills each item's place | 72 us |
+| the walk that gathers the sprite records | 395 us |
+| the walk that finds each draw call's run | 76 us |
+
+and a third, of the store `Add` makes per sprite: writing a texture reference with its material into an array
+of 130,130 costs **227 us**, writing an int into one costs **45 us** - the 182 us difference is the write
+barrier and the twelve extra bytes.
+
+**What was taken out (Done when item 2).** Two costs the measurements name, both in `Economicon.Render`, both
+behaviour-preserving; the scene draws the same work either way (below).
+
+1. *The sort counted every key byte four times over.* The sort is five counting passes over the keys, and
+   each one walked all 130,130 keys to build its histogram even when the pass then found that byte common to
+   every key and moved nothing. A histogram does not depend on the order its items are in, so all five
+   histograms are now built in the one walk that numbers the items - the walk that is sequential, before any
+   permutation exists - and a common byte costs nothing after it. The two moving passes also swap the index
+   buffers instead of copying one onto the other. Measured on the same keys, in the same process: **666 us ->
+   530 us**.
+2. *Four walks of the drawing order became one.* The sprite records, the mesh instances, the line records and
+   each item's place in its stream were each filled by their own walk of all 130,130 items, every walk reading
+   the same `_kinds` and `_slots` through the same permutation. `GatherEveryStream` now fills all four in one
+   walk. A bare walk measured 72 us above, so this is about **145 us** where a frame holds sprites and meshes,
+   as frame-load does.
+
+**It draws the same frame.** `bench presentation --only presentation:frame-load --nightly --pictures ...`
+(`tmp/t16/look.json`): 100,000 moving sprites, 8 textures, 10,008 mesh instances over 4 materials, 20,000
+glyphs, 100,009 scene-pass sprites, 8 overlay sprites, 20,003 interface sprites, 0 frames short of the whole
+scene, 134 draw calls in 134 batches, 120,121 sprites and 10,024 mesh instances drawn, **0 bytes on the frame
+thread** - every one of them the number the pre-change run reported (`tmp/t16/slow.json`). The saved picture
+was opened: the sprite field, the mesh tiles and the readouts are all there. No budget, tolerance, baseline or
+workload size was changed.
+
+**Paired runs (Done when item 3, as far as a busy PC can carry them).**
+`bench presentation --only presentation:frame-load --against 10fe07bb --json`, 12 alternating pairs, 06:47 to
+08:32, the PC in use (`tmp/t16/against.json`): **median pair ratio 0.912**, distribution-free interval 0.885
+to 1.209 at 96.1 % coverage, base median 9.23 ms against head 8.42 ms, no scenario outside the 5 % tolerance.
+The point estimate is the two changes together, about 9 % of a busy frame; the interval is wide because the
+machine was not quiet. **The 99th percentile cannot be read from this run at all**: on this PC the 99th
+percentiles ran 35 to 166 ms, which is the machine and not the frame. Item 3's 99th-percentile comparison and
+item 4's nine-row acceptance both need the quiet window, so T16 is parked on **Q19** and stays open.
+
+### Decision: how to make the frame's sprite sort cheaper (T16, 2026-12-24)
+**Options:** (a) count every key byte's digits in the one sequential walk that numbers the items, then move
+only the bytes that are not common - the usual counting-sort-with-precomputed-histograms arrangement, and the
+only change is where the counting happens; measured 666 -> 530 us on the frame's own keys. (b) Place each item
+into its pass's run first (the per-pass counts are already held) and radix-sort each run by the sort key
+alone: fewer items move, but it is a second ordering mechanism beside the radix sort and the pass byte then
+has two owners. (c) Collect the distinct keys into a small table and counting-sort once: about 2 passes
+instead of 3, but it needs a fallback for a frame whose keys are many, which is a second algorithm to keep
+correct.
+**Sources:** the experiment above, run in this session: `SpriteOrder.Take` over a frame-load frame's 130,130
+keys, median of 64 rounds after 8 warm-up rounds, before 666 us and after 530 us; the five counting passes and
+the two that move are what the frame's own keys produce (three passes, sort keys 0 to 7).
+**Chosen:** (a). It is the same algorithm with the counting hoisted, so every ordering test holds unchanged,
+it has one code path for every frame, and it is the cheapest of the three to undo. (b) and (c) are recorded
+here as what to try next if the frame needs more.
+
+### Decision: how to pay for the drawing order once instead of four times (T16, 2026-12-24)
+**Options:** (a) one walk fills every stream and every place, with the sprite and line staging buffers mapped
+across it; about 145 us on a frame of sprites and meshes, and the upload path reads as one gather instead of
+four. (b) Leave the three stream walks and only fold the places into them (each already counts its own kind):
+about 72 us, a smaller change, but the walks that remain still read each item's kind and slot again.
+(c) Keep a record of each item's kind in draw order so the later walks read it sequentially: it adds an array
+of 130,130 bytes written per frame to save gathers that (a) removes outright.
+**Sources:** the experiment above: a bare walk of the order with one gather is 72 us at 130,130 items, the
+record gather 395 us; the frame holds two kinds, so three walks become one. Mapping two transfer buffers at
+once is allowed by SDL's GPU API - each buffer has its own mapping - and the 311 renderer tests, which draw
+sprites, meshes and lines together and compare the pixels, pass unchanged.
+**Chosen:** (a). The places and the records come from the same two reads per item, so taking them in one walk
+is less code than keeping them apart, and the frame's streams are then described in one place.
+
+**Follow-ups.**
+- The largest single cost the measurements name is still there: 16.5 ns a sprite inside `DrawSprite`, about
+  2.0 ms of a frame-load frame for its 120,000 sprites. The clearest removable piece of it is the per-sprite
+  `Batched` store (182 us of write barrier and width), but removing it needs a dense texture index owned by
+  the renderer so a batch can be an int - a registry with its own lifetime - which is more than this task.
+  A span-taking `DrawSprites` would cut the 7.0 ns of refusals to about nothing for a caller that draws a run
+  of one texture, at the cost of a new public API and a change to how the scene draws.
+- The record gather (395 us) writes 40 bytes at a time into write-combined GPU memory. Whether a wider copy
+  or a different transfer-buffer cycling would help is unmeasured.
+
+**Notes for review this change added.** None.
+
+### The full check is red, and not on this change (T16, 2026-12-24)
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at `fcd471f9`: **RED in 1,210.3s** (build 52.9 s, tests
+1,148.9 s, guard scan 8.4 s), the tests aborted with "test host process crashed". The notes for review are the
+same 16 the file already gives reasons for. Two separate things are behind it, and the one that reproduces is
+older than this session's change.
+
+**1. A glyph place that grows on the frame thread (pre-existing, reproduced).**
+`FrameLoadScenarioTests.FrameLoad_OverItsMeasuredFrames_AllocatesNothing` fails with exactly **1,072 bytes**
+allocated on the frame thread, on some runs and not others. It is not this change: with
+`src/Economicon.Render` checked out at **`10fe07bb`** - the commit before anything in this session - the same
+test failed **2 of 3 runs**, each time with 1,072 bytes. It is therefore a flake of the branch as it stood,
+not of the sort or the gather.
+
+The cause is found. `GlyphSupply._placed`, the frame thread's own map of where each glyph sits, is made with
+no capacity (`src/Economicon.UI/GlyphSupply.cs:52`, `= []`), and `StartFrame` -> `TakePlacedGlyphs` writes the
+glyphs the rasterizing thread has placed into it **on the frame thread**. When a write makes the dictionary
+resize, the resize allocates, and about a kilobyte is what its buckets cost at the size this scene reaches.
+The sets beside it are all made at `AskedPerFrame` for exactly this reason, and the comment over them says so;
+this one was missed. Proved by experiment at `10fe07bb`: with `_placed` made as `new(8192)` and nothing else
+changed, the test passed **4 of 4 runs**; the probe was then reverted. Whether 8,192 is the right number is
+the open part - the bound wants to come from what the atlas can hold before it refills, not from a round
+number - so this is **T17** rather than a line changed here.
+
+**2. A test host crash, unexplained.** The aborted run named no test. Run on their own against `fcd471f9`,
+every GPU project passes: `Economicon.Render.Tests` 311 of 311, `Economicon.UI.Rendering.Tests` 40 of 40,
+`Economicon.RenderSmoke.Tests` 82 of 82, `Economicon.Cli.Rendering.Tests` 101 or 102 of 102 (the one failure
+being the flake above, or `FrameLoadGpu_AtTheAcceptancesSize...` and
+`FrameLoad_..._LoadsItsArtReadsAFontAndRefillsTheAtlasWithoutWaiting`, both of which pass alone and are
+load-timing assertions on a PC that was 44 to 52 % busy throughout). A Windows test host crash after a long
+run is already on this goal's record (progress.md, the CI table). Nothing points at the sort or the gather:
+both are pure CPU work over arrays the frame already held, and the whole renderer suite, which compares
+pixels for sprites, meshes and lines together, is green.
+
+**What this means for the tasks.** T15's last item is `check.ps1 -Full` green, so T15 cannot pass until T17
+is done; it is blocked on T17 and everything else of it is finished and pushed. T16's first two items are
+met; its last two need the quiet window (Q19).

@@ -488,3 +488,41 @@ this row in the same breath.
 
 **Answer to Q18 (orchestrator, 2026-12-24):** the quiet window was held. The add-on picture's record is stored. The run
 that judges the whole set failed on the combined scene alone, which is its own task now (T16, progress.md).
+
+## Q19 (T16, 2026-12-24): Can the PC be left alone again to time the combined picture?
+
+**Decision:** May the combined picture be timed in a quiet hour to see whether it now keeps its speed?
+**Why it matters:** The combined picture is the only one of the nine that misses its speed limit. Two costs
+were taken out of it, and nothing but a quiet machine can say whether that was enough.
+**Choices:**
+- **A quiet hour, nothing else running** (recommended): the one run that says whether the whole set passes,
+  and the comparison with the old build that says how much the change bought.
+- **Time it while other work runs**: no waiting, but the PC in use reads this picture at 35 to 166 times its
+  limit at the worst frames, which says nothing about the change.
+- **Hand it over as it is**: everything that could be built and tested is built and tested, and the speed
+  question stays open until somebody holds the hour.
+**Recommendation:** The change is measured and proven on the busy PC only as a ratio, about a tenth faster.
+Whether that clears the limit is a question about this picture's worst frames, and those can only be read
+quiet.
+**Question:** When can an exclusive, quiet window of about 70 minutes be held so that
+`presentation:frame-load` can be compared against `10fe07bb` on its 99th percentile, and the nine-row
+acceptance run judged?
+**Context:** The two changes are built, tested and pushed (progress.md, T16): the sort counts every key byte
+in one walk, and the frame's streams are filled in one walk instead of four. The fast check is green; the
+scene draws exactly the counts and the picture it drew before, with 0 bytes on its frame thread. The paired
+run on the busy PC (`bench presentation --only presentation:frame-load --against 10fe07bb`, 12 pairs) read a
+median pair ratio of 0.912. The 99th percentile and the acceptance's exit code are the two things that need
+the quiet machine. Baseline-quality runs are exclusive across epics (goal.md, *Dependencies*), so the other
+lanes stop first.
+**Options:** The window, in order. Run every command from this worktree, **inside the agent job** (16 logical
+processors), Release.
+
+1. `dotnet run --project src/Economicon.Cli -c Release -- bench presentation --only presentation:frame-load --against 10fe07bb --json > tmp/window-5/against.json`
+   - about 70 minutes, 12 alternating pairs. **What must be true:** `medianRatio` below 1, and the head
+   build's 99th percentiles lower than the base build's, pair by pair.
+2. `dotnet testmods/TestMod.Presentation.Bench/bin/Release/net10.0/TestMod.Presentation.Bench.dll bench presentation-acceptance --pictures tmp/window-5/pictures --json > tmp/window-5/acceptance.json`
+   - about 4 minutes, repeated a few times. **What must be true:** it exits 0, with `presentation:frame-load`
+   under 6.9 ms at the 99th percentile in every pass and no other row beyond its tolerance.
+3. If the combined picture still misses, the window's numbers go in progress.md, the task stays open and
+   nothing is loosened or re-recorded (goal.md, *Performance*).
+**Answer:** _(owner)_
