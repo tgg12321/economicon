@@ -22,6 +22,8 @@ public class InputStateJsonTests
 
     private const string PadName = "Economicon JSON test pad";
 
+    private const string Typed = "a dispatch nobody else should read";
+
     private const int WarmUpFrames = 8;
     private const int MeasuredFrames = 64;
 
@@ -334,6 +336,43 @@ public class InputStateJsonTests
         using var state = StateOfTheFrame();
 
         Assert.That(state.RootElement.TryGetProperty("actions", out _), Is.False);
+    }
+
+    [Test]
+    public void Write_AfterAFrameOfTypingAndAKey_HoldsHowManyThingsTheKeyboardDidAndHowManyWereDropped()
+    {
+        _window.StartTextInput();
+        _injected.TypeText("a");
+        _injected.PressKey(Key.Left);
+
+        using var state = StateOfTheFrame();
+
+        _window.StopTextInput();
+        var events = state.RootElement.GetProperty("events");
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.GetProperty("received").GetInt32(), Is.EqualTo(2));
+            Assert.That(events.GetProperty("dropped").GetInt32(), Is.Zero);
+        });
+    }
+
+    // A frame report and the control API are read, logged and kept where what somebody typed has no business
+    // being: the state says how much text there was and never what it said.
+    [Test]
+    public void Write_AfterAFrameOfTyping_HoldsNoneOfTheTextItself()
+    {
+        _window.StartTextInput();
+        _injected.TypeText(Typed);
+        _pump.NextFrame();
+
+        var json = Json();
+
+        _window.StopTextInput();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_pump.Input.EventCount, Is.EqualTo(1), "the text did reach the frame");
+            Assert.That(json, Does.Not.Contain(Typed));
+        });
     }
 
     private string JsonWith(InputBindings bindings)

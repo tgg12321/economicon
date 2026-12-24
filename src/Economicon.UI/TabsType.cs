@@ -49,8 +49,14 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     // overlap, so a button inside a tab still takes its own clicks.
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
+    // One stop for the strip of headers; what the chosen tab holds is reached by going on along the order.
+    protected internal override bool TakesFocus(WidgetTree tree, int widget) => true;
+
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<TabsWidget>(widget).ChooseTheHeaderAt(tree, frame.XInPixels, frame.YInPixels);
+
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        tree.StateOf<TabsWidget>(widget).Navigate(action);
 
     protected internal override int ChildShown(WidgetTree tree, int widget, out LaidOutRect box)
     {

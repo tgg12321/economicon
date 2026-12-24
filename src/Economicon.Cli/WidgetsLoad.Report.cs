@@ -13,7 +13,7 @@ public sealed partial class WidgetsLoad
 {
     /// <summary>What a pass leaves behind, in words, for a scenario to report.</summary>
     public string Produced => FormattableString.Invariant(
-        $"{_framesRun} frames of {_tree.Count} widgets in {_buttons.Length} panels of every kind, the pointer hovering another widget each frame, {_tooltipsOpened} frames with a tooltip open, {_scene.LastText.GlyphsDrawn} glyphs drawn in {UiDrawCalls} interface draw calls");
+        $"{_framesRun} frames of {_tree.Count} widgets in {_panels.Panels} panels of every kind, the pointer hovering another widget each frame, {_tooltipsOpened} frames with a tooltip open, {_scene.LastText.GlyphsDrawn} glyphs drawn in {UiDrawCalls} interface draw calls");
 
     /// <summary>
     /// What the last frame answered, laid out and drew, as one JSON object, or the JSON <c>null</c> before
@@ -36,11 +36,11 @@ public sealed partial class WidgetsLoad
                 writer.WriteStartObject();
                 writer.WriteNumber("frame", _frame - 1);
                 writer.WriteNumber("widgets", _tree.Count);
-                writer.WriteNumber("panels", _buttons.Length);
+                writer.WriteNumber("panels", _panels.Panels);
                 writer.WriteNumber("widgetsLaidOut", _tree.WidgetsLaidOutAgain);
                 writer.WriteNumber("widgetsLaidOutOnTheFirstLayout", _widgetsLaidOutOnTheFirstLayout);
-                writer.WriteNumber("rowsLaidOut", RowsLaidOut());
-                writer.WriteNumber("tabsLaidOut", _buttons.Length * TabsPerPanel);
+                writer.WriteNumber("rowsLaidOut", _panels.RowsLaidOut());
+                writer.WriteNumber("tabsLaidOut", _panels.Panels * WidgetPanels.TabsPerPanel);
                 writer.WriteNumber("glyphRunsRebuilt", _tree.GlyphRunsRebuilt);
                 writer.WriteNumber("uiDrawCalls", UiDrawCalls);
                 writer.WriteNumber("hitTests", _tree.HitTests);

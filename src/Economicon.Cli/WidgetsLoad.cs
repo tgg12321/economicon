@@ -25,50 +25,9 @@ public sealed partial class WidgetsLoad : IDisposable
     /// <summary>How often a tooltip opens at the shape the budget was measured on.</summary>
     public const int TooltipEveryFrames = 30;
 
-    /// <summary>The rows a panel's list and a panel's table each show.</summary>
-    public const int RowsShown = 3;
-
-    /// <summary>The tabs a panel's tabs widget holds, which is what its header strip lays out.</summary>
-    public const int TabsPerPanel = 2;
-
-    // The widgets one panel is: its own column, a label, a button, a checkbox, a list, the tabs, the two
-    // areas the tabs hold (a scroll container of the table, and the other tab), the table, and the tooltip
-    // the button owns.
-    private const int WidgetsPerPanel = 10;
-
-    // The panels a grid row holds, which with the rows is what fixes a panel's share of the screen: twenty
-    // across 2,560 pixels leaves a panel wide enough for two columns of a table.
-    private const int PanelsPerRow = 20;
-
-    // The smallest screen the scene can be: the root, one grid row and one whole panel.
-    private const int SmallestScene = 2 + WidgetsPerPanel;
-
     // The shortest cycle a tooltip can open in: one frame of the pointer moving, one that puts it on the
     // button and one that rests it there.
     private const int ShortestTooltipCycle = 3;
-
-    // A table and a list lay out the rows their box shows and up to two beyond it, so a panel's buffers hold
-    // that many slots of quads, runs and glyphs and are never grown again.
-    private const int RowsBeyondTheBox = 2;
-
-    // The rows the sources hold, which is more than a panel shows, so every list and table has rows it keeps
-    // out of sight as a real screen does.
-    private const int SourceRows = 16;
-
-    // The text's size in pixels, as the other interface scenes use, and the heights the parts of a panel are
-    // given in logical units at that size.
-    private const int PixelSize = 8;
-    private const int LabelHeight = 14;
-    private const int RowHeight = 12;
-    private const int TabHeaderHeight = 14;
-    private const int TabHeaderPadding = 4;
-
-    // The longest string the scene lays out ("checkbox 1999" and the like), which is what a label's, a
-    // header's and a note's glyphs are counted by.
-    private const int LongestLabel = 16;
-
-    // The columns a panel's table shows: a name and a whole number, two of the three kinds a table formats.
-    private const int TableColumns = 2;
 
     // Filling the atlas: a frame draws every panel, so the characters arrive in the first frames, and the
     // fill is judged done once that many frames in a row rasterized nothing new.
@@ -81,22 +40,10 @@ public sealed partial class WidgetsLoad : IDisposable
     // is timed as a game would time it.
     private const int MillisecondsAFrame = 7;
 
-    private static readonly string[] TableHeaders = ["good", "stock"];
-    private static readonly string[] TabHeaders = ["rows", "other"];
-
     private readonly UiScene _scene;
     private readonly WidgetTree _tree;
+    private readonly WidgetPanels _panels;
     private readonly UiDrawList _list;
-
-    /// <summary>The button of each panel, which is what the pointer rests on to open that panel's note.</summary>
-    private readonly int[] _buttons;
-
-    /// <summary>The note each panel's button owns, which the report asks whether a frame left open.</summary>
-    private readonly TooltipWidget[] _tooltips;
-
-    /// <summary>The list and the table of each panel, whose rows a layout lays out and the report counts.</summary>
-    private readonly ListWidget[] _lists;
-    private readonly TableWidget[] _tables;
     private readonly int _widthInPixels;
     private readonly int _heightInPixels;
     private readonly int _tooltipEveryFrames;
@@ -115,7 +62,7 @@ public sealed partial class WidgetsLoad : IDisposable
     private WidgetsLoad(
         string name, int widgets, int widthInPixels, int heightInPixels, int tooltipEveryFrames)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(widgets, SmallestScene, nameof(widgets));
+        ArgumentOutOfRangeException.ThrowIfLessThan(widgets, WidgetPanels.SmallestScene, nameof(widgets));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(widthInPixels);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightInPixels);
         ArgumentOutOfRangeException.ThrowIfLessThan(
@@ -125,21 +72,17 @@ public sealed partial class WidgetsLoad : IDisposable
         _heightInPixels = heightInPixels;
         _tooltipEveryFrames = tooltipEveryFrames;
 
-        var panels = PanelsThatFit(widgets);
-        var extraLabels = widgets - WidgetsOf(panels);
-        _scene = UiScene.Of(name, widthInPixels, heightInPixels, SpritesOf(panels, extraLabels));
+        var panels = WidgetPanels.PanelsThatFit(widgets);
+        var extraLabels = widgets - WidgetPanels.WidgetsOf(panels);
+        _scene = UiScene.Of(name, widthInPixels, heightInPixels, WidgetPanels.SpritesOf(panels, extraLabels));
         try
         {
             _tree = new WidgetTree();
-            _buttons = new int[panels];
-            _tooltips = new TooltipWidget[panels];
-            _lists = new ListWidget[panels];
-            _tables = new TableWidget[panels];
-            BuildTheScreen(extraLabels, widthInPixels);
+            _panels = new WidgetPanels(_tree, _scene.Face, widgets, widthInPixels);
             _list = new UiDrawList(
-                new DrawQuad[QuadsPerPanel * panels],
-                new DrawGlyphRun[(GlyphRunsPerPanel * panels) + extraLabels],
-                new LaidOutGlyph[(GlyphsPerPanel * panels) + (LongestLabel * extraLabels)]);
+                new DrawQuad[WidgetPanels.QuadsOf(panels)],
+                new DrawGlyphRun[WidgetPanels.GlyphRunsOf(panels, extraLabels)],
+                new LaidOutGlyph[WidgetPanels.GlyphsOf(panels, extraLabels)]);
 
             _tree.LayOut(widthInPixels, heightInPixels);
             _widgetsLaidOutOnTheFirstLayout = _tree.WidgetsLaidOutAgain;
@@ -173,7 +116,7 @@ public sealed partial class WidgetsLoad : IDisposable
     public int WidgetCount => _tree.Count;
 
     /// <summary>The panels of every widget kind the screen holds.</summary>
-    public int Panels => _buttons.Length;
+    public int Panels => _panels.Panels;
 
     /// <summary>The frames so far that left a tooltip open.</summary>
     public long TooltipsOpened => _tooltipsOpened;
@@ -186,27 +129,6 @@ public sealed partial class WidgetsLoad : IDisposable
 
     private static WidgetLooks Looks => WidgetLooks.Neutral;
 
-    // The row slots a list or a table holds: the rows its box shows and the two a realization keeps beyond it.
-    private static int RowSlots => RowsShown + RowsBeyondTheBox;
-
-    // What one panel can put in a frame's draw list, counted from what each kind writes: the button's face,
-    // the checkbox's box and its tick, the list's background and a quad a row slot, the table's column
-    // headers and a background and a cell box a row slot, the tabs' strip and a header a tab, and the
-    // tooltip's note.
-    private static int QuadsPerPanel =>
-        1 + 2 + (1 + RowSlots) + (TableColumns + (RowSlots * (1 + TableColumns))) + (1 + TabsPerPanel) + 1;
-
-    // A glyph run a text: the three labels, a row slot of the list, every cell of the table, a column header,
-    // a tab header and the tooltip's note.
-    private static int GlyphRunsPerPanel =>
-        3 + RowSlots + (RowSlots * TableColumns) + TableColumns + TabsPerPanel + 1;
-
-    // The characters those runs can hold: a row's and a cell's text is as long as a table cell may be, and
-    // the labels, the headers and the note are the strings the scene itself writes.
-    private static int GlyphsPerPanel =>
-        ((RowSlots + (RowSlots * TableColumns)) * TableWidget.CharactersPerCell)
-        + ((3 + TableColumns + TabsPerPanel + 1) * LongestLabel);
-
     /// <summary>
     /// What happens to the screen between frames and is not measured as part of one: where the pointer is
     /// about to be and what the clock will say. The cycle's last frame rests the pointer where the frame
@@ -218,9 +140,9 @@ public sealed partial class WidgetsLoad : IDisposable
         if (inCycle == _tooltipEveryFrames - 2)
         {
             // A panel of its own each cycle, so the tooltips of the whole screen take their turn.
-            _restingPanel = (int)((_frame / _tooltipEveryFrames) % _buttons.Length);
+            _restingPanel = (int)((_frame / _tooltipEveryFrames) % _panels.Panels);
             _atMilliseconds += MillisecondsAFrame;
-            PointAt(_buttons[_restingPanel]);
+            PointAt(_panels.ButtonOf(_restingPanel));
         }
         else if (inCycle == _tooltipEveryFrames - 1)
         {
@@ -251,7 +173,7 @@ public sealed partial class WidgetsLoad : IDisposable
         _tree.WriteDrawList(_list, Looks);
         _scene.DrawOneFrame(_list, UiScale.One);
 
-        _tooltipIsOpen = _tooltips[_restingPanel].IsOpen(_tree, Looks);
+        _tooltipIsOpen = _panels.TooltipOf(_restingPanel).IsOpen(_tree, Looks);
         if (_tooltipIsOpen)
         {
             _tooltipsOpened++;
@@ -281,7 +203,7 @@ public sealed partial class WidgetsLoad : IDisposable
     private void FillTheAtlas()
     {
         _restingPanel = 0;
-        PointAt(_buttons[_restingPanel]);
+        PointAt(_panels.ButtonOf(_restingPanel));
         var quiet = 0;
         while (quiet < QuietFramesThatFillTheAtlas)
         {

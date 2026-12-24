@@ -132,6 +132,13 @@ public sealed partial class TableWidget
     public int CellTextsRebuilt => _cellText.Rebuilt;
 
     /// <summary>
+    /// How many of the rows laid out in the last layout were read again because the source reported their
+    /// values changed or another row took their place in the buffers. This is the work a frame's binding
+    /// costs the table, which a frame report carries so an agent can see it.
+    /// </summary>
+    public int RowsRebuilt { get; private set; }
+
+    /// <summary>
     /// The cells the last layout produced, in position then column order. The span is the table's own buffer:
     /// the next layout writes over it.
     /// </summary>
@@ -203,7 +210,14 @@ public sealed partial class TableWidget
     /// Starts a layout of the screen this table is on, whether or not the table itself is laid out in it, so
     /// that the counts of what was built report this layout and not the last one the table took part in.
     /// </summary>
-    internal void StartLayout() => _cellText.StartLayout();
+    internal void StartLayout()
+    {
+        _cellText.StartLayout();
+
+        // A screen whose table did not move is not laid out at all, and a count left over from the layout
+        // before it would read as work this frame did. The frame report adds these up over every view.
+        RowsRebuilt = 0;
+    }
 
     /// <summary>
     /// Says that nothing this table built can be kept, however little its rows moved, so the next layout
@@ -234,6 +248,7 @@ public sealed partial class TableWidget
     internal void LayOut(LaidOutRect area, LaidOutRect clip)
     {
         var rowsBox = LayOutTheHeaders(area);
+        _rowsBox = rowsBox;
 
         // Only the part of the table its clip reaches is worked on, so a table in a container narrower or
         // shorter than itself costs what that container shows and not what the table's own box would hold.
@@ -272,6 +287,7 @@ public sealed partial class TableWidget
         var bottom = shown.Y + shown.Height;
         var cells = 0;
         var rows = 0;
+        var reread = 0;
         var firstPosition = scrolled / RowHeight;
         _firstPositionLaidOut = firstPosition;
         for (var position = firstPosition; position < order.Length; position++)
@@ -285,6 +301,7 @@ public sealed partial class TableWidget
             var row = order[position];
             var x = area.X;
             var mustReread = _cellText.MustReread(position, row);
+            reread += mustReread ? 1 : 0;
             for (var column = 0; column < columns; column++)
             {
                 _cells[cells++] = new LaidOutCell(
@@ -304,6 +321,7 @@ public sealed partial class TableWidget
 
         _cellCount = cells;
         RowsLaidOut = rows;
+        RowsRebuilt = reread;
     }
 
     /// <summary>

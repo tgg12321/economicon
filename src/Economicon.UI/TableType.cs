@@ -20,8 +20,14 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     // letting the click fall through to the container behind it, wherever on the table it lands.
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
+    // One stop, as a list is: the arrow keys move through the rows and the headers inside it.
+    protected internal override bool TakesFocus(WidgetTree tree, int widget) => true;
+
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<TableWidget>(widget).ClickedAt(tree, frame.XInPixels, frame.YInPixels);
+
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        tree.StateOf<TableWidget>(widget).Navigate(action);
 
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {

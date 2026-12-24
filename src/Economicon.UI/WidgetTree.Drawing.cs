@@ -6,6 +6,9 @@ namespace Economicon.UI;
 // scroll containers above it, and then whatever a kind draws over the whole frame.
 public sealed partial class WidgetTree
 {
+    /// <summary>The quads the focus mark is written as: one along each edge of the focused widget.</summary>
+    private const int EdgesOfTheFocusMark = 4;
+
     /// <summary>
     /// Writes this screen into a frame of a draw list: every widget whose kind draws, in the order the
     /// widgets were added, each under the clip of the scroll containers above it, so a child is drawn over
@@ -32,7 +35,42 @@ public sealed partial class WidgetTree
             waiting = WithTheChildrenOf(widget, waiting, ClipForTheChildrenOf(widget, clip));
         }
 
+        WriteTheFocusMark(list, looks);
         WriteWhatIsDrawnOverEverything(list, looks);
+    }
+
+    /// <summary>
+    /// Marks the widget holding the keyboard, after every widget has been written and before whatever is
+    /// drawn over the whole frame: a focused container is marked over the children drawn inside it, and a
+    /// note opening over the screen still covers the mark. The mark is under the focused widget's own clip,
+    /// so a focus a scroll container has taken out of sight shows nothing.
+    /// </summary>
+    private void WriteTheFocusMark(UiDrawList list, WidgetLooks looks)
+    {
+        var focused = Focused;
+        if (focused == NoWidget || looks.FocusMarkThickness <= 0)
+        {
+            return;
+        }
+
+        if (list.RoomForQuads < EdgesOfTheFocusMark)
+        {
+            throw new InvalidOperationException(
+                $"The focus mark round widget {focused} needs {EdgesOfTheFocusMark} quads and the frame has "
+                + $"room for {list.RoomForQuads}.");
+        }
+
+        list.ClipTo(ClipOf(focused));
+        var box = _widgets[focused].Rectangle;
+        var thickness = Math.Min(looks.FocusMarkThickness, box.Height);
+        var sides = box.Height - (2 * thickness);
+        list.AddQuad(new LaidOutRect(box.X, box.Y, box.Width, thickness), looks.FocusMark);
+        list.AddQuad(
+            new LaidOutRect(box.X, box.Y + box.Height - thickness, box.Width, thickness), looks.FocusMark);
+        list.AddQuad(new LaidOutRect(box.X, box.Y + thickness, thickness, sides), looks.FocusMark);
+        list.AddQuad(
+            new LaidOutRect(box.X + box.Width - thickness, box.Y + thickness, thickness, sides),
+            looks.FocusMark);
     }
 
     // A tooltip, and anything else a kind draws over the whole frame, goes in after every other widget, in

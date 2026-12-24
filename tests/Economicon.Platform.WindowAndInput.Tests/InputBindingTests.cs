@@ -387,6 +387,132 @@ public class InputBindingTests
         });
     }
 
+    /// <summary>
+    /// While a field of the interface holds the keyboard every key is the interface's: no action a pack put
+    /// on a key is submitted, and the pointer is untouched, so a mouse binding still acts while the player
+    /// types.
+    /// </summary>
+    [Test]
+    public void Resolve_WithTheWholeKeyboardTaken_SubmitsNoActionOnAKeyAndLeavesTheMouseAlone()
+    {
+        var bindings = Loaded(
+            Binding("walk-on-w", Walk, "keyboard", "W"),
+            Binding("select-on-the-left-button", Select, "mouse", "Left"));
+
+        _injected.PressKey(Key.W);
+        _injected.PressMouseButton(MouseButton.Left, 4, 4);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { KeysTaken = EveryKey() });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bindings.Action(Walk).WasPressed, Is.False, "the key the interface took");
+            Assert.That(bindings.Action(Walk).IsHeld, Is.False);
+            Assert.That(bindings.Action(Select).WasPressed, Is.True, "the pointer is not taken");
+        });
+    }
+
+    /// <summary>
+    /// While a widget the keyboard only navigates holds the focus, the interface takes the keys navigation
+    /// itself used and no others: every other key still reaches the game.
+    /// </summary>
+    [Test]
+    public void Resolve_WithOneKeyTaken_SubmitsEveryOtherKeysActionAsBefore()
+    {
+        var bindings = Loaded(
+            Binding("walk-on-w", Walk, "keyboard", "W"),
+            Binding("fire-on-space", Fire, "keyboard", "Space"));
+
+        _injected.PressKey(Key.W);
+        _injected.PressKey(Key.Space);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { KeysTaken = TheKeys(Key.W) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bindings.Action(Walk).WasPressed, Is.False, "the key the interface took");
+            Assert.That(bindings.Action(Fire).WasPressed, Is.True, "the key it did not");
+        });
+    }
+
+    /// <summary>
+    /// A key held since before the interface took the keyboard stays with the game until it is released
+    /// (goal.md of work/m5-keyboard-text-entry, *Approach*, "Claiming"): a player walking with a key held
+    /// who clicks into a field keeps walking, and stops when the key comes up rather than the moment the
+    /// field takes the keyboard.
+    /// </summary>
+    [Test]
+    public void Resolve_AKeyHeldSinceBeforeTheKeyboardWasTaken_KeepsActingUntilItIsReleased()
+    {
+        var bindings = Loaded(Binding("walk-on-w", Walk, "keyboard", "W"));
+
+        _injected.PressKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+        Assert.That(bindings.Action(Walk).IsHeld, Is.True, "the game had the key before the interface");
+
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { KeysTaken = EveryKey() });
+        Assert.That(bindings.Action(Walk).IsHeld, Is.True, "still held through the claim");
+
+        _injected.ReleaseKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { KeysTaken = EveryKey() });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bindings.Action(Walk).WasReleased, Is.True, "the game sees it let go");
+            Assert.That(bindings.Action(Walk).IsHeld, Is.False);
+        });
+    }
+
+    /// <summary>
+    /// The key the game kept is that one press and no more: pressed again while the interface still holds
+    /// the keyboard, it is the interface's like every other key.
+    /// </summary>
+    [Test]
+    public void Resolve_AKeyTheGameKeptPressedAgainWhileTheKeyboardIsStillTaken_SubmitsNothing()
+    {
+        var bindings = Loaded(Binding("walk-on-w", Walk, "keyboard", "W"));
+
+        _injected.PressKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+        _injected.ReleaseKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { KeysTaken = EveryKey() });
+
+        _injected.PressKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { KeysTaken = EveryKey() });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bindings.Action(Walk).WasPressed, Is.False);
+            Assert.That(bindings.Action(Walk).IsHeld, Is.False);
+        });
+    }
+
+    /// <summary>
+    /// A key pressed while the interface holds the keyboard and still held once it gives the keyboard back
+    /// is the game's again: nothing is held back any longer than the claim itself.
+    /// </summary>
+    [Test]
+    public void Resolve_AKeyHeldThroughTheClaimAndAfterIt_SubmitsItsActionOnceTheClaimIsOver()
+    {
+        var bindings = Loaded(Binding("walk-on-w", Walk, "keyboard", "W"));
+
+        _injected.PressKey(Key.W);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input, new TakenInput { KeysTaken = EveryKey() });
+        Assert.That(bindings.Action(Walk).IsHeld, Is.False, "the key was pressed while typing");
+
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+
+        Assert.That(bindings.Action(Walk).IsHeld, Is.True);
+    }
+
     [Test]
     public void MouseButtonsAndTheWheel_ShareNoName_SoOneFieldOfADefNamesEither()
     {
@@ -396,6 +522,26 @@ public class InputBindingTests
         Assert.That(
             buttons.Intersect(turns, StringComparer.Ordinal).Where(name => !string.Equals(name, nameof(MouseWheel.Unknown), StringComparison.Ordinal)),
             Is.Empty);
+    }
+
+    /// <summary>The whole keyboard, which is what the interface takes while a field is being typed in.</summary>
+    private static KeySet EveryKey()
+    {
+        var keys = new KeySet();
+        keys.AddEveryKey();
+        return keys;
+    }
+
+    /// <summary>The keys the interface used this frame and no others.</summary>
+    private static KeySet TheKeys(params Key[] keys)
+    {
+        var taken = new KeySet();
+        foreach (var key in keys)
+        {
+            taken.Add(key);
+        }
+
+        return taken;
     }
 
     /// <summary>One binding def as a pack writes it.</summary>

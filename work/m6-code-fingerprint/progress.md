@@ -1135,3 +1135,14 @@ summary.md now records the green run, and the "press run again" line is out of *
 Conflicts were both sides adding in one place: the CI machine list keeps `parts` and `codetrails`, the quality
 tests keep both sides' cases. `TestMod.Rebuilt.One` and `.Two` joined the three gate filters main added, and
 the idle game's test says it loaded no mod code (`code: []`), the argument this goal added.
+
+**The pull request's first run (51420778630) was red once, not on this goal's work:** on Linux
+`WidgetsLoadTests.RunTick_FrameAfterFrameOverTooltipOpenings_AllocatesNothing` counted 24 bytes on another thread. It
+read that count ahead of the warm-up frames, so a background thread's one-off first use fell on it. It now measures
+like the drawn-table and layout scenes' tests, after the warm-up (`Allocation.MeasureEveryThread`); the budget is
+still 0 bytes on every thread.
+
+**A second steady-up from the same merge:** `SampleSceneFailureTests.Run_WithNoPacksBesideIt_...` renamed the `samples`
+folder in its own output, which Windows refuses while any program holds a file in it; it turned the fast check red three
+times on 2026-12-23 on unchanged code. `Program.Run` can be handed the folder of packs and the test hands it an empty
+one. The same change is on `goal/m4-control-screenshots` (fbca3f41).

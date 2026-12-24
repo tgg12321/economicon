@@ -46,15 +46,15 @@ public sealed class WidgetsLoadTests
     [Test]
     public void RunTick_FrameAfterFrameOverTooltipOpenings_AllocatesNothing()
     {
-        var before = _load.BytesTheOtherThreadsAllocated;
         var opened = _load.TooltipsOpened;
 
-        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, RunAFrame);
+        var allocated = Allocation.MeasureEveryThread(
+            WarmUpFrames, MeasuredFrames, RunAFrame, () => _load.BytesTheOtherThreadsAllocated);
 
         Assert.Multiple(() =>
         {
-            Assert.That(allocated, Is.Zero, "the frame thread");
-            Assert.That(_load.BytesTheOtherThreadsAllocated - before, Is.Zero, "the other threads");
+            Assert.That(allocated.OnTheCallingThread, Is.Zero, "the frame thread");
+            Assert.That(allocated.OnOtherThreads, Is.Zero, "the other threads");
             Assert.That(
                 _load.TooltipsOpened - opened,
                 Is.GreaterThan(0),
@@ -82,12 +82,12 @@ public sealed class WidgetsLoadTests
             Assert.That(
                 frame.GetProperty("rowsLaidOut").GetInt32(),
                 Is.InRange(
-                    (((2 * _load.Panels) - 1) * WidgetsLoad.RowsShown) + 1,
-                    2 * _load.Panels * WidgetsLoad.RowsShown),
+                    (((2 * _load.Panels) - 1) * WidgetPanels.RowsShown) + 1,
+                    2 * _load.Panels * WidgetPanels.RowsShown),
                 "the rows the lists and the tables laid out");
             Assert.That(
                 frame.GetProperty("tabsLaidOut").GetInt32(),
-                Is.EqualTo(_load.Panels * WidgetsLoad.TabsPerPanel),
+                Is.EqualTo(_load.Panels * WidgetPanels.TabsPerPanel),
                 "the tab headers the screen laid out");
             // The whole screen is two draw calls, its quads and then the glyphs over them, and a pointer that
             // only moved costs the one hit test that found what it is over.

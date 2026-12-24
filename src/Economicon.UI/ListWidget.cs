@@ -100,6 +100,14 @@ public sealed class ListWidget
     public LaidOutRect RectangleOf(LaidOutCell row) =>
         new(_box.X, row.Rectangle.Y, _box.Width, RowHeight);
 
+    /// <summary>
+    /// The text of a row the last layout laid out, in invariant culture. The span is the list's own buffer:
+    /// the next layout writes over it.
+    /// </summary>
+    /// <param name="row">A row of <see cref="RowsShown"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The last layout did not lay that row out.</exception>
+    public ReadOnlySpan<char> TextOf(LaidOutCell row) => _table.TextOf(row);
+
     /// <summary>The glyphs of a row's text, placed from the top left corner of <see cref="RectangleOf"/>.</summary>
     public ReadOnlySpan<LaidOutGlyph> GlyphsOf(LaidOutCell row) => _table.GlyphsOf(row);
 
@@ -112,6 +120,13 @@ public sealed class ListWidget
 
     /// <summary>The pixel size the rows' glyphs were laid out at, which whoever draws them looks them up by.</summary>
     internal int PixelSize { get; }
+
+    /// <summary>
+    /// Answers one navigation action while the list holds the focus, and whether the list took it. The rows
+    /// are the table's, so the arrows, Home, End and the page keys are the table's answer over one column
+    /// and no headers: the sideways arrows and activating are left to whoever asked.
+    /// </summary>
+    internal bool Navigate(NavigationAction action) => _table.Navigate(action);
 
     /// <summary>
     /// Whether anything the list shows has moved since it was last laid out, which is the table's own answer

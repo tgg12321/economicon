@@ -10,6 +10,9 @@
   <ItemGroup>
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
     <None Include="../../testmods/packs/testpack-bindings-base/**/*" Link="bindings/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own navigation pack, copied beside the test as a game's load order holds it, so the
+         screen the keyboard tests drive binds its keys from data and not from code. -->
+    <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />

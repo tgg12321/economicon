@@ -42,6 +42,10 @@
          packs both in a checkout and beside the binaries. -->
     <Content Include="../../samples/*/scenarios/*.json" LinkBase="samples"
              CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own interface keys, which ship as an ordinary data pack: the typing scene resolves its
+         keys through it exactly as a game's load order does, so no file here names a key (goal.md of
+         m5-keyboard-text-entry, *Approach*, "Default keys"). -->
+    <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
@@ -54,6 +58,8 @@
          so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
     <!-- The host row's test reads the presses a measured pass must answer, so the number it asserts is the
          one the pass faults on and not a copy of it (work/m4-d3d12-frame-budget/progress.md, T5). -->
+    <!-- The bind-load scene stays internal until the presentation suite registers it, and its own tests need
+         a GPU, so they live in the rendering test project (work/m5-data-binding/progress.md, T6). -->
     <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />
   </ItemGroup>

@@ -1,63 +1,74 @@
 #nullable enable
+Economicon.Host.DrawView
 Economicon.Host.GameHost
+Economicon.Host.GameHost.Bindings.get -> Economicon.Platform.InputBindings!
+Economicon.Host.GameHost.CloseView(Economicon.Core.NamespacedId id) -> bool
+Economicon.Host.GameHost.Commands.get -> Economicon.Platform.ActionCommands!
+Economicon.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
 Economicon.Host.GameHost.Dispose() -> void
+Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
+Economicon.Host.GameHost.Fences.set -> void
 Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1) -> void
+Economicon.Host.GameHost.GpuBackend.get -> string?
+Economicon.Host.GameHost.GpuDevice.get -> string?
+Economicon.Host.GameHost.Injection.get -> Economicon.Platform.InjectedInput!
+Economicon.Host.GameHost.InputStep.get -> Economicon.Host.TakeInput?
+Economicon.Host.GameHost.InputStep.set -> void
 Economicon.Host.GameHost.NextFrame(Economicon.Render.Rgba clear) -> Economicon.Render.FrameReport!
+Economicon.Host.GameHost.OpenEvents<T>(Economicon.Core.NamespacedId id, int capacity = 1024) -> Economicon.Host.OutboundEvents<T>!
+Economicon.Host.GameHost.OpenView(Economicon.Core.NamespacedId id, Economicon.Host.DrawView! draw) -> void
+Economicon.Host.GameHost.OpenView<T>(Economicon.Core.NamespacedId id, Economicon.Core.IViewBuffer<T>! buffer, System.Action! subscribe, System.Action! unsubscribe, System.Action<Economicon.Host.ViewFrame, Economicon.Host.ViewLease<T>>! draw, bool interpolate = false) -> void
+Economicon.Host.GameHost.QueueOrder(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
+Economicon.Host.GameHost.QueueSpeed(int ticksPerSecond) -> void
 Economicon.Host.GameHost.ReadPixels(System.Span<byte> pixels) -> void
+Economicon.Host.GameHost.Report.get -> Economicon.Host.HostFrameReport!
+Economicon.Host.GameHost.RequestStop() -> void
 Economicon.Host.GameHost.Resize(int width, int height) -> void
 Economicon.Host.GameHost.Size.get -> (int Width, int Height)
-Economicon.Host.DrawView
-Economicon.Host.GameHost.OpenView(Economicon.Core.NamespacedId id, Economicon.Host.DrawView! draw) -> void
-virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
-Economicon.Host.ViewFrame
-Economicon.Host.ViewFrame.ViewFrame() -> void
-Economicon.Host.ViewFrame.Renderer.get -> Economicon.Render.IRenderer!
-Economicon.Host.ViewFrame.Input.get -> Economicon.Platform.InputState!
-Economicon.Host.ViewFrame.Bindings.get -> Economicon.Platform.InputBindings!
-Economicon.Host.GameHost.CloseView(Economicon.Core.NamespacedId id) -> bool
-Economicon.Host.GameHost.Bindings.get -> Economicon.Platform.InputBindings!
-Economicon.Host.GameHost.Injection.get -> Economicon.Platform.InjectedInput!
-Economicon.Host.GameHost.Report.get -> Economicon.Host.HostFrameReport!
+Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0) -> void
+Economicon.Host.GameHost.StopRequested.get -> bool
+Economicon.Host.GameHost.Tick.get -> long
+Economicon.Host.GameHost.TryReadSpeed(out int ticksPerSecond, out long scheduledTick) -> bool
+Economicon.Host.GameHost.TryReadTarget(out long targetTick) -> bool
+Economicon.Host.GameHost.WaitForFrame() -> void
+Economicon.Host.GameHost.WaitingOnTurn.get -> long
 Economicon.Host.HostFrameReport
+Economicon.Host.HostFrameReport.BindingChanges.get -> int
+Economicon.Host.HostFrameReport.DroppedEvents.get -> long
 Economicon.Host.HostFrameReport.HostFrame.get -> long
 Economicon.Host.HostFrameReport.PumpedFrame.get -> long?
 Economicon.Host.HostFrameReport.RefusedOrders.get -> int
 Economicon.Host.HostFrameReport.ResponseFrame.get -> long?
-Economicon.Host.HostFrameReport.ToJson() -> string!
-Economicon.Host.ViewFrame.Respond() -> void
-Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0) -> void
-Economicon.Host.GameHost.Tick.get -> long
-Economicon.Host.GameHost.WaitingOnTurn.get -> long
-Economicon.Host.SessionPort
-Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick) -> void
-Economicon.Host.SubmitOrder
-virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
-Economicon.Host.GameHost.QueueOrder(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
-Economicon.Host.GameHost.TryReadTarget(out long targetTick) -> bool
-Economicon.Host.GameHost.StopRequested.get -> bool
-Economicon.Host.GameHost.RequestStop() -> void
-Economicon.Host.GameHost.OpenView<T>(Economicon.Core.NamespacedId id, Economicon.Core.IViewBuffer<T>! buffer, System.Action! subscribe, System.Action! unsubscribe, System.Action<Economicon.Host.ViewFrame, Economicon.Host.ViewLease<T>>! draw, bool interpolate = false) -> void
-Economicon.Host.ViewLease<T>
-Economicon.Host.ViewLease<T>.ViewLease() -> void
-Economicon.Host.ViewLease<T>.Tick.get -> long
-Economicon.Host.ViewLease<T>.Rows.get -> System.ReadOnlySpan<T>
-Economicon.Host.ViewLease<T>.PreviousTick.get -> long
-Economicon.Host.ViewLease<T>.Previous.get -> System.ReadOnlySpan<T>
-Economicon.Host.ViewLease<T>.CanInterpolate.get -> bool
-Economicon.Host.GameHost.QueueSpeed(int ticksPerSecond) -> void
-Economicon.Host.GameHost.TryReadSpeed(out int ticksPerSecond, out long scheduledTick) -> bool
-Economicon.Host.GameHost.Commands.get -> Economicon.Platform.ActionCommands!
-Economicon.Host.GameHost.GpuBackend.get -> string?
-Economicon.Host.GameHost.WaitForFrame() -> void
 Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
-Economicon.Host.ViewFrame.DisplayScale.get -> float
-Economicon.Host.ViewFrame.SizeInPixels.get -> (int Width, int Height)
-Economicon.Host.TakeInput
-virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
-Economicon.Host.GameHost.InputStep.get -> Economicon.Host.TakeInput?
-Economicon.Host.GameHost.InputStep.set -> void
-Economicon.Host.GameHost.GpuDevice.get -> string?
-Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
-Economicon.Host.GameHost.Fences.set -> void
-Economicon.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
 Economicon.Host.HostFrameReport.ResponseSubmission.get -> long?
+Economicon.Host.HostFrameReport.RowsCompared.get -> int
+Economicon.Host.HostFrameReport.RowsRebuilt.get -> int
+Economicon.Host.HostFrameReport.ToJson() -> string!
+Economicon.Host.OutboundEvents<T>
+Economicon.Host.OutboundEvents<T>.Take(long tick, System.ReadOnlySpan<T> published) -> void
+Economicon.Host.OutboundEvents<T>.TryRead(out long tick, out T payload) -> bool
+Economicon.Host.SessionPort
+Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Action<long>? takeEvents = null) -> void
+Economicon.Host.SubmitOrder
+Economicon.Host.TakeInput
+Economicon.Host.ViewFrame
+Economicon.Host.ViewFrame.Bindings.get -> Economicon.Platform.InputBindings!
+Economicon.Host.ViewFrame.DisplayScale.get -> float
+Economicon.Host.ViewFrame.Input.get -> Economicon.Platform.InputState!
+Economicon.Host.ViewFrame.Renderer.get -> Economicon.Render.IRenderer!
+Economicon.Host.ViewFrame.ReportBinding(int changesApplied, int rowsCompared, int rowsRebuilt) -> void
+Economicon.Host.ViewFrame.Respond() -> void
+Economicon.Host.ViewFrame.SizeInPixels.get -> (int Width, int Height)
+Economicon.Host.ViewFrame.ViewFrame() -> void
+Economicon.Host.ViewLease<T>
+Economicon.Host.ViewLease<T>.CanInterpolate.get -> bool
+Economicon.Host.ViewLease<T>.Previous.get -> System.ReadOnlySpan<T>
+Economicon.Host.ViewLease<T>.PreviousTick.get -> long
+Economicon.Host.ViewLease<T>.Rows.get -> System.ReadOnlySpan<T>
+Economicon.Host.ViewLease<T>.Tick.get -> long
+Economicon.Host.ViewLease<T>.ViewLease() -> void
+const Economicon.Host.GameHost.DefaultEventCapacity = 1024 -> int
+virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
+virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
+virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
+Economicon.Host.GameHost.TextInputStarted.get -> bool

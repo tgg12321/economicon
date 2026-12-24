@@ -52,6 +52,14 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Enabled;
 
+    protected internal override bool TakesFocus(WidgetTree tree, int widget) =>
+        tree.StateOf<ButtonWidget>(widget).Enabled;
+
+    // A button is pressed and that is all: the press is the answer itself, as a click's is, so there is no
+    // state to move and the widget the call answers is what tells a host the button went.
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        action == NavigationAction.Activate;
+
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Label.Stale;
 

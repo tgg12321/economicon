@@ -345,6 +345,8 @@ Economicon.Platform.InputBindingDef.Equals(Economicon.Platform.InputBindingDef? 
 Economicon.Platform.InputBindingDef.Input.get -> string!
 Economicon.Platform.InputBindingDef.Input.init -> void
 Economicon.Platform.InputBindingDef.InputBindingDef() -> void
+Economicon.Platform.InputBindingDef.Modifiers.get -> string![]?
+Economicon.Platform.InputBindingDef.Modifiers.init -> void
 Economicon.Platform.InputBindings
 Economicon.Platform.InputBindings.Action(Economicon.Core.NamespacedId action) -> Economicon.Platform.ActionState
 Economicon.Platform.InputBindings.ActionAt(int index) -> Economicon.Core.NamespacedId
@@ -352,6 +354,7 @@ Economicon.Platform.InputBindings.ActionCount.get -> int
 Economicon.Platform.InputBindings.InputBindings() -> void
 Economicon.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input, Economicon.Platform.TakenInput taken = default(Economicon.Platform.TakenInput)) -> void
+Economicon.Platform.InputBindings.TryAction(Economicon.Platform.Key key, Economicon.Platform.InputState! input, out Economicon.Core.NamespacedId action) -> bool
 Economicon.Platform.InputBindings.TryKey(Economicon.Core.NamespacedId action, out Economicon.Platform.Key key) -> bool
 override Economicon.Platform.InputBindingDef.Equals(object? obj) -> bool
 override Economicon.Platform.InputBindingDef.GetHashCode() -> int
@@ -364,12 +367,13 @@ Economicon.Platform.ActionCommands
 Economicon.Platform.ActionCommands.ActionCommands(Economicon.Platform.CommandSubmission! submit, int payloadByteLimit) -> void
 Economicon.Platform.ActionCommands.Add(Economicon.Core.NamespacedId action, Economicon.Core.NamespacedId commandType, Economicon.Platform.CommandPayloadWriter! payload) -> void
 Economicon.Platform.ActionCommands.Count.get -> int
+Economicon.Platform.ActionCommands.Submit(Economicon.Core.NamespacedId action) -> void
 Economicon.Platform.ActionCommands.SubmitWhatWasPressed(Economicon.Platform.InputBindings! bindings) -> void
 Economicon.Platform.CommandPayloadWriter
 Economicon.Platform.CommandSubmission
 virtual Economicon.Platform.CommandPayloadWriter.Invoke(Economicon.Core.ByteWriter! payload) -> void
 virtual Economicon.Platform.CommandSubmission.Invoke(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> void
-Economicon.Platform.InjectedInput.InjectedInput() -> void
+Economicon.Platform.InjectedInput.InjectedInput(Economicon.Platform.App! app) -> void
 Economicon.Platform.InputState.HasPress.get -> bool
 Economicon.Platform.MouseWheel
 Economicon.Platform.MouseWheel.Unknown = 0 -> Economicon.Platform.MouseWheel
@@ -385,3 +389,47 @@ static Economicon.Platform.TakenInput.operator !=(Economicon.Platform.TakenInput
 static Economicon.Platform.TakenInput.operator ==(Economicon.Platform.TakenInput left, Economicon.Platform.TakenInput right) -> bool
 ~override Economicon.Platform.TakenInput.Equals(object obj) -> bool
 ~override Economicon.Platform.TakenInput.ToString() -> string
+Economicon.Platform.InputEvent
+Economicon.Platform.InputEvent.CompositionCaret.get -> int
+Economicon.Platform.InputEvent.CompositionReplaced.get -> int
+Economicon.Platform.InputEvent.InputEvent() -> void
+Economicon.Platform.InputEvent.Key.get -> Economicon.Platform.Key
+Economicon.Platform.InputEvent.Kind.get -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEvent.Text.get -> System.ReadOnlySpan<char>
+Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.Composition = 1 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.KeyPress = 2 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.KeyRepeat = 3 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputEventKind.TypedText = 0 -> Economicon.Platform.InputEventKind
+Economicon.Platform.InputState.EventAt(int index) -> Economicon.Platform.InputEvent
+Economicon.Platform.InputState.EventCount.get -> int
+Economicon.Platform.InputState.EventsDropped.get -> int
+Economicon.Platform.InjectedInput.ComposeText(string! text, int caret, int replaced) -> void
+Economicon.Platform.InjectedInput.TypeText(string! text) -> void
+Economicon.Platform.Window.StartTextInput() -> void
+Economicon.Platform.Window.StopTextInput() -> void
+Economicon.Platform.Window.TextInputStarted.get -> bool
+Economicon.Platform.Clipboard
+Economicon.Platform.Clipboard.Clipboard() -> void
+Economicon.Platform.InMemoryClipboard
+Economicon.Platform.InMemoryClipboard.InMemoryClipboard() -> void
+Economicon.Platform.SystemClipboard
+Economicon.Platform.SystemClipboard.SystemClipboard(Economicon.Platform.App! app) -> void
+abstract Economicon.Platform.Clipboard.ReadText() -> string!
+abstract Economicon.Platform.Clipboard.WriteText(string! text) -> void
+override Economicon.Platform.InMemoryClipboard.ReadText() -> string!
+override Economicon.Platform.InMemoryClipboard.WriteText(string! text) -> void
+override Economicon.Platform.SystemClipboard.ReadText() -> string!
+override Economicon.Platform.SystemClipboard.WriteText(string! text) -> void
+Economicon.Platform.KeySet
+Economicon.Platform.KeySet.Add(Economicon.Platform.Key key) -> void
+Economicon.Platform.KeySet.AddEveryKey() -> void
+Economicon.Platform.KeySet.Any.get -> bool
+Economicon.Platform.KeySet.Clear() -> void
+Economicon.Platform.KeySet.Contains(Economicon.Platform.Key key) -> bool
+Economicon.Platform.KeySet.KeySet() -> void
+Economicon.Platform.KeySet.Remove(Economicon.Platform.Key key) -> void
+Economicon.Platform.TakenInput.KeysTaken.get -> Economicon.Platform.KeySet?
+Economicon.Platform.TakenInput.KeysTaken.init -> void
+Economicon.Platform.TakenInput.TextIsBeingTyped.get -> bool
+Economicon.Platform.TakenInput.TextIsBeingTyped.init -> void

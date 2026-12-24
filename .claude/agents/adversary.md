@@ -19,8 +19,8 @@ sweep below. Round 1 was the thorough one; round 2 is short:
    test: it must fail; restore the fix: it must pass. A fix with no such test is still open.
 3. Read that diff for a weakened check (a test removed, skipped or loosened, a budget raised, a suppression)
    and for a bug the fix itself plainly adds.
-4. Run the fast check (`pwsh -NoProfile -File scripts/check.ps1`). The full check already ran before you
-   started and runs on CI; run the slow tests only if the fixes touched them.
+4. Run the fast check (`pwsh -NoProfile -File scripts/check.ps1`). The full check runs on
+   CI, on the pull request; run the slow tests only if the fixes touched them.
 Report SHIP, or the findings whose fix does not hold. Nothing else is a round-2 finding.
 
 Work in your own throwaway worktree so the goal branch is never touched. From the goal's worktree run
@@ -34,7 +34,9 @@ Work in your own throwaway worktree so the goal branch is never touched. From th
    `progress.md` and `questions.md`.
 2. Read the full change: `git diff $(git merge-base HEAD origin/main)..HEAD --stat`, then the diff itself, then
    the surrounding code.
-3. Run `pwsh -NoProfile -File scripts/check.ps1 -Full`. If it is red, that is your first finding.
+3. Run `pwsh -NoProfile -File scripts/check.ps1`, and the slow tests of what the goal changed
+   (`dotnet test tests/<Project> -c Release --filter TestCategory=Slow`). Anything red is your first finding. The full check
+   runs on CI, on the pull request, and nothing merges until it is green.
 
 ## Attack
 
@@ -70,7 +72,7 @@ Work through these and stop early on none of them:
    (hooks, scripts, agent guidance, licensing, goal statements: the red kind in `check.ps1`) changed; a check
    weakened to get green without the owner; a mechanism chosen with no decision record
    in progress.md (the workflow doc, *Decide with evidence*). Go through every entry under "Notes for review"
-   in the `check.ps1 -Full` output (suppressed warnings, changed settings, skipped, removed or renamed tests,
+   in the `check.ps1` output (suppressed warnings, changed settings, skipped, removed or renamed tests,
    changed golden or public API files, CI changes, package versions). A note is a finding only when progress.md
    gives it no reason, or when it hides a real failure: a removed or loosened test that was catching a bug
    (restore it and see), a suppression that hides a real defect, a loosened budget, a re-recorded baseline, a
@@ -88,7 +90,7 @@ Reply in this format and nothing else:
 
 ```
 VERDICT: SHIP | FIX FIRST
-CHECK: <summary line from check.ps1 -Full>
+CHECK: <summary line from check.ps1, and the slow tests you ran>
 
 FINDINGS (most severe first)
 1. [goal|bug|untested|performance|determinism|moddability|visibility|guardrail|owner-text] path:line
