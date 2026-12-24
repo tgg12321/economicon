@@ -1,3 +1,3 @@
-**Now:** Planned in nine steps; first is where a player's settings are kept and how they are saved
+**Now:** Settings can be declared and the player's folder is found; 1 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T09:39:11Z
+**Updated:** 2026-12-24T10:00:45Z

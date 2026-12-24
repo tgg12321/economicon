@@ -433,3 +433,25 @@ Economicon.Platform.TakenInput.KeysTaken.get -> Economicon.Platform.KeySet?
 Economicon.Platform.TakenInput.KeysTaken.init -> void
 Economicon.Platform.TakenInput.TextIsBeingTyped.get -> bool
 Economicon.Platform.TakenInput.TextIsBeingTyped.init -> void
+Economicon.Platform.ChoiceSetting
+Economicon.Platform.ChoiceSetting.Chosen.get -> string!
+Economicon.Platform.ChoiceSetting.Default.get -> string!
+Economicon.Platform.ChoiceSetting.Id.get -> Economicon.Core.NamespacedId
+Economicon.Platform.ChoiceSetting.Options.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Platform.PlayerFolder
+Economicon.Platform.PlayerFolder.File(string! name) -> string!
+Economicon.Platform.PlayerFolder.Path.get -> string!
+Economicon.Platform.PlayerSettings
+Economicon.Platform.PlayerSettings.DeclareChoice(Economicon.Core.NamespacedId id, System.Collections.Immutable.ImmutableArray<string!> options, string! default) -> Economicon.Platform.ChoiceSetting!
+Economicon.Platform.PlayerSettings.DeclareWhole(Economicon.Core.NamespacedId id, long minimum, long maximum, long default) -> Economicon.Platform.WholeSetting!
+Economicon.Platform.PlayerSettings.PlayerSettings() -> void
+Economicon.Platform.PlayerSettings.SetChoice(Economicon.Core.NamespacedId id, string! option) -> void
+Economicon.Platform.PlayerSettings.SetWhole(Economicon.Core.NamespacedId id, long value) -> void
+Economicon.Platform.WholeSetting
+Economicon.Platform.WholeSetting.Default.get -> long
+Economicon.Platform.WholeSetting.Id.get -> Economicon.Core.NamespacedId
+Economicon.Platform.WholeSetting.Maximum.get -> long
+Economicon.Platform.WholeSetting.Minimum.get -> long
+Economicon.Platform.WholeSetting.Value.get -> long
+static Economicon.Platform.PlayerFolder.At(string! path) -> Economicon.Platform.PlayerFolder!
+static Economicon.Platform.PlayerFolder.ForGame(string! game) -> Economicon.Platform.PlayerFolder!

@@ -25,7 +25,7 @@
         "Setting a value refuses an unknown ID, a value of the wrong type and a value outside the range, each with a message saying which setting and what was wrong."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
