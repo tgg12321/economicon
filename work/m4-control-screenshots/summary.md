@@ -7,8 +7,8 @@
 - Mods' own views save the same way, checked on Windows, Linux and Mac
 
 **Before you merge:**
-- Your window misses the smoothness limit even with no picture being taken; the details say why
-- Decide whether that counts as met: in 19 runs the pictures cost the drawing nothing
+- One limit is still missed: frames run over 14.5 ms, with or without a picture being taken
+- It stays open until the window itself draws more evenly; pictures added nothing we could measure
 - Three choices are marked for your review; you can reverse any of them
 
 ## Details
@@ -126,9 +126,9 @@ by the four commits after that CI run to be covered by the local full gate plus 
   client's pictures can be compared with the stored references.
 - **A13** *(Owner review)* — a screenshot can name a bound action to press for its frame, rather than a method
   of its own.
-- **A14** *(Owner review)* — the smoothness limit is marked met on the evidence that the picture costs the
-  drawing nothing, because the window misses 14.5 ms with no picture being taken at all. **This is the one
-  thing in the goal the owner must judge.**
+- **A14** *(Owner review)* — the goal merges with the smoothness limit **missed and open**. The review round
+  accepted it as met; the orchestrator reversed that on 2026-12-24, because only the owner may read a budget
+  more loosely. The evidence that a picture costs the drawing nothing stands, and T10 stays open.
 
 ### Decisions (progress.md records)
 

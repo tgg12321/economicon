@@ -266,6 +266,9 @@ against 14.63 ms for the same window with nothing asked for, and in 19 of 19 run
 nothing being captured was at least the worst frame during any capture. Seven runs hold every capture to
 14.5 ms, including one with the PC 87% busy; the twelve that miss are recorded in progress.md with their
 numbers and their load, not dropped. No budget was loosened and no baseline re-recorded.
+**Reversed by the orchestrator (2026-12-24):** the limit is missed in 12 of 19 runs, so it is not marked met.
+T10 is open again and waits on the windowed host's pacing; the goal merges with that listed as an open
+measurement. The evidence above stands. Only the owner may decide that it counts as met.
 **To change it later:** nothing to undo in the engine. If the owner wants the criterion proved outright, it
 needs the windowed host's frame pacing fixed first, in the goal that owns it, and then one more run of the
 same documented line; the measurement scripts are in progress.md and the line is in

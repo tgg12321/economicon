@@ -167,8 +167,8 @@
       "depends": [
         "T9"
       ],
-      "passes": true,
-      "blocked_by": null
+      "passes": false,
+      "blocked_by": "waits on the windowed host's frame pacing being fixed by the goals that own it, then a repeat of the documented run; the 14.5 ms limit is missed today and is not counted as passed"
     },
     {
       "id": "T11",

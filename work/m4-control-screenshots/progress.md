@@ -1769,3 +1769,9 @@ scan naming only one renamed test is correct: it compares against the merge base
 - Three-OS, NativeAOT, hash comparison, multi-peer and the existing sample checks: green on run 51423058924
   at `fbca3f41`. No CI run has been started on the branch since; the pull request's own run covers the four
   commits after it, as adversary round 2 judged.
+
+## Orchestrator note (2026-12-24): T10 is open, not met
+
+The session above marked T10 done although 12 of its 19 runs miss 14.5 ms. A missed budget is recorded as missed, so
+T10 is `passes: false` again and waits on the windowed host's frame pacing. Its picture latency half (1 second) is met.
+The goal merges with the frame half listed as open; repeat the documented run once the pacing is fixed.
