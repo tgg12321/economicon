@@ -678,3 +678,134 @@ child as anything outside it would.
 - The marker holds no command log, so a report of a killed run can never be replayed. The command log of a
   recording run is in its run folder; T8 or a later goal could name it in the marker.
 - The report of a run that did not end holds no time of its own beyond the stamp in its folder name.
+
+## 2026-12-24 - T6: Keep reports private and their number bounded
+
+Everything a report holds now passes through one place that takes private text out of it (`PrivateText`):
+the temporary folder and the home folder of the person at the PC, the name they are signed in as, the name of
+the machine, and any secret the run handed over (`CrashGuard.KeepOutOfReports`, for a control listener's
+token). Values go through it as strings, before the manifest turns them into JSON; the log beside the manifest
+and the copy of the commands go through it as bytes while they are written (`WithoutPrivateText`), because
+neither is the report's own text and a run may have logged anything. A folder is replaced by a name of its own
+(`<home>`, `<temp>`) rather than removed, so a report still says where a save was and a reader on that machine
+puts the folder back (`ReportedPath.OnThisMachine`). The reports folder is now bounded: every start removes
+the oldest reports beyond twenty and counts what it did not write (`ReportsInTheFolder`, on
+`CrashGuard.Reports`), and the smoke program prints that line so it can be seen from outside a process until
+econ reads the folder itself (T8).
+
+### Decision: how a report is kept free of private text (T6, 2026-12-24)
+**Options:**
+- *Write only fields known to be safe.* It covers what the engine itself puts in a report and nothing else.
+  Proved insufficient by looking at a real report: the stack trace of a run built in this worktree held the
+  home folder of this PC for every frame, because a build leaves the file and line of its own machine in the
+  assembly, and an error message from the file system quotes the path it failed on. Neither is a field anybody
+  chose to write.
+- *Replace the known private text in everything the report holds (chosen).* One list, read from the machine
+  while the process is still well, applied to every string the manifest writes and to every byte of the
+  evidence beside it. It covers the text the engine never saw coming - a stack trace, an error message, a log
+  line, a mod's own version string - and it is the only approach that can say "no file of this report holds
+  this" rather than "no field of it does".
+- *Leave it to the runtime's own report.* .NET can write a crash dump, and Microsoft documents exactly one
+  dump type, `Triage`, that "removes personal user information, such as paths and passwords"; the default,
+  `Heap`, is "all memory except for mapped images". A dump is a file for a debugger, not something an agent
+  or the owner reads, and the two larger types are the opposite of private.
+
+**Sources:** https://learn.microsoft.com/en-us/dotnet/core/diagnostics/collect-dumps-crash (the dump
+variables, their defaults - `DOTNET_DbgEnableMiniDump` is `0` - and what each dump type holds), and the
+experiment in this entry: a real crash of `Economicon.CrashSmoke` on the frame thread, whose report held this
+PC's home folder in two places before the replacement and in neither after it.
+
+**Chosen:** Replace the known private text everywhere, with the folders named rather than cut. A field nobody
+redacted is then a bug in one place instead of a hole in a list: the rule is that everything a manifest writes
+goes through `PrivateText`, with no exception - the marker a run leaves is not a report and passes
+`PrivateText.NothingToReplace()`, which says so where it is written.
+
+**What .NET's own dump option does here:** documented above and left off. Nothing in the repo sets
+`DOTNET_DbgEnableMiniDump`, `DOTNET_DbgMiniDumpType`, `DOTNET_DbgMiniDumpName` or `DOTNET_EnableCrashReport`
+(checked by searching the repo), so the runtime writes no dump; the reasoning is in questions.md, A8.
+
+### How many reports are kept, and why twenty
+A report is the manifest - about 1.2 KB for a crash with a stack - and at most 256 KiB of the run's log
+(`CrashReport.LogBytesKept`, questions.md A4), plus the copy of the command log where the run was recording.
+Twenty of them is therefore at most a few megabytes of logs and the crashes of many sittings, which is far
+more than anyone reads at once and little enough that nobody has to go and find them. The oldest go first, by
+the stamp in the folder's name, which is the order the names sort in; the number is
+`ReportsInTheFolder.HowManyAreKept` (questions.md A7).
+
+### What is removed, and what is only counted
+Only a folder whose name is one this engine writes - `crash-`, a fixed-width stamp and six hexadecimal digits
+- is removed, and by the name alone, not by the manifest inside it: a run that died before it could finish its
+report left a folder of this engine's all the same, and that is exactly the litter worth removing. Everything
+else in the folder is counted in `Reports.NotTheEngines` and left where it is, because a game may point its
+reports at a folder it keeps other things in and a report folder of a shape a later build writes must outlive
+a start by an earlier one. A folder that will not go stays counted as kept, and the next start tries again.
+
+### The defect this task found and fixed
+A path the run wrote with the other separator was left absolute. The folders are read from the system, which
+on Windows answers them with backslashes, and both separators are separators there: a save handed over with
+forward slashes - which is what this worktree's own shell and any command line produce - matched the user name
+alone and stayed an absolute path in the report. Seen by looking at a real report, not by a test; proved by
+`Write_WhereTheRunNamedItsSaveWithTheOtherSeparator_StillNamesItUnderAFolder`, which fails against the code
+before the fix. Each folder is now searched for with either separator, and for the byte scan also in the form
+a JSON string holds it in, where every backslash is written twice.
+
+### Evidence
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 150.7s (build 61.6s, fast tests 78.5s, guard scan 10.4s),
+with no new notes. 91 tests in `Economicon.Reports.Tests`, 28 in `CrashSmokeTests`. One test per acceptance:
+`Write_ForARunWithTheNameOfThePersonAtThePcInReach_HoldsItInNoFile`,
+`Write_ForARunWithItsHomeFolderInReach_HoldsItInNoFile`,
+`Write_ForARunWithTheNameOfTheMachineInReach_HoldsItInNoFile` and
+`Write_ForARunHoldingAControlToken_HoldsItInNoFile`, each searching every file of a report written from a run
+that had that text in its log, in the message of its error and in the commands it was recording, plus
+`Run_ThatCrashes_LeavesNoNameOrFolderOfThePersonAtThePcInItsReport` over what a real process leaves (1);
+`Write_AReportMovedSomewhereElse_StillReadsEverythingItNames`,
+`Write_WhereTheRunNamedItsSaveWithTheOtherSeparator_StillNamesItUnderAFolder` and
+`Write_ForARunWithItsHomeFolderInReach_NamesItAsTheHomeFolderInstead` (2);
+`TheCrashReportCode_ReachesNoTypeThatCanSendAnything` and
+`TheCrashReportCode_IsBuiltAgainstNoAssemblyThatCanSendAnything`, which read the built assembly's own
+metadata - every type and assembly it references - rather than the code, and each first check that the reading
+really sees what the assembly reaches, so that finding nothing means nothing is there (3);
+`Install_WithMoreReportsThanAreKept_RemovesTheOldestAndNoOthers`,
+`Install_WithFewerReportsThanAreKept_RemovesNone`,
+`Install_WithSomethingInTheFolderTheEngineDidNotWrite_CountsItAndLeavesItAlone` and
+`Start_WithMoreReportsThanAreKept_RemovesTheOldestAndSaysSo` over a real process (4). Two more cover the part
+of the byte scan that is easy to get wrong: `Write_WhereAPathIsSplitBetweenTwoWrites_StillReplacesIt` and
+`Write_WhereTheLastBytesLookLikeTheStartOfAPath_WritesThemAllTheSame`.
+
+**Looked at, not only tested.** Put twenty-two report folders and a folder of my own in a reports folder and
+crashed `Economicon.CrashSmoke` on the frame thread into it: it printed "Reports in the folder: 20 kept, 2
+removed, 1 not the engine's", left the folder of my own and the twenty newest reports alone, and wrote its own
+report beside them. Its manifest named the way back under `<home>` and every frame of its stack under `<home>`
+too, with no user name, home folder or machine name anywhere in either file; the log beside it was still seven
+whole lines of JSON, each one parsing.
+
+**Notes for review, with reasons.** One, and the same file earlier tasks changed:
+- `src/Economicon.Reports/PublicAPI.Unshipped.txt`: the secret a run hands over
+  (`CrashGuard.KeepOutOfReports`), the reader's side of a path a report names (`ReportedPath`), and what a
+  start made of the reports it found (`CrashGuard.Reports`, `ReportsInTheFolder`) - all three read by a game
+  or a tool outside the engine.
+
+**Changed tests, with reasons.** None removed or weakened. Three expectations changed because this task
+changes that behaviour, each now asserting the path resolves back rather than asserting a raw one:
+`Install_AfterARunThatWasKilled_WritesAReportFromWhatThatRunLeftOnDisk` and
+`Write_ForARunWhoseCommandLogCannotBeCopied_SaysWhyAndStillHoldsEverythingElse` in
+`Economicon.Reports.Tests`, and the three save assertions in `CrashSmokeTests`.
+
+**Routine choices** (one line each). `CrashGuard` was 2 lines over the 400-line limit, so what a run says on
+its way out moved to `LastWords`, which is the one piece of it that owes nothing to the guard's state. A
+report's own files now report the length they came to on disk rather than the length that went in, because a
+replacement makes them shorter or longer and what the manifest says about a file should be what a reader
+finds in it. The smoke program says what the tidying did only when there was something to do, so a start that
+found nothing stays as quiet as it was.
+
+**Follow-ups noticed (not tasks).**
+- A marker this build cannot read, or one of another machine, is counted in `NotTheEngines` at every start and
+  never removed. That is right - it is not this build's file - but a folder shared between machines collects
+  them.
+- A start that writes reports for runs that did not end may leave the folder holding more than twenty until
+  the next start, since the tidying runs before them.
+- `PrivateText.ReplacedIn` makes a string per field it changes, in a process that may be out of memory. The
+  manifest's own buffer is preallocated for the same reason; this is the one part of writing a report that is
+  not.
+- The engine's own log writer could keep private text out of the log file itself, not only out of the copy a
+  report holds. Out of this goal: the log file is the run's own and never leaves the PC on its own.

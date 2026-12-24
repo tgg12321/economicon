@@ -112,7 +112,7 @@ internal sealed class CrashManifest : IDisposable
         _json.WriteStartObject();
         _json.WriteNumber("formatVersion", FormatVersion);
         _json.WriteBoolean("uncleanExit", uncleanExit);
-        engine.WriteTo(_json, "engine");
+        engine.WriteTo(_json, "engine", _private);
         ReportJson.WriteFacts(_json, run.Facts, _private);
         ReportJson.WriteMachine(_json, run.Machine, _private);
         _json.WriteString("lastGoodSave", _private.ReplacedIn(run.LastGoodSave));

@@ -93,3 +93,86 @@ method (`RunMarker.IsStillRunning`). Nothing a reader of a report sees would cha
 **Chosen:** The last 256 KiB, with the manifest saying how many bytes reached the report or why none did.
 
 **To change it later:** One constant (`CrashReport.LogBytesKept`). The manifest's shape does not change.
+
+## A5 (T6, 2026-12-24): A report names folders by a name of their own, so it can be moved and still read
+
+**Question:** How does a report hold a path, when it may hold no home folder and must stay readable
+somewhere else?
+
+**Options:**
+- *Relative to the report folder, for everything (chosen for the report's own files).* The log and the copy
+  of the commands sit beside the manifest and are named by file name alone, so moving the folder moves them
+  with it.
+- *Under the name of a folder, for everything else (chosen).* A path under the temporary folder or the home
+  folder is written as `<temp>` or `<home>` and the rest of the path under it. The name carries nothing about
+  the person, and a reader on that machine puts the folder back (`ReportedPath.OnThisMachine`). A path under
+  neither is written as it is, which gives nothing away and still survives the move.
+- *Only the file name, for everything.* A report would then say a save was called `harvest.esav` and nothing
+  about where it is, which is no way back for the game to offer.
+
+**Chosen:** Both: the report's own files beside the manifest, everything else under the name of a folder.
+Either separator is matched, because both are separators on Windows and a game hands over whichever it was
+given.
+
+**To change it later:** The folders and their names are a list in `PrivateText.OfThisMachine`, and the
+reader's side is one method. Reports written before a change would still read, since the names they hold stay
+the names that method knows.
+
+## A6 (T6, 2026-12-24): A name of fewer than three characters is left in a report
+
+**Question:** Everything a report holds has the name of the person at the PC and the name of the machine
+replaced in it. What about a name too short to tell from an ordinary word?
+
+**Options:**
+- *Replace it however short it is.* A user named "al" would have every "al" in the report's log replaced, and
+  the log is the evidence the report is for.
+- *Replace it from three characters up (chosen).* A name of one or two characters is not identifying on its
+  own, and the folders it appears in - which are what actually gives a person away - are replaced whole
+  whatever their length.
+- *Replace it only where it stands as a whole word.* Safer for the log, and two scans of its own to maintain,
+  one over text and one over bytes; the gain over the length rule is small, because a name short enough to
+  appear inside a word is also short enough not to identify anybody.
+
+**Chosen:** Three characters, on both scans, with the folders replaced whatever their length.
+
+**To change it later:** One constant (`PrivateText.ShortestNameReplaced`).
+
+## A7 (T6, 2026-12-24): A folder keeps twenty reports and removes the oldest on the next start
+
+**Question:** How many reports does the folder keep, and when are the rest removed?
+
+**Options:**
+- *Twenty, removed at the next start (chosen).* A report is the manifest and at most a quarter of a megabyte
+  of the run's log, so twenty hold a few megabytes - the crashes of many sittings, far more than anyone reads
+  at once. Removing them at a start costs one listing of the folder and never asks a dying process to delete
+  anything.
+- *Remove them as each report is written.* The folder would be bounded exactly, and a process that is already
+  failing would be deleting folders while it writes its own report.
+- *Remove by age rather than by number.* It bounds nothing: a game that crashes twenty times in an hour keeps
+  all twenty, which is the case the bound is for.
+
+**Chosen:** Twenty, removed at the start of the next run, before anything that start writes could be among
+them. A start may therefore leave the folder holding more than twenty for as long as that run lasts, which is
+the price of never removing what this start just wrote.
+
+**To change it later:** One constant (`ReportsInTheFolder.HowManyAreKept`).
+
+## A8 (T6, 2026-12-24): Owner review: the runtime's own crash dumps stay off
+
+**Question:** Should the engine turn on .NET's own crash dumps beside its reports?
+
+**Options:**
+- *Left off, as the runtime leaves them (chosen).* `DOTNET_DbgEnableMiniDump` is `0` unless something sets
+  it, and the engine sets nothing. The default dump type is `Heap`, "all memory except for mapped images" -
+  which is the player's whole game in a file beside the report, and the kind of thing a report must never
+  quietly become.
+- *Turn on the triage type.* Microsoft describes `Triage` as the one type that "removes personal user
+  information, such as paths and passwords", so it would be the only honest one to ship; it is also of use
+  only to somebody with a debugger, which the report itself is not.
+- *Turn on full dumps for a crash.* The largest file of all and the only type the single-file and Native AOT
+  builds support at all, so a game would ship it or nothing.
+
+**Chosen:** Off, and nothing in the repo sets any of the variables. A player who wants one sets
+`DOTNET_DbgEnableMiniDump=1` themselves, and that stays their choice and not the engine's.
+
+**To change it later:** A line in whatever the game launches with. No code here depends on it.

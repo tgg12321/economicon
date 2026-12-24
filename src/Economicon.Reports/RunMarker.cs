@@ -123,12 +123,12 @@ internal sealed record RunMarker
         json.WriteNumber(ProcessId_, ProcessId);
         json.WriteString(
             ProcessStartedAt_, ProcessStartedAt.ToString("O", CultureInfo.InvariantCulture));
-        Engine.WriteTo(json, Engine_);
 
         // Nothing replaced: the marker is this engine's own working file rather than a report, it goes when
         // the run ends properly, and the next start has to be able to open the log and the save it names.
         // What a report of such a run says is replaced where that report is written.
         var nothing = PrivateText.NothingToReplace();
+        Engine.WriteTo(json, Engine_, nothing);
         ReportJson.WriteFacts(json, Facts, nothing);
         ReportJson.WriteMachine(json, Machine, nothing);
         json.WriteString(LogFile_, LogFile);

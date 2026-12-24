@@ -27,11 +27,15 @@ internal readonly record struct EngineBuild(
         EngineInfo.ContractVersion,
         EngineInfo.SimulationVersion);
 
-    internal void WriteTo(Utf8JsonWriter json, string name)
+    /// <summary>
+    /// Writes which engine this is. The build text is whatever the build stamped on the assembly, so it goes
+    /// through <paramref name="privateText"/> as every other piece of text a report holds does.
+    /// </summary>
+    internal void WriteTo(Utf8JsonWriter json, string name, PrivateText privateText)
     {
         json.WriteStartObject(name);
         json.WriteString(Name_, Name);
-        json.WriteString(Build_, Build);
+        json.WriteString(Build_, privateText.ReplacedIn(Build));
         json.WriteNumber(ContractVersion_, ContractVersion);
         json.WriteNumber(SimulationVersion_, SimulationVersion);
         json.WriteEndObject();
