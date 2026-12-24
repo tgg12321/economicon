@@ -64,6 +64,18 @@ public static class NeutralLook
     /// </summary>
     public static int WheelStep => 48;
 
+    /// <summary>
+    /// The fill behind a chart's plot, under its grid and its series, which is the fill behind a list or a
+    /// table: a chart and a table beside it read as one surface until a theme says otherwise.
+    /// </summary>
+    public static Rgba PlotBackground => Background;
+
+    /// <summary>The grid across that plot, which is a line at each labelled tick of both axes.</summary>
+    public static Rgba PlotGrid => new(70, 70, 70, 255);
+
+    /// <summary>The ink the axis labels beside the plot are drawn in.</summary>
+    public static Rgba PlotLabels => new(180, 180, 180, 255);
+
     /// <summary>The fill of the header of the column a table is sorted by.</summary>
     public static Rgba SortedHeader => new(72, 72, 72, 255);
 

@@ -20,14 +20,15 @@ public class ResolvedThemeJsonTests
 
         Assert.That(written.RootElement.GetProperty("theme").GetString(), Is.EqualTo("testpack.themes:dark"));
         var styles = written.RootElement.GetProperty("styles").EnumerateArray().ToArray();
-        Assert.That(styles, Has.Length.EqualTo(5));
+        Assert.That(styles, Has.Length.EqualTo(6));
         Assert.Multiple(() =>
         {
             Assert.That(Slot(styles[0]), Is.EqualTo((0, "", "")), "the style a widget nothing styles gets");
             Assert.That(Slot(styles[1]), Is.EqualTo((1, "engine:column", "")));
             Assert.That(Slot(styles[2]), Is.EqualTo((2, "engine:focus-mark", "")));
-            Assert.That(Slot(styles[3]), Is.EqualTo((3, "engine:table", "")));
-            Assert.That(Slot(styles[4]), Is.EqualTo((4, "engine:table", "header")));
+            Assert.That(Slot(styles[3]), Is.EqualTo((3, "engine:line-chart", "")));
+            Assert.That(Slot(styles[4]), Is.EqualTo((4, "engine:table", "")));
+            Assert.That(Slot(styles[5]), Is.EqualTo((5, "engine:table", "header")));
         });
     }
 

@@ -60,6 +60,9 @@ public sealed record PackStyle
     /// <summary>The caret of a field, drawn only while the field holds the keyboard.</summary>
     public Rgba? Caret { get; init; }
 
+    /// <summary>The lines a chart draws across its plot.</summary>
+    public Rgba? Grid { get; init; }
+
     /// <summary>What marks the text an input method is still composing: the line drawn under it.</summary>
     public Rgba? Composition { get; init; }
 

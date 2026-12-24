@@ -176,6 +176,7 @@ public sealed partial class ThemeLibrary
         Set(style.DisabledForeground, style, from, StyleField.DisabledForeground);
         Set(style.RefusedSurface, style, from, StyleField.RefusedSurface);
         Set(style.Caret, style, from, StyleField.Caret);
+        Set(style.Grid, style, from, StyleField.Grid);
         Set(style.Composition, style, from, StyleField.Composition);
         Set(style.Font, style, from, StyleField.Font);
         Set(style.Icon, style, from, StyleField.Icon);
@@ -226,6 +227,7 @@ public sealed partial class ThemeLibrary
         DisabledForeground = from[(int)StyleField.DisabledForeground]?.DisabledForeground,
         RefusedSurface = from[(int)StyleField.RefusedSurface]?.RefusedSurface,
         Caret = from[(int)StyleField.Caret]?.Caret,
+        Grid = from[(int)StyleField.Grid]?.Grid,
         Composition = from[(int)StyleField.Composition]?.Composition,
     };
 }

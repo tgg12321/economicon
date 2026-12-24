@@ -132,6 +132,7 @@ public sealed partial class ThemeLibrary
                 TheColour(def, "disabledForeground", written.DisabledForeground, faults),
             RefusedSurface = TheColour(def, "refusedSurface", written.RefusedSurface, faults),
             Caret = TheColour(def, "caret", written.Caret, faults),
+            Grid = TheColour(def, "grid", written.Grid, faults),
             Composition = TheColour(def, "composition", written.Composition, faults),
             Font = written.Font is null ? null : TheId(def, FontField, written.Font, faults),
             Icon = written.Icon is null ? null : TheId(def, IconField, written.Icon, faults),

@@ -48,6 +48,13 @@ public class ThemeModPackTests
 
     private static Rgba ModFocusMark => new(224, 138, 43, 255);
 
+    /// <summary>The base pack's grid across a chart's plot, and the mod's, with the plot behind both.</summary>
+    private static Rgba BaseChartGrid => new(43, 53, 66, 255);
+
+    private static Rgba ModChartGrid => new(217, 79, 43, 255);
+
+    private static Rgba BaseChartPlot => new(16, 24, 32, 255);
+
     [Test]
     public void Load_TheDataModBesideTheBasePack_PatchesThatColourAndFontAndLeavesTheRestOfTheStyle()
     {
@@ -105,6 +112,31 @@ public class ThemeModPackTests
             Assert.That(mark.Accent, Is.EqualTo(BaseFocusMark));
             Assert.That(mark.Thickness, Is.EqualTo(BaseFocusMarkThickness));
         });
+    }
+
+    /// <summary>
+    /// A chart is styled by its widget kind like anything else, so a pack with no code in it restyles one by
+    /// patching that style's def. Without it a game's charts would be the only screen a mod could not touch.
+    /// </summary>
+    [Test]
+    public void Load_TheDataModBesideTheBasePack_PatchesTheGridOfTheChartAndLeavesItsPlotAndLabels()
+    {
+        using var loaded = Loaded(withTheMod: true);
+
+        var chart = loaded.Theme.Style(ChartStyle(loaded.Theme));
+        Assert.Multiple(() =>
+        {
+            Assert.That(chart.Grid, Is.EqualTo(ModChartGrid), "the grid the mod patched");
+            Assert.That(chart.Background, Is.EqualTo(BaseChartPlot), "the plot the mod left alone");
+        });
+    }
+
+    [Test]
+    public void Load_TheBasePackAlone_IsTheBaseChartGridAgain()
+    {
+        using var loaded = Loaded(withTheMod: false);
+
+        Assert.That(loaded.Theme.Style(ChartStyle(loaded.Theme)).Grid, Is.EqualTo(BaseChartGrid));
     }
 
     [Test]
@@ -193,6 +225,8 @@ public class ThemeModPackTests
     private static int TableStyle(ResolvedTheme theme) => theme.StyleOf(WidgetTree.Table, null);
 
     private static int FocusMarkStyle(ResolvedTheme theme) => theme.StyleOf(WidgetTree.FocusMark, null);
+
+    private static int ChartStyle(ResolvedTheme theme) => theme.StyleOf(WidgetTree.LineChart, null);
 
     /// <summary>Every font the library holds, by ID, in the order it registered them.</summary>
     private static string[] Ids(FontLibrary fonts)

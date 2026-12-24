@@ -364,3 +364,36 @@ and the two types live in different assemblies with opposite jobs. The owner may
 cheap while the delegate has not reached main.
 **To change it later:** renaming the delegate would be the one file that declares it, the library that
 registers one per language, the declared API list and the tests that register a formatter.
+
+## A19 (T14, 2026-12-23): Owner review: A chart's colours come from its look unless the screen set them
+**Question:** A chart carries a style of its own, set by the screen that built it (plot fill, grid, label ink,
+line widths, gutters, tick target). A theme now styles the chart kind as well. Which of the two wins, field by
+field?
+**Options:** *The look fills in every colour the chart left at the engine's neutral value* (what I did): the
+chart keeps a colour its screen set and takes the rest from the resolved style of its kind and class, which is
+how the engine already fills in a container's spacing and alignment from a look (A10). *A nullable colour on
+the chart's style*: a chart leaves a colour unset and the look fills it, which is exact, but it makes those
+three the only values on a chart's style that can be nothing, and every chart test that reads one back has to
+unwrap it. *The look always wins*: a screen could never pin a colour, and a chart drawn in one place for a
+reason would change under every theme.
+**Chosen:** the neutral value means "the look decides". Only the three colours are themed; the widths, the
+gutters and the tick target stay the screen's, because a theme that moved a gutter would move the plot a
+chart's own reduction was measured in. The one imprecision: a screen that sets a colour to exactly the neutral
+value is themed anyway, which is the same corner the spacing already has.
+**To change it later:** making the three nullable would be `ChartStyle`, the three resolved properties on
+`ChartPlot`, the declared API list and roughly a dozen assertions in the charts' own tests.
+
+## A20 (T14, 2026-12-23): Owner review: A look can name the grid a chart draws across its plot
+**Question:** A chart draws three things a look should set: the plot behind it, the grid across it and the ink
+of its axis labels. The plot is a style's background and the labels are its foreground, but no style field
+meant a line drawn across a widget.
+**Options:** *A new `grid` field* (what I did): a twenty-second style field, numbered after the rest so every
+field keeps the number it had, read by the two chart kinds. *Reuse `surface`*: no new field, but "the fill of a
+box drawn over the background" would mean grid lines on a chart and a face on every other kind, which a modder
+reading a style file could not guess. *Reuse `accent`*: the one colour that stands out would be a chart's
+faintest line.
+**Chosen:** the new field. The engine already gives each line a widget draws a colour of its own (the caret,
+the line under a composition, the focus mark), and a style file that says `grid` says what it does. A field is
+modder-facing, which is why this is here for review.
+**To change it later:** the enum, the three style records, the loader, the resolve, the JSON writer, the
+declared API list and the one committed test pack that sets it.

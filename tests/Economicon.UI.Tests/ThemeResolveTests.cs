@@ -223,8 +223,8 @@ public class ThemeResolveTests
 
         Assert.That(
             theme.Count,
-            Is.EqualTo(5),
-            "nothing styled, a table, its header class, a column and the focus mark");
+            Is.EqualTo(6),
+            "nothing styled, a table, its header class, a column, the focus mark and a line chart");
         Assert.Multiple(() =>
         {
             Assert.That(theme.Theme, Is.EqualTo(new NamespacedId(Dark)));
@@ -236,6 +236,15 @@ public class ThemeResolveTests
             Assert.That(theme.StyleClassOf(theme.StyleOf(WidgetTree.Table, null)), Is.Null);
         });
     }
+
+    /// <summary>
+    /// The arrays a resolved theme keeps one entry of per style and field are sized from the last member of
+    /// the enum, so a field appended after it would be read past their end rather than refused by the
+    /// compiler. This is what says so.
+    /// </summary>
+    [Test]
+    public void FieldCount_TheFieldsAStyleHas_CountsEveryMemberOfTheEnum() =>
+        Assert.That(Enum.GetValues<StyleField>(), Has.Length.EqualTo(ResolvedTheme.FieldCount));
 
     private static ResolvedTheme Resolved(string theme)
     {

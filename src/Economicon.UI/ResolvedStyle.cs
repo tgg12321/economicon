@@ -50,6 +50,12 @@ public readonly record struct ResolvedStyle
     public Rgba? Caret { get; init; }
 
     /// <summary>
+    /// The lines a chart draws across its plot, one at each labelled tick of both its axes. A second ink
+    /// beside the foreground, because a chart's labels and its grid are read apart from each other.
+    /// </summary>
+    public Rgba? Grid { get; init; }
+
+    /// <summary>
     /// What marks the text an input method is still composing: the line drawn under it, so a player sees
     /// which characters are not typed yet.
     /// </summary>

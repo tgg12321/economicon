@@ -17,8 +17,11 @@ internal sealed class LineChartType() : WidgetType(WidgetTree.LineChart)
         ArgumentNullException.ThrowIfNull(tree);
 
         // A chart clips its own layers: its series are cut to the plot and everything else to the clip the
-        // containers above it give it. Its colours are its own style, not the screen's looks.
-        tree.StateOf<LineChartWidget>(widget).WriteDrawList(
+        // containers above it give it. The style is read every frame rather than at a restyle, so a theme
+        // that changed reaches the chart in the same frame it reaches every other widget.
+        var chart = tree.StateOf<LineChartWidget>(widget);
+        chart.ThemedBy(tree.StyleOf(widget));
+        chart.WriteDrawList(
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }
 

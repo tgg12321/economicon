@@ -10,6 +10,15 @@
       "font": "testpack.themes-mod:display"
     }
   },
+  // The grid of the base theme's line chart, in the mod's own colour. A pack with no code in it restyles a
+  // chart the game drew, and the plot and the labels beside it keep the base theme's colours.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-line-chart",
+    "patch": {
+      "grid": "#d94f2b"
+    }
+  },
   // The mark round the widget holding the keyboard, in the mod's own colour and twice as thick: a pack with
   // no code in it changes how a player is shown where the keyboard is.
   {

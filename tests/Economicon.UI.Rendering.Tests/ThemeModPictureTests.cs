@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Numerics;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Platform;
@@ -14,9 +15,9 @@ using NUnit.Framework;
 namespace Economicon.UI.Rendering.Tests;
 
 /// <summary>
-/// The pictures the owner opens for this goal: one screen of a label and a table, drawn from the committed
-/// pack that stands in for a game's own look, in each of its two test languages, and again with the
-/// committed data mod loaded beside it (goal.md, <i>How the owner will check it</i>). Everything is loaded
+/// The pictures the owner opens for this goal: one screen of a label, a table and a chart, drawn from the
+/// committed pack that stands in for a game's own look, in each of its two test languages, and again with
+/// the committed data mod loaded beside it (goal.md, <i>How the owner will check it</i>). Everything is loaded
 /// through the one content load a game runs, so a colour edited in either pack changes the picture this
 /// writes.
 /// </summary>
@@ -25,7 +26,7 @@ namespace Economicon.UI.Rendering.Tests;
 public class ThemeModPictureTests
 {
     private const int Width = 240;
-    private const int Height = 120;
+    private const int Height = 200;
 
     private const int PixelSize = 8;
     private const int AtlasPageSize = 256;
@@ -36,11 +37,18 @@ public class ThemeModPictureTests
     private const int MostQuads = 64;
     private const int MostGlyphRuns = 32;
     private const int MostGlyphs = 512;
+    private const int MostLines = 2;
+    private const int MostLinePoints = 4 * Width;
 
     private const int LabelHeight = 16;
     private const int RowHeight = 16;
     private const int HeaderHeight = 16;
     private const int Rows = 3;
+
+    /// <summary>How tall the chart under the table is, and how many readings it shows.</summary>
+    private const int ChartHeight = 72;
+
+    private const int ChartPoints = 12;
 
     private const int MostFramesWaitingForTheGlyphs = 64;
 
@@ -60,6 +68,26 @@ public class ThemeModPictureTests
     /// <summary>The fill of a cell box the mod patches the base pack's table style to.</summary>
     private static Rgba ModSurface => new(75, 107, 50, 255);
 
+    /// <summary>The grid across the chart's plot the mod patches the base pack's chart style to.</summary>
+    private static Rgba ModChartGrid => new(217, 79, 43, 255);
+
+    /// <summary>The line the chart's one series is drawn in, which is the screen's own and no theme's.</summary>
+    private static Rgba SeriesInk => new(236, 112, 99, 255);
+
+    /// <summary>
+    /// The geometry the screen gives the chart. Its three colours are left at the neutral default, so the
+    /// theme in use sets them and the mod's patch of the grid reaches the picture.
+    /// </summary>
+    private static ChartStyle ChartGeometry => ChartStyle.Neutral with
+    {
+        LineWidth = 2,
+        GridWidth = 1,
+        LabelGap = 4,
+        ValueGutter = 40,
+        TickGutter = 14,
+        TargetTicks = 3,
+    };
+
     private static Rgba ClearColour => new(16, 16, 16, 255);
 
     private static ImmutableArray<string> BasePack => [PackPath("testpack-themes-base")];
@@ -75,8 +103,9 @@ public class ThemeModPictureTests
 
     /// <summary>
     /// The screen in both test languages and with the data mod loaded: the three pictures differ from one
-    /// another, and the cell fill the mod patches shows in the mod's picture and in neither of the others.
-    /// A theme or a wording a pack set no longer reached would leave two of these the same bytes.
+    /// another, and the cell fill and the chart grid the mod patches show in the mod's picture and in
+    /// neither of the others. A theme or a wording a pack set no longer reached would leave two of these the
+    /// same bytes.
     /// </summary>
     [Test]
     public void Draw_TheCommittedPacksWithAndWithoutTheDataMod_WritesAPictureOfEachAndTheyDiffer()
@@ -97,6 +126,14 @@ public class ThemeModPictureTests
                 english.PixelsOfTheModsSurface,
                 Is.Zero,
                 "and nowhere in the picture of the base pack alone");
+            Assert.That(
+                withTheMod.PixelsOfTheModsChartGrid,
+                Is.GreaterThan(0),
+                "the grid across the chart the mod patched, in the mod's own picture");
+            Assert.That(
+                english.PixelsOfTheModsChartGrid,
+                Is.Zero,
+                "and nowhere in the picture of the base pack alone");
         });
     }
 
@@ -108,7 +145,7 @@ public class ThemeModPictureTests
     /// writes the picture where the owner can open it. Everything the variant needs is its own: another
     /// pack set numbers its fonts differently, so a library, an atlas and a drawer are made per picture.
     /// </summary>
-    private (byte[] Picture, int PixelsOfTheModsSurface) Drawn(
+    private (byte[] Picture, int PixelsOfTheModsSurface, int PixelsOfTheModsChartGrid) Drawn(
         ImmutableArray<string> folders, string language, string name)
     {
         using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
@@ -153,7 +190,10 @@ public class ThemeModPictureTests
         DrawUntilTheGlyphsAreDrawn(renderer, target, tree, drawer, text, font, pixels);
         var written = SaveThePicture(target, name);
         FinishThePageUploads(renderer, target, text);
-        return (written, PixelsOfTheColour(pixels, ModSurface));
+        return (
+            written,
+            PixelsOfTheColour(pixels, ModSurface),
+            PixelsOfTheColour(pixels, ModChartGrid));
     }
 
     private static RendererSettings Settings =>
@@ -188,8 +228,30 @@ public class ThemeModPictureTests
             },
             new TableWidget(
                 new WrittenRows(TableRows), ColumnWidths, RowHeight, face, PixelSize, TableHeaders));
+        tree.Add(
+            WidgetTree.Root,
+            tree.KindFor(WidgetTree.LineChart),
+            new WidgetLayout { Height = ChartHeight },
+            AChart(face));
         tree.LayOut(Width, Height);
         return tree;
+    }
+
+    /// <summary>
+    /// A chart of one rising series, whose plot, grid and labels the theme sets: the look a pack gives a
+    /// chart is what the owner sees change between the two pictures.
+    /// </summary>
+    private static LineChartWidget AChart(IFontFace face)
+    {
+        var chart = new LineChartWidget(face, PixelSize) { Style = ChartGeometry };
+        var series = new ChartSeries(ChartPoints, Width);
+        for (var tick = 0L; tick < ChartPoints; tick++)
+        {
+            series.Append(tick, tick * tick);
+        }
+
+        chart.Add(series, SeriesInk);
+        return chart;
     }
 
     private static int PixelsOfTheColour(byte[] pixels, Rgba colour)
@@ -242,7 +304,11 @@ public class ThemeModPictureTests
         byte[] pixels)
     {
         var list = new UiDrawList(
-            new DrawQuad[MostQuads], new DrawGlyphRun[MostGlyphRuns], new LaidOutGlyph[MostGlyphs]);
+            new DrawQuad[MostQuads],
+            new DrawGlyphRun[MostGlyphRuns],
+            new LaidOutGlyph[MostGlyphs],
+            new DrawPolyline[MostLines],
+            new Vector2[MostLinePoints]);
         for (var frame = 0; frame < MostFramesWaitingForTheGlyphs; frame++)
         {
             DrawOneFrame(renderer, target, tree, drawer, text, font, list);

@@ -15,7 +15,9 @@ internal sealed class BarChartType() : WidgetType(WidgetTree.BarChart)
     protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        tree.StateOf<BarChartWidget>(widget).WriteDrawList(
+        var chart = tree.StateOf<BarChartWidget>(widget);
+        chart.ThemedBy(tree.StyleOf(widget));
+        chart.WriteDrawList(
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }
 

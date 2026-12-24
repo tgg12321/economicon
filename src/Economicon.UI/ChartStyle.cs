@@ -9,12 +9,21 @@ namespace Economicon.UI;
 /// <summary>
 /// How a chart is drawn: the colours of everything but its series, how thick its lines are, how much room it
 /// leaves beside the plot and how many ticks its axes aim for. A chart invents none of these: a game or a mod
-/// starts from <see cref="Neutral"/> and sets what its theme says, so nothing here is written into draw code.
+/// starts from <see cref="Neutral"/> and sets what it wants of its own, so nothing here is written into draw
+/// code.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Every length is in logical units, as a layout is, so a chart looks the same at every display scale. A line
 /// width of an even number of units lands on whole pixels at scale 1; an odd one straddles a pixel boundary
 /// and is drawn across the two pixels either side of it.
+/// </para>
+/// <para>
+/// The three colours are the theme's to set: a chart left at <see cref="Neutral"/>'s value for one of them
+/// takes that colour from the resolved style of its own widget kind and style class, and a chart whose style
+/// sets one keeps it whatever the theme says. The lengths and the tick target are the screen's alone - a
+/// theme that moved a gutter would move the plot under a chart's own reduction.
+/// </para>
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct ChartStyle
@@ -22,9 +31,9 @@ public readonly record struct ChartStyle
     /// <summary>The plainest chart there is: grey ink on a dark plot, which a theme then replaces.</summary>
     public static ChartStyle Neutral => new()
     {
-        PlotBackground = new Rgba(26, 26, 26, 255),
-        Grid = new Rgba(70, 70, 70, 255),
-        Labels = new Rgba(180, 180, 180, 255),
+        PlotBackground = NeutralLook.PlotBackground,
+        Grid = NeutralLook.PlotGrid,
+        Labels = NeutralLook.PlotLabels,
         LineWidth = 2,
         GridWidth = 1,
         BarGap = 1,
@@ -34,13 +43,22 @@ public readonly record struct ChartStyle
         TargetTicks = 5,
     };
 
-    /// <summary>The fill behind the plot, under the grid and the series.</summary>
+    /// <summary>
+    /// The fill behind the plot, under the grid and the series, which the style of the chart's widget kind
+    /// gives as its background while this is left at <see cref="Neutral"/>'s.
+    /// </summary>
     public Rgba PlotBackground { get; init; }
 
-    /// <summary>The colour of the grid, which is a line across the plot at each labelled tick.</summary>
+    /// <summary>
+    /// The colour of the grid, which is a line across the plot at each labelled tick; the style's grid while
+    /// this is left at <see cref="Neutral"/>'s.
+    /// </summary>
     public Rgba Grid { get; init; }
 
-    /// <summary>The colour the axis labels are drawn in.</summary>
+    /// <summary>
+    /// The colour the axis labels are drawn in, which is the style's foreground while this is left at
+    /// <see cref="Neutral"/>'s.
+    /// </summary>
     public Rgba Labels { get; init; }
 
     /// <summary>How thick every series is drawn, in logical units.</summary>

@@ -74,4 +74,7 @@ public enum StyleField
 
     /// <summary>How thick a line the widget draws is.</summary>
     Thickness,
+
+    /// <summary>The grid a chart draws across its plot.</summary>
+    Grid,
 }

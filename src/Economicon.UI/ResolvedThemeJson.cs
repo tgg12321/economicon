@@ -54,6 +54,32 @@ public static class ResolvedThemeJson
     {
         var resolved = theme.Style(style);
         writer.WriteStartObject("values");
+        WriteColours(writer, theme, style, resolved);
+        WriteText(writer, "font", resolved.Font?.ToString(), theme.SourceOf(style, StyleField.Font));
+        WriteText(writer, "icon", resolved.Icon?.ToString(), theme.SourceOf(style, StyleField.Icon));
+        WriteSize(writer, "fontSize", resolved.FontSize, theme.SourceOf(style, StyleField.FontSize));
+        WriteSize(writer, "height", resolved.Height, theme.SourceOf(style, StyleField.Height));
+        WriteSize(writer, "thickness", resolved.Thickness, theme.SourceOf(style, StyleField.Thickness));
+        WriteSize(writer, "gap", resolved.Gap, theme.SourceOf(style, StyleField.Gap));
+        WriteSize(writer, "wheelStep", resolved.WheelStep, theme.SourceOf(style, StyleField.WheelStep));
+        WriteSize(writer, "delay", resolved.Delay, theme.SourceOf(style, StyleField.Delay));
+        WritePadding(writer, resolved.Padding, theme.SourceOf(style, StyleField.Padding));
+        WriteText(
+            writer,
+            "mainAlignment",
+            resolved.MainAlignment is { } main ? ThemeLibrary.NameOf(main) : null,
+            theme.SourceOf(style, StyleField.MainAlignment));
+        WriteText(
+            writer,
+            "crossAlignment",
+            resolved.CrossAlignment is { } across ? ThemeLibrary.NameOf(across) : null,
+            theme.SourceOf(style, StyleField.CrossAlignment));
+        writer.WriteEndObject();
+    }
+
+    private static void WriteColours(
+        Utf8JsonWriter writer, ResolvedTheme theme, int style, ResolvedStyle resolved)
+    {
         WriteColour(writer, "background", resolved.Background, theme.SourceOf(style, StyleField.Background));
         WriteColour(writer, "surface", resolved.Surface, theme.SourceOf(style, StyleField.Surface));
         WriteColour(writer, "foreground", resolved.Foreground, theme.SourceOf(style, StyleField.Foreground));
@@ -79,28 +105,9 @@ public static class ResolvedThemeJson
             resolved.RefusedSurface,
             theme.SourceOf(style, StyleField.RefusedSurface));
         WriteColour(writer, "caret", resolved.Caret, theme.SourceOf(style, StyleField.Caret));
+        WriteColour(writer, "grid", resolved.Grid, theme.SourceOf(style, StyleField.Grid));
         WriteColour(
             writer, "composition", resolved.Composition, theme.SourceOf(style, StyleField.Composition));
-        WriteText(writer, "font", resolved.Font?.ToString(), theme.SourceOf(style, StyleField.Font));
-        WriteText(writer, "icon", resolved.Icon?.ToString(), theme.SourceOf(style, StyleField.Icon));
-        WriteSize(writer, "fontSize", resolved.FontSize, theme.SourceOf(style, StyleField.FontSize));
-        WriteSize(writer, "height", resolved.Height, theme.SourceOf(style, StyleField.Height));
-        WriteSize(writer, "thickness", resolved.Thickness, theme.SourceOf(style, StyleField.Thickness));
-        WriteSize(writer, "gap", resolved.Gap, theme.SourceOf(style, StyleField.Gap));
-        WriteSize(writer, "wheelStep", resolved.WheelStep, theme.SourceOf(style, StyleField.WheelStep));
-        WriteSize(writer, "delay", resolved.Delay, theme.SourceOf(style, StyleField.Delay));
-        WritePadding(writer, resolved.Padding, theme.SourceOf(style, StyleField.Padding));
-        WriteText(
-            writer,
-            "mainAlignment",
-            resolved.MainAlignment is { } main ? ThemeLibrary.NameOf(main) : null,
-            theme.SourceOf(style, StyleField.MainAlignment));
-        WriteText(
-            writer,
-            "crossAlignment",
-            resolved.CrossAlignment is { } across ? ThemeLibrary.NameOf(across) : null,
-            theme.SourceOf(style, StyleField.CrossAlignment));
-        writer.WriteEndObject();
     }
 
     // The premultiplied channels the engine draws with, which for an opaque colour is what the style file

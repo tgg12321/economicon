@@ -66,6 +66,9 @@ public sealed record StyleDef
     /// <summary>The caret of a field, drawn only while the field holds the keyboard.</summary>
     public string? Caret { get; init; }
 
+    /// <summary>The lines a chart draws across its plot, one at each labelled tick of both its axes.</summary>
+    public string? Grid { get; init; }
+
     /// <summary>
     /// What marks the text an input method is still composing: the line drawn under it.
     /// </summary>

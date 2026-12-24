@@ -1533,3 +1533,13 @@ static Economicon.UI.NeutralLook.FocusMarkThickness.get -> int
 static Economicon.UI.NeutralLook.DoubleClickDelay.get -> int
 static Economicon.UI.WidgetTree.FocusMark.get -> Economicon.Core.NamespacedId
 virtual Economicon.UI.WidgetType.TakeThePointer(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void
+Economicon.UI.PackStyle.Grid.get -> Economicon.Render.Rgba?
+Economicon.UI.PackStyle.Grid.init -> void
+Economicon.UI.ResolvedStyle.Grid.get -> Economicon.Render.Rgba?
+Economicon.UI.ResolvedStyle.Grid.init -> void
+Economicon.UI.StyleDef.Grid.get -> string?
+Economicon.UI.StyleDef.Grid.init -> void
+Economicon.UI.StyleField.Grid = 21 -> Economicon.UI.StyleField
+static Economicon.UI.NeutralLook.PlotBackground.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.PlotGrid.get -> Economicon.Render.Rgba
+static Economicon.UI.NeutralLook.PlotLabels.get -> Economicon.Render.Rgba

@@ -101,6 +101,37 @@ internal sealed class ChartFrameAllocationTests
         Assert.That(allocated, Is.Zero);
     }
 
+    /// <summary>
+    /// A chart under a theme reads the resolved style of its kind every frame it draws, so the frame that
+    /// gave it its colours must cost the heap nothing either.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_AChartOfAThemeThatStylesIt_AllocatesNothing()
+    {
+        _tree.Restyle(Themes.Resolved(Themes.Style(
+            WidgetTree.LineChart,
+            """
+            "background": "#0a141e",
+            "grid": "#28323c",
+            "foreground": "#46505a"
+            """)));
+        var drawn = default(Rgba);
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ =>
+        {
+            AppendToEverySeries();
+            _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
+            _tree.WriteDrawList(_list);
+            drawn = _list.Quads[0].Tint;
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(drawn, Is.EqualTo(new Rgba(10, 20, 30, 255)), "the plot in the theme's colour");
+        });
+    }
+
     private void AppendToEverySeries()
     {
         for (var series = 0; series < SeriesCount; series++)

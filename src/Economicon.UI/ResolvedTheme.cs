@@ -18,8 +18,10 @@ public sealed class ResolvedTheme
     /// </summary>
     public const int NothingStyled = 0;
 
-    // How many fields a style has, taken from the last of them, so the arrays and the enum cannot drift.
-    internal const int FieldCount = (int)StyleField.Thickness + 1;
+    // How many fields a style has, taken from the last of them. A field added to the enum must be added
+    // here too, which ResolvedThemeTests holds this to: nothing in the compiler catches a field appended
+    // after this one, and the arrays below would then be one short of the enum.
+    internal const int FieldCount = (int)StyleField.Grid + 1;
 
     // The ID of the theme that styles nothing, which is no theme a pack can declare: a pack's themes are
     // named by the pack they came from, and no pack is called engine.
