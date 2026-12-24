@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.DrivenHost;
+using Economicon.Sim;
+using Economicon.UI;
+
+namespace Economicon.DevTools.Tests;
+
+/// <summary>
+/// The engine's own tools pack, loaded the way a game loads it: the folder it travels in opened through
+/// <see cref="PackSet.Open"/>, the presentation def types registered as a module registers them, and the
+/// theme and screen libraries' own stages attached to the load. Nothing here reaches past the public loading
+/// path, so what these tests load is what a game's load order gets.
+/// </summary>
+internal sealed class LoadedTools
+{
+    /// <summary>The size the tools' text is measured at, which no test depends on.</summary>
+    internal const int PixelSize = 13;
+
+    private LoadedTools(ContentLoad load, ScreenLibrary screens, ThemeLibrary themes)
+    {
+        this.Load = load;
+        this.Screens = screens;
+        this.Themes = themes;
+    }
+
+    /// <summary>What the load made of the pack, which every test asserts is faultless before it goes on.</summary>
+    internal ContentLoad Load { get; }
+
+    internal ScreenLibrary Screens { get; }
+
+    internal ThemeLibrary Themes { get; }
+
+    /// <summary>The font the tools are measured in: metrics only, because no test here draws a glyph.</summary>
+    internal static IFontFace Face { get; } = new FixedAdvanceFace();
+
+    /// <summary>Loads the pack as it is committed, with the tools' view model registered before the load.</summary>
+    internal static LoadedTools Read()
+    {
+        var views = new ViewModelTypes();
+        ToolsScreen.RegisterTheViewModel(views);
+        var screens = new ScreenLibrary(new WidgetTypes(), views);
+        var themes = new ThemeLibrary();
+        using var packs = PackSet.Open([ToolsScreen.PackFolder]);
+        var load = ContentLoad.Of(
+            packs,
+            ModuleDefTypes.Of(new ToolsDefsModule()),
+            new RuleValueCatalogue([]),
+            themes.Load,
+            screens.Load);
+        return new LoadedTools(load, screens, themes);
+    }
+
+    /// <summary>The faults of the load as one line, for a failing assertion to name them.</summary>
+    internal string Faults() => string.Join("; ", this.Load.Errors.Select(fault => fault.Message));
+}

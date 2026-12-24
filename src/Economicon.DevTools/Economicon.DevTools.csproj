@@ -4,6 +4,12 @@
     <RootNamespace>Economicon.DevTools</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The tools' own pack travels beside the assembly, so a game that references the tools finds their
+         screens and their theme under packs/economicon.devtools and adds that folder to its load order
+         (ToolsScreen.PackFolder). It is ordinary pack content: nothing here reads it any way a mod could not. -->
+    <Content Include="../../packs/economicon.devtools/**/*" LinkBase="packs/economicon.devtools" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
          finds beside the project: an undeclared, removed or changed public member fails the build. Private,
          so projects that reference Economicon.DevTools are not checked. -->

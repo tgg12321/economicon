@@ -7,5 +7,14 @@
          no window, which still needs the GPU device every machine the gate runs has
          (tests/Economicon.Quality.Tests/GateSolutionTests.cs names this project among those). -->
     <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- A def type reaches a content load only through a module, and a module is a simulation-side type, so
+         the test that loads the tools' pack registers its def types the way a game's host does. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A font that reports metrics and rasterizes nothing: the tools' screens are measured here and no test
+         draws a glyph. Compiled in, as the other programs that need it do (src/DrivenHost/DrivenTicks.cs
+         says why a source project cannot reference a test one). -->
+    <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
   </ItemGroup>
 </Project>

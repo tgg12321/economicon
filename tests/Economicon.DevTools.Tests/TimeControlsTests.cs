@@ -2,8 +2,6 @@
 
 using System.Globalization;
 using Economicon.Core;
-using Economicon.Host;
-using Economicon.Render;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -21,7 +19,7 @@ public class TimeControlsTests
     public void PauseStepAndResume_EachAnswerTheTickTheRunWasLeftAt()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
-        using var host = AHostOfCountedTicks(log, new HeldClock());
+        using var host = HostOfCountedTicks.Started(log, new HeldClock());
         var controls = new TimeControls(host);
 
         var held = controls.Pause();
@@ -48,7 +46,7 @@ public class TimeControlsTests
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         var clock = new HeldClock();
-        using var host = AHostOfCountedTicks(log, clock);
+        using var host = HostOfCountedTicks.Started(log, clock);
         var controls = new TimeControls(host);
         controls.Pause();
 
@@ -77,7 +75,7 @@ public class TimeControlsTests
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         var clock = new HeldClock();
-        using var host = AHostOfCountedTicks(log, clock);
+        using var host = HostOfCountedTicks.Started(log, clock);
         var controls = new TimeControls(host);
         var interval = TimeSpan.FromMilliseconds(millisecondsATick);
         controls.Pause();
@@ -106,7 +104,7 @@ public class TimeControlsTests
     public void ChangeSpeedTo_OutsideTheSpeedsTheToolsOffer_IsRefusedAndChangesNothing(int speed)
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
-        using var host = AHostOfCountedTicks(log, new HeldClock());
+        using var host = HostOfCountedTicks.Started(log, new HeldClock());
         var controls = new TimeControls(host);
         controls.Pause();
 
@@ -126,73 +124,11 @@ public class TimeControlsTests
     public void StepOneTick_OfARunThatIsNotHeld_IsRefusedWithTheReason()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
-        using var host = AHostOfCountedTicks(log, new HeldClock());
+        using var host = HostOfCountedTicks.Started(log, new HeldClock());
         var controls = new TimeControls(host);
 
         var refused = Assert.Throws<InvalidOperationException>(() => controls.StepOneTick());
 
         Assert.That(refused!.Message, Does.Contain("not paused"));
-    }
-
-    // A host with no window and a run of nothing but ticks: every advance is taken, so the tick the host
-    // publishes is the number of advances its own schedule asked for and nothing a world decided.
-    private static GameHost AHostOfCountedTicks(JsonLinesLog log, HeldClock clock)
-    {
-        var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
-        try
-        {
-            var ticks = new CountedTicks();
-            host.StartSimulation(
-                1, 4, 1,
-                _ => new SessionPort(ticks.Advance, static (_, _, _) => 0, () => ticks.Tick, static () => 0ul),
-                clock);
-            return host;
-        }
-        catch
-        {
-            host.Dispose();
-            throw;
-        }
-    }
-
-    private sealed class CountedTicks
-    {
-        private long _tick;
-
-        internal long Tick => Volatile.Read(ref _tick);
-
-        internal bool Advance()
-        {
-            Interlocked.Increment(ref _tick);
-            return true;
-        }
-    }
-
-    /// <summary>
-    /// A clock that moves only when a test moves it, so no tick runs on its own. <see cref="Settle"/> waits
-    /// until the simulation thread has read it again, which is what tells a test that the thread has seen
-    /// the time that passed.
-    /// </summary>
-    private sealed class HeldClock : TimeProvider
-    {
-        private long _now;
-        private int _reads;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp()
-        {
-            var now = Volatile.Read(ref _now);
-            Interlocked.Increment(ref _reads);
-            return now;
-        }
-
-        internal void Add(TimeSpan passed) => Interlocked.Add(ref _now, passed.Ticks);
-
-        internal void Settle()
-        {
-            var reads = Volatile.Read(ref _reads);
-            Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref _reads) >= reads + 4, 2000), Is.True);
-        }
     }
 }

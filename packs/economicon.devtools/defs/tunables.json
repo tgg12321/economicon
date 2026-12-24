@@ -1,0 +1,34 @@
+[
+  // The tunables panel: every tunable of the world with its type, range and value, then the name and the
+  // value to set and what the last change was answered with. A change is submitted as a command, so a run
+  // replays to the same hash whether a tunable was changed from here or from the console.
+  { "type": "engine:widget", "id": "economicon.devtools:tunables-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:tunables", "text": "Tunables", "styleClass": "heading",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:tunables-listing",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:tunables", "binding": "tunables",
+    "height": { "pixels": 200 } },
+  { "type": "engine:widget", "id": "economicon.devtools:tunables-entry",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:tunables", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.devtools:tunable-name",
+    "screen": "economicon.devtools:tools", "kind": "engine:text-field",
+    "holder": "economicon.devtools:tunables-entry",
+    "width": { "pixels": 300 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:tunable-value",
+    "screen": "economicon.devtools:tools", "kind": "engine:text-field",
+    "holder": "economicon.devtools:tunables-entry",
+    "width": { "pixels": 160 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:tunable-set",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:tunables-entry", "text": "Set", "command": "set",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+
+  // What the last change was answered with, which is the reason a refused value was refused for.
+  { "type": "engine:widget", "id": "economicon.devtools:tunables-answer",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:tunables", "binding": "answer",
+    "height": { "pixels": 24 } }
+]

@@ -11,3 +11,22 @@ Economicon.DevTools.TimeControls.TimeControls(Economicon.Host.GameHost! host) ->
 const Economicon.DevTools.TimeControls.FastestSpeed = 5 -> int
 const Economicon.DevTools.TimeControls.NormalSpeed = 3 -> int
 const Economicon.DevTools.TimeControls.SlowestSpeed = 1 -> int
+Economicon.DevTools.ConsoleRun
+Economicon.DevTools.ToolsScreen
+Economicon.DevTools.ToolsScreen.ClickAndGiveWhatIsBound(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+Economicon.DevTools.ToolsScreen.Close() -> void
+Economicon.DevTools.ToolsScreen.IsOpen.get -> bool
+Economicon.DevTools.ToolsScreen.ListTheTunables(string! listing) -> void
+Economicon.DevTools.ToolsScreen.Open(Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.DevTools.ToolsScreen.Refresh(long tick) -> int
+Economicon.DevTools.ToolsScreen.Show(string! line) -> void
+Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change) -> void
+Economicon.DevTools.ToolsScreen.Tree.get -> Economicon.UI.WidgetTree!
+Economicon.DevTools.TunableChange
+static Economicon.DevTools.ToolsScreen.PackFolder.get -> string!
+static Economicon.DevTools.ToolsScreen.RegisterTheViewModel(Economicon.UI.ViewModelTypes! views) -> void
+static Economicon.DevTools.ToolsScreen.Screen.get -> Economicon.Core.NamespacedId
+static Economicon.DevTools.ToolsScreen.Theme.get -> Economicon.Core.NamespacedId
+static Economicon.DevTools.ToolsScreen.ViewModel.get -> Economicon.Core.NamespacedId
+virtual Economicon.DevTools.ConsoleRun.Invoke(string! line) -> string!
+virtual Economicon.DevTools.TunableChange.Invoke(string! tunable, string! value) -> string!

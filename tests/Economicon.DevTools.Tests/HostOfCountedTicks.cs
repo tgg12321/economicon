@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Host;
+using Economicon.Render;
+
+namespace Economicon.DevTools.Tests;
+
+/// <summary>
+/// A game host with no window and a run of nothing but ticks: every advance is taken, so the tick the host
+/// publishes is the number of advances its own schedule asked for and nothing a world decided. Paired with
+/// <see cref="HeldClock"/>, no tick runs unasked, so the tick a control answers is the one the host's own
+/// speed and step controls left the run at.
+/// </summary>
+internal static class HostOfCountedTicks
+{
+    /// <summary>A started host over <paramref name="clock"/>, which the caller disposes.</summary>
+    internal static GameHost Started(JsonLinesLog log, HeldClock clock)
+    {
+        var host = new GameHost(
+            log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        try
+        {
+            var ticks = new CountedTicks();
+            host.StartSimulation(
+                1, 4, 1,
+                _ => new SessionPort(ticks.Advance, static (_, _, _) => 0, () => ticks.Tick, static () => 0ul),
+                clock);
+            return host;
+        }
+        catch
+        {
+            host.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class CountedTicks
+    {
+        private long _tick;
+
+        internal long Tick => Volatile.Read(ref _tick);
+
+        internal bool Advance()
+        {
+            Interlocked.Increment(ref _tick);
+            return true;
+        }
+    }
+}

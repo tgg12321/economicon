@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.UI;
+
+namespace Economicon.DevTools;
+
+/// <summary>
+/// The tools as one view over whatever a game is drawing: the console, the tunables panel and the time
+/// controls, opened from the layout files of the <c>economicon.devtools</c> pack into a widget tree of this
+/// screen's own. The tree underneath is never touched, so the running screen keeps drawing as it was while
+/// the tools are open and goes on unchanged when they close. No file here builds one of the tools' widgets:
+/// everything the tools show is a def of that pack (work/m5-devtools-console/goal.md, <i>Done when</i>).
+/// </summary>
+/// <remarks>
+/// A game adds <see cref="PackFolder"/> to its load order beside its own content, registers the tools' view
+/// model with <see cref="RegisterTheViewModel"/> before that load, and attaches the screen and theme
+/// libraries' own stages to it - the same path a mod's pack goes down, which is what lets a data mod restyle
+/// the tools. Opening, closing and refreshing happen between frames, on the thread that owns the tree.
+/// </remarks>
+public sealed class ToolsScreen
+{
+    /// <summary>The screen the three tools share, which opens and closes as one.</summary>
+    public static NamespacedId Screen => new("economicon.devtools:tools");
+
+    /// <summary>The theme the tools are drawn in, which a pack may patch or build another on.</summary>
+    public static NamespacedId Theme => new("economicon.devtools:plain");
+
+    /// <summary>The view model the tools' screens are written against, as their layout files name it.</summary>
+    public static NamespacedId ViewModel => new("economicon.devtools:tools-view");
+
+    // The three fields of the tools' own layout, read off the tree before a command is given: a command takes
+    // no argument, so what was typed reaches the view model this way. A pack that renames one of these
+    // widgets renames what the tools type into, which is what a stable ID is for
+    // (.claude/rules/moddability.md).
+    private const string ConsoleEntry = "economicon.devtools:console-entry";
+    private const string TunableName = "economicon.devtools:tunable-name";
+    private const string TunableValue = "economicon.devtools:tunable-value";
+
+    private readonly ScreenLibrary _screens;
+    private readonly ThemeLibrary _themes;
+    private readonly ToolsView _view;
+    private BoundValues<ToolsView> _bound;
+
+    /// <summary>
+    /// The tools over <paramref name="time"/>'s host, read from the screens and the theme
+    /// <paramref name="screens"/> and <paramref name="themes"/> loaded. They are closed until
+    /// <see cref="Open"/>.
+    /// </summary>
+    /// <param name="screens">The library the tools' pack's layout files loaded into.</param>
+    /// <param name="themes">The library its theme file loaded into.</param>
+    /// <param name="time">The time controls the tools' buttons go through.</param>
+    /// <param name="run">What a line typed into the console is run by.</param>
+    /// <param name="change">What a tunable changed from the panel is submitted through.</param>
+    public ToolsScreen(
+        ScreenLibrary screens, ThemeLibrary themes, TimeControls time, ConsoleRun run, TunableChange change)
+    {
+        ArgumentNullException.ThrowIfNull(screens);
+        ArgumentNullException.ThrowIfNull(themes);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(change);
+        _screens = screens;
+        _themes = themes;
+        _view = new ToolsView(time, run, change);
+        _bound = new BoundValues<ToolsView>(_view);
+    }
+
+    /// <summary>Where the tools' pack travels beside the binary, for a game's load order.</summary>
+    public static string PackFolder =>
+        Path.Combine(AppContext.BaseDirectory, "packs", "economicon.devtools");
+
+    /// <summary>
+    /// The tree the tools are built in, which is theirs alone: a host lays it out and writes its draw list
+    /// after the running screen's, so the tools are drawn over the game and the game is drawn as it was.
+    /// </summary>
+    public WidgetTree Tree { get; } = new();
+
+    /// <summary>Whether the tools are open over the running screen.</summary>
+    public bool IsOpen => Tree.Screen == Screen;
+
+    /// <summary>
+    /// Registers the tools' view model, so the load that reads their pack checks every binding its layout
+    /// files wrote. Call it before that load.
+    /// </summary>
+    /// <exception cref="ArgumentException">Something is registered under the tools' view model ID already.</exception>
+    public static void RegisterTheViewModel(ViewModelTypes views)
+    {
+        ArgumentNullException.ThrowIfNull(views);
+        views.Register(Screen, ViewModelType.Of<ToolsView>(ViewModel));
+    }
+
+    /// <summary>
+    /// Opens the tools over the running screen, in the theme their pack gave them. <paramref name="face"/> is
+    /// the font they are measured and drawn in, at <paramref name="pixelSize"/> logical pixels. Opening them
+    /// twice is opening them again: the tree is built from the pack's defs once more.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// No load published the tools' screen or their theme, which means their pack was not in the load order.
+    /// </exception>
+    public void Open(IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        _bound = new BoundValues<ToolsView>(_view);
+        _screens.Open(Tree, Screen, face, pixelSize, Bindings());
+        Tree.Restyle(_themes.Resolve(Theme));
+    }
+
+    /// <summary>
+    /// Closes the tools, leaving their tree holding none of their widgets. The running screen's own tree was
+    /// never touched and goes on drawing whatever it was drawing.
+    /// </summary>
+    /// <exception cref="ArgumentException">The tools are not open.</exception>
+    public void Close() => ScreenLibrary.Close(Tree, Screen);
+
+    /// <summary>
+    /// Writes every value the tools show that has moved into its widget, and answers how many widgets it
+    /// wrote into. <paramref name="tick"/> is the tick of the publication the frame is drawing, as every
+    /// other screen's refresh takes it. Allocates nothing.
+    /// </summary>
+    public int Refresh(long tick) => _bound.Refresh(tick);
+
+    /// <summary>
+    /// Clicks <paramref name="id"/> and gives whatever command the widget the click landed on was bound to,
+    /// which is the step a game's own frame takes with the widget reporting the pointer answered. Whatever is
+    /// typed into the tools' two entry fields is read off them first, so a command runs against the line as
+    /// it stands.
+    /// </summary>
+    /// <param name="id">The <c>pack:name</c> of the widget to click.</param>
+    /// <param name="atMilliseconds">When the click is, on the clock the tools' frames are timed by.</param>
+    public InputRefusal ClickAndGiveWhatIsBound(string id, long atMilliseconds)
+    {
+        ReadWhatWasTyped();
+        var refusal = Tree.Click(id, atMilliseconds);
+        if (refusal == InputRefusal.None)
+        {
+            _bound.Clicked(Tree, Tree.WidgetOf(id));
+        }
+
+        return refusal;
+    }
+
+    /// <summary>Shows one line in the console's transcript, which is how a host reports what it ran itself.</summary>
+    public void Show(string line) => _view.Show(line);
+
+    /// <summary>
+    /// Lists the tunables of the world in the panel, one to a line with its type, range and value. The host
+    /// reads them; the panel only shows them.
+    /// </summary>
+    public void ListTheTunables(string listing) => _view.Tunables = listing;
+
+    private void ReadWhatWasTyped()
+    {
+        _view.Entry = WhatWasTypedInto(ConsoleEntry);
+        _view.Tunable = WhatWasTypedInto(TunableName);
+        _view.Value = WhatWasTypedInto(TunableValue);
+    }
+
+    // A pack that removed one of the three fields, or made it another kind, leaves nothing typed into it
+    // rather than throwing: the tools still open, and the command bound to the button beside it refuses with
+    // a reason of its own.
+    private string WhatWasTypedInto(string id)
+    {
+        var widget = Tree.WidgetOf(id);
+        return widget == WidgetTree.NoWidget || Tree.KindOf(widget) != Tree.KindFor(WidgetTree.TextField)
+            ? string.Empty
+            : new string(Tree.StateOf<TextFieldWidget>(widget).Editable.Text);
+    }
+
+    private ScreenBindings Bindings() => ScreenBindings.Of(
+        ViewModelType.Of<ToolsView>(ViewModel),
+        _bound,
+        text: _view.Text,
+        gives: _view.Give);
+}

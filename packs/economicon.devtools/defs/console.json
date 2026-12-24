@@ -1,0 +1,24 @@
+[
+  // The console: the lines run so far with what each was answered, then the line being typed and the button
+  // that runs it. A line runs through the one registry the control API runs its own methods through, so the
+  // console and an agent reach the same entries.
+  { "type": "engine:widget", "id": "economicon.devtools:console-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:console", "text": "Console", "styleClass": "heading",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-transcript",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:console", "binding": "transcript",
+    "height": { "pixels": 300 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-line",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:console", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-entry",
+    "screen": "economicon.devtools:tools", "kind": "engine:text-field",
+    "holder": "economicon.devtools:console-line",
+    "width": { "pixels": 780 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-run",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:console-line", "text": "Run", "command": "run",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } }
+]
