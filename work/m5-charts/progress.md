@@ -1279,3 +1279,16 @@ on the PC at once. That is the flake already logged at progress.md:596 of this g
 `work/m5-data-binding/progress.md:1107` under the same two-gates-at-once condition and in
 `work/m5-keyboard-text-entry/progress.md:1213`. It passed three times out of three on its own afterwards
 (890, 781, 779 ms). The gate was then run again on the quieter PC; its result is the summary's "after" number.
+Re-run on the quiet PC at 304b5763: `pwsh -NoProfile -File scripts/check.ps1 -Full` **GREEN in 633.2s**
+(build 59.0s, tests (all) 567.5s, guard scan 6.7s), with only the three `PublicAPI.Unshipped.txt` notes for
+review. That is the summary's "after" number, against 1,106 s before any chart code: the goal's own tests,
+including the slow full-size counting run, cost the gate nothing measurable - the first number was taken on a
+busy PC with a nested gate failing inside it, and this one on a quiet one.
+
+**The game repo unchanged** (*Done when* item 8's other half, which no task owned): `scripts/check.ps1 -Full`
+in `../tradegame-game` with `EngineRoot=C:/Users/Trenton/source/repos/economicon--m5-charts/`: `[ok] build
+20.7s`, `[ok] tests (all) 17.4s`, `[ok] guard scan 1.0s`, **GREEN in 39.5s**, exit 0, that repo's
+`git status --porcelain` empty before and after, and `dotnet msbuild src/Game/Game.csproj -getProperty:EngineRoot`
+with the same variable answering this worktree's path, so it really built against this branch. It matters even
+though that repo references only `Economicon.Core`: it imports `quality/Economicon.props`, which wires the
+analyzers into every project it builds.

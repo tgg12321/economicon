@@ -137,7 +137,10 @@ assumptions listed above.
 
 ### The check
 - **Full gate before any chart code** (commit 6568265c): 1,106 s (18 min 26 s).
-- **Full gate at finish** (commit 4adee88d): see the line added at the end of `work/m5-charts/progress.md`.
+- **Full gate at finish** (commit 304b5763): **GREEN in 633 s** (10 min 33 s) - build 59.0 s, tests (all)
+  567.5 s, guard scan 6.7 s, with only the three public-API notes above. The before number was taken on a busy
+  PC with a nested gate failing inside it and this one on a quiet PC, so the goal's own tests, including the
+  slow full-size counting run, cost the gate nothing measurable.
 - **The game repo unchanged**: `scripts/check.ps1 -Full` in `../tradegame-game` pointed at this branch with
   `EngineRoot`, **GREEN in 39.5 s** (build 20.7 s, tests 17.4 s, guard scan 1.0 s), that repo's working tree
   empty before and after, and `dotnet msbuild -getProperty:EngineRoot` confirming it really built against this
