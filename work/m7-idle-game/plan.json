@@ -50,7 +50,7 @@
         "The market's price history is a chart series bound to the published prices: one point per publication and never the same tick twice."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

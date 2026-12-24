@@ -295,3 +295,133 @@ workshops fit, and it is a size a human opens without scrolling.
   hand should decide what a player sees then.
 - The yard's depth is a constant of the view. A game with more than two layers would want the engine to say
   what depth a layer draws at, rather than each view choosing one.
+
+## 2026-12-24 - T3: the game's numbers on a bound view model, its commands on bound buttons
+
+**The repo was red when the session opened, so that came first.** `Run_OfTheGame_DrawsEveryStandingWorkshopAndSaysWhatItDrew`
+failed on a PC 48% busy: the run stopped on the frame its world reached the tick the line asked for, and the
+picture and the yard's geometry reach the GPU in the background, so a run could report a picture no frame had
+finished - `patches: 0`, `ready: false`, and `played: true` beside them. Reproduced at the smallest run the
+line allows (`--ticks 1`): one frame, nothing drawn, exit zero. The run now plays on until a frame has drawn
+the game it reached (`IdleGameRun.HasPlayed`), bounded as before by the clock, which is how the sample scene's
+own run waits (`samples/SampleScene.Run/SampleSceneRun.cs:413`). Fix committed as
+`fix: play on until a frame has drawn the whole game`.
+
+**What T3 built.**
+- *The simulation publishes what a screen shows* (`samples/IdleGame/IdleModule.cs`, `AddScreenPublications`):
+  `idle:purse` (the coins, one row), `idle:goods` (stock and price a row a good), `idle:workshop-kinds` (how
+  many stand and what the next one costs, a row a kind) and `idle:bought-upgrades` (a row an upgrade). Four
+  rather than one because a publication's rows are the rows of the stores it copies and these stores are of
+  four lengths.
+- *A view model of the game* (`samples/IdleGame.Presentation/GameReadings.cs`), marked with the engine's own
+  `[ViewModel]` and `[Bound]`, so the build writes the by-name lookup and the versions a screen refreshes
+  from: the purse, the goods, the kinds and the upgrades as bound lists of `GoodRow`, `KindRow` and
+  `UpgradeRow`, the price of the good a market screen shows, and the five player commands as bound methods.
+  Each publication is read once, on the first frame begun after it (`ShowThePurse`, `ShowTheGoods`,
+  `ShowTheKinds`, `ShowTheUpgrades`, each answering how many values moved), and the frame reports what the
+  binding cost through `ViewFrame.ReportBinding`.
+- *The five commands* reach the simulation through the host's own map of actions to commands
+  (`GameReadings.MapCommands`): a click on a bound button calls the bound method, which submits the action,
+  which the host queues as an order - and counts as refused in its frame report when the ring is full.
+- *The price history* (`PriceHistory`) is a chart series bound to the published price: one point per
+  publication, and never a second for a tick it already holds (the engine's `ChartSeries.AppendIfNewer`).
+- *The run uses all of it* (`samples/IdleGame.Run/IdleGameRun.cs`): the readings are opened as four views of
+  the host beside the workshops, the commands are mapped once the simulation has started, and a view of its
+  own records the price after the others have taken their publications. The report gained a `readings`
+  object so an agent reads the numbers a player would read.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 393.0s (build, fast tests, guard scan). New tests: 4 in
+`tests/IdleGame.Tests/ScreenPublicationTests.cs` (each publication against the stores it copies, including an
+upgrade bought in the tick before), 19 in the new `tests/IdleGame.Presentation.Tests` (the four fills and
+what they report, a tick already shown keeping what it published and reporting nothing, one row moving
+reported alone, the purse standing still reported as nothing, 0 bytes over 32 measured fills after 16 warm-up
+fills at a thousand standing workshops, the five commands each from a click on the button bound to it with
+the payload the screen chose, a command given before the commands are mapped refused, and the price series:
+one point per publication, none for a tick it holds, one per publication over three in a row, and a refusal
+before it follows any readings), 2 in `IdleGameReportTests` (the readings in the report's JSON and a null
+shown tick) and 3 in `IdleGameScreenTests` (the run's own report showing the purse, the goods, the kinds, the
+upgrades and a price in the chart; orders given faster than the queue takes them counted as refused rather
+than thrown; and - marked slow, because the world has to tick a recipe's worth of ticks - a sale of the ore a
+digsite made reaching the simulation and coming back as coins in the purse). The slow one was run here:
+`dotnet test tests/IdleGame.Rendering.Tests --filter "FullyQualifiedName~IdleGameScreenTests"`, 3 tests
+green, the slow one 1 s.
+
+**Looked at, not only tested.** Ran the program itself,
+`dotnet run -c Release --project samples/IdleGame.Run -- --ticks 30 --size 640x360`, and read its report:
+8,164 frames, tick 32, `readings:{shownTick:22, purse:0, goods:3, kinds:3, upgrades:3, bought:0, shownGood:0,
+shownPrice:1.98, pricePoints:22}` - one point of price for every publication the frames took - with the
+host's own `publicationTicks` naming all five publications at tick 22, and the last frame's binding at
+`bindingChanges:0, rowsCompared:9, rowsRebuilt:0`: the frame compared the nine rows of the three lists and
+found nothing moved, which is what "only the values that really moved are reported as changed" looks like
+from outside. The purse is zero because nothing sells itself: a new game has earned nothing, which is the
+rules' own doing (`work/m7-idle-rules`), and the slow test above is the one that fills it.
+
+### Decision: how many publications a screen reads, and what each carries (T3, 2026-12-24)
+**Options:**
+- *One publication per store shape* - the purse, the goods, the kinds, the upgrades - each read by a small
+  reader of its own. A publication copies the rows of the stores it names, and the engine refuses a
+  publication whose columns are of different lengths, so one publication could not carry a one-row purse
+  beside a row-per-good market.
+- *One publication of everything, padded to the longest store*, with the reader picking rows apart. It would
+  copy numbers no screen reads and would have to be rewritten whenever a pack brings a good or a kind.
+- *The stores read live by the frame*, which the design forbids outright: presentation reads the buffers the
+  sim published and never live sim state (design section 4.2).
+**Sources:** the repo, read this session: `src/Economicon.Sim/PublicationDeclaration.cs:14-44` (the columns a
+publication copies and that it copies store columns or components, never both),
+`src/Economicon.Sim/PublishedColumn.cs` (a column is a store and a column number),
+`src/Economicon.Sim/BindLoadModule.cs:132` and `testmods/TestMod/FloorModule.cs:105` (the two shapes already
+in the repo), `src/Economicon.Host/ViewReader.cs:22-50` (a frame is handed the newest publication and the
+tick it came from).
+**Chosen:** four publications, one per store shape, each with a reader of its own inside the view model
+(`GameReadings.Publications.cs`). The columns are named in the order a screen shows them, so the column
+number the writer is told is the field it fills.
+
+### Decision: where the view model is filled from, so it can be tested (T3, 2026-12-24)
+**Options:**
+- *Fill inside the host's draw callbacks alone*, as the workshops' view does. The frame and the lease a
+  callback is handed can only be made by the host (`ViewFrame` and `ViewLease<T>` have internal constructors),
+  so every test of what a frame fills would need a GPU device, and those tests are left out of the macOS gate
+  (`.github/macos-gate.slnf`).
+- *Fill through methods that take the tick and the rows*, with the host's callbacks as one line each that
+  reports what the fill cost. The same code runs under the host, and a test hands it the rows a publication
+  would.
+**Sources:** the repo, read this session: `src/Economicon.Host/ViewFrame.cs:11-45` and `ViewLease.cs`
+(internal constructors), `src/Economicon.Host/GameHost.cs:156` (what a view's draw is handed),
+`testmods/TestMod.Presentation/WarmthReadings.cs:170` (a mod's own view model takes its publication itself
+rather than through a frame).
+**Chosen:** the fill methods, with the callbacks over them. It is also what a screen needs for a save or a
+catch-up, which hands rows that never came from a frame at all.
+
+**Routine choices, one line each.** Chose a whole number for whether an upgrade is bought over a truth value:
+a row of a bound list holds whole and fixed-point numbers only (`src/Economicon.Analyzers/ViewModelMembers.cs:219`),
+and `GameReadings.WasBought` is the one place that knows a one means bought. Chose to keep a thousand prices
+in the chart's series over a hundred: it is some minutes of play at the game's own tick rate, and a point
+costs two numbers. Chose a test project of its own for the game's drawing side
+(`tests/IdleGame.Presentation.Tests`) over adding these tests to the run's or the rendering ones: the repo
+keeps one test project per source project, and nothing in it opens a GPU device, so it runs on every system
+the gate covers while the rendering tests are left out of the macOS gate. Chose to count the bought upgrades
+while the rows are taken rather than when the report asks: the loop is over rows the frame has in hand, and
+it allocates nothing.
+
+**Reasons for this change's "Notes for review" lines.**
+- `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: the drawing side gained the view model, its three
+  row types, the price history and the readings of the report; a project with the public API analyzer
+  declares them. Two lines of the report's own constructor were removed because it gained a member.
+- `.github/gate-rest.slnf` and `.github/macos-gate.slnf`: the new test project is listed where the game's
+  other test projects are, so both gates that run tests run it.
+- `.github/gate-cli.slnf`, `.github/gate-values.slnf` and `samples/IdleGame.Run/PublicAPI.*.txt` are
+  unchanged by this task; they are listed because the check compares against `main`, where T1's and T2's
+  files are not yet (work/m7-idle-game/progress.md, T1).
+- `tests/IdleGame.Run.Tests/IdleGameReportTests.cs`: the report gained a member, so the fixture that builds
+  one passes it, and two tests were added for it.
+- `tests/IdleGame.Presentation.Tests/IdleGame.Presentation.Tests.csproj`: concurrent garbage collection is
+  off, as it is in the rendering tests, because a background collection makes an allocation test read bytes
+  nobody allocated.
+
+**Follow-ups noticed (not this goal's work unless a *Done when* item needs them).**
+- Whether a good's auto-sell is on is not published, so a screen cannot yet show the switch's own state; the
+  task that builds the market screen should decide whether to publish it beside the stock and the price.
+- The restarts are not published either: a screen can take a restart but cannot show how often one has been
+  taken or what it needs. The task that lets the owner play by hand will want it.
+- The view model's lists are bound but nothing reads them as a table yet, so no frame reports rows rebuilt;
+  the screens' task is where that number starts moving.

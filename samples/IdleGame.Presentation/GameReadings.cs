@@ -246,7 +246,9 @@ public sealed partial class GameReadings
 
         _goodsTick = tick;
         this.Goods.Take(goods);
-        if (this.ChosenGood < goods.Length)
+        // An unsigned comparison: a screen that chose a good this publication has no row of, which a pack
+        // without that good leaves it with, shows the price it last had rather than reaching past the rows.
+        if ((uint)this.ChosenGood < (uint)goods.Length)
         {
             this.ShownPrice = goods[this.ChosenGood].Price;
         }
