@@ -16,9 +16,12 @@ Economicon.Audio.BusDef.Feeds.init -> void
 Economicon.Audio.BusDef.Volume.get -> Economicon.Core.Fixed64
 Economicon.Audio.BusDef.Volume.init -> void
 Economicon.Audio.Buses
+Economicon.Audio.Buses.BusAt(int at) -> Economicon.Audio.Bus
 Economicon.Audio.Buses.Buses() -> void
 Economicon.Audio.Buses.Count.get -> int
 Economicon.Audio.Buses.Find(Economicon.Core.NamespacedId id) -> Economicon.Audio.Bus
+Economicon.Audio.Buses.GainOf(Economicon.Audio.Bus bus) -> float
+Economicon.Audio.Buses.IdOf(Economicon.Audio.Bus bus) -> Economicon.Core.NamespacedId
 Economicon.Audio.Buses.IsMuted(Economicon.Audio.Bus bus) -> bool
 Economicon.Audio.Buses.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Audio.Buses.SetMuted(Economicon.Audio.Bus bus, bool muted) -> void
@@ -30,8 +33,13 @@ Economicon.Audio.Mixer.Buses.get -> Economicon.Audio.Buses!
 Economicon.Audio.Mixer.FadeOut(Economicon.Audio.Voice voice, float seconds) -> bool
 Economicon.Audio.Mixer.IsPlaying(Economicon.Audio.Voice voice) -> bool
 Economicon.Audio.Mixer.Mixer(int voiceLimit) -> void
+Economicon.Audio.Mixer.OldestRefusalHeld.get -> long
 Economicon.Audio.Mixer.Play(Economicon.Audio.Sound sound, Economicon.Audio.Bus bus, float volume, float pitch, bool loops) -> Economicon.Audio.Voice
 Economicon.Audio.Mixer.Playing.get -> int
+Economicon.Audio.Mixer.PlayingAt(int at) -> Economicon.Audio.PlayingSound
+Economicon.Audio.Mixer.RefusalAt(int at) -> Economicon.Audio.SoundRefusal
+Economicon.Audio.Mixer.Refusals.get -> long
+Economicon.Audio.Mixer.RefusalsHeld.get -> int
 Economicon.Audio.Mixer.Render(System.Span<float> mixed) -> void
 Economicon.Audio.Mixer.SetPitch(Economicon.Audio.Voice voice, float pitch) -> bool
 Economicon.Audio.Mixer.SetVolume(Economicon.Audio.Voice voice, float volume) -> bool
@@ -40,10 +48,29 @@ Economicon.Audio.PackSounds
 Economicon.Audio.PackSounds.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Audio.PackSounds.PackSounds(Economicon.Content.ContentLookup! lookup, Economicon.Audio.Mixer! mixer) -> void
 Economicon.Audio.PackSounds.Play(Economicon.Core.NamespacedId id) -> Economicon.Audio.Voice
+Economicon.Audio.PlayingSound
+Economicon.Audio.PlayingSound.Bus.get -> Economicon.Audio.Bus
+Economicon.Audio.PlayingSound.Bus.init -> void
+Economicon.Audio.PlayingSound.Deconstruct(out Economicon.Audio.Voice Voice, out Economicon.Core.NamespacedId Sound, out Economicon.Audio.Bus Bus, out float Volume, out float Pitch, out bool Loops) -> void
+Economicon.Audio.PlayingSound.Equals(Economicon.Audio.PlayingSound other) -> bool
+Economicon.Audio.PlayingSound.Loops.get -> bool
+Economicon.Audio.PlayingSound.Loops.init -> void
+Economicon.Audio.PlayingSound.Pitch.get -> float
+Economicon.Audio.PlayingSound.Pitch.init -> void
+Economicon.Audio.PlayingSound.PlayingSound() -> void
+Economicon.Audio.PlayingSound.PlayingSound(Economicon.Audio.Voice Voice, Economicon.Core.NamespacedId Sound, Economicon.Audio.Bus Bus, float Volume, float Pitch, bool Loops) -> void
+Economicon.Audio.PlayingSound.Sound.get -> Economicon.Core.NamespacedId
+Economicon.Audio.PlayingSound.Sound.init -> void
+Economicon.Audio.PlayingSound.Voice.get -> Economicon.Audio.Voice
+Economicon.Audio.PlayingSound.Voice.init -> void
+Economicon.Audio.PlayingSound.Volume.get -> float
+Economicon.Audio.PlayingSound.Volume.init -> void
 Economicon.Audio.Sound
 Economicon.Audio.Sound.Deconstruct(out System.ReadOnlyMemory<float> Samples, out int SampleRate) -> void
 Economicon.Audio.Sound.Equals(Economicon.Audio.Sound other) -> bool
 Economicon.Audio.Sound.Frames.get -> int
+Economicon.Audio.Sound.Id.get -> Economicon.Core.NamespacedId
+Economicon.Audio.Sound.Id.init -> void
 Economicon.Audio.Sound.SampleRate.get -> int
 Economicon.Audio.Sound.SampleRate.init -> void
 Economicon.Audio.Sound.Samples.get -> System.ReadOnlyMemory<float>
@@ -64,6 +91,21 @@ Economicon.Audio.SoundDef.Pitch.init -> void
 Economicon.Audio.SoundDef.SoundDef() -> void
 Economicon.Audio.SoundDef.Volume.get -> Economicon.Core.Fixed64
 Economicon.Audio.SoundDef.Volume.init -> void
+Economicon.Audio.SoundRefusal
+Economicon.Audio.SoundRefusal.Cause.get -> Economicon.Audio.SoundRefused
+Economicon.Audio.SoundRefusal.Cause.init -> void
+Economicon.Audio.SoundRefusal.Deconstruct(out Economicon.Audio.SoundRefused Cause, out Economicon.Core.NamespacedId Sound, out string! Reason) -> void
+Economicon.Audio.SoundRefusal.Equals(Economicon.Audio.SoundRefusal other) -> bool
+Economicon.Audio.SoundRefusal.Reason.get -> string!
+Economicon.Audio.SoundRefusal.Reason.init -> void
+Economicon.Audio.SoundRefusal.Sound.get -> Economicon.Core.NamespacedId
+Economicon.Audio.SoundRefusal.Sound.init -> void
+Economicon.Audio.SoundRefusal.SoundRefusal() -> void
+Economicon.Audio.SoundRefusal.SoundRefusal(Economicon.Audio.SoundRefused Cause, Economicon.Core.NamespacedId Sound, string! Reason) -> void
+Economicon.Audio.SoundRefused
+Economicon.Audio.SoundRefused.UnknownSound = 1 -> Economicon.Audio.SoundRefused
+Economicon.Audio.SoundRefused.Unplayable = 2 -> Economicon.Audio.SoundRefused
+Economicon.Audio.SoundRefused.VoiceLimit = 0 -> Economicon.Audio.SoundRefused
 Economicon.Audio.Voice
 Economicon.Audio.Voice.Deconstruct(out long Number) -> void
 Economicon.Audio.Voice.Equals(Economicon.Audio.Voice other) -> bool
@@ -75,6 +117,7 @@ Economicon.Audio.Voice.Voice(long Number) -> void
 const Economicon.Audio.Buses.DeepestNesting = 8 -> int
 const Economicon.Audio.Mixer.Channels = 2 -> int
 const Economicon.Audio.Mixer.FastestPitch = 4 -> float
+const Economicon.Audio.Mixer.RefusalsRemembered = 64 -> int
 const Economicon.Audio.Mixer.SampleRate = 48000 -> int
 const Economicon.Audio.Mixer.SlowestPitch = 0.25 -> float
 const Economicon.Audio.PackSounds.FileSuffix = ".wav" -> string!
@@ -83,10 +126,12 @@ override Economicon.Audio.Bus.GetHashCode() -> int
 override Economicon.Audio.BusDef.Equals(object? obj) -> bool
 override Economicon.Audio.BusDef.GetHashCode() -> int
 override Economicon.Audio.BusDef.ToString() -> string!
+override Economicon.Audio.PlayingSound.GetHashCode() -> int
 override Economicon.Audio.Sound.GetHashCode() -> int
 override Economicon.Audio.SoundDef.Equals(object? obj) -> bool
 override Economicon.Audio.SoundDef.GetHashCode() -> int
 override Economicon.Audio.SoundDef.ToString() -> string!
+override Economicon.Audio.SoundRefusal.GetHashCode() -> int
 override Economicon.Audio.Voice.GetHashCode() -> int
 static Economicon.Audio.Bus.operator !=(Economicon.Audio.Bus left, Economicon.Audio.Bus right) -> bool
 static Economicon.Audio.Bus.operator ==(Economicon.Audio.Bus left, Economicon.Audio.Bus right) -> bool
@@ -96,15 +141,23 @@ static Economicon.Audio.Buses.DefType.get -> Economicon.Core.NamespacedId
 static Economicon.Audio.Buses.DefaultBus.get -> Economicon.Core.NamespacedId
 static Economicon.Audio.PackSounds.DefType.get -> Economicon.Core.NamespacedId
 static Economicon.Audio.PackSounds.PathOf(Economicon.Core.NamespacedId id, string! file) -> string!
+static Economicon.Audio.PlayingSound.operator !=(Economicon.Audio.PlayingSound left, Economicon.Audio.PlayingSound right) -> bool
+static Economicon.Audio.PlayingSound.operator ==(Economicon.Audio.PlayingSound left, Economicon.Audio.PlayingSound right) -> bool
 static Economicon.Audio.Sound.operator !=(Economicon.Audio.Sound left, Economicon.Audio.Sound right) -> bool
 static Economicon.Audio.Sound.operator ==(Economicon.Audio.Sound left, Economicon.Audio.Sound right) -> bool
 static Economicon.Audio.SoundDef.operator !=(Economicon.Audio.SoundDef? left, Economicon.Audio.SoundDef? right) -> bool
 static Economicon.Audio.SoundDef.operator ==(Economicon.Audio.SoundDef? left, Economicon.Audio.SoundDef? right) -> bool
+static Economicon.Audio.SoundRefusal.operator !=(Economicon.Audio.SoundRefusal left, Economicon.Audio.SoundRefusal right) -> bool
+static Economicon.Audio.SoundRefusal.operator ==(Economicon.Audio.SoundRefusal left, Economicon.Audio.SoundRefusal right) -> bool
 static Economicon.Audio.Voice.operator !=(Economicon.Audio.Voice left, Economicon.Audio.Voice right) -> bool
 static Economicon.Audio.Voice.operator ==(Economicon.Audio.Voice left, Economicon.Audio.Voice right) -> bool
 ~override Economicon.Audio.Bus.Equals(object obj) -> bool
 ~override Economicon.Audio.Bus.ToString() -> string
+~override Economicon.Audio.PlayingSound.Equals(object obj) -> bool
+~override Economicon.Audio.PlayingSound.ToString() -> string
 ~override Economicon.Audio.Sound.Equals(object obj) -> bool
 ~override Economicon.Audio.Sound.ToString() -> string
+~override Economicon.Audio.SoundRefusal.Equals(object obj) -> bool
+~override Economicon.Audio.SoundRefusal.ToString() -> string
 ~override Economicon.Audio.Voice.Equals(object obj) -> bool
 ~override Economicon.Audio.Voice.ToString() -> string

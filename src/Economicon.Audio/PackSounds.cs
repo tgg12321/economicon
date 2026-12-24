@@ -14,10 +14,11 @@ namespace Economicon.Audio;
 /// packs' sounds of the same name never collide.
 /// </summary>
 /// <remarks>
-/// Register <see cref="SoundDef"/> under <see cref="DefType"/> in the module and pass <see cref="Load"/> to
-/// <c>ContentLoad.Of</c> after <see cref="Buses.Load"/>, whose tree holds the bus each sound names.
-/// <see cref="Load"/> reads and decodes every sound, so <see cref="Play"/> never touches a file: the frame
-/// thread waits on nothing (goal.md, *Performance*).
+/// Register <see cref="SoundDef"/> and <see cref="BusDef"/> in the module and pass <see cref="Load"/> to
+/// <c>ContentLoad.Of</c> as the one check of the audio content: it builds the bus tree first, because a
+/// sound's bus is looked up in it, and then reads the sounds. <see cref="Load"/> reads and decodes every
+/// sound, so <see cref="Play"/> never touches a file: the frame thread waits on nothing
+/// (goal.md, *Performance*).
 /// </remarks>
 public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
 {
@@ -26,6 +27,11 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
 
     /// <summary>The only sound file the engine reads so far; T5 adds the compressed one.</summary>
     public const string FileSuffix = ".wav";
+
+    // Said of a play of an ID the content has no sound for. A constant, because a play happens on the frame
+    // thread and building a sentence there would allocate; the ID the refusal carries says which sound.
+    private const string NoPackHoldsIt =
+        "No pack of this load holds a sound of that ID, so nothing was played.";
 
     private readonly Dictionary<NamespacedId, Playing> _sounds = [];
 
@@ -38,15 +44,25 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     public static string PathOf(NamespacedId id, string file) => $"{Folder}{id.Pack}/{file}";
 
     /// <summary>
-    /// Validates the merged sound defs on the loading thread and reads each one's file out of the packs,
-    /// reporting the pack, the file and what was wrong with anything it cannot play. A fault leaves that
-    /// sound unplayable; the rest still load, so one run reports every sound's fault rather than the first.
+    /// Builds the load's bus tree (<see cref="Buses.Load"/>), then validates the merged sound defs on the
+    /// loading thread and reads each one's file out of the packs, reporting the pack, the file and what was
+    /// wrong with anything it cannot play. A fault leaves that sound unplayable, and the mixer remembers it
+    /// as a refusal for an agent to read; the rest still load, so one run reports every sound's fault rather
+    /// than the first. A tree that could not be built stops the sounds, because every one of them would then
+    /// be reported as naming a bus no pack holds, for a mistake the sound did not make.
     /// </summary>
     public void Load(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)
     {
         ArgumentNullException.ThrowIfNull(faults);
 
         _sounds.Clear();
+        var before = faults.Count;
+        mixer.Buses.Load(defs, faults);
+        if (faults.Count > before)
+        {
+            return;
+        }
+
         foreach (var def in defs)
         {
             if (def.Value is SoundDef sound)
@@ -61,10 +77,16 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     /// gives back the voice. No voice at all when no pack holds that sound or its file was refused at load:
     /// a sound the content never had is silence, never a fault on the frame thread.
     /// </summary>
-    public Voice Play(NamespacedId id) =>
-        _sounds.TryGetValue(id, out var sound)
-            ? mixer.Play(sound.Sound, sound.Bus, sound.Volume, sound.Pitch, sound.Loops)
-            : default;
+    public Voice Play(NamespacedId id)
+    {
+        if (_sounds.TryGetValue(id, out var sound))
+        {
+            return mixer.Play(sound.Sound, sound.Bus, sound.Volume, sound.Pitch, sound.Loops);
+        }
+
+        mixer.Refuse(SoundRefused.UnknownSound, id, NoPackHoldsIt);
+        return default;
+    }
 
     // A file name, not a path: a sound's folder is the one its own ID names, so a def that reached out of
     // it with a folder or '..' would break the override rule the whole lookup rests on.
@@ -96,14 +118,14 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     {
         if (ReasonItIsNotAFileName(sound.File) is { } wrongName)
         {
-            faults.Add(Fault(def, ContentErrorKind.WrongFieldType, "file", wrongName));
+            Refuse(def, faults, Fault(def, ContentErrorKind.WrongFieldType, "file", wrongName));
             return;
         }
 
         var volume = (float)sound.Volume;
         if (volume is < 0f or > 1f)
         {
-            faults.Add(Fault(
+            Refuse(def, faults, Fault(
                 def, ContentErrorKind.FieldOutOfRange, "volume", "Expected a number from zero to one."));
             return;
         }
@@ -111,7 +133,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         var pitch = (float)sound.Pitch;
         if (pitch < Mixer.SlowestPitch || pitch > Mixer.FastestPitch)
         {
-            faults.Add(Fault(
+            Refuse(def, faults, Fault(
                 def,
                 ContentErrorKind.FieldOutOfRange,
                 "pitch",
@@ -127,8 +149,17 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
 
         if (SamplesOf(def, sound.File, faults) is { } samples)
         {
-            _sounds[def.Id] = new Playing(samples, bus, volume, pitch, sound.Loops);
+            _sounds[def.Id] = new Playing(samples with { Id = def.Id }, bus, volume, pitch, sound.Loops);
         }
+    }
+
+    // A sound the load refused is both a content fault, which says the pack, the file and the line, and a
+    // refusal the mixer remembers, so an agent reading what is playing sees why a sound it asked for is
+    // silent without opening the load's report (work/engine-audio/progress.md, T4).
+    private void Refuse(BoundDef def, ICollection<ContentError> faults, ContentError fault)
+    {
+        faults.Add(fault);
+        mixer.Refuse(SoundRefused.Unplayable, def.Id, fault.Message);
     }
 
     // The bus the sound plays under: the one its def names, or the bus a sound that names none plays on
@@ -138,7 +169,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     {
         if (named is not null && NamespacedId.ReasonItIsNotAnId(named) is { } wrong)
         {
-            faults.Add(Fault(def, ContentErrorKind.WrongFieldType, "bus", wrong));
+            Refuse(def, faults, Fault(def, ContentErrorKind.WrongFieldType, "bus", wrong));
             return null;
         }
 
@@ -149,7 +180,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
             return bus;
         }
 
-        faults.Add(Fault(
+        Refuse(def, faults, Fault(
             def,
             ContentErrorKind.FieldOutOfRange,
             "bus",
@@ -167,7 +198,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         var found = lookup.Find(path);
         if (found.Error is { } missing)
         {
-            faults.Add(Refused(def, path, missing));
+            Refuse(def, faults, Refused(def, path, missing));
             return null;
         }
 
@@ -175,7 +206,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         var bytes = file.Read();
         if (bytes.Error is { } unreadable)
         {
-            faults.Add(Refused(def, path, unreadable));
+            Refuse(def, faults, Refused(def, path, unreadable));
             return null;
         }
 
@@ -185,7 +216,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
             return read.Sound;
         }
 
-        faults.Add(new ContentError(
+        Refuse(def, faults, new ContentError(
             ContentErrorKind.FileUnreadable,
             ContentStage.Checks,
             new ContentLocation(file.Pack.Pack, path, 0, 0),

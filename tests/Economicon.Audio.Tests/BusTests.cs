@@ -294,7 +294,6 @@ internal sealed class BusTests
             packs,
             ModuleDefTypes.Of(new SoundModule()),
             new RuleValueCatalogue([]),
-            mixer.Buses.Load,
             new PackSounds(packs.Lookup, mixer).Load);
 
     // A mixer playing the ramp on the bus named, under the buses the engine's own pack ships.
@@ -311,7 +310,6 @@ internal sealed class BusTests
             _opened,
             ModuleDefTypes.Of(new SoundModule()),
             new RuleValueCatalogue([]),
-            mixer.Buses.Load,
             sounds.Load);
         Assert.That(load.Ok, Is.True, Faults(load));
         Assert.That(sounds.Play(Thunder).Exists, Is.True);

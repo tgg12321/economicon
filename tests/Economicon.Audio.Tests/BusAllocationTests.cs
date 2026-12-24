@@ -31,7 +31,6 @@ internal sealed class BusAllocationTests
             packs,
             ModuleDefTypes.Of(new SoundModule()),
             new RuleValueCatalogue([]),
-            mixer.Buses.Load,
             new PackSounds(packs.Lookup, mixer).Load);
         Assert.That(load.Ok, Is.True);
         var music = mixer.Buses.Find(new NamespacedId("economicon.audio:music"));

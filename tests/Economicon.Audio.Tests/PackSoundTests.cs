@@ -48,7 +48,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, mixer, sounds);
+        var load = Load(packs, sounds);
 
         var voice = sounds.Play(Thunder);
 
@@ -71,7 +71,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.OpenBesideTheEnginesOwn("base", "mod");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, mixer, sounds);
+        var load = Load(packs, sounds);
 
         sounds.Play(Thunder);
 
@@ -92,7 +92,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        Load(packs, mixer, sounds);
+        Load(packs, sounds);
 
         var first = sounds.Play(Thunder);
         var second = sounds.Play(Thunder);
@@ -118,7 +118,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, mixer, sounds);
+        var load = Load(packs, sounds);
 
         sounds.Play(Thunder);
 
@@ -139,7 +139,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, mixer, sounds);
+        var load = Load(packs, sounds);
 
         var voice = sounds.Play(Thunder);
 
@@ -157,7 +157,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var load = Load(packs, mixer, sounds);
+        var load = Load(packs, sounds);
 
         var voice = sounds.Play(Thunder);
 
@@ -176,7 +176,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
-        Load(packs, mixer, sounds);
+        Load(packs, sounds);
 
         var voice = sounds.Play(new NamespacedId("base:nothing"));
 
@@ -281,7 +281,7 @@ internal sealed class PackSoundTests
         using var packs = _packs.Open("base");
         var mixer = new Mixer(VoiceLimit);
 
-        var load = Load(packs, mixer, new PackSounds(packs.Lookup, mixer));
+        var load = Load(packs, new PackSounds(packs.Lookup, mixer));
 
         Assert.Multiple(() =>
         {
@@ -303,7 +303,7 @@ internal sealed class PackSoundTests
         var mixer = new Mixer(VoiceLimit);
         var sounds = new PackSounds(packs.Lookup, mixer);
 
-        var load = Load(packs, mixer, sounds);
+        var load = Load(packs, sounds);
 
         sounds.Play(Thunder);
         var mixed = new float[BaseSamples.Length];
@@ -331,12 +331,11 @@ internal sealed class PackSoundTests
 
     private static string Faults(ContentLoad load) => string.Join("; ", load.Errors.Select(fault => fault.Message));
 
-    private static ContentLoad Load(PackSet packs, Mixer mixer, PackSounds sounds) =>
+    private static ContentLoad Load(PackSet packs, PackSounds sounds) =>
         ContentLoad.Of(
             packs,
             ModuleDefTypes.Of(new SoundModule()),
             new RuleValueCatalogue([]),
-            mixer.Buses.Load,
             sounds.Load);
 
     private void Write(string pack, string? defs, params (string Path, byte[] Bytes)[] files) =>
@@ -346,7 +345,7 @@ internal sealed class PackSoundTests
     {
         using var packs = _packs.OpenBesideTheEnginesOwn("base");
         var mixer = new Mixer(VoiceLimit);
-        var load = Load(packs, mixer, new PackSounds(packs.Lookup, mixer));
+        var load = Load(packs, new PackSounds(packs.Lookup, mixer));
         Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
         return load.Errors[0];
     }

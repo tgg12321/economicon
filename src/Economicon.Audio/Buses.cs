@@ -96,6 +96,24 @@ public sealed class Buses
     /// </summary>
     public Bus Find(NamespacedId id) => _byId.TryGetValue(id, out var at) ? new Bus(at + 1) : default;
 
+    /// <summary>
+    /// The <paramref name="at"/>th bus of this load, from 0 to <see cref="Count"/> less one. The order is
+    /// the one gains are worked out in: a bus always comes after the bus it feeds, so reading them in order
+    /// reads the tree from its root down.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">This load holds no bus in that place.</exception>
+    public Bus BusAt(int at)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(at);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(at, _ids.Length);
+
+        return new Bus(at + 1);
+    }
+
+    /// <summary>The ID the pack that declared <paramref name="bus"/> gave it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bus"/> is no bus of this load.</exception>
+    public NamespacedId IdOf(Bus bus) => _ids[At(bus)];
+
     /// <summary>The volume <paramref name="bus"/> is set to, from zero to one.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="bus"/> is no bus of this load.</exception>
     public float VolumeOf(Bus bus) => _volumes[At(bus)];
@@ -141,9 +159,10 @@ public sealed class Buses
 
     /// <summary>
     /// What a voice on <paramref name="bus"/> is mixed at. Full for no bus at all: a mixer with no content
-    /// loaded has no bus to play a sound under, and nothing above such a voice turns it down.
+    /// loaded has no bus to play a sound under, and nothing above such a voice turns it down. This is the
+    /// number that answers how loud a voice is really heard: its own volume times this.
     /// </summary>
-    internal float GainOf(Bus bus)
+    public float GainOf(Bus bus)
     {
         var at = bus.Number - 1;
         return (uint)at < (uint)_gains.Length ? _gains[at] : FullVolume;
