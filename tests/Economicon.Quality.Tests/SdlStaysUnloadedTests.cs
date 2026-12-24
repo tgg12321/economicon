@@ -9,9 +9,11 @@ namespace Economicon.Quality.Tests;
 /// <summary>
 /// econ brings presentation along for its presentation bench suite, and a verb that does not render still
 /// starts no SDL: the native library is never loaded and SDL never runs (goal.md of
-/// work/m4-platform-input, *Done when*, "Verbs that do not render start no SDL"). One process, in one test,
-/// because what it reads is of the process and not of a call: SDL loaded by an earlier verb would still be
-/// there for the next.
+/// work/m4-platform-input, *Done when*, "Verbs that do not render start no SDL"). Checking a pack's screens is
+/// such a verb and the one that reaches furthest into presentation: it loads the retained UI to read a layout
+/// and still starts nothing of the window system (goal.md of work/m5-layout-files, *Visible*). One process, in
+/// one test, because what it reads is of the process and not of a call: SDL loaded by an earlier verb would
+/// still be there for the next.
 /// </summary>
 // Nothing else in this assembly starts SDL, and this fixture runs beside no other, so what the process has
 // loaded is this test's own doing. Of the slow tier: starting SDL and finding the machine's gamepads takes
@@ -27,10 +29,34 @@ public class SdlStaysUnloadedTests
     // presentation (EngineDescription).
     private const string ThePresentationAssembly = """{"name":"Economicon.Platform","tier":null,"presentation":true}""";
 
+    private const string AManifest = """
+        {
+          "id": "screens",
+          "version": "1.0.0",
+          "gameVersions": "(,)",
+          "dependencies": []
+        }
+        """;
+
+    private const string AScreenOfTwoWidgets = """
+        [
+          { "type": "engine:screen", "id": "screens:main" },
+          { "type": "engine:widget", "id": "screens:body", "screen": "screens:main",
+            "kind": "engine:column" },
+          { "type": "engine:widget", "id": "screens:greeting", "screen": "screens:main",
+            "kind": "engine:text", "holder": "screens:body", "text": "Trade" }
+        ]
+        """;
+
     [Test]
-    public void EconInfoAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt()
+    public void EconInfoEconContentValidateAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt()
     {
         Assert.That(WhateverNamesSdl(), Is.Empty, "something had started SDL before this test ran");
+
+        // The screen check first, so that the retained UI being loaded afterwards is this verb's own doing
+        // and nothing else's.
+        ValidateAPackOfScreens();
+
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -56,6 +82,36 @@ public class SdlStaysUnloadedTests
         runFrame(0);
 
         Assert.That(WhateverNamesSdl(), Contains.Item("SDL3-CS"));
+    }
+
+    // econ content validate over a pack whose one screen is a container holding a text widget: reading a
+    // layout is what makes this verb load the retained UI, and nothing of it reaches a window.
+    private static void ValidateAPackOfScreens()
+    {
+        Assert.That(
+            LoadedAssemblies(), Does.Not.Contain("Economicon.UI"), "the retained UI was loaded before this");
+        var pack = Path.Combine(Path.GetTempPath(), $"economicon-screens-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(pack, "defs"));
+        try
+        {
+            File.WriteAllText(Path.Combine(pack, "pack.json"), AManifest);
+            File.WriteAllText(Path.Combine(pack, "defs", "screens.json"), AScreenOfTwoWidgets);
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+
+            var exitCode = Program.Run(["content", "validate", pack, "--json"], output, error);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(exitCode, Is.EqualTo(Ok), error.ToString());
+                Assert.That(LoadedAssemblies(), Contains.Item("Economicon.UI"));
+                Assert.That(WhateverNamesSdl(), Is.Empty, "econ content validate loaded SDL");
+            });
+        }
+        finally
+        {
+            Directory.Delete(pack, recursive: true);
+        }
     }
 
     // econ bench engine, stopped by a pair of options that say nothing together, which is read after the

@@ -112,3 +112,59 @@ widget holds children without being a container.
   in declaration order. So a mod adds a widget at the top of a screen with one def and no patch, and no def in
   the file can be mistaken for the tree's root. A screen-wide padding, gap or alignment belongs on `ScreenDef`
   as a field of the screen when a task needs one.
+
+## 2026-12-23: T1 - the layout def shape, and one container and one text widget from a pack
+
+**What changed.** A screen is now pack content. `ScreenDef` (`engine:screen`) and `WidgetDef` (`engine:widget`)
+are the two def types; `ScreenLibrary` in `src/Economicon.UI` reads them as a loading stage and builds a screen
+into a `WidgetTree`. Two new members on `WidgetType` carry the one path every kind goes down:
+`ReportWhatItCannotUse` (what the kind refuses of what a file wrote, reported at load) and `StateFrom` (the
+state the kind keeps, built after a clean load). `TextType` is the first kind to use both. `econ` registers the
+two def types through `ScreenDefsModule` and attaches `ScreenLibrary.Load` to every content load that knows def
+types, so `econ content validate` checks screens.
+
+**Evidence.** `GREEN in 69.5s` (build, fast tests, guard scan). New tests:
+`ScreenLoadTests` (9) - the tree from a pack equals the tree the equivalent code builds, widget by widget,
+including the text and its size; a mod patching the holder of a widget three levels down moves it; an
+unregistered kind, a holder on another screen, a circle of holders, a text widget with no text, nesting past the
+limit and nesting right at it; and the screen listed with the pack and file it came from.
+`ContentValidateScreenTests` (2) - `econ content validate` exits 0 over a screen pack and reports an
+unregistered kind with its pack, file and line.
+`SdlStaysUnloadedTests` - the validate run now runs first in that fixture and shows the retained UI loaded and
+nothing of SDL (slow tier; run on its own: `dotnet test tests/Economicon.Quality.Tests --filter
+"FullyQualifiedName~SdlStaysUnloaded"` passed).
+
+**What I looked at, not only the tests.** `econ content validate <pack> --json` over a pack of one column and
+one text widget: exit 0, the screen and both widgets listed with pack, file and line, and each field with the
+line it was written on. Then `"engine:text"` broken to `"engine:txet"` and the plain run:
+`checks screens/defs/screens.json:5:13: missing-reference: 'engine:txet' is no kind of widget this game
+registered. Registered: engine:row, engine:column, ...` - exit 1, which is what goal.md's *How the owner will
+check it* asks for.
+
+**Decisions.** The shape is the decision record above. Two smaller ones:
+- Chose `holder` over `parent` for the field naming a widget's container: `parent` is reserved by the loader for
+  its own def inheritance, and a tabs widget holds children without laying them out as a container does.
+- Chose to hand the font face and pixel size into `Build` and `StateFrom` over reading a font by ID from the
+  layout file: a widget's font belongs to the style its theme resolves, themes are not on `main`, and two
+  parameters are a smaller thing for T8 to remove than a field every layout file would have written.
+
+**Notes for review, with reasons.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: the screen and widget def types, `ScreenLibrary`,
+  `PackScreen`, `WrittenWidget` and the two new `WidgetType` members are the engine's API, which a game's host
+  and a mod's widget kind both need (T1's fifth criterion).
+- `EconInfoAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt` renamed to
+  `EconInfoEconContentValidateAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt`: the one
+  process-wide SDL fixture now also runs `econ content validate`, because a second fixture asserting the same
+  process-wide state would depend on which ran first. Nothing it asserted was removed.
+
+**Other changes the work needed.** `tests/Economicon.UI.Tests` now references `Economicon.Sim` and compiles
+`TestFolder.cs` and `TestPacks.cs` from `Economicon.Content.Tests`: a def type reaches a load only through a
+module, so the screen tests register the two the way a game's host does. Adding `engine:screen-defs` to the
+engine's module catalog changes the content fingerprint of every `econ` run, as adding any def type does.
+
+**Follow-ups.**
+- A widget whose own fields are faulted is left out of the checked list, so the widgets it holds are then also
+  reported as held by nothing: one mistake can read as several. T4 is where the fault set is settled; fold it in
+  there.
+- `Build` assumes a tree the caller emptied, because a tree keeps each parent's children in one span. T5 opens
+  and closes screens and is where that becomes the library's own business.

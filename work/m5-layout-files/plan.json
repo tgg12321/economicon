@@ -21,7 +21,7 @@
         "`src/Economicon.UI/PublicAPI.Unshipped.txt` records the additions, with a one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

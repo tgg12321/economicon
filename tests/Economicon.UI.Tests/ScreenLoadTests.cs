@@ -185,6 +185,43 @@ public class ScreenLoadTests
     }
 
     [Test]
+    public void Load_AWidgetNestedDeeperThanAScreenNeeds_ReportsHowDeepItMayBe()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes());
+
+        var load = ScreenPacks.Written(screens, folder, AChainOf(ScreenLibrary.MostNesting + 2));
+
+        Assert.That(load.Errors, Is.Not.Empty);
+        Assert.That(
+            load.Errors[0].Message, Does.Contain($"more than {ScreenLibrary.MostNesting} widgets deep"));
+    }
+
+    [Test]
+    public void Load_AWidgetNestedAsDeepAsAScreenMayBe_ReportsNothing()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes());
+
+        var load = ScreenPacks.Written(screens, folder, AChainOf(ScreenLibrary.MostNesting + 1));
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+    }
+
+    // A screen whose widgets are one chain: the first is held by the screen's root, so a chain of n widgets
+    // has its last one n - 1 widgets deep.
+    private static string AChainOf(int widgets) =>
+        "[ { \"type\": \"engine:screen\", \"id\": \"testpack.screens:main\" }, "
+        + string.Join(", ", Enumerable.Range(0, widgets).Select(OneOfTheChain))
+        + " ]";
+
+    private static string OneOfTheChain(int at) =>
+        $"{{ \"type\": \"engine:widget\", \"id\": \"testpack.screens:w{at}\", "
+        + "\"screen\": \"testpack.screens:main\", \"kind\": \"engine:column\""
+        + (at == 0 ? string.Empty : $", \"holder\": \"testpack.screens:w{at - 1}\"")
+        + " }";
+
+    [Test]
     public void Load_ATextWidgetWithNoText_ReportsTheWidget()
     {
         using var folder = TestFolder.Create();

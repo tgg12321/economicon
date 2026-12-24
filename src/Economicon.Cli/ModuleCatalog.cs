@@ -61,6 +61,10 @@ public sealed class ModuleCatalog
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule(),
             () => new EngineDefsModule(),
+            // The screens a pack describes: their def types live in presentation, which the engine's own def
+            // module cannot reach, so econ content knows a screen only through this one
+            // (work/m5-layout-files/goal.md, *Visible*).
+            () => new ScreenDefsModule(),
             () => new DesyncDemoModule(),
             // The one module of the authority tier the engine ships: the decimal load, whose scenario is kept
             // out of the lockstep folder because what it computes holds on one machine alone.

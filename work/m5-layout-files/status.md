@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with how a screen is described in a file
+**Now:** Screens now come from files; 1 of 10 steps done, the shape settled
 **Health:** on-track
-**Updated:** 2026-12-24T04:36:03Z
+**Updated:** 2026-12-24T05:16:48Z
