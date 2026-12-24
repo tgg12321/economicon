@@ -10,9 +10,10 @@ namespace Economicon.Quality.Tests;
 /// The built sample mod held to the rules every simulation assembly is held to
 /// (.claude/rules/determinism.md, work/m6-sample-mod/goal.md, *Done when*): one run of its scenario reaches
 /// the same state hash at every tick however many threads its systems were given, the recording that run
-/// left plays back to the same hash, and a save made with the mod loaded carries the run on from where it
-/// was made. The mod's code is not in this binary at all: it comes out of the pack its own build laid out,
-/// so what is proved here is a modder's assembly in a run and not the engine's own.
+/// left plays back to the same hash, a save made with the mod loaded carries the run on from where it was
+/// made, and two peers of one game playing it in one process agree at every checkpoint. The mod's code is
+/// not in this binary at all: it comes out of the pack its own build laid out, so what is proved here is a
+/// modder's assembly in a run and not the engine's own.
 /// </summary>
 // Slow because the pack it reads is built from the packed feed, and because one of its runs deals the work
 // of the tick out to thirty-two threads.
@@ -42,8 +43,15 @@ public class SampleCodeModDeterminismTests
     /// </summary>
     private const int TicksAfterTheSave = Ticks - TicksBeforeTheSave;
 
+    /// <summary>
+    /// The peers the scenario is played as: two, which is the fewest a session has and all it takes for a
+    /// peer's state to be able to differ from another's.
+    /// </summary>
+    private const int Peers = 2;
+
     // The runs of this fixture, each with a scenario, a run folder and, where it is read, a snapshot of its
     // own. The thread counts' runs are named after the count they were played at.
+    private const string Peered = "peered";
     private const string Saving = "saving";
     private const string Carrying = "carrying-on";
     private const string Afresh = "afresh";
@@ -66,6 +74,7 @@ public class SampleCodeModDeterminismTests
     private ScratchFolder _folder = null!;
     private BuildResult _build = null!;
     private string[] _packs = [];
+    private CommandResult _peered = null!;
     private CommandResult _replay = null!;
     private CommandResult _saved = null!;
     private CommandResult _carriedOn = null!;
@@ -95,6 +104,18 @@ public class SampleCodeModDeterminismTests
                 TheThreadCounts[count].ToString(CultureInfo.InvariantCulture));
             _trailOnEachThreadCount[count] = TheHashTrailOf(NameOfTheRunOn(TheThreadCounts[count]));
         }
+
+        // The same scenario as two peers of one game in one process. It writes no run folder, so it is read
+        // from what it printed rather than from a report, and two worker threads are what a peer gets here:
+        // the threads a peer is given cannot reach a result, which the sweep above proves on its own.
+        _peered = await Command.RunAsync(
+            Worktree.Root,
+            RunTimeout,
+            "dotnet",
+            [
+                Econ, "run", SampleCodeModScenario.WrittenIn(_folder, Peered, Ticks, _packs),
+                "--peers", Peers.ToString(CultureInfo.InvariantCulture), "--threads", "2", "--json",
+            ]);
 
         // The recording the single-threaded run left, played back from the file alone against the packs that
         // run was played with.
@@ -172,6 +193,34 @@ public class SampleCodeModDeterminismTests
             Assert.That(replay.GetProperty("checkpoints").GetInt32(), Is.EqualTo(Ticks));
             Assert.That(replay.GetProperty("checkpointsCompared").GetInt32(), Is.EqualTo(Ticks));
             Assert.That(replay.GetProperty("finalHash").GetString(), Is.EqualTo(TheLastHashOfTheWholeRun()));
+        });
+    }
+
+    /// <summary>
+    /// The same scenario played as two peers of one game in one process, each peer with the mod's code
+    /// loaded in a world of its own: every checkpoint of both peers' state was compared and they agreed, so
+    /// the mod holds in a multiplayer session and not only in a run of its own (goal.md, *Done when*). The
+    /// bug this catches is a mod whose state depends on anything a peer has to itself - which peer it is,
+    /// which world object it was handed, static state shared between the two - which one run of one world
+    /// cannot show at all.
+    /// </summary>
+    [Test]
+    public void TheModsScenarioPlayedAsTwoPeers_ComparesEveryCheckpointAndThePeersAgree()
+    {
+        Assert.That(_build.ExitCode, Is.Zero, _build.Output);
+        using var played = JsonDocument.Parse(_peered.StandardOutput);
+        var peers = played.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(_peered.ExitCode, Is.Zero, _peered.Output);
+            Assert.That(peers.GetProperty("pass").GetBoolean(), Is.True, _peered.Output);
+            Assert.That(peers.GetProperty("peers").GetInt32(), Is.EqualTo(Peers));
+
+            // Every tick of the run, because the scenario checkpoints every tick: a pair that compared no
+            // checkpoint at all would agree as happily.
+            Assert.That(peers.GetProperty("checkpointsCompared").GetInt64(), Is.EqualTo(Ticks));
+            Assert.That(peers.GetProperty("checkpointsAgreed").GetBoolean(), Is.True, _peered.Output);
+            Assert.That(peers.GetProperty("mismatches").GetArrayLength(), Is.Zero, _peered.Output);
         });
     }
 
