@@ -1791,3 +1791,31 @@ What T10 needs when the window comes: a Release run of the bench scenario T8 add
 of 64 sounds and one music track at most 0.1 ms, exactly 0 bytes per frame), a ten-minute run of the same load
 with 0 underruns read from the starvation count in the JSON view, and the scenario's first baseline for this
 PC committed. A miss is recorded and left open rather than worked around (goal.md, *Performance*).
+
+## 2026-12-24 — the starvation allocation test no longer depends on scheduling
+
+`MixerAllocationTests.Render_WhileAMusicTracksDecoderIsBehind_AllocatesNothing` failed the gate at the end of
+this session with "the one stretch of silence was counted more than once: Expected 1 But was 2", on a PC 62
+per cent busy. Not T14's doing — the task changed tests in `MusicTrackTests` alone — and not a bug in the
+mixer: the test held the track's file and then rendered until the first starvation, but holding the file does
+not stop the decoding thread from writing the frames it had already decoded into `_source`. On a busy PC that
+thread is scheduled after the mixer has seen the ring empty, so its last frames end the stretch of silence and
+the next one is counted again. A check that only holds on an idle PC is wrong (docs/agents/workflow.md).
+
+**What changed.** The setup is now ordered so no frame can arrive after the silence begins (`StarvedOnce`):
+the test waits for the decoder to fill the ring to the brim, which is where it sleeps rather than sitting
+inside a read, and only then holds the file; it then empties the ring a block at a time but never renders over
+a ring the decoder may still add to, and waits for the decoding thread to park at the held read before
+measuring. `HeldStream` gained `Parked`, which says whether a read is stopped at its gate — the point after
+which a decoder can give nothing more. The assertion is unchanged at `Starvations == 1`, and a new one checks
+the silence had not begun before the decoder parked, so the test fails rather than passing vacuously if the
+ordering ever stops holding.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 247.5s`. The test passed four times in a
+row with twelve cores spinning flat out beside it (818, 799, 793 and 843 ms), where the old one failed on a
+PC merely 62 per cent busy. It still catches what its assertion is for: with the `if (!starving)` guard around
+`_starvations++` defeated (`var starving = false && ...`), it fails with 520 where 1 is expected — one count
+per render rather than one for the stretch.
+
+**Why a test changed, in one line.** The test was rewritten because it was timing-dependent, not because the
+work needed it to pass: the behavior asserted is the same and the mutation above proves it.

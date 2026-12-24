@@ -19,6 +19,8 @@ internal sealed class HeldStream(Stream file) : Stream
 
     private volatile bool _broken;
 
+    private int _parked;
+
     public override bool CanRead => file.CanRead;
 
     public override bool CanSeek => file.CanSeek;
@@ -32,6 +34,13 @@ internal sealed class HeldStream(Stream file) : Stream
         get => file.Position;
         set => file.Position = value;
     }
+
+    /// <summary>
+    /// Whether a read of this file is stopped at the gate. Once a held file has a read parked there, a
+    /// decoding thread reading it can give no more frames, which is what lets a test say when a track has
+    /// truly run dry rather than being between two of its decoder's blocks.
+    /// </summary>
+    public bool Parked => Volatile.Read(ref _parked) > 0;
 
     /// <summary>Stops the next read of this file until <see cref="Release"/>.</summary>
     public void Hold() => _gate.Reset();
@@ -64,7 +73,9 @@ internal sealed class HeldStream(Stream file) : Stream
 
     private void Waited()
     {
+        Interlocked.Increment(ref _parked);
         _gate.Wait(Patience);
+        Interlocked.Decrement(ref _parked);
         if (_broken)
         {
             throw new IOException("the drive this file lies on has gone");
