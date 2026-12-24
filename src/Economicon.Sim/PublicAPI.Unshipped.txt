@@ -330,6 +330,7 @@ Economicon.Sim.ModuleBuilder
 Economicon.Sim.ModuleBuilder.AddAction<TInput>(Economicon.Sim.ActionDeclaration<TInput>! action) -> Economicon.Sim.WorldAction<TInput>!
 Economicon.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.Archetype!
 Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read, Economicon.Sim.CommandEntityTarget<TInput>? target = null) -> void
+Economicon.Sim.ModuleBuilder.AddConsoleCommand(Economicon.Core.NamespacedId id, string! means, params System.ReadOnlySpan<Economicon.Core.ConsoleArgument!> takes) -> void
 Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!
 Economicon.Sim.ModuleBuilder.AddEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
 Economicon.Sim.ModuleBuilder.AddInvariant(Economicon.Sim.InvariantDeclaration! invariant) -> void
@@ -607,6 +608,7 @@ Economicon.Sim.World.ChecksStoreAccess.get -> bool
 Economicon.Sim.World.ChunkSize.get -> int
 Economicon.Sim.World.CommandPayloadReads(Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> bool
 Economicon.Sim.World.CommandTypeCount.get -> int
+Economicon.Sim.World.ConsoleCommandCount.get -> int
 Economicon.Sim.World.CopyCountOf(Economicon.Core.NamespacedId publication) -> long
 Economicon.Sim.World.Defs.get -> Economicon.Content.DefDatabase!
 Economicon.Sim.World.Entities.get -> Economicon.Sim.WorldEntityIds!
@@ -615,6 +617,7 @@ Economicon.Sim.World.EventQueueIsEmpty.get -> bool
 Economicon.Sim.World.Fault.get -> Economicon.Sim.WorldFault?
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.World.GetCommandType(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.GetConsoleCommand(int index) -> Economicon.Core.ConsoleEntry!
 Economicon.Sim.World.GetInvariant(int order) -> Economicon.Sim.RegisteredInvariant
 Economicon.Sim.World.GetModule(int order) -> Economicon.Core.NamespacedId
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase

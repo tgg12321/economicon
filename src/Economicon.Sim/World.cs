@@ -42,6 +42,7 @@ public sealed partial class World
     private readonly RejectedCommands _rejectedCommands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
+    private readonly WorldConsoleCommands _consoleCommands;
     private readonly Counter<long> _eventsPublished;
     private readonly TimeProvider _time;
     private readonly JobScheduler _jobs;
@@ -72,7 +73,8 @@ public sealed partial class World
         Schedule schedule, Invariants invariants, WorldStores stores, int[] storeHashIntervals,
         StoreVersions storeVersions, WorldPublications publications, SystemStoreAccess access,
         CommandQueue commandQueue, RegisteredCommands registeredCommands, RejectedCommands rejectedCommands,
-        WorldEvents events, WorldTunables tunables, EntityTables entities, EntityIdStore entityIds,
+        WorldEvents events, WorldTunables tunables, WorldConsoleCommands consoleCommands,
+        EntityTables entities, EntityIdStore entityIds,
         WorldRules rules, WorldContent content, RegisteredModule[] modules, WorldBuilder built)
     {
         _modules = modules;
@@ -90,6 +92,7 @@ public sealed partial class World
         _payload = new ByteWriter(built.CommandPayloadByteLimit, built.CommandPayloadByteLimit);
         _events = events;
         _tunables = tunables;
+        _consoleCommands = consoleCommands;
         _time = built.Time;
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
@@ -244,6 +247,23 @@ public sealed partial class World
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _tunables.Count);
         return _tunables.SettingAt(index);
+    }
+
+    /// <summary>How many console commands the world's modules registered.</summary>
+    public int ConsoleCommandCount => _consoleCommands.Count;
+
+    /// <summary>
+    /// The world's <paramref name="index"/>th console command, as a console and a control client are told
+    /// about it, in ordinal name order whatever order the modules registered them in.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="ConsoleCommandCount"/>.
+    /// </exception>
+    public ConsoleEntry GetConsoleCommand(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _consoleCommands.Count);
+        return _consoleCommands.EntryAt(index);
     }
 
     /// <summary>
