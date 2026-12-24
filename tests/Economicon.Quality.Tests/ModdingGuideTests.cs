@@ -5,9 +5,10 @@ using NUnit.Framework;
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// The modding guide, followed: an empty folder, every file the page writes, every command it gives, and the
-/// pack the last of them checks (work/m6-sample-mod/goal.md, *Done when*). A step that goes stale turns this
-/// red, so the page cannot drift away from the engine it documents.
+/// The modding guide, followed: an empty folder, every file the page writes, every command it gives, the pack
+/// its check accepts, the run that loads that pack, and the data-only pack a last step mods it with
+/// (work/m6-sample-mod/goal.md, *Done when*). A step that goes stale turns this red, so the page cannot drift
+/// away from the engine it documents.
 /// </summary>
 [Category("Slow")]
 public class ModdingGuideTests
@@ -26,6 +27,45 @@ public class ModdingGuideTests
     /// <summary>The command of the page that prints one def of that pack.</summary>
     private const string TheDefPrinted = "econ content def";
 
+    /// <summary>The command of the page that runs the mod's own pack alone.</summary>
+    private const string TheRun = "econ run tally.json";
+
+    /// <summary>The command of the page that runs it with the pack that mods it.</summary>
+    private const string TheRunWithThePatch = "econ run tally-and-patch.json";
+
+    /// <summary>
+    /// The files the page writes that no sample commits: the restore settings, which the committed project
+    /// names no path for, and the scenarios, which name a pack folder only a build makes
+    /// (work/m6-sample-mod/questions.md, A2). Everything else the page writes is a committed file, which
+    /// <see cref="GuidesFiles_AreTheCommittedSampleAndThePackThatModsIt"/> holds it to.
+    /// </summary>
+    private static readonly string[] ThePagesOwnFiles =
+        ["NuGet.config", "tally.json", "tally-and-patch.json"];
+
+    /// <summary>
+    /// What the page says the watched tally does over the run: the first part's def starts it at nothing and
+    /// every tick adds that def's step. Held here as numbers of their own, so a run whose tally grew by
+    /// anything else is a page whose output no longer matches the engine.
+    /// </summary>
+    private const long TheStart = 0;
+
+    private const long TheStep = 3;
+
+    /// <summary>
+    /// What the pack that mods the mod patches that step to. It is not the step the mod ships, so a run
+    /// growing by it is a run the patch reached.
+    /// </summary>
+    private const long ThePatchedStep = 7;
+
+    /// <summary>The ticks the page's scenarios run, as both of them write it.</summary>
+    private const int Ticks = 4;
+
+    /// <summary>The value the page watches, as a state query (docs/formats/state-query.md).</summary>
+    private const string TheWatchedTally = "sample.code:tallies/0/0";
+
+    /// <summary>The system the mod's own module registers, which is what the watch names as the writer.</summary>
+    private const string TheModsSystem = "sample.code:tallying";
+
     private ScratchFolder _folder = null!;
     private List<(string Command, CommandResult Result)> _steps = null!;
 
@@ -42,6 +82,8 @@ public class ModdingGuideTests
         // has no network for, and it keeps the machine's package cache out of the way (RestoreSettings).
         _folder.Write("NuGet.config", RestoreSettings.FromTheDependencyFeedAlone(feed));
 
+        // A path of the page may leave the mod's folder: the pack that mods the mod is somebody else's pack,
+        // and the page says to make it beside the mod rather than inside it.
         foreach (var (path, text) in guide.Files)
         {
             _folder.Write(
@@ -103,6 +145,54 @@ public class ModdingGuideTests
         });
     }
 
+    [Test]
+    public void GuidesRun_ShowsTheModsOwnStoreGrowingByItsDefsStepEveryTick()
+    {
+        // The page's scenario names one module, which is in no binary this runs: it came out of the pack the
+        // page's own build laid out, so a run that ticks at all is a run the mod loader brought the mod into.
+        // The watch lines are the page's own output, tick by tick, naming the mod's system as the writer - a
+        // store nobody wrote, or one filled from no def, would print none of them.
+        var run = TheStepRunning(TheRun);
+
+        Assert.That(run.StandardOutput, Does.Contain(TheWatchLinesGrowingBy(TheStep)), run.Output);
+    }
+
+    [Test]
+    public void GuidesRunWithThePackThatModsTheMod_ShowsThePatchedStepInTheModsStore()
+    {
+        // A mod can be modded: the page's last pack carries no code at all, and the tally the page watches
+        // grows by its number instead of the mod's own (goal.md, *Done when*). The run without it is the
+        // control - the same scenario, the same watch, the mod's own step - so these lines are the patch's
+        // doing and not the mod's.
+        var patched = TheStepRunning(TheRunWithThePatch);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                patched.StandardOutput, Does.Contain(TheWatchLinesGrowingBy(ThePatchedStep)), patched.Output);
+            Assert.That(
+                patched.StandardOutput,
+                Does.Not.Contain(TheWatchLinesGrowingBy(TheStep)),
+                "the patched run printed the step the mod ships");
+        });
+    }
+
+    /// <summary>
+    /// The page's watch lines for a tally starting at <see cref="TheStart"/> and growing by
+    /// <paramref name="step"/>, as one block: the run prints them one after another, so the whole run's
+    /// arithmetic is one substring of its output and a missing or reordered tick fails.
+    /// </summary>
+    private static string TheWatchLinesGrowingBy(long step) =>
+        string.Join(Environment.NewLine, Enumerable.Range(0, Ticks).Select(tick => TheWatchLine(tick, step)));
+
+    // A run counts its ticks from 0, so the first line of a watch is the first tick's own number.
+    private static string TheWatchLine(int tick, long step)
+    {
+        var was = TheStart + (tick * step);
+        return FormattableString.Invariant(
+            $"Watch {TheWatchedTally} at tick {tick} in '{TheModsSystem}': {TheWatchedTally} {was} -> {was + step}");
+    }
+
     /// <summary>What the page's command beginning with <paramref name="command"/> printed.</summary>
     private CommandResult TheStepRunning(string command)
     {
@@ -115,32 +205,24 @@ public class ModdingGuideTests
     }
 
     [Test]
-    public void GuidesFiles_AreTheCommittedSample()
+    public void GuidesFiles_AreTheCommittedSampleAndThePackThatModsIt()
     {
-        // One sample, not two: every file the page writes is the committed mod's own file, so following the
-        // page cannot produce a mod that differs from the one a modder reads afterwards. The restore settings
-        // are the page's alone - the committed project names no path, which SampleCodeModTests holds.
-        var committed = Path.Combine(Worktree.Root, "samples/SampleCodeMod");
-        var written = ModdingGuide
-            .Read()
-            .Files
-            .Where(file => !string.Equals(file.Path, "NuGet.config", StringComparison.Ordinal))
-            .ToArray();
+        // One sample, not two: every file the page writes but its own scaffolding is a committed file, so
+        // following the page cannot produce a mod, or a pack modding it, that differs from the one a modder
+        // reads afterwards. Every file of both, not merely every file the page happens to write: a step
+        // dropped from the page would otherwise leave a mod the page never finishes building.
+        var written = ThePagesFiles();
 
         Assert.That(written, Is.Not.Empty);
         Assert.Multiple(() =>
         {
-            // Every file of the sample, not merely every file the page happens to write: a step dropped from
-            // the page would otherwise leave a mod the page never finishes building.
             Assert.That(
                 written.Select(file => file.Path.Replace('/', Path.DirectorySeparatorChar)),
-                Is.EquivalentTo(SampleCodeModTests
-                    .SourceFiles()
-                    .Select(file => Path.GetRelativePath(committed, file))));
+                Is.EquivalentTo(TheCommittedFiles()));
 
             foreach (var (path, text) in written)
             {
-                var file = Path.Combine(committed, path);
+                var file = TheCommittedFileOf(path);
                 Assert.That(File.Exists(file), Is.True, path);
 
                 // Line endings aside: .gitattributes decides those in the checkout, and a page cannot.
@@ -149,6 +231,46 @@ public class ModdingGuideTests
             }
         });
     }
+
+    /// <summary>Every file the page writes that a sample commits, as the page writes its path.</summary>
+    private static (string Path, string Text)[] ThePagesFiles() =>
+        [.. ModdingGuide
+            .Read()
+            .Files
+            .Where(file => !ThePagesOwnFiles.Contains(file.Path, StringComparer.Ordinal))];
+
+    /// <summary>
+    /// Every committed file the page is expected to write, as the page would write its path: the mod's own,
+    /// and the pack that mods it under the folder the page makes beside the mod.
+    /// </summary>
+    private static string[] TheCommittedFiles()
+    {
+        var mod = Path.Combine(Worktree.Root, "samples/SampleCodeMod");
+        return
+        [
+            .. SampleCodeModTests.SourceFiles().Select(file => Path.GetRelativePath(mod, file)),
+            .. ModOfTheSampleMod.Files().Select(file => Path.Combine(ThePatchFolder, "pack", file)),
+        ];
+    }
+
+    /// <summary>
+    /// The committed file the page writes at <paramref name="path"/>. A path reaching out of the mod's folder
+    /// is the pack that mods it, whose own folder the page names and this does not
+    /// (<see cref="SamplePackNamesTests"/>); the rest are the mod's own.
+    /// </summary>
+    private static string TheCommittedFileOf(string path) =>
+        path.StartsWith("../", StringComparison.Ordinal)
+            ? Path.Combine(ModOfTheSampleMod.Pack(), string.Join('/', path.Split('/')[3..]))
+            : Path.Combine(Worktree.Root, "samples/SampleCodeMod", path);
+
+    /// <summary>The folder beside the mod the page writes that pack's files into, as the page names it.</summary>
+    private static string ThePatchFolder =>
+        ThePagesFiles()
+            .Select(file => file.Path)
+            .Where(path => path.StartsWith("../", StringComparison.Ordinal))
+            .Select(path => Path.Combine("..", path.Split('/')[1]))
+            .Distinct(StringComparer.Ordinal)
+            .Single();
 
     /// <summary>What the guide's steps laid out, as paths within the pack, in path order.</summary>
     private string[] ThePack()

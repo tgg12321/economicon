@@ -317,6 +317,102 @@ carries.
 econ content def --id sample.code:part-001 bin/Debug/net10.0/pack
 ```
 
+## 11. Run it
+
+A **scenario** describes one run: which modules build the world, which pack folders its content comes from,
+what seed and how many ticks. Yours names your module and your pack and nothing else - a world needs no base
+game for a mod's own store to tick. Pack paths are read against the folder the scenario file is in, so this
+one names the folder your build laid out. A scenario is plain JSON: unlike a pack's own files it takes no
+comments.
+
+```json title="tally.json"
+{
+  "formatVersion": 3,
+  "name": "sample.code:tally-run",
+  "modules": [{ "id": "sample.code:tally", "version": "1.0.0" }],
+  "packs": ["bin/Debug/net10.0/pack"],
+  "seed": 1,
+  "ticks": 4
+}
+```
+
+`--watch` follows one value through the run and prints every change to it with the tick and the system that
+made it, so your own arithmetic is visible without opening a window. The query is your store's ID, the row and
+the column (`docs/formats/state-query.md`).
+
+```sh
+econ run tally.json --watch sample.code:tallies/0/0
+```
+
+The first part's tally starts where its def says, at 0, and every tick adds that def's step of 3 to it, in
+your mod's own system. A run counts its ticks from 0:
+
+```text
+Watch sample.code:tallies/0/0 at tick 0 in 'sample.code:tallying': sample.code:tallies/0/0 0 -> 3
+Watch sample.code:tallies/0/0 at tick 1 in 'sample.code:tallying': sample.code:tallies/0/0 3 -> 6
+```
+
+## 12. Let your mod be modded
+
+Your def type is content like any other, so a pack carrying no code at all can change what your defs say, and
+a player can leave that pack out again. The pack below names yours as a dependency, which is what puts it
+after yours however a game hands the two in - and what makes a load without yours say outright that this pack
+needs it, rather than quietly patching nothing. Make it beside your mod's folder: it is somebody else's
+pack - the one committed at `samples/SampleCodeModPatch`, which is why its comments speak of the sample.
+
+```json title="../the-patch/pack/pack.json"
+// SPDX-License-Identifier: AGPL-3.0-only
+// A mod of the sample code mod: the one file that makes this folder a pack, carrying no code at all.
+// Everything it does to the code mod's content is written in its def files. Naming that mod as a dependency
+// is what puts this pack after it, whatever order a game hands the two in - and what makes a load without
+// the code mod say outright that this pack needs it, rather than quietly patching nothing.
+{
+  "id": "sample.code.mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["sample.code"],
+  "carriesCode": false
+}
+```
+
+```json title="../the-patch/pack/defs/changes.json"
+// SPDX-License-Identifier: AGPL-3.0-only
+// What this pack does to the defs the code mod left. The def type is the code mod's own, brought by that
+// mod's code and by nothing in the engine, so a load that reads this file at all is a load that read the
+// mod's code first: a mod can be modded the same way the base game can.
+[
+  {
+    // One field of one part: what every tick adds to its tally. Everything else about the def - where that
+    // tally starts - stays as the code mod wrote it, and the mod's other part is untouched.
+    "type": "sample.code:part",
+    "id": "sample.code:part-001",
+    "patch": { "step": 7 }
+  }
+]
+```
+
+A scenario loads it as one more pack folder. Nothing else changes: not your project, not your code, not your
+own pack.
+
+```json title="tally-and-patch.json"
+{
+  "formatVersion": 3,
+  "name": "sample.code:tally-patched-run",
+  "modules": [{ "id": "sample.code:tally", "version": "1.0.0" }],
+  "packs": ["bin/Debug/net10.0/pack", "../the-patch/pack"],
+  "seed": 1,
+  "ticks": 4
+}
+```
+
+```sh
+econ run tally-and-patch.json --watch sample.code:tallies/0/0
+```
+
+The same tally now grows by 7 a tick instead of 3. The patched number reached the store your module filled
+from the defs, through code that knows nothing of the pack that patched it - which is the whole of what it
+takes for your mod to be moddable.
+
 ## Where to go next
 
 - `docs/formats/pack-code.md` - what a pack declares, what the loader does with it, and every reason it refuses.

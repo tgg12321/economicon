@@ -73,9 +73,6 @@ public class SampleCodeModRunTests
     /// <summary>The def type the mod's own code registers, as its def file names it.</summary>
     private const string ThePartType = "sample.code:part";
 
-    /// <summary>The ID of the mod's own pack, which everything it brings is named inside.</summary>
-    private const string ThePacksOwnId = "sample.code";
-
     /// <summary>The file of the mod's pack its defs are written in, as the pack holds it.</summary>
     private const string ThePartsFile = "defs/parts.json";
 
@@ -112,7 +109,7 @@ public class SampleCodeModRunTests
         }
 
         string[] thePackAndTheMod = [SampleCodeModScenario.TheBasePack, TheModsPack];
-        string[] andThePatch = [.. thePackAndTheMod, ThePatchPack()];
+        string[] andThePatch = [.. thePackAndTheMod, ModOfTheSampleMod.Pack()];
 
         _shortRun = await RunAsync(Few, FewTicks, thePackAndTheMod);
         _longRun = await RunAsync(More, MoreTicks, thePackAndTheMod);
@@ -285,32 +282,6 @@ public class SampleCodeModRunTests
 
     /// <summary>The pack the mod's build laid out, as a path a scenario file written anywhere can name.</summary>
     private string TheModsPack => SampleCodeModBuild.PackIn(_folder);
-
-    /// <summary>
-    /// The data-only sample pack that mods this one, found by the dependency its own manifest declares
-    /// rather than named: no test but that pack's own may name a sample data pack
-    /// (<see cref="SamplePackNamesTests"/>), and a game finds it the same way - one folder of packs among
-    /// the others, with nothing of the engine's or of this fixture's knowing which one it is.
-    /// </summary>
-    private static string ThePatchPack()
-    {
-        var packs = Directory
-            .EnumerateDirectories(Path.Combine(Worktree.Root, "samples"))
-            .Select(sample => Path.Combine(sample, "pack"))
-            .Where(pack => File.Exists(Path.Combine(pack, PackManifest.FileName))
-                && DependenciesOf(pack).Contains(ThePacksOwnId, StringComparer.Ordinal))
-            .ToArray();
-
-        Assert.That(packs, Has.Length.EqualTo(1), "one sample pack depends on the mod's pack");
-        return packs[0];
-    }
-
-    private static string[] DependenciesOf(string pack) =>
-        [.. PackManifest
-            .Read(pack, File.ReadAllBytes(Path.Combine(pack, PackManifest.FileName)))
-            .Manifest!
-            .Dependencies
-            .Select(dependency => dependency.Id)];
 
     private string RunsFolderFor(string run) => _folder.PathOf("runs-" + run);
 
