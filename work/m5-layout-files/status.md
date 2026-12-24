@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you; one measurement still waits on you
-**Health:** slowed
-**Updated:** 2026-12-24T19:45:00Z
+**Now:** Finished and with you; a speed check is unreliable and one measurement waits on you
+**Health:** stuck
+**Updated:** 2026-12-24T22:10:00Z
