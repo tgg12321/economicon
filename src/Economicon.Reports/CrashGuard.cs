@@ -249,7 +249,7 @@ public sealed class CrashGuard : IDisposable
         {
             // The top of an engine thread: there is no caller above this to hand the error to, and letting
             // it out would end the process through the runtime with no report (see the remarks).
-            Crashed(error, NameOf(kind), ThreadOfAFailingChunk(error));
+            Crashed(error, NameOf(kind), ThreadItCameFrom(error));
         }
     }
 
@@ -278,10 +278,14 @@ public sealed class CrashGuard : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The engine starts no such thread."),
     };
 
-    // A chunk that threw on a worker has its failure thrown again on the thread that made the parallel call,
-    // so the thread the report names is the worker's and not the one that caught it.
-    private static string? ThreadOfAFailingChunk(Exception error) =>
-        JobScheduler.ThreadOfTheFailingChunk(error) > 0 ? NameOf(EngineThread.JobWorker) : null;
+    // The thread a failure really came from, where that is not the one that caught it: a chunk that threw on
+    // a worker has its failure thrown again on the thread that made the parallel call, and a thread that
+    // keeps its failure for another to find marks it with its own kind (ThreadAFailureCameFrom). A chunk's
+    // worker wins, being the nearest thread of the two to the failure.
+    private static string? ThreadItCameFrom(Exception error) =>
+        JobScheduler.ThreadOfTheFailingChunk(error) > 0 ? NameOf(EngineThread.JobWorker)
+        : ThreadAFailureCameFrom.Of(error) is { } kind ? NameOf(kind)
+        : null;
 
     // The backstop: the runtime raises this for an error that escaped a thread nobody wrapped - a mod's own
     // thread, a library's - and then ends the process itself, so the report has to be written here. It never
@@ -291,7 +295,7 @@ public sealed class CrashGuard : IDisposable
     {
         if (e.ExceptionObject is Exception error)
         {
-            Crashed(error, ThreadNowRunning(), ThreadOfAFailingChunk(error));
+            Crashed(error, ThreadNowRunning(), ThreadItCameFrom(error));
         }
     }
 

@@ -5,5 +5,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
+    <!-- The simulation thread tells the crash guard when the world breaks, and the host tells a game on
+         start what the run before it came to (HowTheLastRunEnded). -->
+    <ProjectReference Include="../Economicon.Reports/Economicon.Reports.csproj" />
   </ItemGroup>
 </Project>
