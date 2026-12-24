@@ -273,3 +273,142 @@ buffer before the folder is made, so a render that failed leaves nothing rather 
   crashed run's own packs and fingerprint can be seen in a report.
 - The manifest's buffer is 64 KB, enough for a long stack and pack list. T3 adds the run's log and the machine
   to the report; if those go in the manifest rather than beside it, that size wants checking.
+
+## 2026-12-24 — T3: the run's own evidence in the report
+
+A report now holds what the run itself knew: the log lines up to the crash, the machine it was on, the save it
+can be sent back to, and the commands it was recording. Each goes in beside the manifest as its own file where
+it is one (the log, the commands), and the manifest says what each came to, so a reader checks one small file
+and then opens only what it wants.
+
+**The manifest is written last** (a change to what T2 chose). T2 rendered the manifest before making the
+folder, so a report that could not be finished left nothing behind. With evidence beside it that is no longer
+reachable - a copy can fail after the folder exists - and the manifest has to say what each piece came to,
+which is only known once each is written. So the folder is made, the evidence written, and the manifest put
+in last: a folder holding a `crash.json` is a report that was finished, and one without is a run that died
+before it could say what it had left. That marker is what T6 and T8 read a damaged report by.
+
+### Decision: how the report gets the run's recent log (T3, 2026-12-24)
+**Options:**
+- *Read the written log file back.* The log hands full 64 KiB buffers to a thread of its own
+  (`src/Economicon.Core/LogStreamWriter.cs:57-88`), so a line sits in `LineBuffer` until the buffer fills or
+  `Flush()` is called. A report that read the file would be missing everything still buffered - which is
+  exactly the lines closest to the crash, the ones worth having. Flushing first means `WaitUntilWritten`, and
+  waiting on another thread is the one thing a report of a process that is out of memory or past a lock it
+  will never give back must not do. The report also could not then say what it held.
+- *A bounded ring in memory beside the writer.* Every byte that goes into the buffer is copied into a ring as
+  it is written (`LineBuffer.Written`), and `JsonLinesLog.EndLine` tells the ring the line is whole. The
+  report copies the ring under a wait it sets itself, and knows the range it got.
+**Sources:** the engine's own logging path, read this session: `LogStreamWriter.cs:20-88` (16 buffers of
+64 KiB, handed over when full), `LineBuffer.cs:88-104` (`HandOver`), `JsonLinesLog.cs:146-160` (`Flush` waits
+for the stream). The experiment that settled it: with the report's flush of the command log removed, the
+copied file held nothing at all - not even its header - which is what reading a buffered file back gets you.
+**Chosen:** the ring. It is the only option that holds the lines closest to the crash, it never waits on
+another thread, and it lets the manifest state the range it kept and how many lines fell off.
+
+**What the ring costs.** `byteCapacity` bytes plus one `int` per line slot, both taken when the ring is made
+and never grown: `new RecentLines(8 * 1024, 64)` is 8,448 bytes, and a 256 KiB ring of 2,048 line slots is
+270,336 bytes. A line of this log runs about 110 to 130 bytes (`JsonLinesLogTests.MarketClearedLineBytes` is
+121), so a 256 KiB ring holds roughly 2,000 lines. Per logged line it costs one more copy of the line's bytes
+and nothing on the heap: `Log_ToALogKeepingItsRecentLinesAfterWarmUp_AllocatesNothingPerCall` measures 10,000
+lines into a ring far smaller than they come to, so wrapping round its end is measured too, and asserts 0
+bytes. The size is the caller's: the engine names no default, because only a host knows how much of a run's
+log is worth keeping, and T9 is where that is chosen.
+
+**A line too long for the whole ring** is dropped and counted, never written in part: half a line is not a
+line a reader can parse. Making room for it empties the ring first, so the lines kept are always the last ones
+that ended with nothing missing between them - which is why the manifest's range needs only two numbers and
+`linesNotKept` is the difference.
+
+**The machine** (acceptance 3) is read once, where the guard is installed and the process is still well:
+reading it asks the operating system questions and, on macOS, starts `sysctl`, neither of which a dying
+process can be relied on to manage. `MachineFacts.Of` reads each fact on its own, and one the machine cannot
+answer - no such counter, a program that is not there, a permission refused, or an answer of nothing but
+spaces - is recorded as not known while the rest are recorded all the same. The graphics device and driver
+are not read at all here: only the host knows them, and only once it has made the device, so it publishes
+them through `CrashGuard.Machine` the way content is published through `Facts`. A test replaces the whole
+thing by setting that property, which is the one source the acceptance asks for.
+
+**`CpuModel` moved from `Economicon.Cli` to `Economicon.Reports`** (and `Economicon.Cli` now references
+`Economicon.Reports`, which T8 needs anyway). A crash report names the processor and so does a benchmark
+baseline, and the engine keeps one answer to what this processor is rather than two readings of CPUID. It
+cannot go in `Economicon.Core`: that assembly simulates, and what machine a run is on may never reach a
+simulation. It is public there because `Economicon.Cli.Machine` uses it from outside.
+
+**The way back** (acceptance 4). `CrashGuard.SaveWritten` is the one way a save becomes the way back, and
+`CrashGuard.WorldFaulted` shuts it: after the world has faulted, nothing saved is recorded, and the last save
+of a world that was well stays. The guard is told rather than asked, because asking means a question put to a
+dying run; and the host finds the fault before the error reaches a thread's top, so a world can keep running
+long enough to autosave in between - that save is of the broken state and is the one this refuses. The whole
+way through is proved in a process that really crashed:
+`Run_ThatSavedBeforeAndAfterItsWorldFaulted_NamesOnlyTheSaveFromBeforeAsTheWayBack`.
+
+**The command log** (acceptance 5) is flushed and then copied into the report, read with sharing because the
+run still holds the file open. The flush is the point: the command that brought the run down is the last one
+recorded and sits in the writer's buffer, and a replay without it stops before the failure. A copy that fails
+costs the replay and not the report - the manifest holds `notCopied` with the reason, which is better than a
+reader wondering where the commands went.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 260.6s (build 158.5s, fast tests 89.2s,
+guard scan 12.9s), with no new notes. 42 tests in `Economicon.Reports.Tests`, 92 in `Economicon.Core.Tests`,
+14 in `CrashSmokeTests`. Key tests, one per acceptance:
+`Log_ToALogKeepingItsRecentLinesAfterWarmUp_AllocatesNothingPerCall` and the eight `RecentLinesTests` (the
+ring, its wrapping and its counting); `Write_ForARunKeepingItsRecentLog_LeavesTheLinesBesideTheManifestWithTheRangeItKept`
+and `Write_ForARunWhoseRingDroppedLines_SaysHowManyItNoLongerHeld`;
+`Of_WhereTheSystemCannotAnswerAFact_LeavesThatFactNotKnownAndKeepsTheRest` and
+`Write_ForARunOnAMachineThatAnsweredNothing_HoldsEveryFactAsNotKnown`;
+`SaveWritten_AfterTheWorldFaulted_IsNotRecordedAndTheSaveBeforeItStays`;
+`Write_ForARunThatWasRecording_HoldsACommandLogThatPlaysBackToTheSameError`, which records a real world's
+commands, lets the till jam, writes the report, and plays the report's own copy of the log into a fresh world
+to the same error. Three of the five are also proved in a process that really crashed
+(`Run_FailingAfterSomeTicks_LeavesTheRunsOwnRecentLogBesideTheManifest`,
+`Run_FailingOnAThread_LeavesAReportNamingTheMachineItRanOn`, and the way-back test above).
+
+**Looked at, not only tested.** Ran the smoke program on a job worker and on the frame thread and read the
+whole report: the folder holds `crash.json` and `log.jsonl`, the manifest names the machine (Windows
+10.0.26300, the owner's Ryzen 9 9950X3D at the 16 cores the agent job leaves this process, 31,800 MiB), the
+way back as the save from before the fault and not the one after, and the recent log as lines 1 to 7 with
+none dropped - which is the seven ticks the run really logged, taken from memory, since this program's log
+writes to `Stream.Null` and no log file exists at all. Reading it is what found the memory line coming out as
+`N31800 MiB`: the format string was being read as a custom format rather than `N0` and a literal. The test had
+asserted only that the line held "MiB", so it had passed; it now asserts the shape.
+
+**Proving the tests have teeth.** The replay test was run with `recording.Flush()` taken out of the report:
+the copied command log held nothing and the replay failed with a byte-format error instead of the till's, so
+the test fails when the flush goes.
+
+**Routine choices** (one line each). The recent log goes in a file of its own rather than in the manifest:
+it is the log's own JSON Lines, so every tool that reads a run's log reads this one, and the manifest stays
+small enough to read whole. The copied command log is named `commands.ecmd`, as a run folder names it
+(`Economicon.Cli.RunFiles`). The ring's mutators are internal and only `TryCopyTo` is public: a host makes a
+ring and hands it to the log and the guard, and nothing else writes to it. The report's inputs were grouped
+into `CrashedRun` when the command log would have made `Write` take six arguments; it also means every part
+of a report describes one moment of the run rather than four reads that could disagree. `MachineFacts` holds
+the processor's model, the architecture and the core count in one line, as `Machine.ToString()` already reads.
+
+**Notes for review, with reasons.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares the ring a log keeps its recent lines in
+  (`RecentLines`, `RecentLinesKept`) and the log constructor that takes one.
+- `src/Economicon.Reports/PublicAPI.Unshipped.txt`: declares the machine a report names (`MachineFacts`),
+  the processor reading moved here from `Economicon.Cli` (`CpuModel`), the command log a recording run
+  publishes (`CommandLogBeingWritten`), and the guard's new members (`Machine`, `SaveWritten`,
+  `WorldFaulted`, `LastGoodSave`, `CommandLog`, and `Install`'s ring).
+- `tests/Economicon.Quality.Tests/CrashSmokeTests.cs`: `TheOneReportLeftBehind` no longer asserts the report
+  folder holds exactly one file, because this task is what puts the evidence beside the manifest; it reads
+  the manifest by name instead, and that the engine writes it under that name is checked in
+  `Economicon.Reports.Tests`, which can see the engine's own constant.
+- `tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj`: references `Economicon.Persistence`, so
+  the one test that records a real run and plays it back can build a world and a command log.
+
+**Follow-ups noticed (not tasks).**
+- The stack trace in a report still holds the path the build came from, the owner's home folder among it.
+  T6 is where a report is made private, and this is one of the things it has to deal with.
+- Nothing in `src` hands the guard a ring, a machine with graphics, a save or a command log yet except the
+  smoke program: T9 wires the host, and that is where the sizes of the ring, the graphics device and driver,
+  the real save path and the real recording are chosen.
+- `Economicon.Cli.Machine` and `MachineFacts` now both describe a machine, for a baseline and for a report.
+  They want different things (a baseline needs a fact or a failure; a report needs a line or "not known"),
+  so they are kept apart, but a later goal that needs both in one place should look at them together.
+- A report's `commandLog` says `notCopied` when the copy failed. There is nothing like it yet for the log or
+  the machine, which simply read as none. T4, which is about reporting never making things worse, is where a
+  report should say what it could not write.
