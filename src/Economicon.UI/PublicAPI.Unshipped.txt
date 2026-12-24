@@ -749,6 +749,8 @@ Economicon.UI.WidgetDef.HeaderPadding.get -> Economicon.UI.PixelsDef?
 Economicon.UI.WidgetDef.HeaderPadding.init -> void
 Economicon.UI.WidgetDef.Headers.get -> System.Collections.Generic.IReadOnlyList<string!>?
 Economicon.UI.WidgetDef.Headers.init -> void
+Economicon.UI.WidgetDef.Height.get -> Economicon.UI.PixelsDef?
+Economicon.UI.WidgetDef.Height.init -> void
 Economicon.UI.WidgetDef.Holder.get -> string?
 Economicon.UI.WidgetDef.Holder.init -> void
 Economicon.UI.WidgetDef.Kind.get -> string!
@@ -767,6 +769,8 @@ Economicon.UI.WidgetDef.WholeRange.get -> Economicon.UI.WholeRangeDef?
 Economicon.UI.WidgetDef.WholeRange.init -> void
 Economicon.UI.WidgetDef.WidestLine.get -> Economicon.UI.PixelsDef?
 Economicon.UI.WidgetDef.WidestLine.init -> void
+Economicon.UI.WidgetDef.Width.get -> Economicon.UI.PixelsDef?
+Economicon.UI.WidgetDef.Width.init -> void
 Economicon.UI.WidgetDef.WidgetDef() -> void
 Economicon.UI.WidgetHandle
 Economicon.UI.WidgetHandle.Deconstruct(out int Widget, out int Serial) -> void

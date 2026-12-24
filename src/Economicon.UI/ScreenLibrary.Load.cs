@@ -36,6 +36,10 @@ public sealed partial class ScreenLibrary
 
     private const string CommandField = "command";
 
+    private const string WidthField = "width";
+
+    private const string HeightField = "height";
+
     /// <summary>
     /// Reads the screen and widget defs of a load into this library, as a loading stage: a value that is no
     /// ID, a widget of a kind nothing registered, a widget on a screen no pack declares, a widget held by one
@@ -159,14 +163,18 @@ public sealed partial class ScreenLibrary
             return null;
         }
 
-        // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
-        // can be asked. Containers have no kind object at all and read nothing.
-        _types.TypeOf(kind)?.ReportWhatItCannotUse(new WrittenWidget
+        var asWritten = new WrittenWidget
         {
             Written = written,
             Def = def,
             Faults = faults,
-        });
+        };
+
+        ReportABoxNoTreeCanLayOut(asWritten);
+
+        // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
+        // can be asked. Containers have no kind object at all and read nothing.
+        _types.TypeOf(kind)?.ReportWhatItCannotUse(asWritten);
 
         return faults.Count > reported
             ? null
@@ -180,6 +188,17 @@ public sealed partial class ScreenLibrary
                 BelongsTo = about,
                 Written = written,
             };
+    }
+
+    // The box the tree lays every widget out in is the library's to read, whatever the kind reads of the
+    // rest: a width or a height of no pixels at all is the widget asking for none, so neither field has to
+    // be there at all.
+    private static void ReportABoxNoTreeCanLayOut(WrittenWidget written)
+    {
+        written.ReportASizeItCannotUse(
+            WidthField, written.Written.Width, least: 0, says: "A widget is as wide as its 'width' asks.");
+        written.ReportASizeItCannotUse(
+            HeightField, written.Written.Height, least: 0, says: "A widget is as high as its 'height' asks.");
     }
 
     private int TheKind(BoundDef def, NamespacedId kind, List<ContentError> faults)

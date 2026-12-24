@@ -183,6 +183,33 @@ public class ScreenFaultTests
         });
     }
 
+    [Test]
+    public void Load_AWidgetAsHighAsALineOfMinusFourPixels_ReportsTheSizeOutOfRangeAtItsLine()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        const string AHeightBelowZero = """
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main" },
+              { "type": "engine:widget", "id": "testpack.screens:body",
+                "screen": "testpack.screens:main", "kind": "engine:column",
+                "height": { "pixels": -4 } }
+            ]
+            """;
+
+        var load = ScreenPacks.Written(screens, folder, AHeightBelowZero);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FieldOutOfRange));
+            Assert.That(load.Errors[0].Message, Does.Contain("height").And.Contain("-4"));
+            Assert.That(load.Errors[0].Where.Pack, Is.EqualTo(ScreenPacks.Pack));
+            Assert.That(load.Errors[0].Where.Path, Is.EqualTo(Screens));
+            Assert.That(load.Errors[0].Where.Line, Is.EqualTo(5));
+        });
+    }
+
     private static string Faults(ContentLoad load) =>
         string.Join("; ", load.Errors.Select(fault => $"{fault.Where}: {ContentError.NameOf(fault.Kind)}"));
 }

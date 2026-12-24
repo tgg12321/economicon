@@ -153,7 +153,10 @@ public sealed partial class ScreenLibrary
                     Given = widget.Written.Command,
                 };
                 var at = tree.Add(
-                    into, widget.Kind, default, type?.StateFrom(widget.Written, binding, face, pixelSize));
+                    into,
+                    widget.Kind,
+                    TheBox(widget.Written),
+                    type?.StateFrom(widget.Written, binding, face, pixelSize));
                 added[widget.Id] = at;
                 type?.Bind(tree, at, binding);
                 toFill.Enqueue(widget.Id);
@@ -162,6 +165,15 @@ public sealed partial class ScreenLibrary
 
         return added;
     }
+
+    // The box the file asked for, checked as the screen was loaded: a width or a height nothing wrote is a
+    // widget asking for none of its own, which is what a zero of WidgetLayout means.
+    private static WidgetLayout TheBox(WidgetDef written) =>
+        new()
+        {
+            Width = (int)(written.Width?.Pixels ?? 0),
+            Height = (int)(written.Height?.Pixels ?? 0),
+        };
 
     // A screen's widgets were checked against the view model its file names, so building it against another
     // would resolve names nothing checked: a game wiring the wrong view model to a screen hears about it here

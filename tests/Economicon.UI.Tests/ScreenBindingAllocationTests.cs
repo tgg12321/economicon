@@ -23,6 +23,10 @@ internal sealed class ScreenBindingAllocationTests
 
     private const int MeasuredFrames = 2_000;
 
+    private const int AreaWidth = 640;
+
+    private const int AreaHeight = 480;
+
     private const string Screen = "testpack.screens:main";
 
     private const string View = "testpack.screens:warmth";
@@ -34,13 +38,16 @@ internal sealed class ScreenBindingAllocationTests
           { "type": "engine:screen", "id": "testpack.screens:main",
             "view": "testpack.screens:warmth" },
           { "type": "engine:widget", "id": "testpack.screens:place",
-            "screen": "testpack.screens:main", "kind": "engine:text", "binding": "Place" },
+            "screen": "testpack.screens:main", "kind": "engine:text", "binding": "Place",
+            "width": { "pixels": 160 }, "height": { "pixels": 20 } },
           { "type": "engine:widget", "id": "testpack.screens:freezing",
             "screen": "testpack.screens:main", "kind": "engine:checkbox",
-            "text": "Freezing", "binding": "Freezing" },
+            "text": "Freezing", "binding": "Freezing",
+            "width": { "pixels": 160 }, "height": { "pixels": 20 } },
           { "type": "engine:widget", "id": "testpack.screens:warm",
             "screen": "testpack.screens:main", "kind": "engine:button",
-            "text": "Warm", "command": "warm" }
+            "text": "Warm", "command": "warm",
+            "width": { "pixels": 80 }, "height": { "pixels": 24 } }
         ]
         """;
 
@@ -116,6 +123,36 @@ internal sealed class ScreenBindingAllocationTests
         {
             Assert.That(allocated, Is.Zero);
             Assert.That(written, Is.Zero, "a frame in which nothing moved writes into no widget");
+        });
+    }
+
+    /// <summary>
+    /// The frame path of an open screen: laying it out and writing its draw list, which is what every frame
+    /// of a screen on view does whether a pack or code built it (goal.md, <i>Performance</i>). The opening
+    /// itself allocates - the defs, the widget state and the tree's arrays - and happens once.
+    /// </summary>
+    [Test]
+    public void Frame_WarmedFramesOfAnOpenPackScreen_AllocateNothing()
+    {
+        var list = new UiDrawList(new DrawQuad[64], new DrawGlyphRun[16], new LaidOutGlyph[512]);
+        var quads = 0;
+
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            _ =>
+            {
+                _tree.LayOut(AreaWidth, AreaHeight);
+                list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
+                _tree.WriteDrawList(list, WidgetLooks.Neutral);
+                quads = list.Quads.Length;
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(_tree.Screen, Is.EqualTo(new NamespacedId(Screen)), "the screen stayed open");
+            Assert.That(quads, Is.GreaterThan(0), "every measured frame drew the screen");
         });
     }
 

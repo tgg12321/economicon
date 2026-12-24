@@ -49,6 +49,16 @@ public sealed record WidgetDef
     /// </summary>
     public string? BelongsTo { get; init; }
 
+    /// <summary>
+    /// How wide this widget asks the container it sits in to make it, in logical pixels. Nothing written asks
+    /// for no width of its own, which along a row is a widget of nothing and across it one stretched to the
+    /// container (<see cref="WidgetLayout.Width"/>). Read by the tree for every kind, not by the kind itself.
+    /// </summary>
+    public PixelsDef? Width { get; init; }
+
+    /// <summary>How high this widget asks to be; the other half of <see cref="Width"/>.</summary>
+    public PixelsDef? Height { get; init; }
+
     /// <summary>What a kind that shows a run of text says, which is what <c>engine:text</c> reads.</summary>
     public string? Text { get; init; }
 
