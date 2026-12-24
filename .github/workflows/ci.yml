@@ -312,6 +312,53 @@ jobs:
           # The default only warns, which would leave a green run whose download holds no package at all.
           if-no-files-found: error
 
+  # The sample C# mod, built on every machine of the run the way a modder builds it and then played
+  # (work/m6-sample-mod/goal.md, *Done when*). It is the one pack of this repository whose assembly a machine
+  # compiles for itself, out of the packages the job above packed and in a folder outside the checkout, so it
+  # is the one that can fail to build on a system at all. What the machines are then compared over is the
+  # state its run reached at every tick and the content that run was made of; the script says why the whole
+  # fingerprint is not in that comparison. A job of its own and not a step of the check job, so a mod that
+  # drifts on one system is named by a job rather than mixed into the gate's own red.
+  sample-mod:
+    needs: [machines, packages]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.check) }}
+    runs-on: ${{ matrix.os }}
+    # A restore, two small builds and twelve ticks: seconds of work on the owner's PC. The limit only stops a
+    # run that hangs.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Download the packages a mod compiles against
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+      - name: Build econ
+        shell: pwsh
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      # The sources the mod's restore may use: the packages this run packed, and the public source for what
+      # the engine's own packages depend on. The script is the step - no pipe, so its exit code is the step's.
+      - name: Build the sample mod and play its scenario
+        shell: pwsh
+        run: >
+          ./.github/sample-mod-trail.ps1
+          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Sources "$env:RUNNER_TEMP/packages,https://api.nuget.org/v3/index.json"
+          -Folder "$env:RUNNER_TEMP/sample-mod" -Out "$env:RUNNER_TEMP/samplemod-${{ matrix.trail }}.txt"
+      - name: Upload the sample mod's trail
+        uses: actions/upload-artifact@v7
+        with:
+          name: samplemod-${{ matrix.trail }}
+          path: ${{ runner.temp }}/samplemod-${{ matrix.trail }}.txt
+          # The default only warns, which would let the comparing job see two files and nobody ask why.
+          if-no-files-found: error
+
   # Principle 6's multiplayer check on every push: every scenario the engine ships, played as 2 and as 4
   # peers of one game in one process, on every machine of the run (work/m2-multi-peer-checks/goal.md, Done when,
   # "The multi-peer CI job"). A job of its own and not a step of the check above, so a peer that drifts on one
@@ -679,7 +726,7 @@ jobs:
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.
   compare-trails:
-    needs: [machines, check, native-aot]
+    needs: [machines, check, native-aot, sample-mod]
     # Not a skip, and no step of it is allowed to fail: when a producing job fails, this job still runs and
     # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
     if: ${{ !cancelled() }}
@@ -744,3 +791,21 @@ jobs:
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/codefingerprints" -Expected ${{ needs.machines.outputs.codetrails }}
           -Reference "codefingerprint-linux-x64.txt" -Required "testmods:code-pack"
+      # The sample mod, built on each machine for itself: every tick of its run and the content that run was
+      # made of. The whole content fingerprint is not compared, because it folds in the bytes of the assembly
+      # each machine compiled, and two builds of one source never share those - the script says so at length.
+      # The count is the machines of the run, as the code pack's is: the native build loads no mod code.
+      - name: Download every sample mod trail
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/samplemod
+          pattern: samplemod-*
+          merge-multiple: true
+      - name: The sample mod's trail is the same bytes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/samplemod" -Expected ${{ needs.machines.outputs.codetrails }}
+          -Reference "samplemod-linux-x64.txt" -Required "samplemod:content,samplemod:tick"

@@ -23,8 +23,9 @@
 #
 # Prints, and writes to -Outputs: check (the check job's matrix), parts (the check-part job's), systems (the
 # multi-peer job's), trails (how many trail files the comparing job waits for: one per machine here and the
-# native build's) and codetrails (how many of the code pack's fingerprint files it waits for: one per machine
-# here and none from the native build, which refuses a pack that carries code at all).
+# native build's) and codetrails (how many files it waits for of the comparisons only a build that loads mod
+# code takes part in - the code pack's fingerprint and the sample mod's own trail: one per machine here and none
+# from the native build, which refuses a pack that carries code at all).
 
 [CmdletBinding()]
 param(
