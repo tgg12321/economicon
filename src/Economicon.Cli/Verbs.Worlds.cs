@@ -148,7 +148,7 @@ internal static partial class Verbs
                         + "stopped it; the report says where"),
             ],
             (options, host) => ServeCommand.Run(
-                options, host.Output, host.Error, host.Time, host.Catalog, host.Presentation)),
+                options, host.Output, host.Error, host.Time, host.Catalog, host.Presentation, host.Screen)),
         new(
             "sweep",
             "Runs one scenario file once per seed of a range, every world in this process on one worker "

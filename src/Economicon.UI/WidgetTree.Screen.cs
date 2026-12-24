@@ -25,6 +25,8 @@ public sealed partial class WidgetTree
     {
         Screen = null;
         Array.Clear(_states, 0, Count);
+        Array.Clear(_ids, 0, Count);
+        _named.Clear();
         _widgets[Root] = new Widget
         {
             Kind = ColumnKind,

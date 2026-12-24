@@ -101,6 +101,30 @@ public static class Program
     }
 
     /// <summary>
+    /// Runs one command line with the given clock, the modules a scenario may name, the screen a served world
+    /// shows, and the presentation views it can be asked for a picture of. Until the mod loader exists (M6),
+    /// this is where a game's or a mod's screen is handed in, as its views and its modules are handed in
+    /// beside it; the <c>econ</c> binary hands in none, and a serve that was handed none answers none of the
+    /// UI methods. A screen needs no graphics: it is laid out and read, never drawn (<see cref="OpenScreen"/>).
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog,
+        OpenScreen screen, params ReadOnlySpan<OpenViews> views)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(screen);
+
+        return Dispatch(
+            args,
+            TheHost(output, error, time) with
+            {
+                Catalog = catalog,
+                Presentation = views.ToArray(),
+                Screen = screen,
+            });
+    }
+
+    /// <summary>
     /// Runs one command line with the given clock, a way to read the host a baseline is looked up under, and
     /// benchmark scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's
     /// scenario is handed in, as a mod's module is handed to <c>diag</c>.

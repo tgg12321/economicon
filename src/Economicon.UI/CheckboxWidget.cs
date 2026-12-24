@@ -23,4 +23,10 @@ public sealed class CheckboxWidget
 
     /// <summary>Whether the checkbox answers the pointer. A disabled one is drawn in its own colours.</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// The view model property this checkbox was bound to show, or null when nothing bound it. Set by the
+    /// binding itself (<see cref="BoundValues{TView}.Shows(CheckboxWidget, string, BoundTruth)"/>).
+    /// </summary>
+    public string? BoundTo { get; internal set; }
 }

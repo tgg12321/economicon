@@ -26,12 +26,20 @@ internal static class HostSmoke
             log, settings, 320, 180, "Economicon host check", options.Visible, focusable: false);
         // Every frame the run draws goes through here, and control only ever runs between two of them: a
         // client that gets an answer has had its request run on the thread that draws, not beside it.
-        var ticks = new DrivenTicks(host, FirstClear);
+        host.StartSimulation(4, 16, 128, jobs => OneWorldOnItsOwn(log, metrics, jobs));
+
+        // The screen a client reads and drives, and only then: a run nobody is driving shows none, which is
+        // also what lets the UI methods refuse a host with no screen open by name.
+        using var screen = TheScreenOf(host, options.ControlFolder is not null);
+
+        // Every frame the run draws serves the screen, the ones drawn while a request waits among them, so a
+        // client that asked for the tree is answered however the run came to draw its next frame.
+        var ticks = new DrivenTicks(
+            host, FirstClear, screen is null ? null : () => Serve(host, screen));
         using var control = HostControl.AskedFor(
             options.ControlFolder,
-            folder => HostControl.MethodsFor(ticks, host.RequestStop, folder),
+            folder => MethodsOfAControlledRun(ticks, host, screen, folder),
             Console.Error);
-        host.StartSimulation(4, 16, 128, jobs => OneWorldOnItsOwn(log, metrics, jobs));
         var frames = options.Visible ? 45 : 1;
         if (!CheckPicture(host, ticks, FirstClear, frames))
         {
@@ -53,10 +61,53 @@ internal static class HostSmoke
         return control is null ? CheckInputAndClose(host) : ServeUntilStopped(host, control, ticks);
     }
 
+    /// <summary>
+    /// The screen a controlled run serves, built over the host's own command map so a click on its bound
+    /// button gives this world's command, or null for a run nobody drives.
+    /// </summary>
+    private static CheckScreen? TheScreenOf(GameHost host, bool controlled)
+    {
+        if (!controlled)
+        {
+            return null;
+        }
+
+        // After the simulation has started, which is what gives the host a command map at all, and before
+        // the screen binds a button to the action this maps.
+        host.Commands.Add(
+            CheckWorldModule.Order,
+            CheckWorldModule.Load,
+            static payload => payload.WriteByte(CheckWorldModule.CratesOrdered));
+        var (width, height) = host.Size;
+        return new CheckScreen(host.Commands, CheckWorldModule.Order, width, height);
+    }
+
+    /// <summary>What a client of a controlled run may ask it: its ticks and pictures, and its screen.</summary>
+    private static IReadOnlyList<(string Name, ControlMethod Method)> MethodsOfAControlledRun(
+        DrivenTicks ticks, GameHost host, CheckScreen? screen, string runFolder) =>
+        screen is not { } showing
+            ? HostControl.MethodsFor(ticks, host.RequestStop, runFolder)
+            :
+            [
+                .. HostControl.MethodsFor(ticks, host.RequestStop, runFolder),
+                .. ScreenControl.MethodsFor(
+                    () => showing.Reads,
+                    () => showing.AtMilliseconds,
+                    () => ticks.Draw(FirstClear),
+                    showing.ClickAndGiveWhatIsBound),
+            ];
+
+    // The screen is laid out and served after each frame the run draws, which is where it stands still.
+    private static void Serve(GameHost host, CheckScreen screen)
+    {
+        var (width, height) = host.Size;
+        screen.Serve(width, height, host.Report.HostFrame);
+    }
+
     /// <summary>The one world a hosted run plays, built as the run itself builds it.</summary>
     public static SessionPort OneWorldOnItsOwn(JsonLinesLog log, MetricSampler metrics, Core.Jobs.JobScheduler jobs)
     {
-        var world = new WorldBuilder([])
+        var world = new WorldBuilder([new CheckWorldModule()])
         {
             Seed = new WorldSeed(1),
             Time = TimeProvider.System,
@@ -74,7 +125,7 @@ internal static class HostSmoke
         {
             SlotCount = 1,
             TurnDelay = 1,
-            CommandTypes = [],
+            CommandTypes = [CheckWorldModule.Load],
         }.Build();
         return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }

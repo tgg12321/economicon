@@ -99,7 +99,8 @@ internal sealed class TableLoad
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Grow = 1 },
-            _table);
+            _table,
+            id: "table");
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold.

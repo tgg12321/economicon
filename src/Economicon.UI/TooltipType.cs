@@ -59,6 +59,9 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         }
     }
 
+    protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
+        tree.StateOf<TooltipWidget>(widget).Text.Text;
+
     // A tooltip is a note about another widget: the pointer belongs to that widget, not to the note over it.
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
 

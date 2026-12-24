@@ -204,5 +204,5 @@ internal sealed class WidgetStylingTests
             new WidgetLayout { Grow = 1 },
             new TableWidget(
                 new WrittenRows([Names]), ColumnWidths, RowHeight, new FixedAdvanceFontFace(), PixelSize),
-            styleClass);
+            styleClass: styleClass);
 }

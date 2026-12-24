@@ -94,6 +94,20 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
 
     // A click on a header sorts the table by that column, so the table answers the pointer rather than
     // letting the click fall through to the container behind it, wherever on the table it lands.
+    /// <summary>
+    /// Reports the row the table has picked, as a row of its source and not a place on the screen, how many
+    /// rows that source holds, where the rows are scrolled to, and the column and direction it is sorted by.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var table = tree.StateOf<TableWidget>(widget);
+        state.Write("selectedRow", table.SelectedRow);
+        state.Write("rowCount", table.Rows.RowCount);
+        state.Write("scrollOffset", table.ScrollOffset);
+        state.Write("sortedColumn", table.SortedColumn);
+        state.Write("sortedDirection", table.SortedDirection == SortDirection.Ascending ? "ascending" : "descending");
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
     // One stop, as a list is: the arrow keys move through the rows and the headers inside it.
@@ -104,6 +118,21 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
 
     protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
         tree.StateOf<TableWidget>(widget).Navigate(action);
+
+    protected internal override bool TakeTheWheel(
+        WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
+        tree.StateOf<TableWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);
+
+    protected internal override bool Scrolls(WidgetTree tree, int widget) => true;
+
+    protected internal override WidgetRows RowsOf(WidgetTree tree, int widget) =>
+        tree.StateOf<TableWidget>(widget).TheRowsItShows();
+
+    protected internal override int SortableColumns(WidgetTree tree, int widget) =>
+        tree.StateOf<TableWidget>(widget).HeaderCount;
+
+    protected internal override LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) =>
+        tree.StateOf<TableWidget>(widget).HeaderOf(column);
 
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {

@@ -158,7 +158,8 @@ public sealed partial class ScreenLibrary
                     widget.Kind,
                     TheBox(widget.Written),
                     type?.StateFrom(widget.Written, binding, face, pixelSize),
-                    widget.Written.StyleClass);
+                    widget.Written.StyleClass,
+                    widget.Id.ToString());
                 added[widget.Id] = at;
                 type?.Bind(tree, at, binding);
                 toFill.Enqueue(widget.Id);

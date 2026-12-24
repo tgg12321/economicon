@@ -184,6 +184,11 @@ public sealed class WidgetPanels
     private static string LabelFor(string what, int panel) =>
         string.Create(CultureInfo.InvariantCulture, $"{what} {panel}");
 
+    // What names one widget of the screen, so that an agent reaches a panel's button by "button-7" rather
+    // than by where that panel happens to sit in the tree.
+    private static string IdFor(string what, int panel) =>
+        string.Create(CultureInfo.InvariantCulture, $"{what}-{panel}");
+
     /// <summary>The button of that panel, which is the widget a pointer rests on to open its note.</summary>
     public int ButtonOf(int panel) => _buttons[panel];
 
@@ -228,7 +233,7 @@ public sealed class WidgetPanels
         var rowKind = _tree.KindFor(WidgetTree.Row);
         for (var row = 0; row < GridRowsFor(_buttons.Length); row++)
         {
-            _tree.Add(WidgetTree.Root, rowKind, new WidgetLayout { Grow = 1 });
+            _tree.Add(WidgetTree.Root, rowKind, new WidgetLayout { Grow = 1 }, id: IdFor("grid-row", row));
         }
 
         // A tooltip is drawn over everything else, so it belongs to the screen rather than to the panel whose
@@ -238,7 +243,8 @@ public sealed class WidgetPanels
         {
             _tooltips[panel] = new TooltipWidget(
                 LabelFor("tip", panel), _face, PixelSize, LongestLabel, new Padding(4, 2, 4, 2));
-            _tree.Add(WidgetTree.Root, tooltipKind, new WidgetLayout(), _tooltips[panel]);
+            _tree.Add(
+                WidgetTree.Root, tooltipKind, new WidgetLayout(), _tooltips[panel], id: IdFor("tip", panel));
         }
     }
 
@@ -249,7 +255,8 @@ public sealed class WidgetPanels
         for (var panel = 0; panel < columnOfPanel.Length; panel++)
         {
             var gridRow = _tree.ChildOf(WidgetTree.Root, panel / PanelsPerRow);
-            columnOfPanel[panel] = _tree.Add(gridRow, columnKind, new WidgetLayout { Grow = 1 });
+            columnOfPanel[panel] = _tree.Add(
+                gridRow, columnKind, new WidgetLayout { Grow = 1 }, id: IdFor("panel", panel));
         }
     }
 
@@ -266,12 +273,14 @@ public sealed class WidgetPanels
                 column,
                 textKind,
                 new WidgetLayout { Height = LabelHeight },
-                new TextWidget(LabelFor("label", panel), _face, PixelSize));
+                new TextWidget(LabelFor("label", panel), _face, PixelSize),
+                id: IdFor("label", panel));
             _buttons[panel] = _tree.Add(
                 column,
                 _tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Height = LabelHeight },
-                new ButtonWidget(LabelFor("button", panel), _face, PixelSize));
+                new ButtonWidget(LabelFor("button", panel), _face, PixelSize),
+                id: IdFor("button", panel));
             _tree.Add(
                 column,
                 _tree.KindFor(WidgetTree.Checkbox),
@@ -279,7 +288,8 @@ public sealed class WidgetPanels
                 new CheckboxWidget(LabelFor("checkbox", panel), _face, PixelSize)
                 {
                     Checked = (panel % 2) == 0,
-                });
+                },
+                id: IdFor("checkbox", panel));
 
             _lists[panel] = new ListWidget(new TableLoadRows(SourceRows, 1), RowHeight, _face, PixelSize);
             _lists[panel].Select(panel % SourceRows);
@@ -287,12 +297,14 @@ public sealed class WidgetPanels
                 column,
                 _tree.KindFor(WidgetTree.List),
                 new WidgetLayout { Height = RowsShown * RowHeight },
-                _lists[panel]);
+                _lists[panel],
+                id: IdFor("list", panel));
             tabsOfPanel[panel] = _tree.Add(
                 column,
                 _tree.KindFor(WidgetTree.Tabs),
                 new WidgetLayout { Grow = 1 },
-                new TabsWidget(TabHeaders, TabHeaderHeight, TabHeaderPadding, _face, PixelSize));
+                new TabsWidget(TabHeaders, TabHeaderHeight, TabHeaderPadding, _face, PixelSize),
+                id: IdFor("tabs", panel));
         }
 
         var lastColumn = columnOfPanel[^1];
@@ -310,7 +322,8 @@ public sealed class WidgetPanels
                 column,
                 textKind,
                 new WidgetLayout { Height = LabelHeight },
-                new TextWidget(LabelFor("more", label), _face, PixelSize));
+                new TextWidget(LabelFor("more", label), _face, PixelSize),
+                id: IdFor("more", label));
         }
     }
 
@@ -323,8 +336,10 @@ public sealed class WidgetPanels
         var rowKind = _tree.KindFor(WidgetTree.Row);
         for (var panel = 0; panel < tabsOfPanel.Length; panel++)
         {
-            scrollOfPanel[panel] = _tree.Add(tabsOfPanel[panel], scrollKind, new WidgetLayout { Grow = 1 });
-            _tree.Add(tabsOfPanel[panel], rowKind, new WidgetLayout { Grow = 1 });
+            scrollOfPanel[panel] = _tree.Add(
+                tabsOfPanel[panel], scrollKind, new WidgetLayout { Grow = 1 }, id: IdFor("scroll", panel));
+            _tree.Add(
+                tabsOfPanel[panel], rowKind, new WidgetLayout { Grow = 1 }, id: IdFor("second-tab", panel));
         }
 
         return scrollOfPanel;
@@ -354,7 +369,8 @@ public sealed class WidgetPanels
                     Width = columnWidths[0] * TableColumns,
                     Height = table.HeaderHeight + (RowsShown * RowHeight),
                 },
-                table);
+                table,
+                id: IdFor("table", panel));
             _tables[panel] = table;
         }
     }

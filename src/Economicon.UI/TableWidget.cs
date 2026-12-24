@@ -117,18 +117,16 @@ public sealed partial class TableWidget
     public int RowHeight { get; private set; }
 
     /// <summary>
-    /// How far the rows are scrolled up, in logical units, so a table can stop between two rows. Presentation
-    /// state: it is the table's, not the source's. Any value may be set; the next layout clamps it to what the
-    /// source and the area allow, so a caller that scrolls by a row a frame, or a source that shrank under a
-    /// table scrolled to its end, never has to find the last valid offset itself.
-    /// </summary>
-    public int ScrollOffset { get; set; }
-
-    /// <summary>
     /// How many rows the last layout laid cells out for. Never more than the rows the area shows plus the one
     /// part way out at each end, whatever the source's row count is.
     /// </summary>
     public int RowsLaidOut { get; private set; }
+
+    /// <summary>
+    /// The first place in the order the table shows its rows that the last layout laid cells out for. Zero
+    /// for a table scrolled to its top, and for one the layout reached no row of.
+    /// </summary>
+    public int FirstRowLaidOut => _firstPositionLaidOut;
 
     /// <summary>
     /// How many of the cells the last layout laid out it read and wrote the text of again, because the source
@@ -175,6 +173,12 @@ public sealed partial class TableWidget
     /// <param name="direction">Which way to sort it.</param>
     /// <exception cref="ArgumentOutOfRangeException">The source has no such column.</exception>
     public void SortBy(int column, SortDirection direction) => _order.SortBy(column, direction);
+
+    /// <summary>
+    /// The rows a reader of the screen sees: the source, the order the table shows it in, and the run of that
+    /// order the last layout laid out.
+    /// </summary>
+    internal WidgetRows TheRowsItShows() => new(Rows, SortedRows, FirstRowLaidOut, RowsLaidOut);
 
     /// <summary>
     /// The text of a cell the last layout laid out, in invariant culture. The span is the table's own buffer:
@@ -263,7 +267,8 @@ public sealed partial class TableWidget
         EnsureRoomFor(rowSlots * _columnWidths.Length);
         _cellText.EnsureRoomFor(rowSlots);
 
-        ScrollOffset = ClampedToTheSource(rowsBox.Height);
+        ScrollLimit = TheFurthestOffset(rowsBox.Height);
+        ScrollOffset = Math.Clamp(ScrollOffset, 0, ScrollLimit);
         _cellCount = 0;
         _firstPositionLaidOut = 0;
         RowsLaidOut = 0;
@@ -328,16 +333,6 @@ public sealed partial class TableWidget
         _cellCount = cells;
         RowsLaidOut = rows;
         RowsRebuilt = reread;
-    }
-
-    /// <summary>
-    /// The scroll offset brought inside the source: never above the first row, and never past the offset that
-    /// puts the last row at the bottom of an area this tall. A source shorter than the area scrolls to its top.
-    /// </summary>
-    private int ClampedToTheSource(int areaHeight)
-    {
-        var furthest = (long)Rows.RowCount * RowHeight - areaHeight;
-        return furthest <= 0 ? 0 : (int)Math.Clamp(ScrollOffset, 0L, furthest);
     }
 
     /// <summary>

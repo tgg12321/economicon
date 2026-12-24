@@ -42,7 +42,8 @@ public partial class GameHostTests
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Button),
             new WidgetLayout { Width = 20, Height = 10 },
-            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
+            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2),
+            id: "button"));
         screen.Settle();
         Assert.That(screen.ColourAt(1, 1), Is.EqualTo(NeutralLook.Surface), "the button at rest");
 
@@ -62,7 +63,8 @@ public partial class GameHostTests
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Button),
             new WidgetLayout { Width = 20, Height = 10 },
-            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
+            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2),
+            id: "button"));
         screen.MoveTo(5, 5);
         screen.Settle();
 
@@ -91,7 +93,8 @@ public partial class GameHostTests
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Checkbox),
             new WidgetLayout { Width = 30, Height = NeutralLook.CheckboxSize },
-            checkbox));
+            checkbox,
+            id: "checkbox"));
         screen.MoveTo(5, 5);
         screen.Settle();
         var middleOfTheBox = NeutralLook.CheckboxSize / 2;
@@ -117,9 +120,10 @@ public partial class GameHostTests
         using var screen = new WidgetScreen(tree =>
         {
             var widget = tree.Add(
-                WidgetTree.Root, tree.KindFor(WidgetTree.Tabs), new WidgetLayout { Grow = 1 }, tabs);
-            tree.Add(widget, tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 });
-            tree.Add(widget, tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 });
+                WidgetTree.Root, tree.KindFor(WidgetTree.Tabs), new WidgetLayout { Grow = 1 }, tabs,
+                id: "tabs");
+            tree.Add(widget, tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 }, id: "first-tab");
+            tree.Add(widget, tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 }, id: "second-tab");
             return widget;
         });
         screen.Settle();
@@ -146,7 +150,8 @@ public partial class GameHostTests
     {
         var table = GoodsTable();
         using var screen = new WidgetScreen(tree => tree.Add(
-            WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table));
+            WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table,
+            id: "table"));
         screen.Settle();
         var header = table.HeaderOf(1);
 
@@ -170,7 +175,8 @@ public partial class GameHostTests
     {
         var table = GoodsTable();
         using var screen = new WidgetScreen(tree => tree.Add(
-            WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table));
+            WidgetTree.Root, tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, table,
+            id: "table"));
         screen.Settle();
         var row = FirstRowOf(screen, table);
 
@@ -199,7 +205,8 @@ public partial class GameHostTests
     {
         var list = new ListWidget(new WrittenRows(Names), RowHeight, new FixedAdvanceFontFace(), 2);
         using var screen = new WidgetScreen(tree => tree.Add(
-            WidgetTree.Root, tree.KindFor(WidgetTree.List), new WidgetLayout { Grow = 1 }, list));
+            WidgetTree.Root, tree.KindFor(WidgetTree.List), new WidgetLayout { Grow = 1 }, list,
+            id: "list"));
 
         // A row the box cannot reach until the wheel has turned, so where its colour is says where the rows
         // are: the list is twice as tall as the screen, and this row is in its second half.
@@ -238,8 +245,9 @@ public partial class GameHostTests
                 WidgetTree.Root,
                 tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = 20, Height = 10 },
-                new ButtonWidget("buy", new FixedAdvanceFontFace(), 2));
-            tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Tooltip), new WidgetLayout(), tooltip);
+                new ButtonWidget("buy", new FixedAdvanceFontFace(), 2),
+                id: "button");
+            tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.Tooltip), new WidgetLayout(), tooltip, id: "tip");
             tooltip.Owner = tree.HandleOf(button);
             return button;
         });
@@ -271,7 +279,8 @@ public partial class GameHostTests
             WidgetTree.Root,
             tree.KindFor(WarmthBarType.Kind),
             new WidgetLayout { Width = WidgetScreen.Pixels, Height = 10 },
-            bar));
+            bar,
+            id: "warmth-bar"));
         screen.Settle();
         Assert.That(screen.ColourAt(20, 1), Is.EqualTo(WarmthBar.Track), "the bar is cold everywhere");
 
@@ -298,7 +307,8 @@ public partial class GameHostTests
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Button),
             new WidgetLayout { Width = 20, Height = 10 },
-            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
+            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2),
+            id: "button"));
         screen.Settle();
 
         screen.MoveTo(5, 5);
@@ -325,7 +335,8 @@ public partial class GameHostTests
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Button),
             new WidgetLayout { Width = 20, Height = 10 },
-            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2)));
+            new ButtonWidget("buy", new FixedAdvanceFontFace(), 2),
+            id: "button"));
         screen.Settle();
         var before = FocusedWidgetIn(screen.FrameJson());
 

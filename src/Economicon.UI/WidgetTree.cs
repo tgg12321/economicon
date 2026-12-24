@@ -87,6 +87,16 @@ public sealed partial class WidgetTree
     private const int ScrollKind = 2;
 
     private readonly WidgetTypes _types;
+
+    // The ID each widget was added under, or null for one added without one, whose ID is derived from its
+    // place in the tree when it is asked for (WidgetTree.Ids). A parallel array and not a field of Widget:
+    // the widgets are swept every layout, and a reference in them would make the garbage collector walk the
+    // whole array each time it looked at this screen.
+    private string?[] _ids = new string?[8];
+
+    // Every ID a screen gave, so that a lookup by one costs no walk and a second widget under the same ID is
+    // refused. Never enumerated: what is written out is read from the widgets in order.
+    private readonly Dictionary<string, int> _named = new(StringComparer.Ordinal);
     private Widget[] _widgets = new Widget[8];
     private object?[] _states = new object?[8];
     private int[] _drawn = [];
@@ -177,6 +187,15 @@ public sealed partial class WidgetTree
         return _widgets[widget].ChildCount;
     }
 
+    /// <summary>
+    /// The widget holding this one, or <see cref="NoWidget"/> for the root, which nothing holds.
+    /// </summary>
+    public int ParentOf(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return widget == Root ? NoWidget : _widgets[widget].Parent;
+    }
+
     public int ChildOf(int widget, int child)
     {
         ThrowIfNotAWidget(widget);
@@ -229,22 +248,32 @@ public sealed partial class WidgetTree
     /// children must be added together: the tree keeps them in one span so that laying out reads them in
     /// order. The style class, where one is given, is the class this widget is drawn by over the plain style
     /// of its kind: a name a game or a mod picks, such as <c>header</c>.
+    ///
+    /// <para>
+    /// The ID is what an agent drives the widget by (see <see cref="IdOf"/>). A widget added without one is
+    /// named by its place in the tree instead. An ID another widget of this screen was added under, a blank
+    /// one, or one starting with <c>/</c>, which is how a place is written, is refused.
+    /// </para>
     /// </summary>
     public int Add(
-        int parent, int kind, WidgetLayout layout, object? state = null, string? styleClass = null)
+        int parent,
+        int kind,
+        WidgetLayout layout,
+        object? state = null,
+        string? styleClass = null,
+        string? id = null)
     {
         ThrowIfNotAWidget(parent);
         _types.ThrowIfNotAKind(kind);
         layout.ThrowIfNotALayout();
         ThrowIfTheKindKeepsNoState(kind, state);
         ThrowIfTheChildrenWouldNotBeOneSpan(parent);
-
-        if (Count == _widgets.Length)
+        if (id is not null)
         {
-            Array.Resize(ref _widgets, _widgets.Length * 2);
-            Array.Resize(ref _states, _widgets.Length);
+            ThrowIfNotAnId(id);
         }
 
+        MakeRoomForOneMore();
         var widget = Count++;
         _widgets[widget] = new Widget
         {
@@ -257,6 +286,7 @@ public sealed partial class WidgetTree
             Style = StyleFor(kind, styleClass),
         };
         _states[widget] = state;
+        TakeTheId(widget, id);
         _widgets[widget].Layout = LaidOutUnderItsStyle(widget);
 
         ref var holder = ref _widgets[parent];
@@ -277,6 +307,18 @@ public sealed partial class WidgetTree
         ReportChanged(widget);
         ReportChanged(parent);
         return widget;
+    }
+
+    private void MakeRoomForOneMore()
+    {
+        if (Count < _widgets.Length)
+        {
+            return;
+        }
+
+        Array.Resize(ref _widgets, _widgets.Length * 2);
+        Array.Resize(ref _states, _widgets.Length);
+        Array.Resize(ref _ids, _widgets.Length);
     }
 
     private void TakeIntoTheDrawn(int widget)

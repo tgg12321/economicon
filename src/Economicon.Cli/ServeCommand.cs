@@ -16,7 +16,7 @@ internal static class ServeCommand
 {
     internal static int Run(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog,
-        OpenViews[] views)
+        OpenViews[] views, OpenScreen? screen)
     {
         if (!TheCommandLine(options, out var line))
         {
@@ -38,12 +38,12 @@ internal static class ServeCommand
             return ExitCode.UsageError;
         }
 
-        return ServeTheScenario(scenario, catalog, views, line, output, error, time);
+        return ServeTheScenario(scenario, catalog, views, screen, line, output, error, time);
     }
 
     private static int ServeTheScenario(
-        ScenarioFile scenario, ModuleCatalog catalog, OpenViews[] views, RunOptions line, TextWriter output,
-        TextWriter error, TimeProvider time)
+        ScenarioFile scenario, ModuleCatalog catalog, OpenViews[] views, OpenScreen? screen, RunOptions line,
+        TextWriter output, TextWriter error, TimeProvider time)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
         var folder = RunFolder.New(line.RunsFolder, time);
@@ -69,7 +69,7 @@ internal static class ServeCommand
         }
 
         using (run)
-        using (var served = new ServedWorld(run, error, views))
+        using (var served = new ServedWorld(run, error, views, screen: screen))
         {
             if (!line.AnswersInJson)
             {

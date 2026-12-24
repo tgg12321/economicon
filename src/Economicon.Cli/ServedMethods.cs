@@ -277,6 +277,7 @@ internal static class ServedMethods
     public static readonly IReadOnlyList<ServedMethod> All =
     [
         Stop,
+        .. ServedScreen.Methods,
         FieldImage,
         Pause,
         Query,

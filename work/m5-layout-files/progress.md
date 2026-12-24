@@ -1324,3 +1324,10 @@ It is still the pull request's CI that proves it.
   gets slow on big packs even once the opening is fixed. T14 covers the read path for that reason.
 - The bench scene is `MayAllocate = true`, so no pass catches a steady-state allocation of a pack screen;
   `ScreenBindingAllocationTests` and `ScreenChartAllocationTests` carry that proof instead.
+
+## 2026-12-24 — Main merged after adversary round 1 (orchestrator)
+
+`origin/main` (38ecda50, with the widget tree served over the control channel) is merged. Every widget a screen file
+declares is now added under its own `pack:name` (`ScreenLibrary.AddTheWidgets`), so an agent reads and clicks it by the ID its
+author wrote; emptying the tree forgets those IDs too. Two tests in `ScreenOpenTests` hold both. T14 rewrites that method:
+keep the ID on the add. T14 and T15 are what stands between this goal and its second review.

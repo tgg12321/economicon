@@ -48,6 +48,13 @@ public sealed class TextWidget
         }
     }
 
+    /// <summary>
+    /// The view model property this widget was bound to show, or null when nothing bound it. Set by the
+    /// binding itself (<see cref="BoundValues{TView}.Shows(TextWidget, string, BoundText)"/>), so that a
+    /// screen read as a tree says where each value came from without a screen repeating the name.
+    /// </summary>
+    public string? BoundTo { get; internal set; }
+
     public IFontFace Face { get; }
 
     /// <summary>

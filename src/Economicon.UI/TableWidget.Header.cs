@@ -21,6 +21,12 @@ public sealed partial class TableWidget
     public int HeaderHeight => _headers.Length == 0 ? 0 : RowHeight;
 
     /// <summary>
+    /// How many columns show a header, which is every column of a table built with a header strip and none at
+    /// all of one built without: only a header can be clicked, so only these columns can be sorted by hand.
+    /// </summary>
+    public int HeaderCount => _headers.Length;
+
+    /// <summary>
     /// Where the last layout put one column's header, which is the column's own width across the top of the
     /// table. An empty rectangle before the table has been laid out, and for a table with no headers.
     /// </summary>

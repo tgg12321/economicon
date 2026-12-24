@@ -59,13 +59,18 @@ internal sealed partial class ServedWorld
             (ServedMethods.Watched.Name, Watched),
         ];
 
-        // Pictures only where presentation views were handed in. A serve handed none has nothing to draw,
-        // and leaving the method out is what keeps it from reaching graphics at all: there is no code path
-        // from such a serve to a renderer (T7, criterion 2). It also keeps ServedMethods.OfAServedWorld
-        // honest, since every name it lists is one that every serve answers (CallCommandTests).
-        return _views.Length == 0
-            ? overTheRun
-            : [.. overTheRun, (ServedMethods.Screenshot.Name, Screenshot)];
+        // Pictures only where presentation views were handed in, and the screen's methods only where a screen
+        // was. A serve handed neither has nothing to draw and no tree to answer from, and leaving the methods
+        // out is what keeps a picture from reaching graphics at all: there is no code path from such a serve
+        // to a renderer (T7, criterion 2). It also keeps ServedMethods.OfAServedWorld honest, since every
+        // name it lists is one that every serve answers (CallCommandTests).
+        var screen = TheScreenMethods();
+        if (_views.Length > 0)
+        {
+            overTheRun = [.. overTheRun, (ServedMethods.Screenshot.Name, Screenshot)];
+        }
+
+        return screen.Count == 0 ? overTheRun : [.. overTheRun, .. screen];
     }
 
     private void Tick(in ControlRequest _, Utf8JsonWriter result) => WriteWhereTheWorldIs(result);
