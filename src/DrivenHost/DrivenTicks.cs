@@ -223,10 +223,9 @@ internal sealed class DrivenTicks
             frames.ReadWhatHasCompleted();
         }
 
-        if (capture.Picture.Failure is not null)
-        {
-            throw new IOException($"the screenshot at {path} could not be written.", capture.Picture.Failure);
-        }
+        // The capture tells of its file just before it frees its place, so an answer sooner than this could have
+        // the next screenshot refused; and it is this wait that throws a picture that could not be written.
+        _host.WaitForEveryPicture();
 
         return new Screenshotted(
             capture.Picture,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Economicon.Core;
@@ -36,6 +37,8 @@ public sealed class HostControlTests
     // The tick the frame a picture is taken of showed. Any number does; this one is not zero, so a picture
     // answered with nothing at all cannot pass for it.
     private const long Captured = 7;
+
+    private static readonly TimeSpan PatienceForAFrame = TimeSpan.FromSeconds(10);
 
     private string _folder = null!;
 
@@ -261,21 +264,38 @@ public sealed class HostControlTests
         using var run = new HostedRun();
         Directory.CreateDirectory(_folder);
         var publication = new PublicationHandover<long>(PublicationHandover<long>.MinimumBufferCount, 1);
-        run.Host.OpenView(Panel, publication, () => { }, () => { }, (_, _) => { });
+        var newest = Captured;
+        run.Host.OpenView(Panel, publication, () => { }, () => { }, (_, _) => Publish(publication, ++newest));
         Publish(publication, Captured);
         run.Ticks.Draw(HostedRun.Clear);
 
-        using var advancing = new AWorldThatGoesOnPublishing(publication, Captured);
-        var shot = run.Ticks.Screenshot(Path.Combine(_folder, "shown.png"));
-
-        Assert.Multiple(() =>
+        // Every frame publishes the tick the next one shows. The file is written on a thread of its own, which
+        // on a busy machine can finish before this one draws again, and such a picture proves nothing: take
+        // another until a frame was drawn over one.
+        var waited = Stopwatch.StartNew();
+        long? captured;
+        do
         {
-            Assert.That(
-                run.Host.Report.PublicationTick,
-                Is.GreaterThan(Captured),
-                "the world published on while the file was written, so a later tick was there to be answered with");
-            Assert.That(shot.ShownTick, Is.EqualTo(Captured), "the tick the captured frame showed");
-        });
+            Assert.That(waited.Elapsed, Is.LessThan(PatienceForAFrame), "no frame was drawn while a file was written");
+            captured = run.Host.Report.PublicationTick;
+            var shot = run.Ticks.Screenshot(Path.Combine(_folder, "shown.png"));
+            Assert.That(shot.ShownTick, Is.EqualTo(captured), "the tick the captured frame showed");
+        }
+        while (run.Host.Report.PublicationTick == captured);
+    }
+
+    // The host keeps a picture's failure until somebody waits for it. The screenshot that failed has said so;
+    // left behind, the same failure would be thrown at whoever waits for a later picture that was written.
+    [Test]
+    public void Screenshot_ThatCannotBeWritten_SaysSoOnceAndLeavesNothingForTheNext()
+    {
+        using var run = new HostedRun();
+        run.Ticks.Draw(HostedRun.Clear);
+        var nowhere = Path.Combine(_folder, "no-such-folder", "shown.png");
+
+        Assert.That(() => run.Ticks.Screenshot(nowhere), Throws.InstanceOf<IOException>().With.Message.Contains(nowhere));
+
+        Assert.DoesNotThrow(run.Host.WaitForEveryPicture);
     }
 
     // The window's own picture is still the host's, and an answer about it says which view it is of: none.
@@ -505,36 +525,5 @@ public sealed class HostControlTests
     {
         publication.RowsToFill()[0] = tick;
         publication.Publish(tick, 1);
-    }
-
-    // A world on its own thread, publishing one tick after another for as long as it is kept: the sim side
-    // of a hand-over belongs to one thread, and this is the thread a running simulation would publish from.
-    private sealed class AWorldThatGoesOnPublishing : IDisposable
-    {
-        private readonly CancellationTokenSource _stopped = new();
-        private readonly Thread _thread;
-
-        internal AWorldThatGoesOnPublishing(PublicationHandover<long> publication, long from)
-        {
-            _thread = new Thread(() =>
-            {
-                for (var tick = from + 1; !_stopped.IsCancellationRequested; tick++)
-                {
-                    Publish(publication, tick);
-                }
-            })
-            {
-                IsBackground = true,
-                Name = "a world that goes on",
-            };
-            _thread.Start();
-        }
-
-        public void Dispose()
-        {
-            _stopped.Cancel();
-            _thread.Join();
-            _stopped.Dispose();
-        }
     }
 }

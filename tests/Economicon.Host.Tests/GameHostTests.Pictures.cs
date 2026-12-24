@@ -63,13 +63,16 @@ public partial class GameHostTests
         var shown = host.NextFrame(Window).SubmittedFrame;
 
         var file = Path.Combine(_pictures, "panel.png");
-        var written = new ManualResetEventSlim();
+        // The first capture is in flight until its caller has been told, so holding the telling keeps it there
+        // while the second is asked for, however fast this machine writes a file.
+        using var secondAsked = new ManualResetEventSlim();
         var taken = default(CapturedFrame);
         var started = host.TryCaptureView(
-            Panel, 6, 3, Backdrop, file, picture => { taken = picture; written.Set(); },
+            Panel, 6, 3, Backdrop, file, picture => { taken = picture; secondAsked.Wait(5000); },
             out var frame, out var shownTick);
         var second = host.TryCaptureView(Panel, 6, 3, Backdrop, file, _ => { }, out _, out _);
-        Assert.That(written.Wait(5000), Is.True, "the capture was written");
+        secondAsked.Set();
+        host.WaitForEveryPicture();
         var picture = new PngDecoder().Read(File.ReadAllBytes(file), file);
         host.NextFrame(Window);
         Assert.Multiple(() =>
@@ -152,10 +155,9 @@ public partial class GameHostTests
         using var white = WhiteTexture(host);
         host.OpenView(Panel, frame => Fill(frame, white, Red));
         var shown = host.NextFrame(Window).SubmittedFrame;
-        var written = new ManualResetEventSlim();
         host.TryCaptureView(
-            Panel, 4, 4, Backdrop, Path.Combine(_pictures, "view.png"), _ => written.Set(), out var captured, out _);
-        Assert.That(written.Wait(5000), Is.True, "the view capture was written");
+            Panel, 4, 4, Backdrop, Path.Combine(_pictures, "view.png"), _ => { }, out var captured, out _);
+        host.WaitForEveryPicture();
 
         var taken = host.TryCaptureFrame(Path.Combine(_pictures, "frame.png"), _ => { }, out var frame);
 
