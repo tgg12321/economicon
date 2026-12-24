@@ -128,11 +128,6 @@ public sealed partial class WidgetTree
 
     public int Count { get; private set; }
 
-    /// <summary>
-    /// The <c>pack:name</c> of the screen this tree is showing, or null while it shows none: a screen a pack
-    /// declared and <see cref="ScreenLibrary.Open"/> built here. Emptying the tree closes it.
-    /// </summary>
-    public NamespacedId? Screen { get; private set; }
 
     /// <summary>The kinds this screen can show, which a mod registers its own into.</summary>
     public WidgetTypes Types => _types;
@@ -275,10 +270,6 @@ public sealed partial class WidgetTree
         return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
     }
 
-    // Which screen the tree now shows, set by the library that built the screen's widgets into it: a tree
-    // built widget by widget in code shows no screen, and emptying one closes whatever it showed (Clear).
-    internal void NowShowing(NamespacedId screen) => Screen = screen;
-
     /// <summary>
     /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's
     /// children must be added together: the tree keeps them in one span so that laying out reads them in
@@ -326,29 +317,6 @@ public sealed partial class WidgetTree
         ReportChanged(widget);
         ReportChanged(parent);
         return widget;
-    }
-
-    /// <summary>
-    /// Empties the screen back to its root, so the next frame can build it again. The indexes are handed out
-    /// again from the start; the numbers behind <see cref="WidgetHandle"/> are not, so what the pointer was
-    /// over, what was pressed and what was selected before the rebuild hold nothing afterwards rather than
-    /// holding whichever widget took the index.
-    /// </summary>
-    public void Clear()
-    {
-        Screen = null;
-        Array.Clear(_states, 0, Count);
-        _widgets[Root] = new Widget
-        {
-            Kind = ColumnKind,
-            Parent = NoParent,
-            Serial = _widgets[Root].Serial,
-            Rectangle = _widgets[Root].Rectangle,
-            ShownChild = EveryChild,
-            Changed = true,
-        };
-        Count = 1;
-        _drawnCount = 0;
     }
 
     private void TakeIntoTheDrawn(int widget)
