@@ -1697,3 +1697,148 @@ forgets the last frame's binding counts and counts dropped events, as main's doe
 records:** `CommittedBaselinesTests` said the acceptance frame-load had none and that no entry names a shape. Every entry
 is now looked up under its own shape, the 67 shapeless ones are counted so none can go missing, and the acceptance
 entries must each name one. The two short scenes that still have no record keep their test.
+
+## 2026-12-23 — T10 finished: the window's readings, two defects the full gate found, and both gates
+
+**What was left of T10 at the start of this session** (previous entry): the reading of the spoiled window's
+captured hitches, the heaviest-world reading, why `text-load-refill` reports bytes on its frame thread, and
+Q16's step 5 - the two full gates with their times. All four are below, and the full gate found two real
+defects on the way.
+
+### The readings
+
+**The slow frames of the spoiled window.** Every captured frame of `frame-load` in pass 3
+(`tmp/window-1/record-3.json`, 8 captures, frames 7,999 to 8,051 of 10,240) drew **exactly the same work**:
+134 draw calls, 120,121 sprites and 10,024 mesh instances, every time. Where the time went moved from capture
+to capture - `frame:views` 6.86 to 13.83 ms and `frame:submit` 3.50 to 11.75 ms, with `frame:pump` at 13 to 26
+microseconds throughout - so no stage has a cost spike of its own; the whole frame is slower while something
+else holds the CPU and the card. The captures also arrive in tight bands (7,999 to 8,051 in pass 3, 8,379 to
+8,604 in pass 1), which is one disturbance each and not a phase of the scene: the scene asks for all of its
+loading on the first measured frame (`FrameLoad.AskForTheResourceWorkOfTheMeasuredWindow`), 8,000 frames
+earlier. In the quiet second window the only captures were in that loading phase (frames 576 and 584) and one
+13.9 ms frame at 3,062; the five passes the records came from captured none.
+
+`art-load`'s 22.00 ms frame (pass 2, frame 127) and `mesh-load`'s 20.14 ms (frame 122) carry **only the root
+`frame` zone**: the host's three stages exist inside `GameHost.NextFrame` alone
+(`src/Economicon.Host/FrameZones.cs`, opened at `GameHost.Frames.cs:25-52`) and those two scenes draw straight
+through the renderer. Their captures still say what the frame drew (64 draw calls over 100,056 sprites; 6 draw
+calls over 10,000 mesh instances) and both were early frames with nothing of the kind later in the pass. That
+is what `FramePass.FrameZone` says it is, not a gap: a scene that drives no host has one zone, and the goal
+asks for an over-budget frame's zones on the combined scene, which has all four.
+
+**`frame-load` has about 0.2 ms of p99 room.** The stored record is p99 5.27 ms against the 6.9 ms budget, and
+a pass with the owner's browser on the same card read 7.04 to 9.43 ms. Nothing in the scene is wrong at the
+budget; the budget holds on a PC that is not being played on. The summary carries this.
+
+**Why `text-load-refill` reports bytes on its frame thread and fails nothing.** The row declares `MayAllocate`
+without `TickThreadMustAllocateNothing` (`src/Economicon.Cli/PresentationSuite.TextLoad.cs:100`), and the
+zero-byte rule reads a `MayAllocate` row's frame-thread bytes only when that second flag is there
+(`ScenarioJudgement.WhatTheZeroByteRuleSays`), so its `allocatedOnTheTickThread` is reported and judged by
+nothing. The number is **81,568 bytes in 17 of the 18 recorded passes and 76,000 in the eighteenth**, while
+those passes refilled the atlas 6,729 to 9,105 times over 10,240 frames each: it moves with neither the frames
+nor the refills, so it is a fixed handful of allocations inside the measured window, not per-frame garbage.
+`frame-load` refills the same atlas inside its own measured frames and reports 0 on the frame thread, with its
+loading threads' 431 MB beside it, so the path does not require them. goal.md (*Loading and refill remain
+inside the measured proof*) says in as many words that this row's `MayAllocate` cannot exempt frame-thread
+bytes, so a *Done when* item is not met without this: **new task T13**, to find and remove them and declare
+the flag so a byte fails the run.
+
+**The lightest row cries wolf; the remedy is the owner's (Q17).** Over the 21 recorded acceptance passes of
+both windows, `presentation-acceptance:heaviest-world` has a median of 43,700 to 58,400 ns - a 34 % spread
+against a 10 % tolerance - and three of the 21 failed on that tolerance alone (+16.5 %, +26.7 %, and pass 7 of
+window 1) with nothing else slower. Its own time budgets are 2 ms, 6.9 ms and 13.9 ms, so it sits 43 times
+inside the first. The cause is the row's shape: it measures an almost empty frame (1 draw call, 1 sprite)
+while the heaviest world plays beside it, and the pass runs on past its 10,240 frames until a heavy tick and
+an autosave have happened (`HeaviestWorldLoad.MoreFramesNeeded:194`, read through
+`PresentationSuite.HeaviestWorld.cs:40`; goal.md, *The heaviest tick is real*), so a pass measures 31,936 to
+45,453 frames and the count moves with the median (Pearson r = -0.84 over the 21 passes). The row reads how
+much of the machine the frame thread got. Every remedy - not judging it against its record, or a wider
+tolerance - loosens what fails a run, which is the owner's call, so it is parked as **Q17** with "judge it on
+its limits only" recommended. No task is blocked: the row passes today and the acceptance run is green with it
+in.
+
+### Two defects the full gate found, both fixed here
+
+**1. The mod's drawn scene had no comparable baseline** (`fix` in commit `7fab616f`). The first full gate came
+back red on
+`TestModPresentationBenchTests.BenchJson_TheModsDrawnScene_ReportsItsOwnNumbersDrawingAndBaseline_AndExitsZero`
+(exit 3, `baseline` null), and it reproduced alone in 5 s, so it was no load flake. The scene declares
+`MeasuredUnder` (`testmods/TestMod.Presentation/FloorBenchmark.cs:127`, T7) and T8 made that shape part of the
+identity a baseline is stored and read under, while the test still recorded under the name alone - an identity
+no pass of that scene uses. **The test change's reason** (it is in the guard scan's notes as a changed test):
+T8 changed the identity this row's baseline lives under, so the fixture now reads the identity off a pass of
+its own and records the baseline under it (`ShapeOfTheModsScene`). Two passes need two scene objects: a second
+`Start` of one `FloorBenchmark` throws `ArgumentException` from its metrics sampler ("already a series of this
+sampler"), because a mod's metrics are registered once and released only on dispose. Nothing in the suite
+measures a scene twice in a process, so that stays a follow-up.
+
+**2. A pass cut short in the measured window could not be released** (commit `6ad8320b`), which took a whole
+test assembly with it. The second full gate came back red on 62 tests of
+`Economicon.Cli.Rendering.Tests`, every one of them "SDL is already running in this process", behind a single
+first failure: `FrameLoadScenarioTests.FrameLoad_WithTheSessionPaused_KeepsDrawingTheTickItLastPublished`
+threw "Run frames until the mesh replacement completes before disposing it." (`Mesh.Dispose`,
+`src/Economicon.Render/Mesh.cs:111`), so the scene's `App` was never released and every later fixture in that
+process died. The cause: `FrameLoad.Dispose` drains while `TheGpuIsStillBeingFed`
+(`FrameLoad.Setup.cs:293`), which asked `MeshField.Pending`, `UploadRun.Pending` and the atlas - and **none of
+the three covered the replacement of the field's own mesh that the measured window starts**.
+`MeshField.Pending` was `_mesh is not null && !Ready`, and `Ready` stays true through a replacement (the
+earlier version is still drawable); `UploadRun.Pending` only looks at its sixteen new meshes, not at the
+original it also replaces. So the drain loop exited at once and the mesh was released while the renderer was
+writing to it. `MeshField.Pending` now also reads `_mesh.IsPending`, which is what the renderer refuses
+disposal on. New test, red when the fix is reverted and green with it:
+`MeshFieldTests.Pending_WhileItsMeshIsBeingReplaced_IsTrueUntilTheReplacementHasArrived` - it starts a
+replacement and asserts the field says it is pending before any frame has carried it, which is deterministic
+because a replacement reaches the GPU inside a frame. Its first form bounded the wait for the field's
+first geometry by 256 frames, which a loaded machine outruns before the preparing thread has run at all: in
+the fourth gate it threw "A mesh replacement is still pending" from `UpdateAsync`, and
+`FrameLoadScenarioTests.FrameLoad_OverItsMeasuredFrames_AllocatesNothing` read 1,072 bytes in that same run.
+The wait is now bounded by 30 s of time, the precondition is asserted, and the field is drained in a `finally`
+so no assertion can leave it unreleasable (commit `c63e2ed5`). Both tests pass alone and the whole assembly
+passes 78 of 78 in 20 s.
+
+Both of these are why the goal's own full gate ran five times this session: red on (1), red on (2), red on the
+new test's first form, and green on the fifth. One run in between went red on
+`FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime`
+(`unhurried` 1.009 s against a 0.356 s `delayed`) in a run whose tests took 1,418 s against the 886 s of the
+green one; it passes alone in 272 ms, and the earlier gate on the same tree passed it. That test is already
+known as load-sensitive (work/m4-render-core/questions.md, Q1 and its entries) and is `main`'s, not this
+goal's: recorded here, not acted on.
+
+### The gates (Q16, step 5)
+
+| Gate | Where | Result |
+|---|---|---|
+| Full, **after** the goal | this worktree at `c63e2ed5` | **GREEN in 985.2s** (build 77.1s, tests (all) 886.0s, guard scan 21.9s) |
+| Full, **before** the goal | the same worktree detached at `d02e9376` (`origin/main`) | **GREEN in 1,058.3s** (build 116.9s, tests 936.0s, guard scan 5.3s) |
+| Full, the unchanged game | `../tradegame-game` at `ea0ed96`, `EngineRoot` set to this worktree | **GREEN in 9.4s** (build 4.4s, tests 4.9s, guard scan 0.1s) |
+
+So the goal does not cost full-gate time: 985.2 s after against 1,058.3 s before, on the same machine within
+an hour of each other, and the difference is the machine rather than the work. The game's gate was confirmed
+to be reading this worktree, not the main checkout: `dotnet msbuild src/Game/Game.csproj
+-getProperty:EngineRoot` answers `C:/Users/Trenton/source/repos/economicon--m4-frame-bench/`, and
+`git status --porcelain` in that repo is empty before and after.
+
+**The three-OS rendering, NativeAOT, hash-comparison and multi-peer checks** run on the goal's pull request,
+which `finish-goal` opens: a push to a branch with no pull request starts nothing (docs/agents/workflow.md),
+and this branch's last run was from before the recording window. `origin/main` at `d02e9376`, the commit this
+branch last merged, has them all green ([run
+51458246207](https://github.com/tgg12321/economicon/actions/runs/51458246207): `native-aot`, `machines`,
+`full-size-acceptance`, `multi-peer` on windows, ubuntu and ubuntu-arm, `quality` and `check` on every
+machine). The nightly's own Windows job is T11's business and is still red there.
+
+### Evidence looked at, not only tested
+
+- The eight stored records in `benchmarks/baselines.jsonl` (lines 55 to 62), each naming its shape, this
+  machine and 16 logical processors; nothing else in the file changed.
+- `tmp/window-1/record-*.json` and `tmp/window-2/record-*.json` read scene by scene for the tables above -
+  the captured zones, the draw counts of each captured frame, `allocatedOnTheTickThread` per row, and
+  `judged.baselineIdentity` for every row of the green acceptance run.
+- The combined scene's picture and the forced-hitch report were opened in the previous session and are
+  recorded there.
+
+### Follow-ups noticed, not done here
+
+- A mod's benchmark scene cannot be measured twice in one process: the second `Start` throws from the metrics
+  sampler. Nothing in the suite does it; a test that wants two passes makes two scene objects.
+- `FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo_...` still compares an ordinary frame with a
+  delayed one and goes red when the ordinary frame costs a second on a loaded machine. `main`'s test.

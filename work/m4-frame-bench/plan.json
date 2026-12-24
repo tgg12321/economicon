@@ -173,7 +173,7 @@
       "depends": [
         "T9"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Baseline runs are exclusive across epics (goal.md, *Dependencies*): coordinate the window before recording. A Vulkan pass is comparison evidence only. finish-goal confirms the engine's own full check and CI once more at the end."
     },
