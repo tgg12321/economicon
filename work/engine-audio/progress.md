@@ -1778,3 +1778,16 @@ decoder keeps the ring full.
 **Follow-ups noticed.** None from this task. `CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock`
 failed once at the start of this session (100 ms where 50 ± 50 ms was expected) and passed on its own on a
 re-run; it is already written down as a follow-up under T12 and has nothing to do with sound.
+
+## 2026-12-24 — every task but the timings now passes
+
+With T14 green, T10 is the only task left and it is held by design: the plan parked it with
+"waits on a quiet window the orchestrator arranges" because its numbers are only worth recording on an idle
+machine, and this PC ran at 51 to 69 per cent busy through the checks in this session. No other task is
+workable, so no session should pick one up until that window exists. Nothing is wrong with the repo: the
+fast check is green and the branch is pushed.
+
+What T10 needs when the window comes: a Release run of the bench scenario T8 added (median frame-thread share
+of 64 sounds and one music track at most 0.1 ms, exactly 0 bytes per frame), a ten-minute run of the same load
+with 0 underruns read from the starvation count in the JSON view, and the scenario's first baseline for this
+PC committed. A miss is recorded and left open rather than worked around (goal.md, *Performance*).

@@ -1,3 +1,3 @@
-**Now:** Testing the samples a long track is stretched to; both rates hold the line
-**Health:** on-track
-**Updated:** 2026-12-24T20:28:33Z
+**Now:** Everything but the speed measurement is done; it waits for a quiet PC
+**Health:** stuck
+**Updated:** 2026-12-24T20:31:58Z
