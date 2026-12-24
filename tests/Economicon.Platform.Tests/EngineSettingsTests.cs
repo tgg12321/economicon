@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Platform.Tests;
+
+/// <summary>
+/// The settings the engine declares for itself - which window mode, which display, how large the interface -
+/// read over a display list of the test's own, so what a real machine cannot be made to show is reachable
+/// without SDL (work/window-settings/plan.json, T4).
+/// </summary>
+internal sealed class EngineSettingsTests
+{
+    private static readonly Display First = new("First screen", new WindowPlace(0, 0, 2560, 1440));
+    private static readonly Display Second = new("Second screen", new WindowPlace(2560, 0, 1920, 1080));
+
+    private PlayerSettings _settings = null!;
+    private EngineSettings _engine = null!;
+
+    [SetUp]
+    public void DeclareTheEnginesSettings()
+    {
+        _settings = new PlayerSettings();
+        _engine = new EngineSettings(_settings, [First, Second]);
+    }
+
+    [Test]
+    public void EngineSettings_OverAFreshRegistry_StandAtAnOrdinaryWindowOnTheFirstDisplayAtNoExtraScale()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(_engine.Mode, Is.EqualTo(WindowMode.Windowed));
+            Assert.That(_engine.Display, Is.EqualTo(First));
+            Assert.That(_engine.InterfaceScalePercent, Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged));
+        });
+    }
+
+    [TestCase("windowed", WindowMode.Windowed)]
+    [TestCase("borderless-fullscreen", WindowMode.BorderlessFullscreen)]
+    [TestCase("maximized", WindowMode.Maximized)]
+    public void Mode_AfterTheWindowModeIsSetToOneOfItsOptions_IsThatMode(string option, WindowMode expected)
+    {
+        _settings.SetChoice(EngineSettings.WindowModeId, option);
+
+        Assert.That(_engine.Mode, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Mode_WhenTheWindowModeIsSetToSomethingNoSystemOffers_IsRefusedNamingEveryMode()
+    {
+        var refused = Assert.Throws<ArgumentException>(
+            () => _settings.SetChoice(EngineSettings.WindowModeId, "exclusive-fullscreen"));
+
+        Assert.That(refused!.Message, Does.Contain("windowed").And.Contains("borderless-fullscreen").And.Contains("maximized"));
+        Assert.That(_engine.Mode, Is.EqualTo(WindowMode.Windowed), "a refused set changes nothing");
+    }
+
+    [Test]
+    public void Display_AfterItIsSetToAnotherDisplaysIdentity_IsThatDisplay()
+    {
+        _settings.SetChoice(EngineSettings.DisplayId, Second.Id);
+
+        Assert.That(_engine.Display, Is.EqualTo(Second));
+    }
+
+    [Test]
+    public void Display_WhenItIsSetToADisplayTheSystemNoLongerLists_IsRefusedAndStandsAtTheFirst()
+    {
+        var refused = Assert.Throws<ArgumentException>(
+            () => _settings.SetChoice(EngineSettings.DisplayId, "A screen that went away at 0,0"));
+
+        Assert.That(refused!.Message, Does.Contain(First.Id).And.Contains(Second.Id));
+        Assert.That(_engine.Display, Is.EqualTo(First));
+    }
+
+    [TestCase(EngineSettings.SmallestInterfaceScale)]
+    [TestCase(150)]
+    [TestCase(EngineSettings.LargestInterfaceScale)]
+    public void InterfaceScalePercent_AfterItIsSetWithinItsRange_IsWhatWasSet(int percent)
+    {
+        _settings.SetWhole(EngineSettings.InterfaceScaleId, percent);
+
+        Assert.That(_engine.InterfaceScalePercent, Is.EqualTo(percent));
+    }
+
+    [TestCase(EngineSettings.SmallestInterfaceScale - 1)]
+    [TestCase(EngineSettings.LargestInterfaceScale + 1)]
+    public void InterfaceScalePercent_WhenItIsSetOutsideItsRange_IsRefusedNamingTheRange(int percent)
+    {
+        var refused = Assert.Throws<ArgumentException>(
+            () => _settings.SetWhole(EngineSettings.InterfaceScaleId, percent));
+
+        Assert.That(
+            refused!.Message,
+            Does.Contain(EngineSettings.SmallestInterfaceScale.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .And.Contains(EngineSettings.LargestInterfaceScale.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.That(_engine.InterfaceScalePercent, Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged));
+    }
+
+    [Test]
+    public void EngineSettings_OverARegistryThatAlreadyHasThem_IsRefusedBecauseOneIdIsOneSetting() =>
+        Assert.Throws<ArgumentException>(() => new EngineSettings(_settings, [First]));
+
+    [Test]
+    public void EngineSettings_WithNoDisplayToOpenOn_IsRefusedSayingSo()
+    {
+        var refused = Assert.Throws<ArgumentException>(() => new EngineSettings(new PlayerSettings(), []));
+
+        Assert.That(refused!.Message, Does.Contain("display"));
+    }
+}

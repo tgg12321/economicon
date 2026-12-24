@@ -31,5 +31,11 @@ public sealed class ChoiceSetting
     public string Default => _slot.Options[(int)_slot.Default];
 
     /// <summary>Which option the player has it set to now. Reading it costs nothing on a frame.</summary>
-    public string Chosen => _slot.Options[(int)_settings.ValueAt(_slot.Row)];
+    public string Chosen => _slot.Options[ChosenIndex];
+
+    /// <summary>
+    /// Where the chosen option stands in <see cref="Options"/>, which is the value itself: what a reader on
+    /// a frame compares, having no text to compare.
+    /// </summary>
+    public int ChosenIndex => (int)_settings.ValueAt(_slot.Row);
 }

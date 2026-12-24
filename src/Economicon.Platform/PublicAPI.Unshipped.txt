@@ -504,3 +504,16 @@ Economicon.Platform.WindowMode.BorderlessFullscreen = 1 -> Economicon.Platform.W
 Economicon.Platform.WindowMode.Maximized = 2 -> Economicon.Platform.WindowMode
 Economicon.Platform.WindowMode.Windowed = 0 -> Economicon.Platform.WindowMode
 static Economicon.Platform.WindowPlace.InTheMiddleOf(Economicon.Platform.Display display, int width, int height) -> Economicon.Platform.WindowPlace
+Economicon.Platform.ChoiceSetting.ChosenIndex.get -> int
+Economicon.Platform.EngineSettings
+Economicon.Platform.EngineSettings.ApplyAnyChange(Economicon.Platform.Window! window) -> bool
+Economicon.Platform.EngineSettings.Display.get -> Economicon.Platform.Display
+Economicon.Platform.EngineSettings.EngineSettings(Economicon.Platform.PlayerSettings! settings, System.Collections.Generic.IReadOnlyList<Economicon.Platform.Display>! displays) -> void
+Economicon.Platform.EngineSettings.InterfaceScalePercent.get -> int
+Economicon.Platform.EngineSettings.Mode.get -> Economicon.Platform.WindowMode
+const Economicon.Platform.EngineSettings.InterfaceScaleWhenUnchanged = 100 -> int
+const Economicon.Platform.EngineSettings.LargestInterfaceScale = 300 -> int
+const Economicon.Platform.EngineSettings.SmallestInterfaceScale = 50 -> int
+static Economicon.Platform.EngineSettings.DisplayId.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.EngineSettings.InterfaceScaleId.get -> Economicon.Core.NamespacedId
+static Economicon.Platform.EngineSettings.WindowModeId.get -> Economicon.Core.NamespacedId
