@@ -53,14 +53,15 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
     /// <summary>
     /// The report of <paramref name="id"/> in <paramref name="reportsFolder"/>, or none where that folder
     /// holds no such report. An id is a report folder's own name and nothing else, so no path out of the
-    /// reports folder is one.
+    /// reports folder is one; the separator a shell leaves on the end of a folder name is not part of it.
     /// </summary>
     public static ReportOnDisk? Named(string reportsFolder, string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportsFolder);
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-        return ReportFolderName.IsOne(id) ? At(Path.Combine(reportsFolder, id)) : null;
+        var name = WithoutTheSeparatorOnTheEnd(id);
+        return ReportFolderName.IsOne(name) ? At(Path.Combine(reportsFolder, name)) : null;
     }
 
     /// <summary>
@@ -77,10 +78,16 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
 
     private static ReportOnDisk Read(string folder)
     {
-        var full = Path.GetFullPath(folder);
+        var full = WithoutTheSeparatorOnTheEnd(Path.GetFullPath(folder));
         var id = Path.GetFileName(full);
         return new ReportOnDisk(id, full, ReportFolderName.WhenItWasWritten(id));
     }
+
+    // A folder name a shell completed ends in a separator, and the name of such a path is nothing at all.
+    // Either separator: both are separators on Windows, and whoever names a report hands over the one they
+    // were given (PrivateText does the same with the folders it replaces).
+    private static string WithoutTheSeparatorOnTheEnd(string path) =>
+        Path.TrimEndingDirectorySeparator(path);
 
     // A folder that is not there yet is the usual case, and one this process may not read is a reports
     // folder a game named badly: neither is a failure of the reading, as a start's own look at the folder

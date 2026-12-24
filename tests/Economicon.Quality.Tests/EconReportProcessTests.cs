@@ -129,7 +129,7 @@ public class EconReportProcessTests
             Assert.That(manifest.GetProperty("tick").GetInt64(), Is.EqualTo(TickReached));
             Assert.That(log.GetProperty("records").GetInt32(), Is.EqualTo(TickReached));
             Assert.That(
-                log.GetProperty("shown")[^1].GetProperty("tick").GetInt64(),
+                TheLastOf(log.GetProperty("shown")).GetProperty("tick").GetInt64(),
                 Is.EqualTo(TickReached),
                 "the last record of the log is the last tick the run reached");
             Assert.That(
@@ -254,6 +254,8 @@ public class EconReportProcessTests
             Assert.That(econ.StandardOutput, Is.Empty);
         });
     }
+
+    private static JsonElement TheLastOf(JsonElement list) => list[list.GetArrayLength() - 1];
 
     private static string[] ErrorsIn(JsonElement reports) =>
         [.. reports.EnumerateArray().Select(static report => report.GetProperty("error").GetString() ?? "")];

@@ -234,6 +234,34 @@ public class ReportCommandTests
     /// file the command line named is the answer in both cases, which is a usage error as a replay of a file
     /// this build cannot read is (ExitCode).
     /// </summary>
+    /// <summary>
+    /// A report may have been sent here by anyone, so its manifest is external data: a log file named
+    /// outside the report's own folder is not read, and the reader is told why rather than being handed
+    /// whatever that path reaches.
+    /// </summary>
+    [Test]
+    public void ReportRead_OfAManifestNamingALogOutsideTheReport_ReadsNoRecordsAndSaysSo()
+    {
+        var folder = AFinishedReport(TheFirstReport);
+        var elsewhere = Path.Combine("..", TheSecondReport, Log);
+        File.WriteAllText(
+            Path.Combine(folder, Manifest),
+            File.ReadAllText(Path.Combine(folder, Manifest))
+                .Replace($"\"file\": \"{Log}\"", $"\"file\": \"{elsewhere.Replace("\\", "/")}\"",
+                    StringComparison.Ordinal));
+
+        var run = Run("report", "read", TheFirstReport, "--reports", _reports, "--json");
+
+        using var read = JsonDocument.Parse(run.Output);
+        var log = read.RootElement.GetProperty("recentLog");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(log.GetProperty("shown").GetArrayLength(), Is.Zero);
+            Assert.That(log.GetProperty("problem").GetString(), Is.Not.Null.And.Not.Empty);
+        });
+    }
+
     [TestCase("this is not a manifest")]
     [TestCase("""{"formatVersion": 1000, "uncleanExit": false}""")]
     public void ReportRead_OfAManifestThisBuildCannotRead_SaysSoAsAUsageError(string written)
@@ -279,6 +307,10 @@ public class ReportCommandTests
     [TestCase("report", "list", "--reports")]
     [TestCase("report", "list", TheFirstReport)]
     [TestCase("report", "read", TheFirstReport, "--limit", "none")]
+    [TestCase("report", "read", TheFirstReport, "--limit", "1")]
+    [TestCase("report", "read", TheFirstReport, "--skip", "1")]
+    [TestCase("report", "list", "--log-records", "1")]
+    [TestCase("report", "read", TheFirstReport, TheSecondReport)]
     [TestCase("report", "the-cellar")]
     public void Report_GivenSomethingThatIsNoCommandLine_PrintsItsUsage(params string[] arguments)
     {

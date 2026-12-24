@@ -918,3 +918,111 @@ already in the report's list of what the run had loaded.
   `CodePack.Hashed`.
 - A mod that holds the lines thread past its share stops the mods after it from being asked. A reader sees
   the mods that answered and the one that held it up, and nothing about the rest.
+
+## 2026-12-24 - T8: List and read reports from econ as JSON
+
+`econ` gained a `report` verb with two halves. `econ report list` prints every report a folder holds,
+newest first, each with its id, the time its name carries, whether the run ended properly at all, the error
+in one bounded line and the mod it was raised in, under a total and with `--limit` and `--skip` for paging.
+`econ report read <id or folder>` prints one report whole: the manifest word for word, the records of the
+run's own log up to `--log-records` (the last ones, nearest the crash), and the paths and sizes of every
+other file in the folder rather than their bytes. Both print source-generated JSON with `--json` and text
+without it, both draw nothing, and `--reports <folder>` points either at a game's own reports folder.
+
+The reading side of a report folder is the engine's: `ReportOnDisk.In`, `.Named` and `.At` answer which
+folders in a reports folder this engine wrote, where they are and when, and `ReportOnDisk.FormatVersion` is
+the shape this build reads. `econ` opens the manifest through those and knows no file name of a report.
+
+### Decision: how much of a manifest the verb takes apart (T8, 2026-12-24)
+**Options:**
+- *Pass the manifest on word for word, read five fields out of it (chosen).* `econ report read` prints the
+  manifest as a nested object of its answer and takes nothing apart; the listing reads only
+  `formatVersion`, `uncleanExit`, `error.type`, `error.message`, `modThatRaisedIt` and `recentLog.file`
+  (`src/Economicon.Cli/WhatTheManifestSays.cs`). A field a later build adds to the manifest reaches a
+  reader with nothing here changing - which T7 showed is the live case, since it added three fields to a
+  shape that stayed version 1.
+- *Mirror every field of the manifest in records of the verb's own.* The whole manifest as typed records
+  (engine, facts, machine, the error chain, the mods, the mod lines), serialized by the generated writer
+  like every other verb's answer. It reads the same from outside, and the generator proves each field is
+  there; but it is the manifest's shape written down a second time, and a build whose writer gained a field
+  would print a report with that field silently missing.
+
+**Sources:** the repo's own writer of this shape (`src/Economicon.Reports/CrashManifest.cs:34`, written by
+hand with `Utf8JsonWriter` because a failing process may not reflect over a type - questions.md, A2) and
+T7's own change to it (progress.md, 2026-12-24), which added `modThatRaisedIt`, `modsInTheStack` and
+`modLines` without raising the version;
+https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonelement (a `JsonElement` is written as
+the value it holds, which is what lets a generated writer carry one without reflecting over anything).
+
+**Chosen:** Pass it on. The manifest is a file this engine writes and documents, and the verb's job is to
+hand it to a reader, not to restate it; the five fields the listing needs are the only ones it reads, and
+`WhatTheManifestSays` is the single place that names any of them.
+
+### Evidence
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 620.4s (build 237.5s, fast tests 318.8s, guard scan
+63.7s; the owner's PC was 54% busy during it, so those times are the PC and not the work), run again after
+the two fixes below. 23 tests in `ReportCommandTests`, 8 in `ReportOnDiskTests`, 9 in
+`EconReportProcessTests` and 2 more in `WithoutSdlTests`, one acceptance item at a time:
+
+- the verb, its help and its codes: `Report_GivenSomethingThatIsNoCommandLine_PrintsItsUsage` (ten command
+  lines), `Help_NamesEveryExitCodeTheVerbsOwnUsageWrites`, the four new rows of `EveryExitCodeTests`, and
+  `ReportList_WithSdlUnloadable_ListsTheReportsFolder` with
+  `ReportRead_WithSdlUnloadable_ReadsInTheReportsFolder` in the project that makes SDL unloadable;
+- the listing: `ReportList_WithTheReportsOfTwoRuns_PrintsTheNewestFirstWithWhatEachRunCameTo`,
+  `ReportList_AskedForOneReportPastTheFirst_PrintsThatPageAndTheTotal`,
+  `ReportList_WithADamagedReportAndAnUnfinishedOne_ListsThemBothAndSaysWhatIsWrong`,
+  `ReportList_WithoutJson_PrintsTheTotalAndOneLineAReport`, and `ReportOnDiskTests` for the order reports
+  come in and the time in a report's own name;
+- the read: `ReportRead_ByTheIdOfAFinishedReport_GivesTheManifestTheWholeErrorChainTheLogAndTheOtherFiles`,
+  `ReportRead_ByTheFolderOfAReportCarriedOffSomewhereElse_ReadsItThere`,
+  `ReportRead_AskedForFewerLogRecordsThanTheReportHolds_GivesTheLastOfThemAndCountsTheRest`,
+  `ReportRead_OfAReportTheRunNeverFinished_SaysSoAndStillNamesWhatReachedTheFolder`;
+- the process tests, on the reports of real crashed processes (`Economicon.CrashSmoke` crashes, the built
+  `econ` reads what it left): the nine in `EconReportProcessTests` cover an empty reports folder, two runs'
+  reports, a page of them, a report folder moved elsewhere, an id no report has, a damaged manifest
+  (refused on the read, still listed), a report whose run never finished it, and a manifest nothing can
+  open.
+
+**Looked at, not only tested.** Crashed `Economicon.CrashSmoke` on the simulation thread for real and read
+what it left with the built `econ`. `report list` printed one line: the id, `2026-12-24 18:04:07Z` and
+`System.InvalidOperationException: The till would not open on the simulation thread.`. `report read --json
+--log-records 2` printed one line of JSON holding the manifest as the file has it (tick 7, thread
+simulation, the stack with the home folder replaced), `log.jsonl` with its path and 798 bytes, and 7 log
+records of which the last two were shown with `notShown` 5. `econ help` lists the verb with its five
+options and four codes, and the formats list now names `crash.json` beside its new document.
+
+### Two things that look found, both fixed with a test
+- A folder name a shell completes ends in a separator, and the file name of such a path is nothing at all:
+  `econ report read crash-20261224-180407-d0a799/` answered "no crash report". Both `Named` and `At` now
+  trim that separator (`NamedOrAt_WithTheSeparatorAFolderNameMayEndWith_StillAnswersThatReport`).
+- A manifest naming its log file outside the report folder would have been read from wherever that path
+  reached: a report may be sent here by anyone, so a log that is not a plain file of the report's own
+  folder is now not read at all and the reader is told why
+  (`ReportRead_OfAManifestNamingALogOutsideTheReport_ReadsNoRecordsAndSaysSo`).
+
+**Notes for review, with reasons.** No new ones from this task.
+`src/Economicon.Reports/PublicAPI.Unshipped.txt` gained `ReportOnDisk` and its three finders: the engine's
+own way to find a report on disk, which `econ` reads reports through and a game's own crash screen would
+reach the same way. The manifest's shape constant moved from `CrashManifest.FormatVersion` to
+`CrashManifest.Format`, which is how every writer of a file the engine ships declares its own, so that
+`econ help` advertises this format beside the others (`docs/formats/crash-report-file.md`, new).
+
+**Routine choices** (one line each). `--limit` and `--skip` over `--from`, because `econ content`'s
+listings already read that way and this listing is of the same kind. One page holds twenty reports, which
+is every report a folder keeps, so the usual listing is the whole of it. The last log records rather than
+the first, because the run was logging up to the moment it crashed. A damaged manifest is a usage error and
+one nothing can open is an engine error, as a replay this build cannot read is the first and a snapshot
+that cannot be read at all is the second. A report whose run never wrote the manifest is read as ok with
+`finished` false, because that is an answer about the run and not a failure of the asking. `--limit` and
+`--skip` beside a read, and `--log-records` beside a listing, are refused rather than passed over, as
+`econ content` refuses an option that belongs to another of its halves. The folder naming moved out of
+`CrashReport` into `ReportFolderName` because reading a report's name back put that file over the 400-line
+limit.
+
+**Follow-ups noticed (not tasks).**
+- The verb's JSON escapes `+` and `<` the way every other verb's `--json` does, so the manifest reads less
+  plainly inside the answer than it does in the file, which is written with relaxed escaping.
+- The read prints the saved path as the report holds it, with the home folder replaced; `ReportedPath`
+  would turn it back into a path a reader can open, at the cost of putting the home folder on the output.
+- Nothing lists the runs that are still going (their markers): a marker is not a report until a start turns
+  it into one, and that is what `econ report list` is about.

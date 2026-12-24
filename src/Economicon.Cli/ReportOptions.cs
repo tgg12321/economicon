@@ -155,10 +155,12 @@ internal sealed record ReportOptions
             return true;
         }
 
-        // A page of nothing is not a page: a limit says how much to show, so it is at least one.
+        // A page of nothing is not a page: a limit says how much to show, so it is at least one. Only a
+        // listing is paged, so a page beside a read is a mistake in what was asked for and not an option to
+        // pass over - the read answers about the one report it was given.
         private bool SetLimit(string value)
         {
-            if (Count(value) is not { } most || most < 1)
+            if (verb != ReportVerb.List || Count(value) is not { } most || most < 1)
             {
                 return false;
             }
@@ -169,7 +171,7 @@ internal sealed record ReportOptions
 
         private bool SetSkipped(string value)
         {
-            if (Count(value) is not { } over)
+            if (verb != ReportVerb.List || Count(value) is not { } over)
             {
                 return false;
             }
@@ -179,9 +181,10 @@ internal sealed record ReportOptions
         }
 
         // None at all is a count here: a reader that wants the manifest and the files, and none of the log.
+        // A listing holds no log records, so this one goes the other way.
         private bool SetLogRecords(string value)
         {
-            if (Count(value) is not { } many)
+            if (verb != ReportVerb.Read || Count(value) is not { } many)
             {
                 return false;
             }

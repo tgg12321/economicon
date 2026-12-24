@@ -117,6 +117,14 @@ internal static partial class ReportCommand
             return null;
         }
 
+        // A report may have been sent here by anyone, so the manifest is external data: the log is a file of
+        // the report's own folder, and a name that reaches anywhere else is not read at all.
+        if (!string.Equals(Path.GetFileName(named), named, StringComparison.Ordinal))
+        {
+            return new ReportLog(
+                named, 0, 0, 0, [], "the manifest names a log that is not a file of the report folder");
+        }
+
         string[] lines;
         try
         {
@@ -179,9 +187,11 @@ internal static partial class ReportCommand
             output.WriteLine($"  {why}");
         }
 
+        // The manifest as the file reads, which is the whole answer and is already laid out for reading:
+        // whoever asked for text asked to read it, and whoever parses it asks for --json.
         if (read.Manifest is { } manifest)
         {
-            output.WriteLine($"  {manifest.GetRawText()}");
+            output.WriteLine(manifest.GetRawText());
         }
 
         foreach (var file in read.Artifacts)

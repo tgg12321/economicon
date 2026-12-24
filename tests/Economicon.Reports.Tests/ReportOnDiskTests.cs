@@ -113,6 +113,26 @@ public class ReportOnDiskTests
         });
     }
 
+    /// <summary>
+    /// A folder name a shell completed, which ends in a separator. Whoever reads a report names its folder
+    /// by hand or by pasting what another tool printed, and both leave that separator on the end.
+    /// </summary>
+    [Test]
+    public void NamedOrAt_WithTheSeparatorAFolderNameMayEndWith_StillAnswersThatReport()
+    {
+        var folder = ReportsLeftByEarlierRuns(1)[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ReportOnDisk.Named(_reports, TheOneReportsName[0] + Path.DirectorySeparatorChar)?.Folder,
+                Is.EqualTo(folder));
+            Assert.That(
+                ReportOnDisk.At(folder + Path.AltDirectorySeparatorChar)?.Id,
+                Is.EqualTo(TheOneReportsName[0]));
+        });
+    }
+
     [Test]
     public void At_WithAFolderThatIsNotThere_AnswersNone() =>
         Assert.That(ReportOnDisk.At(Path.Combine(_reports, "no report of any run")), Is.Null);
