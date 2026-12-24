@@ -150,27 +150,6 @@ internal sealed class SoundDeviceTests
     }
 
     [Test]
-    public void Pump_WhenTheSystemMovedTheSamplesItself_SaysSoOnceAndOpensNothing()
-    {
-        var mixer = new Mixer(VoiceLimit);
-        using var device = new TestSoundDevice(_logger);
-        device.Play(mixer);
-        _ = _lines.NewMessages();
-
-        device.Report(SoundDeviceChange.Moved);
-        device.Pump(AFrameAt60Fps);
-        device.Pump(AFrameAt60Fps);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(_lines.NewMessages(), Has.Length.EqualTo(1));
-            Assert.That(device.Opens, Is.EqualTo(1));
-            Assert.That(device.Closes, Is.Zero);
-            Assert.That(device.Playing, Is.True);
-        });
-    }
-
-    [Test]
     public void Pump_WhenADeviceAppearsWhereThereWasNone_PlaysOnItAndSaysSoOnce()
     {
         var mixer = new Mixer(VoiceLimit);

@@ -11,6 +11,9 @@ namespace Economicon.Cli.Tests;
 /// what was turned away - with no window, no device and nobody listening
 /// (work/engine-audio/progress.md, T4).
 /// </summary>
+// --device opens an App, and SDL's state is process-wide with one App at a time, so this fixture never runs
+// beside another.
+[NonParallelizable]
 internal sealed class AudioCommandTests
 {
     private const string Thunder = "sounds:thunder";
@@ -20,6 +23,13 @@ internal sealed class AudioCommandTests
     private const string Master = "economicon.audio:master";
     private const string Music = "economicon.audio:music";
     private const string Effects = "economicon.audio:effects";
+
+    /// <summary>SDL's backend that takes samples at a real device's pace and plays none.</summary>
+    private const string Silent = "dummy";
+
+    // A tenth of a second: several of a device's own asks, and well inside the fast tier's second.
+    private const int FramesToHearCount = 4_800;
+    private const string FramesToHear = "4800";
 
     private static string TheEnginesAudioPack =>
         Path.Combine(AppContext.BaseDirectory, "packs", "economicon.audio");
@@ -226,6 +236,39 @@ internal sealed class AudioCommandTests
             Assert.That(output, Does.Contain("1 sound refused"));
             Assert.That(output, Does.Contain("sounds:nothing"));
         });
+    }
+
+    [Test]
+    public void Audio_OnASilentDevice_PlaysTheMixThroughItAndSaysWhatItPlayed()
+    {
+        // SDL's dummy backend takes samples at a real device's pace and plays none, so this watches a real
+        // device work without making a sound on the machine it runs on (work/engine-audio/progress.md, T7).
+        using var packs = PackFolder.Create();
+        var pack = SoundsPack(packs);
+
+        var device = Ran(["--play", Rain, "--device", Silent, "--render", FramesToHear], pack)
+            .Report.GetProperty("device");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(device.GetProperty("playing").GetBoolean(), Is.True, "no device was opened");
+            Assert.That(
+                device.GetProperty("played").GetInt64(),
+                Is.AtLeast(FramesToHearCount),
+                "the device never took the frames asked for");
+            Assert.That(device.GetProperty("underruns").GetInt64(), Is.Zero, "the frame fell behind the device");
+        });
+    }
+
+    [Test]
+    public void Audio_WithNoDeviceAsked_SaysNothingOfOneAtAllAndOpensNone()
+    {
+        using var packs = PackFolder.Create();
+        var pack = SoundsPack(packs);
+
+        var answer = Ran(["--play", Thunder], pack).Report;
+
+        Assert.That(answer.TryGetProperty("device", out _), Is.False);
     }
 
     private static (int ExitCode, JsonElement Report) Ran(string[] options, params string[] packs)

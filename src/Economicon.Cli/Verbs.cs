@@ -41,7 +41,7 @@ internal static partial class Verbs
             "Loads a set of content packs' sounds, music and buses through the API a game uses, plays the "
                 + "sounds and tracks named, and says what is playing: every voice with its sound, its bus, "
                 + "its volume, its pitch and whether it loops, every bus with its volume and mute, and every "
-                + "sound that was turned away with the reason. No audio device is opened and nothing is heard.",
+                + "sound that was turned away with the reason. No audio device is opened unless --device asks for one.",
             "<pack>...",
             [
                 VerbOption.Alone("--json", "Print what is playing as JSON instead of as text."),
@@ -49,6 +49,7 @@ internal static partial class Verbs
                 new("--music", "pack:name", "Start this music track; a second one cross-fades from the first."),
                 new("--render", "frames", "Mix this many frames before answering, so a decoder's work shows."),
                 new("--voices", "count", "How many sounds the mixer plays at once, 64 by default."),
+                new("--device", "[backend]", "Play the mix on the machine's own device; name \"dummy\" for a silent one."),
                 new("--from", "n", "Which refusal the printed page of them starts at."),
                 new("--limit", "n", "How many refusals to print before the total."),
             ],

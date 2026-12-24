@@ -12,13 +12,6 @@ public enum SoundDeviceChange
     None,
 
     /// <summary>
-    /// The system moved the samples to another device of its own accord - the machine's default changed, or
-    /// the one being played on went and another took its place - and they are still being played. Nothing
-    /// has to be opened.
-    /// </summary>
-    Moved,
-
-    /// <summary>
     /// The device has gone and nothing is playing the samples. The machine's new default is opened at once;
     /// where there is none, the game goes on in silence until a device appears.
     /// </summary>

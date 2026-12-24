@@ -237,7 +237,7 @@ internal sealed class AudioStateJsonTests
     private static JsonElement Written(Mixer mixer, int from = 0, int limit = Mixer.RefusalsRemembered)
     {
         using var line = new MemoryStream();
-        AudioStateJson.Write(mixer, line, from, limit);
+        AudioStateJson.Write(mixer, device: null, line, from, limit);
         var text = Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
         return JsonDocument.Parse(text).RootElement.Clone();
     }

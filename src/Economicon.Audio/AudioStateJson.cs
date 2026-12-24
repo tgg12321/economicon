@@ -15,13 +15,17 @@ public static class AudioStateJson
     /// Writes the mixer's voices, its buses and a page of the sounds it refused.
     /// </summary>
     /// <param name="mixer">The mixer to read, on the thread that owns it.</param>
+    /// <param name="device">
+    /// The device the mix is going out of, or null for a mixer nobody is playing: with one, the line carries
+    /// what the device has played and whether it ever ran dry (work/engine-audio/progress.md, T7).
+    /// </param>
     /// <param name="output">Where the line goes.</param>
     /// <param name="from">
     /// Which refusal of the run the page starts at, counted from the first the mixer ever had. Earlier than
     /// the oldest it still holds starts at that one instead, which is what the answer's own <c>from</c> says.
     /// </param>
     /// <param name="limit">How many refusals the page holds at most.</param>
-    public static void Write(Mixer mixer, Stream output, long from, int limit)
+    public static void Write(Mixer mixer, SoundDevice? device, Stream output, long from, int limit)
     {
         ArgumentNullException.ThrowIfNull(mixer);
         ArgumentNullException.ThrowIfNull(output);
@@ -32,10 +36,30 @@ public static class AudioStateJson
         writer.WriteStartObject();
         writer.WriteNumber("voiceLimit"u8, mixer.VoiceLimit);
         writer.WriteNumber("musicVoices"u8, Mixer.MusicVoices);
+        WriteTheDevice(writer, device);
         WriteTheStarved(writer, mixer);
         WriteThePlaying(writer, mixer);
         WriteTheBuses(writer, mixer.Buses);
         WriteTheRefused(writer, mixer, from, limit);
+        writer.WriteEndObject();
+    }
+
+    // The device the samples are going out of: whether one is playing at all, which backend it came up on,
+    // how much it has played and whether the frame thread ever left it with nothing (goal.md, *No device is
+    // not a failure*). Nothing at all for a mixer no device is playing, which is what a test renders.
+    private static void WriteTheDevice(Utf8JsonWriter writer, SoundDevice? device)
+    {
+        if (device is null)
+        {
+            return;
+        }
+
+        writer.WriteStartObject("device"u8);
+        writer.WriteBoolean("playing"u8, device.Playing);
+        writer.WriteNumber("played"u8, device.Played);
+        writer.WriteNumber("ahead"u8, device.Ahead);
+        writer.WriteNumber("underruns"u8, device.Underruns);
+        writer.WriteNumber("underrunFrames"u8, device.UnderrunFrames);
         writer.WriteEndObject();
     }
 

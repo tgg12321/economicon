@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
 using Economicon.Audio;
 using Economicon.Content;
+using Economicon.Platform;
 
 namespace Economicon.Cli;
 
@@ -22,6 +24,13 @@ internal static class AudioCommand
     // 512 frames is about 10 ms at the mixer's rate: the order of block a device asks for at a time, so a
     // run that renders here asks for the mix the way a game's device would.
     private const int RenderBlockFrames = 512;
+
+    // The frame a game on this engine is held to, which is the pace a host pumps its sound device at.
+    private const float AFrameAt144Fps = 1f / 144f;
+
+    // A real device takes its samples in real time, so waiting for it to play a long --render would hang a
+    // run: past this the verb answers with what the device did play and says so in the numbers it prints.
+    private const long WaitingForTheDeviceMilliseconds = 30_000;
 
     public static int Run(string[] options, TextWriter output, TextWriter error, DefTypeRegistry defTypes)
     {
@@ -93,8 +102,39 @@ internal static class AudioCommand
             }
         }
 
-        Rendered(asked, mixer);
-        return Answered(asked, mixer, output);
+        if (!asked.OpensADevice)
+        {
+            Rendered(asked, mixer);
+            return Answered(asked, mixer, device: null, output);
+        }
+
+        return PlayedOnADevice(asked, mixer, output, error);
+    }
+
+    // Opens the machine's own device and lets it take the mix, pumping the device as a host's frame does
+    // until it has played the frames the command line asked for. Its own method, never inlined, so a run that
+    // names no device loads no SDL at all (Economicon.Cli.csproj; Economicon.Cli.WithoutSdl.Tests).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int PlayedOnADevice(
+        AudioOptions asked, Mixer mixer, TextWriter output, TextWriter error)
+    {
+        using var app = new App(createGpuDevice: false, playSound: true, audioDriver: asked.Backend);
+        using var device = new SystemSoundDevice(app);
+        if (!device.Play(mixer))
+        {
+            error.WriteLine(
+                "This machine has no playback device to open, so nothing was heard. What was playing is "
+                    + "printed all the same: no device is not a failure.");
+        }
+
+        var giveUpAt = Environment.TickCount64 + WaitingForTheDeviceMilliseconds;
+        while (device.Played < asked.Render && device.Playing && Environment.TickCount64 < giveUpAt)
+        {
+            device.Pump(AFrameAt144Fps);
+            Thread.Yield();
+        }
+
+        return Answered(asked, mixer, device, output);
     }
 
     // Mixes the frames the command line asked for, in blocks of the order a device asks for at a time, and
@@ -113,17 +153,17 @@ internal static class AudioCommand
         }
     }
 
-    private static int Answered(AudioOptions asked, Mixer mixer, TextWriter output)
+    private static int Answered(AudioOptions asked, Mixer mixer, SoundDevice? device, TextWriter output)
     {
         if (asked.AnswersInJson)
         {
             using var written = new MemoryStream();
-            AudioStateJson.Write(mixer, written, asked.From, asked.Limit);
+            AudioStateJson.Write(mixer, device, written, asked.From, asked.Limit);
             JsonAnswer.Write(output, System.Text.Encoding.UTF8.GetString(written.GetBuffer(), 0, (int)written.Length));
         }
         else
         {
-            WriteText(asked, mixer, output);
+            WriteText(asked, mixer, device, output);
         }
 
         return ExitCode.Ok;
@@ -133,8 +173,15 @@ internal static class AudioCommand
     // Written off the mixer and not off the JSON, because what a person reads of a voice is not the shape
     // the paged answer reader takes: the voices and buses are bounded by the mixer and the packs themselves,
     // and only the refusals are paged.
-    private static void WriteText(AudioOptions asked, Mixer mixer, TextWriter output)
+    private static void WriteText(AudioOptions asked, Mixer mixer, SoundDevice? device, TextWriter output)
     {
+        if (device is not null)
+        {
+            var backend = device.Playing ? SystemSoundDevice.Backend : "none";
+            output.WriteLine(FormattableString.Invariant(
+                $"device {backend}, played {device.Played} frame(s), {device.Ahead} ahead, {device.Underruns} underrun(s) over {device.UnderrunFrames} frame(s)"));
+        }
+
         output.WriteLine(FormattableString.Invariant(
             $"{Counted.Line(mixer.Playing, "voice", skipped: 0, mixer.Playing)} of {mixer.VoiceLimit}"));
         for (var at = 0; at < mixer.Playing; at++)

@@ -52,6 +52,20 @@ internal sealed class AudioOptions
     public bool AnswersInJson { get; private set; }
 
     /// <summary>
+    /// Whether to open the machine's own playback device and let it take the mix, rather than mixing here and
+    /// throwing the samples away. With it, <see cref="Render"/> is how many frames to wait for the device to
+    /// play rather than how many to mix.
+    /// </summary>
+    public bool OpensADevice { get; private set; }
+
+    /// <summary>
+    /// SDL's name of the audio backend to open the device on, or null for the one SDL picks. "dummy" takes
+    /// the samples at a real device's pace and plays none, which is how a check and an agent watch a device
+    /// work without making a sound on the machine they run on.
+    /// </summary>
+    public string? Backend { get; private set; }
+
+    /// <summary>
     /// The command line read, or null where it named something this verb does not take. A pack is named
     /// without an option, as <c>econ content</c> takes its packs.
     /// </summary>
@@ -79,6 +93,13 @@ internal sealed class AudioOptions
     {
         switch (rest)
         {
+            case ["--device", var backend, ..] when !backend.StartsWith('-'):
+                OpensADevice = true;
+                Backend = backend;
+                return 2;
+            case ["--device", ..]:
+                OpensADevice = true;
+                return 1;
             case ["--json", ..]:
                 AnswersInJson = true;
                 return 1;

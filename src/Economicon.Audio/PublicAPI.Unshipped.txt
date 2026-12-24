@@ -126,6 +126,7 @@ Economicon.Audio.SoundDevice
 Economicon.Audio.SoundDevice.Ahead.get -> int
 Economicon.Audio.SoundDevice.Dispose() -> void
 Economicon.Audio.SoundDevice.Play(Economicon.Audio.Mixer! mixer) -> bool
+Economicon.Audio.SoundDevice.Played.get -> long
 Economicon.Audio.SoundDevice.Playing.get -> bool
 Economicon.Audio.SoundDevice.Pump(float seconds) -> void
 Economicon.Audio.SoundDevice.SoundDevice(Economicon.Core.JsonLinesLogger? log = null) -> void
@@ -133,9 +134,8 @@ Economicon.Audio.SoundDevice.Take(System.Span<float> samples) -> void
 Economicon.Audio.SoundDevice.UnderrunFrames.get -> long
 Economicon.Audio.SoundDevice.Underruns.get -> long
 Economicon.Audio.SoundDeviceChange
-Economicon.Audio.SoundDeviceChange.Appeared = 3 -> Economicon.Audio.SoundDeviceChange
-Economicon.Audio.SoundDeviceChange.Gone = 2 -> Economicon.Audio.SoundDeviceChange
-Economicon.Audio.SoundDeviceChange.Moved = 1 -> Economicon.Audio.SoundDeviceChange
+Economicon.Audio.SoundDeviceChange.Appeared = 2 -> Economicon.Audio.SoundDeviceChange
+Economicon.Audio.SoundDeviceChange.Gone = 1 -> Economicon.Audio.SoundDeviceChange
 Economicon.Audio.SoundDeviceChange.None = 0 -> Economicon.Audio.SoundDeviceChange
 Economicon.Audio.SoundRefusal
 Economicon.Audio.SoundRefusal.Cause.get -> Economicon.Audio.SoundRefused
@@ -190,7 +190,7 @@ override Economicon.Audio.SoundDef.GetHashCode() -> int
 override Economicon.Audio.SoundDef.ToString() -> string!
 override Economicon.Audio.SoundRefusal.GetHashCode() -> int
 override Economicon.Audio.Voice.GetHashCode() -> int
-static Economicon.Audio.AudioStateJson.Write(Economicon.Audio.Mixer! mixer, System.IO.Stream! output, long from, int limit) -> void
+static Economicon.Audio.AudioStateJson.Write(Economicon.Audio.Mixer! mixer, Economicon.Audio.SoundDevice? device, System.IO.Stream! output, long from, int limit) -> void
 static Economicon.Audio.Bus.operator !=(Economicon.Audio.Bus left, Economicon.Audio.Bus right) -> bool
 static Economicon.Audio.Bus.operator ==(Economicon.Audio.Bus left, Economicon.Audio.Bus right) -> bool
 static Economicon.Audio.BusDef.operator !=(Economicon.Audio.BusDef? left, Economicon.Audio.BusDef? right) -> bool

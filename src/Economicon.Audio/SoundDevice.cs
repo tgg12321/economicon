@@ -72,6 +72,12 @@ public abstract partial class SoundDevice : IDisposable
     public long UnderrunFrames => Volatile.Read(ref _underrunFrames);
 
     /// <summary>
+    /// Sample frames the device has taken and played, which is how a host or an agent sees that a device is
+    /// really asking for sound rather than sitting there open.
+    /// </summary>
+    public long Played => Volatile.Read(ref _taken) / Mixer.Channels;
+
+    /// <summary>
     /// Sample frames mixed and waiting for the device, which says how long a frame may stall before the
     /// device runs dry.
     /// </summary>
@@ -219,28 +225,21 @@ public abstract partial class SoundDevice : IDisposable
     [LogMessage(LogLevel.Information, "No sound device to play on: the game goes on in silence")]
     private static partial void NoDevice(JsonLinesLogger log);
 
-    [LogMessage(LogLevel.Information, "The system moved the sound to another device, which is playing it now")]
-    private static partial void MovedBySystem(JsonLinesLogger log);
-
     [LogMessage(LogLevel.Information, "The sound device has gone; sound is playing on the machine's new default")]
     private static partial void PlayingOnTheNewDefault(JsonLinesLogger log);
 
     [LogMessage(LogLevel.Information, "A sound device has appeared; sound is playing on it again")]
     private static partial void PlayingOnTheOneThatAppeared(JsonLinesLogger log);
 
-    // One line per change, which is what a host reading the log sees: the device moved by itself, or it went
-    // and was replaced, or one turned up where there had been none. A change that leaves the machine with no
-    // device at all says so with the line Play says it with, so a run with no sound reads the same however it
-    // came to have none.
+    // One line per change, which is what a host reading the log sees: the device went and the machine's
+    // current default took over, or one turned up where there had been none. A change that leaves the machine
+    // with no device at all says so with the line Play says it with, so a run with no sound reads the same
+    // however it came to have none.
     private void Follow(SoundDeviceChange change)
     {
         switch (change)
         {
             case SoundDeviceChange.None:
-                return;
-
-            case SoundDeviceChange.Moved:
-                Said(MovedBySystem);
                 return;
 
             case SoundDeviceChange.Gone:
