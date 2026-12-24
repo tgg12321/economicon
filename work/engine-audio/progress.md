@@ -1286,3 +1286,132 @@ Written up for the owner as A11.
   every other check. It asks a real device for a tenth of a second of sound and holds the frame thread to
   keeping up with it, so a loaded machine can starve it. Nothing of T8 touches that path; the test is where a
   flake on a busy PC would show, and it is worth watching on CI before the goal is finished.
+
+## 2026-12-24 - T9: Prove a data mod and a code mod reach sound, and give the sample one
+
+### What was built, and the evidence
+
+- **`WidgetBell`**, in `testmods/TestMod.Presentation`: the stand-in presentation mod's own sounds, a mixer
+  and a pack sounds reader built from the engine's public audio API alone, the way `WidgetShopfront` draws
+  pictures from it. The mod project now references `Economicon.Audio` directly rather than reaching it
+  through the host.
+- **`samples/SampleSoundPack`** and **`samples/SampleSoundModPack`**: what the sample's scene sounds like, as
+  two data packs of their own. The first holds `sample.sound:chime` (a sound effect) and `sample.sound:theme`
+  (a streamed, looping track), each naming a bus of the engine's own audio pack. The second is data only: it
+  ships a chime of its own at the same path, adds `sample.sound.mod:bell` under its own name, and patches the
+  effects bus to a quarter volume.
+- **`SceneSounds`**, in `samples/SampleScene.Presentation`: the scene's mixer, sounds and track. `SceneView`
+  takes one and plays the chime from the frame that saw the recolour press, which is after the pump reads the
+  input and before the host mixes the frame's block.
+- **`GameHost.OpenSound(Mixer)`** and the host's `playsSound`: a host built with the platform's sound side
+  started opens the machine's own default device, owns it and closes it before its App. A host built without
+  it says so rather than opening nothing (T7's follow-up asked for exactly this).
+- **`SampleScene.Run --sound`**: the sample's switch. Off unless the line asks for it, so every capture test
+  stays silent; `econ`-style def types for sound, music and buses are registered by the sample's own module.
+
+- **The fast check: GREEN** (build 75.1s, fast tests 169.0s, guard scan 8.1s), with 73% of this PC in use by
+  other programs. No new "Notes for review" line beyond the three declared public API files below.
+- Each acceptance item and the test that proves it:
+  - *a data-only pack replaces one of the sample pack's sounds and adds one of its own*:
+    `PlayTheChime_WithTheDataModLoaded_PlaysTheModsFileUnderTheScenesOwnIdAtTheBusItTurnedDown` renders the
+    chime out of the modded load and holds every sample to the mod pack's own committed file, and separately
+    asserts the samples are *not* the scene pack's file at the same gain, so a load resolving the ID to the
+    wrong pack fails. `Play_ForTheSoundOnlyTheDataModAdds_IsPlayedWithTheModAndRefusedWithoutIt` plays the
+    added ID through `PackSounds`, the public path a code mod takes to a sound no code names, and holds the
+    unmodded load to refusing it as an unknown sound.
+  - *the same pack patches a bus def, which changes the rendered mix*:
+    `PlayTheChime_WithTheScenesOwnPacksAlone_PlaysTheSoundPacksFileAtTheVolumeItsDefAsksFor` is the "before":
+    the chime at the 0.5 its def asks for. The modded test above is the "after": the same def's 0.5 times the
+    0.25 the mod patched onto the bus. Reverting the patch to 1 fails both of the modded tests, which is how
+    the pair was checked.
+  - *`TestMod.Presentation` plays a sound of its own through the public API only*:
+    `ChimeIn_ForTheSoundOnlyThisModShips_PlaysTheModsOwnFile` and
+    `Ring_ForTheBellTheBaseGameShips_PlaysThatPacksFile` render the mod's mixer and hold each sound to its own
+    pack's file; making `Ring` play the chime instead fails the first of them.
+    `PresentationArchitectureTests` already lists `src/Economicon.Audio`, so
+    `PresentationMod_HasOnlyPublicAccessToEnginePresentation` covers the new reference with no change.
+  - *the visible sample plays a sound effect and a music track, each made by code with its source recorded
+    beside the file*: `SampleSceneSound_OnTheFrameTheScenesBoundKeyWasPressedIn_PlaysTheChimeItsPacksHold`
+    presses the key the sample's packs bind on an offscreen host and reads the chime out of the mixer, with
+    the samples rendered to memory, and asserts a frame nobody pressed anything in plays nothing. How each
+    file was made, down to its frequencies, envelope, rate and encoder, is in a README beside it in its pack,
+    with the licence (AGPL-3.0-only - both are this repository's own, written by code).
+  - *the sample opens a device only when its own switch asks for it*: `Parse_WithTheSoundSwitch_AsksForADevice`
+    and `Parse_WithNoSoundSwitch_AsksForNoDevice`; `OpenSound_OnAHostNotBuiltToPlaySound_SaysSoRatherThan`
+    `OpeningADevice` holds the host to refusing a device it was not built for. Nothing but the parser's own
+    test names `--sound`, so every capture test runs the program without it.
+- **Looked at, not only tested.**
+  - `econ content validate packs/economicon.audio samples/SampleSoundPack samples/SampleSoundModPack` printed
+    the three packs in load order with the reason for each place, every field of all three sound defs with its
+    pack, file and line, and **no faults** - and that verb's sound check reads and decodes every sound file and
+    opens every track, so the committed files are checked whole, not merely named.
+  - `econ audio packs/economicon.audio samples/SampleSoundPack samples/SampleSoundModPack --play`
+    `sample.sound:chime --play sample.sound.mod:bell --music sample.sound:theme --device dummy --render 48000`
+    `--json` printed the track on the music bus looping and 32,768 frames ahead, the effects bus at
+    `"gain":0.25` from the mod's patch, and the device with `"blocks":101,"played":49040,"underruns":0`. The
+    one starved stretch at the start is the ring filling before the device pulls, which T6 wrote up.
+  - The sample itself, with its switch on:
+    `dotnet run --project samples/SampleScene.Run -- --capture <file.png> --tick 2 --press --sound --variant`
+    `modded` reported `"sound":{"voicesPlaying":3,"voicesRefused":0,"blocksMixed":17,"framesPlayed":4833,`
+    `"framesAhead":3871,"underruns":0}` on this PC, over the seven packs a modded run loads, through SDL's
+    own device on the owner's hardware. The same line without `--sound` reported `"sound":null` and loaded
+    four packs: no mixer, no device, nothing heard.
+
+### Decision: where the sample's sound defs live (T9, 2026-12-24)
+**Options:** *In the pack holding the scene's look* (`SampleScenePack`), where the rest of the scene's
+presentation content is. Tried first and working, but `econ content validate` over that pack stops at the
+material and input-binding defs, whose def types the engine's command line deliberately does not register
+(work/m4-sample/questions.md, A2): the load reports two `unknown-def-type` faults and never reaches the stage
+that reads sound files, so the sample's committed sound would have been checked by nothing but its own tests.
+*In the sample's base pack*, which `econ content validate` already reads green in CI
+(`.github/sample-validation.ps1`): rejected, because the base pack is opened with the simulation modules alone
+in several places (`PackRulesTrail`, the canonical-content and def-schema tests), none of which register the
+sound def types, and a dependency on the engine's audio pack would make every load of that pack alone report a
+missing dependency. *Two packs of its own*, depending on the engine's audio pack and nothing else.
+**Sources:** The three runs of `econ content validate` above, on this PC, 2026-12-24; `ModuleCatalog.OfTheEngine`,
+which holds `AudioDefsModule` and no render one; `PackRulesTrail` (sim modules only); `SampleValidationTests`
+and `.github/sample-validation.ps1` for what CI validates.
+**Chosen:** Two packs of their own, `sample.sound` and `sample.sound.mod`, each a pack root with no inner
+folder, as the look packs are. Every def type they use is one the engine's command line knows, so validate
+reads them whole; no existing load of any other pack changes; and the mod half is still data only. The cost is
+two more pack folders in the sample's load order, which is also what makes the mod proof read plainly.
+
+### Routine choices (one line each)
+
+- **`SceneView` takes a nullable `SceneSounds` rather than a callback for the press**: the view already reads
+  the bound action's press for its marker, so the scene's own answer to a press belongs in the same place, and
+  a run with no sound passes null and reaches nothing.
+- **The sound files are generated, not recorded**: the goal puts any creative choice of sound out of scope, so
+  the sample needs something audible and nothing more; the same throwaway tool that wrote the audio test
+  fixtures (`OggVorbisEncoder` 1.2.2, MIT, never a dependency of the engine) wrote the track.
+- **The track is 8 seconds of a four-note figure, each note a whole number of cycles under a raised-cosine
+  envelope**: every note begins and ends at silence, so the last frame meets the first and the loop has no
+  click; 29,697 bytes packed.
+- **`TestMod.Presentation.Tests` links the audio tests' fixtures** rather than copying them, as
+  `Economicon.Host.Tests` already does: one scratch pack writer and one def-file writer for all three suites.
+- **The expected samples in the sample's tests are read from the committed WAVE files**: a test states what
+  the pack holds rather than recomputing the tone the generator wrote, so a replaced or corrupt file fails.
+- **`SampleSceneArguments.Parse` grew a `ReadSwitch` helper**: the third valueless option pushed it past the
+  50 lines the build allows.
+
+### Notes for review, with their reasons
+
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `GameHost.OpenSound(Mixer)` and the constructor's
+  `playsSound`, which is how a game opens the machine's own device.
+- `samples/SampleScene.Presentation/PublicAPI.Unshipped.txt`: `SceneSounds`, and the `SceneView` constructor
+  taking one.
+- `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt`: `WidgetBell`, the mod's own sounds.
+
+### Follow-ups noticed
+
+- **CI does not validate the sample's sound packs.** `.github/sample-validation.ps1` runs two loads, and
+  `SampleValidationTests` writes its stand-in reports keyed by how many pack folders a load was given, so a
+  third load means a third stand-in report and a changed success message. The sample's sound content is
+  checked on every fast check instead, through the same `PackSounds.Load` and `PackMusic.Load` the verb uses
+  (`SceneSoundsTests` asserts the load is clean). Worth a third load in that script.
+- **`econ content validate` cannot read the sample's look packs.** Two `unknown-def-type` faults for
+  `engine:material` and `engine:input-binding` (A2 of m4-sample) predate this goal and are why the sound went
+  into packs of its own. A render def types module in `ModuleCatalog.OfTheEngine`, beside the audio one T4
+  added, would close it.
+- The host's own device is opened on the thread that owns the host, as SDL requires, and a device that is
+  unplugged mid-run is handled by `SystemSoundDevice` (T7). Nothing of the sample exercises that by hand.

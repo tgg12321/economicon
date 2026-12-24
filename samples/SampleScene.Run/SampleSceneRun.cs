@@ -2,7 +2,6 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -123,8 +122,8 @@ internal static class SampleSceneRun
         using var packs = OpenPacks(arguments.Modded, content);
 
         // Before the host, so the host goes first and its device stops taking samples before the files the
-        // track streams from are closed. Null unless the line asked for sound, and then no frame, no load and
-        // no line of this program reaches a sound at all.
+        // track streams from are closed. Null unless the line asked for sound, and then nothing is loaded,
+        // no device is opened and no frame plays anything.
         using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
         var windowed = arguments.Capture is null;
         using var host = TheHost(log, arguments, packs, windowed);
@@ -161,9 +160,7 @@ internal static class SampleSceneRun
     }
 
     // Opens the machine's own sound device and starts the track, for a run whose line asked for sound. No
-    // device is not a failure: the log says so once and the run goes on drawing in silence. Its own method,
-    // never inlined, so a run that asked for no sound never reaches a line naming the audio assembly.
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    // device is not a failure: the log says so once and the run goes on drawing in silence.
     private static void StartTheSound(GameHost host, SceneSounds? sounds)
     {
         if (sounds is null)

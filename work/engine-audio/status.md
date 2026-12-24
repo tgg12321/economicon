@@ -1,3 +1,3 @@
-**Now:** The game plays sounds as things happen, and the world turns out the same; 8 of 10 steps done
+**Now:** Sound reaches mods and the sample; only the speed measurement on your PC is left
 **Health:** on-track
-**Updated:** 2026-12-24T15:10:52Z
+**Updated:** 2026-12-24T16:25:00Z
