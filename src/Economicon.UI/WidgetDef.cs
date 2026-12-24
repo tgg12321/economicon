@@ -16,8 +16,15 @@ namespace Economicon.UI;
 /// Each kind reads the properties it wants and leaves the rest alone (<see cref="WidgetType.StateFrom"/>), so
 /// the engine's kinds and a mod's kind go down one path and nothing switches on a kind.
 /// </para>
+/// <para>
+/// Not sealed, so a kind whose properties the engine has no name for declares a record of its own deriving
+/// from this one, registers it as a def type beside its kind, and reads it back in
+/// <see cref="WidgetType.StateFrom"/>. The loader binds that record and the stage below reads every field
+/// here off it, so a widget of a mod's kind is checked, patched and built down the one path an engine kind's
+/// goes down (work/m5-layout-files/progress.md, the T7 decision).
+/// </para>
 /// </remarks>
-public sealed record WidgetDef
+public record WidgetDef
 {
     /// <summary>
     /// The <c>pack:name</c> of the screen this widget is on, which a screen def of the load declares. Widgets

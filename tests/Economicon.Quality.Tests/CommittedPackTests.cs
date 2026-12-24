@@ -58,6 +58,10 @@ public class CommittedPackTests
         "idlegame.odd-workshops IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
+
+        // The pack of the mod that carries code of its own, whose layout file names a widget kind that mod
+        // registered (work/m5-layout-files/progress.md, T7). Its ID sorts ahead of every testpack.
+        "testmod.floor IdTieBreak -",
         "testpack.base IdTieBreak -",
         "testpack.a-mod FollowsDependency testpack.base",
         "testpack.asks-for-any-version IdTieBreak -",

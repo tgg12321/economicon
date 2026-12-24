@@ -131,3 +131,23 @@ TestMod.Presentation.OrderSlipType
 TestMod.Presentation.OrderSlipType.OrderSlipType() -> void
 static TestMod.Presentation.OrderSlip.Paper.get -> Economicon.Render.Rgba
 static TestMod.Presentation.OrderSlipType.Kind.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.ScreenModule
+TestMod.Presentation.ScreenModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+TestMod.Presentation.ScreenModule.Id.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.ScreenModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+TestMod.Presentation.ScreenModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
+TestMod.Presentation.ScreenModule.ScreenModule() -> void
+TestMod.Presentation.ScreenModule.Version.get -> Economicon.Sim.ModuleVersion
+TestMod.Presentation.WarmthBarDef
+TestMod.Presentation.WarmthBarDef.Equals(TestMod.Presentation.WarmthBarDef? other) -> bool
+TestMod.Presentation.WarmthBarDef.Warmest.get -> long
+TestMod.Presentation.WarmthBarDef.Warmest.init -> void
+TestMod.Presentation.WarmthBarDef.WarmthBarDef() -> void
+override TestMod.Presentation.WarmthBarDef.<Clone>$() -> TestMod.Presentation.WarmthBarDef!
+override TestMod.Presentation.WarmthBarDef.Equals(object? obj) -> bool
+override TestMod.Presentation.WarmthBarDef.GetHashCode() -> int
+override TestMod.Presentation.WarmthBarDef.ToString() -> string!
+override sealed TestMod.Presentation.WarmthBarDef.Equals(Economicon.UI.WidgetDef? other) -> bool
+static TestMod.Presentation.WarmthBarDef.operator !=(TestMod.Presentation.WarmthBarDef? left, TestMod.Presentation.WarmthBarDef? right) -> bool
+static TestMod.Presentation.WarmthBarDef.operator ==(TestMod.Presentation.WarmthBarDef? left, TestMod.Presentation.WarmthBarDef? right) -> bool
+static TestMod.Presentation.WarmthBarType.WidgetDefType.get -> Economicon.Core.NamespacedId

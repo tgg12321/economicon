@@ -733,7 +733,6 @@ Economicon.UI.WidgetBinding.Shows(Economicon.UI.CheckboxWidget! widget) -> void
 Economicon.UI.WidgetBinding.Shows(Economicon.UI.TextWidget! widget) -> void
 Economicon.UI.WidgetBinding.WidgetBinding() -> void
 Economicon.UI.WidgetDef
-Economicon.UI.WidgetDef.<Clone>$() -> Economicon.UI.WidgetDef!
 Economicon.UI.WidgetDef.BelongsTo.get -> string?
 Economicon.UI.WidgetDef.BelongsTo.init -> void
 Economicon.UI.WidgetDef.Binding.get -> string?
@@ -742,7 +741,6 @@ Economicon.UI.WidgetDef.Columns.get -> System.Collections.Generic.IReadOnlyList<
 Economicon.UI.WidgetDef.Columns.init -> void
 Economicon.UI.WidgetDef.Command.get -> string?
 Economicon.UI.WidgetDef.Command.init -> void
-Economicon.UI.WidgetDef.Equals(Economicon.UI.WidgetDef? other) -> bool
 Economicon.UI.WidgetDef.HeaderHeight.get -> Economicon.UI.PixelsDef?
 Economicon.UI.WidgetDef.HeaderHeight.init -> void
 Economicon.UI.WidgetDef.HeaderPadding.get -> Economicon.UI.PixelsDef?
@@ -772,6 +770,7 @@ Economicon.UI.WidgetDef.WidestLine.init -> void
 Economicon.UI.WidgetDef.Width.get -> Economicon.UI.PixelsDef?
 Economicon.UI.WidgetDef.Width.init -> void
 Economicon.UI.WidgetDef.WidgetDef() -> void
+Economicon.UI.WidgetDef.WidgetDef(Economicon.UI.WidgetDef! original) -> void
 Economicon.UI.WidgetHandle
 Economicon.UI.WidgetHandle.Deconstruct(out int Widget, out int Serial) -> void
 Economicon.UI.WidgetHandle.Equals(Economicon.UI.WidgetHandle other) -> bool
@@ -1124,6 +1123,10 @@ virtual Economicon.UI.BoundRows.Invoke(int index) -> Economicon.UI.RowSource!
 virtual Economicon.UI.BoundText.Invoke(int index) -> string!
 virtual Economicon.UI.BoundTruth.Invoke(int index) -> bool
 virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
+virtual Economicon.UI.WidgetDef.<Clone>$() -> Economicon.UI.WidgetDef!
+virtual Economicon.UI.WidgetDef.EqualityContract.get -> System.Type!
+virtual Economicon.UI.WidgetDef.Equals(Economicon.UI.WidgetDef? other) -> bool
+virtual Economicon.UI.WidgetDef.PrintMembers(System.Text.StringBuilder! builder) -> bool
 virtual Economicon.UI.WidgetType.BelongsTo(Economicon.UI.WidgetTree! tree, int widget, int another) -> void
 virtual Economicon.UI.WidgetType.BelongsToAnotherWidget.get -> bool
 virtual Economicon.UI.WidgetType.Bind(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.WidgetBinding binding) -> void

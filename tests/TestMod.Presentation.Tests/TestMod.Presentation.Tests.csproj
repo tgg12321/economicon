@@ -20,7 +20,15 @@
     <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
+    <!-- Writes a folder pack and opens it through PackSet.Open and nothing else, so the fault a layout test
+         here reads is the fault a modder's own pack would get. Shared with Economicon.Content.Tests rather
+         than written twice, as Economicon.UI.Tests shares it. -->
+    <Compile Include="../Economicon.Content.Tests/TestFolder.cs" Link="TestFolder.cs" />
+    <Compile Include="../Economicon.Content.Tests/TestPacks.cs" Link="TestPacks.cs" />
     <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
     <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The committed test packs, the mod's own among them: copied beside the tests so a load reads the same
+         bytes on every machine and from a path no checkout layout decides. -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
