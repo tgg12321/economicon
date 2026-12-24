@@ -87,12 +87,13 @@ public class PresentationSuiteTests
 
     /// <summary>
     /// The refill run is held to the same maximum as the cached one, because the epic's <i>Done when</i> says
-    /// a full refill and a font load cause no frame over twice the 144 fps frame. Its bytes are reported and
-    /// not judged: rasterizing a thrashing atlas and reading a font allocate by definition, and it is the
-    /// cached run above that holds a frame to no byte at all.
+    /// a full refill and a font load cause no frame over twice the 144 fps frame. The threads it rasterizes
+    /// and reads on allocate by definition, so their bytes are reported and judged by no rule; its frame
+    /// thread is judged all the same, at zero, because no scenario-wide allowance may exempt it
+    /// (goal.md, <i>Loading and refill remain inside the measured proof</i>).
     /// </summary>
     [Test]
-    public void TextLoadRefill_IsHeldToTheSameMaximumAndReportsItsBytes()
+    public void TextLoadRefill_IsHeldToTheSameMaximumAndToNoByteOnItsFrameThread()
     {
         using var presentation = new PresentationSuite();
 
@@ -102,6 +103,8 @@ public class PresentationSuiteTests
         {
             Assert.That(refill.Budget.Maximum, Is.EqualTo(cached.Budget.Maximum));
             Assert.That(refill.MayAllocate, Is.True);
+            Assert.That(refill.TickThreadMustAllocateNothing, Is.True);
+            Assert.That(refill.BytesAllowedPerTick, Is.Zero);
             Assert.That(refill.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
             Assert.That(refill.AllocatedOnOtherThreads!.Invoke(), Is.Zero);
         });

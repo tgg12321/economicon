@@ -93,11 +93,12 @@ public sealed partial class PresentationSuite
             AllocatedOnOtherThreads = () => _textLoad?.BytesTheOtherThreadsAllocated ?? 0,
 
             // This run rasterizes a thrashing atlas and reads a font file while its frames draw, which
-            // allocates by definition, so its bytes are reported and no rule judges them (docs, design
-            // section 4.2). What holds a frame of this scene to no byte at all is the cached run above and
-            // the fast allocation test beside it; what this run is here for is the frame time of a refill
-            // and a font load.
+            // allocates by definition, so those threads' bytes are reported and no rule judges them (docs,
+            // design section 4.2). The frame thread is judged all the same, at zero: no scenario-wide
+            // allowance may exempt it (goal.md, *Loading and refill remain inside the measured proof*), and
+            // a refill the frames draw through is exactly where a byte would hide.
             MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
             WritePictures = WriteTheAtlasPages,
         };
 

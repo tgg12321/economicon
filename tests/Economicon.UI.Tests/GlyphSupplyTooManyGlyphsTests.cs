@@ -7,9 +7,10 @@ using NUnit.Framework;
 namespace Economicon.UI.Tests;
 
 /// <summary>
-/// What one frame asks for can be more than the whole atlas can hold, however it is packed. That is nobody's
-/// exception to catch in a frame: the frame draws the glyphs that are there, and the atlas leaves an error
-/// an agent can read, naming what was asked for and how big the atlas is (goal.md, *Visibility*).
+/// What one frame asks for can be more than the whole atlas can hold, however it is packed, and more than one
+/// frame is allowed to ask for at all. That is nobody's exception to catch in a frame: the frame draws the
+/// glyphs that are there, and the atlas leaves an error an agent can read, naming what was asked for and how
+/// big the atlas is (goal.md, *Visibility*).
 /// </summary>
 public class GlyphSupplyTooManyGlyphsTests
 {
@@ -24,6 +25,13 @@ public class GlyphSupplyTooManyGlyphsTests
     private const int Asked = 30;
 
     private const string AnErrorLine = "\"level\":\"error\"";
+
+    // GlyphSupply's own limit on the glyphs one frame may ask for, mirrored here because it is private: the
+    // handover rings and the set of what this frame has asked for are all made at it and none of them grows.
+    private const int MostAskedPerFrame = 1024;
+
+    // Glyphs enough that one frame runs past that limit with room to spare.
+    private const int MoreThanAFrameMayAskFor = MostAskedPerFrame + 200;
 
     [Test]
     public void Rasterize_MoreGlyphsInOneFrameThanTheAtlasCanHold_LeavesOneErrorNamingTheCountsAndTheAtlasSize()
@@ -105,6 +113,36 @@ public class GlyphSupplyTooManyGlyphsTests
         RasterizeOnAThreadOfItsOwn(supply);
         supply.StartFrame();
         Assert.That(supply.TryGet(font: 1, Size, Glyph, out _), Is.True);
+    }
+
+    // The boundary the frame thread's zero-byte rule needs: the set of what a frame asked for cannot grow
+    // (work/m4-frame-bench/goal.md), so a frame stops counting and asking once it has filled it, and the
+    // glyphs past that are drawn by the frames after it.
+    [Test]
+    public void TryGet_MoreMissingGlyphsInOneFrameThanItMayAskFor_LeavesTheRestToTheFramesAfterIt()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(pageSize: 512, pageCount: 1, Padding);
+        var supply = SupplyOf(atlas, log, BoxFonts.Ready(log.CreateLogger("engine:text")));
+
+        supply.StartFrame();
+        var missing = 0;
+        for (var glyph = Glyph; glyph < Glyph + MoreThanAFrameMayAskFor; glyph++)
+        {
+            if (!supply.TryGet(font: 0, Size, glyph, out _))
+            {
+                missing++;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(missing, Is.EqualTo(MoreThanAFrameMayAskFor), "the atlas held none of them yet");
+            Assert.That(
+                supply.Statistics.Pending,
+                Is.EqualTo(MostAskedPerFrame),
+                "the frame counted what it could ask for and no more");
+        });
     }
 
     private static GlyphSupply SupplyOf(GlyphAtlas atlas, JsonLinesLog log, FontLibrary fonts) =>

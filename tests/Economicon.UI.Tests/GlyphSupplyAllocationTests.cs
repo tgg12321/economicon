@@ -29,6 +29,10 @@ public class GlyphSupplyAllocationTests
     private const int WarmUpRuns = 4;
     private const int MeasuredRuns = 64;
 
+    // The frame the growing run starts from: one glyph, so every measured frame after the warm-up asks for
+    // more missing glyphs than any frame before it did.
+    private const int FirstFramesGlyphs = 1;
+
     [Test]
     public void StartFrameAndTryGet_GlyphsTheAtlasHoldsAfterWarmUp_AllocateNothing()
     {
@@ -77,6 +81,36 @@ public class GlyphSupplyAllocationTests
         });
 
         Assert.That(supply.Statistics.Pending, Is.EqualTo(Glyphs), "nothing rasterized them");
+        Assert.That(bytes, Is.Zero);
+    }
+
+    // The bug this catches: the set of what a frame has asked for was made empty and grew with the frame
+    // that asked for the most so far, so a screen of text whose missing glyphs keep growing - the refilling
+    // text scene, whose atlas is thrown out and filled again under it - resized it on the frame thread,
+    // hundreds of frames in.
+    [Test]
+    public void StartFrameAndTryGet_AFrameAskingForMoreMissingGlyphsThanAnyBeforeIt_AllocatesNothing()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var supply = new GlyphSupply(
+            new GlyphAtlas(PageSize, pageCount: 1, Padding),
+            BoxFonts.Ready(log.CreateLogger("engine:text")),
+            Budget,
+            log.CreateLogger("engine:text"));
+
+        var bytes = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
+        {
+            supply.StartFrame();
+            for (var glyph = FirstGlyph; glyph < FirstGlyph + FirstFramesGlyphs + run; glyph++)
+            {
+                supply.TryGet(Font, Size, glyph, out _);
+            }
+        });
+
+        Assert.That(
+            supply.Statistics.Pending,
+            Is.EqualTo(FirstFramesGlyphs + WarmUpRuns + MeasuredRuns - 1),
+            "the last frame asked for the most");
         Assert.That(bytes, Is.Zero);
     }
 

@@ -25,7 +25,10 @@ public sealed partial class GlyphSupply
 {
     /// <summary>
     /// How many glyphs one frame can ask for. A frame that needs more new glyphs than this sees the rest in
-    /// the frames after it, which is where a frame's budget would have put them anyway.
+    /// the frames after it, which is where a frame's budget would have put them anyway. It is the capacity of
+    /// the handover rings and of the set of what this frame has asked for, so neither ever grows: growing one
+    /// allocates, and the frame thread allocates nothing (work/m4-frame-bench/goal.md, *Loading and refill
+    /// remain inside the measured proof*).
     /// </summary>
     private const int AskedPerFrame = 1024;
 
@@ -44,8 +47,10 @@ public sealed partial class GlyphSupply
     private readonly int[] _placedAfterRefills = new int[AskedPerFrame];
 
     // The frame thread's own: where every glyph it can draw sits, and which ones this frame has asked for.
+    // The asked set holds AskedPerFrame keys from the moment it is made and is never filled past them, so no
+    // frame ever resizes it. Clearing a set keeps what it was made with, so every frame reuses the same room.
     private readonly Dictionary<GlyphKey, AtlasGlyph> _placed = [];
-    private readonly HashSet<GlyphKey> _askedThisFrame = [];
+    private readonly HashSet<GlyphKey> _askedThisFrame = new(AskedPerFrame);
 
     private long _asked;
     private long _taken;
@@ -164,7 +169,10 @@ public sealed partial class GlyphSupply
     /// Where a glyph sits, for the frame thread. A glyph the atlas does not hold yet is asked for and
     /// answered false: it is counted in <see cref="AtlasStatistics.Pending"/> and a later frame draws it. A
     /// glyph of a font that is still loading, or that the rasterizer could not read at all, is counted the
-    /// same way and nothing is asked for it. Allocates nothing.
+    /// same way and nothing is asked for it. Once a frame has counted as many as it can ask for the rest are
+    /// answered false and left to the frames after it, counted nowhere here and in
+    /// <see cref="TextFrameReport.GlyphsPending"/> as every other glyph a frame could not draw. Allocates
+    /// nothing.
     /// </summary>
     /// <param name="font">The number the glyph's font was registered under.</param>
     /// <param name="pixelSize">The size asked for, which <see cref="GlyphAtlas.PixelSizeFor"/> rounds.</param>
@@ -187,7 +195,9 @@ public sealed partial class GlyphSupply
             return true;
         }
 
-        if (_askedThisFrame.Add(key))
+        // Counted and asked for only while this frame has room for another: the set is never filled past
+        // what it was made with, so the frame thread never resizes it.
+        if (_askedThisFrame.Count < AskedPerFrame && _askedThisFrame.Add(key))
         {
             Volatile.Write(ref _pending, _askedThisFrame.Count);
             if (face is not null)

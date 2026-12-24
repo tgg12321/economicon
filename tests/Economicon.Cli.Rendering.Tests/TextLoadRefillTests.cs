@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Rendering.Tests;
@@ -24,6 +25,10 @@ public sealed class TextLoadRefillTests
     // The frame the second font is read at: far enough in that frames are drawing by then, far enough from
     // the last that the run goes on drawing with both fonts after it.
     private const int SecondFontAtFrame = 8;
+
+    // The frames the allocation test draws after the run above, few because each one waits for the GPU.
+    private const int WarmUpFrames = 2;
+    private const int MeasuredFrames = 60;
 
     private TextLoad _load = null!;
     private string _lastFrameJson = null!;
@@ -75,4 +80,15 @@ public sealed class TextLoadRefillTests
     [Test]
     public void RunTick_TheWholeRefillRun_ReportsNoFailureFromTheThreadItsGlyphsAreRasterizedOn() =>
         Assert.That(_load.Failure, Is.Null);
+
+    // The refilling run's frames draw while its atlas is thrown out and filled again, which allocates on the
+    // threads that rasterize and read; the frame thread itself still allocates not one byte
+    // (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof").
+    [Test]
+    public void RunTick_WhileItsAtlasIsBeingRefilled_AllocatesNothingOnTheFrameThread()
+    {
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => _load.RunTick());
+
+        Assert.That(allocated, Is.Zero);
+    }
 }
