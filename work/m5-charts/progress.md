@@ -1232,3 +1232,50 @@ test can find the bars by it.
 `origin/main` (e08d8f28, wording of the workflow only) is merged in. This is round 2: it confirms T11 and T12, each with
 a test that fails when its fix is reverted, and sweeps nothing new. T10 stays open as goal.md allows. Write the summary,
 push and stop; **do not wait for an online run**.
+
+## Adversary round 2 (2026-12-24, commit 4adee88d)
+**Verdict: SHIP.** Round 2 confirmed round 1's two fixes and swept nothing new, as the workflow asks. Its own
+`scripts/check.ps1` in a clean detached worktree was GREEN in 409.2s (build 77.9s, fast tests 212.8s, guard
+scan 113.9s; the 3s fast-test limit was not judged, other programs held 51% of this PC). The only notes for
+review were the three `PublicAPI.Unshipped.txt` files, each with its reason already in this file. Nothing of
+`.claude/`, `scripts/`, `CLAUDE.md`, `docs/agents/`, licensing or `quality/` is in the diff against
+`origin/main`, and the branch's own code range holds no suppression, skipped or removed test, or loosened
+budget.
+
+**T11 (a mod can draw a line) - confirmed.** `AddPolyline`, `RoomForPolylines` and `RoomForLinePoints` are
+public at `src/Economicon.UI/UiDrawList.cs:171,177,247` and declared in the public API file, and
+`testmods/TestMod.Presentation/WarmthSparkType.cs` is a registered kind of the mod's own that really draws a
+quad and a line through them. **Reverted** to `internal`, the build fails with exactly round 1's probe: five
+`CS1061` errors on those three members in the mod assembly, which also proves the mod has no internals access
+and is using the public API alone. Restored, the mod's 41 tests pass, 11 of them the spark's.
+
+**T12 (a note is drawn over the lines) - confirmed.** The review followed the sort key past the drawer into
+the renderer: `Renderer.DrawLine` goes through `SpriteQueue.AddLine`, which writes the key into the same array
+rectangles and glyph sprites use (`src/Economicon.Render/SpriteQueue.Lines.cs:64`), and `SpriteOrder` sorts
+that array stably, so lines really are ordered with quads and text. Clips are cut into each sprite at
+submission, so sorting afterwards cannot part an entry from its clip. **Reverted** (the tree's one call
+commented out) the picture test and both unit guards go red; it also mutated only the drawer's
+`quad.SortKey` pass-through and the picture test still caught it, so the plumbing is guarded end to end, not
+just the list's bookkeeping. The order tests, every draw-list test whose expectations the sort-key argument
+touched, and all the allocation tests are green.
+
+**Its notes (non-blocking, nothing to do).** `work/m5-charts/pictures/line-chart-tooltip.png` regenerates
+byte-identical. `src/Economicon.Cli/TypingLoad.cs` gaining `UiScene.NoLines` is the merge fixup for the new
+line-buffer argument. `UiDrawList.DrawOverTheWholeFrame()` staying internal and sticking for the frame is the
+follow-up T12 already logged; it re-confirmed every caller starts a frame first.
+
+**Its risks, recorded.** It did not run the slow tiers or the presentation suite (the local full gate below
+and CI on the pull request cover those; T10 stays held). Interleaving the two layers can split a sprite batch
+where a note overlaps lines, which no batch budget in the repo asserts against and which is T10's measurement
+to take. Its fast-test time limit was unjudged under load.
+
+### The full gate at finish
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at 4adee88d, first run: **RED in 1,352.7s** on one test,
+`PublicApiGateTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen`, whose nested gate failed on
+`ServeCommandTests.Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole`
+(`EndOfStreamException` reading past the end of the socket). Nothing of this goal is in that path: it is the
+control API's socket test, and the run had the adversary's own full gate building beside it, so two gates were
+on the PC at once. That is the flake already logged at progress.md:596 of this goal, and in
+`work/m5-data-binding/progress.md:1107` under the same two-gates-at-once condition and in
+`work/m5-keyboard-text-entry/progress.md:1213`. It passed three times out of three on its own afterwards
+(890, 781, 779 ms). The gate was then run again on the quieter PC; its result is the summary's "after" number.
