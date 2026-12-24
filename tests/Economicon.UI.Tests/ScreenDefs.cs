@@ -11,4 +11,5 @@ namespace Economicon.UI.Tests;
 /// </summary>
 [JsonSerializable(typeof(ScreenDef))]
 [JsonSerializable(typeof(WidgetDef))]
+[JsonSerializable(typeof(ViewDef))]
 internal sealed partial class ScreenDefs : JsonSerializerContext;

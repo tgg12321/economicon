@@ -1899,3 +1899,43 @@ virtual Economicon.UI.WidgetType.WriteState(Economicon.UI.WidgetTree! tree, int 
 ~override Economicon.UI.InputAnswer.Equals(object obj) -> bool
 ~override Economicon.UI.InputAnswer.ToString() -> string
 Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null, string? styleClass = null, string? id = null) -> int
+Economicon.UI.BoundValueDef
+Economicon.UI.BoundValueDef.<Clone>$() -> Economicon.UI.BoundValueDef!
+Economicon.UI.BoundValueDef.BoundValueDef() -> void
+Economicon.UI.BoundValueDef.Columns.init -> void
+Economicon.UI.BoundValueDef.Equals(Economicon.UI.BoundValueDef? other) -> bool
+Economicon.UI.BoundValueDef.Holds.get -> string!
+Economicon.UI.BoundValueDef.Holds.init -> void
+Economicon.UI.BoundValueDef.Name.get -> string!
+Economicon.UI.BoundValueDef.Name.init -> void
+Economicon.UI.ViewDef
+Economicon.UI.ViewDef.<Clone>$() -> Economicon.UI.ViewDef!
+Economicon.UI.ViewDef.Equals(Economicon.UI.ViewDef? other) -> bool
+Economicon.UI.ViewDef.Gives.init -> void
+Economicon.UI.ViewDef.Shows.init -> void
+Economicon.UI.ViewDef.ViewDef() -> void
+override Economicon.UI.BoundValueDef.Equals(object? obj) -> bool
+override Economicon.UI.BoundValueDef.GetHashCode() -> int
+override Economicon.UI.BoundValueDef.ToString() -> string!
+override Economicon.UI.ViewDef.Equals(object? obj) -> bool
+override Economicon.UI.ViewDef.GetHashCode() -> int
+override Economicon.UI.ViewDef.ToString() -> string!
+static Economicon.UI.BoundValueDef.operator !=(Economicon.UI.BoundValueDef? left, Economicon.UI.BoundValueDef? right) -> bool
+static Economicon.UI.BoundValueDef.operator ==(Economicon.UI.BoundValueDef? left, Economicon.UI.BoundValueDef? right) -> bool
+static Economicon.UI.ScreenLibrary.ViewDefType.get -> Economicon.Core.NamespacedId
+static Economicon.UI.ViewDef.operator !=(Economicon.UI.ViewDef? left, Economicon.UI.ViewDef? right) -> bool
+static Economicon.UI.ViewDef.operator ==(Economicon.UI.ViewDef? left, Economicon.UI.ViewDef? right) -> bool
+Economicon.UI.ViewDef.Gives.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Economicon.UI.ViewDef.Shows.get -> System.Collections.Generic.IReadOnlyList<Economicon.UI.BoundValueDef!>?
+Economicon.UI.BoundValueDef.Columns.get -> Economicon.UI.ColumnCountDef?
+Economicon.UI.ColumnCountDef
+Economicon.UI.ColumnCountDef.<Clone>$() -> Economicon.UI.ColumnCountDef!
+Economicon.UI.ColumnCountDef.ColumnCountDef() -> void
+Economicon.UI.ColumnCountDef.Count.get -> long
+Economicon.UI.ColumnCountDef.Count.init -> void
+Economicon.UI.ColumnCountDef.Equals(Economicon.UI.ColumnCountDef? other) -> bool
+override Economicon.UI.ColumnCountDef.Equals(object? obj) -> bool
+override Economicon.UI.ColumnCountDef.GetHashCode() -> int
+override Economicon.UI.ColumnCountDef.ToString() -> string!
+static Economicon.UI.ColumnCountDef.operator !=(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
+static Economicon.UI.ColumnCountDef.operator ==(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool

@@ -28,5 +28,6 @@ internal sealed class ScreenModule : IModule
         ArgumentNullException.ThrowIfNull(defTypes);
         defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, ScreenDefs.Default);
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ScreenDefs.Default);
+        defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, ScreenDefs.Default);
     }
 }

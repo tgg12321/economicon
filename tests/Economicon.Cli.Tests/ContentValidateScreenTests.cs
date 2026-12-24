@@ -115,6 +115,90 @@ public class ContentValidateScreenTests
     }
 
     /// <summary>
+    /// A pack says in data what its screens read, so the one tool that reads content checks the bindings of
+    /// a pack whose game is not running: no view model is registered in a run of the verb, and the screen
+    /// still binds to the value its own pack declared (goal.md of work/m5-layout-files, T15).
+    /// </summary>
+    [Test]
+    public void ContentValidate_AScreenBoundToAValueItsOwnPackDeclares_ExitsOkAndNamesNoFault()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, """
+            [
+              { "type": "engine:view", "id": "screens:warmth",
+                "shows": [ { "name": "Place", "holds": "text" } ], "gives": [ "warm" ] },
+              { "type": "engine:screen", "id": "screens:main", "view": "screens:warmth" },
+              { "type": "engine:widget", "id": "screens:body", "screen": "screens:main",
+                "kind": "engine:column" },
+              { "type": "engine:widget", "id": "screens:reading", "screen": "screens:main",
+                "kind": "engine:text", "holder": "screens:body", "binding": "Place" },
+              { "type": "engine:widget", "id": "screens:warmer", "screen": "screens:main",
+                "kind": "engine:button", "holder": "screens:body", "text": "Warm", "command": "warm" }
+            ]
+            """);
+
+        var (exitCode, _, error) = Validate(packs);
+
+        Assert.That(exitCode, Is.EqualTo(Ok), error);
+    }
+
+    /// <summary>
+    /// The whole point of the declaration: a binding the pack's own declaration has no name for is reported
+    /// as that, with the pack, file and line of the binding (goal.md, <i>Done when</i> 2, "unknown binding").
+    /// </summary>
+    [Test]
+    public void ContentValidate_ABindingTheDeclaredViewHasNoNameFor_ReportsThePackTheFileAndTheLine()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, """
+            [
+              { "type": "engine:view", "id": "screens:warmth",
+                "shows": [ { "name": "Place", "holds": "text" } ] },
+              { "type": "engine:screen", "id": "screens:main", "view": "screens:warmth" },
+              { "type": "engine:widget", "id": "screens:reading", "screen": "screens:main",
+                "kind": "engine:text", "binding": "Plaice" }
+            ]
+            """);
+
+        var (exitCode, output, _) = Text(packs);
+
+        Assert.That(exitCode, Is.EqualTo(ContentFaults));
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("1 fault"));
+            Assert.That(output, Does.Contain("unknown-binding"));
+            Assert.That(output, Does.Contain("Plaice"));
+            Assert.That(output, Does.Contain($"{Pack}/{Screens}:6"), "the line the binding was written on");
+        });
+    }
+
+    /// <summary>
+    /// A kind of value the engine has no reader for is a value no <c>holds</c> can hold, reported where the
+    /// declaration wrote it rather than against every screen that goes on to name the view.
+    /// </summary>
+    [Test]
+    public void ContentValidate_AViewDeclaringAKindOfValueTheEngineHasNone_ReportsTheLineItWasWrittenOn()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, """
+            [
+              { "type": "engine:view", "id": "screens:warmth",
+                "shows": [ { "name": "Place", "holds": "weather" } ] }
+            ]
+            """);
+
+        var (exitCode, output, _) = Text(packs);
+
+        Assert.That(exitCode, Is.EqualTo(ContentFaults));
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("1 fault"));
+            Assert.That(output, Does.Contain("weather"));
+            Assert.That(output, Does.Contain($"{Pack}/{Screens}:3"));
+        });
+    }
+
+    /// <summary>
     /// A style class and a text ID are checked against the styles and wordings of the same load, so the one
     /// tool that reads a pack says where a typo in either is (goal.md of work/m5-layout-files, T8).
     /// </summary>

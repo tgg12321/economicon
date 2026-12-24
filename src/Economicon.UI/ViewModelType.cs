@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Core;
 
 namespace Economicon.UI;
@@ -81,6 +82,33 @@ public sealed class ViewModelType
             property => TView.ColumnsOf(property),
             (string name, out int command) => TView.TryCommandNamed(name, out command));
 
+    /// <summary>
+    /// The view model a pack declared in data (<see cref="ViewDef"/>), under the ID its screens name it by.
+    /// It holds no lookup the build wrote and so binds nothing: it stands for a game's registration where
+    /// there is no game, so a tool reading content checks the same names against what the pack says it reads.
+    /// A registration of the same ID is the truth and is used instead wherever there is one.
+    /// </summary>
+    /// <param name="id">The <c>pack:name</c> the screens of the pack name this view model by.</param>
+    /// <param name="names">Its values' names, in the order the pack declared them.</param>
+    /// <param name="kinds">The kind each of those values holds, one per name.</param>
+    /// <param name="columns">How many columns each holds a row of, one per name, zero for no rows.</param>
+    /// <param name="commands">Its commands' names, in the order the pack declared them.</param>
+    internal static ViewModelType Declared(
+        NamespacedId id,
+        ImmutableArray<string> names,
+        ImmutableArray<BoundKind> kinds,
+        ImmutableArray<int> columns,
+        ImmutableArray<string> commands) =>
+        new(
+            id,
+            id.ToString(),
+            string.Join(", ", names),
+            string.Join(", ", commands),
+            (string name, out int property) => Found(names, name, out property),
+            property => kinds[property],
+            property => columns[property],
+            (string name, out int command) => Found(commands, name, out command));
+
     /// <summary>The index of the bound property called <paramref name="name"/>, or false for a name it has none of.</summary>
     internal bool TryPropertyNamed(string name, out int property) => _property(name, out property);
 
@@ -95,4 +123,22 @@ public sealed class ViewModelType
     /// written columns are checked against; zero for a property holding no rows.
     /// </summary>
     internal int ColumnsOf(int property) => _columnsOf(property);
+
+    // The by-name lookup of a declared view model, which is a walk of the names the pack wrote: the lists are
+    // as long as one view model's members and are read at load and never on a frame. Ordinal, so the same
+    // name resolves to the same index on every machine.
+    private static bool Found(ImmutableArray<string> names, string name, out int at)
+    {
+        for (var index = 0; index < names.Length; index++)
+        {
+            if (string.Equals(names[index], name, StringComparison.Ordinal))
+            {
+                at = index;
+                return true;
+            }
+        }
+
+        at = -1;
+        return false;
+    }
 }

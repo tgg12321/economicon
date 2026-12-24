@@ -42,5 +42,6 @@ public sealed class PresentationDefsModule : IModule
         defTypes.Add<TextDef>(TextLibrary.TextDefType, PresentationDefs.Default);
         defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, PresentationDefs.Default);
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, PresentationDefs.Default);
+        defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, PresentationDefs.Default);
     }
 }

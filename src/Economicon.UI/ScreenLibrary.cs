@@ -38,6 +38,9 @@ public sealed partial class ScreenLibrary
     /// <summary>Register <see cref="WidgetDef"/> under this ID with the host's generated JSON metadata.</summary>
     public static NamespacedId WidgetDefType => new("engine:widget");
 
+    /// <summary>Register <see cref="ViewDef"/> under this ID with the host's generated JSON metadata.</summary>
+    public static NamespacedId ViewDefType => new("engine:view");
+
     /// <summary>
     /// The screens the last load published, by ID, so a tool can list every screen a pack set brings. Empty
     /// until a load without faults has run.

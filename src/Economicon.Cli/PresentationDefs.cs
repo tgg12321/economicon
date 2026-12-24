@@ -17,4 +17,5 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(TextDef))]
 [JsonSerializable(typeof(ScreenDef))]
 [JsonSerializable(typeof(WidgetDef))]
+[JsonSerializable(typeof(ViewDef))]
 public sealed partial class PresentationDefs : JsonSerializerContext;
