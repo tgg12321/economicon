@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; the first stops a small program on purpose, every way it can
+**Now:** A crash on any of the four kinds of thread now leaves a report; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T06:10:00Z
+**Updated:** 2026-12-24T09:16:01Z

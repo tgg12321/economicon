@@ -71,3 +71,119 @@ leave no process behind" is T1's fourth criterion, so it holds before any other 
 location (T2), how the recent log is kept (T3), the time limit's split (T4), how many reports are kept and whether
 .NET's own dump option is documented (T6), and how the mod is found from an error (T7). Each is a decision record in
 that task's first acceptance criterion, not an owner question.
+
+## 2026-12-24 — T1: an unhandled error on any engine thread leaves a report
+
+**What changed.** Two new projects. `src/Economicon.Reports` holds `CrashGuard` (the public surface a program
+installs at start-up) and `CrashReport` (internal: the folder and the JSON file). `src/Economicon.CrashSmoke`
+is a program that fails on purpose, one kind of thread per run, so a test drives a real process. `JobScheduler`
+gained one public member, `ThreadOfTheFailingChunk`, and `ChunkCall` now records the thread of the failure it
+keeps. `Economicon.Reports.Tests` covers the report's contents; `CrashSmokeTests` in `Economicon.Quality.Tests`
+drives the child process.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 154.1s (build, fast tests, guard scan). Key
+tests: `CrashSmokeTests.Run_FailingOnAThread_LeavesOneReportNamingThatThreadAndTheTick` (four cases: frame,
+simulation, job worker, background task), `..._SaysWhereTheReportIs_AndNeverHandsTheErrorToTheRuntime` (four
+cases), `..._HandlingItsOwnFailure_LeavesNoReportAndKeepsTheExitCodeItHad`,
+`CrashReportTests` (seven), `JobSchedulerFailureTests.ThreadOfTheFailingChunk_*` (four). Each child run takes
+about 65 ms, so the whole set is in the fast tier, which the first acceptance criterion asks for.
+
+**Looked at, not only tested.** Ran the program by hand in all five modes against a scratch reports folder and
+read every `crash.json`: `thread` was `frame`, `simulation`, `job worker` and `background task` in turn, `tick`
+was 7 in each (the run advances seven ticks before failing, so a report of 0 is not a pass), the error type,
+message and a stack trace starting in the failing chunk or lambda were all there, the exit code was 3 every
+time, `handled` printed its line and exited 0 with an empty reports folder, and no Windows error window
+appeared in any run.
+
+### Decision: where the crash code lives and how an error on each kind of thread is caught (T1, 2026-12-24)
+
+**Options — where it lives.**
+- *A new project outside the simulation assemblies (chosen).* `Economicon.Core`, `.Content`, `.Sim`,
+  `.Persistence` and `.Session` carry `EconomiconSimTier`, so `quality/BannedSymbols.Sim.txt` bans
+  `Stopwatch`, `DateTime.UtcNow`, `Console` and `Task.Run` in them: a crash report has to stamp a wall-clock
+  time, say on standard error where it went, and it is read without graphics, so none of those can hold it.
+- *An existing non-simulation project.* `Economicon.Platform`, `.Render`, `.Host` and `.UI` are presentation
+  (they reach SDL through `ppy.SDL3-CS`); `econ report` must read a report with no graphics started at all
+  (goal.md, *Done when*, "Agents can read them"), and `Economicon.Host` is being changed by
+  `m4-control-screenshots` (orchestrator note above). `Economicon.Cli` is the one program, not a library a
+  game links. `Economicon.Mods` is the loader and nothing else (`AssemblyLoadingStaysInTheLoaderTests`).
+- *Chosen:* `src/Economicon.Reports`, referencing only `Economicon.Core`, listed in `Economicon.slnx` and in
+  all four `.github/*.slnf`, and added to `PresentationArchitectureTests.HeadlessProjects` so the build proves
+  it never reaches presentation. `src/Economicon.CrashSmoke` is the same shape as `src/Economicon.RenderSmoke`,
+  which is the repo's precedent for a small program in `src/` that exists so tests and the owner can watch the
+  engine do one thing; `tests/` cannot hold it, because `tests/Directory.Build.props` makes every project
+  there a test project with its own generated entry point.
+
+**Options — how an error on each kind of thread is caught.** Four mechanisms, and what each reaches:
+- *The process-wide unhandled-error handler* (`AppDomain.CurrentDomain.UnhandledException`). Raised for any
+  thread whose stack unwound with no handler, possibly more than once, and "allows the application to log
+  information about the exception before the system default handler reports the exception to the user and
+  terminates the application" - so it cannot stop the process and cannot choose the exit code, and on Windows
+  the default handler is a window. It is not raised for "exceptions that corrupt the state of the process,
+  such as stack overflows or access violations". *Kept as the backstop* for a thread the engine did not start
+  (a mod's own, a library's), where the report names the thread by its name.
+- *A wrapper on each engine-started thread* (`CrashGuard.OnThread`). Catches at the top of the thread, where
+  there is no caller above to hand the error to: it writes the report with the kind of thread the caller
+  named, says on standard error where the report is, and calls `Environment.Exit(3)`, which "terminates an
+  application immediately, even if other threads are running". *Chosen as the main path*, because it is the
+  only one that both chooses the exit code and keeps the runtime's own reporting - the Windows window - out of
+  it. It covers the frame loop, the simulation thread and work the engine puts on a task.
+- *The unobserved-task handler* (`TaskScheduler.UnobservedTaskException`). In .NET Core "the process does not
+  terminate by default. Instead, the exception is handled by the runtime after the event is raised", and the
+  event comes only when the faulted task is finalized. *Left out*, see A1 below.
+- *The job scheduler's rethrow.* A chunk's failure is caught on the worker in
+  `ChunkCall.TryRunAChunk` and thrown again on the thread that made the call
+  (`ExceptionDispatchInfo.Throw`), so it arrives inside an `OnThread` wrapper already - but with no trace of
+  the thread it was raised on, which the report has to name. *Chosen:* `ChunkCall` puts the failing chunk's
+  thread number on the exception's own `Data` under the gate it already takes, and
+  `JobScheduler.ThreadOfTheFailingChunk` reads it back. The alternative, wrapping the failure in an exception
+  of the scheduler's own, would change what `JobScheduler.Run` throws, which is a contract three test fixtures
+  and every caller rest on. The write is under `_failureGate` and only for the failure that is kept, because a
+  zero-allocation job may throw one exception object from several chunks at once and an exception's data is
+  not made for two threads.
+
+**Sources** (opened this session): the .NET API documentation for
+<https://learn.microsoft.com/en-us/dotnet/api/system.appdomain.unhandledexception>,
+<https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.taskscheduler.unobservedtaskexception>,
+<https://learn.microsoft.com/en-us/dotnet/api/system.environment.exit> and
+<https://learn.microsoft.com/en-us/dotnet/core/runtime-config/debugging-profiling> (which documents no crash
+dump setting, so whether .NET's own dump option is worth documenting stays T6's choice). In the repo:
+`src/Economicon.Core/Jobs/ChunkCall.cs`, `JobScheduler.cs`, `src/Economicon.Cli/RunFolder.cs`,
+`src/Economicon.RenderSmoke/`, `quality/Economicon.Tests.props`, `quality/BannedSymbols.Sim.txt`. The
+experiment: five runs of the smoke program, read above.
+
+**Routine choices** (one line each). Exit code 3, an engine error, as design section 9 numbers them, over a
+code of the guard's own. Report folder `crash-<yyyyMMdd-HHmmss>-<6 hex>` holding `crash.json`, named the way
+`RunFolder` names a run folder, over a counter: two crashes in one second, in this process or another, still
+get folders of their own with nothing to agree on. T2 owns the names and may change them, so the child tests
+read whatever single file the folder holds rather than a name. `Utf8JsonWriter` by hand over a serializer
+context: nothing reflects over a type in a process that is already failing. Inner errors as an array, so a
+faulted task's `AggregateException` and an ordinary chain are written the same way, eight deep with what is
+left out counted.
+
+**Notes for review, with reasons.**
+- `.github/gate-cli.slnf`, `gate-rest.slnf`, `gate-values.slnf`, `macos-gate.slnf`: the two new projects must
+  build in every gate, and `GateSolutionTests` requires every project of the solution to be in the filters;
+  the new test project goes in `gate-rest` and `macos-gate` only, as that test also requires no test project
+  twice.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `JobScheduler.ThreadOfTheFailingChunk`, the one new
+  public member, which the decision above explains.
+- `src/Economicon.Reports/PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`: a new project's declared API
+  (`CrashGuard`, `EngineThread`); Shipped is empty, as `Economicon.Core`'s is.
+- `tests/Economicon.Quality.Tests/AssemblyLoadingStaysInTheLoaderTests.cs`: the textual scan banned the token
+  `AppDomain.CurrentDomain` outright, which also matches the unhandled-error event - nothing in `src` used the
+  token at all, so the ban was for a future use. Narrowed to `AppDomain.CurrentDomain.Load` and
+  `.ExecuteAssembly`, the current domain's own two ways of running code; the rule, that one project turns
+  bytes into code, is unchanged, and `TheLoadersOwnSources_NameTheRuntimesAssemblyLoading` still passes on the
+  loader's own tokens.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: `Economicon.Reports` and
+  `Economicon.CrashSmoke` added to the headless list and to the list that test checks itself against, so both
+  are held to the no-presentation rule rather than going unchecked.
+
+**Follow-ups noticed (not tasks).**
+- A stack trace in a report of a development build holds the absolute source paths the compiler stored, which
+  include the home folder. T6 ("no home folder path") has to deal with that, and the answer is probably the
+  pack-time path mapping `Directory.Build.props` already sets for a package (`ContinuousIntegrationBuild`).
+- Nothing in `src` installs the guard yet: `Economicon.CrashSmoke` is its only caller. T9 wires the host, and
+  the real background work the progress note lists (the render fence watcher, texture and picture writes, hot
+  reload) has to go through `OnThread` there to be reported promptly.
