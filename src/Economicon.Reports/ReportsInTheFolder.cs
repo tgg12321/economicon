@@ -15,7 +15,8 @@ namespace Economicon.Reports;
 /// <param name="NotTheEngines">
 /// How many files and folders in the reports folder this engine did not write - a game may point its reports
 /// at a folder it keeps other things in, and a report folder of a shape a later build writes must outlive a
-/// start by an earlier one. Each is counted and left exactly where it is.
+/// start by an earlier one. Each is counted and left exactly where it is. The markers of runs are the
+/// engine's own working files and are none of these.
 /// </param>
 public sealed record ReportsInTheFolder(int Kept, int Removed, int NotTheEngines)
 {
@@ -40,7 +41,7 @@ public sealed record ReportsInTheFolder(int Kept, int Removed, int NotTheEngines
             {
                 reports.Add(entry);
             }
-            else
+            else if (!RunMarkerFile.IsOne(Path.GetFileName(entry)))
             {
                 notTheEngines++;
             }

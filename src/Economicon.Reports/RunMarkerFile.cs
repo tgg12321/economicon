@@ -6,8 +6,9 @@ namespace Economicon.Reports;
 
 /// <summary>
 /// The marker file of the run this process is: written when the run starts, written again whenever what a
-/// report of it would hold changes, and removed when the run ends properly or leaves a report of its own.
-/// Whatever is left in the reports folder afterwards belonged to a run that did not end (<see cref="RunMarker"/>).
+/// report of it would hold changes, and removed when the run ends properly. A run that crashed leaves it
+/// naming the report it wrote; whatever else is left in the reports folder belonged to a run that did not end
+/// at all (<see cref="RunMarker"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,8 +32,11 @@ internal sealed class RunMarkerFile : IDisposable
     /// <summary>What a marker file is called, which is how a start finds them.</summary>
     internal const string Extension = ".marker";
 
+    /// <summary>What every file of a run's own is named for, marker and working copies alike.</summary>
+    internal const string Prefix = "run-";
+
     /// <summary>Every marker in a folder, in a fixed order so that two starts read them the same way.</summary>
-    internal const string EveryMarker = "run-*" + Extension;
+    internal const string EveryMarker = Prefix + "*" + Extension;
 
     // The name a marker goes under while it is being written, and the name it is moved to by the start that
     // takes it on. Neither matches EveryMarker, so no start reads one as a marker of its own.
@@ -59,7 +63,10 @@ internal sealed class RunMarkerFile : IDisposable
     private readonly ManualResetEventSlim _somethingToWrite = new(initialState: false);
     private readonly Thread _writer;
     private RunMarker? _published;
-    private bool _removed;
+
+    // Set once nothing more may be written: the run ended properly and the marker is gone, or it crashed and
+    // the marker names the report it left (see ItReportedItselfIn).
+    private bool _stopped;
 
     /// <summary>
     /// The marker of this run, under <paramref name="reportsFolder"/>. Nothing is written until the run
@@ -71,7 +78,7 @@ internal sealed class RunMarkerFile : IDisposable
         _folder = reportsFolder;
         _path = Path.Combine(
             reportsFolder,
-            FormattableString.Invariant($"run-{Environment.ProcessId}-{id}{Extension}"));
+            FormattableString.Invariant($"{Prefix}{Environment.ProcessId}-{id}{Extension}"));
         _beingWritten = _path + BeingWritten;
         _newFile = newFile ?? (path => new FileStream(path, FileMode.Create, FileAccess.Write));
         _writer = new Thread(KeepWritingWhatTheRunPublishes)
@@ -132,6 +139,15 @@ internal sealed class RunMarkerFile : IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="name"/> is a file of a run's own: the marker, the copy one is written under,
+    /// or the one a start claimed. These are the engine's working files, and a start counts none of them
+    /// among the things in the reports folder it did not write (<see cref="ReportsInTheFolder"/>).
+    /// </summary>
+    internal static bool IsOne(string name) =>
+        name.StartsWith(Prefix, StringComparison.Ordinal)
+        && name.Contains(Extension, StringComparison.Ordinal);
+
     /// <summary>Deletes <paramref name="path"/> if it is still there, and says nothing if it will not go.</summary>
     internal static void Delete(string path)
     {
@@ -163,7 +179,7 @@ internal sealed class RunMarkerFile : IDisposable
     /// </summary>
     internal void Publish(CrashedRun run, string? logFile)
     {
-        if (Volatile.Read(ref _removed))
+        if (Volatile.Read(ref _stopped))
         {
             // The run has ended or reported itself: there is no marker to keep up to date any more.
             return;
@@ -174,14 +190,35 @@ internal sealed class RunMarkerFile : IDisposable
     }
 
     /// <summary>
-    /// Takes the marker away for good: the run ended properly, or it crashed and left a report of its own,
-    /// so there is nothing for a later start to notice.
+    /// Writes the marker one last time, naming <paramref name="report"/> as the folder the run's own crash
+    /// report went in, and stops writing it for good: the run crashed and reported itself, so what is left
+    /// tells the next start to offer that report rather than write a second one from the marker. On the
+    /// caller's thread, as <see cref="Write"/> is - the process ends the moment this returns.
+    /// </summary>
+    internal void ItReportedItselfIn(CrashedRun run, string? logFile, string report)
+    {
+        Volatile.Write(ref _published, RunMarker.OfThisRun(run, logFile) with { Report = report });
+        WriteWhatWasPublishedLast();
+
+        // After the write and not before: the marker's own thread may hold a picture of the run from before
+        // the crash, and putting that back would send the next start to write a second report.
+        lock (_writing)
+        {
+            _stopped = true;
+        }
+
+        _somethingToWrite.Set();
+    }
+
+    /// <summary>
+    /// Takes the marker away for good: the run ended properly, so there is nothing for a later start to
+    /// notice.
     /// </summary>
     internal void Remove()
     {
         lock (_writing)
         {
-            _removed = true;
+            _stopped = true;
             Delete(_path);
             Delete(_beingWritten);
         }
@@ -253,7 +290,7 @@ internal sealed class RunMarkerFile : IDisposable
     {
         try
         {
-            while (!Volatile.Read(ref _removed))
+            while (!Volatile.Read(ref _stopped))
             {
                 _somethingToWrite.Wait();
 
@@ -276,7 +313,7 @@ internal sealed class RunMarkerFile : IDisposable
     {
         lock (_writing)
         {
-            if (_removed || Volatile.Read(ref _published) is not { } marker)
+            if (_stopped || Volatile.Read(ref _published) is not { } marker)
             {
                 return;
             }

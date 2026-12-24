@@ -5,8 +5,8 @@ using System.Collections.Immutable;
 namespace Economicon.Reports;
 
 /// <summary>
-/// What a start makes of the markers in the reports folder: a report for each run that did not end, and a
-/// line about each marker it left alone. Runs that are still going are neither - two games started together
+/// What a start makes of the markers in the reports folder: the report a crashed run already wrote, a report
+/// written here for each run that did not end at all, and a line about each marker it left alone. Runs that are still going are neither - two games started together
 /// each leave a marker, and neither is the other's to report.
 /// </summary>
 /// <param name="Reported">The runs that did not end, with the report written for each.</param>
@@ -75,6 +75,23 @@ internal sealed record MarkersLeftBehind(
         ImmutableArray<RunThatDidNotEnd>.Builder reported,
         ImmutableArray<string>.Builder ignored)
     {
+        if (marker.Report is { } itsOwn)
+        {
+            // The run crashed and wrote its own report, which holds the error and the stack a report made
+            // from a marker cannot: that folder is offered as it is, and nothing here writes a second one.
+            if (Directory.Exists(itsOwn))
+            {
+                reported.Add(new RunThatDidNotEnd(itsOwn, marker.LastGoodSave));
+            }
+            else
+            {
+                ignored.Add($"{path}: the report it names is no longer in {itsOwn}");
+            }
+
+            RunMarkerFile.Delete(claimed);
+            return;
+        }
+
         try
         {
             reported.Add(new RunThatDidNotEnd(writeAReport(marker), marker.LastGoodSave));

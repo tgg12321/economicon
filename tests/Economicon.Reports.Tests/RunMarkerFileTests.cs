@@ -13,6 +13,12 @@ public class RunMarkerFileTests
     /// <summary>A write goes to a thread from the pool; a second of waiting means it never happened.</summary>
     private static readonly TimeSpan UntilItIsWritten = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How long a write that must not happen is given: far longer than the marker's own thread takes to wake
+    /// and write one, and short enough to leave this a fast test.
+    /// </summary>
+    private static readonly TimeSpan LongEnoughForAWriteThatMustNotHappen = TimeSpan.FromMilliseconds(250);
+
     private string _reports = string.Empty;
     private int _wroteOn;
 
@@ -146,6 +152,48 @@ public class RunMarkerFileTests
             Assert.That(second, Is.Null);
             Assert.That(File.Exists(first!), "the start that won it has the marker to report from");
         });
+    }
+
+    /// <summary>
+    /// A run that crashed wrote its own report before it ended, and the marker it leaves names that folder:
+    /// the next start has a report to offer the player and nothing to write (goal.md, "The way back").
+    /// </summary>
+    [Test]
+    public void ItReportedItselfIn_AfterTheRunWroteItsOwnReport_LeavesAMarkerNamingThatFolder()
+    {
+        using var marker = new RunMarkerFile(_reports);
+        marker.Write(ARunThatHasSavedOnce(), logFile: null);
+
+        marker.ItReportedItselfIn(ARunThatHasSavedOnce(), logFile: null, report: "crash-20261224-180407-d0a799");
+
+        var written = TheOneMarker();
+        Assert.Multiple(() =>
+        {
+            Assert.That(written.Report, Is.EqualTo("crash-20261224-180407-d0a799"));
+            Assert.That(written.LastGoodSave, Is.EqualTo("saves/harvest.esav"));
+        });
+    }
+
+    /// <summary>
+    /// What the run published before it crashed must never reach the file afterwards: the marker's own thread
+    /// has a picture of the run in hand, and a marker without the report would send the next start to write a
+    /// second one.
+    /// </summary>
+    [Test]
+    public void Publish_AfterTheRunReportedItself_LeavesTheMarkerNamingTheReport()
+    {
+        using var marker = new RunMarkerFile(_reports);
+        marker.ItReportedItselfIn(ARunThatHasSavedOnce(), logFile: null, report: "crash-20261224-180407-d0a799");
+
+        marker.Publish(ARunThatHasSavedOnce() with { LastGoodSave = "saves/the-broken-state.esav" }, logFile: null);
+
+        Assert.That(
+            SpinWait.SpinUntil(
+                () => TheMarkerIfItReads() is { LastGoodSave: "saves/the-broken-state.esav" },
+                LongEnoughForAWriteThatMustNotHappen),
+            Is.False,
+            "nothing is written over the marker that names the report");
+        Assert.That(TheOneMarker().Report, Is.EqualTo("crash-20261224-180407-d0a799"));
     }
 
     [Test]

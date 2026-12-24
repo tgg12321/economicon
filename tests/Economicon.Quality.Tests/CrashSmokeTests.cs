@@ -22,6 +22,9 @@ public class CrashSmokeTests
 
     private const string Manifest = "crash.json";
 
+    /// <summary>What a run's marker file is called, which a crashed run leaves naming its report.</summary>
+    private const string Marker = ".marker";
+
     /// <summary>A run does no work at all; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
@@ -275,7 +278,46 @@ public class CrashSmokeTests
                 ReportedPath.OnThisMachine(
                     TheOneReportLeftBehind().GetProperty("lastGoodSave").GetString()!),
                 Is.EqualTo(TheSave));
-            Assert.That(Directory.GetFiles(_reports), Is.EqualTo(new[] { TheSave }));
+            Assert.That(
+                Directory.GetFiles(_reports).Where(file => !file.EndsWith(Marker, StringComparison.Ordinal)),
+                Is.EqualTo(new[] { TheSave }),
+                "the report is in a folder of its own; the marker beside it only names that folder");
+        });
+    }
+
+    /// <summary>
+    /// What the next start offers the player: the very report the crashed run wrote and the save from before
+    /// the crash. The run leaves a marker naming its report, so nothing of the crash is lost between the two
+    /// starts and the next start writes no second report of its own (goal.md, "The way back").
+    /// </summary>
+    [Test]
+    public async Task Run_ThatCrashed_IsOfferedByTheNextStartWithTheWayBackFromIt()
+    {
+        var crashed = await RunAsync("frame");
+        var itsReport = TheOneReportFolder();
+
+        var next = await RunAsync("handled");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(crashed.ExitCode, Is.EqualTo(EngineError));
+            Assert.That(next.ExitCode, Is.EqualTo(Ok));
+            Assert.That(
+                next.StandardOutput,
+                Does.Contain("1 not the engine's"),
+                "the save is not the engine's; the marker naming the report is its own working file");
+            Assert.That(
+                next.StandardOutput,
+                Does.Contain(Economicon.CrashSmoke.Program.ARunDidNotEnd + itsReport),
+                next.StandardOutput);
+            Assert.That(
+                next.StandardOutput,
+                Does.Contain(Economicon.CrashSmoke.Program.TheWayBackIs + TheSave),
+                next.StandardOutput);
+            Assert.That(
+                Directory.GetDirectories(_reports),
+                Is.EqualTo(new[] { itsReport }),
+                "the report that run wrote, and no second one made from its marker");
         });
     }
 
@@ -440,23 +482,6 @@ public class CrashSmokeTests
         });
     }
 
-    [Test]
-    public async Task Run_ThatCrashedAndLeftAReport_LeavesNothingForTheNextStartToReport()
-    {
-        await RunAsync("frame");
-
-        var next = await RunAsync("handled");
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(next.StandardOutput, Does.Not.Contain(Economicon.CrashSmoke.Program.ARunDidNotEnd));
-            Assert.That(
-                Directory.GetDirectories(_reports),
-                Has.Length.EqualTo(1),
-                "the crash reported itself, and no start reports it again");
-        });
-    }
-
     // This many runs that wait to be killed have left everything a later start reports them from: a marker
     // naming the log they were writing and the save they can be sent back to, and lines in that log. The
     // marker is written off the thread that publishes to it, so a kill before this reports a run that had
@@ -473,11 +498,11 @@ public class CrashSmokeTests
         Assert.Fail(
             $"{howMany} run(s) should have left a marker naming a written log and the way back; the folder "
                 + $"holds {string.Join(", ", Directory.GetFiles(_reports).Select(Path.GetFileName))} and the "
-                + $"markers hold {string.Join(" | ", Directory.GetFiles(_reports, "run-*.marker").Select(File.ReadAllText))}");
+                + $"markers hold {string.Join(" | ", Directory.GetFiles(_reports, "run-*" + Marker).Select(File.ReadAllText))}");
     }
 
     private int RunsReadyToBeKilled() =>
-        Directory.GetFiles(_reports, "run-*.marker").Count(ItNamesAWrittenLogAndTheWayBack);
+        Directory.GetFiles(_reports, "run-*" + Marker).Count(ItNamesAWrittenLogAndTheWayBack);
 
     // False while a marker is being moved into place, which is the one moment a reader cannot open it, and
     // while the run that wrote it has yet to publish all of that or to put a line of its log in the file.

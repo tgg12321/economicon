@@ -193,7 +193,60 @@ public class RunsThatDidNotEndTests
         });
     }
 
+    /// <summary>
+    /// A run that crashed wrote its own report before it ended, which says far more than one made from a
+    /// marker: the next start offers the player that report and the save that run can be sent back to, and
+    /// writes no second report of its own (goal.md, "The way back").
+    /// </summary>
+    [Test]
+    public void Install_AfterARunThatReportedItself_OffersThatReportAndWritesNoOther()
+    {
+        var itsReport = AReportFolderARunLeftBehind();
+        var itsMarker = AMarkerOfARunThatIsGone(logFile: null, report: itsReport);
+
+        using var guard = AGuard();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(guard.RunsThatDidNotEnd, Has.Length.EqualTo(1));
+            Assert.That(guard.RunsThatDidNotEnd[0].Report, Is.EqualTo(itsReport));
+            Assert.That(guard.RunsThatDidNotEnd[0].LastGoodSave, Is.EqualTo(TheSave));
+            Assert.That(
+                Directory.GetDirectories(_reports),
+                Is.EqualTo(new[] { itsReport }),
+                "the report that run wrote, and no second one made from its marker");
+            Assert.That(File.Exists(itsMarker), Is.False, "the run has been offered; its marker is done with");
+        });
+    }
+
+    // The owner may empty the folder between two runs, and a report that is not there is nothing to offer:
+    // the line says which folder went, so that it can be told from a marker that was never read.
+    [Test]
+    public void Install_AfterARunWhoseOwnReportHasGone_OffersNothingAndSaysWhichFolderWent()
+    {
+        AMarkerOfARunThatIsGone(logFile: null, report: "crash-20261224-180407-d0a799");
+
+        using var guard = AGuard();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(guard.RunsThatDidNotEnd, Is.Empty);
+            Assert.That(guard.MarkersIgnored, Has.One.Contains("crash-20261224-180407-d0a799"));
+            Assert.That(Directory.GetDirectories(_reports), Is.Empty);
+        });
+    }
+
     private CrashGuard AGuard() => CrashGuard.Install(_reports, TimeProvider.System, () => 0);
+
+    // A folder of the shape a crashed run leaves its report in, which is all a later start needs of it: the
+    // start offers the folder and never opens what is inside.
+    private string AReportFolderARunLeftBehind()
+    {
+        var folder = Path.Combine(_reports, "crash-20261224-180407-d0a799");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, CrashReport.FileName), "{}");
+        return folder;
+    }
 
     private string TheSave => Path.Combine(_reports, "harvest.esav");
 
@@ -206,7 +259,7 @@ public class RunsThatDidNotEndTests
 
     // A marker of a run that is no longer there: a process id higher than any Windows or Linux gives out,
     // which is the one way to have a marker of a dead run without killing a process.
-    private string AMarkerOfARunThatIsGone(string? logFile, string? machine = null)
+    private string AMarkerOfARunThatIsGone(string? logFile, string? machine = null, string? report = null)
     {
         var marker = RunMarker.OfThisRun(
             new CrashedRun(new CrashFacts
@@ -224,6 +277,7 @@ public class RunsThatDidNotEndTests
         {
             ProcessId = int.MaxValue,
             MachineFingerprint = machine ?? RunMarker.FingerprintOfThisMachine(),
+            Report = report,
         };
 
         var path = Path.Combine(_reports, "run-that-is-gone" + RunMarkerFile.Extension);

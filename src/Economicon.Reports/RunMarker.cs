@@ -49,6 +49,7 @@ internal sealed record RunMarker
     private const string Engine_ = "engine";
     private const string LogFile_ = "logFile";
     private const string LastGoodSave_ = "lastGoodSave";
+    private const string Report_ = "report";
 
     /// <summary>The process the run was, which says whether that run is still going.</summary>
     internal required int ProcessId { get; init; }
@@ -83,6 +84,14 @@ internal sealed record RunMarker
 
     /// <summary>The last save written from a world that had not faulted, or none.</summary>
     internal string? LastGoodSave { get; init; }
+
+    /// <summary>
+    /// The folder the run's own crash report went in, where the run crashed and reported itself before it
+    /// ended. None while a run is going: a marker then is what the next start makes a report from, while one
+    /// naming a report belongs to a run whose report is already written and only has to be offered
+    /// (<see cref="MarkersLeftBehind"/>).
+    /// </summary>
+    internal string? Report { get; init; }
 
     /// <summary>
     /// A marker for this process as <paramref name="run"/> stands now, writing its log to
@@ -133,6 +142,7 @@ internal sealed record RunMarker
         ReportJson.WriteMachine(json, Machine, nothing);
         json.WriteString(LogFile_, LogFile);
         json.WriteString(LastGoodSave_, LastGoodSave);
+        json.WriteString(Report_, Report);
         json.WriteEndObject();
         json.Flush();
     }
@@ -225,6 +235,7 @@ internal sealed record RunMarker
             Machine = ReportJson.MachineIn(written),
             LogFile = ReportJson.TextIn(written, LogFile_),
             LastGoodSave = ReportJson.TextIn(written, LastGoodSave_),
+            Report = ReportJson.TextIn(written, Report_),
         };
     }
 

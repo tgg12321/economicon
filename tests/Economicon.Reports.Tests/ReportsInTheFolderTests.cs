@@ -79,6 +79,26 @@ public class ReportsInTheFolderTests
     }
 
     /// <summary>
+    /// The marker a run leaves is the engine's own working file, not something somebody else put in the
+    /// folder: a start after a crash finds one naming the report that run wrote, and saying it was not the
+    /// engine's would send a reader looking for whoever left it.
+    /// </summary>
+    [Test]
+    public void Install_WhereARunLeftItsMarker_CountsItAsNoneOfWhatTheEngineDidNotWrite()
+    {
+        var marker = Path.Combine(_reports, RunMarkerFile.Prefix + "4096-0a1b2c" + RunMarkerFile.Extension);
+        File.WriteAllText(marker, "{}");
+
+        using var guard = AGuard();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(guard.Reports.NotTheEngines, Is.Zero);
+            Assert.That(File.Exists(marker), Is.True);
+        });
+    }
+
+    /// <summary>
     /// The reports of runs before this one, oldest first, named as a report folder is named. One holds a
     /// manifest and one does not: a run that died before it could finish its report left a folder of this
     /// engine's all the same, and that is litter worth removing.

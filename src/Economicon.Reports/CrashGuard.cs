@@ -331,7 +331,7 @@ public sealed class CrashGuard : IDisposable
             {
                 try
                 {
-                    folder = TheReportAndNoMarkerAfterIt(thread, error);
+                    folder = TheReportAndTheMarkerNamingIt(thread, error);
                 }
                 catch (Exception failed)
                 {
@@ -369,13 +369,14 @@ public sealed class CrashGuard : IDisposable
         LastWords.SayTheReportIsIn(say, folder);
     }
 
-    // The marker goes only once the report is there: a run whose report was given up or refused leaves its
-    // marker, so that the next start can still make one from what is on disk. On the report's own thread, so
-    // that a disk which has stopped answering costs the report's limit and never the exit.
-    private string TheReportAndNoMarkerAfterIt(string thread, Exception error)
+    // The marker names the report only once the report is there: a run whose report was given up or refused
+    // leaves its marker as it was, so that the next start can still make one from what is on disk. On the
+    // report's own thread, so that a disk which has stopped answering costs the report's limit and never the
+    // exit.
+    private string TheReportAndTheMarkerNamingIt(string thread, Exception error)
     {
         var folder = _report.Write(RunAsItCrashed(), thread, error);
-        _marker.Remove();
+        _marker.ItReportedItselfIn(RunAsItCrashed(), LogFile, folder);
         return folder;
     }
 
