@@ -93,7 +93,7 @@
         "No simulation assembly can reach the settings registry: a test fails if one comes to reference it."
       ],
       "depends": ["T1", "T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

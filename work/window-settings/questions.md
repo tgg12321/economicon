@@ -180,3 +180,28 @@ say it takes effect at once; nothing saved would change.
 the language setting needs the same mechanism, so there is one of them and not two.
 **To change it later:** the kept values would be dropped at the read and the call would go; every setting
 declared after the read would then stand at its default.
+
+## A12 (T6, 2026-12-24): A listing of the settings comes back sorted by ID, not in declaration order
+**Question:** In what order does a listing of every declared setting come back?
+**Options:** Declaration order is the order a screen would show them in and costs nothing to produce, but it
+is the order the packs happened to load in, so one run's listing need not match another's and a mod loaded
+earlier moves everything after it. Sorted by ID is one order on every machine and in every run, whatever
+mods are loaded, which is what makes two listings comparable; it costs a sort of a list that holds one entry
+per setting and is read by a player, an agent or a screen, never by a frame.
+**Chosen:** sorted by ID. An agent reads the listing to check its own work and compares two runs by it
+(visibility rule), and a screen that wants its own order has each setting's declaration in the listing to
+order by. The sort is `NamespacedId`'s own order, the one the engine already breaks ties between systems by.
+**To change it later:** `PlayerSettings.List` would drop its sort; nothing else reads the order.
+
+## A13 (T6, 2026-12-24): A reset puts one setting back and writes the default into the file
+**Question:** What does a reset do to the saved file: write the default out, or drop the setting from it?
+**Options:** Writing the default out keeps the file one shape - every declared setting has a line - so a
+reader never has to tell "absent" from "at its default", and a reset is in force at the next start because
+the file says so. Dropping the line would make the file smaller and would let a later change of a default
+reach a player who had reset, but it needs the writer to know which values are defaults and the reader to
+treat an absent line and a default line alike, and it would silently change what a player chose when a
+default moves.
+**Chosen:** write the default out. The file already writes every declared setting, and a default that moves
+between builds should not quietly change what a player sees without them asking for it.
+**To change it later:** the writer would skip a value equal to its default, and the reset would have to mark
+the file changed even where the value did not move, so that the line really goes.

@@ -522,3 +522,85 @@ pressed again on the next frame; it happens in an options screen and nothing in 
 cannot rebind to a key with a modifier held, or to a mouse or gamepad input (A9). Nothing yet shows the
 player which key an action is on through a screen - `TryKey` answers it and T8's example screen is where it
 would be shown. T7 is what makes all of this reachable from `econ` and the control API.
+
+## 2026-12-24 — T6: let a mod declare settings and keep the simulation clear of them
+
+A mod now declares player settings of its own through the registry the engine declares its own through, and
+the goal's rule that no simulation assembly can reach them has a test of its own.
+
+**Listing and reset.** `PlayerSettings.List()` gives every declared setting as a `DeclaredSetting` - its ID,
+kind, effect, range or options, default and what it stands at now - sorted by ID, and
+`PlayerSettings.Reset(id)` puts one back to the default it was declared with and says when that reaches its
+reader. Both were missing, and a mod's settings cannot be shown to be "listed and reset exactly as the
+engine's are" without them; T7 serves the same two over `econ` and the control API. `SettingKind` became
+public because a listing names it: an agent reading a setting it did not declare has to know whether the
+number is a value or an option index.
+
+**A mod's own settings.** `FloorSettings` (`testmods/TestMod.Presentation/FloorSettings.cs`) declares two,
+`testmod:floor-rows-shown` (a whole number) and `testmod:floor-column` (a choice, at the next start), under
+the mod's own pack and through the engine's public `DeclareWhole` and `DeclareChoice`. It sits on the mod's
+presentation side, which is the only side of a mod that may name the registry at all: the mod's simulation
+module never sees a player's choice. The class is the mirror of the engine's own `EngineSettings`, written by
+a mod.
+
+**Nothing in the simulation can reach the registry.** `PresentationArchitectureTests` already proved that no
+simulation assembly and no headless project references any presentation project, over a list of projects it
+builds by searching the repo, so a simulation assembly added later is checked too. What it did not prove is
+that the registry lives in one of those presentation assemblies: moving `PlayerSettings` into
+`Economicon.Core` would have left every test green while the sim gained a way to read a setting.
+`ThePlayerSettingsRegistry_LivesInAPresentationAssembly` closes that, and was checked by pointing it at a
+type in `Economicon.Core`, where it failed with "Expected: any of <...> But was: Economicon.Core".
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN`. 9 new tests: 3 in `PlayerSettingsTests`
+(a reset reaches the reader and says when, a reset of an ID nobody declared is refused by name, and a
+listing comes back sorted by ID with everything each setting was declared with), 1 in
+`PresentationArchitectureTests`, and 5 in the new
+`tests/TestMod.Presentation.Tests/FloorSettingsTests.cs`: the mod's two settings are listed beside the
+engine's with what the mod declared, a set reaches the mod's own reading and says when it takes effect, a
+reset is in force at the next start and leaves the setting that was not reset alone, a run with the mod not
+loaded at all keeps both of its settings in the file and has them in force when the mod returns, and two
+runs of one world whose player settings differ reach the same state hash.
+
+**Looked at it:** `dotnet run --project src/Economicon.RenderSmoke -- --host` now prints the whole listing
+after the restart check, which is `List()` running in a real program rather than a test:
+
+```
+saved settings: mode Maximized, display 'MSI MAG271CQR at 0,0', interface scale 150%
+  economicon:display: MSI MAG271CQR at 0,0 (default MSI MAG271CQR at 0,0, takes effect AtOnce)
+  economicon:interface-scale: 150 (default 100, takes effect AtOnce)
+  economicon:window-mode: maximized (default windowed, takes effect AtOnce)
+```
+
+Sorted by ID, a choice shown by its option and a whole setting by its number, each with its default and when
+a change to it takes effect. The program exited 0 with every picture read back whole. CI runs it on all
+three systems.
+
+**Decisions and reasons.**
+- Two assumptions logged: A12 (a listing comes back sorted by ID) and A13 (a reset writes the default into
+  the file rather than dropping the line).
+- Chose a plain `sealed class` for `DeclaredSetting` over a `record`: a record's generated clone, equality
+  and operators are eight more lines of declared public API that nothing needs, and its two siblings
+  `WholeSetting` and `ChoiceSetting` are plain sealed classes.
+- Chose to give `DeclaredSetting` both the numbers and a choice's `ChosenOption` and `DefaultOption` rather
+  than leave the text to callers: every caller of the listing (a screen, `econ`, the control API) wants the
+  option a player sees, and deriving it from `Options[(int)Value]` in each of them is the same code three
+  times.
+- The mod's settings are declared and read by the mod, and its tests are what read them; the mod's drawing
+  code does not consume them. Wiring `FloorLedger` to one would change a public constructor of the mod and
+  the pictures its existing tests pin, for nothing the goal asks: the point of the stand-in mod is to prove
+  the engine's public path, which is what the declaration and the readings do.
+- `FloorSettings` keeps its options in a local rather than a static field: a presentation assembly holds no
+  static state of its own (`PresentationAssembly_HasNoStaticFieldOfItsOwn`), which is also why the two IDs
+  are expression-bodied properties, as `EngineSettings`'s are.
+
+**Notes for review:** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed because the task adds
+`DeclaredSetting` with its ten readings, `SettingKind` and its two values, and `PlayerSettings.List` and
+`PlayerSettings.Reset`. `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` changed because the mod
+declares `FloorSettings`, its two setting IDs and its two readings. The other two notes
+(`src/Economicon.Host`, `src/Economicon.UI`) are T4's and T5's and unchanged by this task.
+
+**Follow-ups (not tasks):** a reset of every setting at once has no call of its own; `econ` can walk the
+listing and reset each, and T7 decides whether that is worth one verb. Nothing resets a setting the file
+holds for a mod that is not loaded, because nothing has declared it to reset - a player who wants those gone
+deletes the file. A settings screen that wants its own order has each setting's declaration in the listing
+to order by, but nothing orders by anything but the ID yet.

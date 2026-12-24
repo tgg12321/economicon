@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Net;
@@ -138,6 +139,8 @@ internal static class HostSmoke
             Console.WriteLine(
                 $"saved settings: mode {engine.Mode}, display '{engine.Display.Id}', interface scale "
                 + $"{engine.InterfaceScalePercent}%");
+
+            ListEverySetting(after);
             if (engine.Mode != WindowMode.Maximized || engine.InterfaceScalePercent != 150)
             {
                 Console.WriteLine("saved settings: FAIL, the next start did not read what the last run left");
@@ -158,6 +161,19 @@ internal static class HostSmoke
             {
                 Directory.Delete(where.Path, recursive: true);
             }
+        }
+    }
+
+    // The whole registry as anything that did not declare a setting sees it, which is what an agent and a
+    // settings screen read (work/window-settings/plan.json, T6).
+    private static void ListEverySetting(PlayerSettings settings)
+    {
+        foreach (var setting in settings.List())
+        {
+            var value = setting.ChosenOption ?? setting.Value.ToString(CultureInfo.InvariantCulture);
+            var fallback = setting.DefaultOption ?? setting.Default.ToString(CultureInfo.InvariantCulture);
+            Console.WriteLine(
+                $"  {setting.Id}: {value} (default {fallback}, takes effect {setting.Effect})");
         }
     }
 
