@@ -37,7 +37,7 @@
         "The view reaches the engine only through its public API, and no engine file names the game."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

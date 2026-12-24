@@ -155,3 +155,143 @@ whole number of the host's own width after seeing 20,590 frames in one second of
 - `IdleGameReport.Visible` is fixed at false until window modes arrive from `window-settings`; the task that
   adds the settings screen should read it from the window rather than from the program's own constant.
 - The public-API probe now covers the idle game's drawing side but still not the sample scene's.
+
+## 2026-12-24 - T2: the workshops drawn with sprites and meshes
+
+The game now draws itself. `IdleModule` publishes `idle:workshops`, one row per standing workshop carrying
+the kind it is, copied at every tick boundary. `WorkshopsView` in `samples/IdleGame.Presentation` reads those
+rows and draws a yard of ground under them - one instanced patch of a generated square mesh per workshop,
+coloured by a material def a pack ships - with the workshop's own picture, a sprite, standing on each patch.
+`samples/IdleGameLook` is a new pack over the game's own, holding that material def. The program opens the
+view on the thread that owns the world and reports what the last frame drew as JSON.
+
+**The art the view uses, and what is a sprite and what is a mesh (acceptance item 1).**
+- *The workshop's picture:* `samples/IdleGame/pack/art/idle/workshop.png`, an 8x8 opaque white RGBA PNG of 72
+  bytes, generated in this session by a short script (PNG signature, IHDR, one IDAT of 8 rows of white, IEND).
+  No third-party asset; the bytes are this repository's own work and carry the repository's AGPL-3.0-only
+  licence. White because the view tints every sprite by the kind's own colour, so what a picture shows reads
+  back from one pixel without a tolerance. A pack later in the load order replaces it by shipping a file at
+  the same path, which is how a mod changes what a workshop looks like.
+- *The yard:* generated in code, a unit square of four corners and two triangles built in
+  `WorkshopsView.PrepareTheYard` and uploaded through the renderer's own background copy. No mesh file format
+  was introduced and none is needed for a square.
+- *The yard's colour:* the def `idle.look:yard` in `samples/IdleGameLook/defs/look.json`, colour
+  (60, 50, 40, 255). Nothing in code names a colour.
+- *Sprites or meshes, and why:* the workshops are **sprites**, because each is one textured quad of a shared
+  picture and sprites are the engine's batched path for exactly that - a thousand of them reach the GPU in one
+  draw call however many kinds they are, since the kind travels as the sprite's own tint. The yard is
+  **meshes**, because a patch of ground carries no picture and is the same geometry under every workshop: one
+  mesh, one material, and the renderer draws the whole run as a single batch of instances. Between them the
+  task exercises both of the renderer's drawing paths in one picture, which is what the goal's *Drawn world*
+  item asks for.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 188.9s (build, fast tests, guard scan). New tests: 2 in
+`tests/IdleGame.Tests/WorkshopPublicationTests.cs` (the publication holds one row per standing workshop at 3
+and at 1,000), 6 in `tests/IdleGame.Rendering.Tests/WorkshopsViewTests.cs`
+(`View_OfTheWorkshopsItWasPublished_DrawsOneYardPatchAndOnePictureForEachOfThem` at 1, 10 and 1,000
+workshops, each one sprite and one patch per workshop in one batch of each;
+`View_OfTwoKindsOfWorkshop_DrawsEachInTheColourOfItsKindOverThePacksYard`, read back as pixels;
+`Frame_OfAWarmedViewAtAThousandWorkshops_AllocatesNoBytesOnTheThreadThatDraws`, 0 bytes over 32 measured
+frames after 10 warm-up frames, each publishing a thousand rows again;
+`Picture_OfAThousandWorkshops_IsWrittenAsAPngAHumanCanLookAt`), 1 in `IdleGameRunTests`
+(`Run_OfTheGame_DrawsEveryStandingWorkshopAndSaysWhatItDrew`) and 2 in `IdleGameReportTests` (the drawing in
+the report's JSON, and a null shown tick before a world has published). The slow probe that compiles the
+game's drawing side and its program against the engine's assemblies alone, and the one that holds the engine
+to naming no sample among those that see its internals, run green in Release: `GamePublicApiTests`, 9 tests,
+29 s - which is acceptance item 5, the view reaching the engine only through its public API.
+
+**Looked at, not only tested.** Opened the PNG the picture test writes, at 1,280 by 720 with a thousand
+workshops: a yard of brown patches filling 19 rows, the last row part full, with red, green and yellow
+workshops alternating across it - the three kinds of the committed pack. Then ran the program itself,
+`dotnet run -c Release --project samples/IdleGame.Run -- --ticks 20 --size 640x360`, and read its report:
+`packs:["idle","idle.look"]`, `tick:20`, `played:true`, 6,167 frames, and
+`workshops:{picture:"idle:workshop", yard:"idle.look:yard", shownTick:19, workshops:3, sprites:3,
+spriteDrawCalls:1, patches:3, patchDrawCalls:1, ready:true}`. No window appeared.
+
+### Decision: where the look of the workshops lives (T2, 2026-12-24)
+**Options:**
+- *A pack of its own over the game's pack*, holding the material def, read by a look module the program
+  registers. This is what the sample scene already does, and its own pack file says why: an unregistered def
+  type is a load error (`ContentErrorKind.UnknownDefType`), a material def type lives in the render assembly,
+  and a simulation module may not reference that assembly - so every load that runs the simulation alone
+  (`IdleWorld.Content()` in the game's tests, `src/Economicon.Cli/IdleGameLoad.cs`, the mod tests) would fail
+  on a material def inside the game's own pack.
+- *The material def inside the game's own pack*, with every sim-side load taught to register the look def
+  types. It couples the game's simulation tests to its drawing side and spreads the registration over every
+  caller.
+- *A def type of the simulation's own* carrying the look as plain numbers, so no render assembly is needed.
+  It duplicates `MaterialDef` and bypasses `PackMaterials`, the engine's own path from a def to a material.
+**Sources:** the repo, read this session: `samples/SampleScenePack/pack.json` (the same problem, and its
+answer, with its own reference to work/m4-sample/questions.md, A2), `src/Economicon.Content/ContentErrorKind.cs:143`
+(an unknown def type is an error), `src/Economicon.Render/PackMaterials.cs:20-77` (the def type, its check and
+how a frame resolves a material), `samples/SampleScene.Run/SampleLookModule.cs` (who registers it).
+**Chosen:** a pack of its own, `samples/IdleGameLook` (pack id `idle.look`), shipped beside the binaries by
+the drawing side exactly as `SampleScenePack` is, and read by `IdleLookModule`. The picture itself stays in
+the game's own pack: art files need no def type, so `idle:workshop` belongs with the game.
+
+### Decision: how a frame tells one kind of workshop from another (T2, 2026-12-24)
+**Options:**
+- *A tint derived from the kind's own number*, with one picture and one yard material for every workshop.
+  Every workshop is then one batch of sprites and one batch of mesh instances however many kinds a pack
+  brings, because a tint travels per sprite instance and not as a material.
+- *A material and a picture per kind*, named by a look def that points at a workshop kind. Richer, but the
+  renderer batches only runs of neighbouring draws of the same material and texture
+  (`src/Economicon.Render/SpriteQueue.Meshes.cs:195-215`), and the publication's rows come in entity order,
+  so the view would have to walk the rows once per kind to keep the batches whole, and a new def type would
+  be invented before the goal's screens (T6) say what a theme file holds.
+**Sources:** the repo, read this session: `SpriteQueue.Meshes.cs:195-215` and `SpriteQueue.cs:174-183` (a
+batch ends where the mesh's material or the sprite's texture changes), `src/Economicon.Render/Sprite.cs:19`
+(a tint is per sprite), `samples/SampleScene.Presentation/SceneView.cs:ColourOf` (the same device in the
+sample: the shade is derived mechanically from a published value, and nothing in code chooses a colour).
+**Chosen:** the derived tint. `WorkshopsView.ColourOf` turns the three low bits of the kind's number, counted
+from one, into the three channels, so neighbouring kinds are told apart at a glance; the picture it tints and
+the yard under it are both pack data. Art and a colour of a kind's own are a follow-up for the task that
+brings the screens' theme files, which is where that choice belongs.
+
+### Decision: what the publication carries (T2, 2026-12-24)
+**Options:** a row struct of the view's own (the sample's shape: entity, place, kind, tint), or the kind
+alone as a `long`.
+**Sources:** `samples/SampleScene.Presentation/PublishedSceneFigure.cs` and `testmods/TestMod.Presentation/FloorView.cs`
+(both shapes are in the repo; the mod's view is its own publication writer).
+**Chosen:** the kind alone, with the view as its own `IPublicationWriter<long>`, as the mod's floor is. There
+is nothing to convert - a workshop's place on screen is where the view puts it, not something the sim knows -
+so a row struct would hold one field and a second class would hold a copy that is not a conversion. A row
+struct comes back the moment a second value is drawn from (progress, say), and that is a change to this
+assembly alone.
+
+**Routine choices, one line each.** Chose a cell of 24 pixels with a 16-pixel workshop in it over a smaller
+cell: a thousand cells then fill about half of 2560x1440, the size the frame budget is stated at, and the
+inset leaves the yard readable around each workshop. Chose to lay the workshops out in the order the game
+published them, row by row, over sorting them by kind: published order is founding and buying order, so a
+workshop keeps its place for as long as it stands. Chose to draw the yard at depth 0.75 over leaving it at 0:
+a scene sprite tests depth at 0.5 and an opaque mesh writes it (`src/Economicon.Render/IRenderer.cs:30-35`),
+so a yard at 0 hid every workshop - the pixel test caught it, and the sample never met it because its ground
+and its figures do not overlap. Chose 1280x720 for the written picture over the full 2560x1440: a thousand
+workshops fit, and it is a size a human opens without scrolling.
+
+**Reasons for this change's "Notes for review" lines.**
+- `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: the drawing side gained the view and the record of
+  what a frame drew, and the report gained a member; a project with the public API analyzer declares them.
+- `samples/IdleGame.Run/PublicAPI.*.txt` and `samples/IdleGame.Presentation/PublicAPI.Shipped.txt` are
+  unchanged by this task; they are listed because the check compares against `main`, where T1's files are not
+  yet (work/m7-idle-game/progress.md, T1).
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` (no note, but a deliberate test change):
+  `PresentationAssembly_HasNoStaticFieldOfItsOwn` exempts the statics a source-generated JSON reader keeps,
+  and that exemption named one assembly. The idle game's program now reads look settings out of a pack as the
+  sample's does, so the constant became a list of the two programs. The rule itself is untouched - every other
+  static field still fails, only a program is exempt, and the test that proves what the exemption reaches
+  (`StaticFieldsOfAGeneratedJsonReader_...`) is unchanged. The reader lives in the program and not in the
+  drawing side for that reason.
+- `tests/IdleGame.Rendering.Tests/IdleGameRunTests.cs`: `Run_OfTheGame_PlaysItInAHiddenWindowAndSaysSoAsJson`
+  expected one pack and now expects two, because the run loads the look pack beside the game's own.
+- `tests/IdleGame.Run.Tests/IdleGameReportTests.cs`: the report gained a member, so the fixture that builds
+  one passes it.
+
+**Follow-ups noticed (not this goal's work unless a *Done when* item needs them).**
+- A kind of workshop cannot yet carry art or a colour of its own; the task that brings the screens' theme and
+  text files should decide whether a workshop kind names its own look, and `m7-idle-mods` proves it.
+- The view draws workshops past the bottom of the picture once there are more than the yard holds. Nothing in
+  the goal reaches that yet (a thousand fit at the budget's size), but the task that lets the owner play by
+  hand should decide what a player sees then.
+- The yard's depth is a constant of the view. A game with more than two layers would want the engine to say
+  what depth a layer draws at, rather than each view choosing one.

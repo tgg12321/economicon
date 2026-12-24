@@ -30,13 +30,6 @@ IdleGame.Presentation.IdleGameReport.Width.get -> int
 IdleGame.Presentation.IdleGameReport.Width.init -> void
 IdleGame.Presentation.IdleGameReport.Workshops.get -> IdleGame.Presentation.WorkshopsDrawn!
 IdleGame.Presentation.IdleGameReport.Workshops.init -> void
-IdleGame.Presentation.IdleLookModule
-IdleGame.Presentation.IdleLookModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
-IdleGame.Presentation.IdleLookModule.Id.get -> Economicon.Core.NamespacedId
-IdleGame.Presentation.IdleLookModule.IdleLookModule() -> void
-IdleGame.Presentation.IdleLookModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
-IdleGame.Presentation.IdleLookModule.RegisterDefTypes(Economicon.Content.DefTypeRegistry! defTypes) -> void
-IdleGame.Presentation.IdleLookModule.Version.get -> Economicon.Sim.ModuleVersion
 IdleGame.Presentation.WorkshopsDrawn
 IdleGame.Presentation.WorkshopsDrawn.<Clone>$() -> IdleGame.Presentation.WorkshopsDrawn!
 IdleGame.Presentation.WorkshopsDrawn.Deconstruct(out Economicon.Core.NamespacedId Picture, out Economicon.Core.NamespacedId Yard, out long? ShownTick, out int Workshops, out int Sprites, out int SpriteDrawCalls, out int Patches, out int PatchDrawCalls, out bool Ready) -> void

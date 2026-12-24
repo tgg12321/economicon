@@ -3,7 +3,7 @@
 using System.Text.Json.Serialization;
 using Economicon.Render;
 
-namespace IdleGame.Presentation;
+namespace IdleGame.Run;
 
 /// <summary>
 /// The reader the look of the game's workshops is read with, written by a source generator so reading one
