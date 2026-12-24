@@ -1,3 +1,3 @@
-**Now:** The engine's own tool now reads the packs of screens; one measurement is waiting on you
+**Now:** In final review before it comes to you; one measurement still waits on you
 **Health:** slowed
-**Updated:** 2026-12-24T19:23:07Z
+**Updated:** 2026-12-24T19:45:00Z
