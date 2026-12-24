@@ -1189,3 +1189,72 @@ from constants in the mod rather than from its style; the goal's *Done when* for
 so its charts are the neutral look; nothing reads a theme in the CLI scenes yet. (3) `ChartStyle.Neutral` is a
 property that builds the whole record on each read; the three colour reads now go to `NeutralLook` directly,
 but anything else reading `Neutral` field by field builds it once per field.
+
+## Adversary round 2 (2026-12-24), on ddf9161f: SHIP
+Round 2 confirms round 1's two fixes and reads T14's diff; by the workflow doc it sweeps nothing new. No
+blocking findings. Its own fast check was green in 351.2s on a loaded PC, and the three suites the fixes
+touch all passed (UI 1447/1447, UI rendering 40/40, TestMod.Presentation 42/42).
+
+**F1 (T12) confirmed.** Reverting the whole three-line fix turns
+`Advance_FramesDrawnWhileTheLoadStillRuns_DoNotCountAgainstTheFramesAWarmingIsAllowed` red with
+`GlyphsWarmed` 0 of 6; restored, 22 of 22 pass. The fix cannot be half-reverted: dropping only the comparison
+leaves `_warmingFramesTaken` unread and the analyzer refuses to build. The adversary read every writer and
+reader of the field and found no second path by which a slow load reaches its first warming frame with the
+budget spent; `PutTheNewSetInUse(ready: false)` is now reachable only for a set the atlas genuinely cannot
+hold in the frames it is allowed, which is what the parameter is for.
+
+**F2 (T13) confirmed.** Removing the one `Volatile.Write(ref _failure, null)` turns
+`Begin_AfterALoadThatThrewWithNoFrameInBetween_ThrowsNothingOutOfTheNewSwitch` red with the stale
+`ArgumentException`; restored, 22 of 22 pass. The claimed absence of a race holds: the catch writes `_failure`
+before it writes `Refused`, and `Begin` refuses outright while the state is `Loading` or `Warming`, so a
+`Begin` that gets through has already observed that publication.
+
+**T14 reviewed, nothing found.** The adversary separated the merge from the styling by intersecting both
+parent diffs. The `FieldCount` guard tracks the enum itself (`Enum.GetValues<StyleField>().Length ==
+FieldCount`), not a restatement of the constant, and the enum has no gaps. The composition rule is
+`Over(own, neutral, themed) => own == neutral ? themed ?? neutral : own` in three properties, read per frame.
+The merge kept both sides (`Refresh(long tick)` carries main's tick and this goal's text refill; nothing in
+`src`, `tests` or `testmods` still names `WidgetLooks` or `TooltipLooks`); the process files in the merge stat
+differ from the first parent only, so they came in from `main` and the branch edited none. `grid` reaches the
+JSON with its source slot and a data pack patches it, so an agent can see it and a mod can reach it. Three
+mutations of the styling: dropping `BarChartType`'s `ThemedBy` turns 1 red, inverting `Over`'s comparison
+turns 11 red, and making the theme always win does not compile.
+
+**Notes from round 2, not tasks** (neither is reached by a *Done when* item):
+(8) `ThemedBy` is `internal`, so a mod hosting an engine `LineChartWidget` inside its *own* widget kind cannot
+hand it the theme; a mod that puts `engine:line-chart` in the tree is styled for free, and a mod's own kind
+reads `tree.StyleOf(widget)` as `WarmthBarType` does, so nothing is out of reach today.
+(9) Clearing `_failure` in `Begin` means a host that starts a new switch before drawing a frame never learns
+*why* the one before it was refused: `State` reads `Refused` and `Faults` is empty on the throw path. That is
+what round 1 asked for and the log line is still written, but the reason could be surfaced another way.
+
+**Risks it raised.** `tests/Economicon.Cli.Tests` crashed its test host three times in a row in the
+adversary's worktree, at a different test each time, on a PC running roughly 80 `dotnet` processes; the same
+suite then passed inside its clean fast gate. The goal touches no bench, session or sim file, so it is not
+attributed here, but it is the same area round 1 flagged as drifting from its recorded baseline on this PC.
+Separately: a `TestResults` folder left in a worktree (from `--blame-crash`) turns the gate red through the
+sample-pack-name scan, which cost it one red run.
+
+**Local full gate.** The first run of `scripts/check.ps1 -Full` in this session was stopped at the 90-minute
+background limit without finishing, while the adversary's own gate and test runs had the machine; it was
+started again on a quiet PC. Its result is in the summary.
+
+## 2026-12-24: the local full gate at finish
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `ddf9161f`: **GREEN in 637.3s** (build 37.7s, tests (all)
+591.3s, guard scan 8.3s). Seven "Notes for review" lines, all of them the ones rounds 1 and 2 already read:
+three renamed tests and the four declared-API files. Run here as well as on CI because the goal changed what
+the graphics card draws (workflow doc, *Review once per goal*).
+
+**The run before it was red, on a test this goal does not touch.** The first complete run failed only
+`InfoCommandTests.InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError`:
+`"jobThreads":23` expected, `15` reported. The expected value is `JobThreads.Default` read in the *test host*
+and the reported one is read in the child `econ` the test runs, so the two are taken in two processes at two
+moments. `JobThreads.Default` is `Environment.ProcessorCount - 1`, and the agent job's affinity mask narrowed
+between them (24 logical processors to 16) during the 20 minutes the tier took, so the two disagreed. The test
+passes on its own, and `econ info --json` and the shell agree (23 against 24) when asked together. The goal's
+diff against the merge base contains no job, thread, scheduler or info-verb file. Not attributed to this goal
+and not a task: **follow-up (16)** — that test is fragile to the mask moving mid-run on this PC and should
+read the count the same way in both processes, or read it once.
+
+An earlier attempt at the same gate was stopped at the 90-minute background limit without finishing, while
+the adversary's own gate and test runs had the machine; it produced no verdict and is not counted either way.
