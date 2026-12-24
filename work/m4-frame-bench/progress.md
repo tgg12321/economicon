@@ -2546,3 +2546,59 @@ runs are left, block T16 again with "waits on a quiet window the orchestrator ar
 
 T15, T16 and T17 waited on each other in a circle, so nothing was workable. The order is now T17 (the allocation fix),
 T16 (the slow frames), T15 (the full check that proves both). No task text or acceptance changed.
+
+## 2026-12-24 — T17: the frame thread's map of glyph places is made as big as the atlas can fill it
+
+**What changed.** `GlyphAtlas` now works out, from the numbers it was built with, how many glyphs its pages
+have room for (`GlyphsItHasRoomFor`): a glyph with anything to draw is at least a pixel square, so padded it
+takes `(1 + 2 x padding)` squared of a page and no page holds more than its area divided by that. `GlyphSupply`
+makes `_placed` - the frame thread's own map of where each glyph sits - at that size instead of empty
+(src/Economicon.UI/GlyphSupply.cs:107), and its intake takes in a glyph only while the map has room for
+another or already holds it, so the map can never be filled past what it was made with. For the combined
+scene's atlas (256 square, padding 1) the number is 7,281; for the 512-square atlases the UI and text scenes
+use, 29,127, about 1.4 MB taken once when the scene opens. The decision and the options are A17 in
+questions.md.
+
+**Red first.** `GlyphSupplyAllocationTests.StartFrame_TakingInGlyphsWhileTheAtlasRefills_AllocatesNothing`
+draws frames while a thread of its own rasterizes beside them, asking for one more glyph each run and emptying
+the atlas once in the middle. Against the map made empty it measured **8,736 bytes** on the frame thread;
+with the map made at the atlas's room, **0**. `GlyphSupplyTooManyGlyphsTests.TryGet_MoreGlyphsWithNothingToDraw
+ThanTheAtlasHasRoomFor_HoldsItsRoomfulAndAsksForTheRest` pins the boundary - a glyph with nothing to draw (a
+space) is cached without taking room on a page, so enough of them are the one way past the bound - and found 3
+glyphs in the map of a one-glyph atlas with the guard taken out, 1 with it.
+`GlyphAtlasTests.GlyphsItHasRoomFor_PagesAndPadding_...` fixes the arithmetic at four page, page-count and
+padding combinations.
+
+**Evidence.**
+- The fast check: **GREEN in 120.1s** (build 31.3 s, fast tests 82.9 s, guard scan 5.8 s), no new notes for
+  review.
+- `FrameLoadScenarioTests.FrameLoad_OverItsMeasuredFrames_AllocatesNothing`, the test this was found through:
+  **10 runs, 10 passes**, where it failed 2 of 3 before.
+- Looked at the scene itself: `econ bench presentation --only presentation:frame-load --json` in Release draws
+  the same work as before - 120,139 sprites a frame, 10,024 mesh instances, 20,000 glyphs of which 2,000 change,
+  134 draw calls, 1 atlas refill, 6 frames while the glyphs came back, 0 frames short of the whole scene, 0
+  times a frame waited for a load - and the run reported no byte failure. Its times on a busy PC mean nothing
+  and are T16's business.
+
+**The full check is red, and not on this change (three runs).** `pwsh -NoProfile -File scripts/check.ps1 -Full`
+was run three times at `a3bf9224`. None of them crashed the test host, which the run before this session did;
+each was red on a different handful of tests, none of them in the glyph path, and **every one of them passes
+when run on its own**:
+
+| run | time | red on | what it asserts |
+|---|---|---|---|
+| 1 | 1,549.2 s | `FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo...` (unhurried 0.845 s against delayed 0.327 s); the quality gate's nested check, itself red on `GameHostTests.TryCaptureView...` | wall-clock frame intervals; a capture in flight |
+| 2 | 743.0 s | `FrameLoadGpu_AtTheAcceptancesSize...` (glyphs 0 of 20,000, ui-pass sprites 0) | the font was read inside the measured window |
+| 3 | 842.1 s | `GameHostTests.TryCaptureView...`, `FrameLoadGpu_AtTheAcceptancesSize...`, `InfoJson_ExitsZero...` (job threads 23 against 15) | as above, and a child process's processor count |
+
+Run alone afterwards: `EndFrame_WhenTheFrameBeforeItWasLongAgo` 1 of 1, `TryCaptureView` 1 of 1,
+`FrameLoadGpu_AtTheAcceptancesSize` **3 of 3**. Two of the four were already written down as flakes of this
+branch before this session (the T16 entry above, at `fcd471f9`). The `InfoJson` one is not timing at all: the
+`econ` it starts is given a different set of processors than the test host has, so it counts 23 job threads
+where the host expects 15 - the agent job's core mask, not a defect of the change.
+
+So T17's own two tests and the allocation test it was found through are green and its first two items are met;
+its third item, a green full check, is held up by tests that fail under load or under the agent job's core mask
+and pass on their own. That is **T18** below, and T15's last item waits on the same thing.
+
+**Follow-ups noticed.** None beyond T18.

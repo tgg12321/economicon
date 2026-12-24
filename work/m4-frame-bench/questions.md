@@ -527,3 +527,28 @@ processors), Release.
    nothing is loosened or re-recorded (goal.md, *Performance*).
 **Answer (orchestrator, 2026-12-24):** the quiet window was held. The change makes the picture about 3 % faster and does
 not make it keep its limit on every run, so the work goes on (T16, progress.md).
+
+## A17 (T17, 2026-12-24): The frame's map of glyph places is made as big as the atlas could ever fill it
+
+**Question:** What size does the frame thread's map of where each glyph sits get, so that taking in arriving
+glyphs never grows it on the frame thread?
+
+**Options:**
+- A round number (8,192 was the probe that proved the cause): no arithmetic, but nothing says it is enough, and
+  a scene with a larger atlas would grow it again on some frames and not others - the same flake, moved.
+- What the pages have room for, by area: a glyph with anything to draw is at least a pixel square, so padded it
+  takes `(1 + 2 x padding)` squared of a page and no page holds more than its area divided by that. For the
+  combined scene's atlas (256 pixels square, padding 1) that is 7,281 glyphs; for the 512-pixel atlases the UI
+  and text scenes use, 29,127, which is about 1.4 MB of map made once when the scene opens and never again.
+- Counting the padded boxes along each axis instead (42 x 42 for a 128-pixel page): a slightly smaller number,
+  but it is not a bound - rectangles of mixed sizes do not have to line up in a grid - so it could be too small.
+
+**Chosen:** the area bound, as `GlyphAtlas.GlyphsItHasRoomFor`. It is the only one of the three that is a real
+bound and it needs nothing but the numbers the atlas was built with. A glyph with nothing to draw (a space) is
+cached without taking room on a page, so enough of those are the one way past the bound; taking one in is left
+out when the map is full, which costs nothing, because a glyph the map cannot hold draws nothing anyway and is
+asked for again like any the frame thread did not keep up with. A test covers that boundary.
+
+**To change it later:** the number is worked out in one place (the atlas's constructor) and read in one
+(`GlyphSupply`'s constructor and its intake), so a different bound is a line each. A scene that wanted less
+memory would need a smaller atlas, not a smaller map.

@@ -1,3 +1,3 @@
-**Now:** Finding why the pictures arriving slow the heaviest scene; it still misses on some runs
+**Now:** The text in the heaviest scene no longer stutters; the all-in check still trips on other tests
 **Health:** slowed
-**Updated:** 2026-12-24T17:03:36Z
+**Updated:** 2026-12-24T18:55:00Z
