@@ -2145,3 +2145,64 @@ fence hold-back cannot overflow `_finished`; `--hitch-over 0` and negatives are 
 moves the reported hitch count; and the baseline identity rules (duplicates refused at read, stored entries
 never written over, pre-T8 entries byte-for-byte, an absent shape told which shapes the file holds) all hold.
 No process file is touched, no budget was loosened and no existing baseline was replaced.
+
+## 2026-12-24 - T14: the host-driven scenes' CPU frame, judged without the GPU wait in it
+
+Adversary round 1, finding 2. The nightly judges `FrameEvidence.CpuFrameLessItsWait`, but only
+`FramePass.EvidenceOf` filled `WaitedForAFrameInFlight`: `FrameLoad`, `HeaviestWorldLoad` and `HostLoad` each
+built their evidence positionally, so the wait stayed `TimeSpan.Zero` and the subtraction took nothing out on
+exactly the three scenes the nightly most needs it for.
+
+**What changed.** The four construction sites are now one: `FrameEvidence.Of(FrameReport, long? shownTick)`
+builds a frame's evidence from the renderer's own report, the wait among the numbers it copies, and
+`FramePass.Bind` and all three host-driven scenes call it (`FrameEvidence.cs`, `FramePass.cs`,
+`FrameLoad.Frames.cs`, `HeaviestWorldLoad.cs`, `HostLoad.cs`). Chose one shared builder over adding the
+missing line to each of the three scenes: the duplication is what let the field be forgotten, and a scene that
+is handed the report cannot now build evidence without what the report holds.
+
+**What a reader sees.** `FramePass.WaitedForFramesInFlight` sums the wait of the measured frames and each of
+the three scenes reports it as `waitedForFramesInFlightMilliseconds`, beside `measuredCompletions`: the
+nightly's judged metric subtracts a number that until now appeared nowhere in those scenes' reports
+(*Visibility*). It reads 0 on a pass whose frames never found the queue full, which is also what a scene that
+stopped carrying the wait would report, and that is what the new test reads.
+
+**Evidence.** `pwsh scripts/check.ps1`: GREEN in 188.0s (build 29.3s, fast tests 126.3s, guard scan 32.2s), no
+new note. New test `JudgedFrameWaitTests.MeasuredFrames_WithOneFrameInFlight_CarryTheRenderersWaitOntoTheirEvidence`,
+one case per host-driven scene (`presentation:frame-load`, `presentation:heaviest-world`,
+`presentation:host-40`), Release: 3 passed in 2 s. Teeth: with `FrameLoad.Evidence()` put back to its
+positional form, exactly the `frame-load` case went red (3 s) and the other two stayed green; with
+`FrameEvidence.Of` keeping the wait at zero, the CLI's own report read
+`waitedForFramesInFlightMilliseconds: 0` (the before run below).
+
+Release `econ bench presentation --nightly --frames-in-flight 1 --json --only presentation:frame-load` on the
+owner's PC (direct3d12, RTX 3090, 2560x1440, 10,240 measured frames, the PC in use), judged median beside the
+GPU-inclusive median of the same pass:
+
+| `frame-load` | judged median | GPU-inclusive median | wait in the window |
+|---|---|---|---|
+| before (wait dropped) | 8,352,200 ns | 8,353,600 ns | 0 ms |
+| after | 8,091,500 ns | 11,374,400 ns | 40,203 ms over 10,240 frames |
+
+Before the fix the two medians are 1,400 ns apart: the judged metric was the GPU-inclusive frame under another
+name, which is what let the T9 llvmpipe table judge the software driver. After it they are 3.3 ms apart, the
+per-frame wait the renderer reports (3.4 ms on that run's last frame).
+
+The acceptance pass the task asks for, Release `econ bench presentation-acceptance --nightly
+--frames-in-flight 1 --json` (69 s, 512 measured frames a scene under the nightly policy, the heaviest world
+turning beside every row): all 8 rows measured; `frame-load` judged 8,951,200 ns against a GPU-inclusive
+18,580,700 ns with 9,847.9 ms of wait in its 512 frames, and `heaviest-world` judged 109,200 ns against
+243,900 ns with 2,265.9 ms in its 7,783. The run exits 1 on baseline shape alone - every row says this
+machine's baselines hold it under `2 frames in flight, 10240 measured frames, frame completion intervals`,
+which the nightly shape is not comparable with - which is A13's recording dispatch, not a regression here. The
+two host rows are not in the acceptance inventory, so `host-load` is covered by the test case above.
+
+**Decisions and notes.** Routine: the test drives its frames by hand through the same seam
+`ScenarioMeasurement` uses (`runTick.Target as FramePass`, one `Collect` a frame, a final draining one) rather
+than taking a whole measured pass of each scene - 16 frames at one frame in flight prove the renderer-reported wait is
+carried in 2 s, where measured passes of the three scenes took 4 to 9 minutes in Release and would have put
+that on every full check. No new "Notes for review" entries, no settings, budgets or baselines touched.
+
+**Follow-up noticed.** `presentation-acceptance:frame-load`'s mean wait on the acceptance run (19.2 ms over
+512 frames) is larger than its GPU-inclusive median, i.e. a few frames waited very long while the owner's PC
+was in use; nothing is wrong with the numbers, but a nightly report that stated the wait's median and maximum
+beside its total would show that without arithmetic. One line, any later goal that touches the report.

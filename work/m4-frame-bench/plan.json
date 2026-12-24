@@ -231,7 +231,7 @@
         "A Release `econ bench presentation-acceptance --nightly --frames-in-flight 1 --json` pass records the before and after judged medians for `frame-load` in progress.md beside their GPU-inclusive medians, and `pwsh scripts/check.ps1` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found by adversary round 1 (finding 2), confirmed in the code: only FramePass.EvidenceOf (FramePass.cs:192) fills WaitedForAFrameInFlight. FrameLoad.Frames.cs:116, HeaviestWorldLoad.cs:367 and HostLoad.cs:115 each construct FrameEvidence positionally with no wait, so it stays TimeSpan.Zero and FrameEvidence.CpuFrameLessItsWait (FrameEvidence.cs:51) subtracts nothing, while the report and `econ bench --nightly` help both say the judged metric is the CPU frame less that wait. The adversary measured it on a Release build of this branch: as committed `frame-load` judged a 11,777,200 ns median against a 11,880,300 ns GPU-inclusive median while the row's last frame reported waitedForAFrameInFlightMilliseconds 2.6919; with `WaitedForAFrameInFlight = _render.WaitedForAFrameInFlight` added to FrameLoad.Evidence() it judged 7,655,600 ns against 10,759,400 ns. BenchNightlyTimingTests.cs:273 proves the subtraction with a fake frame source that sets the field, so no test notices that no real host scene does. goal.md's nightly item asks the night to judge CPU frame-start-to-submit statistics so a software driver is not judged; the T9 llvmpipe table shows frame-load's CPU and GPU-inclusive numbers identical, i.e. the night judges llvmpipe."
     },
