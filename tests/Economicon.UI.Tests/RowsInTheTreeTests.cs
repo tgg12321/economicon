@@ -16,6 +16,7 @@ internal sealed class RowsInTheTreeTests
     private const int PixelSize = 2;
     private const int RowHeight = 20;
     private const int SourceRows = 9;
+    private const int LongSourceRows = ScreenCopy.DefaultRowLimit + 10;
     private const long Frame = 5;
 
     private static readonly int[] ColumnWidths = [40, 40];
@@ -129,6 +130,32 @@ internal sealed class RowsInTheTreeTests
             Assert.That(_copy.RowsHeldOf(widget), Is.EqualTo(2));
             Assert.That(_copy.RowTotalOf(widget), Is.EqualTo(SourceRows));
             Assert.That(_copy.NextRowOf(widget), Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void Take_ATableShowingMoreRowsThanTheLimitAllows_HoldsTheLimitAndSaysWhereTheNextPageStarts()
+    {
+        // A table tall enough to lay every one of its rows out, read the way a default answer reads it: no
+        // page is asked for, so the copy's own row limit is the only thing left to bound the answer.
+        var widget = AddATallTable(LongSourceRows);
+        _tree.LayOut(Screen, RowHeight * (LongSourceRows + 2));
+        _copy.Take(_tree, Frame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                _tree.StateOf<TableWidget>(widget).RowsLaidOut,
+                Is.EqualTo(LongSourceRows),
+                "the table lays out more rows than one answer may carry");
+            Assert.That(_copy.RowsHeldOf(widget), Is.EqualTo(ScreenCopy.DefaultRowLimit));
+            Assert.That(_copy.RowTotalOf(widget), Is.EqualTo(LongSourceRows));
+            Assert.That(_copy.FirstRowOf(widget), Is.Zero);
+            Assert.That(_copy.RowNumberOf(widget, 0), Is.Zero);
+            Assert.That(
+                _copy.RowNumberOf(widget, ScreenCopy.DefaultRowLimit - 1),
+                Is.EqualTo(ScreenCopy.DefaultRowLimit - 1));
+            Assert.That(_copy.NextRowOf(widget), Is.EqualTo(ScreenCopy.DefaultRowLimit));
         });
     }
 
@@ -298,6 +325,25 @@ internal sealed class RowsInTheTreeTests
             new TableWidget(
                 new WrittenRows([Names, Prices]), ColumnWidths, RowHeight, Face, PixelSize, headers),
             id: "goods");
+
+    // A table with room for every one of a source longer than a copy's default row limit, whose rows carry
+    // their own place so a reader can tell which of them an answer held.
+    private int AddATallTable(int rows)
+    {
+        var places = new long[rows];
+        for (var row = 0; row < rows; row++)
+        {
+            places[row] = row;
+        }
+
+        return _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Height = RowHeight * (rows + 1) },
+            new TableWidget(
+                new WrittenRows([places, places]), ColumnWidths, RowHeight, Face, PixelSize, Headers),
+            id: "manyGoods");
+    }
 
     // Every row one widget carries, as "<source row>:<cell>,<cell>", in the order the copy holds them.
     private string TheRowsOf(int widget) => Rows.Of(_copy, widget);
