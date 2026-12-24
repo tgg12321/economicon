@@ -1,0 +1,168 @@
+{
+  "goal": "m5-layout-files",
+  "outcomes": [
+    "**A screen comes from a pack.** A layout file builds the same widget tree as the equivalent code, for every engine widget kind, with bindings, style classes, text IDs and a command on a button. Screens open and close by ID.",
+    "**Mistakes are caught at load.** A test pack with an unknown widget type, unknown binding, unknown style value, a duplicate widget ID and a wrong value type fails `econ content validate` with exit 1; each error names pack, file and line, and all are reported in one run.",
+    "**Mods change screens.** A data-only pack moves a widget to another container, patches a property, removes a widget and adds a screen over existing view-model data, through M3's patch operations. Two mods patching one screen apply in load order, and a conflict is reported the way M3 reports it for defs.",
+    "**A C# mod's widget works in a file.** `TestMod.Presentation`'s registered widget type is used by ID in its own pack's layout file.",
+    "**Visible.** `econ content validate --json` lists every screen, theme and text table with its pack. A test shows it loads `Economicon.UI` and never SDL.",
+    "**Opening does not stall a frame.** Parsing and validation happen off the frame thread, shown by a test; a 5,000-widget screen opens in a functional run.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Settle the layout def shape and build one container and one text widget from a pack",
+      "acceptance": [
+        "progress.md holds the decision record, written before the shape is fixed: how a widget kind declares the properties a layout file may set so that an engine kind and a mod kind go through one path, how a widget's children are written, and how a screen's root is chosen; at least two real options weighed against M3's def model (a def record cannot contain itself, a list field is replaced whole rather than merged field by field) with the sources opened this session, and logged in questions.md as an `Owner review:` assumption (goal.md, *Approach*, *Agents decide*).",
+        "A test proves or disproves, before the shape is fixed, that a widget nested several levels down in a screen can be addressed by its ID through M3's patch operations, and the record says which way it came out and what the shape does about it (goal.md, *Risks*).",
+        "A pack holding a screen of one container and one text widget builds, through the public loading path a game uses, the same widget tree as the equivalent code: the same kinds, the same parents, the same order and the same text, asserted widget by widget.",
+        "`econ content validate` over that pack exits 0, reads the layout through M3's def loader and its position-carrying reader rather than a parser of its own, and a test shows that run loads `Economicon.UI` and never SDL (goal.md, *Visible*).",
+        "`src/Economicon.UI/PublicAPI.Unshipped.txt` records the additions, with a one-line reason in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Bind a screen's widgets and a button's command by name from the file",
+      "acceptance": [
+        "progress.md holds the decision record for how a layout file's property and command names reach a view model's generated accessors, given that a view model's lookup is static and the loader knows no view model type, with at least two options weighed and the sources opened this session.",
+        "A text widget bound by name in the file shows the view model's text property and a checkbox its truth property, each refreshed only when that property's version moves, exactly as a screen built in code does.",
+        "A button in the file names a command, and a click on it gives that command through the same path a code-built screen uses.",
+        "A binding or a command name no view model has is a load error naming pack, file and line, and never a blank widget (goal.md, *Decisions already made*).",
+        "An allocation test over a warmed screen built from a pack proves 0 managed bytes per frame, so nothing of the file-built binding path allocates per frame."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Build every remaining engine widget kind from a file, columns included",
+      "acceptance": [
+        "progress.md holds the decision record for how a list's and a table's columns are declared in a file and how a kind writes its own properties (goal.md, *Agents decide*).",
+        "A button, a checkbox, a scroll container, tabs, a text field, a number field and a tooltip built from a file each hold the same state as the equivalent code builds, asserted kind by kind.",
+        "A list and a table built from a file hold their columns with the kind and width each was given, their rows bound to a list property, and a sortable header, as the code-built ones do.",
+        "A test walks the widget kinds the engine registers and asserts every one of them is reachable from a layout file, so a kind added later with no file path fails rather than passing unnoticed (goal.md, *Done when*, \"for every engine widget kind\")."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Report every mistake in a layout at load, all in one run, with exit 1",
+      "acceptance": [
+        "A test pack holding an unknown widget type, an unknown binding, a duplicate widget ID in one screen and a value of the wrong type fails `econ content validate` with exit 1, with every one of them reported in that one run and each naming its pack, file and line.",
+        "Each new fault is a named error kind with its own wording, listed beside M3's, and `src/Economicon.Content/PublicAPI.Unshipped.txt` records the additions with a one-line reason in progress.md.",
+        "A screen nested deeper than the bound a layout allows is refused with an error that names the bound and the place it was passed, and a container that ends up holding itself is refused the same way (goal.md, *Risks*).",
+        "A widget with no ID, a widget placed in a container the screen does not declare, and two screens under one ID are each reported with pack, file and line.",
+        "The faults a `--json` run prints carry the same kind, pack, file and line as the text run, proven over the same pack."
+      ],
+      "depends": [
+        "T1",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Open and close screens by ID off the frame thread, and open a 5,000-widget screen",
+      "acceptance": [
+        "A screen opens by its `pack:name` ID and closes by it, the tree holding its widgets while it is open and none of them after, and a screen ID no pack declares is refused with the IDs that are there.",
+        "A test shows the parsing and validation of a screen run off the frame thread, by the thread they run on and by the frame thread being free while they run (goal.md, *Performance*).",
+        "An allocation test proves 0 managed bytes per warmed frame while a screen built from a pack is open; the opening itself may allocate.",
+        "A 5,000-widget screen built from a pack opens in a functional run of the scene in the test suite, which asserts the widgets built, the screen's first frame and the frames drawn (goal.md, *Performance*, \"Measured now\").",
+        "The scene's JSON reports which screen is open, how many widgets it holds and what the open cost, so an agent sees the result without a window (.claude/rules/visibility.md)."
+      ],
+      "depends": [
+        "T1",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Change a screen from a data-only pack through M3's operations",
+      "acceptance": [
+        "A data-only pack in `testmods/packs`, with no engine file naming it, moves a widget to another container, patches a property, removes a widget and adds a whole screen over existing view-model data, each proven by the tree the load builds.",
+        "The mod reaches a widget nested several levels down by its ID alone, with no path through the containers above it.",
+        "Two mods patching one screen apply in load order, the later one winning, proven by the resulting tree.",
+        "A conflict between two packs' operations on one screen is reported with the same error kind and the same wording path M3 reports it with for defs, asserted on the kind and not only on the message.",
+        "A screen a mod broke is a load fault with pack, file and line and never a half-built screen: the load publishes the screens it had before."
+      ],
+      "depends": [
+        "T1",
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Use a C# mod's own widget kind by ID in its own pack's layout file",
+      "acceptance": [
+        "`TestMod.Presentation`'s registered widget kind is named by its ID in a layout file of its own pack and builds on the screen, with the properties the file sets reaching it through the same path an engine kind's go through.",
+        "The mod declares the properties its kind takes, with no engine file naming that kind or its properties (goal.md, *Moddability*).",
+        "A layout file naming a widget kind nothing registered is reported with pack, file and line, and the message names the kinds that are registered."
+      ],
+      "depends": [
+        "T3",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Put style classes and text IDs in layout files, and check what they name",
+      "acceptance": [
+        "A widget in a layout file carries a style class, and the screen it builds resolves its look through the theme path, matching the equivalent code-built screen.",
+        "A text widget names a text ID and shows the wording of the language in use, matching the equivalent code-built screen.",
+        "A style value or a text ID nothing the load declares is a load error naming pack, file and line, reported in the same run as the rest of T4's faults, and `econ content validate` exits 1 over a pack holding one.",
+        "The screen def types are registered through the one presentation def module the themes work brought, not a second one beside it, and progress.md records what the merge reconciled (progress.md, orchestrator note)."
+      ],
+      "depends": [
+        "T3",
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on m5-themes-text reaching main"
+    },
+    {
+      "id": "T9",
+      "title": "List every screen, theme and text table with its pack in the validate report",
+      "acceptance": [
+        "`econ content validate --json` lists every screen, theme and text table of the load with the pack it came from, bounded with a total, what was passed over and a limit, as the report's other listings are (.claude/rules/visibility.md).",
+        "The text run prints the same listing, and a test over a pack set holding all three asserts both."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": "waits on m5-themes-text reaching main"
+    },
+    {
+      "id": "T10",
+      "title": "Measure opening a 5,000-widget screen on the owner's quiet PC",
+      "acceptance": [
+        "The 5,000-widget pack-built screen scene runs at full size in Release at 2560x1440 on the owner's quiet PC while `table-load` runs, with no frame over 13.9 ms and the screen's first frame within 250 ms of the request (goal.md, *Performance*).",
+        "The scene's first baseline is recorded and the summary no longer lists this scene's measurements as open."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": "Held by goal.md, *Performance*: waits on the owner lifting the 2026-12-22 pause on heavy performance runs and on a quiet window the orchestrator arranges. Never counted as passed; the goal merges with these listed as open measurements."
+    }
+  ]
+}
