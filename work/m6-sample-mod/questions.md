@@ -39,3 +39,27 @@ goal.md names under *How the owner will check it*, and T8 puts the same steps on
 modder follows them in their own folder.
 **To change it later:** one method of that fixture. A committed scenario would need either a pack folder
 committed beside the code, which T1 ruled out, or a path out of the sample's folder, which a test forbids.
+
+## A3 (T6, 2026-12-24): The three systems are compared on the mod's results and its content, not its bytes
+**Question:** What of a sample mod built on each system can the three machines be compared over, given that
+each machine compiles the mod's assembly itself?
+**Options:**
+- *Compare the whole content fingerprint, as the committed packs are compared.* Measured in this session: it
+  cannot work. The fingerprint folds in a hash over the bytes of every assembly the packs brought
+  (`src/Economicon.Sim/ContentFingerprint.cs:52`), and two builds of the one source do not share those - the
+  same sample built in two folders on this PC gave assemblies hashed `a83f3aa1ce8ca57b` and `74ef7309bbff49ef`
+  and so fingerprints `0x1E8E7BA491406561` and `0xE60FE55CEB6810D4`. A plain `dotnet build` stamps the path of
+  the debug file into the assembly, and three runners have three paths.
+- *Build the mod once on Linux and send that pack to the other two.* The whole fingerprint could then be
+  compared, but no machine but one would ever build the mod, which is the half of this that can fail on a
+  system of its own.
+- *Each machine builds the mod, and what is compared is the state the run reached at every tick and the
+  content of the load: the packs with their versions and the hash over every resolved def
+  (`0xA5712AEC575D75A6`, the same for both builds above).*
+**Chosen:** the third. Each system builds the mod, so a system the SDK does not build on fails there, and the
+numbers compared are the ones the mod's code actually decides. That the same assembly *file* gives the same
+fingerprint on every machine is already proved, over a committed pack, by the code fingerprint goal's own line
+in the same comparison (`testmods:code-pack`).
+**To change it later:** the build would have to be made byte-reproducible across machines (a path map and no
+debug file), and then one field added to the content line in `.github/sample-mod-trail.ps1` and to the test
+that reads it. Nothing in the mod, the guide or the engine would move.

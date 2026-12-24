@@ -84,7 +84,7 @@
         "The CI and workflow files the step needed are listed in progress.md with a one-line reason"
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

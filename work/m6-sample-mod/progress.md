@@ -497,3 +497,103 @@ the session I ran `econ run`, `econ replay --json` and `econ run --save/--load` 
   again straight after (187.4s), both with half of this PC going to other programs, and nothing of this task
   touches rendering, the UI or the control API. The same flake under load is recorded in
   `work/m5-widgets/progress.md`, where it was also not reproducible.
+
+## 2026-12-24: T6 - two peers of the mod, and the mod built and played on every system in CI
+
+**Two peers.** `SampleCodeModDeterminismTests.TheModsScenarioPlayedAsTwoPeers_ComparesEveryCheckpointAndThePeersAgree`
+plays the built mod's scenario as two peers of one game in one process (`econ run --peers 2 --threads 2
+--json`): `pass`, `peers` 2, 12 of 12 checkpoints compared, `checkpointsAgreed`, no mismatch. It went in the
+determinism fixture rather than a new one: that fixture already builds the mod and writes its scenario, and
+the peered run is the same question the thread sweep and the replay ask. A peered run writes no run folder,
+so it is read from what it printed rather than from a report, and it cannot take `--snapshot`
+(`src/Economicon.Cli/RunCommand.cs:99`), which is why it does not go through the fixture's `RunAsync`.
+
+**The mod on three systems in CI.** A job of its own, `sample-mod`, on every machine of the run, after the
+`packages` job: it downloads the packages that job packed, builds econ, and runs the new
+`.github/sample-mod-trail.ps1`, which copies the committed sample out of the checkout into a folder under the
+runner's temp, restores it from the packed packages and the public source alone, builds it there, writes the
+scenario beside the pack the build laid out, plays twelve ticks of it and writes one file:
+
+```
+samplemod:content pack=sample/1.0.0 pack=sample.code/1.0.0 0xA5712AEC575D75A6
+samplemod:tick 0 a0064c868d186a19
+... one per tick ...
+samplemod:tick 11 1e792d3fd0b60dfb
+```
+
+`compare-trails` then holds every machine's copy to the same bytes, with both line names required so a file
+that never had them written cannot compare equal to another such file. The count is
+`needs.machines.outputs.codetrails` - one per machine, none from the native build, which loads no mod code -
+and the reference is the Linux x64 build's, as every other comparison's is. The mod's build is the half of
+this that can fail on a system of its own: it is the one pack of this repository whose assembly a machine
+compiles for itself.
+
+### Decision: what can three machines be compared over when each builds the mod itself? (T6, 2026-12-24)
+**Options:** *The whole content fingerprint, as the committed packs are compared* - measured here: impossible,
+it folds in a hash over the bytes of every assembly the packs brought
+(`src/Economicon.Sim/ContentFingerprint.cs:52`), and a plain `dotnet build` writes the path of the debug file
+into the assembly, so two folders give two assemblies. *Build once on Linux and ship that pack to the other
+two* - the whole fingerprint would compare, but then only one machine ever builds the mod. *Each machine
+builds it, and what is compared is the state the run reached at every tick and the content of the load (packs,
+versions, the hash over every resolved def).*
+**Sources:** the experiment run in this session, in this checkout: `dotnet pack Economicon.slnx -c Release`
+into a local feed, the committed sample copied into two folders of different names and built in each from that
+feed alone. The pack's assembly came out hashed `a83f3aa1ce8ca57b` and `74ef7309bbff49ef`; `econ content
+validate` over the base pack and each gave fingerprints `0x1E8E7BA491406561` and `0xE60FE55CEB6810D4` and the
+same content hash `0xA5712AEC575D75A6`; `econ run` of the same scenario over each gave the identical
+twelve-tick hash trail, ending on `1e792d3fd0b60dfb`, which is the hash T5 recorded.
+**Chosen:** the third. Every system builds the mod, so a system the package does not build on fails there, and
+the numbers compared are the ones the mod's code decides. That the same assembly *file* gives the same
+fingerprint on every machine is already proved over a committed pack by `testmods:code-pack`, a line of the
+same comparing job. Recorded for the owner as A3.
+
+**Chose the line's last field for the content hash over a `hash=` key:** `compare-trails.ps1` accepts a
+number either under `value=` or as a line's last bare field, and an existing test of it
+(`CompareTrails_WhenARequiredLineLostItsFingerprintKey_ExitsRed`) holds that a line carrying `hash=` and no
+`value=` has no hash. The mod's line has no honest `value=`, so it ends on its number the way the pack-rules
+lines do, and nothing in the shared script changed.
+
+**Chose a `-Sources` list over a feed folder and a switch:** the script writes the mod's `NuGet.config` from a
+comma-separated list of NuGet sources, so CI passes the downloaded packages plus the public source and the
+test passes the two packed feed folders and stays offline.
+
+**Evidence.** `check.ps1` GREEN in 197.6s (build 24.3s, fast tests 57.1s, guard scan 3.9s) while other
+programs used 22% of this PC. `dotnet test --filter` over `SampleCodeMod`, `SampleModTrail`,
+`SampleFingerprints` and `CompareTrails`: 49 of 49 pass. New tests: the peered run above; in
+`CiWorkflowTests`, `CheckWorkflow_BuildsTheSampleModFromThePackedPackagesOnEverySystem` and
+`CheckWorkflow_HoldsTheSampleModsComparisonToItsLinesOnEveryMachine`; and `SampleModTrailTests` (5), which
+runs the new script the way CI runs it, from the packed feed, and reads the file it wrote.
+
+**The tests have teeth.** The peered test was run red by dropping `--peers` from its run: the solo run's JSON
+has no `peers` key and the test failed on it. Both workflow tests were red before the job and the comparison
+steps existed, naming the job and the step they could not find. `SampleModTrailTests` was run red by making
+the script write each tick line without its hash: `SampleModTrail_WritesEveryTicksHashWithIt` failed with the
+bare tick numbers it found. The change was reverted. The comparison itself was run by hand over three copies
+of the file (equal: "All 3 trails are the same bytes and carry every line that was required") and over three
+copies with the content hash stripped out, which came back red naming the line in each file.
+
+**What I looked at.** The script's own output, run by hand on this PC against a feed packed here: the restore
+and build of the copied sample, `econ run --json` reporting `World built from 2 packs` with
+`sample.code` carrying `code/SampleCodeMod.dll` as simulation code, and the thirteen lines it wrote. The
+file's bytes (`xxd`): line feeds only, no byte order mark, no carriage return. `econ run --peers 2 --threads
+2 --json` over the same scenario by hand, which is where the peer numbers above come from. The first run of
+the script failed because the pack path it wrote into the scenario was relative, and `econ run` said the
+scenario names a module "this program does not have" - the script now roots its work folder before it writes
+anything.
+
+**Notes for review added by this task, with their reasons:**
+- `.github/workflows/ci.yml` (changed, and one removed line): the new `sample-mod` job, the two comparison
+  steps, and `sample-mod` added to what `compare-trails` waits for, which is the removed-and-rewritten
+  `needs:` line.
+- `.github/sample-mod-trail.ps1` (new): the job's own code, as `sample-fingerprints.ps1` is the fingerprint
+  steps'.
+- `.github/ci-machines.ps1` (changed): one comment, saying that `codetrails` now counts the files of two
+  comparisons rather than one. No value changed.
+
+**Follow-ups noticed (not tasks):**
+- **`econ run` ignores a pack folder that is not there.** Seen again here, as T4 noted: the run built a world
+  from no packs and failed later saying the scenario's module is one "this program does not have", rather
+  than saying which pack folder it could not find. Not reached by a *Done when* item of this goal.
+- The sample mod's assembly is not byte-reproducible across folders (the measurement above). Nothing in the
+  goal needs it, and the engine's promise is about a pack's file rather than about a build, but a modder who
+  ships two builds of one source ships two fingerprints, which a multiplayer game would read as two mods.
