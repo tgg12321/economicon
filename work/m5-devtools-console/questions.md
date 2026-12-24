@@ -54,3 +54,49 @@ control API runs a module's console command.
 **To change it later:** the registry's own place and the control API's table, plus whatever composes them in
 `econ serve` and in a windowed host. The existing methods' tests stay exactly as they are and are the guard
 on the move, so a mistake shows as a red test rather than as a changed answer.
+
+## A3 (T2, 2026-12-24): The console is typed as a game console is: a name, then its values in order
+
+**Question:** What does a typed line look like, how many lines does a session keep, and what does a
+half-typed name complete to?
+
+**Options:**
+- A line is the entry's name followed by its values in the order it declares them, a value with spaces in
+  quotes; a session keeps its last 64 lines of at most 256 characters each; a half-typed name completes to
+  every entry whose name starts with it. This is the shape the Quake-family consoles set and most developer
+  consoles still follow, and 256 is exactly what the engine's own text field holds, so nothing that can be
+  typed is refused for its length.
+- Values named as the command-line client spells them (`--lane 0`). The same spelling in two places and a
+  middle argument can be skipped, but twice the typing for the common case.
+- Completion by substring rather than by prefix. It would find a name without its pack, but it cannot be
+  answered as one range of the one list, and a pack's entries no longer complete together.
+
+**Chosen:** positional values with quotes, 64 lines of 256 characters, prefix completion over the whole name.
+The full record, with the sources and the allocation measurement, is in progress.md under T2.
+
+**To change it later:** one method reads the values and one reads a value; the two numbers are constants of
+the console; completion is one method on the registry. A screen built on them would not change.
+
+## A4 (T2, 2026-12-24): Owner review: a mod writes a console command the way the engine writes one
+
+**Question:** A console command a module registers now carries the code that runs it. Is that code written the
+way the engine's own control API methods are, or does a module get a kind of its own?
+
+**Options:**
+- The same kind: a module hands in a method that reads what it was given and writes one answer, exactly as
+  every engine method does. The console and a control client then run the very same code, which is why their
+  answers are the same text and not merely the same number. It cost moving three files (the request, the
+  delegate and the argument reader) down into the engine's foundation, because the module API may not name
+  anything above it. A mod's command writes its answer as JSON.
+- A kind of its own for modules, wrapped where the two lists meet. Nothing moves, but there are then two ways
+  to write one thing and two readers of the same arguments, and a mod's command stops being the same kind of
+  code as the engine's.
+- No code at all: a module's console command only submits the module's own order. Faithful to replays by
+  construction, but such a command cannot answer a question, and the goal asks for commands that answer.
+
+**Chosen:** the same kind for both, with the three files moved. It is the one option under which a console
+and a control client cannot drift, which is what this goal is for; their names did not change, so no existing
+call moved and every existing method's test passed unchanged.
+
+**To change it later:** the three moved files, the one registration parameter, and every module that
+registers a console command, which today is the stand-in mod and the test modules.

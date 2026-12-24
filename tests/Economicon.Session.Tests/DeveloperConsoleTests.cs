@@ -165,6 +165,21 @@ public class DeveloperConsoleTests
     /// (ControlConnection), and the console takes the next line: one broken command never ends a session.
     /// </summary>
     [Test]
+    public void Run_AValueTooManyWhoseQuoteIsNeverClosed_IsRefusedSayingSo()
+    {
+        using var host = new WorldHost();
+        using var console = TheConsoleOver(host, Step);
+
+        var ran = console.Run("""world:step 1 "two""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ran, Is.False);
+            Assert.That(console.RefusedBecause, Does.Contain("quote"));
+        });
+    }
+
+    [Test]
     public void Run_AnEntryThatThrows_IsRefusedWithWhatItSaid_AndTheConsoleGoesOnTakingLines()
     {
         using var host = new WorldHost();

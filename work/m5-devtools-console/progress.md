@@ -152,3 +152,135 @@ session (`Screenshot_OfAModsOwnView_HoldsTheWarmthTheModsWorldPublished`: "econ 
 5-second `Serving.Patience`) while other programs used 51% of the PC; it passed on its own and the whole fast
 suite passed later at 55% load. Nothing in this task touches it. If it fails again, the shutdown patience,
 not the test, is what to look at.
+
+## 2026-12-24 — T2: Economicon.DevTools, and an entry run from a typed line
+
+**What changed.** `src/Economicon.DevTools` exists: the project, its two declared public API files and its
+references (`Economicon.UI` and `Economicon.Host`, which bring the renderer and the platform with them). It
+holds no type yet; what it is for is the layering, which is now pinned
+(`PresentationArchitectureTests.TheDevelopmentTools_AreReachedByNoHeadlessOrSimulationProject_AndNotByTheGameHost`,
+and the project is in `PresentationProjects`, so every presentation rule holds for it as well). The console
+itself is headless: `DeveloperConsole` (`Economicon.Session`) runs a typed line against the `ConsoleRegistry`,
+keeps the lines a session ran and completes a half-typed name. The registry now holds what running each entry
+does, not only its declaration: `RunnableEntry` (`Economicon.Core`) pairs a `ConsoleEntry` with a
+`ControlMethod`, `ModuleBuilder.AddConsoleCommand` takes the code a run of it reaches, and `ServedWorld`
+builds the control server's own table out of the registry, so `econ serve` answers a mod's console command by
+name exactly as it answers a method of the engine's.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 204.9s (build 17.3s, fast tests 162.3s, guard scan 24.7s), with
+the fast-test time limit not judged at 67% load. Tests: `DeveloperConsoleTests` (16: an entry of the host's
+methods, a module's own command, an entry that takes nothing, an unknown name, a missing argument, a value
+that is no whole number, one value too many, a quoted text value, two kinds of unclosed quote, a line over
+the length limit, nothing but spaces, a command that throws, and the history read back in order and past what
+it holds), `DeveloperConsoleAllocationTests` (1: 0 bytes over 200 runs of one line after 50 warm-up runs),
+`ConsoleRegistryTests` (9, four of them new: running a host method, running a world's command, `IndexOf` of a
+name no entry holds, and the entries a prefix completes to), `RunConsoleEntriesTests` (3, over a real
+`ServedWorld` of the stand-in mod's world). `CallCommandTests` 38/38 unchanged.
+
+**Looked at.** `dotnet run --project src/Economicon.Cli -- call --json`: the shipped listing still answers the
+same 23 methods in the same shape. Then the two sides, printed out of the both-sides test and read by eye
+(the printing was reverted; the test asserts the same):
+
+```
+control api crates: {"lane":0,"crates":0}        console crates: {"lane":0,"crates":0}
+control api hash:   {"tick":0,"stateHash":"b81e6a9e4b64b058"}
+console hash:       {"tick":0,"stateHash":"b81e6a9e4b64b058"}
+console refusals:   this run has nothing named 'testmod:crate'. Its entries are listed by name.
+                  | 'testmod:crates' was given no 'lane'. Which lane of the desk to answer for, ...
+                  | the 'lane' of this line is 'two', which is no whole number. ...
+                  | lane 9 is no lane of the dispatch desk, which has 3, numbered from 0.
+completions of 'world:s': world:set-tunable, world:snapshot, world:state-hash, world:step,
+                          world:submit-command
+lines run: 6
+```
+
+**Notes for review.** Four CI files (`.github/gate-cli.slnf`, `gate-rest.slnf`, `gate-values.slnf`,
+`macos-gate.slnf`): the new project is added to every gate filter, which `GateSolutionTests` requires of every
+project of the solution. Five declared public API files: `Economicon.Core` (the control request, the method
+delegate, the argument reader and `RunnableEntry`, three of them moved there rather than added),
+`Economicon.Session` (the moved types removed, `DeveloperConsole` and the registry's new members added),
+`Economicon.Sim` (`AddConsoleCommand` and `GetConsoleCommand` changed shape) and the two empty files of
+`Economicon.DevTools` (a new project declares its API, which is nothing yet).
+
+**Three routine choices.** `ControlRequest`, `ControlMethod` and `ControlArguments` keep their names where
+they moved: renaming them to `Console*` would have touched sixty-five call sites and changed no behavior.
+`ServedWorld.Registry` is public rather than internal: a windowed game host composes the console out of it in
+T4 and T6, and `ServedWorld` itself is internal to econ, so nothing outside it gains API. `DeveloperConsole`
+is `IDisposable` because it owns the two JSON writers it reuses per line (CA1001), as `ControlConnection` is.
+
+**Follow-up noticed (not a task).** `econ call` checks a named method against `ServedMethods.All`, the
+client's own list, so a mod's console command is reachable over the control API but not yet from the command
+line: `econ call testmod:crates --lane 0` is refused by the client before it connects. Making the client ask
+the host what it answers needs a method that lists the registry and a change to `CallCommand`; the goal's
+*Scope* leaves a new verb out and nothing in this goal needs it.
+
+**Flaky test seen once.** `Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole`
+(`Economicon.Cli.Tests`) failed on the first full check of this session at 50% machine load with
+`EndOfStreamException`, and passed on its own and in the next whole run. Nothing in this task touches the
+control server's shutdown. Same shape as the shutdown flake T1 noted.
+
+### Decision: how a typed line is written, how much history a session keeps, and how a prefix completes (T2, 2026-12-24)
+**Options:**
+- *Positional values, double quotes for a value with spaces; 64 lines of at most 256 characters; an ordinal
+  prefix over the whole name* (chosen). A line is `<name> <value> <value>`, the values in the order the
+  entry's arguments are declared in. The Quake-family consoles, whose shape most developer consoles still
+  follow, are this: `key_lines[32][MAXCMDLINE]` in Quake II and Alien Arena, `CMDLINES 64` in QuakeSpasm,
+  `COMMAND_HISTORY 32` in ioquake3, with `MAXCMDLINE` 256 in each, and `Cmd_CompleteCommand` completing a
+  partial name. Costs: an argument in the middle cannot be skipped, so an optional one is only left out from
+  the right.
+- *Named values, `--lane 0`, as `econ call` takes them.* The same spelling on the command line and in the
+  console, and a middle argument can be skipped. But it doubles what a developer types for the common case,
+  and the console already shows what an entry takes beside its name, which is what the spelling buys.
+- *More history, or a line as long as a request allows.* A longer line cannot be typed: the engine's own text
+  field holds 256 UTF-16 units (`Economicon.UI.EditableText.MostCharactersAFieldHolds`), and the console
+  screen is that field, so 256 is where a line is refused rather than silently cut. More than 64 lines costs
+  memory a session never reads: 64 lines is 32 kB, allocated once with the console.
+- *Completion by substring or by the name after the colon.* It would find `crates` in `testmod:crates`
+  without the pack. But the registry is in one ordinal name order, so a prefix over the whole name is a
+  contiguous range found by binary search and answered as a `Range` with nothing allocated, and a pack's
+  entries complete together, which is what a developer typing `testmod:` wants.
+**Sources:** the web search of this session over the Quake-family sources
+(sources.debian.org/src/quakespasm, /src/ioquake3, /src/alien-arena and the Quake II console listing at
+q2pb.sourceforge.net/quake2_html/3459.html), which quoted those array dimensions and
+`Cmd_CompleteCommand`'s purpose; the files themselves would not load (503 from sources.debian.org, 403 from
+ara-mdk.googlesource.com, 404 from the kolibrios mirror), so the dimensions are cited as the search returned
+them and nothing of the code is quoted here. In the repo, read this session:
+`src/Economicon.UI/EditableText.cs:31-66` (what a text field holds), `src/Economicon.Cli/CallCommand.cs:30-110`
+(how the shipped client spells an argument), `src/Economicon.Session/ConsoleRegistry.cs` (the ordinal order a
+prefix is answered out of). The measurement is this session's own:
+`DeveloperConsoleAllocationTests` reads 0 bytes over 200 runs of one line, which is what the positional
+reading and the ring of line buffers are for.
+**Chosen:** positional with quotes, 64 lines of 256 characters, ordinal prefix over the whole name.
+**To change it later:** the syntax is one method (`TheValuesGiven`) and the value reader beside it; the two
+numbers are constants on `DeveloperConsole`; completion is one method on the registry. A screen built on them
+reads the history by index and the completions as a range, so none of the three changes a caller.
+
+### Decision: where the code a console entry runs lives, now that the registry must run one (T2, 2026-12-24)
+**Options:**
+- *One `ControlMethod` for both sides, with the request and the argument reader moved into
+  `Economicon.Core`* (chosen). A module hands `AddConsoleCommand` the code its command runs, which it writes
+  the way the engine writes a control API method: it reads what it was given with `ControlArguments` and
+  writes one JSON value. `ModuleBuilder` is in `Economicon.Sim`, which may name nothing above
+  `Economicon.Core`, so the request type, the delegate and the reader moved there - three files, no behavior,
+  and `Economicon.Session` keeps the server that dispatches them. The console then builds the same request a
+  client sends and runs the same delegate, which is why the two answers are the same text and not merely the
+  same number. Costs: `Economicon.Core` carries the control API's request shape, and a mod writes JSON.
+- *A second delegate of the module's own, adapted in the registry.* `Economicon.Session` would keep the
+  control API's types and `Economicon.Core` would gain a console-command delegate with the same shape, which
+  the registry wraps. Nothing moves, but there are then two ways to write the same thing and two argument
+  readers, and a mod's command and an engine method are no longer the same kind of code.
+- *Module commands with no code at all, running a registered command type instead.* A console command would
+  submit the module's own command and answer where it landed. That is what a tunable set already does, but it
+  cannot answer a question (the stand-in mod's command reads its desk), and the goal asks for commands a
+  console runs and answers, not only for orders it submits.
+**Sources:** read this session: `src/Economicon.Sim/Economicon.Sim.csproj` and
+`src/Economicon.Session/Economicon.Session.csproj` (which assembly may name which),
+`src/Economicon.Cli/ServedWorld.Methods.cs:43-130` (how a method is written and how its declaration is joined
+to it today), `src/DrivenHost/ScreenControl.cs` (the same pairing in the wiring a windowed host shares),
+`src/Economicon.Sim/SystemStoreAccess.cs:205-223` (reading a store between ticks is allowed, which is what a
+command like the stand-in mod's needs), `src/Economicon.Session/ControlConnection.cs:112-130` (how a method
+that throws is answered, which the console now does the same way).
+**Chosen:** one delegate for both sides, moved with its request and argument reader into `Economicon.Core`.
+**To change it later:** the three moved files, `AddConsoleCommand`'s parameter and every module that
+registers a console command, which is the stand-in mod and the test modules. The names did not change, so no
+call site moved.

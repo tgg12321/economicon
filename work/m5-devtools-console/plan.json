@@ -35,8 +35,10 @@
         "An unknown name, a missing or malformed argument, and a command that throws, each answer a reason that names what was wrong, and the console goes on taking lines afterwards.",
         "The lines a console session has run are read back in a fixed order, and a prefix answers every entry whose name starts with it, in the registry's order."
       ],
-      "depends": ["T1"],
-      "passes": false,
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -48,7 +50,9 @@
         "A replay of that command log reaches the same state hash at the same tick as the run that recorded it.",
         "A value outside the tunable's range, and a tunable no module registered, are each refused with the reason, and neither submits a command."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -61,7 +65,9 @@
         "Speeds 1 to 5 set the host's tick rate, a speed read back is the one that was set, and a speed outside 1 to 5 is refused with the reason.",
         "A step and a speed change each take effect while the run is paused, and the run is still paused after both."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -75,7 +81,10 @@
         "Every widget the tools show carries the ID its layout def gives it, read back through the UI tree.",
         "`econ content validate --json` lists the pack's screens and its theme by ID with the pack they came from."
       ],
-      "depends": ["T3", "T4"],
+      "depends": [
+        "T3",
+        "T4"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -88,7 +97,9 @@
         "In a development build the key opens the tools over the running screen and closes them again; while they are open the running screen keeps drawing, and when they are closed the key presses the tools took reach the game's screen again.",
         "A release build has neither: a test shows the tools' assembly is not loaded and the open key is not registered."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -102,7 +113,9 @@
         "Clicking pause, step and a speed shows the run paused, one tick further on, and at the new speed.",
         "The frame thread allocates 0 bytes per warmed frame with the tools closed, and 0 bytes per warmed frame with them open and the console running one command per frame."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -114,7 +127,9 @@
         "The engine's own tools pack and the test pack load through one path, and no engine file names the test pack.",
         "A test pack whose devtools screen names an unknown widget type or an unknown style value fails `econ content validate` with exit 1, each error naming pack, file and line."
       ],
-      "depends": ["T5"],
+      "depends": [
+        "T5"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -126,7 +141,9 @@
         "The same scene with the tools closed adds at most 0.05 ms to its median frame time.",
         "Both runs allocate 0 bytes per frame, and progress.md records the numbers, the machine and the scenario, with the baseline stored."
       ],
-      "depends": ["T7"],
+      "depends": [
+        "T7"
+      ],
       "passes": false,
       "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance) and on a quiet window the orchestrator arranges"
     }

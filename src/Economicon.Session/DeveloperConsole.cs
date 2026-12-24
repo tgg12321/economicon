@@ -168,10 +168,15 @@ public sealed class DeveloperConsole : IDisposable
             }
         }
 
-        if (NextValueIn(ref left, out var tooMany) != ValueRead.None)
+        switch (NextValueIn(ref left, out var tooMany))
         {
-            return RefusedWith(FormattableString.Invariant(
-                $"'{entry.Name}' takes {entry.Takes.Count} of them, so the line's '{tooMany.ToString()}' is one too many."));
+            case ValueRead.UnclosedQuote:
+                return RefusedWith($"'{entry.Name}' is given a quote that the line never closes.");
+            case ValueRead.Read:
+                return RefusedWith(FormattableString.Invariant(
+                    $"'{entry.Name}' takes {entry.Takes.Count} values; '{tooMany.ToString()}' is one too many."));
+            default:
+                break;
         }
 
         _argumentsWritten.WriteEndObject();

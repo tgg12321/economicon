@@ -1,3 +1,3 @@
-**Now:** One shared list of commands is in; 1 of 9 steps done, the console itself is next
+**Now:** The console runs a typed line and answers it; 2 of 9 steps done, tunables next
 **Health:** on-track
-**Updated:** 2026-12-24T18:52:00Z
+**Updated:** 2026-12-24T20:05:00Z
