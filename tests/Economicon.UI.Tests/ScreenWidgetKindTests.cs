@@ -158,6 +158,79 @@ public class ScreenWidgetKindTests
         });
     }
 
+    // A tabs widget and, under it, the content of each tab: two widgets the strip holds and shows one of.
+    private const string ATabStrip = """
+        [
+          { "type": "engine:screen", "id": "testpack.screens:main" },
+          { "type": "engine:widget", "id": "testpack.screens:sheets",
+            "screen": "testpack.screens:main", "kind": "engine:tabs",
+            "headers": ["Trade", "Stock"], "headerHeight": { "pixels": 24 }, "headerPadding": { "pixels": 6 } },
+          { "type": "engine:widget", "id": "testpack.screens:trade",
+            "screen": "testpack.screens:main", "kind": "engine:column",
+            "holder": "testpack.screens:sheets" },
+          { "type": "engine:widget", "id": "testpack.screens:stock",
+            "screen": "testpack.screens:main", "kind": "engine:column",
+            "holder": "testpack.screens:sheets" }
+        ]
+        """;
+
+    [Test]
+    public void Build_APackOfATabStrip_HoldsTheHeadersAndTheStripTheEquivalentCodeBuilds()
+    {
+        using var folder = TestFolder.Create();
+        var face = new FixedAdvanceFontFace();
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var load = ScreenPacks.Written(screens, folder, ATabStrip);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+
+        screens.Build(tree, new NamespacedId(Screen), face, PixelSize);
+
+        var strip = tree.ChildOf(WidgetTree.Root, 0);
+        var tabs = tree.StateOf<TabsWidget>(strip);
+        var inCode = new TabsWidget(["Trade", "Stock"], 24, 6, face, PixelSize);
+        var box = new LaidOutRect(0, 0, 200, 24);
+        tabs.LayOut(box);
+        inCode.LayOut(box);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tabs.TabCount, Is.EqualTo(2));
+            Assert.That(tabs.HeaderHeight, Is.EqualTo(24));
+            Assert.That(tabs.HeaderPadding, Is.EqualTo(6));
+            Assert.That(tabs.Chosen, Is.Zero, "the first tab, as the equivalent code's strip starts");
+            Assert.That(tabs.GlyphsOf(0).ToArray(), Is.EqualTo(inCode.GlyphsOf(0).ToArray()));
+            Assert.That(tabs.GlyphsOf(1).ToArray(), Is.EqualTo(inCode.GlyphsOf(1).ToArray()));
+            Assert.That(
+                tree.ChildCountOf(strip), Is.EqualTo(2), "one child per header, which the strip shows one of");
+        });
+    }
+
+    [TestCase(@"""headerHeight"": { ""pixels"": 24 }", "headers", TestName = "with no headers at all")]
+    [TestCase(@"""headers"": [""Trade""], ""headerPadding"": { ""pixels"": 6 }", "headerHeight", TestName = "with no header height")]
+    public void Load_ATabStripMissingAPropertyItsKindNeeds_ReportsThatFieldAndTheLine(
+        string written, string field)
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var aStripMissingAProperty = $$"""
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main" },
+              { "type": "engine:widget", "id": "testpack.screens:sheets",
+                "screen": "testpack.screens:main", "kind": "engine:tabs", {{written}} }
+            ]
+            """;
+
+        var load = ScreenPacks.Written(screens, folder, aStripMissingAProperty);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingField));
+            Assert.That(load.Errors[0].Message, Does.Contain(field));
+            Assert.That(load.Errors[0].Where.Line, Is.EqualTo(3));
+        });
+    }
+
     private static string Faults(ContentLoad load) =>
         string.Join("; ", load.Errors.Select(fault => fault.Message));
 }

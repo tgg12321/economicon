@@ -421,6 +421,24 @@ Economicon.UI.Padding.Right.get -> int
 Economicon.UI.Padding.Right.init -> void
 Economicon.UI.Padding.Top.get -> int
 Economicon.UI.Padding.Top.init -> void
+Economicon.UI.PaddingDef
+Economicon.UI.PaddingDef.<Clone>$() -> Economicon.UI.PaddingDef!
+Economicon.UI.PaddingDef.Bottom.get -> long
+Economicon.UI.PaddingDef.Bottom.init -> void
+Economicon.UI.PaddingDef.Equals(Economicon.UI.PaddingDef? other) -> bool
+Economicon.UI.PaddingDef.Left.get -> long
+Economicon.UI.PaddingDef.Left.init -> void
+Economicon.UI.PaddingDef.PaddingDef() -> void
+Economicon.UI.PaddingDef.Right.get -> long
+Economicon.UI.PaddingDef.Right.init -> void
+Economicon.UI.PaddingDef.Top.get -> long
+Economicon.UI.PaddingDef.Top.init -> void
+Economicon.UI.PixelsDef
+Economicon.UI.PixelsDef.<Clone>$() -> Economicon.UI.PixelsDef!
+Economicon.UI.PixelsDef.Equals(Economicon.UI.PixelsDef? other) -> bool
+Economicon.UI.PixelsDef.Pixels.get -> long
+Economicon.UI.PixelsDef.Pixels.init -> void
+Economicon.UI.PixelsDef.PixelsDef() -> void
 Economicon.UI.PointerFrame
 Economicon.UI.PointerFrame.AtMilliseconds.get -> long
 Economicon.UI.PointerFrame.AtMilliseconds.init -> void
@@ -711,6 +729,12 @@ Economicon.UI.WidgetDef.Binding.init -> void
 Economicon.UI.WidgetDef.Command.get -> string?
 Economicon.UI.WidgetDef.Command.init -> void
 Economicon.UI.WidgetDef.Equals(Economicon.UI.WidgetDef? other) -> bool
+Economicon.UI.WidgetDef.HeaderHeight.get -> Economicon.UI.PixelsDef?
+Economicon.UI.WidgetDef.HeaderHeight.init -> void
+Economicon.UI.WidgetDef.HeaderPadding.get -> Economicon.UI.PixelsDef?
+Economicon.UI.WidgetDef.HeaderPadding.init -> void
+Economicon.UI.WidgetDef.Headers.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Economicon.UI.WidgetDef.Headers.init -> void
 Economicon.UI.WidgetDef.Holder.get -> string?
 Economicon.UI.WidgetDef.Holder.init -> void
 Economicon.UI.WidgetDef.Kind.get -> string!
@@ -867,6 +891,7 @@ Economicon.UI.WrittenWidget.Equals(Economicon.UI.WrittenWidget other) -> bool
 Economicon.UI.WrittenWidget.Faults.get -> System.Collections.Generic.ICollection<Economicon.Content.ContentError!>!
 Economicon.UI.WrittenWidget.Faults.init -> void
 Economicon.UI.WrittenWidget.Report(string! field, Economicon.Content.ContentErrorKind kind, string! message) -> void
+Economicon.UI.WrittenWidget.ReportASizeItCannotUse(string! field, Economicon.UI.PixelsDef? written, int least, string! says) -> void
 Economicon.UI.WrittenWidget.Written.get -> Economicon.UI.WidgetDef!
 Economicon.UI.WrittenWidget.Written.init -> void
 Economicon.UI.WrittenWidget.WrittenWidget() -> void
@@ -915,6 +940,12 @@ override Economicon.UI.PackScreen.Equals(object? obj) -> bool
 override Economicon.UI.PackScreen.GetHashCode() -> int
 override Economicon.UI.PackScreen.ToString() -> string!
 override Economicon.UI.Padding.GetHashCode() -> int
+override Economicon.UI.PaddingDef.Equals(object? obj) -> bool
+override Economicon.UI.PaddingDef.GetHashCode() -> int
+override Economicon.UI.PaddingDef.ToString() -> string!
+override Economicon.UI.PixelsDef.Equals(object? obj) -> bool
+override Economicon.UI.PixelsDef.GetHashCode() -> int
+override Economicon.UI.PixelsDef.ToString() -> string!
 override Economicon.UI.PointerFrame.GetHashCode() -> int
 override Economicon.UI.RegisteredFont.GetHashCode() -> int
 override Economicon.UI.ScreenDef.Equals(object? obj) -> bool
@@ -985,6 +1016,10 @@ static Economicon.UI.PackScreen.operator !=(Economicon.UI.PackScreen? left, Econ
 static Economicon.UI.PackScreen.operator ==(Economicon.UI.PackScreen? left, Economicon.UI.PackScreen? right) -> bool
 static Economicon.UI.Padding.operator !=(Economicon.UI.Padding left, Economicon.UI.Padding right) -> bool
 static Economicon.UI.Padding.operator ==(Economicon.UI.Padding left, Economicon.UI.Padding right) -> bool
+static Economicon.UI.PaddingDef.operator !=(Economicon.UI.PaddingDef? left, Economicon.UI.PaddingDef? right) -> bool
+static Economicon.UI.PaddingDef.operator ==(Economicon.UI.PaddingDef? left, Economicon.UI.PaddingDef? right) -> bool
+static Economicon.UI.PixelsDef.operator !=(Economicon.UI.PixelsDef? left, Economicon.UI.PixelsDef? right) -> bool
+static Economicon.UI.PixelsDef.operator ==(Economicon.UI.PixelsDef? left, Economicon.UI.PixelsDef? right) -> bool
 static Economicon.UI.PointerFrame.operator !=(Economicon.UI.PointerFrame left, Economicon.UI.PointerFrame right) -> bool
 static Economicon.UI.PointerFrame.operator ==(Economicon.UI.PointerFrame left, Economicon.UI.PointerFrame right) -> bool
 static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool

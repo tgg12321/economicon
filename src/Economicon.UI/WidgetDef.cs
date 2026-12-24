@@ -59,6 +59,25 @@ public sealed record WidgetDef
     public string? Command { get; init; }
 
     /// <summary>
+    /// What a kind that shows a strip of headers says on each of them, in strip order, which is what
+    /// <c>engine:tabs</c> reads: one header per child it holds and shows one of.
+    /// </summary>
+    public IReadOnlyList<string>? Headers { get; init; }
+
+    /// <summary>
+    /// How high a header strip is, for a kind that shows one. A record and not a number, because a def file
+    /// has no optional number and only the kinds that show a strip read this one
+    /// (<see cref="PixelsDef"/>).
+    /// </summary>
+    public PixelsDef? HeaderHeight { get; init; }
+
+    /// <summary>
+    /// How far a header's own label sits from each side of it, for a kind that shows a header strip. Nothing
+    /// written is no space at all, which is a strip a file may ask for.
+    /// </summary>
+    public PixelsDef? HeaderPadding { get; init; }
+
+    /// <summary>
     /// The whole numbers a number field accepts, or nothing for a field of steps or a kind that holds no
     /// number at all. Exactly one of this and <see cref="StepRange"/> is written for a number field.
     /// </summary>
