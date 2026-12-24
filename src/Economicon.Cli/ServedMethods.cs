@@ -106,6 +106,21 @@ internal static class ServedMethods
             + "host reads at once.",
         Optional: true);
 
+    /// <summary>Which tunable <c>world:tunables</c> answers from.</summary>
+    public static readonly ConsoleArgument TunableToStartAt = new(
+        "from",
+        ConsoleArgumentKind.WholeNumber,
+        "Which tunable to answer from, numbered from 0 in the order their IDs sort in; left out, the first.",
+        Optional: true);
+
+    /// <summary>How many tunables <c>world:tunables</c> answers at once.</summary>
+    public static readonly ConsoleArgument TunablesInThePage = new(
+        "limit",
+        ConsoleArgumentKind.WholeNumber,
+        "How many tunables to answer at once; left out, the scenario's own page size, and never more than "
+            + "this host reads at once.",
+        Optional: true);
+
     /// <summary>Which reload <c>world:reloads</c> answers from.</summary>
     public static readonly ConsoleArgument ReloadToStartAt = new(
         "from",
@@ -234,6 +249,14 @@ internal static class ServedMethods
         "Submits one command for the next tick to run and answers where it landed; a command type this world "
             + "does not register, or input that type cannot read, is refused.");
 
+    public static readonly ConsoleEntry Tunables = new(
+        "world:tunables",
+        [TunableToStartAt, TunablesInThePage],
+        "Answers a page of the tunables the world's modules registered, in the order their IDs sort in: each "
+            + "with its pack:name, the kind of value it holds, the lowest and highest a set may give it and "
+            + "what it is set to now. A rate's numbers are the whole numbers it is stored as, which is the "
+            + "form 'world:set-tunable' takes one in.");
+
     public static readonly ConsoleEntry Watch = new(
         "world:watch",
         [StateToWatch],
@@ -269,6 +292,7 @@ internal static class ServedMethods
         Step,
         SubmitCommand,
         Tick,
+        Tunables,
         Watch,
         Watched,
     ];
@@ -291,6 +315,7 @@ internal static class ServedMethods
         Step,
         SubmitCommand,
         Tick,
+        Tunables,
         Watch,
         Watched,
     ];

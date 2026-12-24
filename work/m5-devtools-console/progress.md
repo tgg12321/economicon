@@ -284,3 +284,55 @@ that throws is answered, which the console now does the same way).
 **To change it later:** the three moved files, `AddConsoleCommand`'s parameter and every module that
 registers a console command, which is the stand-in mod and the test modules. The names did not change, so no
 call site moved.
+
+## 2026-12-24, T3: List every tunable and set one as a command
+
+`world:tunables` is a method of the control API and therefore an entry of the console's registry: it answers a
+page of the tunables a running world's modules registered, each with its `pack:name`, the word a set names its
+kind of value by (`whole` or `rate`), the lowest and highest a set may give it and what it is set to now, in
+the order their IDs sort in. Setting one needs nothing new: `world:set-tunable` is already in the registry, so
+a typed line runs the same code a control client reaches, and the four criteria are now proved through the
+console rather than only through `econ call`.
+
+**Changed:** `ServedMethods` declares the entry and its two optional paging arguments;
+`ServedWorld.Queries.cs` answers it; `ServedWorld.Methods.cs` puts it in the run's method table and holds the
+one word a tunable's kind is given as. Tests: `tests/Economicon.Cli.Tests/TunablesFromTheToolsTests.cs`, with
+`TunedPackModule`, a pack whose whole content is a rate tunable and a whole-number tunable registered in the
+reverse of their ID order.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 117.4s (build 30.4s, fast tests 80.7s,
+guard scan 6.3s); no note the change added. The five tests, each against one criterion:
+`Tunables_OfAWorldOfBothKinds_AnswerEachWithItsTypeRangeAndValue_InIdOrder` (criterion 1: both kinds, both
+ranges, both values, and an order the registration order did not give it),
+`SetTunable_TypedIntoTheConsole_IsAppliedByTheNextTick` and
+`SetTunable_TypedIntoTheConsole_IsInTheRunsCommandLogWithTheValueThatWasSet` (criterion 2),
+`TheSetTheConsoleMade_PlaysBackToTheSameHashAtTheSameTick` (criterion 3), and
+`SetTunable_TypedIntoTheConsole_OfWhatTheWorldWouldRefuse_IsRefused_AndSubmitsNothing`, two cases (criterion
+4). The bugs they catch: a listing built out of a dictionary's order or missing a bound; a console set that
+reaches the store beside the command path; a set the log does not hold; a playback that ends elsewhere; a
+refusal that queues a command anyway.
+
+**Looked at, not only tested:** served `scenarios/autosave-load.json` and asked it over the shipped client.
+`econ call world:tunables` answered
+`{"tick":0,"total":1,"from":0,"tunables":[{"id":"engine:autosave-fill-step","type":"whole","minimum":1,"maximum":1000000,"value":7}],"next":null}`;
+a set to 11 answered `queuedForTick: 0`, and after `world:step` the same call read `value: 11` at tick 1; a set
+to 0 was refused with "0 is outside tunable 'engine:autosave-fill-step', which holds 1 to 1000000
+(engine:tunable-out-of-range)."
+
+**Routine choices (one line each).** Chose the answer's shape after `world:watched`'s over a new one: `tick`,
+`total`, `from`, the array and `next`, which is the bounded answer every other reader of this engine's state
+gives (.claude/rules/visibility.md), and the same two optional arguments named `from` and `limit`, so
+`CallCommandTests` already has a value for each. Chose to answer a rate's numbers as the whole numbers it is
+stored at over converting them to text, because that is the form `world:set-tunable` takes a rate in: what a
+panel shows can be typed straight back. Chose to answer the kind as `whole` or `rate` over the engine's type
+names, for the same reason. Chose to put the method in `ServedWorld` with the rest of the world's control
+methods over an engine assembly of its own: that is where every such method lives today, a game host's own
+methods are composed in `src/DrivenHost/HostControl.cs`, and moving the set of them is the goal's risk note
+("no existing method's name or answer changes"). If T7's panel needs the listing from a windowed host too, it
+is one method to move.
+
+**Follow-ups (not tasks).** The listing writes each ID as text, so a panel that asked for it every frame
+would allocate; the panel of T5 and T7 should read it when it opens and when a tick has changed it, which is
+also what the 0-bytes-per-frame budget needs. `world:tunables` answers a page and not the whole list where a
+world has more tunables than the page size; `total` and `next` say so, as every other answer of this engine
+does.

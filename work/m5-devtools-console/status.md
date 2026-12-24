@@ -1,3 +1,3 @@
-**Now:** The console runs a typed line and answers it; 2 of 9 steps done, tunables next
+**Now:** Tunables are listed and can be set from the console; 3 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T20:05:00Z
+**Updated:** 2026-12-24T20:30:21Z

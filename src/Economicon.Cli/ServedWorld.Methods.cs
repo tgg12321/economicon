@@ -54,6 +54,7 @@ internal sealed partial class ServedWorld
             new(ServedMethods.Step, Step),
             new(ServedMethods.SubmitCommand, SubmitACommand),
             new(ServedMethods.Tick, Tick),
+            new(ServedMethods.Tunables, TheTunables),
             new(ServedMethods.Watch, Watch),
             new(ServedMethods.Watched, Watched),
         ];
@@ -209,6 +210,12 @@ internal sealed partial class ServedWorld
     private static string TheWordFor(TunableValueType type) => type == TunableValueType.Fixed
         ? "a rate"
         : "a whole number";
+
+    // The word a set names this kind of value by, which is what world:tunables answers a tunable's type as:
+    // what a panel or a developer reads there is what world:set-tunable takes back.
+    private static string TheKindGivenAs(TunableValueType type) => type == TunableValueType.Fixed
+        ? "rate"
+        : "whole";
 
     // The form a payload reaches the engine in until command types have a text form of their own, which is
     // the form a scenario file writes one in (ScenarioFile.Commands).
