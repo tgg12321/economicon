@@ -5,6 +5,17 @@ Economicon.Platform.App.Dispose() -> void
 Economicon.Platform.App.GpuBackend.get -> string?
 Economicon.Platform.App.GpuDevice.get -> string?
 Economicon.Platform.PlatformException
+Economicon.Platform.SettingsFile
+Economicon.Platform.SettingsFile.Dispose() -> void
+Economicon.Platform.SettingsFile.SaveAnyChange() -> bool
+Economicon.Platform.SettingsFile.SavesWritten.get -> int
+Economicon.Platform.SettingsFile.SettingsFile(Economicon.Platform.PlayerFolder! folder, Economicon.Platform.PlayerSettings! settings, Economicon.Core.JsonLinesLogger? log = null) -> void
+Economicon.Platform.SettingsFile.ThreadThatWroteTheLastSave.get -> int
+Economicon.Platform.SettingsFile.WaitForTheSave() -> void
+const Economicon.Platform.SettingsFile.Format = 1 -> int
+const Economicon.Platform.SettingsFile.Name = "settings.json" -> string!
+const Economicon.Platform.SettingsFile.NameWhenItIsKeptAside = "settings.json.unreadable" -> string!
+const Economicon.Platform.SettingsFile.NameWhileItIsWritten = "settings.json.writing" -> string!
 static Economicon.Platform.App.SdlVersion.get -> string!
 Economicon.Platform.PlatformException.PlatformException(string! message) -> void
 Economicon.Platform.Window

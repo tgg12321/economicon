@@ -19,7 +19,12 @@ namespace Economicon.Platform;
 public sealed class PlayerSettings
 {
     private readonly Dictionary<NamespacedId, SettingSlot> _declared = [];
+    private readonly List<SettingSlot> _rows = [];
     private readonly List<long> _values = [];
+
+    // Raised by a set and taken by the next save, so that several sets made before one save are written once
+    // and a save with nothing to write touches no file (work/window-settings/questions.md, A2).
+    private bool _changed;
 
     /// <summary>
     /// Declares a whole-number setting: a display to open on, an interface scale, a volume. The declarer
@@ -99,14 +104,13 @@ public sealed class PlayerSettings
     public void SetWhole(NamespacedId id, long value)
     {
         var slot = Declared(id, SettingKind.Whole);
-        if (value < slot.Minimum || value > slot.Maximum)
+        var refusal = TrySetWhole(slot, value);
+        if (refusal is not null)
         {
-            throw new ArgumentException(
-                $"Setting '{id}' was set to {value}, outside its range {slot.Minimum} to {slot.Maximum}.",
-                nameof(value));
+            throw new ArgumentException(refusal, nameof(value));
         }
 
-        _values[slot.Row] = value;
+        _changed = true;
     }
 
     /// <summary>
@@ -122,21 +126,68 @@ public sealed class PlayerSettings
     public void SetChoice(NamespacedId id, string option)
     {
         var slot = Declared(id, SettingKind.Choice);
-        var chosen = slot.Options.IndexOf(option);
-        if (chosen < 0)
+        var refusal = TrySetChoice(slot, option);
+        if (refusal is not null)
         {
-            throw new ArgumentException(
-                $"Setting '{id}' was set to '{option}', which is not one of its options "
-                + $"({string.Join(", ", slot.Options)}).",
-                nameof(option));
+            throw new ArgumentException(refusal, nameof(option));
         }
 
-        _values[slot.Row] = chosen;
+        _changed = true;
     }
 
     /// <summary>What the setting in <paramref name="row"/> stands at: a whole setting's number, a choice's
     /// option index. The read a frame makes.</summary>
     internal long ValueAt(int row) => _values[row];
+
+    /// <summary>How many settings have been declared: the rows a save writes.</summary>
+    internal int Count => _values.Count;
+
+    /// <summary>What was declared for the setting in <paramref name="row"/>, in declaration order.</summary>
+    internal SettingSlot SlotAt(int row) => _rows[row];
+
+    /// <summary>What was declared for <paramref name="id"/>, or false where nothing declared it.</summary>
+    internal bool TryFind(NamespacedId id, out SettingSlot slot) => _declared.TryGetValue(id, out slot!);
+
+    /// <summary>
+    /// Whether a set has changed a value since the last time this was asked, and takes the change with it: a
+    /// save asks once, so the sets made before it are written together and nothing is written twice.
+    /// </summary>
+    internal bool TakeAnyChange()
+    {
+        var changed = _changed;
+        _changed = false;
+        return changed;
+    }
+
+    /// <summary>
+    /// Sets a whole setting's value, or says why it cannot take it. The one place the range is checked, so a
+    /// value from the file and a value from the API are refused in the same words.
+    /// </summary>
+    internal string? TrySetWhole(SettingSlot slot, long value)
+    {
+        if (value < slot.Minimum || value > slot.Maximum)
+        {
+            return $"Setting '{slot.Id}' was set to {value}, outside its range {slot.Minimum} to "
+                + $"{slot.Maximum}.";
+        }
+
+        _values[slot.Row] = value;
+        return null;
+    }
+
+    /// <summary>Sets a choice setting to one of its options, or says why that is not one of them.</summary>
+    internal string? TrySetChoice(SettingSlot slot, string option)
+    {
+        var chosen = slot.Options.IndexOf(option);
+        if (chosen < 0)
+        {
+            return $"Setting '{slot.Id}' was set to '{option}', which is not one of its options "
+                + $"({string.Join(", ", slot.Options)}).";
+        }
+
+        _values[slot.Row] = chosen;
+        return null;
+    }
 
     private SettingSlot Add(
         NamespacedId id,
@@ -157,6 +208,7 @@ public sealed class PlayerSettings
             Row = _values.Count,
         };
         _values.Add(@default);
+        _rows.Add(slot);
         _declared.Add(id, slot);
         return slot;
     }
