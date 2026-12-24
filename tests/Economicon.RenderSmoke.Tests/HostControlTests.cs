@@ -284,6 +284,20 @@ public sealed class HostControlTests
         while (run.Host.Report.PublicationTick == captured);
     }
 
+    // The host keeps a picture's failure until somebody waits for it. The screenshot that failed has said so;
+    // left behind, the same failure would be thrown at whoever waits for a later picture that was written.
+    [Test]
+    public void Screenshot_ThatCannotBeWritten_SaysSoOnceAndLeavesNothingForTheNext()
+    {
+        using var run = new HostedRun();
+        run.Ticks.Draw(HostedRun.Clear);
+        var nowhere = Path.Combine(_folder, "no-such-folder", "shown.png");
+
+        Assert.That(() => run.Ticks.Screenshot(nowhere), Throws.InstanceOf<IOException>().With.Message.Contains(nowhere));
+
+        Assert.DoesNotThrow(run.Host.WaitForEveryPicture);
+    }
+
     // The window's own picture is still the host's, and an answer about it says which view it is of: none.
     [Test]
     public void MethodsFor_Screenshot_OfTheWindow_NamesNoView()
