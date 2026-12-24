@@ -25,13 +25,23 @@ internal static class SampleCodeModBuild
     /// packs, and builds it there. Nothing of this repository sits above the copy and nothing in it reaches
     /// back in, so the SDK package and the engine packages it brings are the whole of what the build had.
     /// </summary>
-    public static async Task<BuildResult> InAsync(ScratchFolder folder)
+    public static Task<BuildResult> InAsync(ScratchFolder folder) =>
+        VariantInAsync(folder, static _ => { });
+
+    /// <summary>
+    /// The same copy and the same build as <see cref="InAsync"/>, with <paramref name="change"/> run over the
+    /// copied mod folder first: a variant of the sample is the sample with one thing about it changed, so
+    /// what a variant proves is proved of the mod a modder would copy and not of a fixture written to fail.
+    /// </summary>
+    public static async Task<BuildResult> VariantInAsync(ScratchFolder folder, Action<string> change)
     {
         ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(change);
 
         var feed = await PackedFeed.OfThisCheckoutAsync();
         folder.Write("NuGet.config", RestoreSettings.FromTheFeedAlone(feed));
         CopyTheSampleInto(folder.PathOf(ModFolder));
+        change(folder.PathOf(ModFolder));
 
         return await DotnetBuild.RunAsync(folder.PathOf(Project), BuildTimeout);
     }

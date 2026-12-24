@@ -597,3 +597,71 @@ anything.
 - The sample mod's assembly is not byte-reproducible across folders (the measurement above). Nothing in the
   goal needs it, and the engine's promise is about a pack's file rather than about a build, but a modder who
   ships two builds of one source ships two fingerprints, which a multiplayer game would read as two mods.
+
+## 2026-12-24: T7 - the two versions of the mod the engine has to refuse
+
+`SampleCodeModVariantTests` builds two variants of the committed sample, each the way the sample itself is
+built - copied out of the checkout into a folder of its own and restored from the packages this checkout
+packs, so the SDK package is the whole of what the build had - and holds the engine to refusing each:
+
+- **The authority tier.** The copy's project declares `<EconomiconSimTier>A</EconomiconSimTier>` instead of
+  `L`. It still builds and still lays out its pack (the tier is what a run is *for*, not a fault), and the
+  same scenario, over the same two packs, is refused the moment a lockstep session of two peers starts:
+  exit 3, `pass` false, `what` "a system of the authority tier", `found` `sample.code:tallying`, and on the
+  error stream "Peer 0 runs system 'sample.code:tallying' from a tier A assembly, whose results hold on one
+  machine alone, so the peers of a lockstep game cannot run that world (design section 5)." The engine reads
+  the tier off the assembly the loader opened, so what it names is the mod's own system.
+- **The same world alone.** The identical scenario with no `--peers` runs all four ticks, exit 0, and its
+  report says `singleMachine.is` true, `singleMachine.systems` `["sample.code:tallying"]` and `why` "The
+  world runs system 'sample.code:tallying' of the authority tier: its results hold on one machine." So a
+  single-player game with this mod starts, and a reader of the report knows these hashes cannot be compared
+  with another machine's.
+- **The banned call.** The copy's tick adds a part's step through `Math.Abs` instead of its own arithmetic.
+  The build fails with one error and only one, the analyzer's own:
+  `TallyModule.cs(101,55): error RS0030: The symbol 'Math' is banned in this project: Use DMath in tier L,
+  or FMath from Economicon.FloatMath in tier A`. Nothing of this repository was above that build, so the
+  rule travelled to the modder's folder inside the package. No pack folder is laid out at all, the layout
+  target running after a `Build` that never finished.
+
+**No engine change.** Everything T7 asks for was already there (`src/Economicon.Session/PeerGroup.cs:285`,
+`src/Economicon.Cli/RunCommand.Peers.cs:42`, `src/Economicon.Cli/RunReport.SingleMachine.cs:46`, the SDK
+package's `BannedSymbols.Sim.txt`); the task is the proof that it holds for a modder's own assembly, which no
+test in the repository covered - every existing proof of either rule is over a fixture project written to
+fail, built inside the checkout, with no pack and no loader in sight.
+
+**Choices, all routine.** *A copy of the committed sample with one line changed, over a second committed
+variant project*: a variant that drifts from the sample proves nothing about the sample, and the test fails
+loudly (`ReplaceOnce`) if the line it means to change is not there exactly once. *The tier changed in the
+copied project file rather than passed to the build as `-p:EconomiconSimTier=A`*: the targets read the same
+property either way, and the project file is where a modder writes it. *`System.Math` over `DateTime.Now` as
+the banned call*: its ban message names the engine's own replacement, and the call sits in the mod's real
+tick rather than in a dead class added beside it. *One fixture over two*: both variants are one build each
+from the same packed feed, and `SampleCodeModBuild.VariantInAsync` is the only new seam either needed -
+`InAsync` is now that call with a change that changes nothing.
+
+**Evidence.** `check.ps1` GREEN in 100.4s (build 35.0s, fast tests 59.6s, guard scan 5.7s) while other
+programs used 22% of this PC; it added no new "Notes for review" line. `dotnet test --filter` over
+`SampleCodeMod` and `ModdingGuide`: 30 of 30 pass, so the `InAsync` refactor left every fixture that builds
+the sample alone. The four new tests are
+`BuildOfTheVariantDeclaringTheAuthorityTier_SucceedsAndLaysOutItsPack`,
+`TheAuthorityTierVariantOfferedToTwoPeers_IsRefusedNamingTheModsOwnSystem`,
+`TheAuthorityTierVariantRunAlone_RunsEveryTickAndItsReportSaysWhyItHoldsOnOneMachine` and
+`BuildOfTheVariantCallingABannedApi_FailsWithTheEnginesOwnErrorNamingTheCall`.
+
+**The tests have teeth.** Run red by leaving each variant unvaried (the two replacement constants set to the
+text they replace, so each copy is the committed sample): the peered test failed on exit 0 and `pass` true,
+the solo test on `singleMachine.is` false and a null `why`, and the banned-call test on a build that
+succeeded and a pack folder that existed. Only the first test stayed green, which is right - it is the one
+that says the authority-tier variant builds. The constants were put back.
+
+**What I looked at.** Both runs and both builds by hand, outside these tests: the sample copied into a
+scratch folder, its project switched to tier A, built from a feed packed in this session, and run through
+the econ built beside the tests. The refusal line and the JSON above are that run's own output; the report's
+`singleMachine` object and the four-entry hash trail are read from the run folder it wrote; the RS0030 line
+is the by-hand build of the same copy with the tick's arithmetic routed through `Math.Abs`. The first
+by-hand build failed on `DeclaredModulesAttribute` not existing, which was an earlier session's
+`bin/Release/*.nupkg` left in the checkout being restored out of the machine's package cache rather than a
+fresh pack - a reminder of why the fixtures pack their own
+feed and point the restore at a package folder of their own.
+
+**Follow-ups noticed (not tasks):** none new.

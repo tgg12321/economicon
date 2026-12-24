@@ -95,7 +95,7 @@
         "A variant of the mod that calls a banned API fails its own build with the engine's own error, built from the SDK package only"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
