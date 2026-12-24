@@ -2063,3 +2063,85 @@ frame-thread bytes. The same command for `presentation:text-load` to see the cac
   bytes in one warm-up frame of the refilling scene and nothing after, because the atlas settles early, so no
   measured frame of any scene in this goal reaches it; a scene whose atlas kept growing after warm-up would.
   Bounding it needs a glyph capacity for an atlas, which `GlyphAtlas` does not state today.
+
+## 2026-12-24 - Adversary round 1: FIX FIRST, two findings; T14 and T15 added
+
+The full gate was green on the goal branch before the review: `pwsh -NoProfile -File scripts/check.ps1 -Full`
+GREEN in 940.7s at `ef710384` (build 87.6s, all tests 837.4s, guard scan 15.6s), with the same 12 notes for
+review the earlier runs carried, each already given a reason in this file. The adversary ran the fast gate
+itself in its own worktree at the same commit: GREEN in 162.3s, and it checked all 12 notes line by line
+against their reasons here.
+
+CI has not run on this branch head and cannot be started from a session: `.github/workflows/ci.yml` only
+triggers on push-to-main, pull_request, the nightly schedule and `workflow_dispatch` (owner, 2026-12-22, to
+stop a goal's pushes cancelling each other), and `gh workflow run` is outside the set of `gh` commands an
+agent may run. The branch's three-OS rendering, NativeAOT, hash-comparison and multi-peer jobs, and its own
+Windows nightly job, therefore first run when the pull request opens.
+
+### Verdict
+
+**FIX FIRST**, with two findings. Both are *Done when* items, so both became tasks rather than follow-ups.
+
+- **Finding 1 (goal gap) -> T15.** The presentation-mod scene `testmod:floor-frame` is not in the acceptance
+  inventory and is never measured beside the heaviest simulation, though goal.md:90 names it in that
+  inventory and the owner's check step 6 (goal.md:405) asks for its scene and baseline. It turns its own
+  light `FloorModule` world at 40 ticks a second instead, and `benchmarks/baselines.jsonl` holds no entry for
+  it. T7's entry recorded this as a deferred follow-up; it is a *Done when* item, so it is a task.
+- **Finding 2 (bug) -> T14.** The nightly judges `FrameEvidence.CpuFrameLessItsWait`, but only
+  `FramePass.EvidenceOf` (FramePass.cs:192) fills `WaitedForAFrameInFlight`. The three host-driven scenes
+  build their evidence positionally with no wait (FrameLoad.Frames.cs:116, HeaviestWorldLoad.cs:367,
+  HostLoad.cs:115), so the GPU wait inside `BeginFrame` is judged as CPU work for `frame-load`,
+  `heaviest-world` and `host-load` while the report and the `--nightly` help both say it is taken out. The
+  adversary measured a Release build of this branch: as committed `frame-load` judged an 11,777,200 ns median
+  against an 11,880,300 ns GPU-inclusive median with the row reporting a 2.69 ms wait; with
+  `WaitedForAFrameInFlight = _render.WaitedForAFrameInFlight` added to `FrameLoad.Evidence()` it judged
+  7,655,600 ns against 10,759,400 ns. I confirmed the code path by reading all four construction sites and
+  every use of the field. `BenchNightlyTimingTests.cs:273` proves the subtraction with a fake frame source
+  that sets the field, which is why no test noticed that no real host scene does.
+
+### Notes the round raised, fixed or carried
+
+- status.md said `on-track` with Q17 parked. The workflow's wording makes a parked question `slowed`; the
+  status this session leaves behind says `slowed`.
+- `benchmarks/runner-baselines.jsonl` does not exist, so every scheduled night is red on "baseline missing"
+  until the owner runs the recording dispatch and commits it. Designed and recorded as A13; it belongs under
+  *Before you merge* in the summary, together with Q17.
+- `HeaviestSimulation.Faults()` is cumulative over the whole suite, so one refused save during scene 2 fails
+  scenes 2 to 8, and the `heaviestSimulationBeside` counts in each row are totals since the sidecar started
+  rather than that row's window. Never a false pass, so a follow-up, not a task.
+- `lastTick.measuredFramesAsked` reports the scene's own constant (10,240) even in a nightly pass that asked
+  for 512, while `judged.measuredTicks` holds the right number: two numbers in one report disagree. Follow-up.
+- `FrameLoad`'s variant is in the report (`variant: base`) but not in the baseline shape (`measuredUnder`).
+  Harmless while `PresentationSuite.FrameLoadIsModded` is a compile-time `false` and the CLI can only produce
+  `base`; a trap if that ever becomes an option. Follow-up.
+- T13's `GlyphMeasurements` boundary (4 pixel sizes, 8,192 code points, A16) is correct and tested, but
+  nothing reports or warns when a screen crosses it, so a game laying out a fifth size meets a silent
+  performance cliff; and the 4 size tables are now eager per face (about 456 KiB for 1,400 glyphs). Both are
+  recorded in A16 and stay follow-ups.
+- `GlyphSupply`'s per-frame ask and `AtlasStatistics.Pending` are now capped at 1,024 missing glyphs while
+  the whole figure survives in `TextFrameReport.GlyphsPending`: two numbers that used to agree no longer do.
+  Follow-up.
+- `App` sets SDL's log output function globally and never restores it when diagnostics are on, so in a
+  long-lived process the hint can only be turned on. Follow-up.
+- `widgets-load`, a drawn scene `main` brought in while this goal ran, declares no `BenchmarkScenario` and so
+  is in no suite and no acceptance inventory. The acceptance is "the scenes the two suites register" (A11),
+  so this belongs to whichever goal owns that scene, not to a task here. Follow-up.
+- Extensibility the adversary expects to bite next, all agreed and all follow-ups: `BenchmarkScenario.MeasuredAs`
+  copies every property by hand, so a property added to the class is dropped from acceptance rows until
+  someone remembers (one test catches it today); and a mod's drawn scene cannot be measured on completion
+  intervals until `FramePass`/`FrameEvidence`/`FrameHitches` move into `Economicon.Host` (already A9, logged
+  for owner review).
+- `frame-load` keeps about 0.2 ms of p99 headroom (5.27 ms stored against a 6.9 ms budget) and misses its p99
+  when the owner has a browser on the same card. Already recorded with T10's numbers; the summary must say it.
+
+### What the round proved held
+
+Worth keeping, because it is the evidence the goal's *Done when* items rest on: a nightly acceptance pass of
+all 8 scenes on a busy PC completed every scene with **0 bytes on the frame thread in each**, exiting nonzero
+on missing baselines alone; the report carried every item on goal.md's *Visibility* list; two mutations were
+caught by committed tests (a dropped property in `BenchmarkScenario.MeasuredAs`, and `FrameHitches.Completed`
+shifted by a slot, which turned 4 tests red); `FramePass`'s three guards each have a committed test; T11's
+fence hold-back cannot overflow `_finished`; `--hitch-over 0` and negatives are refused and the flag never
+moves the reported hitch count; and the baseline identity rules (duplicates refused at read, stored entries
+never written over, pre-T8 entries byte-for-byte, an absent shape told which shapes the file holds) all hold.
+No process file is touched, no budget was loosened and no existing baseline was replaced.
