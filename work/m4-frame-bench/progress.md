@@ -2196,6 +2196,13 @@ machine's baselines hold it under `2 frames in flight, 10240 measured frames, fr
 which the nightly shape is not comparable with - which is A13's recording dispatch, not a regression here. The
 two host rows are not in the acceptance inventory, so `host-load` is covered by the test case above.
 
+**The known serve flake again.** Two gate runs of this session went red on
+`ServeCommandTests.Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole`
+(`EndOfStreamException`) while other programs used 47 % and 51 % of the PC, and green twice between them; the
+test passes alone in 858 ms. The same flake under the same load is already recorded as an open follow-up in
+`work/m4-sample-ci/progress.md` and `work/m5-data-binding/progress.md` and belongs to whoever owns the serve
+verbs: nothing here touches the serve or the control client.
+
 **Decisions and notes.** Routine: the test drives its frames by hand through the same seam
 `ScenarioMeasurement` uses (`runTick.Target as FramePass`, one `Collect` a frame, a final draining one) rather
 than taking a whole measured pass of each scene - 16 frames at one frame in flight prove the renderer-reported wait is
