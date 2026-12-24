@@ -525,4 +525,5 @@ processors), Release.
    under 6.9 ms at the 99th percentile in every pass and no other row beyond its tolerance.
 3. If the combined picture still misses, the window's numbers go in progress.md, the task stays open and
    nothing is loosened or re-recorded (goal.md, *Performance*).
-**Answer:** _(owner)_
+**Answer (orchestrator, 2026-12-24):** the quiet window was held. The change makes the picture about 3 % faster and does
+not make it keep its limit on every run, so the work goes on (T16, progress.md).

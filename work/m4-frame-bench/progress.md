@@ -2503,3 +2503,41 @@ pixels for sprites, meshes and lines together, is green.
 **What this means for the tasks.** T15's last item is `check.ps1 -Full` green, so T15 cannot pass until T17
 is done; it is blocked on T17 and everything else of it is finished and pushed. T16's first two items are
 met; its last two need the quiet window (Q19).
+
+## 2026-12-24 — Quiet window 5: about 3 % faster, still over on some runs, and where to look next (orchestrator)
+
+**Conditions.** 10:40 to 11:00, owner away eleven hours, no game, lanes frozen, inside the agent job (16 logical
+processors), Release, Direct3D 12, 2560x1440. `presentation:frame-load`, before (10fe07bb) and after (1535a62a) in turn,
+median / p99 / max ms (budget p99 6.9):
+
+| round | before | after |
+|---|---|---|
+| 1 | 4.73 / 6.81 / 9.59 | 4.52 / 6.69 / 8.11 |
+| 2 | 4.70 / 6.79 / 8.82 | 4.59 / 6.79 / 10.19 |
+| 3 | 4.75 / 6.79 / 8.40 | 4.60 / 6.60 / 8.00 (a frame waited for a load once) |
+| 4 | 4.77 / **7.21** / 9.90 | 4.56 / 6.79 / 7.73 |
+
+Four rounds, not Q19's twelve. The median fell in every round, by 2 to 5 %; the p99 fell in three and stayed in one.
+
+The nine-row acceptance, three passes: exit 1, 0, 1. Only `frame-load` failed: 4.58 / 6.71 (+27.3 % on its record),
+4.56 / 6.58 (passed), 4.71 / **7.07** (over budget, +34.0 %). Every other row had no failure in any pass.
+
+**What this rules out.** `presentation:frame-load` runs with no heaviest world beside it and reads the same p99 as the
+acceptance row that has it, so the simulation beside the frames is not what sets the p99.
+
+**A lead, not a finding: check it first.** A pass measures 10,240 frames, so its p99 is about its 102nd slowest frame. The
+scene asks for its loading on the first measured frame, and its report says `framesWhileTheArtArrived` 100 to 106 and
+`framesWhileTheGlyphsCameBack` 6 or 7: about one frame in a hundred. Four of the seven reports of the new build that name
+their slowest frame put it within the first ticks shown (99 to 113). So the p99 may simply be **the cost of a frame that
+carries an upload**, and with the count sitting right at the hundredth, a few frames either way would move the p99 between
+two values, which is what the 5.3 against 6.7 of T10's table looks like. To test it: split the measured frames into those
+that carried art, those that carried glyphs and the rest, and report median and p99 of each. If it holds, the cost to cut
+is what the frame thread does for an arriving texture (up to 2,097,152 bytes a frame), not the drawing of every frame.
+The answer may not be to load less or later, to measure from a later frame, to change the count of frames, or any other
+change to the workload or the budgets: the goal says loading stays inside the measured proof.
+
+**One failure is a rule, not a time:** `timesAFrameWaitedForALoad` was 1 in one pass here and one in window 4, where a frame
+never waits for one. Find where that wait is and take it out; it is part of T16.
+
+T16 is open again. T17 stands beside it. Work on a busy PC judges by paired runs and by the split above; when only the quiet
+runs are left, block T16 again with "waits on a quiet window the orchestrator arranges".

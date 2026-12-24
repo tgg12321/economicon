@@ -1,3 +1,3 @@
-**Now:** Made the busiest picture faster; first fixing a stutter the text can cause while it draws
+**Now:** Finding why the pictures arriving slow the heaviest scene; it still misses on some runs
 **Health:** slowed
-**Updated:** 2026-12-24T16:25:35Z
+**Updated:** 2026-12-24T17:03:36Z

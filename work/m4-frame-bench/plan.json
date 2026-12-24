@@ -264,8 +264,7 @@
         "T15"
       ],
       "passes": false,
-      "notes": "Added by the orchestrator 2026-12-24: goal.md's Done when for frame-load (budgets held on the owner's PC) is not met. In quiet window 4 its p99 was over 6.9 ms in 3 of 6 passes, and it was over its record's 25 % tolerance in all 6. Numbers in progress.md. If no change in reach gives enough headroom, write down what was tried and measured, leave this false and block it: never loosen or re-record.",
-      "blocked_by": "Q19"
+      "notes": "Added by the orchestrator 2026-12-24: goal.md's Done when for frame-load (budgets held on the owner's PC) is not met. In quiet window 4 its p99 was over 6.9 ms in 3 of 6 passes, and it was over its record's 25 % tolerance in all 6. Numbers in progress.md. If no change in reach gives enough headroom, write down what was tried and measured, leave this false and block it: never loosen or re-record."
     },
     {
       "id": "T17",
