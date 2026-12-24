@@ -371,6 +371,96 @@ public class ThemeLoadTests
         });
     }
 
+    /// <summary>
+    /// Two mods over one style, each naming a field the other does not: both patches are in the style the
+    /// load publishes (goal.md, <i>Moddability</i>). A load that took one mod's patch as the whole style
+    /// would leave the other's field at the base pack's value.
+    /// </summary>
+    [Test]
+    public void Load_TwoModsPatchingDifferentFieldsOfOneStyle_TakesBoth()
+    {
+        using var folder = TestFolder.Create();
+        var themes = new ThemeLibrary();
+
+        var load = TwoModsOverThePlainTable(
+            themes,
+            folder,
+            """ "surface": "#101010" """,
+            """ "foreground": "#f0f0f0" """);
+
+        Assert.That(load.Errors, Is.Empty);
+        var table = ThemePacks.Style(themes, PlainTable);
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.Surface, Is.EqualTo(new Rgba(16, 16, 16, 255)), "the first mod's field");
+            Assert.That(table.Foreground, Is.EqualTo(new Rgba(240, 240, 240, 255)), "the second mod's field");
+            Assert.That(table.FontSize, Is.EqualTo(14), "the field neither mod names");
+        });
+    }
+
+    /// <summary>
+    /// Two mods over one field of one style: the one later in load order wins, which is the order the second
+    /// depending on the first fixes (goal.md, <i>Moddability</i>).
+    /// </summary>
+    [Test]
+    public void Load_TwoModsPatchingOneFieldOfOneStyle_TakesTheOneLaterInLoadOrder()
+    {
+        using var folder = TestFolder.Create();
+        var themes = new ThemeLibrary();
+
+        var load = TwoModsOverThePlainTable(
+            themes,
+            folder,
+            """ "surface": "#101010" """,
+            """ "surface": "#202020" """);
+
+        Assert.That(load.Errors, Is.Empty);
+        Assert.That(
+            ThemePacks.Style(themes, PlainTable).Surface, Is.EqualTo(new Rgba(32, 32, 32, 255)));
+    }
+
+    /// <summary>
+    /// The base pack's plain table under two mods, each patching it with the fields handed in. The second
+    /// mod depends on the first, so the load order is fixed by what the packs declare and not by how the
+    /// folders were handed over.
+    /// </summary>
+    private static ContentLoad TwoModsOverThePlainTable(
+        ThemeLibrary themes, TestFolder folder, string first, string second)
+    {
+        var packs = new[]
+        {
+            TestPacks.PackAt(folder, ThemePacks.Pack, null, ("defs/themes.json", $$"""
+                [
+                  { "type": "engine:ui-theme", "id": "testpack.themes:plain" },
+                  {
+                    "type": "engine:ui-style",
+                    "id": "{{PlainTable}}",
+                    "theme": "testpack.themes:plain",
+                    "widget": "engine:table",
+                    "surface": "#ffffff",
+                    "foreground": "#1b1b1b",
+                    "fontSize": { "pixels": 14 }
+                  }
+                ]
+                """)),
+            TestPacks.PackAt(folder, "testpack.restyle-first", ThemePacks.Pack, ("defs/themes.json", $$"""
+                [{ "type": "engine:ui-style", "id": "{{PlainTable}}", "patch": { {{first}} } }]
+                """)),
+            TestPacks.PackAt(
+                folder, "testpack.restyle-second", "testpack.restyle-first", ("defs/themes.json", $$"""
+                [{ "type": "engine:ui-style", "id": "{{PlainTable}}", "patch": { {{second}} } }]
+                """)),
+        };
+
+        using var opened = PackSet.Open([.. packs]);
+        Assert.That(opened.Errors, Is.Empty);
+        Assert.That(
+            opened.Packs.Select(pack => pack.Manifest.Id),
+            Is.EqualTo(new[] { ThemePacks.Pack, "testpack.restyle-first", "testpack.restyle-second" }),
+            "the load order the two mods' dependencies fix");
+        return ThemePacks.Loaded(themes, opened);
+    }
+
     [Test]
     public void Load_NoThemeOrStyleAtAll_PublishesNothingAndReportsNothing()
     {
