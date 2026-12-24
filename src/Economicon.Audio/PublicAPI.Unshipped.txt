@@ -122,6 +122,21 @@ Economicon.Audio.SoundDef.Pitch.init -> void
 Economicon.Audio.SoundDef.SoundDef() -> void
 Economicon.Audio.SoundDef.Volume.get -> Economicon.Core.Fixed64
 Economicon.Audio.SoundDef.Volume.init -> void
+Economicon.Audio.SoundDevice
+Economicon.Audio.SoundDevice.Ahead.get -> int
+Economicon.Audio.SoundDevice.Dispose() -> void
+Economicon.Audio.SoundDevice.Play(Economicon.Audio.Mixer! mixer) -> bool
+Economicon.Audio.SoundDevice.Playing.get -> bool
+Economicon.Audio.SoundDevice.Pump(float seconds) -> void
+Economicon.Audio.SoundDevice.SoundDevice(Economicon.Core.JsonLinesLogger? log = null) -> void
+Economicon.Audio.SoundDevice.Take(System.Span<float> samples) -> void
+Economicon.Audio.SoundDevice.UnderrunFrames.get -> long
+Economicon.Audio.SoundDevice.Underruns.get -> long
+Economicon.Audio.SoundDeviceChange
+Economicon.Audio.SoundDeviceChange.Appeared = 3 -> Economicon.Audio.SoundDeviceChange
+Economicon.Audio.SoundDeviceChange.Gone = 2 -> Economicon.Audio.SoundDeviceChange
+Economicon.Audio.SoundDeviceChange.Moved = 1 -> Economicon.Audio.SoundDeviceChange
+Economicon.Audio.SoundDeviceChange.None = 0 -> Economicon.Audio.SoundDeviceChange
 Economicon.Audio.SoundRefusal
 Economicon.Audio.SoundRefusal.Cause.get -> Economicon.Audio.SoundRefused
 Economicon.Audio.SoundRefusal.Cause.init -> void
@@ -146,6 +161,9 @@ Economicon.Audio.Voice.Number.get -> long
 Economicon.Audio.Voice.Number.init -> void
 Economicon.Audio.Voice.Voice() -> void
 Economicon.Audio.Voice.Voice(long Number) -> void
+abstract Economicon.Audio.SoundDevice.CloseTheDevice() -> void
+abstract Economicon.Audio.SoundDevice.OpenTheDevice() -> bool
+abstract Economicon.Audio.SoundDevice.TheChange() -> Economicon.Audio.SoundDeviceChange
 const Economicon.Audio.Buses.DeepestNesting = 8 -> int
 const Economicon.Audio.Mixer.Channels = 2 -> int
 const Economicon.Audio.Mixer.FastestPitch = 4 -> float
@@ -156,6 +174,8 @@ const Economicon.Audio.Mixer.SlowestPitch = 0.25 -> float
 const Economicon.Audio.PackSounds.CompressedFileSuffix = ".ogg" -> string!
 const Economicon.Audio.PackSounds.FileSuffix = ".wav" -> string!
 const Economicon.Audio.PackSounds.Folder = "audio/" -> string!
+const Economicon.Audio.SoundDevice.BlockFrames = 512 -> int
+const Economicon.Audio.SoundDevice.BlocksAhead = 8 -> int
 override Economicon.Audio.Bus.GetHashCode() -> int
 override Economicon.Audio.BusDef.Equals(object? obj) -> bool
 override Economicon.Audio.BusDef.GetHashCode() -> int
@@ -193,6 +213,7 @@ static Economicon.Audio.SoundRefusal.operator !=(Economicon.Audio.SoundRefusal l
 static Economicon.Audio.SoundRefusal.operator ==(Economicon.Audio.SoundRefusal left, Economicon.Audio.SoundRefusal right) -> bool
 static Economicon.Audio.Voice.operator !=(Economicon.Audio.Voice left, Economicon.Audio.Voice right) -> bool
 static Economicon.Audio.Voice.operator ==(Economicon.Audio.Voice left, Economicon.Audio.Voice right) -> bool
+virtual Economicon.Audio.SoundDevice.Dispose(bool disposing) -> void
 ~override Economicon.Audio.Bus.Equals(object obj) -> bool
 ~override Economicon.Audio.Bus.ToString() -> string
 ~override Economicon.Audio.PlayingSound.Equals(object obj) -> bool

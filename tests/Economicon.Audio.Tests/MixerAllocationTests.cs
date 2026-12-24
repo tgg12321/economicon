@@ -109,8 +109,46 @@ internal sealed class MixerAllocationTests
         });
     }
 
+    [Test]
+    public void PumpingASoundDeviceWithEveryVoicePlaying_AllocatesNothingOnEitherThread()
+    {
+        // The frame thread's own mixing and the device thread's own copy, both over the goal's budget: a
+        // collection in either is a gap the player hears (work/engine-audio/progress.md, T7). The sound runs
+        // a whole handover longer than the measurement, because the frame mixes that far ahead of the device.
+        var sound = new Sound(
+            new float[(WarmUpBlocks + MeasuredBlocks + SoundDevice.BlocksAhead + 2) * BlockSamples],
+            Mixer.SampleRate);
+        var mixer = new Mixer(Voices);
+        for (var voice = 0; voice < Sounds; voice++)
+        {
+            mixer.Play(sound, OnNoBus, FullVolume, OwnPitch, loops: false);
+        }
+
+        using var track = LoopingTrack();
+        mixer.PlayMusic(track, OnNoBus, FullVolume);
+        using var device = new TestSoundDevice();
+        device.Play(mixer);
+        var taken = new float[BlockSamples];
+
+        var allocated = Allocation.Measure(WarmUpBlocks, MeasuredBlocks, _ =>
+        {
+            device.TheCallback(taken);
+            device.Pump(AFrameAt144Fps);
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(device.Underruns, Is.Zero, "the frame thread fell behind the device");
+            Assert.That(mixer.Playing, Is.EqualTo(Voices), "every voice was still playing through the measured blocks");
+        });
+    }
+
     private const float FullVolume = 1f;
     private const float OwnPitch = 1f;
+
+    // The frame a game on this engine is held to, which is the pace a host pumps its sound device at.
+    private const float AFrameAt144Fps = 1f / 144f;
 
     // No bus at all: what a bus's own volume and mute cost the heap is measured in BusAllocationTests.
     private static Bus OnNoBus => default;

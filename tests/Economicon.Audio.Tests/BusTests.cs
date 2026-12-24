@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Globalization;
 using Economicon.Content;
 using Economicon.Core;
@@ -16,6 +17,10 @@ namespace Economicon.Audio.Tests;
 internal sealed class BusTests
 {
     private const int VoiceLimit = 4;
+
+    // Longer than a bus call takes on the busiest machine, and only reached by one that waited on the
+    // device's own thread: a passing test never comes near it.
+    private const int NeverWaitsThisLongMilliseconds = 2_000;
 
     private const string Master = "economicon.audio:master";
     private const string Music = "economicon.audio:music";
@@ -153,6 +158,36 @@ internal sealed class BusTests
             Assert.That(mixer.Buses.IsMuted(music), Is.True);
             Assert.That(mixer.Buses.IsMuted(mixer.Buses.Find(new NamespacedId(Effects))), Is.False,
                 "muting one bus mutes no other");
+        });
+    }
+
+    [Test]
+    public void SetVolumeAndSetMuted_WhileASoundDevicesCallbackIsInside_ReturnWithoutWaitingOnIt()
+    {
+        // A bus a player turns down while the device's thread is taking samples: it must not wait on that
+        // thread, which it would if the two shared a lock (work/engine-audio/progress.md, T7).
+        using var packs = PackSet.Open([AudioPacks.TheEnginesOwn]);
+        var mixer = new Mixer(VoiceLimit);
+        Load(packs, mixer);
+        var music = mixer.Buses.Find(new NamespacedId(Music));
+        using var device = new TestSoundDevice();
+        device.Play(mixer);
+        device.LetTheCallbackGo.Reset();
+        var inTheCallback = Task.Run(() => device.TheCallback(new float[Mixer.Channels]));
+        Assert.That(device.TheCallbackIsIn.Wait(NeverWaitsThisLongMilliseconds), Is.True);
+
+        var watch = Stopwatch.StartNew();
+        mixer.Buses.SetVolume(music, 0.25f);
+        mixer.Buses.SetMuted(music, muted: true);
+        watch.Stop();
+
+        device.LetTheCallbackGo.Set();
+        Assert.That(inTheCallback.Wait(NeverWaitsThisLongMilliseconds), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(watch.ElapsedMilliseconds, Is.LessThan(NeverWaitsThisLongMilliseconds));
+            Assert.That(mixer.Buses.VolumeOf(music), Is.EqualTo(0.25f));
+            Assert.That(mixer.Buses.IsMuted(music), Is.True);
         });
     }
 
