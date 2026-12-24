@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 using System.Text.Json;
 
 namespace Economicon.Reports;
@@ -69,7 +69,12 @@ internal sealed class CrashManifest : IDisposable
     /// They are the buffer's own, good until the next manifest is rendered into it.
     /// </summary>
     internal ReadOnlySpan<byte> Render(
-        CrashedRun run, string thread, Exception error, RecentLogCopy? log, CommandLogCopy? commands)
+        CrashedRun run,
+        string thread,
+        Exception error,
+        RecentLogCopy? log,
+        CommandLogCopy? commands,
+        ImmutableArray<LinesAModWrote> modLines)
     {
         Start(_engine, run, uncleanExit: false);
         _json.WriteString("thread", _private.ReplacedIn(thread));
@@ -78,6 +83,8 @@ internal sealed class CrashManifest : IDisposable
         WriteCommandLog(_json, commands);
         _json.WritePropertyName("error");
         WriteError(_json, error, InnerErrorDepth);
+        WriteTheModsBehindIt(_json, error, run.Mods);
+        WriteTheModsOwnLines(_json, modLines);
         return Finished();
     }
 
@@ -97,6 +104,14 @@ internal sealed class CrashManifest : IDisposable
         WriteTheEndOfTheRunsOwnLog(_json, log);
         _json.WriteNull("commandLog");
         _json.WriteNull("error");
+
+        // No error to read a stack off and no mod left to ask for its lines: the process that was running
+        // this run's mods is long gone, and the mods it had loaded are in the list the marker carries.
+        _json.WriteNull("modThatRaisedIt");
+        _json.WriteStartArray("modsInTheStack");
+        _json.WriteEndArray();
+        _json.WriteStartArray("modLines");
+        _json.WriteEndArray();
         return Finished();
     }
 
@@ -135,7 +150,7 @@ internal sealed class CrashManifest : IDisposable
         // the paths of the machine the engine was built on.
         json.WriteString("stack", _private.ReplacedIn(error.StackTrace));
 
-        var inner = InnerErrorsOf(error);
+        var inner = InnerErrors.Of(error);
         if (depth == 0)
         {
             if (inner.Count > 0)
@@ -157,13 +172,80 @@ internal sealed class CrashManifest : IDisposable
         json.WriteEndObject();
     }
 
-    // A faulted task hands every failure over as one AggregateException; everything else has at most one.
-    private static ReadOnlyCollection<Exception> InnerErrorsOf(Exception error) => error switch
+    /// <summary>
+    /// The mod the error was raised in and every mod its stack passed through, which is what tells a reader
+    /// - and the modder - whether a crash was a mod's doing (goal.md, "Mods are named"). A run with no mods
+    /// and an error no mod's code is in both leave none.
+    /// </summary>
+    private void WriteTheModsBehindIt(
+        Utf8JsonWriter json, Exception error, ImmutableArray<ModInTheRun> mods)
     {
-        AggregateException many => many.InnerExceptions,
-        { InnerException: { } one } => new ReadOnlyCollection<Exception>([one]),
-        _ => ReadOnlyCollection<Exception>.Empty,
-    };
+        var behind = TheModsBehind(error, mods);
+        if (behind.IsEmpty)
+        {
+            json.WriteNull("modThatRaisedIt");
+        }
+        else
+        {
+            json.WritePropertyName("modThatRaisedIt");
+            WriteTheMod(json, behind[0]);
+        }
+
+        json.WriteStartArray("modsInTheStack");
+        foreach (var mod in behind)
+        {
+            WriteTheMod(json, mod);
+        }
+
+        json.WriteEndArray();
+    }
+
+    private static ImmutableArray<ModInTheRun> TheModsBehind(
+        Exception error, ImmutableArray<ModInTheRun> mods)
+    {
+        try
+        {
+            return ModsInTheStack.Behind(error, mods);
+        }
+        catch (Exception)
+        {
+            // Reading a stack asks the runtime for the method of every frame, which a process that is out of
+            // memory can refuse: naming the mod is worth these two lines of the manifest and never the
+            // report, as asking the run for its tick is (see WriteTick).
+            return [];
+        }
+    }
+
+    private void WriteTheMod(Utf8JsonWriter json, ModInTheRun mod)
+    {
+        json.WriteStartObject();
+        json.WriteString("id", _private.ReplacedIn(mod.Pack.Id));
+        json.WriteString("version", _private.ReplacedIn(mod.Pack.Version));
+        json.WriteString("module", _private.ReplacedIn(mod.Module));
+        json.WriteEndObject();
+    }
+
+    /// <summary>
+    /// What each mod wrote when it was asked for lines of its own: what it said within the bounds a report
+    /// holds it to, how much was cut, and why there is no more. A mod that said nothing is not here.
+    /// </summary>
+    private void WriteTheModsOwnLines(Utf8JsonWriter json, ImmutableArray<LinesAModWrote> written)
+    {
+        json.WriteStartArray("modLines");
+        foreach (var lines in written)
+        {
+            json.WriteStartObject();
+            json.WriteString("id", _private.ReplacedIn(lines.Mod.Pack.Id));
+            json.WriteString("version", _private.ReplacedIn(lines.Mod.Pack.Version));
+            json.WriteString("module", _private.ReplacedIn(lines.Mod.Module));
+            json.WriteString("lines", _private.ReplacedIn(lines.Lines));
+            json.WriteNumber("cut", lines.Cut);
+            json.WriteString("notWritten", _private.ReplacedIn(lines.NotWritten));
+            json.WriteEndObject();
+        }
+
+        json.WriteEndArray();
+    }
 
     private void WriteCommandLog(Utf8JsonWriter json, CommandLogCopy? copy)
     {

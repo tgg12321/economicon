@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+
 namespace Economicon.Reports;
 
 /// <summary>
@@ -17,4 +19,11 @@ internal sealed record CrashedRun(CrashFacts Facts)
 
     /// <summary>The command log the run was recording, or none where it was not recording.</summary>
     internal CommandLogBeingWritten? CommandLog { get; init; }
+
+    /// <summary>
+    /// The mods whose code the run was running, as the report needs them: which mod an error came from is
+    /// read off its stack against these, and each of them may add its own lines. Empty for a run with no
+    /// mods, which is every run of the engine's own tools.
+    /// </summary>
+    internal ImmutableArray<ModInTheRun> Mods { get; init; } = [];
 }

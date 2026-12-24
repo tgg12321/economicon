@@ -124,7 +124,8 @@ internal sealed class CrashReport : IDisposable
         // its presence means the report was finished (see FileName).
         var log = WriteTheRecentLog(folder);
         var commands = CopyTheCommandLog(folder, run.CommandLog);
-        WriteTheManifest(folder, _manifest.Render(run, thread, error, log, commands));
+        var mods = ModsOwnLines.Of(run.Mods, _limit.ModLines);
+        WriteTheManifest(folder, _manifest.Render(run, thread, error, log, commands, mods));
         return folder;
     }
 

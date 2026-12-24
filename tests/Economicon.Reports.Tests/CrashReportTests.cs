@@ -643,7 +643,8 @@ public class CrashReportTests
     private static ReportTimeLimit AShortLimit() => new(
         Whole: TimeSpan.FromSeconds(2),
         RecentLog: TimeSpan.FromMilliseconds(100),
-        CommandLog: TimeSpan.FromMilliseconds(100));
+        CommandLog: TimeSpan.FromMilliseconds(100),
+        ModLines: TimeSpan.FromMilliseconds(100));
 
     private static JsonLinesLog ALogKeeping(RecentLines recent) =>
         new(Stream.Null, world: 1, LogLevel.Information, linesPerTick: 1_000, recent);

@@ -42,7 +42,7 @@ public class RecordedRunTests
     [Test]
     public void Write_ForARunThatWasRecording_HoldsACommandLogThatPlaysBackToTheSameError()
     {
-        using var worlds = new AWorldToRecord();
+        using var worlds = new AWorldToRun();
         var recorded = Path.Combine(_reports, "commands-being-written.ecmd");
         var crashed = TheErrorOfTheRecordedRun(worlds, recorded, out var flush);
 
@@ -66,14 +66,14 @@ public class RecordedRunTests
     // follows, the way a recording session records what it applies. The writer is left unflushed, as a run
     // that died mid-tick leaves it: getting the last command into the file is the report's own doing.
     private InvalidOperationException TheErrorOfTheRecordedRun(
-        AWorldToRecord worlds, string path, out Action flush)
+        AWorldToRun worlds, string path, out Action flush)
     {
         var world = worlds.Build();
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite);
         var commands = new CommandLogWriter(
             file,
             [TillModule.TakeId],
-            AWorldToRecord.CommandPayloadByteLimit,
+            AWorldToRun.CommandPayloadByteLimit,
             CommandLogWriter.DefaultBufferByteCapacity);
         _theRunStillHeld.Add(commands);
         _theRunStillHeld.Add(file);
@@ -93,7 +93,7 @@ public class RecordedRunTests
     {
         for (var taking = 0; taking < Takings.Length; taking++)
         {
-            var payload = new ByteWriter(limit: AWorldToRecord.CommandPayloadByteLimit);
+            var payload = new ByteWriter(limit: AWorldToRun.CommandPayloadByteLimit);
             TillPosting.Write(payload, new TillPosting(Takings[taking]));
             var command = new Command(
                 TillModule.TakeId, playerSlot: 0, world.Tick, sequence: taking, payload.Written);
@@ -103,7 +103,7 @@ public class RecordedRunTests
         }
     }
 
-    private static void ReplayInto(AWorldToRecord worlds, byte[] log)
+    private static void ReplayInto(AWorldToRun worlds, byte[] log)
     {
         var world = worlds.Build();
         var reader = new CommandLogReader(log);

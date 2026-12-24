@@ -20,16 +20,22 @@ namespace Economicon.Reports;
 /// What the run's own flush of its command log and the copy of it have together. Both run a recording run's
 /// code and touch a file that may be large.
 /// </param>
+/// <param name="ModLines">
+/// What the lines every mod of the run adds to the report have between them. All of it is a mod's own code,
+/// written for a process that is still well and running in one that is not.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct ReportTimeLimit(TimeSpan Whole, TimeSpan RecentLog, TimeSpan CommandLog)
+internal readonly record struct ReportTimeLimit(
+    TimeSpan Whole, TimeSpan RecentLog, TimeSpan CommandLog, TimeSpan ModLines)
 {
     /// <summary>
     /// The split a run uses. Five seconds for the whole report is goal.md's budget; one second each for the
-    /// two steps above leaves at least three for the manifest, which is the report itself - the folder, the
+    /// three steps above leaves at least two for the manifest, which is the report itself - the folder, the
     /// rendering and the file - and is the one part worth the rest of the time.
     /// </summary>
     internal static readonly ReportTimeLimit Default = new(
         Whole: TimeSpan.FromSeconds(5),
         RecentLog: TimeSpan.FromSeconds(1),
-        CommandLog: TimeSpan.FromSeconds(1));
+        CommandLog: TimeSpan.FromSeconds(1),
+        ModLines: TimeSpan.FromSeconds(1));
 }

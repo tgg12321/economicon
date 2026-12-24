@@ -38,6 +38,7 @@ public sealed class CrashGuard : IDisposable
     // about to end and a thread that returns from the runtime's handler lets the runtime end it instead.
     private readonly ManualResetEventSlim _processEnding = new(initialState: false);
     private CrashFacts _facts = new();
+    private ImmutableArray<ModInTheRun> _mods = [];
     private MachineFacts _machine = new();
     private string? _lastGoodSave;
     private string? _logFile;
@@ -68,6 +69,19 @@ public sealed class CrashGuard : IDisposable
             Volatile.Write(ref _facts, value);
             PublishTheMarker();
         }
+    }
+
+    /// <summary>
+    /// The mods whose code the run is running, as a report needs them: which mod an error came from is read
+    /// off its stack against these, and each of them may add lines of its own. A run hands over a new list
+    /// when it has made its modules; a run with no mods leaves it as it is.
+    /// </summary>
+    public ImmutableArray<ModInTheRun> ModsInTheRun
+    {
+        // One array reference, written and read, as Facts is: a crash on any thread sees whatever the run
+        // published last. The exchange is what publishes the array itself, which nothing changes afterwards.
+        get => _mods;
+        set => ImmutableInterlocked.InterlockedExchange(ref _mods, value);
     }
 
     /// <summary>
@@ -370,5 +384,6 @@ public sealed class CrashGuard : IDisposable
         Machine = Machine,
         LastGoodSave = LastGoodSave,
         CommandLog = CommandLog,
+        Mods = ModsInTheRun,
     };
 }

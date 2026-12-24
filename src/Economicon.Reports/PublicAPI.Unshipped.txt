@@ -131,3 +131,23 @@ override Economicon.Reports.ReportsInTheFolder.GetHashCode() -> int
 override Economicon.Reports.ReportsInTheFolder.ToString() -> string!
 static Economicon.Reports.ReportsInTheFolder.operator !=(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool
 static Economicon.Reports.ReportsInTheFolder.operator ==(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool
+Economicon.Reports.CrashGuard.ModsInTheRun.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ModInTheRun!>
+Economicon.Reports.CrashGuard.ModsInTheRun.set -> void
+Economicon.Reports.ModInTheRun
+Economicon.Reports.ModInTheRun.<Clone>$() -> Economicon.Reports.ModInTheRun!
+Economicon.Reports.ModInTheRun.Code.get -> System.Type!
+Economicon.Reports.ModInTheRun.Code.init -> void
+Economicon.Reports.ModInTheRun.Deconstruct(out Economicon.Reports.VersionedId Pack, out string! Module, out System.Type! Code) -> void
+Economicon.Reports.ModInTheRun.Equals(Economicon.Reports.ModInTheRun? other) -> bool
+Economicon.Reports.ModInTheRun.ModInTheRun(Economicon.Reports.VersionedId Pack, string! Module, System.Type! Code) -> void
+Economicon.Reports.ModInTheRun.Module.get -> string!
+Economicon.Reports.ModInTheRun.Module.init -> void
+Economicon.Reports.ModInTheRun.Pack.get -> Economicon.Reports.VersionedId
+Economicon.Reports.ModInTheRun.Pack.init -> void
+Economicon.Reports.ModInTheRun.ReportLines.get -> System.Action<System.IO.TextWriter!>?
+Economicon.Reports.ModInTheRun.ReportLines.init -> void
+override Economicon.Reports.ModInTheRun.Equals(object? obj) -> bool
+override Economicon.Reports.ModInTheRun.GetHashCode() -> int
+override Economicon.Reports.ModInTheRun.ToString() -> string!
+static Economicon.Reports.ModInTheRun.operator !=(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
+static Economicon.Reports.ModInTheRun.operator ==(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool

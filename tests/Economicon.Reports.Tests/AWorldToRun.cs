@@ -8,12 +8,12 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Reports.Tests;
 
 /// <summary>
-/// What a world needs around it for the one test that records a run and plays it back: a log that goes
-/// nowhere and one worker thread. Two worlds are built from one of these, the run's and the replay's, so
-/// both are given exactly the same things; each gets a metric sampler of its own, because a sampler holds
-/// the series its world declares and no two worlds may declare the same series into one.
+/// What a world needs around it for the tests that run one: a log that goes nowhere and one worker thread.
+/// Several worlds are built from one of these - a recorded run and its replay, or a world whose tick throws
+/// - so each is given exactly the same things; each gets a metric sampler of its own, because a sampler
+/// holds the series its world declares and no two worlds may declare the same series into one.
 /// </summary>
-internal sealed class AWorldToRecord : IDisposable
+internal sealed class AWorldToRun : IDisposable
 {
     /// <summary>The most payload bytes a command of these worlds carries.</summary>
     internal const int CommandPayloadByteLimit = 64;
@@ -23,13 +23,16 @@ internal sealed class AWorldToRecord : IDisposable
     private readonly JsonLinesLog _log;
     private readonly List<MetricSampler> _samplers = [];
 
-    internal AWorldToRecord() => _log = new JsonLinesLog(_logged, world: 1, LogLevel.Information);
+    internal AWorldToRun() => _log = new JsonLinesLog(_logged, world: 1, LogLevel.Information);
 
-    internal World Build()
+    /// <summary>
+    /// A world built from <paramref name="modules"/>, or from the till alone where a test names none.
+    /// </summary>
+    internal World Build(params IModule[] modules)
     {
         var metrics = new MetricSampler(capacity: 8);
         _samplers.Add(metrics);
-        return new WorldBuilder([new TillModule()])
+        return new WorldBuilder(modules.Length > 0 ? modules : [new TillModule()])
         {
             Seed = new WorldSeed(20_261_224),
             Time = TimeProvider.System,
