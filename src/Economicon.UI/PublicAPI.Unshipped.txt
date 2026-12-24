@@ -1583,7 +1583,7 @@ static Economicon.UI.ResolvedStyle.operator !=(Economicon.UI.ResolvedStyle left,
 static Economicon.UI.ResolvedStyle.operator ==(Economicon.UI.ResolvedStyle left, Economicon.UI.ResolvedStyle right) -> bool
 static Economicon.UI.ResolvedTheme.Nothing.get -> Economicon.UI.ResolvedTheme!
 static Economicon.UI.ResolvedThemeJson.Write(Economicon.UI.ResolvedTheme! theme, System.IO.Stream! output) -> void
-static Economicon.UI.ScreenBindings.Of<TView>(Economicon.UI.ViewModelType! view, Economicon.UI.BoundValues<TView!>! bound, Economicon.UI.BoundText? text = null, Economicon.UI.BoundTruth? truth = null, Economicon.UI.BoundRows? rows = null, Economicon.UI.BoundCommand? gives = null, Economicon.UI.BoundWhole? whole = null, Economicon.UI.BoundFixedPoint? point = null) -> Economicon.UI.ScreenBindings!
+static Economicon.UI.ScreenBindings.Of<TView>(Economicon.UI.ViewModelType! view, Economicon.UI.BoundValues<TView!>! bound, Economicon.UI.BoundText? text = null, Economicon.UI.BoundTruth? truth = null, Economicon.UI.BoundRows? rows = null, Economicon.UI.BoundCommand? gives = null, Economicon.UI.BoundWhole? whole = null, Economicon.UI.BoundFixedPoint? point = null, Economicon.UI.TextLibrary? texts = null) -> Economicon.UI.ScreenBindings!
 static Economicon.UI.ScreenDef.operator !=(Economicon.UI.ScreenDef? left, Economicon.UI.ScreenDef? right) -> bool
 static Economicon.UI.ScreenDef.operator ==(Economicon.UI.ScreenDef? left, Economicon.UI.ScreenDef? right) -> bool
 static Economicon.UI.ScreenLibrary.Close(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen) -> void
@@ -1768,3 +1768,10 @@ virtual Economicon.UI.WidgetType.Type(Economicon.UI.WidgetTree! tree, int widget
 ~override Economicon.UI.WidgetLayout.ToString() -> string
 ~override Economicon.UI.WrittenWidget.Equals(object obj) -> bool
 ~override Economicon.UI.WrittenWidget.ToString() -> string
+Economicon.UI.WidgetBinding.Said.get -> Economicon.Core.NamespacedId?
+Economicon.UI.WidgetBinding.Said.init -> void
+Economicon.UI.WidgetBinding.Says(Economicon.UI.TextWidget! widget) -> void
+Economicon.UI.WidgetDef.Says.get -> string?
+Economicon.UI.WidgetDef.Says.init -> void
+Economicon.UI.WidgetDef.StyleClass.get -> string?
+Economicon.UI.WidgetDef.StyleClass.init -> void

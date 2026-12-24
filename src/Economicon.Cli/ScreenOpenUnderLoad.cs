@@ -137,7 +137,7 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
 
         // Registered here, as the other loads register theirs in the start: a frame measures the reading and
         // the checking and not the registration a game does once at launch.
-        _defTypes = ModuleDefTypes.Of(new ScreenDefsModule());
+        _defTypes = ModuleDefTypes.Of(new PresentationDefsModule());
         _reader = new Thread(ReadAndCheck) { IsBackground = true, Name = "econ bench screen reader" };
         _reader.Start();
     }

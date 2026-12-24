@@ -303,4 +303,12 @@ public enum ContentErrorKind
     /// kind that shows no bound value, a command on one that gives none, a range on one that reads no
     /// number, or another widget it is said to be about.</summary>
     FieldTheWidgetKindHasNot = 84,
+
+    /// <summary>A widget of a layout carries a style class no style of any theme of the load sets on that
+    /// kind of widget, so nothing would ever style the widget by it.</summary>
+    StyleClassNothingStyles = 85,
+
+    /// <summary>A widget of a layout names a text no pack of the load words, so the widget would show the
+    /// ID itself rather than a line of the game.</summary>
+    TextNothingWords = 86,
 }

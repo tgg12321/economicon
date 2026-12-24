@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.UI;
@@ -24,6 +25,29 @@ public readonly record struct WidgetBinding
 
     /// <summary>The name of the command a click on this widget gives, or nothing when it gives none.</summary>
     public required string? Given { get; init; }
+
+    /// <summary>The text the widget says by ID, or nothing when it says a run of its own or none.</summary>
+    public required NamespacedId? Said { get; init; }
+
+    /// <summary>
+    /// Has <paramref name="widget"/> say the text the file named on it, in the language in use, and say it
+    /// again whenever the screen is reworded. A file that named none leaves the widget as it was built.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The screen was built with no bindings at all.</exception>
+    public void Says(TextWidget widget)
+    {
+        if (Said is not { } text)
+        {
+            return;
+        }
+
+        var screen = Screen
+            ?? throw new InvalidOperationException(
+                $"This screen was built with no bindings, and one of its widgets says text '{text}'. A "
+                + "screen whose layout names a text by ID is written against a view model, and is built "
+                + "with that view model's bindings and the library the wordings were loaded into.");
+        screen.Says(widget, text);
+    }
 
     /// <summary>Has <paramref name="widget"/> show the property the file bound to it.</summary>
     public void Shows(TextWidget widget)

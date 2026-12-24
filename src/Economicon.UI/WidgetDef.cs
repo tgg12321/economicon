@@ -70,6 +70,23 @@ public record WidgetDef
     public string? Text { get; init; }
 
     /// <summary>
+    /// The <c>pack:name</c> of the text a kind that shows a run of text says instead of a run of its own,
+    /// which a wording def of the load words in each language (<see cref="TextDef.Text"/>). A widget written
+    /// with this says the wording of the language in use and says it again when that language changes, so a
+    /// line a player reads is written once per language and never in the layout. Text rather than a
+    /// reference, because the text itself is no def for the loader to resolve a reference to - only its
+    /// wordings are.
+    /// </summary>
+    public string? Says { get; init; }
+
+    /// <summary>
+    /// The style class the theme styles this widget by, over the plain style of its kind
+    /// (<see cref="StyleDef.StyleClass"/>), or nothing for that plain style itself. A class no style of the
+    /// load sets on this kind of widget is a fault of the pack rather than a widget nothing styles.
+    /// </summary>
+    public string? StyleClass { get; init; }
+
+    /// <summary>
     /// The name of the bound property of the screen's view model (<see cref="ScreenDef.View"/>) this widget
     /// shows, or nothing when it shows a value of its own. The name is the one the view model publishes, not
     /// the member it was written as, and it is resolved to that lookup's index at load: a name no view model

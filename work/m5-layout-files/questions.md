@@ -119,3 +119,32 @@ rule bend for a mod, and how far?
 two, with the test that tells the compiler's setup from the code's own left exactly as it was.
 **To change it later:** the second option is the only other one that keeps the rule, and it undoes this task:
 every mod widget would need a name in the engine.
+
+## A8 (T8, 2026-12-24): Owner review: a layout names a line of text; each language words it
+**Question:** How does a widget written in a layout file carry a line of text that changes with the language?
+**Options:** (a) the layout writes the line itself, which is what `text` already does: one layout per language
+or no languages at all; (b) the layout names the text by ID and the wordings live in the wording defs the
+themes work brought, resolved through the same `BoundValues.Says` a screen written in code uses; (c) the
+layout names the ID and the screen resolves it once as it opens, with no path back when the language changes.
+**Chosen:** (b), under a new `says` field. A text ID goes down the one path a code-built label does, so the
+screen says the other language's wording the moment the game rewords it, and the engine keeps one said-text
+registry rather than two. It costs one thing: `BoundValues.Says` belongs to the screen's view model, so a
+screen whose layout names a text by ID is built with bindings; a screen naming no view model and saying a
+text throws as it opens, with a message that says so. A screen of static labels that wants wording names a
+view model with no properties.
+**To change it later:** the said-text registry would move off `BoundValues<TView>` into a non-generic object a
+screen holds whether or not it binds anything, and `ScreenLibrary.Open` would take the text library directly
+rather than through the bindings. The field in the file and every pack written against it stay as they are.
+
+## A9 (T8, 2026-12-24): A look a layout names must be one the game sets on that kind of widget
+**Question:** What makes a style class written on a widget right or wrong at load?
+**Options:** (a) nothing: any name loads and a class nothing styles leaves the widget in the plain style of
+its kind, which is a typo a modder finds by looking at the screen; (b) a class some style of the load sets on
+that same kind of widget, whatever theme that style belongs to; (c) (b) and the theme too, so a class only
+one theme sets is a fault for a game that ships two.
+**Chosen:** (b). *Done when* item 2 asks for an unknown style value to be a load fault, and checking the kind
+as well as the class catches the real mistake twice over: a class meant for another kind would leave the
+widget drawn plainly with nothing to say why. The theme is deliberately not checked, because a game may ship
+several themes and switch between them, and a class one of them sets is a class a layout may name.
+**To change it later:** one condition in `ScreenLibrary.Look.cs`. Loosening it (dropping the kind) would let
+packs through that are refused now; tightening it to the theme would refuse packs that load today.

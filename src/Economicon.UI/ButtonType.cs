@@ -62,8 +62,12 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         return new ButtonWidget(written.Text ?? "", face, pixelSize);
     }
 
-    protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding) =>
+    protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
         binding.Gives(tree, widget);
+        binding.Says(tree.StateOf<ButtonWidget>(widget).Label);
+    }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Enabled;

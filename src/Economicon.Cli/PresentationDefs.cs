@@ -6,12 +6,15 @@ using Economicon.UI;
 namespace Economicon.Cli;
 
 /// <summary>
-/// The source-generated metadata of the engine's theme, style, language and text def types. Whoever loads
-/// content declares it, because a presentation assembly holds no static field of its own and a serializer
-/// context is made of them; a game's own host writes these same four lines.
+/// The source-generated metadata of the engine's presentation def types: the look and wording of a game and
+/// the screens that are drawn in them. Whoever loads content declares it, because a presentation assembly
+/// holds no static field of its own and a serializer context is made of them; a game's own host writes these
+/// same six lines.
 /// </summary>
 [JsonSerializable(typeof(ThemeDef))]
 [JsonSerializable(typeof(StyleDef))]
 [JsonSerializable(typeof(LanguageDef))]
 [JsonSerializable(typeof(TextDef))]
+[JsonSerializable(typeof(ScreenDef))]
+[JsonSerializable(typeof(WidgetDef))]
 public sealed partial class PresentationDefs : JsonSerializerContext;

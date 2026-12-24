@@ -26,5 +26,8 @@ internal sealed record PackWidget
     /// <summary>The widget of the same screen this one is about, or nothing for a kind about none.</summary>
     public required NamespacedId? BelongsTo { get; init; }
 
+    /// <summary>The text this widget says by ID, or nothing for one saying a run of its own or none.</summary>
+    public required NamespacedId? Said { get; init; }
+
     public required WidgetDef Written { get; init; }
 }

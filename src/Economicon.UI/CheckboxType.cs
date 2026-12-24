@@ -86,7 +86,9 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
     protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        binding.Shows(tree.StateOf<CheckboxWidget>(widget));
+        var box = tree.StateOf<CheckboxWidget>(widget);
+        binding.Shows(box);
+        binding.Says(box.Label);
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>

@@ -13,13 +13,6 @@ namespace Economicon.UI;
 /// </summary>
 public sealed partial class ScreenLibrary
 {
-    /// <summary>
-    /// How many widgets deep a screen may be nested. The same depth the content reader allows a file
-    /// (<c>ContentReader.MaxDepth</c>): far past any screen a game shows, and shallow enough that nothing
-    /// walking a screen from a widget up to its root can run long.
-    /// </summary>
-    public const int MostNesting = 64;
-
     // The fields a fault is about, as a def file writes them: the loader keeps a field's place under the name
     // the file used, so an error points at the value and not only at the def.
     private const string ScreenField = "screen";
@@ -58,6 +51,8 @@ public sealed partial class ScreenLibrary
         var found = new List<ContentError>();
         var screens = new List<BoundScreen>();
         var widgets = new List<(BoundDef Def, PackWidget Widget)>();
+        var styled = new List<StyleDef>();
+        var worded = new HashSet<string>(StringComparer.Ordinal);
         foreach (var def in defs.IsDefault ? ImmutableArray<BoundDef>.Empty : defs)
         {
             switch (def.Value)
@@ -70,11 +65,20 @@ public sealed partial class ScreenLibrary
                     widgets.Add((def, widget));
                     break;
 
+                case StyleDef written:
+                    styled.Add(written);
+                    break;
+
+                case TextDef written:
+                    worded.Add(written.Text);
+                    break;
+
                 default:
                     break;
             }
         }
 
+        ReportLooksAndWordingsNothingDeclares(widgets, styled, worded, found);
         ReportScreensAndHoldersThatAreNotThere(screens, widgets, found);
         ReportWidgetsHeldTooDeepOrInACircle(widgets, found);
         ReportBindingsAndCommandsNoViewModelHas(screens, widgets, found);
@@ -147,19 +151,14 @@ public sealed partial class ScreenLibrary
         var about = written.BelongsTo is null
             ? (NamespacedId?)null
             : TheId(def, BelongsToField, written.BelongsTo, faults);
+        var said = written.Says is null ? (NamespacedId?)null : TheId(def, SaysField, written.Says, faults);
         if (faults.Count > reported)
         {
             return null;
         }
 
-        if (about is not null && !(_types.TypeOf(kind)?.BelongsToAnotherWidget ?? false))
+        if (about is not null && ReportAKindThatIsAboutNoWidget(def, kind, faults))
         {
-            faults.Add(Fault(
-                def.WhereOf(BelongsToField) ?? def.Where,
-                def.Id,
-                ContentErrorKind.FieldTheWidgetKindHasNot,
-                $"A widget of kind '{_types.IdOfKind(kind)}' is about nothing but itself, so it is written "
-                    + $"with no '{BelongsToField}'."));
             return null;
         }
 
@@ -171,6 +170,7 @@ public sealed partial class ScreenLibrary
         };
 
         ReportABoxNoTreeCanLayOut(asWritten);
+        ReportAWidgetSayingTwoThings(asWritten);
 
         // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
         // can be asked. Containers have no kind object at all and read nothing.
@@ -186,8 +186,27 @@ public sealed partial class ScreenLibrary
                 Kind = kind,
                 Holder = holder,
                 BelongsTo = about,
+                Said = said,
                 Written = written,
             };
+    }
+
+    // A kind that says something about another widget is the only one a 'belongsTo' means anything to.
+    // Answers whether it was reported, so the widget is dropped before its kind is asked about the rest.
+    private bool ReportAKindThatIsAboutNoWidget(BoundDef def, int kind, List<ContentError> faults)
+    {
+        if (_types.TypeOf(kind)?.BelongsToAnotherWidget ?? false)
+        {
+            return false;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(BelongsToField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.FieldTheWidgetKindHasNot,
+            $"A widget of kind '{_types.IdOfKind(kind)}' is about nothing but itself, so it is written "
+                + $"with no '{BelongsToField}'."));
+        return true;
     }
 
     // The box the tree lays every widget out in is the library's to read, whatever the kind reads of the
@@ -291,79 +310,6 @@ public sealed partial class ScreenLibrary
         {
             faults.Add(Fault(
                 def.WhereOf(field) ?? def.Where, def.Id, ContentErrorKind.WidgetNotOnTheScreen, message));
-        }
-    }
-
-    // Widgets holding each other in a circle sit under no screen's root, so nothing opening the screen would
-    // ever reach them; a widget nested past MostNesting is a file nesting far deeper than any screen needs.
-    // Both come out of one walk from each widget up through its holders.
-    private static void ReportWidgetsHeldTooDeepOrInACircle(
-        List<(BoundDef Def, PackWidget Widget)> widgets, List<ContentError> faults)
-    {
-        // Every widget of a circle is held by itself around it, so the walk below finds the circle again from
-        // each of them. One mistake reads as one fault, so the widgets of a circle already reported are kept
-        // and passed over. Only membership is asked of this, never its order, so what a load reports stays
-        // the same on every machine (.claude/rules/determinism.md).
-        var inACircleAlready = new HashSet<NamespacedId>();
-        foreach (var (def, widget) in widgets)
-        {
-            if (inACircleAlready.Contains(widget.Id))
-            {
-                continue;
-            }
-
-            var walked = widget;
-            for (var depth = 0; depth <= MostNesting; depth++)
-            {
-                if (walked.Holder is not { } holder || TheWidgetNamed(widgets, holder) is not { } next)
-                {
-                    break;
-                }
-
-                if (next.Id.Equals(widget.Id))
-                {
-                    KeepTheCircleFrom(widget, widgets, inACircleAlready);
-                    faults.Add(Fault(
-                        def.WhereOf(HolderField) ?? def.Where,
-                        def.Id,
-                        ContentErrorKind.WidgetsHoldEachOther,
-                        $"Widget '{widget.Id}' is held by itself, around a circle of widgets holding each "
-                            + "other, so no screen's root holds any widget of that circle."));
-                    break;
-                }
-
-                if (depth == MostNesting)
-                {
-                    faults.Add(Fault(
-                        def.WhereOf(HolderField) ?? def.Where,
-                        def.Id,
-                        ContentErrorKind.WidgetNestedTooDeep,
-                        $"Widget '{widget.Id}' is held more than {MostNesting} widgets deep, which is deeper "
-                            + "than any screen needs."));
-                    break;
-                }
-
-                walked = next;
-            }
-        }
-    }
-
-    // Keeps every widget of the circle this one is in: the walk that found the circle ended where it
-    // started, so following the holders from here comes back here, and the set stops the walk.
-    private static void KeepTheCircleFrom(
-        PackWidget widget,
-        List<(BoundDef Def, PackWidget Widget)> widgets,
-        HashSet<NamespacedId> inACircleAlready)
-    {
-        var walked = widget;
-        while (inACircleAlready.Add(walked.Id))
-        {
-            if (walked.Holder is not { } holder || TheWidgetNamed(widgets, holder) is not { } next)
-            {
-                return;
-            }
-
-            walked = next;
         }
     }
 

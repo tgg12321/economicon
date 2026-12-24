@@ -8,11 +8,13 @@ using Economicon.UI;
 namespace Economicon.Cli;
 
 /// <summary>
-/// The module that brings the engine's look and wording def types - themes, styles, languages and texts - so
-/// every verb that reads content knows them without a game having to name them. It lives here and not beside
-/// the engine's other def types because those are in a simulation assembly, which never reaches presentation
-/// (design section 3); a game's own host registers these four the same way, with a serializer context of its
-/// own.
+/// The module that brings the engine's presentation def types - themes, styles, languages, texts, screens and
+/// the widgets of a screen - so every verb that reads content knows them without a game having to name them.
+/// It lives here and not beside the engine's other def types because those are in a simulation assembly,
+/// which never reaches presentation (design section 3); a game's own host registers these six the same way,
+/// with a serializer context of its own. One module for all six, because a screen names the style classes and
+/// the texts the other four declare and a load that knows one without the others cannot check that
+/// (work/m5-layout-files/progress.md, T8).
 /// </summary>
 public sealed class PresentationDefsModule : IModule
 {
@@ -38,5 +40,7 @@ public sealed class PresentationDefsModule : IModule
         defTypes.Add<StyleDef>(ThemeLibrary.StyleDefType, PresentationDefs.Default);
         defTypes.Add<LanguageDef>(TextLibrary.LanguageDefType, PresentationDefs.Default);
         defTypes.Add<TextDef>(TextLibrary.TextDefType, PresentationDefs.Default);
+        defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, PresentationDefs.Default);
+        defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, PresentationDefs.Default);
     }
 }

@@ -102,6 +102,8 @@ public sealed record ContentError
         "unknown-binding",
         "binding-of-another-kind",
         "field-the-widget-kind-has-not",
+        "style-class-nothing-styles",
+        "text-nothing-words",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

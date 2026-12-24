@@ -115,6 +115,60 @@ public class ContentValidateScreenTests
     }
 
     /// <summary>
+    /// A style class and a text ID are checked against the styles and wordings of the same load, so the one
+    /// tool that reads a pack says where a typo in either is (goal.md of work/m5-layout-files, T8).
+    /// </summary>
+    [Test]
+    public void ContentValidate_AWidgetStyledAndWordedByWhatThePackDeclares_ExitsOkAndNamesNoFault()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, TheLookAndOneScreen(
+            "\"styleClass\": \"header\", \"says\": \"screens:title\""));
+
+        var (exitCode, _, error) = Validate(packs);
+
+        Assert.That(exitCode, Is.EqualTo(Ok), error);
+    }
+
+    [Test]
+    public void ContentValidate_AWidgetNamingAStyleClassAndATextNothingDeclares_ExitsOneAndReportsBoth()
+    {
+        using var folder = PackFolder.Create();
+        var packs = OnePack(folder, TheLookAndOneScreen(
+            "\"styleClass\": \"banner\", \"says\": \"screens:nothing-words-this\""));
+
+        var (exitCode, output, _) = Text(packs);
+
+        Assert.That(exitCode, Is.EqualTo(ContentFaults));
+        Assert.Multiple(() =>
+        {
+            Assert.That(output, Does.Contain("2 faults"));
+            Assert.That(output, Does.Contain("style-class-nothing-styles"));
+            Assert.That(output, Does.Contain("text-nothing-words"));
+            Assert.That(output, Does.Contain($"{Pack}/{Screens}:11"), "both at the line they were written on");
+        });
+    }
+
+    /// <summary>
+    /// A screen of one text widget beside the look and the wording it names, with
+    /// <paramref name="styledAndWorded"/> written on the widget at line 11 of the file.
+    /// </summary>
+    private static string TheLookAndOneScreen(string styledAndWorded) => $$"""
+        [
+          { "type": "engine:ui-theme", "id": "screens:look" },
+          { "type": "engine:ui-style", "id": "screens:text-header", "theme": "screens:look",
+            "widget": "engine:text", "styleClass": "header", "foreground": "#c8b400" },
+          { "type": "engine:ui-language", "id": "screens:english", "code": "en", "isDefault": true },
+          { "type": "engine:ui-text", "id": "screens:title-en", "text": "screens:title",
+            "language": "en", "value": "Readings" },
+          { "type": "engine:screen", "id": "screens:main" },
+          { "type": "engine:widget", "id": "screens:heading", "screen": "screens:main",
+            "kind": "engine:text",
+            {{styledAndWorded}} }
+        ]
+        """;
+
+    /// <summary>
     /// A widget is one def, so two widgets under one ID and a value of a type no field of a widget holds are
     /// the def loader's own faults, found before the layout is read at all: both are reported in the one run
     /// that reads the file, and no fault of a layout is ever a follow-on of another (design section 7).

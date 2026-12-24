@@ -151,12 +151,14 @@ public sealed partial class ScreenLibrary
                     Screen = bindings,
                     Shown = widget.Written.Binding,
                     Given = widget.Written.Command,
+                    Said = widget.Said,
                 };
                 var at = tree.Add(
                     into,
                     widget.Kind,
                     TheBox(widget.Written),
-                    type?.StateFrom(widget.Written, binding, face, pixelSize));
+                    type?.StateFrom(widget.Written, binding, face, pixelSize),
+                    widget.Written.StyleClass);
                 added[widget.Id] = at;
                 type?.Bind(tree, at, binding);
                 toFill.Enqueue(widget.Id);

@@ -27,6 +27,7 @@ public sealed class ScreenBindings
     private readonly Action<ChartSeries, string>? _chartsWhole;
     private readonly Action<ChartSeries, string>? _chartsFixedPoint;
     private readonly Action<BarChartWidget, string, int, Rgba?>? _chartsRows;
+    private readonly Action<TextWidget, NamespacedId>? _says;
 
     private ScreenBindings(
         ViewModelType view,
@@ -36,7 +37,8 @@ public sealed class ScreenBindings
         Action<WidgetTree, int, string>? gives,
         Action<ChartSeries, string>? chartsWhole,
         Action<ChartSeries, string>? chartsFixedPoint,
-        Action<BarChartWidget, string, int, Rgba?>? chartsRows)
+        Action<BarChartWidget, string, int, Rgba?>? chartsRows,
+        Action<TextWidget, NamespacedId>? says)
     {
         _view = view;
         _showsText = showsText;
@@ -46,6 +48,7 @@ public sealed class ScreenBindings
         _chartsWhole = chartsWhole;
         _chartsFixedPoint = chartsFixedPoint;
         _chartsRows = chartsRows;
+        _says = says;
     }
 
     /// <summary>The view model these bindings read, which is the one the screen's file names.</summary>
@@ -55,7 +58,8 @@ public sealed class ScreenBindings
     /// The bindings of a screen written against view model <typeparamref name="TView"/>: the values
     /// <paramref name="bound"/> keeps for it and the readers of the kinds that view model holds, each of
     /// which is a method of the view model itself (<c>view.Text</c>, <c>view.Truth</c>, <c>view.Rows</c>,
-    /// <c>view.Give</c>, <c>view.Whole</c>, <c>view.FixedPoint</c>).
+    /// <c>view.Give</c>, <c>view.Whole</c>, <c>view.FixedPoint</c>). <paramref name="texts"/> is the
+    /// library the load's wordings went into, for a screen whose widgets name a text by ID.
     /// </summary>
     public static ScreenBindings Of<TView>(
         ViewModelType view,
@@ -65,7 +69,8 @@ public sealed class ScreenBindings
         BoundRows? rows = null,
         BoundCommand? gives = null,
         BoundWhole? whole = null,
-        BoundFixedPoint? point = null)
+        BoundFixedPoint? point = null,
+        TextLibrary? texts = null)
         where TView : class, IBoundView
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -80,7 +85,8 @@ public sealed class ScreenBindings
             point is null ? null : (series, name) => bound.Charts(series, name, point),
             rows is null
                 ? null
-                : (chart, name, column, colour) => bound.Charts(chart, name, column, colour, rows));
+                : (chart, name, column, colour) => bound.Charts(chart, name, column, colour, rows),
+            texts is null ? null : (widget, text) => bound.Says(widget, texts, text));
     }
 
     internal void Shows(TextWidget widget, string name) =>
@@ -113,6 +119,17 @@ public sealed class ScreenBindings
     /// </summary>
     internal void Charts(BarChartWidget chart, string name, int column, Rgba? colour) =>
         (_chartsRows ?? throw NoReader(name, "rows")).Invoke(chart, name, column, colour);
+
+    /// <summary>
+    /// Has <paramref name="widget"/> say the text of <paramref name="text"/> in the language in use, and say
+    /// it again whenever the screen is reworded. The load already proved a wording def of the load words it.
+    /// </summary>
+    internal void Says(TextWidget widget, NamespacedId text) =>
+        (_says
+            ?? throw new InvalidOperationException(
+                $"This screen's layout has a widget say text '{text}' and was given no text library to read "
+                + "the wording from: hand the library the load's wordings went into to ScreenBindings.Of."))
+            .Invoke(widget, text);
 
     // The load already proved the view model has a member of that name and kind, so a missing reader is the
     // game's own wiring: whoever built these bindings left out the reader that member is read through.

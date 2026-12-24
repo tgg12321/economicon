@@ -883,3 +883,94 @@ entry. The fourth is this task's:
   clean, as `headers` on one already does (`TabsType.cs:63`, and no kind sweeps for fields of other kinds).
   Not this task's: every kind reports only its own fields, which is the shape T1 chose. A sweep over the
   fields each kind declares would close it for every kind at once.
+
+## 2026-12-24: T8 - style classes and text IDs in layout files, and what they name
+
+**What changed.** A widget in a layout now carries `styleClass`, which goes straight to `WidgetTree.Add`'s
+fifth argument, so a file-built widget resolves its look through the same theme path a code-built one does.
+A widget that shows a run of text now also carries `says`, the `pack:name` of a text a wording def of the
+load words: the three kinds that keep a `TextWidget` (`engine:text`, `engine:button`, `engine:checkbox`) say
+the wording of the language in use and say it again when the game rewords the screen, because the ID goes
+down `BoundValues.Says` - the very call a screen written in code makes. `ScreenBindings.Of` gained an
+optional `texts` parameter for the library the wordings went into, and `WidgetBinding` gained `Said` and
+`Says`. Two new fields on `WidgetDef`, one new field on `PackWidget`.
+
+Three new load checks, all reported in the same run as the rest of T4's faults and in file order:
+a style class no style of the load sets on that kind of widget (`style-class-nothing-styles`, 85), a text no
+pack of the load words (`text-nothing-words`, 86), and a widget written with both a `text` and a `says`
+(reported as T4's `field-the-widget-kind-has-not`, since no kind reads both). `engine:text` also reports a
+`binding` and a `says` together, for the same reason. The two new checks read the load's own `StyleDef` and
+`TextDef` values out of the bound defs the stage is already handed, so they need no new dependency between
+the libraries and work in `econ content validate`, which attaches no theme or wording stage at all
+(`ContentCommand.cs:110`).
+
+**One presentation def module, not two.** `ScreenDefsModule` and `ScreenDefs` are gone; `PresentationDefsModule`
+and `PresentationDefs` now bring all six def types (theme, style, language, text, screen, widget), which is
+what acceptance item 4 asked for. What the merge of `main` had left side by side is reconciled: the catalog
+lists one module where it listed two, and `ScreenOpenUnderLoad` builds its def types from that one. This is
+also what makes the new checks work from the tool: one module means a pack's screens and the look and wording
+they name are always read against each other.
+
+`ScreenLibrary.Load.cs` passed the 400-line guard once the new checks went in, so it was split by
+responsibility: `ScreenLibrary.Look.cs` holds the look-and-wording checks and `ScreenLibrary.Nesting.cs` the
+depth-and-circle walk (`MostNesting` moved with it). No behaviour moved with either.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: build ok, fast tests ok, guard scan ok. Six tests in
+the new `ScreenLookTests`:
+`Build_AWidgetCarryingAStyleClass_IsStyledByTheThemeAsACodeBuiltOneOfTheSameClassIs` (compares the file-built
+widget's resolved foreground against a widget added in code under the same class),
+`Build_AWidgetCarryingNoStyleClass_IsStyledByThePlainStyleOfItsKind`,
+`Build_ATextWidgetNamingATextById_SaysTheWordingOfTheLanguageInUse` (and the other language's wording after
+`Choose` and `Reword`), `Build_AButtonAndACheckboxNamingATextById_SayTheWordingOnTheirLabels`,
+`Load_AWidgetNamingAStyleClassAndATextNothingDeclares_ReportsBothOfThemInOneRun` (three faults in one run,
+each at the line its own value was written on, the third a class the theme sets on another kind) and
+`Load_AWidgetWrittenWithBothARunOfTextAndATextId_ReportsThatItSaysTwoThings`. Two in
+`ContentValidateScreenTests`: `ContentValidate_AWidgetStyledAndWordedByWhatThePackDeclares_ExitsOkAndNamesNoFault`
+and `ContentValidate_AWidgetNamingAStyleClassAndATextNothingDeclares_ExitsOneAndReportsBoth`.
+
+Each test was checked to catch what it is for by breaking the code and watching it fail: with `styleClass`
+not passed to `tree.Add`, the class test fails; with `binding.Says` taken out of `TextType.Bind`, the wording
+test fails; with the class check dropping the widget kind from its comparison, the three-faults test fails;
+with the text check reading `said.Name` without its pack, all four build tests fail (the check is exercised
+both ways); with the two-things check inverted, its own test fails; with `ScreenDef` dropped from the one
+presentation module, all seven `ContentValidateScreenTests` fail.
+
+**What I looked at, not only the tests.** `econ content validate` over a scratch pack holding a theme, a
+style under class `header`, two languages, one worded text and three text widgets. The two wrong ones give
+three faults in one run and exit 1, each at its own line and column:
+`checks scratch.look/defs/screens.json:12:42: style-class-nothing-styles: No style of any theme of this load
+sets class 'bannre' on a widget of kind 'engine:text', so nothing would style this widget by it.`,
+`12:60: text-nothing-words: 'scratch.look:subtitle' is no text any pack of this load words, ...` and
+`14:56: field-the-widget-kind-has-not: A widget says a run of text of its own or the wording of a text it
+names, not both...`. Correcting the two widgets gives exit 0 and `--json` reports 0 faults.
+
+**Decisions.** The two with a real trade-off are A8 and A9 in questions.md (A8 headed "Owner review:"): a
+text ID is bound through the screen's own bindings rather than resolved once at open, and a style class is
+checked against the kind it is written on but not against a theme. The rest were routine, one line each:
+- Chose `says` as the field name over `textId`: it is what the call behind it is called (`BoundValues.Says`),
+  and `text` beside it is the run a widget says itself.
+- Chose to read `says` on the three kinds that keep a `TextWidget`, not on `engine:text` alone: a button's
+  and a check box's label is a line a player reads, and each kind costs one line in its `Bind`.
+- Chose to report a `text` and a `says` together under T4's existing `field-the-widget-kind-has-not` rather
+  than a kind of its own: it is the same thing that kind already reports, a field the widget cannot use.
+- Chose to collect the load's styles and wordings in the stage's own pass over the defs rather than ask the
+  theme and text libraries: the engine's tool runs the screen stage without those stages, and a stage that
+  needed them could not check a pack the tool reads.
+
+**Notes for review, with reasons.** The check's note list is unchanged in shape; two of its five lines are
+this task's:
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: the two new fault kinds, 85 and 86. T4's reason stands for
+  the rest of that file.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `WidgetDef.Says`, `WidgetDef.StyleClass`, `WidgetBinding.Said`,
+  `WidgetBinding.Says`, and the `texts` parameter added to `ScreenBindings.Of`. No member was removed and no
+  caller's source had to change.
+
+**Follow-ups.**
+- `engine:tooltip` reads no `says`: it builds its note into a widget of its own at `StateFrom` rather than
+  keeping a `TextWidget` the binding can write into, so wording one means giving `TooltipWidget` a settable
+  note. Nothing in *Done when* asks for it; a tooltip's note is still written in the file.
+- A style class is checked against the styles of the load, so a pack whose screens name classes a *later*
+  pack styles would be refused. Nothing in the repo writes one; load order already puts a mod's styles in the
+  same load, so the case needs a pack set that deliberately splits them.
+- `BoundValues.Says` ties a said text to the screen's view model, so a screen naming no view model cannot say
+  one (A8). The registry could move off `BoundValues<TView>` if a game ever wants a wholly static screen.

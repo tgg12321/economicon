@@ -58,7 +58,31 @@ internal static class ScreenPacks
     internal static ContentLoad Written(ScreenLibrary screens, TestFolder folder, string defs) =>
         Written(screens, folder, (Pack, defs));
 
-    private static DefTypeRegistry DefTypes() => ModuleDefTypes.Of(new ScreenModule());
+    /// <summary>
+    /// Writes one pack holding both the screens and the look and wording they name, and loads the three
+    /// libraries' stages over it in the order a game's host attaches them: a style class and a text ID a
+    /// layout writes are checked against the style and wording defs of the same load.
+    /// </summary>
+    internal static ContentLoad WrittenWithTheLook(
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        TextLibrary texts,
+        TestFolder folder,
+        string screenDefs,
+        string lookDefs)
+    {
+        ArgumentNullException.ThrowIfNull(screens);
+        ArgumentNullException.ThrowIfNull(themes);
+        ArgumentNullException.ThrowIfNull(texts);
+        using var opened = PackSet.Open(
+            [TestPacks.PackAt(
+                folder, Pack, null, ("defs/screens.json", screenDefs), ("defs/look.json", lookDefs))]);
+        return ContentLoad.Of(
+            opened, DefTypes(), new RuleValueCatalogue([]), themes.Load, texts.Load, screens.Load);
+    }
+
+    private static DefTypeRegistry DefTypes() =>
+        ModuleDefTypes.Of(new ScreenModule(), new ThemeModule());
 
     private static ImmutableArray<string> Folders(TestFolder folder, (string Pack, string Defs)[] packs) =>
         [.. packs.Select((each, at) => TestPacks.PackAt(

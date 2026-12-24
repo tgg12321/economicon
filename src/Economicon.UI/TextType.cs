@@ -15,6 +15,9 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
     // The field a fault about the run of text points at, as a layout file writes it.
     private const string TextField = "text";
 
+    // The field a fault about the text it names rather than says points at.
+    private const string SaysField = "says";
+
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var text = tree.StateOf<TextWidget>(widget);
@@ -43,13 +46,24 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
 
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
-        if (written.Written is { Text: null, Binding: null })
+        if (written.Written is { Text: null, Binding: null, Says: null })
         {
             written.Report(
                 TextField,
                 ContentErrorKind.MissingField,
-                "A text widget says a run of text, so it is written with one or bound to a view model's "
-                    + "text property.");
+                "A text widget says a run of text, so it is written with one, with the text it names by ID, "
+                    + "or bound to a view model's text property.");
+        }
+
+        // A bound property and a worded text both write the whole run, so a widget written with both would
+        // show whichever wrote last rather than either.
+        if (written.Written is { Binding: not null, Says: not null })
+        {
+            written.Report(
+                SaysField,
+                ContentErrorKind.FieldTheWidgetKindHasNot,
+                "A text widget shows a view model's text property or says the text it names by ID, not "
+                    + $"both: this one is written with a 'binding' and a '{SaysField}'.");
         }
     }
 
@@ -68,7 +82,9 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
     protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        binding.Shows(tree.StateOf<TextWidget>(widget));
+        var text = tree.StateOf<TextWidget>(widget);
+        binding.Shows(text);
+        binding.Says(text);
     }
 
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>
