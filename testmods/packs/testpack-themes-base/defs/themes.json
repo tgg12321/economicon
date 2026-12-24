@@ -51,6 +51,17 @@
     "mainAlignment": "start",
     "crossAlignment": "stretch"
   },
+  // The mark round the widget holding the keyboard, which belongs to the screen and not to any widget kind:
+  // a theme styles it by the slot the engine reads it from, with its colour as the accent and its thickness
+  // as the thickness, exactly as it styles a widget.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-focus-mark",
+    "theme": "testpack.themes:plain",
+    "widget": "engine:focus-mark",
+    "accent": "#3b6ea5",
+    "thickness": { "pixels": 2 }
+  },
   // The dark theme changes the two colours of a table and nothing else. Its cell fill is half transparent,
   // which is what a style with alpha in it looks like.
   {

@@ -36,6 +36,8 @@ internal sealed class TextFieldWidgetTests
 
     private static readonly Rgba Caret = new(6, 6, 6, 255);
 
+    private static readonly Rgba Composing = new(7, 7, 7, 255);
+
     /// <summary>
     /// A theme styling the field kind in those colours and marking no focus at all, so the quads of a frame
     /// are the field's own: the mark round a focused widget is the screen's and has its own tests.
@@ -50,6 +52,7 @@ internal sealed class TextFieldWidgetTests
             "disabledForeground": "#040404",
             "accent": "#050505",
             "caret": "#060606",
+            "composition": "#070707",
             "thickness": { "pixels": {{CaretThickness}} }
             """),
         Themes.Style(WidgetTree.FocusMark, """
@@ -164,6 +167,79 @@ internal sealed class TextFieldWidgetTests
         Draw();
 
         Assert.That(ThereIsAQuadTinted(Selection), Is.False);
+    }
+
+    /// <summary>
+    /// A theme switched under a field the player is typing in keeps what he was doing: the text, the caret,
+    /// the selection and the keyboard are all still his, and the very next frame is drawn in the new look.
+    /// A switch that lost a half-typed line would cost a player his work (goal.md, <i>Switching while
+    /// running is smooth and complete</i>).
+    /// </summary>
+    [Test]
+    public void Restyle_AThemeSwitchedWhileAFieldHoldsTheKeyboard_KeepsWhatWasTypedAndDrawsItInTheNewLook()
+    {
+        _field.Editable.Show("grain depot");
+        _tree.Focus(_widget);
+        _field.Editable.Move(CaretStep.WordLeft, extendingTheSelection: true);
+        Draw();
+
+        _tree.Restyle(Themes.Resolved(Themes.Style(WidgetTree.TextField, """
+            "background": "#0a0a0a",
+            "foreground": "#0b0b0b",
+            "accent": "#0c0c0c",
+            "caret": "#0d0d0d",
+            "thickness": { "pixels": 1 }
+            """)));
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.Text.ToString(), Is.EqualTo("grain depot"), "the text he typed");
+            Assert.That(_field.Editable.SelectedText.ToString(), Is.EqualTo("depot"), "and what he selected");
+            Assert.That(_field.Editable.Caret, Is.EqualTo("grain ".Length), "and where his caret stands");
+            Assert.That(_tree.IsFocused(_widget), Is.True, "and the keyboard is still the field's");
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(new Rgba(10, 10, 10, 255)), "the new theme's face");
+            Assert.That(ThereIsAQuadTinted(new Rgba(12, 12, 12, 255)), Is.True, "its selection");
+            Assert.That(ThereIsAQuadTinted(new Rgba(13, 13, 13, 255)), Is.True, "and its caret");
+            Assert.That(ThereIsAQuadTinted(Face), Is.False, "and nothing left of the theme before it");
+        });
+    }
+
+    /// <summary>
+    /// What an input method is still composing is marked with a line under exactly those characters, in the
+    /// colour the theme gives it: a player typing Japanese, Chinese or Korean sees which characters are not
+    /// his text yet, and a theme says what that line looks like.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_AFieldAnInputMethodIsComposingIn_MarksTheComposedCharactersUnderTheText()
+    {
+        _field.Editable.Show("grain ");
+        _tree.Focus(_widget);
+        _field.Editable.Compose("de", -1);
+
+        Draw();
+
+        var box = _tree.ContentBoxOf(_widget);
+        var mark = TheQuadTinted(Composing);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.Text.ToString(), Is.EqualTo("grain de"));
+            Assert.That(mark.X, Is.EqualTo(box.X + ("grain ".Length * Advance)), "where the composition starts");
+            Assert.That(mark.Width, Is.EqualTo("de".Length * Advance), "as wide as what is composed");
+            Assert.That(mark.Height, Is.EqualTo(CaretThickness), "as thick as the field's own lines");
+            Assert.That(mark.Y, Is.EqualTo(box.Y + box.Height - CaretThickness), "under the text");
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_AFieldNothingIsComposingIn_MarksNothingUnderTheText()
+    {
+        _field.Editable.Show("grain");
+        _tree.Focus(_widget);
+
+        Draw();
+
+        Assert.That(ThereIsAQuadTinted(Composing), Is.False);
     }
 
     /// <summary>

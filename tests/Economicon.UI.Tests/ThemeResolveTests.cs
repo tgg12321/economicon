@@ -221,7 +221,10 @@ public class ThemeResolveTests
     {
         var theme = Resolved(Dark);
 
-        Assert.That(theme.Count, Is.EqualTo(4), "nothing styled, a table, its header class, and a column");
+        Assert.That(
+            theme.Count,
+            Is.EqualTo(5),
+            "nothing styled, a table, its header class, a column and the focus mark");
         Assert.Multiple(() =>
         {
             Assert.That(theme.Theme, Is.EqualTo(new NamespacedId(Dark)));

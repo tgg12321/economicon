@@ -26,6 +26,9 @@ public class ThemeModPackTests
 
     private const int LargestFontBytes = 4 * 1024;
 
+    private const int BaseFocusMarkThickness = 2;
+    private const int ModFocusMarkThickness = 4;
+
     /// <summary>The base pack's wording of that text, and the mod's.</summary>
     private const string BaseWording = "Test text one.";
 
@@ -39,6 +42,11 @@ public class ThemeModPackTests
     private static Rgba ModSurface => new(75, 107, 50, 255);
 
     private static Rgba BaseForeground => new(27, 27, 27, 255);
+
+    /// <summary>The base pack's focus mark, and the mod's, each with the thickness its pack sets.</summary>
+    private static Rgba BaseFocusMark => new(59, 110, 165, 255);
+
+    private static Rgba ModFocusMark => new(224, 138, 43, 255);
 
     [Test]
     public void Load_TheDataModBesideTheBasePack_PatchesThatColourAndFontAndLeavesTheRestOfTheStyle()
@@ -65,6 +73,37 @@ public class ThemeModPackTests
         {
             Assert.That(table.Surface, Is.EqualTo(BaseSurface), "the base pack's colour");
             Assert.That(table.Font, Is.EqualTo(new NamespacedId(BaseFont)), "the base pack's font");
+        });
+    }
+
+    /// <summary>
+    /// The mark round the widget holding the keyboard is the theme's too, under a slot that is no widget
+    /// kind: a pack with no code in it patches its colour and its thickness, so a game can be told where the
+    /// keyboard is in a look of the player's own.
+    /// </summary>
+    [Test]
+    public void Load_TheDataModBesideTheBasePack_PatchesTheColourAndTheThicknessOfTheFocusMark()
+    {
+        using var loaded = Loaded(withTheMod: true);
+
+        var mark = loaded.Theme.Style(FocusMarkStyle(loaded.Theme));
+        Assert.Multiple(() =>
+        {
+            Assert.That(mark.Accent, Is.EqualTo(ModFocusMark), "the colour the mod patched");
+            Assert.That(mark.Thickness, Is.EqualTo(ModFocusMarkThickness), "the thickness the mod patched");
+        });
+    }
+
+    [Test]
+    public void Load_TheBasePackAlone_IsTheBaseFocusMarkAgain()
+    {
+        using var loaded = Loaded(withTheMod: false);
+
+        var mark = loaded.Theme.Style(FocusMarkStyle(loaded.Theme));
+        Assert.Multiple(() =>
+        {
+            Assert.That(mark.Accent, Is.EqualTo(BaseFocusMark));
+            Assert.That(mark.Thickness, Is.EqualTo(BaseFocusMarkThickness));
         });
     }
 
@@ -152,6 +191,8 @@ public class ThemeModPackTests
     }
 
     private static int TableStyle(ResolvedTheme theme) => theme.StyleOf(WidgetTree.Table, null);
+
+    private static int FocusMarkStyle(ResolvedTheme theme) => theme.StyleOf(WidgetTree.FocusMark, null);
 
     /// <summary>Every font the library holds, by ID, in the order it registered them.</summary>
     private static string[] Ids(FontLibrary fonts)

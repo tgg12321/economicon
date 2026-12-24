@@ -9,5 +9,15 @@
       "surface": "#4b6b32",
       "font": "testpack.themes-mod:display"
     }
+  },
+  // The mark round the widget holding the keyboard, in the mod's own colour and twice as thick: a pack with
+  // no code in it changes how a player is shown where the keyboard is.
+  {
+    "type": "engine:ui-style",
+    "id": "testpack.themes:plain-focus-mark",
+    "patch": {
+      "accent": "#e08a2b",
+      "thickness": { "pixels": 4 }
+    }
   }
 ]
