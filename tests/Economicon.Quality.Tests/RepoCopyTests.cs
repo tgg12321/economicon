@@ -37,6 +37,26 @@ public class RepoCopyTests
         });
     }
 
+    // Writing every file's object again is thousands of small files, which took a hosted Windows runner over
+    // three minutes twice on 2026-12-24. Only what the worktree has not committed is the copy's own to store.
+    [Test]
+    public async Task Create_StoresNoObjectTheWorktreesRepositoryAlreadyHolds()
+    {
+        const string CheckScript = "scripts/check.ps1";
+        var blob = (await Command.RunAsync(Worktree.Root, GitTimeout, "git", "rev-parse", $"HEAD:{CheckScript}")).Output.Trim();
+
+        var read = await Command.RunAsync(_copy.Root, GitTimeout, "git", "cat-file", "-t", blob);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read.Output.Trim(), Is.EqualTo("blob"), "the copy's repository can read the file");
+            Assert.That(
+                Path.Combine(_copy.Root, ".git", "objects", blob[..2], blob[2..]),
+                Does.Not.Exist,
+                "and reads it from the worktree's own objects");
+        });
+    }
+
     [Test]
     public void Replace_ChangesTheFileInTheCopyAndNotInTheWorktree()
     {
