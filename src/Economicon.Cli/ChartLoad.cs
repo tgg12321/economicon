@@ -213,12 +213,14 @@ public sealed class ChartLoad : IDisposable
             WidgetTree.Root,
             tree.KindFor(WidgetTree.LineChart),
             new WidgetLayout { Grow = LineChartShare },
-            chart);
+            chart,
+            "line-chart");
         tree.Add(
             WidgetTree.Root,
             tree.KindFor(WidgetTree.BarChart),
             new WidgetLayout { Grow = BarChartShare },
-            bars);
+            bars,
+            "bar-chart");
         return tree;
     }
 

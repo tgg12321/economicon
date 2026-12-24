@@ -175,7 +175,8 @@ public partial class GameHostTests
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = ScreenPixels, Height = ScreenPixels },
-                new ButtonWidget("Load", new FixedAdvanceFontFace(), 2));
+                new ButtonWidget("Load", new FixedAdvanceFontFace(), 2),
+                "button");
             _tree.LayOut(ScreenPixels, ScreenPixels);
             _bound.Gives(_tree, button, command, stock.Give);
         }

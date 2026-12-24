@@ -29,3 +29,25 @@ agree. The cost of being wrong is a public API change in `Economicon.UI` plus th
 **To change it later:** `WidgetTree.Add` and its declared public API, every screen in the repo that names its
 widgets (the interface bench scenes, the host's test screen, the mod's screens), and the tree's JSON writer.
 T1 proves the shape before anything is built on it.
+
+## A2 (T1, 2026-12-24): A widget with no name of its own is called by where it sits on the screen
+
+**Question:** What is a widget called when the screen that built it gave it no name, and how is that kept
+apart from a name a screen does give?
+
+**Options:**
+- The widget's place in the tree, written as which child it is of each widget down from the root after a
+  leading `/`: the root is `/`, and the first child of the root's second child is `/1/0`. A name a screen
+  gives may not start with `/`, so the two kinds can never collide and a lookup can tell them apart without
+  a table. A place can be resolved by walking the tree, which costs nothing.
+- The kind and how many of that kind came before it, such as `button[3]`. Easier to read, but it moves when
+  a widget of the same kind is added above it, and resolving it means counting kinds on every lookup.
+- No name at all: a widget with no name of its own cannot be reached. Rejected: an agent could then reach
+  only what a screen remembered to name, and the goal asks for the whole tree.
+
+**Chosen:** the place in the tree, with `/` reserved to it. Both kinds of ID answer the same lookup, so a
+screen can name the widgets that matter and leave the rest, which is what every screen in the repo now does.
+
+**To change it later:** the two methods that write and read a place in `src/Economicon.UI/WidgetTree.Ids.cs`,
+the tree's JSON writer once T2 exists, and `m5-layout-files`, which must refuse a layout ID starting with `/`
+for the same reason this task's `Add` does.

@@ -234,7 +234,8 @@ public sealed partial class TypingLoad : IDisposable
                 column,
                 screen.KindFor(WidgetTree.TextField),
                 new WidgetLayout { Height = WidgetPanels.LabelHeight },
-                field));
+                field,
+                "typed-field"));
         var list = new UiDrawList(
             new DrawQuad[WidgetPanels.QuadsOf(panels) + QuadsOfTheField + EdgesOfTheFocusMark],
             new DrawGlyphRun[WidgetPanels.GlyphRunsOf(panels, extraLabels) + GlyphRunsOfTheField],

@@ -256,12 +256,14 @@ public partial class GameHostTests
                     Height = FieldHeight,
                     Padding = new Padding(FieldInset, FieldInset, FieldInset, FieldInset),
                 },
-                built);
+                built,
+                "field");
             tree.Add(
                 WidgetTree.Root,
                 tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = WidgetScreen.Pixels, Height = FieldHeight },
-                new ButtonWidget("buy", face, FieldPixelSize));
+                new ButtonWidget("buy", face, FieldPixelSize),
+                "button");
             return widget;
         });
         try

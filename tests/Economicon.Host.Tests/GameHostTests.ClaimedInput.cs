@@ -267,12 +267,14 @@ public partial class GameHostTests
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.Button),
                 new WidgetLayout { Width = ScreenPixels / 2, Height = ScreenPixels / 2 },
-                new ButtonWidget("buy", face, 2));
+                new ButtonWidget("buy", face, 2),
+                "button");
             _tree.Add(
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.TextField),
                 new WidgetLayout { Width = ScreenPixels / 2, Height = ScreenPixels / 2 },
-                new TextFieldWidget(face, 2));
+                new TextFieldWidget(face, 2),
+                "field");
             _tree.LayOut(ScreenPixels, ScreenPixels);
 
             _host.StartSimulation(

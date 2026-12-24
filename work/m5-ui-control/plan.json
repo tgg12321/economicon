@@ -21,7 +21,7 @@
         "Every screen the repo already builds names its widgets: the interface bench scenes and the host's test screen pass with IDs, and `scripts/check.ps1` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
