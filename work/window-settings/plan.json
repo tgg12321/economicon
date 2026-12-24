@@ -80,7 +80,7 @@
         "A setting that cannot take effect until the next start says so when it is set, and one that can says it took effect."
       ],
       "depends": ["T2", "T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -437,3 +437,88 @@ its window from.
 `Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` (the control API, far from anything
 this task touches) while other programs were using half of this PC; the test passes on its own and the next
 whole gate run was green. Worth knowing if it shows up again on a loaded machine.
+
+## 2026-12-24 — T5: keep window, scale, language and rebound keys across a restart
+
+A player's choices now outlive the run that made them. Three things were added and one was fixed.
+
+**When a setting takes effect.** `SettingEffect` (`src/Economicon.Platform/SettingEffect.cs`) is `AtOnce` or
+`AtTheNextStart`; a declaration says which, `SetWhole` and `SetChoice` return it, and `WholeSetting.Effect`
+and `ChoiceSetting.Effect` report it before anybody sets anything. The engine's three window settings are
+`AtOnce` (the next frame reads them) and the language is `AtTheNextStart`, which is the pair the goal's
+"says so where it is not" asks for.
+
+**A key the player rebinds.** `InputBindings.Rebind(action, key)` and `ResetBinding(action)` move an action
+onto one key of the player's own and put it back as the packs had it. The table now keeps the bindings as
+the packs declared them (`Declared`, in `InputBindings.Load.cs`) and builds what a frame walks out of those
+plus the player's keys (`LayThePlayersKeysOverThePacks`, in the new `InputBindings.Rebinding.cs`), so a
+rebinding costs a rebuild and not a content load. The keys live in `PlayerSettings` beside the values and go
+into the file under `bindings`, as the action's ID and the key's name, sorted by action.
+
+**The language as a setting.** `TextLibrary.UseTheLanguageSetting(settings, file)` declares
+`economicon:language` over the languages the loaded packs brought, takes whatever the file was holding for
+it, and puts the chosen language in use. `Economicon.UI` already reached `Economicon.Platform`, so the
+setting is declared where the languages are known.
+
+**A value for a setting nothing has declared yet is no longer lost.** This was a real gap, not an addition:
+the reader logged such a value and dropped it, so the next save took a missing mod's choices with it, and the
+language could never have been saved at all, because its options are only known once the packs are loaded.
+`SettingsFile` now keeps those values, writes them back on every save, and `ReadWhatIsNowDeclared()` puts
+each into its setting the moment something declares it. That is also the goal's "a missing mod's settings are
+kept" (T6's second item now has its mechanism; T6 still owns the mod-module proof, the state-hash proof and
+the assembly-reference test).
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN`. 24 new tests: 4 in
+`PlayerSettingsTests` and 1 in `EngineSettingsTests` (what a set says about when it takes effect), 8 in the
+new `tests/Economicon.Platform.WindowAndInput.Tests/PlayerRebindingTests.cs` (a hidden window and a written
+pack: the player's key acts over the pack's, over every key for that action, is saved, acts at the next
+start, a reset gives the pack's key back and keeps it back after a restart, a rebinding for a mod that is not
+loaded is kept and acts when the mod returns, and a rebinding with no registry to keep it in is refused), 1
+in `EngineSettingsWindowTests` (a second run over the same folder puts a real window back in the mode, on the
+display and at the scale the last run left), 1 in `GameHostTests.PlayerSettings` (the same through a host, by
+what a view sees), and 9 in `SettingsFileTests` (the file's shape with rebindings, a rebound key of every
+unreadable kind, a mod's settings written back, and a start that changed nothing writing nothing).
+
+**Looked at it:** `dotnet run --project src/Economicon.RenderSmoke -- --host` now runs the restart itself -
+one run writes the mode, the display and the scale to a folder of the check's own, a second registry reads
+them back, and the host puts them into force on the real window:
+
+```
+saved settings: mode Maximized, display 'MSI MAG271CQR at 0,0', interface scale 150%
+window settings: windowed 320x180, fullscreen 320x180, back to 320x180, sim tick 0 -> 16
+```
+
+Every picture read back whole across both changes and the program exited 0. CI runs this program on all three
+systems, so the restart is checked on each.
+
+**Decisions and reasons.**
+- Three assumptions logged: A9 (one bare key per action, over every key the packs bound, saved by name),
+  A10 (`Owner review:` the language takes effect at the next start) and A11 (a value for a setting nothing
+  has declared yet is kept and written back).
+- **The format version was not raised.** A file with no rebinding is byte for byte what it was before, because
+  the `bindings` group is written only when there is something in it, and a reader of format 1 that meets the
+  group ignores nothing it needs. No file of this format exists outside this branch, so nothing is being
+  asked to read two shapes.
+- **A key is saved by name, not by number.** `Key` is SDL's scancode set; a name survives a change to those
+  numbers and reads in the file. The name is compared back after parsing, because parsing alone would also
+  take `"42"` and `"W,K"`, which a test case holds.
+- Chose `InputBindings(PlayerSettings? player = null)` over a `UsePlayerBindings` call: the registry is known
+  before the content loads, every other caller passes nothing, and a constructor cannot be forgotten halfway.
+- Chose to hang the player's keys off `PlayerSettings` rather than a class of their own: the file, the save
+  flag and "has anything changed" already live there, and a second owner would need all three again.
+- `src/Economicon.Platform/InputBindings.cs` reached 447 lines and the guard refused it, so the rebinding
+  half moved to `InputBindings.Rebinding.cs` and `Declared` to `InputBindings.Load.cs`. Nothing changed what
+  runs.
+
+**Notes for review:** `src/Economicon.Platform/PublicAPI.Unshipped.txt` changed because the task adds
+`SettingEffect` and the two readings of it, the effect argument on both declarations, a return on both sets,
+`InputBindings.Rebind`, `ResetBinding` and its constructor argument, and `SettingsFile.ReadWhatIsNowDeclared`.
+`src/Economicon.UI/PublicAPI.Unshipped.txt` changed because it adds `TextLibrary.LanguageSettingId` and
+`UseTheLanguageSetting`. `src/Economicon.Host/PublicAPI.Unshipped.txt` is T4's and unchanged by this task.
+A game calls all of the new ones.
+
+**Follow-ups (not tasks):** a rebinding rebuilds the action states, so an action held at that moment reads as
+pressed again on the next frame; it happens in an options screen and nothing in the repo notices. A player
+cannot rebind to a key with a modifier held, or to a mouse or gamepad input (A9). Nothing yet shows the
+player which key an action is on through a screen - `TryKey` answers it and T8's example screen is where it
+would be shown. T7 is what makes all of this reachable from `econ` and the control API.

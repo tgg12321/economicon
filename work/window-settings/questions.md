@@ -129,3 +129,54 @@ settings a frame reads would stay as they are.
 nothing to write touches no file, so the frame pays two comparisons for it. A disk that refuses a save is
 logged as a warning and the next change is written again, rather than taking the frame down.
 **To change it later:** one call at the top of the frame, and the game would call for its own saves.
+
+## A9 (T5, 2026-12-24): A player's rebinding is one key per action, over every key the packs bound
+**Question:** What exactly does a player's rebinding replace, and what shape is it saved in?
+**Options:**
+- One key per action, laid over every key binding the packs declared for it, saved as the action's ID and
+  the key's name. What a player does in an options screen is "press the key you want for this", which gives
+  one key; a mouse button, a wheel turn or a gamepad button a pack bound to the same action still acts,
+  because none of those is what the player just pressed. The saved form reads and writes as plain text, so
+  a file written by one build is readable by the next whatever the key numbers do.
+- A whole list of bindings per action, replacing everything the packs declared. A player could bind two keys
+  to one action, but the screen that collects them does not exist and nothing in the goal asks for one.
+- The key with its modifiers, so Shift and X could be rebound. The resolver already reads modifiers, but a
+  player pressing one key is the case the goal names, and the saved form can grow a modifier field later
+  without the files written before it becoming unreadable.
+**Chosen:** one bare key per action. It is what an options screen collects, it is the smallest thing that
+meets the goal, and both of the others are additions to it rather than changes to what it does.
+**To change it later:** the file would grow a field beside the key's name and the table would carry the
+modifiers through; a file written today would still read, with no modifiers held.
+
+## A10 (T5, 2026-12-24): Owner review: the language takes effect at the next start, and says so
+**Question:** Does changing the language take effect at once or at the next start?
+**Options:**
+- At the next start. Every wording the game holds was built in the language that was in use when the content
+  loaded, so putting a new one into force means building them again. The engine says so when the setting is
+  set, and a screen can tell the player that the new language comes with the next start. Nothing in the
+  engine has to be built for it, and nothing is claimed that does not happen.
+- At once, with the host rebuilding the wording when the setting changes. The engine can already switch the
+  look and the wording over several frames, so a game can drive it; making the host do it from the setting
+  would mean the host owning that switch, deciding when it may interrupt, and what a frame draws while it
+  runs - none of which this goal asks for.
+**Chosen:** at the next start. It is what the goal asks for ("the chosen language is saved and is in force
+at the next start"), it is honest about what happens, and it is the half of the pair that proves a setting
+can say it waits for a restart.
+**To change it later:** the host would drive the switch from the setting and the setting's declaration would
+say it takes effect at once; nothing saved would change.
+
+## A11 (T5, 2026-12-24): A value for a setting nothing has declared yet is kept and written back
+**Question:** What becomes of a value in the file for a setting this run has not declared when it is read?
+**Options:**
+- Kept as it stands, written back out on every save, and put into the setting the moment something declares
+  it. A mod that is not loaded keeps the player's choice, and the engine's own language setting, which
+  cannot be declared before the packs are loaded, gets the value the last run left. One call says "read what
+  is now declared", which a game makes once its content has loaded.
+- Dropped, as it was before this task. Simple, but the next save takes the missing mod's choices with it and
+  the language could never be saved at all, both of which the goal names.
+- The whole file read again after the content loads. The file would be read twice and a value the player
+  changed in between would be overwritten by the one on disk.
+**Chosen:** kept and written back. It is what the goal's "a missing mod's settings are kept" asks for, and
+the language setting needs the same mechanism, so there is one of them and not two.
+**To change it later:** the kept values would be dropped at the read and the call would go; every setting
+declared after the read would then stand at its default.

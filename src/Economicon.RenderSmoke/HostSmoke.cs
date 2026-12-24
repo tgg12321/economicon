@@ -14,6 +14,10 @@ namespace Economicon.RenderSmoke;
 
 internal static class HostSmoke
 {
+    // Where the restart check writes, under the machine's temporary folder and never the player's own: this
+    // check runs on build servers and must leave nothing of anyone's behind.
+    private const string FolderThisCheckWritesIn = "economicon-host-check-player-settings";
+
     public static int Run(bool visible)
     {
         using var log = new JsonLinesLog(Console.OpenStandardOutput(), 0, LogLevel.Information);
@@ -40,6 +44,11 @@ internal static class HostSmoke
         if (CheckThePlayersWindowSettings(host, visible, frames) is var settingsCheck && settingsCheck != ExitCode.Ok)
         {
             return settingsCheck;
+        }
+
+        if (CheckWhatSurvivesARestart(host, frames) is var restartCheck && restartCheck != ExitCode.Ok)
+        {
+            return restartCheck;
         }
 
         return CheckInputAndClose(host);
@@ -97,6 +106,59 @@ internal static class HostSmoke
         }
 
         return ExitCode.Ok;
+    }
+
+    /// <summary>
+    /// That a host started a second time over the same player folder opens as the run before it left off:
+    /// one run writes the window mode, the display and the interface scale into a folder of this check's
+    /// own, a second registry reads them back, and the host puts them into force on the real window
+    /// (work/window-settings/plan.json, T5).
+    /// </summary>
+    private static int CheckWhatSurvivesARestart(GameHost host, int frames)
+    {
+        var where = PlayerFolder.At(Path.Combine(Path.GetTempPath(), FolderThisCheckWritesIn));
+        try
+        {
+            var before = new PlayerSettings();
+            _ = new EngineSettings(before, host.ListDisplays());
+            using (var file = new SettingsFile(where, before))
+            {
+                before.SetChoice(EngineSettings.WindowModeId, "maximized");
+                before.SetWhole(EngineSettings.InterfaceScaleId, 150);
+                file.SaveAnyChange();
+                file.WaitForTheSave();
+            }
+
+            var after = new PlayerSettings();
+            var engine = new EngineSettings(after, host.ListDisplays());
+            using (new SettingsFile(where, after))
+            {
+            }
+
+            Console.WriteLine(
+                $"saved settings: mode {engine.Mode}, display '{engine.Display.Id}', interface scale "
+                + $"{engine.InterfaceScalePercent}%");
+            if (engine.Mode != WindowMode.Maximized || engine.InterfaceScalePercent != 150)
+            {
+                Console.WriteLine("saved settings: FAIL, the next start did not read what the last run left");
+                return ExitCode.CheckFailed;
+            }
+
+            // Into force on the real window, then back to the mode the rest of this check draws in.
+            host.UsePlayerSettings(engine);
+            var put = CheckPicture(host, new Rgba(64, 96, 32, 255), frames);
+            after.SetChoice(EngineSettings.WindowModeId, "windowed");
+            return put && CheckPicture(host, new Rgba(32, 64, 128, 255), frames)
+                ? ExitCode.Ok
+                : ExitCode.CheckFailed;
+        }
+        finally
+        {
+            if (Directory.Exists(where.Path))
+            {
+                Directory.Delete(where.Path, recursive: true);
+            }
+        }
     }
 
     // The sim runs on threads of its own and a frame never waits for it, so the check draws frames until it

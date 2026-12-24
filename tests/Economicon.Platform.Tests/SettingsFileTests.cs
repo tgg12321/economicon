@@ -207,6 +207,8 @@ internal sealed class SettingsFileTests
     }
 
     [TestCase("""{"engine:walk": "NoSuchKey"}""", "no key the engine names")]
+    [TestCase("""{"engine:walk": "42"}""", "no key the engine names")]
+    [TestCase("""{"engine:walk": "W,K"}""", "no key the engine names")]
     [TestCase("""{"engine:walk": 42}""", "not a key's name")]
     [TestCase("""{"walk": "K"}""", "not the name of an action")]
     [TestCase(""""["engine:walk"]"""", "not a group of actions")]

@@ -131,7 +131,7 @@ public sealed partial class SettingsFile
         }
 
         var named = entry.Value.GetString()!;
-        if (!Enum.TryParse<Key>(named, out var key) || key == Key.Unknown)
+        if (TheKeyNamed(named) is not { } key)
         {
             return $"Action '{entry.Name}' was moved onto '{named}', which is no key the engine names.";
         }
@@ -185,6 +185,15 @@ public sealed partial class SettingsFile
 
         return _settings.TrySetChoice(slot, value.GetString()!);
     }
+
+    // The key written under exactly that name, or null. The name is compared back, because parsing alone
+    // would also take a number ("42") and several names joined by commas, neither of which a player pressed.
+    private static Key? TheKeyNamed(string named) =>
+        Enum.TryParse<Key>(named, out var key)
+            && key != Key.Unknown
+            && string.Equals(Enum.GetName(key), named, StringComparison.Ordinal)
+            ? key
+            : null;
 
     // The value as it stands in the file, for a setting nothing has declared yet: a number or an option, the
     // two a setting may hold. Null where it is neither, which no run could ever place.
