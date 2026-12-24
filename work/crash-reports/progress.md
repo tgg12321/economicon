@@ -1168,3 +1168,69 @@ asserts the tick is at least the one it fails on, and the exact assertion moved 
 `Run_AskedToFail_LeavesAReportHoldingWhatTheRunWasAndWhatItWasDrawingWith`, where the simulation thread is
 the one that failed and so advances no further - the one case where the tick is exact. The three cases ran
 green in Release afterwards (7 of 7 in `SampleSceneCrashTests`, 20s).
+
+## Adversary round 1 (2026-12-24)
+
+**Verdict: FIX FIRST.** Reviewed at `bd18c855`. The review ran the fast check twice in its own worktree (RED
+once on `GameHostTests.SampleSceneRecolour_HeldAtAnySpeed_...`, a test `main` brought in `c852ec44` that
+passes on its own while other programs used 70% of the PC - a pre-existing load flake, not this goal's; GREEN
+the second time), and the slow tier in Release: 316 of 317 passed, the one failure being
+`EconProcessTests.InfoJson_...` (`jobThreads` 23 against 15, the test process and its child seeing different
+processor affinity outside the agent job), also not this goal's. All seven `SampleSceneCrashTests` passed.
+
+**Findings, and what each became.**
+
+1. *Private text is matched case-sensitively* (`src/Economicon.Reports/PrivateText.cs:105`, `:155`, `:190`,
+   `:206`). Windows paths are case-insensitive, so a home folder typed `c:\users\...` reaches the report
+   verbatim; the review's probes found the lower-cased home folder in `lastGoodSave`, in a copied log line,
+   and a lower-cased machine name in an error message. That is *Done when* "Private by default" unmet on the
+   owner's own check path. **New task T11.**
+2. *A blocked marker write is dropped for good* (`src/Economicon.Reports/RunMarkerFile.cs:238`, `:250`). When
+   a reader holds the marker with `FileShare.Read` or `FileShare.None`, neither move succeeds, the picture is
+   deleted and nothing retries, so the run carries a stale marker and a kill after that is reported with the
+   previous way back - the defect T5's entry says it fixed. **New task T12**, with the flaky test below.
+3. *`Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile` fails about 2 runs in 10 on its own*, with
+   `UnauthorizedAccessException` out of the test's own read helper: Windows refuses to open a name that is
+   delete-pending between the delete and the move in `ItTakesTheNameAndMovesIntoPlace`. T9's entry noticed
+   this and left it; it is the same window as finding 2. **Folded into T12.**
+4. *The sample's report holds no log* (`samples/SampleScene.Run/TheCrashGuardOfTheSample.cs:44`). The one
+   hosted game installs the guard with no ring and logs to `Stream.Null`, so the folder the owner is told to
+   open holds `crash.json` and nothing else, and "the recent log up to the crash" is proved only by the smoke
+   program. **New task T13**, with the sample's missing content fingerprint.
+5. *Nothing in `econ` installs a guard* (`src/Economicon.Cli`). goal.md Scope **In** names "catching
+   unhandled errors in the host and in `econ run`"; the host half is done, the `econ` half was never planned
+   and nothing in progress.md or questions.md says why. `econ report list` reads a default folder nothing in
+   `econ` writes to. **New task T14.**
+
+**From the notes, one more task.** A mutation that dropped `CrashGuard.ThreadItCameFrom`'s reading of the
+kept mark survived the whole fast check; only the slow `SampleSceneCrashTests("simulation")` caught it.
+**New task T15**, one fast test.
+
+**The tick change was checked and stands.** The review read `docs/formats/crash-report-file.md`, which
+documents the tick as the one the simulation had reached when the report was written, and found the old
+"exactly 2" over-specified and the new "at least 2" right, with the exact assertion kept where the tick is
+exact. Nothing papered over.
+
+**Guardrails clean.** No protected path changed, and every "Notes for review" line (the IL2026 suppression at
+`ModsInTheStack.cs:70`, `IsAotCompatible` in the Reports test project, the four `.slnf` files, the five
+`PublicAPI.*.txt` files) has a reason in progress.md and hides no failure. The review adds one the guard scan
+does not print: `tests/Economicon.Quality.Tests/AssemblyLoadingStaysInTheLoaderTests.cs:24` narrowed the ban
+on `AppDomain.CurrentDomain` to `.Load`/`.ExecuteAssembly` so the guard could subscribe to the
+unhandled-error event (reasoned in T1); it goes in the summary so the owner sees it.
+
+**Follow-ups the review found (not tasks: the goal's own use does not reach them).**
+- The manifest's preallocated 64 KiB buffer is outgrown at roughly 250 mods (measured: 54,063 bytes for 200
+  mods with a 20,000-line ring and an 8-deep error chain), which would allocate in a dying process - the one
+  thing that buffer exists to avoid.
+- A command-log copy abandoned for taking too long goes on writing `commands.ecmd` into the report folder, so
+  a reader can find a file the manifest does not name.
+- `econ report read` passes a manifest through with no size bound (the listing is bounded at 160 characters).
+- `CrashGuard.ModsInTheRun`, `CommandLog`, `LogFile` and `KeepOutOfReports` have no caller in the engine or
+  the sample, so in this repo no real report names a mod, carries a command log or keeps a token out. T14
+  covers the token in `econ serve`; the rest wait for a game.
+- `ReportTimeLimit` is internal and the report's other numbers are consts: a game or mod can tune none of them.
+- `CrashReport.Write` is not reentrant and says so nowhere; the guard guarantees one caller.
+- Measured by the review for scale: a far-larger-than-tested report took 1,050 ms against the 5 s budget, and
+  a start with 200 report folders and 50 unreadable markers took 46 ms.
+- `--filter TestCategory=Slow` selected all 317 tests in `Economicon.Quality.Tests`, so the category may not
+  be narrowing what several progress entries claim it narrowed; worth checking when the tier is next measured.

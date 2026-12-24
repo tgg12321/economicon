@@ -167,6 +167,78 @@
       ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges"
+    },
+    {
+      "id": "T11",
+      "title": "Keep private text out of a report whatever case it was written in",
+      "acceptance": [
+        "A home folder path, a user name and a machine name that reach a report in a case other than the one the system answers with are still kept out of it: the four ReportPrivacyTests each gain a case-differing case, and each fails before the fix (the review's probe found \"lastGoodSave\": \"c:\\\\users\\\\<name>\\\\harvest.esav\" in crash.json, the lower-cased home folder in a copied log line, and a lower-cased machine name in an error message).",
+        "PrivateText matches case-insensitively where the platform's file system is, in the string replacement and in the byte scan of the copied log (ReplacedIn, TheOneStartingAt, Folder, Name), and progress.md says in one line why the comparison differs by platform.",
+        "An access token handed over through CrashGuard.KeepOutOfReports is still matched exactly, since a token's case is its own; a test holds a token differing only in case and proves it is left alone or replaced, whichever the fix chooses, with the reason recorded."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Never drop a marker write when something is holding the marker open",
+      "acceptance": [
+        "A picture the marker could not move into place is kept and written on the next wake rather than thrown away: a test holds the marker open with FileShare.Read and with FileShare.None, publishes a new way back, lets go, and finds the marker holding what was published (the review's probe failed in both of those two share modes and passed in the other two).",
+        "A run whose marker write was blocked and then succeeded reports the way back it last published, not the one before it, proved through the killed-run path rather than through the file alone.",
+        "Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile no longer fails at random: its helper answers none for an UnauthorizedAccessException the way it already does for the other read failures, because Windows refuses to open a name that is delete-pending between the delete and the move; twenty consecutive runs of that test are green.",
+        "progress.md records that the delete-pending window is what both the dropped write and the flaky test came from, and what the fix does about each."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Put the sample's own log in the report the owner opens",
+      "acceptance": [
+        "The visible sample hands its guard a recent-log ring and logs through it, the way Economicon.CrashSmoke does, so the folder a crashed sample leaves holds the run's recent log beside the manifest and not the manifest alone (goal.md, \"A folder with the error, recent log and versions\", which is what the owner is told to open).",
+        "SampleSceneCrashTests asserts the report of a crashed sample names its recent log and that the log file beside the manifest holds the run's own lines, so the recent log of a hosted game is proved by a real run and not only by the smoke program.",
+        "The sample's report names the content fingerprint of what it had loaded, or progress.md records in one line why a sample that reads only a look cannot answer it and what a game does instead.",
+        "The sample's frame path still allocates 0 bytes per warmed frame with the ring and the guard installed."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Catch an unhandled error in econ run as well as in a host",
+      "acceptance": [
+        "An unhandled error in the verbs that run a world ends econ with a report and an engine error's code, through the same guard the host installs (goal.md, Scope In: \"catching unhandled errors in the host and in econ run\"); a verb that only reads or prints is unchanged.",
+        "A process test crashes econ run on purpose and finds the report in the run's own reports folder, and econ report list reads it back - so the folder econ reads from is one econ also writes to.",
+        "An error econ already answers itself (a refused command line, a load failure it reports) still leaves no report and keeps the exit code and message it had before, proved by an existing case of the econ process tests.",
+        "A control listener's token is handed to CrashGuard.KeepOutOfReports wherever econ starts one, so a report of a crashed serve holds no token, with a test that looks for it."
+      ],
+      "depends": [
+        "T1",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Prove in a fast test which thread a kept failure says it came from",
+      "acceptance": [
+        "A fast test over CrashGuard proves that a failure marked with the thread it came from is reported as that thread and not as the thread that caught it, and that a nearer thread's own mark still wins; the review removed that branch and only a slow test caught it."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
