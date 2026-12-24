@@ -19,6 +19,11 @@ public class GlyphSupplyTooManyGlyphsTests
     private const int Glyph = 34;
     private const int Budget = 64 * 1024;
 
+    // BoxFontFace's space, which measures nothing however large it is asked for, at sizes the atlas keeps
+    // apart (PixelSizeFor rounds none of these onto another).
+    private const int Space = 1;
+    private static readonly int[] SpaceSizes = [16, 17, 18];
+
     // A 32-pixel page holds nine of glyph 34's 10 by 10 reservations, and the frame asks for far more.
     private const int PageSize = 32;
     private const int PageHolds = 9;
@@ -145,6 +150,34 @@ public class GlyphSupplyTooManyGlyphsTests
         });
     }
 
+    // The same boundary for the frame thread's map of where every glyph sits: it is made at what the atlas
+    // has room for and is never filled past it. A glyph with nothing to draw - a space - is cached without
+    // taking room on a page, so enough of them are the one way past that room, and the glyphs they crowd out
+    // are asked for again like any the frame thread did not keep up with.
+    [Test]
+    public void TryGet_MoreGlyphsWithNothingToDrawThanTheAtlasHasRoomFor_HoldsItsRoomfulAndAsksForTheRest()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(pageSize: 1, pageCount: 1, padding: 0);
+        var supply = SupplyOf(atlas, log, BoxFonts.Ready(log.CreateLogger("engine:text")));
+        Assert.That(atlas.GlyphsItHasRoomFor, Is.EqualTo(1), "a page of one pixel holds one glyph");
+
+        supply.StartFrame();
+        AskForASpaceAtEverySize(supply);
+        RasterizeOnAThreadOfItsOwn(supply);
+        supply.StartFrame();
+        AskForASpaceAtEverySize(supply);
+        RasterizeOnAThreadOfItsOwn(supply);
+        supply.StartFrame();
+        var found = AskForASpaceAtEverySize(supply);
+
+        Assert.That(found, Is.EqualTo(atlas.GlyphsItHasRoomFor), "the map never held more than its room");
+        Assert.That(
+            supply.Statistics.Pending,
+            Is.EqualTo(SpaceSizes.Length - atlas.GlyphsItHasRoomFor),
+            "the frame asks again for the ones it could not keep");
+    }
+
     private static GlyphSupply SupplyOf(GlyphAtlas atlas, JsonLinesLog log, FontLibrary fonts) =>
         new(atlas, fonts, Budget, log.CreateLogger("engine:text"));
 
@@ -161,6 +194,21 @@ public class GlyphSupplyTooManyGlyphsTests
         }
 
         return missing;
+    }
+
+    // One space for each size, which are different cached glyphs and all have nothing to draw.
+    private static int AskForASpaceAtEverySize(GlyphSupply supply)
+    {
+        var found = 0;
+        foreach (var size in SpaceSizes)
+        {
+            if (supply.TryGet(font: 0, size, Space, out _))
+            {
+                found++;
+            }
+        }
+
+        return found;
     }
 
     private static void RasterizeOnAThreadOfItsOwn(GlyphSupply supply)

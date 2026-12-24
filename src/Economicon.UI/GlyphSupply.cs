@@ -47,9 +47,10 @@ public sealed partial class GlyphSupply
     private readonly int[] _placedAfterRefills = new int[AskedPerFrame];
 
     // The frame thread's own: where every glyph it can draw sits, and which ones this frame has asked for.
-    // The asked set holds AskedPerFrame keys from the moment it is made and is never filled past them, so no
-    // frame ever resizes it. Clearing a set keeps what it was made with, so every frame reuses the same room.
-    private readonly Dictionary<GlyphKey, AtlasGlyph> _placed = [];
+    // Each holds every key it can ever be filled with from the moment it is made - the map as many as the
+    // atlas has room for, the asked set AskedPerFrame - and neither is ever filled past them, so no frame
+    // ever resizes either. Clearing a set keeps what it was made with, so every frame reuses the same room.
+    private readonly Dictionary<GlyphKey, AtlasGlyph> _placed;
     private readonly HashSet<GlyphKey> _askedThisFrame = new(AskedPerFrame);
 
     private long _asked;
@@ -103,6 +104,7 @@ public sealed partial class GlyphSupply
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelBudgetPerFrame);
 
         _atlas = atlas;
+        _placed = new Dictionary<GlyphKey, AtlasGlyph>(atlas.GlyphsItHasRoomFor);
         _fonts = fonts;
         _logger = logger;
         _pixelBudgetPerFrame = pixelBudgetPerFrame;
@@ -277,7 +279,14 @@ public sealed partial class GlyphSupply
             // A glyph placed before a refill the frame thread has already seen is not where it was, and one
             // placed after a refill it has not seen yet belongs to an atlas it knows nothing about. Either
             // way the frame asks again and the rasterizing answers from the cache.
-            if (_placedAfterRefills[slot] == refills)
+            // Only while the map has room for another glyph, or for one it already holds: a glyph with
+            // nothing to draw takes no room on a page, so enough of them - a page's worth of spaces at
+            // different sizes - could fill the map past what the atlas has room for, and growing it is the
+            // frame-thread allocation this room is here to prevent. A placement left out is asked for again
+            // like any the frame thread did not keep up with, and a glyph that cannot be in the map at all
+            // is simply not drawn.
+            if (_placedAfterRefills[slot] == refills
+                && (_placed.Count < _atlas.GlyphsItHasRoomFor || _placed.ContainsKey(_placedKeys[slot])))
             {
                 _placed[_placedKeys[slot]] = _placedGlyphs[slot];
             }
