@@ -225,7 +225,9 @@ internal sealed class MixerAllocationTests
         Assert.That(
             SpinWait.SpinUntil(() => Emptied(mixer, track, mixed) && held.Parked, DecodingPatience),
             Is.True,
-            "the decoding thread never parked at the held read");
+            $"the decoding thread never parked at the held read: {track.Ahead} frames ahead of "
+                + $"{MusicTrack.RingFrames}, parked {held.Parked}, ended {track.Ended}, "
+                + $"fault '{track.Fault}', {mixer.Starvations} starvations");
         Assert.That(mixer.Starvations, Is.Zero, "the silence began before the decoder had parked");
     }
 

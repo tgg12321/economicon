@@ -1819,3 +1819,91 @@ per render rather than one for the stretch.
 
 **Why a test changed, in one line.** The test was rewritten because it was timing-dependent, not because the
 work needed it to pass: the behavior asserted is the same and the mutation above proves it.
+
+## Adversary round 2 (2026-12-24, over 0a48ba04): SHIP
+
+Round 2 confirmed round 1's four fixes and swept nothing new, as the finish-goal skill asks. It worked in its
+own throwaway worktree (detached at 0a48ba04, since removed); the goal branch was never touched. It re-ran the
+fast check there (`GREEN in 614.2s`), `Economicon.Audio.Tests` (173 passed, 0 skipped),
+`ContentValidateSoundTests` (8 passed) and `ContentLoadTests` (10 passed), and read the notes for review as
+unchanged from round 1. `git diff cd663767..HEAD --name-only` over the process paths is empty: no suppression,
+no skipped test, no loosened budget, no re-recorded baseline, no process file or goal.md touched.
+
+**No findings.** Each fix is in the code, reproduces round 1's demonstration, and is held by a test that goes
+red when the fix alone is reverted:
+
+1. **T11, coming back to a fading track.** `PackMusic.Play` and `CrossFadeTo` call `Mixer.BringMusicBackUp`.
+   Round 1's command now answers `"playing":[{"voice":1,"sound":"many:t0",...}]`, `"underruns":0`, where it
+   answered `"playing":[]`. With the two `BringMusicBackUp` calls removed, `PackMusicTests` fails 3 of 18
+   (`CrossFadeTo_BackToATrackStillFadingOut_...`, `..._RoundThreeTracksAndBackToTheFirst_...`,
+   `Play_OfATrackStillFadingOut_...`); with `Fade.Start`'s step back at `_left = frames`, two fade tests fail.
+2. **T12, all four faults in one run.** A scratch pack holding all four answers `4 faults` with pack, file and
+   line on each. With `ContentError.NothingButANameTwice` reduced to `faults.Count == 0` (the old gate) the
+   run reports the duplicate alone and three tests fail. Widening that gate to let any fault through is caught
+   by two `ContentLoadTests`, so the no-follow-on-faults staging rule cannot be loosened silently either.
+3. **T13, a music-only pack.** It now answers `1 fault` naming each track's bus field. With `PackMusic.Load`'s
+   gate put back to `mixer.Buses.Count == 0` the pack validates clean and the tracks are dropped - the finding
+   itself - and two tests fail. Round 2 also checked `TheTreeFaulted` cannot drift from the old count:
+   every path in `Buses.Load` that faults sets it, every path that builds the tree returns before it, and an
+   empty def list faults nothing.
+4. **T14, resampling.** Round 1's own mutation (`frame[channel] = _previous[channel]` for the interpolation)
+   now fails 2 of 173 - the 22,050 Hz and the 88,200 Hz line tests - where it left all 164 green in round 1.
+
+Round 2 also re-checked the one test this diff rewrote
+(`MixerAllocationTests.Render_WhileAMusicTracksDecoderIsBehind_AllocatesNothing`) for a quietly weakened
+check: with the once-per-stretch guard defeated it still fails, so it is not weakened.
+
+### What round 2 noticed beside the fixes (not findings)
+
+- **`Fade.BackUp` climbs back faster than this file's own record says, and the comment was wrong.** It passes
+  `_frames * (1 - Place)` into `In`, and `Start` then multiplies by `(1 - Place)` again, so the climb runs
+  over the square of the fraction the fade had fallen through rather than over the time it fell. Measured on a
+  24,000-frame fade: fallen 3,000 frames (gain 0.981) rises back over 367; fallen 6,000 over 1,484; fallen
+  12,000 (gain 0.707) over 5,967. The gain stays continuous and the voice always reaches its own volume, so
+  T11's fix functions and its tests hold; only the duration differs from what T11's entry claims, and fade
+  shapes are the agents' to choose (goal.md, *Agents decide*). The comment on `BackUp` is corrected in this
+  session to say what the code does. **Follow-up:** `BackUp() => In(_frames)` would give exactly the logged
+  intent, because `Start` already cuts a new fade to the part of the climb that is left; it is a one-line
+  change, but it moves behavior and so wants its own test rather than an untested edit in a review session.
+- A real regression in either starvation test costs the gate about nine minutes rather than seconds, because
+  each spins out its decoding patience before failing (~4m30s each).
+- The reinstated check stage can report a fault over a def whose own in-pack patch was dropped as the
+  duplicate, so the first-declared text is judged rather than the patched one. Already documented in
+  `DefSet.Reading.cs` and A4; a pack may not operate on its own def, so nothing in the repo reaches it.
+
+### The local full check at finish
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on this PC: `GREEN in 1,314.1s` (build 99.3s, tests (all)
+1,194.0s, guard scan 20.6s). The goal changed `src/Economicon.Host`, which is why it ran here as well as on
+CI (workflow doc, *Review once per goal*). Nothing failed, including the drawing tests the local run exists
+for. The notes for review are the same list round 1 read, each with its reason in this file.
+
+## 2026-12-24 — the starved-decoder test failed the gate once more, and what was done about it
+
+After round 2 reported SHIP, the fast check in this session came back **RED in 587.6s** on one test:
+`MixerAllocationTests.Render_WhileAMusicTracksDecoderIsBehind_AllocatesNothing`, at the wait this session's
+predecessor added - "the decoding thread never parked at the held read" - with other programs using 71% of
+this PC during the tests. Nothing of this session's own work can reach it: the only code change here is a
+corrected XML comment on `Fade.BackUp`.
+
+**What was tried.** The test passed 12 times running alone (795 to 911 ms) and the whole audio suite passed
+three times over (173 tests, 10 to 15 s), so the failure did not reproduce outside a full gate run with every
+test project going at once. Reading the two sides did not settle it either: after the ring is drained to
+under a block the decoder has about 3,500 frames of room and at most one `_source` block (512 frames, and
+`chime.ogg` is at the mixer's own rate, so no resampling stretches it) to fill it from, after which `Pull`
+must read the held file and park - which is why it parks within two renders on an idle PC. Why it did not
+inside ten seconds under that load is not established: the message cannot tell "the decoder never parked"
+apart from "the ring never emptied", because the condition is the two together.
+
+**What changed.** The assertion now reports the state it failed in - frames ahead of the ring's size, whether
+a read is parked, whether the track ended, the track's fault and the starvation count - so the next failure
+says which half of the condition was false instead of leaving the next session to guess. Nothing was
+loosened: the condition, the patience and the `Starvations == 1` assertion are untouched. The fast check is
+`GREEN in 132.5s` after it.
+
+**Left open for the owner.** This is the second gate failure of the same test on a busy PC, and the first fix
+for it was this goal's own work in the session before. Twice is a pattern, not a flake to be written off, and
+"a check that only holds on an idle PC is wrong" (docs/agents/workflow.md). The finish-goal skill adds no
+tasks after a second adversary round, so it goes to the owner in the summary as an open item rather than
+being worked here: a review session that also builds outgrows its context, and the next failure now carries
+the numbers that would say what to fix.

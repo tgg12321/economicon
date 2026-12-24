@@ -40,8 +40,10 @@ internal struct Fade
     public void In(int frames) => Start(frames, rising: true);
 
     /// <summary>
-    /// Turns a fade out around, so the voice rises back to its own volume over the time it has already
-    /// fallen through: what a track a caller comes back to does. Only of a voice that
+    /// Turns a fade out around, so the voice rises back to its own volume with no step in its samples: what
+    /// a track a caller comes back to does. The climb is shorter than the fall, because the length handed to
+    /// <see cref="In"/> is already cut to the part of the fade that has run and <see cref="Start"/> cuts it
+    /// again by the part of the climb that is left (progress.md, adversary round 2). Only of a voice that
     /// <see cref="FadingOut"/> (work/engine-audio/progress.md, T11).
     /// </summary>
     public void BackUp() => In((int)MathF.Round(_frames * (1f - Place)));
