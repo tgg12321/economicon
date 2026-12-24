@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.UI;
 
@@ -16,6 +17,12 @@ public sealed class WarmthBarType : WidgetType
     /// <summary>The track and the fill: the quads a bar writes when it is warm at all.</summary>
     private const int Quads = 2;
 
+    /// <summary>The field of the mod's own def type a bar reads, as its layout file writes it.</summary>
+    private const string WarmestField = "warmest";
+
+    /// <summary>What a modder is told the warmth is for, in front of whatever is wrong with it.</summary>
+    private const string WhatTheWarmestIsFor = "A warmth bar is full at the warmth its 'warmest' asks.";
+
     /// <summary>A kind of the mod's own, under the mod's own namespace.</summary>
     public WarmthBarType()
         : base(Kind)
@@ -27,6 +34,14 @@ public sealed class WarmthBarType : WidgetType
 
     /// <summary>The ID the mod registers under, which is the mod's own namespace.</summary>
     public static NamespacedId Registrant => new("testmod:ui");
+
+    /// <summary>
+    /// The def type a layout file names in its <c>type</c> field for a widget of this kind, which is the
+    /// record the mod declares for it (<see cref="WarmthBarDef"/>). A second ID beside <see cref="Kind"/>,
+    /// because the two answer different questions: the def type says what fields the entry has and the kind
+    /// says what code builds and draws it.
+    /// </summary>
+    public static NamespacedId WidgetDefType => new("testmod:warmth-bar-widget");
 
     /// <summary>
     /// The registry the mod's screens are built with: the engine's kinds, as any screen has them, and the
@@ -42,6 +57,46 @@ public sealed class WarmthBarType : WidgetType
         types.Register(Registrant, new WarmthSparkType());
         return types;
     }
+
+    /// <summary>
+    /// Reports what this kind cannot use of the entry a layout file wrote for one of its bars: an entry
+    /// written under a def type that carries no warmth to be full at, and a warmth no bar can be full at.
+    /// Only the mod knows either, so the kind reports them and the load reports nothing of its own
+    /// (goal.md of work/m5-layout-files, <i>Mistakes are caught at load</i>).
+    /// </summary>
+    protected override void ReportWhatItCannotUse(WrittenWidget written)
+    {
+        if (written.Written is not WarmthBarDef bar)
+        {
+            written.Report(
+                WarmestField,
+                ContentErrorKind.MissingField,
+                $"{WhatTheWarmestIsFor} This widget is written as a def of another type, and the warmth a "
+                    + $"bar is full at is a field of '{WidgetDefType}'.");
+            return;
+        }
+
+        if (bar.Warmest <= 0)
+        {
+            written.Report(
+                WarmestField,
+                ContentErrorKind.FieldOutOfRange,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} It is written as 1 degree or warmer, and this one is {1}.",
+                    WhatTheWarmestIsFor,
+                    bar.Warmest));
+        }
+    }
+
+    /// <summary>
+    /// The bar one widget of this kind keeps, built from the warmth its own def type wrote and from the font
+    /// the screen opened with. Called only after a load that reported nothing, so the entry is one of the
+    /// mod's own def type and its warmth is one a bar can be full at.
+    /// </summary>
+    protected override object? StateFrom(
+        Economicon.UI.WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize) =>
+        new WarmthBar(face, pixelSize, ((WarmthBarDef)written).Warmest);
 
     /// <summary>Lays the bar's number out inside the box the tree gave the bar.</summary>
     protected override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)

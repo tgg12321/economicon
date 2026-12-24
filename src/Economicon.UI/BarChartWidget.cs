@@ -38,7 +38,9 @@ public sealed class BarChartWidget
 
     private double[] _values = [];
     private int _count;
-    private Rgba _colour;
+    // Bars the caller left no colour for are drawn in the one the theme gives the chart, which is read every
+    // frame, so a theme that changed reaches them in the same frame it reaches the plot.
+    private Rgba? _colour;
     private ChartReport _report;
 
     // The bar the note last said, and what it read then, so that a pointer resting on a bar nothing changed
@@ -76,8 +78,11 @@ public sealed class BarChartWidget
     /// <summary>How many bars the chart draws.</summary>
     public int BarCount => _count;
 
-    /// <summary>The colour every bar is drawn in.</summary>
-    public Rgba Colour => _colour;
+    /// <summary>
+    /// The colour every bar is drawn in: the one the values were shown with, or the one the theme gives the
+    /// chart where they were shown with none.
+    /// </summary>
+    public Rgba Colour => _colour ?? _plot.Ink;
 
     /// <summary>
     /// Draws the chart under this style, which is the resolved style of its widget kind and style class: it
@@ -98,9 +103,12 @@ public sealed class BarChartWidget
     /// longer than any before it arrives.
     /// </summary>
     /// <param name="values">One value per bar, in the order the bars are drawn.</param>
-    /// <param name="colour">The colour to draw them in, alpha premultiplied, as a sprite's tint is.</param>
+    /// <param name="colour">
+    /// The colour to draw them in, alpha premultiplied, as a sprite's tint is, or nothing to leave it to the
+    /// theme, which draws them in the accent of the chart's own style.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">A value is not a number an axis could show.</exception>
-    public void Show(ReadOnlySpan<double> values, Rgba colour)
+    public void Show(ReadOnlySpan<double> values, Rgba? colour)
     {
         ThrowIfNotValuesAChartCouldDraw(values);
 
@@ -208,7 +216,7 @@ public sealed class BarChartWidget
                     plot.Y + Math.Min(value, zero),
                     width,
                     Math.Max(1, Math.Abs(value - zero))),
-                _colour);
+                Colour);
         }
 
         _report = _report with { PointsDrawn = _count };

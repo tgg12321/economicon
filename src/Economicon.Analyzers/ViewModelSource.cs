@@ -123,6 +123,7 @@ internal static partial class ViewModelSource
         Add(lines, NamesOf(properties));
         Add(lines, NamedOf("Property", "property", properties.Select(property => property.Name)));
         Add(lines, KindsOf(type, properties));
+        Add(lines, ColumnsOf(type, properties));
         Add(lines, VersionsOf(type, properties));
 
         // A reader is written only for a kind this view model holds, so a widget asking for a kind the view
@@ -282,6 +283,27 @@ internal static partial class ViewModelSource
         "    return property switch",
         "    {",
         .. properties.Select((property, index) => $"        {index} => {Kind}.{property.Kind},"),
+        $"        _ => throw {ThrownFor(type, properties.Length)},",
+        "    };",
+        "}",
+    ];
+
+    // How many columns a list property's rows have, which a layout file's table is checked against before a
+    // screen is ever built: a value property has none, and a table bound to one of those is already refused
+    // by its kind.
+    private static IEnumerable<string> ColumnsOf(
+        INamedTypeSymbol type, ImmutableArray<BoundProperty> properties) =>
+    [
+        "/// <summary>",
+        "/// How many columns the bound property at <paramref name=\"property\"/> holds a row of, or zero for",
+        "/// a property that holds no rows at all.",
+        "/// </summary>",
+        OutOfRange,
+        "public static int ColumnsOf(int property)",
+        "{",
+        "    return property switch",
+        "    {",
+        .. properties.Select((property, index) => $"        {index} => {property.Columns.Length},"),
         $"        _ => throw {ThrownFor(type, properties.Length)},",
         "    };",
         "}",

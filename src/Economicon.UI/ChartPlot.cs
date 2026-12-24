@@ -69,6 +69,12 @@ internal sealed class ChartPlot
     /// <summary>The ink of the axis labels beside it, which is the style's foreground.</summary>
     internal Rgba Labels => Over(_style.Labels, NeutralLook.PlotLabels, _themed.Foreground);
 
+    /// <summary>
+    /// The ink a series or a bar is drawn in where whoever added it left the colour to the theme, which is
+    /// the one colour of the chart's style that stands out.
+    /// </summary>
+    internal Rgba Ink => _themed.Accent ?? NeutralLook.PlotInk;
+
     /// <summary>The axis up the plot's left side, as the last <see cref="LayOutAxes"/> worked it out.</summary>
     internal ChartAxis Values { get; private set; }
 

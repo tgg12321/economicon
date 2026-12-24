@@ -1,0 +1,9 @@
+// A mod whose operation clashes with the one it loads after: it patches the widget that mod removed, which
+// is a fault of the load and not of either pack on its own.
+{
+  "id": "testpack.floor-clash",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.floor-mod"],
+  "carriesCode": false
+}

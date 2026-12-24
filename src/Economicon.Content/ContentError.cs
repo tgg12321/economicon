@@ -93,6 +93,17 @@ public sealed record ContentError
         "text-worded-twice-in-one-language",
         "malformed-placeholder",
         "placeholder-the-fallback-lacks",
+        "unknown-widget-kind",
+        "unknown-view-model",
+        "screen-not-declared",
+        "widget-not-on-the-screen",
+        "widgets-hold-each-other",
+        "widget-nested-too-deep",
+        "unknown-binding",
+        "binding-of-another-kind",
+        "field-the-widget-kind-has-not",
+        "style-class-nothing-styles",
+        "text-nothing-words",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages
