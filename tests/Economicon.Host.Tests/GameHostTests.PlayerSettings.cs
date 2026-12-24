@@ -29,6 +29,11 @@ public partial class GameHostTests
 
     private static readonly Display OneScreen = new("A screen", new WindowPlace(0, 0, 1920, 1080));
 
+    // A second screen, so the display a player chose is one of several and a restart has something to read
+    // back. A host drawing offscreen has no window to move; what it reads is what a window would open on.
+    private static readonly Display ASecondScreen =
+        new("A screen to the right", new WindowPlace(1920, 0, 2560, 1440));
+
     [TestCase(1f, 100)]
     [TestCase(1f, 150)]
     [TestCase(2f, 125)]
@@ -84,6 +89,48 @@ public partial class GameHostTests
         host.NextFrame(default);
 
         Assert.That(seenPercent, Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged));
+    }
+
+    [Test]
+    public void OpenView_InAHostStartedASecondTimeOverTheSameFolder_SeesWhatThePreviousRunLeft()
+    {
+        using var folder = new SettingsScratchFolder();
+        var where = PlayerFolder.At(folder.Path);
+        TheRunBefore(where);
+
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var renderer = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, renderer, 320, 180);
+        var settings = new PlayerSettings();
+        var engine = new EngineSettings(settings, [OneScreen, ASecondScreen]);
+        using var file = new SettingsFile(where, settings);
+        host.UsePlayerSettings(engine, file);
+        var seenPercent = 0;
+        host.OpenView(
+            new NamespacedId("test:restart"), frame => seenPercent = frame.InterfaceScalePercent);
+
+        host.NextFrame(default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(seenPercent, Is.EqualTo(150), "the interface scale the player left");
+            Assert.That(engine.Mode, Is.EqualTo(WindowMode.Maximized), "the window mode the player left");
+            Assert.That(engine.Display, Is.EqualTo(ASecondScreen), "the display the player left");
+            Assert.That(file.SavesWritten, Is.Zero, "a start that changed nothing writes nothing");
+        });
+    }
+
+    // A run that set the three settings over the player's folder and closed, as the player's last session did.
+    private static void TheRunBefore(PlayerFolder where)
+    {
+        var settings = new PlayerSettings();
+        _ = new EngineSettings(settings, [OneScreen, ASecondScreen]);
+        using var file = new SettingsFile(where, settings);
+        settings.SetChoice(EngineSettings.WindowModeId, "maximized");
+        settings.SetChoice(EngineSettings.DisplayId, ASecondScreen.Id);
+        settings.SetWhole(EngineSettings.InterfaceScaleId, 150);
+        file.SaveAnyChange();
+        file.WaitForTheSave();
     }
 
     [Test]

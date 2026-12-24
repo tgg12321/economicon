@@ -93,6 +93,73 @@ internal sealed class SettingsFileTests
     }
 
     [Test]
+    public void ReadWhatIsNowDeclared_ASettingDeclaredAfterTheFileWasRead_TakesWhatTheFileWasHoldingForIt()
+    {
+        WriteTheFile(
+            """{"formatVersion": 1, "settings": {"testmod:colours": 3, "testmod:palette": "warm"}}""");
+        var settings = Declared();
+        using var file = new SettingsFile(_folder, settings, _logger);
+        var colours = settings.DeclareWhole(new NamespacedId("testmod:colours"), 1, 8, 1);
+        var palette = settings.DeclareChoice(
+            new NamespacedId("testmod:palette"), ["cold", "warm"], @default: "cold");
+
+        var placed = file.ReadWhatIsNowDeclared();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(placed, Is.EqualTo(2));
+            Assert.That(colours.Value, Is.EqualTo(3));
+            Assert.That(palette.Chosen, Is.EqualTo("warm"));
+        });
+    }
+
+    [Test]
+    public void Save_WithAModsSettingsStillDeclaredNowhere_WritesThemBackSoTheyAreThereWhenTheModReturns()
+    {
+        WriteTheFile(
+            """{"formatVersion": 1, "settings": {"testmod:palette": "warm", "testmod:colours": 3}}""");
+        var settings = Declared();
+        using var file = new SettingsFile(_folder, settings, _logger);
+
+        settings.SetWhole(Scale, 150);
+        file.SaveAnyChange();
+        file.WaitForTheSave();
+
+        Assert.That(
+            File.ReadAllText(FilePath).ReplaceLineEndings("\n"),
+            Is.EqualTo(
+                """
+                {
+                  "formatVersion": 1,
+                  "settings": {
+                    "engine:interface-scale": 150,
+                    "engine:window-mode": "windowed",
+                    "testmod:colours": 3,
+                    "testmod:palette": "warm"
+                  }
+                }
+                """.ReplaceLineEndings("\n")));
+    }
+
+    [Test]
+    public void ReadWhatIsNowDeclared_AKeptValueOfTheWrongKindForTheSetting_LeavesItAtItsDefaultAndSaysWhy()
+    {
+        WriteTheFile("""{"formatVersion": 1, "settings": {"testmod:colours": "lots"}}""");
+        var settings = Declared();
+        using var file = new SettingsFile(_folder, settings, _logger);
+        var colours = settings.DeclareWhole(new NamespacedId("testmod:colours"), 1, 8, 1);
+
+        var placed = file.ReadWhatIsNowDeclared();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(placed, Is.Zero);
+            Assert.That(colours.Value, Is.EqualTo(1));
+            Assert.That(Logged(), Does.Contain("is a whole number, but the file holds the text"));
+        });
+    }
+
+    [Test]
     public void Save_AKeyThePlayerMovedAnActionOnto_WritesItBesideTheSettingsSortedByAction()
     {
         var settings = Declared();

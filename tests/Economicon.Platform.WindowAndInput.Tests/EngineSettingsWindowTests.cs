@@ -24,10 +24,13 @@ public sealed class EngineSettingsWindowTests
     // MoveTo asks of the window is worked out from the display's bounds alone.
     private static readonly Display Elsewhere = new("A screen to the right", new WindowPlace(4000, 0, 1920, 1080));
 
+    private const string Prefix = "economicon-engine-settings-window-tests-";
+
     private App _app = null!;
     private Window _window = null!;
     private PlayerSettings _settings = null!;
     private EngineSettings _engine = null!;
+    private string _folder = null!;
 
     [SetUp]
     public void OpenAWindowOverTheEnginesSettings()
@@ -36,6 +39,8 @@ public sealed class EngineSettingsWindowTests
         _window = new Window(_app, Title, Width, Height);
         _settings = new PlayerSettings();
         _engine = new EngineSettings(_settings, [.. _app.ListDisplays(), Elsewhere]);
+        _folder = Path.Combine(
+            Path.GetTempPath(), FormattableString.Invariant($"{Prefix}{Guid.NewGuid():N}"));
     }
 
     [TearDown]
@@ -43,6 +48,48 @@ public sealed class EngineSettingsWindowTests
     {
         _window.Dispose();
         _app.Dispose();
+
+        // A recursive delete cannot be undone, so it runs only on a path this fixture made: under the
+        // machine's temporary folder, named with this fixture's own prefix (CLAUDE.md, on deleting files).
+        var mine = Path.Combine(Path.GetTempPath(), Prefix);
+        if (!_folder.StartsWith(mine, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Not deleting '{_folder}': it is not a folder this test made.");
+        }
+
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Test]
+    public void ApplyAnyChange_AtTheNextStartOverTheSamePlayerFolder_PutsTheWindowBackAsTheLastRunLeftIt()
+    {
+        var where = PlayerFolder.At(_folder);
+        using (var lastRun = new SettingsFile(where, _settings))
+        {
+            _settings.SetChoice(EngineSettings.WindowModeId, "maximized");
+            _settings.SetChoice(EngineSettings.DisplayId, Elsewhere.Id);
+            _settings.SetWhole(EngineSettings.InterfaceScaleId, 150);
+            lastRun.SaveAnyChange();
+            lastRun.WaitForTheSave();
+        }
+
+        var atTheNextStart = new PlayerSettings();
+        var engine = new EngineSettings(atTheNextStart, [.. _app.ListDisplays(), Elsewhere]);
+        using var file = new SettingsFile(where, atTheNextStart);
+        var applied = engine.ApplyAnyChange(_window);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(engine.Mode, Is.EqualTo(WindowMode.Maximized));
+            Assert.That(engine.Display, Is.EqualTo(Elsewhere));
+            Assert.That(engine.InterfaceScalePercent, Is.EqualTo(150));
+            Assert.That(applied, Is.True, "the window this run opened is windowed on the first display");
+            Assert.That(_window.Mode, Is.EqualTo(WindowMode.Maximized));
+            Assert.That(file.SavesWritten, Is.Zero, "a start that changed nothing writes nothing");
+        });
     }
 
     [Test]

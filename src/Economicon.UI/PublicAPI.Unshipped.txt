@@ -1545,3 +1545,5 @@ static Economicon.UI.NeutralLook.PlotBackground.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.PlotGrid.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.PlotLabels.get -> Economicon.Render.Rgba
 virtual Economicon.UI.WidgetType.BlocksPointer(Economicon.UI.WidgetTree! tree, int widget) -> bool
+Economicon.UI.TextLibrary.UseTheLanguageSetting(Economicon.Platform.PlayerSettings! settings, Economicon.Platform.SettingsFile? file = null) -> Economicon.Platform.ChoiceSetting!
+static Economicon.UI.TextLibrary.LanguageSettingId.get -> Economicon.Core.NamespacedId

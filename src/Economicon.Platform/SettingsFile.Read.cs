@@ -151,6 +151,12 @@ public sealed partial class SettingsFile
 
         if (!_settings.TryFind(new NamespacedId(entry.Name), out var slot))
         {
+            if (KeptForWhateverDeclaresIt(entry.Value) is not { } kept)
+            {
+                return $"Setting '{entry.Name}' holds {Described(entry.Value)}, which is no setting's value.";
+            }
+
+            _notDeclaredYet[new NamespacedId(entry.Name)] = kept;
             SayNothingDeclaredIt(entry.Name);
             return null;
         }
@@ -180,6 +186,31 @@ public sealed partial class SettingsFile
         return _settings.TrySetChoice(slot, value.GetString()!);
     }
 
+    // The value as it stands in the file, for a setting nothing has declared yet: a number or an option, the
+    // two a setting may hold. Null where it is neither, which no run could ever place.
+    private static KeptValue? KeptForWhateverDeclaresIt(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Number when value.TryGetInt64(out var number) => new KeptValue(number, null),
+        JsonValueKind.String => new KeptValue(null, value.GetString()),
+        _ => null,
+    };
+
+    // A value the file was holding put into the setting something has now declared. The kind is checked
+    // again here, because the run that wrote the file may have declared the ID as the other kind.
+    private string? NowThatItIsDeclared(SettingSlot slot, KeptValue kept)
+    {
+        if (kept.Number is { } number)
+        {
+            return slot.Kind == SettingKind.Whole
+                ? _settings.TrySetWhole(slot, number)
+                : $"Setting '{slot.Id}' is a choice, but the file holds the number {number}.";
+        }
+
+        return slot.Kind == SettingKind.Choice
+            ? _settings.TrySetChoice(slot, kept.Option!)
+            : $"Setting '{slot.Id}' is a whole number, but the file holds the text \"{kept.Option}\".";
+    }
+
     private void KeepTheFileAside()
     {
         try
@@ -201,6 +232,12 @@ public sealed partial class SettingsFile
         Say(why);
         KeepTheFileAside();
     }
+
+    /// <summary>
+    /// What the file holds for a setting nothing has declared yet: a number or an option, whichever it was
+    /// written as. Kept until something declares the ID, and written back out until then.
+    /// </summary>
+    private readonly record struct KeptValue(long? Number, string? Option);
 
     // What a value in the file is, in the words the player's log reads rather than the format's.
     private static string Described(JsonElement value) => value.ValueKind switch

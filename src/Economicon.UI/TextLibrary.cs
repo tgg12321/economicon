@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using Economicon.Core;
+using Economicon.Platform;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.UI;
@@ -48,6 +49,12 @@ public sealed partial class TextLibrary
     /// <summary>The def type ID a language def is registered under.</summary>
     public static NamespacedId LanguageDefType => new("engine:ui-language");
 
+    /// <summary>
+    /// The player setting the language is chosen by, declared over the languages the loaded packs brought
+    /// (<see cref="UseTheLanguageSetting"/>).
+    /// </summary>
+    public static NamespacedId LanguageSettingId => new("economicon:language");
+
     /// <summary>The languages the loaded packs declared, one per code, sorted by code.</summary>
     public ImmutableArray<PackLanguage> Languages => Volatile.Read(ref _loaded).Languages;
 
@@ -75,6 +82,42 @@ public sealed partial class TextLibrary
     /// this where it shows its other counts: a number above zero is a buffer or a wording to look at.
     /// </summary>
     public int CutTexts => Volatile.Read(ref _cutTexts);
+
+    /// <summary>
+    /// Declares the language as one of the player's own settings, over the languages the loaded packs
+    /// brought, and puts the one the player chose in use. A game calls this once its content has loaded,
+    /// because the options are the loaded languages, which is also why the language cannot be declared
+    /// before the player's file is read: <paramref name="file"/> is asked for what it was holding for this
+    /// setting first, so the language in use is the one the last run was left in.
+    /// </summary>
+    /// <param name="settings">The run's player settings, which must not have the language declared already.</param>
+    /// <param name="file">
+    /// The player's settings file, if there is one. With none, the language in use is the one every text
+    /// falls back to, which is what a tool and a test that have no file want.
+    /// </param>
+    /// <returns>The setting, for whoever shows the player the languages there are.</returns>
+    /// <exception cref="InvalidOperationException">No loaded pack declares a language to choose from.</exception>
+    /// <exception cref="ArgumentException">Something has already declared the language setting.</exception>
+    public ChoiceSetting UseTheLanguageSetting(PlayerSettings settings, SettingsFile? file = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var loaded = Volatile.Read(ref _loaded);
+        if (loaded.Languages.IsDefaultOrEmpty)
+        {
+            throw new InvalidOperationException(
+                "No loaded pack declares a language, so there is none for the player to choose. Load the "
+                + "content before the language setting is declared.");
+        }
+
+        var language = settings.DeclareChoice(
+            LanguageSettingId,
+            [.. loaded.Languages.Select(static each => each.Code)],
+            CodeOf(loaded, loaded.Default),
+            SettingEffect.AtTheNextStart);
+        file?.ReadWhatIsNowDeclared();
+        Choose(language.Chosen);
+        return language;
+    }
 
     /// <summary>
     /// Puts the wordings of <paramref name="language"/> in use, for every text a widget asks for from now on.

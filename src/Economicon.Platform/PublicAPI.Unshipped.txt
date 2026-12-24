@@ -524,3 +524,4 @@ Economicon.Platform.WholeSetting.Effect.get -> Economicon.Platform.SettingEffect
 Economicon.Platform.InputBindings.InputBindings(Economicon.Platform.PlayerSettings? player = null) -> void
 Economicon.Platform.InputBindings.Rebind(Economicon.Core.NamespacedId action, Economicon.Platform.Key key) -> void
 Economicon.Platform.InputBindings.ResetBinding(Economicon.Core.NamespacedId action) -> bool
+Economicon.Platform.SettingsFile.ReadWhatIsNowDeclared() -> int
