@@ -123,7 +123,10 @@ public sealed partial class ScreenLibrary
 
     // A parent's children must all be added together, because the tree keeps them in one span
     // (WidgetTree.Add), so the widgets are added holder by holder rather than branch by branch: the screen's
-    // root first, then each widget already added in the order it was added. Answers where each of them went.
+    // root first, then each widget already added in the order it was added. The screen's widgets are grouped
+    // by their holder once rather than scanned again for each holder, so a screen of thousands of widgets
+    // costs no more per widget to open than a small one (work/m5-layout-files/progress.md, T14). Answers
+    // where each of them went.
     private Dictionary<NamespacedId, int> AddTheWidgets(
         WidgetTree tree,
         PackWidget[] widgets,
@@ -132,19 +135,14 @@ public sealed partial class ScreenLibrary
         ScreenBindings? bindings)
     {
         var added = new Dictionary<NamespacedId, int>(widgets.Length);
-        var toFill = new Queue<NamespacedId?>();
-        toFill.Enqueue(null);
+        var (roots, held) = TheWidgetsByTheirHolder(widgets);
+        var toFill = new Queue<(int Into, List<PackWidget> Widgets)>();
+        toFill.Enqueue((WidgetTree.Root, roots));
         while (toFill.Count > 0)
         {
-            var holder = toFill.Dequeue();
-            var into = holder is { } held ? added[held] : WidgetTree.Root;
-            foreach (var widget in widgets)
+            var (into, children) = toFill.Dequeue();
+            foreach (var widget in children)
             {
-                if (!Nullable.Equals(widget.Holder, holder))
-                {
-                    continue;
-                }
-
                 var type = _types.TypeOf(widget.Kind);
                 var binding = new WidgetBinding
                 {
@@ -162,11 +160,41 @@ public sealed partial class ScreenLibrary
                     widget.Id.ToString());
                 added[widget.Id] = at;
                 type?.Bind(tree, at, binding);
-                toFill.Enqueue(widget.Id);
+                if (held.TryGetValue(widget.Id, out var itsOwn))
+                {
+                    toFill.Enqueue((at, itsOwn));
+                }
             }
         }
 
         return added;
+    }
+
+    // The screen's own root widgets, which no widget holds, and every other widget under the widget that
+    // holds it, each group in the order the packs declared them.
+    private static (List<PackWidget> Roots, Dictionary<NamespacedId, List<PackWidget>> Held)
+        TheWidgetsByTheirHolder(PackWidget[] widgets)
+    {
+        var roots = new List<PackWidget>();
+        var held = new Dictionary<NamespacedId, List<PackWidget>>();
+        foreach (var widget in widgets)
+        {
+            if (widget.Holder is not { } holder)
+            {
+                roots.Add(widget);
+                continue;
+            }
+
+            if (!held.TryGetValue(holder, out var its))
+            {
+                its = [];
+                held[holder] = its;
+            }
+
+            its.Add(widget);
+        }
+
+        return (roots, held);
     }
 
     // The box the file asked for, checked as the screen was loaded: a width or a height nothing wrote is a

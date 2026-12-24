@@ -23,7 +23,9 @@ public sealed partial class ScreenLibrary
     // ever reach them; a widget nested past MostNesting is a file nesting far deeper than any screen needs.
     // Both come out of one walk from each widget up through its holders.
     private static void ReportWidgetsHeldTooDeepOrInACircle(
-        List<(BoundDef Def, PackWidget Widget)> widgets, List<ContentError> faults)
+        List<(BoundDef Def, PackWidget Widget)> widgets,
+        Dictionary<NamespacedId, PackWidget> named,
+        List<ContentError> faults)
     {
         // Every widget of a circle is held by itself around it, so the walk below finds the circle again from
         // each of them. One mistake reads as one fault, so the widgets of a circle already reported are kept
@@ -40,14 +42,14 @@ public sealed partial class ScreenLibrary
             var walked = widget;
             for (var depth = 0; depth <= MostNesting; depth++)
             {
-                if (walked.Holder is not { } holder || TheWidgetNamed(widgets, holder) is not { } next)
+                if (walked.Holder is not { } holder || named.GetValueOrDefault(holder) is not { } next)
                 {
                     break;
                 }
 
                 if (next.Id.Equals(widget.Id))
                 {
-                    KeepTheCircleFrom(widget, widgets, inACircleAlready);
+                    KeepTheCircleFrom(widget, named, inACircleAlready);
                     faults.Add(Fault(
                         def.WhereOf(HolderField) ?? def.Where,
                         def.Id,
@@ -77,13 +79,13 @@ public sealed partial class ScreenLibrary
     // started, so following the holders from here comes back here, and the set stops the walk.
     private static void KeepTheCircleFrom(
         PackWidget widget,
-        List<(BoundDef Def, PackWidget Widget)> widgets,
+        Dictionary<NamespacedId, PackWidget> named,
         HashSet<NamespacedId> inACircleAlready)
     {
         var walked = widget;
         while (inACircleAlready.Add(walked.Id))
         {
-            if (walked.Holder is not { } holder || TheWidgetNamed(widgets, holder) is not { } next)
+            if (walked.Holder is not { } holder || named.GetValueOrDefault(holder) is not { } next)
             {
                 return;
             }

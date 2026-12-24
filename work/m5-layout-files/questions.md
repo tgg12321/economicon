@@ -173,6 +173,23 @@ fixture untouched.
 **To change it later:** `EconOfItsOwn` and the three asserts in `ValidateAPackOfScreens` would be rewritten;
 nothing in `src/` depends on it.
 
+## A11 (T14, 2026-12-24): The speed of opening a big screen is proven by its shape, not by a timing on your PC
+**Question:** T14's first acceptance item reads `econ bench engine --only engine:screen-open-under-load`
+against the goal's 13.9 ms frame and 250 ms first frame. goal.md's *Performance* holds every timing on this
+PC until the 2026-12-22 pause is lifted and puts them in the last task, never run early. Which governs?
+**Options:**
+- goal.md, so the bench is not run here: the task proves the cost per widget no longer grows with the screen,
+  by a probe that opens the screen at two sizes a doubling apart and by before-and-after numbers at four
+  sizes, and the budget verdict itself stays in T10 with the goal's other held measurements. Nothing about the
+  budget is claimed from this session.
+- The task's own item, so the bench is run once here: it would answer the budget now, but it is exactly the
+  heavy timing run the owner paused, and goal.md says those are "never run early and never counted as passed".
+**Chosen:** goal.md. A plan item cannot overrule the goal the owner approved (workflow doc, *Stop for the
+owner*), and the pause is his. The work the item asked for is all done and measured; only the verdict against
+13.9 ms and 250 ms waits for T10 and his quiet window.
+**To change it later:** Nothing to redo. Running `econ bench engine --only engine:screen-open-under-load
+--json` once the pause lifts answers the budget; the fix and its probe are already in.
+
 ## Q1 (T4, 2026-12-24): When a file has two sorts of mistake, should both come in one go?
 **Decision:** Should a file with two sorts of mistake report them all at once, or keep reporting the first sort first?
 

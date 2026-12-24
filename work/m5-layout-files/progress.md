@@ -1334,3 +1334,75 @@ keep the ID on the add. T14 and T15 are what stands between this goal and its se
 
 `ScreenLoadThreadTests` counted the frames that happened to land beside a load and got none on a busy PC. It now holds one
 widget's check open until a frame that started after it was drawn, so it asks the same question whatever the PC is doing.
+
+## 2026-12-24 — T14: a screen costs the same per widget however big it is
+
+**What changed.** Four scans over the whole screen, one per widget, are gone.
+
+- `ScreenLibrary.AddTheWidgets` grouped the screen's widgets by their holder once (`TheWidgetsByTheirHolder`)
+  instead of walking the whole screen again for every holder it filled. The walk is still breadth-first,
+  holder by holder, and each group keeps the order its packs declared it in, so the tree a screen builds is
+  the same tree, widget for widget and ID for ID, as before.
+- The load's three per-widget lookups now read a dictionary built once: `TheWidgetsByTheirId` for the holder
+  and tooltip checks (`ReportAWidgetThatIsNotThere`) and the nesting walk (`ScreenLibrary.Nesting.cs`), and
+  `TheScreensByTheirId` for "is this screen declared" and for the binding checks, which had a `screens.Any`
+  and a `TheScreenNamed` walk per widget. `TheWidgetNamed` and `TheScreenNamed` are deleted.
+
+Two defs of one ID are the content database's own fault to report, so both indexes keep the first of each,
+which is the widget a walk would have found. No dictionary is ever enumerated: order comes from the widget
+list and from the queue, so a load reports the same faults in the same order on every machine.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` — `GREEN in 134.2s`, the same eleven review notes as
+before and no new ones. `ScreenScaleTests` (new, `[Category("Slow")]`, `tests/Economicon.UI.Tests`):
+`Load_AScreenOfTwiceTheWidgets_CostsAboutTwiceAsMuchAndNoMore` is the probe and
+`LoadAndOpen_ScreensOfEverySizeTheGoalNames_HoldEveryWidgetAndSayWhatTheyCost` the four-size report. Every
+other screen test — kind by kind, bindings, the data mod, the C# mod, the allocation passes — is unchanged and
+green, so a warmed frame of an open screen still allocates 0 bytes.
+
+**The numbers, Release, this PC, with the owner's machine busy (the gate reported other programs using 43% of
+it).** Each figure is the shortest of five attempts; an opening is the shortest of five runs of ten openings,
+measured from a settled heap, because a single opening of a millisecond or two is close to the clock's noise.
+
+| Widgets | Read before | Read after | Open before | Open after |
+|---------|-------------|------------|-------------|------------|
+| 1,250 | 23.5 ms (0.0188 a widget) | 12.4 ms (0.0099) | 8.3 ms (0.0066 a widget) | 0.2 ms (0.0002) |
+| 2,500 | 51.1 ms (0.0204) | 15.1 ms (0.0061) | 33.7 ms (0.0135) | 0.4 ms (0.0002) |
+| 5,000 | 138.1 ms (0.0276) | 24.5 ms (0.0049) | 131.4 ms (0.0263) | 0.9 ms (0.0002) |
+| 10,000 | 517.0 ms (0.0517) | 44.2 ms (0.0044) | 576.2 ms (0.0576) | 2.0 ms (0.0002) |
+
+Before, the cost per widget tripled from 1,250 to 10,000 widgets in both stages. After, opening costs 0.0002 ms
+a widget at every one of the four sizes and reading *falls* per widget (0.0099 to 0.0044) as the pack's own
+fixed cost spreads over more of them. A 5,000-widget screen is built in 0.9 ms, against a 13.9 ms frame.
+
+**The probe, and that it catches the revert.** The probe reads 10,000 and 20,000 widgets, not 5,000 and
+10,000: the arrays a tree of 5,000 widgets keeps are small enough for the runtime to hold beside short-lived
+objects and those of 10,000 are not, so a doubling from 5,000 measures that crossing as much as the work (it
+read 4.6 at one point with the fix in). Past it the doubling is steady: three runs in a row gave 1.98, 1.95
+and 1.98 for reading and 2.47, 2.47 and 2.41 for opening, against a limit of 3.2 (`MostOfTwice` 1.6, twice
+over). With `src/Economicon.UI` reverted to `HEAD` and the test left as it is, both assertions fail: reading
+3.83 (1692.9 ms against 441.7) and opening 4.06 (2183.0 ms against 538.2). The limit sits a quarter below the
+4.0 a cost that grows with the screen gives and a quarter above the 2.5 it gives now, which is why the probe
+takes the shortest of several attempts rather than an average: another program on the PC can only ever make a
+pass longer.
+
+**What was looked at, not only the tests.** A pack of a 5,000-widget screen (a column, 250 rows of 20 text
+widgets) written into a scratch folder and read by the engine's own tool:
+`econ content validate <pack> --json` exits 0, reports `"ok":true`, no faults, and
+`"screens":{"total":1,...,"shown":[{"id":"bigscreen:main","pack":"bigscreen","file":"defs/screens.json","line":2,"view":null}]}`.
+On the way there, a stray comma in the generated file came back as
+`binding / stray-character / bigscreen / defs/screens.json / line 2 / column 55`, so a big pack's faults still
+carry their place. The scratch folder was removed afterwards.
+
+**The budget verdict is still T10's.** T14's first acceptance item asks for
+`econ bench engine --only engine:screen-open-under-load --json` against 13.9 ms and 250 ms. goal.md's
+*Performance* holds every timing on this PC until the owner lifts the 2026-12-22 pause and says those are
+never run early, so the bench was not run; the item's own work — the fix, the probe, the before-and-after
+numbers — is done and above. Recorded as **A11**.
+
+**Follow-ups noticed (not tasks).**
+- `ScreenLibrary.Open` still asks `loaded.Widgets.Where(widget => widget.Screen.Equals(screen))` of every
+  widget of every screen in the load. That is linear in the load, not in the screen, so it costs nothing at
+  the sizes here; a game with a hundred screens open and close pays for all of them on each open.
+- `ReportLooksAndWordingsNothingDeclares` asks `AnyStyleSets` per widget, which walks every style def of the
+  load. It grows with widgets times styles, so a themed 5,000-widget screen would pay for it; nothing the goal
+  loads has enough styles for it to show.

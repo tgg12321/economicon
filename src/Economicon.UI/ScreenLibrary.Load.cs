@@ -78,10 +78,13 @@ public sealed partial class ScreenLibrary
             }
         }
 
+        // The checks below name widgets and screens by ID, and look them up rather than walk the load.
+        var declared = TheScreensByTheirId(screens);
+        var named = TheWidgetsByTheirId(widgets);
         ReportLooksAndWordingsNothingDeclares(widgets, styled, worded, found);
-        ReportScreensAndHoldersThatAreNotThere(screens, widgets, found);
-        ReportWidgetsHeldTooDeepOrInACircle(widgets, found);
-        ReportBindingsAndCommandsNoViewModelHas(screens, widgets, found);
+        ReportScreensAndHoldersThatAreNotThere(declared, widgets, named, found);
+        ReportWidgetsHeldTooDeepOrInACircle(widgets, named, found);
+        ReportBindingsAndCommandsNoViewModelHas(declared, widgets, found);
         if (found.Count > 0)
         {
             ReportInFileOrder(found, faults);
@@ -259,13 +262,14 @@ public sealed partial class ScreenLibrary
     // screen: without either it is on no screen anything can open, and the ID named is almost always a typo
     // for one that is there.
     private static void ReportScreensAndHoldersThatAreNotThere(
-        List<BoundScreen> screens,
+        Dictionary<NamespacedId, BoundScreen> declared,
         List<(BoundDef Def, PackWidget Widget)> widgets,
+        Dictionary<NamespacedId, PackWidget> named,
         List<ContentError> faults)
     {
         foreach (var (def, widget) in widgets)
         {
-            if (!screens.Any(screen => screen.Screen.Id.Equals(widget.Screen)))
+            if (!declared.ContainsKey(widget.Screen))
             {
                 faults.Add(Fault(
                     def.WhereOf(ScreenField) ?? def.Where,
@@ -276,12 +280,12 @@ public sealed partial class ScreenLibrary
 
             if (widget.Holder is { } holder)
             {
-                ReportAWidgetThatIsNotThere(def, widget, widgets, holder, HolderField, "held by", faults);
+                ReportAWidgetThatIsNotThere(def, widget, named, holder, HolderField, "held by", faults);
             }
 
             if (widget.BelongsTo is { } about)
             {
-                ReportAWidgetThatIsNotThere(def, widget, widgets, about, BelongsToField, "about", faults);
+                ReportAWidgetThatIsNotThere(def, widget, named, about, BelongsToField, "about", faults);
             }
         }
     }
@@ -291,17 +295,17 @@ public sealed partial class ScreenLibrary
     private static void ReportAWidgetThatIsNotThere(
         BoundDef def,
         PackWidget widget,
-        List<(BoundDef Def, PackWidget Widget)> widgets,
-        NamespacedId named,
+        Dictionary<NamespacedId, PackWidget> named,
+        NamespacedId id,
         string field,
         string role,
         List<ContentError> faults)
     {
-        var message = TheWidgetNamed(widgets, named) switch
+        var message = named.GetValueOrDefault(id) switch
         {
-            null => $"'{named}' is no widget any pack of this load declares.",
+            null => $"'{id}' is no widget any pack of this load declares.",
             { Screen: var on } when !on.Equals(widget.Screen) =>
-                $"'{named}' is a widget of screen '{on}', and a widget is {role} one of its own screen, "
+                $"'{id}' is a widget of screen '{on}', and a widget is {role} one of its own screen, "
                     + $"which is '{widget.Screen}'.",
             _ => null,
         };
@@ -313,18 +317,31 @@ public sealed partial class ScreenLibrary
         }
     }
 
-    private static PackWidget? TheWidgetNamed(
-        List<(BoundDef Def, PackWidget Widget)> widgets, NamespacedId id)
+    // The load's widgets by the ID their def was written under, and its screens by theirs, so a screen of
+    // thousands of widgets costs no more per widget to check than a small one
+    // (work/m5-layout-files/progress.md, T14). Two defs of one ID are the content database's own fault to
+    // report, so the first of them is kept here, which is the one a walk over the load would have found.
+    private static Dictionary<NamespacedId, PackWidget> TheWidgetsByTheirId(
+        List<(BoundDef Def, PackWidget Widget)> widgets)
     {
+        var named = new Dictionary<NamespacedId, PackWidget>(widgets.Count);
         foreach (var (_, widget) in widgets)
         {
-            if (widget.Id.Equals(id))
-            {
-                return widget;
-            }
+            named.TryAdd(widget.Id, widget);
         }
 
-        return null;
+        return named;
+    }
+
+    private static Dictionary<NamespacedId, BoundScreen> TheScreensByTheirId(List<BoundScreen> screens)
+    {
+        var declared = new Dictionary<NamespacedId, BoundScreen>(screens.Count);
+        foreach (var screen in screens)
+        {
+            declared.TryAdd(screen.Screen.Id, screen);
+        }
+
+        return declared;
     }
 
     private static ContentError Fault(

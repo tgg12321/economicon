@@ -18,7 +18,7 @@ public sealed partial class ScreenLibrary
     // <i>Decisions already made</i>. The kind of value the widget shows is checked against the kind the
     // property holds for the same reason.
     private void ReportBindingsAndCommandsNoViewModelHas(
-        List<BoundScreen> screens,
+        Dictionary<NamespacedId, BoundScreen> declared,
         List<(BoundDef Def, PackWidget Widget)> widgets,
         List<ContentError> faults)
     {
@@ -31,7 +31,7 @@ public sealed partial class ScreenLibrary
 
             // A widget whose screen is not there was reported already, and the names of a screen that is not
             // there could be checked against nothing.
-            if (TheScreenNamed(screens, widget.Screen) is not { } on)
+            if (declared.GetValueOrDefault(widget.Screen) is not { } on)
             {
                 continue;
             }
@@ -269,19 +269,6 @@ public sealed partial class ScreenLibrary
                 ContentErrorKind.UnknownBinding,
                 $"Widget '{widget.Id}' names '{name}', and screen '{on.Screen.Id}' names no view model for "
                     + "its widgets to read."));
-        }
-
-        return null;
-    }
-
-    private static BoundScreen? TheScreenNamed(List<BoundScreen> screens, NamespacedId id)
-    {
-        foreach (var screen in screens)
-        {
-            if (screen.Screen.Id.Equals(id))
-            {
-                return screen;
-            }
         }
 
         return null;
