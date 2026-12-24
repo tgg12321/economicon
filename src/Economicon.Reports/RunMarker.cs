@@ -35,6 +35,13 @@ internal sealed record RunMarker
     /// </summary>
     private static readonly TimeSpan SameProcess = TimeSpan.FromSeconds(2);
 
+    // Read once: none of the three changes while a process runs, and a run publishes itself again whenever a
+    // save or a mod changes what its report would hold - which is no place to ask the operating system
+    // anything or to hash anything again.
+    private static readonly int ThisProcess = Environment.ProcessId;
+    private static readonly DateTimeOffset ThisProcessStarted = StartOfThisProcess();
+    private static readonly string ThisMachine = FingerprintOf(Environment.MachineName);
+
     private const string FormatVersion_ = "formatVersion";
     private const string MachineFingerprint_ = "machineFingerprint";
     private const string ProcessId_ = "processId";
@@ -83,9 +90,9 @@ internal sealed record RunMarker
     /// </summary>
     internal static RunMarker OfThisRun(CrashedRun run, string? logFile) => new()
     {
-        ProcessId = Environment.ProcessId,
-        ProcessStartedAt = StartOfThisProcess(),
-        MachineFingerprint = FingerprintOfThisMachine(),
+        ProcessId = ThisProcess,
+        ProcessStartedAt = ThisProcessStarted,
+        MachineFingerprint = ThisMachine,
         Engine = EngineBuild.OfThisEngine(),
         Facts = run.Facts,
         Machine = run.Machine,
@@ -98,11 +105,12 @@ internal sealed record RunMarker
     /// may send on and the marker sits in the folder reports go in, so nothing here is the name itself
     /// (goal.md, "Private by default"); half a SHA-256 is far more than enough to tell two PCs apart.
     /// </summary>
-    internal static string FingerprintOfThisMachine()
+    internal static string FingerprintOfThisMachine() => ThisMachine;
+
+    private static string FingerprintOf(string machineName)
     {
         const int Digits = 32;
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.MachineName)))
-            [..Digits];
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(machineName)))[..Digits];
     }
 
     /// <summary>Writes the marker to <paramref name="file"/>, whole, as one object.</summary>

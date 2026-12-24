@@ -54,3 +54,42 @@ context, which is where one belongs.
 **To change it later:** Give `Economicon.Reports` a record shaped like the manifest and a serializer context
 over it, serialize into the buffer the writer already holds, and warm the context when the guard is
 installed. The manifest's shape and `formatVersion` would not change, so nothing that reads a report would.
+
+## A3 (T5, 2026-12-24): A run that is killed is noticed by a small file it leaves, not by a lock it holds
+
+**Question:** How does the next start tell that the run a marker belongs to is really gone, rather than still
+running?
+
+**Options:**
+- *The process id alone.* An id is given out again once the process that held it has gone, so a marker of a
+  run that ended weeks ago can name a process that is running now. Known to bite in practice.
+- *A lock the operating system drops when a process dies.* The strongest answer, but it cannot be the marker
+  itself - the marker is rewritten while the run goes on and read by the next start, and a file held open for
+  writing is neither of those - so it would mean a second file beside it, and it still says nothing about a
+  marker that came from another machine.
+- *The process id together with the time that process started, and a fingerprint of the machine (chosen).*
+
+**Chosen:** The id with the start time: both come from the operating system's own answer for that id, so an id
+given out again answers a different start time and the run is known to have ended. Where this process may not
+ask about that id at all, the marker is left alone and recorded rather than reported as a crash. The full
+comparison and its sources are the decision record in progress.md.
+
+**To change it later:** A lock file beside the marker, opened for the life of the run, and a change to one
+method (`RunMarker.IsStillRunning`). Nothing a reader of a report sees would change.
+
+## A4 (T5, 2026-12-24): The report of a killed run holds the last 256 KiB of that run's log
+
+**Question:** How much of the log file of a run that was killed goes into its report?
+
+**Options:**
+- *All of it.* A long run's log is hundreds of megabytes; copying it at the next start would make a report
+  something nobody can send on, and the copy would hold up the start.
+- *The last 256 KiB, cut at a line (chosen).* The same order of evidence as the ring a running run keeps in
+  memory, and the end of a log is the part that says what the run was doing when it died. Cut at a line
+  because half a line of JSON is one no reader of a log can parse.
+- *Name the file instead of copying it.* The report would then point outside itself at a file that may be
+  deleted, moved or private, and a report has to be a thing that can be sent whole.
+
+**Chosen:** The last 256 KiB, with the manifest saying how many bytes reached the report or why none did.
+
+**To change it later:** One constant (`CrashReport.LogBytesKept`). The manifest's shape does not change.

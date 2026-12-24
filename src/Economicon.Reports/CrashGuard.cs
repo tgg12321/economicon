@@ -177,8 +177,8 @@ public sealed class CrashGuard : IDisposable
         };
         AppDomain.CurrentDomain.UnhandledException += guard._onUnhandled;
 
-        // The marker of this run, written here rather than handed to the pool: a run killed a moment after it
-        // started has to have left one, and nothing has drawn a frame yet.
+        // The marker of this run, written on this thread rather than left to the marker's own: a run killed a
+        // moment after it started has to have left one, and nothing has drawn a frame yet.
         guard._marker.Write(guard.RunAsItCrashed(), logFile: null);
         return guard;
     }

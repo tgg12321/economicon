@@ -555,3 +555,126 @@ the save is a real file.
 - The stack trace in a report still holds the path the build came from (T3's follow-up, still T6's).
 - Nothing in `src` hands the guard a ring, a machine with graphics, a save or a command log yet except the
   smoke program; T9 wires the host.
+
+## 2026-12-24, T5: Notice a crash that no code can catch
+
+A run now leaves a marker file in the reports folder while it runs (`RunMarker`, `RunMarkerFile`), and every
+start reads the markers it finds before writing its own (`MarkersLeftBehind`, called from `CrashGuard.Install`).
+A marker whose run is gone becomes a report written from what is on disk - what the run had loaded, the machine
+it was on, the engine it was running, the save it can be sent back to and the end of its log file - marked
+`"uncleanExit": true` with `"error": null`, `"thread": null` and `"tick": null`, because nothing in that process
+ever caught anything. A normal exit removes the marker (`CrashGuard.Dispose`) and so does a crash that managed
+to write its own report, so neither leaves anything for the next start. A game reads
+`CrashGuard.RunsThatDidNotEnd` (the report folder and the way back for each) and `CrashGuard.MarkersIgnored`
+(a line per marker left alone and why); the smoke program prints both, which is how a start's own view of them
+is seen from outside until T8 and T9 wire the CLI and the host.
+
+### Decision: how a start tells whether the run a marker belongs to is still alive (T5, 2026-12-24)
+**Options:**
+- *The process id alone.* Simplest, and wrong: an id is given out again once the process that held it is
+  gone, so on a machine that has been up for weeks a marker of a long-dead run looks alive (and the reverse -
+  a server whose stale lock held an id later given to itself - is a reported bug in 389 Directory Server,
+  pagure.io/389-ds-base/pull-request/50990). Prometheus issue 2689 and several pid-file libraries all add a
+  liveness check for exactly this reason.
+- *A lock the operating system drops when the process dies* (an exclusive open, or `flock`). The strongest
+  answer - raw.org argues a pid file is not a lock precisely because ids are recycled - but it cannot be the
+  marker itself: the marker is rewritten as the run goes on and read by the next start, and a file held open
+  for writing is neither. It would mean a second file beside the marker, and it says nothing about a marker
+  that arrived from another machine in a folder a game pointed at a synchronised drive.
+- *The process id with the time that process started (chosen).* Both come from the operating system's own
+  answer for that id, so an id given out again answers a different start time and the run is known to be gone.
+  A marker also carries a fingerprint of the machine, so a marker from another machine is never read as a
+  process id here.
+
+**Sources:** https://pagure.io/389-ds-base/pull-request/50990 (a stale lock whose id was given out again),
+https://github.com/prometheus/prometheus/issues/2689 (a lock removed once its process is known dead),
+https://raw.org/software/programming/write-a-pid-file-in-bash/ (a pid file is not a lock).
+
+**Chosen:** The id with the start time, and a fingerprint of the machine beside it. It needs no second file, it
+works where a reports folder is shared between machines, and the one case it cannot answer - a process this one
+may not ask about, because the id now belongs to the system's own - is recorded as a marker left alone rather
+than reported as a crash, which is the safe way to be wrong. Reversing it would mean a lock file beside the
+marker and is a change to one method (`RunMarker.IsStillRunning`).
+
+### Decision: how the marker is kept up to date without the frame thread ever waiting (T5, 2026-12-24)
+**Options:**
+- *A work item on the thread pool.* No thread of its own, and what the first draft did. Measured to be the
+  wrong choice here: a pool is shared with whatever else the game is doing and with whatever is going wrong,
+  and the marker is the only record of a run that cannot report itself. Written up as an experiment below.
+- *A thread of the marker's own (chosen).* One background thread per process, as the log's own writer already
+  is (`Economicon.Core.LogStreamWriter`): it waits on an event, writes the last picture the run published, and
+  ends when the marker is taken away. A publish is a reference written and an event set - no allocation, no
+  wait - so a save written from the frame thread never touches a disk.
+
+**Sources:** the experiment in this entry (a marker frozen for the whole of a 90-second wait, 1 run in 3), and
+the repo's own precedent for a writer thread beside a file that must keep up with a running game.
+
+**Chosen:** A thread of its own. It costs one background thread in a process that already runs several, and it
+owes nothing to the health of the pool at the moment a run is in trouble.
+
+### What the markers cost a frame and a tick
+`AGuardWatchingARunThatIsWell_PerFrameAndPerTick_AllocatesNothing` measures 1,000 runs of what a frame and a
+tick ask a guard for with a marker live on disk: 0 bytes. With `guard.SaveWritten(...)` added to the measured
+work it reads 1,632,000 bytes, so the test would catch a marker published per frame.
+
+### The defect this task found and fixed
+A marker update could be lost for the rest of a run. `File.Move(..., overwrite: true)` over a file that
+anything has open throws `UnauthorizedAccessException`, not `IOException`, so the first read of a marker by
+anything at all - the next start's own scan, a tool, a test - aborted that write, and with writes coalesced the
+marker then stayed as it was. Seen as 1 smoke run in 3 reporting a killed run with no way back; proved in
+`Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile`, which fails against the old code. The write now
+waits a quarter of a second for the reader to let go, and then takes the name away and moves into it; the
+engine's own read of a marker shares it for replacing so that a scan never costs a live run its marker.
+
+### Evidence
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 131.0s (build 46.5s, fast tests 79.4s, guard scan 5.1s),
+with no new notes. 77 tests in `Economicon.Reports.Tests`, 26 in `CrashSmokeTests`. The kill tests were run
+six times in a row green after the fix (one in three failed before it). One test per acceptance:
+`Write_AsARunStarts_LeavesOneMarkerHoldingWhatThatRunsReportIsMadeOf`,
+`Publish_FromTheThreadTheRunIsOn_WritesTheMarkerOnAnotherThread` and
+`AGuardWatchingARunThatIsWell_PerFrameAndPerTick_AllocatesNothing` (1);
+`Run_KilledByItsProcessId_IsReportedByTheNextStartFromWhatIsOnDisk`,
+`Install_AfterARunThatWasKilled_WritesAReportFromWhatThatRunLeftOnDisk` and
+`Install_AfterARunThatWasKilled_PutsTheEndOfThatRunsLogInTheReport` (2);
+`Run_ThatEndedProperly_LeavesNothingForTheNextStartToReport`,
+`Run_ThatCrashedAndLeftAReport_LeavesNothingForTheNextStartToReport` and
+`Install_TwiceAfterOneRunThatWasKilled_ReportsItOnlyOnce` (3);
+`Run_KilledWhileAnotherIsStillGoing_IsTheOnlyRunTheNextStartReports`,
+`Install_WhileAnotherRunIsStillGoing_ReportsNothingAndLeavesThatRunsMarkerAlone`,
+`Install_WhereAMarkerCameFromARunOnAnotherMachine_LeavesItAloneAndSaysSo`,
+`Install_WhereAFileIsNoMarkerThisBuildCanRead_LeavesItAloneAndSaysSo` and
+`Claim_OfOneMarkerByTwoStarts_IsWonOnceAndLeavesTheOtherNothing` (4).
+
+**Looked at, not only tested.** Started a run that waits to be killed, killed it from outside by its process
+id, and ran the next start: it printed "A run did not end properly. Its report is in ..." and "The way back
+from it is ...", left one report folder holding `crash.json` and `log.jsonl`, and took the marker with it. The
+manifest held `uncleanExit: true`, `error: null`, `thread: null`, `tick: null`, the game's version, the
+machine, the way back, and `recentLog: { file: "log.jsonl", bytes: 798 }`; the log beside it held the seven
+ticks the killed run had written.
+
+**Routine choices** (one line each). The machine a marker names is the first half of a SHA-256 of the
+machine's name, not the name: a report is a file the owner may send on and the marker sits in the folder
+reports go in. A start takes a marker on by moving it aside, which the operating system lets one caller win,
+so two starts at once never report one run twice. `CrashManifest` and the marker share what they both hold
+(`ReportJson`, `EngineBuild`) rather than each writing the pack list and the machine its own way; the engine
+a report names now travels in the marker, so a report found by a later build still names the build that was
+running. A marker of another machine or of a shape this build cannot read is left where it is, because it is
+not this build's file to remove.
+
+**Notes for review, with reasons.** One, and the same file earlier tasks changed:
+- `src/Economicon.Reports/PublicAPI.Unshipped.txt`: the guard's new public surface - what the run writes its
+  log to, the runs this start found had not ended, and the markers it left alone - which a game reads on start.
+
+**Changed tests, with reasons.** None removed or weakened. `RunningCommand.Dispose` now waits for the program
+it killed to go, because a killed program still holds its files open and a test that cleans up the folder it
+was working in cannot have that; `RunningCommand.KillByProcessId` is new, which is how a test kills its own
+child as anything outside it would.
+
+**Follow-ups noticed (not tasks).**
+- A marker this build cannot read, or one from another machine, is recorded at every start from then on.
+  T6 bounds the number of reports; the same thought applies to such markers.
+- A start that writes a report and then dies before deleting the marker it claimed leaves a `.claimed` file
+  nothing reads again. Litter only: it matches no marker and no report.
+- The marker holds no command log, so a report of a killed run can never be replayed. The command log of a
+  recording run is in its run folder; T8 or a later goal could name it in the marker.
+- The report of a run that did not end holds no time of its own beyond the stamp in its folder name.
