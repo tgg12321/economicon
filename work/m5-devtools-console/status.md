@@ -1,3 +1,3 @@
-**Now:** Pause, step and the five speeds work through the game's own time controls; 4 of 9 steps done
-**Health:** on-track
-**Updated:** 2026-12-24T21:20:00Z
+**Now:** Waiting for the screens-from-files work to reach the main line before the tools can be built
+**Health:** stuck
+**Updated:** 2026-12-24T21:50:01Z

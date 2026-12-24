@@ -440,3 +440,51 @@ drawing. No control API method sets a speed yet (`world:pause`, `world:resume` a
 exist); T5 and T7 put the tools' panel behind the screen control API, which is where an agent reaches them.
 The frame maxima the owner's PC measured cover 10, 20 and 40 ticks a second, not 80: T9's baseline run should
 include the fastest speed.
+
+## 2026-12-24, T5: blocked - the layout-file format is finished but not on main
+
+No task was worked this session. T5 asks for the console, the tunables panel and the time controls to be
+**layout files** in a pack `economicon.devtools`, with "no engine file builds one of those screens in code".
+That needs the screen/layout def the goal names as a dependency (`m5-layout-files`), and it is not on `main`.
+
+**What I checked, before blocking.** `git fetch origin`, then `git ls-tree -r --name-only origin/main`: `main`
+has no `ScreenDef`, no `ScreenLibrary` and no screen def kind; `src/Economicon.Cli/PresentationDefs.cs` and
+`PresentationDefsModule.cs` on `main` register the theme, style, text and language defs only
+(`src/Economicon.UI/ThemeLibrary.cs:23,26`, `TextLibrary.cs:46,49`). This branch is 2 commits behind
+`origin/main` and neither of them adds one. `packs/economicon.ui/` holds input bindings and nothing else. Every
+screen in the repo today is built imperatively in C# (`src/Economicon.Cli/WidgetPanels.cs:119-355`,
+`LayoutLoad.cs:238`, `TableLoad.cs:96`, `src/Economicon.RenderSmoke/CheckScreen.cs:49`,
+`testmods/TestMod.Presentation/FloorLedger.cs:125`), handed to `econ serve` as the `OpenScreen` delegate
+(`src/Economicon.Cli/OpenScreen.cs:23`). So nothing in this checkout can express a screen as data.
+
+**Where the dependency is.** `m5-layout-files` is **done and waiting on the owner**: branch
+`goal/m5-layout-files` at `cc1e2b9d`, open as pull request #88 ("Screens described in mod files", opened
+2026-12-24T21:15:58Z); its own `work/m5-layout-files/status.md` reads "Finished and with you". That branch
+carries the def kinds `engine:screen`, `engine:widget` and `engine:view` (`ScreenLibrary.cs:36,39,42`), the
+JSON shape the devtools pack would be written in (`testmods/packs/testpack-layout-base/defs/screens.json`),
+`ScreenLibrary.Open`/`Close` by screen ID (`ScreenLibrary.cs:69,113`) and the screen listing T5's fifth
+criterion wants out of `econ content validate --json`
+(`src/Economicon.Cli/ContentCommand.Presentation.cs:56,129`). It is not an ancestor of this branch.
+
+**Why blocked and not built.** goal.md, *Dependencies*: "If something listed here is missing on `main`, merge
+`origin/main` first; if it is still missing, mark the task blocked with 'waits on `<goal>` reaching main' and
+go on with the others. That is not an owner question." Merging `origin/main` does not supply it, so T5's
+`blocked_by` is now `waits on m5-layout-files reaching main`. The alternative - merging the unmerged sibling
+branch `goal/m5-layout-files` into this one - was rejected: it would put another goal's unreviewed work inside
+this goal's pull request and this goal's adversarial review, and the owner merges #88 himself.
+
+**Why the whole goal is stuck, not just this task.** T6 depends on T5, T7 on T6, T8 on T5, T9 on T7 (and T9 was
+already blocked on the 2026-12-22 pause on heavy performance runs). With T5 blocked there is no workable task
+left, so status.md is `stuck`. T1 to T4 are done, green and pushed; nothing is half-built. The moment #88 is on
+`main`, merging it into this branch clears T5 and T6 to T8 follow with no replanning - their acceptance items
+are unchanged by the block.
+
+**Not started on purpose.** `packs/economicon.devtools/pack.json` with a theme file alone would be the only
+piece of T5 buildable today, and it was left alone: no acceptance item of T5 can be tested without the screens
+it styles, T8's test pack patches that same theme, and the files would collide with the layout branch's own on
+the merge. Nothing was written, so the gate stayed green throughout.
+
+**Evidence the repo is green at this block.** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 313.5s
+(build 52.5s, fast tests 240.0s, guard scan 20.9s); the 3s fast-test limit went unjudged because other programs
+held 76% of this PC. The notes for review it lists are the ones T1 to T4 already explained in their entries
+above; this session added no file and so no note.
