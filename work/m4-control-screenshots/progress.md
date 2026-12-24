@@ -1291,3 +1291,55 @@ are earlier tasks' and the merge's.
 **Follow-ups** (not tasks): the sample's report still says `frames: 4` for a controlled run, that being the
 number of frames it draws before reporting rather than the number it drew; `host.render.submittedFrame` in the
 same report is accurate, so nothing is hidden. The three earlier sessions' follow-ups still stand.
+
+### The miss repeated in a quieter window (owner's PC, 2026-12-24, finish session)
+
+T10 asks that a miss be repeated in a quieter window before it counts. It has been. The owner's programs
+(JagexLauncher, Steam and its helpers, Discord, Chrome, msedgewebview2) were all still open but idle: the
+machine sampled 8.2 to 13.7% over eight seconds, average 11.3%, against the 55-77% the first measurement ran
+under. Nothing was closed; the PC was simply quiet. Release build, `--window --control` through
+`.github/sample-control.ps1 -Visible`, seed 1, tick 120, 2560x1440, SDL backend `direct3d12` (default), five
+runs: three base and two modded, 19 requests answered each, all exit 0.
+
+**Capture latency, 2560x1440, accepted request through file close.** Met with room to spare again:
+
+| run | held window | held view | driven-on window | driven-on view |
+|-----|-------------|-----------|------------------|----------------|
+| 1 base | 80.6 ms | 34.5 ms | 48.5 ms | 42.5 ms |
+| 2 base | 44.4 ms | 41.7 ms | 35.4 ms | 42.4 ms |
+| 2 modded | 41.3 ms | 35.0 ms | 35.1 ms | 42.2 ms |
+| 3 base | 44.6 ms | 34.5 ms | 35.2 ms | 42.1 ms |
+| 3 modded | 41.8 ms | 34.9 ms | 42.3 ms | 42.5 ms |
+
+34.5 to 80.6 ms of the 1000 ms allowed. Both held pictures of every base run fingerprint
+`21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971` of 18,735 bytes, the same bytes the
+three-system run of T9 compared against the committed Windows references, so a quiet PC changes no pixel.
+
+**Frame evidence, the same runs.** The longest GPU completion interval while each capture was in progress,
+in request order per run:
+
+| run | held window | held view | driven-on window | driven-on view |
+|-----|-------------|-----------|------------------|----------------|
+| 1 base | **44.68 ms** | 13.88 ms | 13.89 ms | 14.09 ms |
+| 2 base | 14.26 ms | 14.13 ms | 14.25 ms | 13.99 ms |
+| 2 modded | 14.03 ms | 13.91 ms | 13.95 ms | 13.90 ms |
+| 3 base | 13.98 ms | 13.87 ms | 14.14 ms | 13.99 ms |
+| 3 modded | 13.89 ms | 13.89 ms | 13.93 ms | 13.91 ms |
+
+**A quiet PC does not settle it.** 16 of the 20 captures are over the 13.9 ms the criterion allows, by 0.0 to
+0.36 ms, and the first capture of the first run was 44.68 ms - about six skipped refreshes, a real hitch as
+the window was first shown, and worse than anything the busy measurement saw. The best run (3 modded) still
+reports 13.91 and 13.93 ms. So choice (a) of Q2 has now been taken and does not make the criterion pass; the
+decision left is between recording the frame half as a follow-up and reading the limit as one skipped
+refresh, and the latter is loosening a performance budget, which is the owner's alone.
+
+**The capture is still not the cause, more plainly than before.** In every one of the five runs the longest
+frame over the stretch with nothing being captured - the `frames up to the tick asked for` reading, over 181
+to 723 frames - was higher than the longest frame during any of that run's four captures: 166.19, 18.40,
+15.09, 15.32 and 14.07 ms against the 13.87 to 14.26 ms of the captures. The run draws at about 7 ms a frame,
+so one missed display refresh is 13.89 ms and the 13.9 ms limit has no headroom over a single skipped
+refresh at all. The windowed host's own pacing is what sits on the line, and this goal excludes that from
+diagnosis and repair (goal.md:61-64).
+
+**No budget was loosened, no baseline re-recorded, no test weakened, nothing skipped.** T10 stays blocked on
+Q2, whose context is updated with these numbers.
