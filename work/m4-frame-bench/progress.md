@@ -1983,3 +1983,83 @@ and SDL's own live objects at shutdown.
 - No runner has recorded presentation baselines yet (`benchmarks/runner-baselines.jsonl` does not exist), so
   every nightly row on every arrangement fails on a missing baseline. That is the recording dispatch's job,
   not a measurement fault.
+
+## 2026-12-24 - T13: the refilling text scene's frame thread holds no bytes either
+
+The row `presentation-acceptance:text-load-refill` now declares `TickThreadMustAllocateNothing` beside its
+`MayAllocate`, so a single byte on its frame thread fails the run, and the three allocations behind its
+81,568 bytes are gone. A Release pass of the row on this PC reports **0 `allocatedOnTheTickThread`** with
+103,772,544 bytes still reported on its loading threads, median 0.92 ms, 99th percentile 2.10 ms, maximum
+12.25 ms and no hitch, all inside the row's 2 / 6.9 / 13.9 ms budgets; its only remaining failure is the
+missing baseline for this machine, which every row of the `presentation` suite reports and which the
+recording dispatch owns. The cached row beside it still reports 0 bytes on every thread, median 1.26 ms,
+99th percentile 2.41 ms, maximum 2.96 ms. `pwsh scripts/check.ps1` GREEN in 218.2s.
+
+**The three sites, with the counts.** T10 measured 81,568 bytes in 17 of 18 recorded passes and 76,000 in the
+eighteenth. Each was found by reading the allocated bytes of the frame thread around each step of the frame
+(a temporary probe around `TextLoad.DrawOneFrame`, then inside `TextScreen.Draw`), on this PC in Release:
+
+| Site | Bytes a pass | What it was |
+|---|---|---|
+| `GlyphSupply._askedThisFrame` (`src/Economicon.UI/GlyphSupply.cs:48`) | 5,568 | the set of what a frame has asked for was made empty and resized by the first frame to ask for more missing glyphs than any before it |
+| `GlyphMeasurements` size tables (`SizeAskedFor`) | 76,000 | the metrics and kerning tables of a pixel size were made the first time text was laid out at it, which for the second font is a measured frame |
+| `GlyphMeasurements` code-point blocks (`RememberGlyphFor`) | 1,048 | the block holding which glyph a code point maps to was made the first time a code point of that block was laid out, likewise |
+
+81,568 - 76,000 = 5,568 exactly, so the first fix accounts for the difference between the seventeen passes and
+the eighteenth: the resize landed inside the measured window in seventeen of them and in the warm-up in one.
+
+**What changed.**
+
+- **A frame asks for no more glyphs than it can.** `_askedThisFrame` is made at `AskedPerFrame` (1,024), the
+  capacity the handover rings already have, and is never filled past it: clearing a set keeps what it was
+  made with, so no frame resizes it. A frame whose missing glyphs run past that counts and asks for the
+  first 1,024 and leaves the rest to the frames after it, which is what `AskedPerFrame` already promised and
+  what the rings already enforced. `AtlasStatistics.Pending` is therefore at most 1,024; the glyphs a frame
+  could not draw are still counted whole in `TextFrameReport.GlyphsPending` (20,000 on the refilling scene's
+  last frame), so nothing a reader needs is lost.
+- **A face is made with every table it keeps.** `GlyphMeasurements` allocates four sets of size tables and
+  one table of 8,192 code points when the face is read, on the thread that reads the font. A fifth pixel
+  size and a code point the table has no room for are read from the file every time instead, which is slower
+  and allocates nothing. The code-point cache became one table of slots, the same shape as the kerned pairs
+  beside it, rather than 1 KiB blocks over the whole of Unicode: it costs 64 KiB a face instead of the 4.3
+  MiB that pre-allocating every block would, and it leaves no code point out by range, so an emoji or a rare
+  ideograph is cached exactly as a letter is. The decision and the two boundaries are **A16**.
+
+### The checks that fail if any of it returns
+
+- `GlyphSupplyAllocationTests.StartFrameAndTryGet_AFrameAskingForMoreMissingGlyphsThanAnyBeforeIt_AllocatesNothing`:
+  red at 4,160 bytes with the set made empty again.
+- `GlyphSupplyTooManyGlyphsTests.TryGet_MoreMissingGlyphsInOneFrameThanItMayAskFor_LeavesTheRestToTheFramesAfterIt`:
+  the boundary the bound needs, so nobody raises the cap by accident.
+- `TrueTypeFaceAllocationTests.MetricsOf_AGlyphAtASizeTheFaceNeverAnsweredAtBefore_AllocatesNothing` and
+  `Kerning_APairAtASizeTheFaceNeverAnsweredAtBefore_AllocatesNothing`: red at 2,402,688 bytes each before.
+- `TrueTypeFaceAllocationTests.GlyphFor_CodePointsTheFaceWasNeverAskedAboutBefore_AllocateNothing`: red at
+  33,536 bytes (32 blocks) before.
+- `TrueTypeFaceAllocationTests.MetricsOf_TheSameGlyphAtTheSameSizeTwice_AnswersTheSameBox` and
+  `GlyphFor_TheSameCodePointTwice_AnswersTheSameGlyph`, at a size and a code point the tables hold and at
+  ones past them: the answers are the same either way, so neither boundary answers wrongly.
+- `GlyphMeasurementsTests.TryGlyphFor_MoreCodePointsThanTheTableHoldsAtOnce_NeverAnswersAnotherCodePointsGlyph`:
+  20,000 code points into 8,192 slots lose answers and never cross them, as the kerned pairs beside them do.
+- `PresentationSuiteTests.TextLoadRefill_IsHeldToTheSameMaximumAndToNoByteOnItsFrameThread`: red
+  ("Expected: True, But was: False") with the declaration reverted.
+
+### What I looked at, beyond the tests
+
+`econ bench presentation --only presentation:text-load-refill --json` on this PC in Release: the row's own
+report, with `allocatedOnTheTickThread` 0, `allocatedBytes` 103,772,544, 2,983,000 glyphs over 1,061 frames
+from 2 fonts on direct3d12 / RTX 3090, and the last frame's atlas at 714 refills and 28,577 glyphs evicted -
+the scene really did throw its atlas out and fill it again inside the measured frames while reporting no
+frame-thread bytes. The same command for `presentation:text-load` to see the cached row unchanged.
+
+### Notes for review this task adds
+
+- `tests : test removed or renamed: TextLoadRefill_IsHeldToTheSameMaximumAndReportsItsBytes` - renamed to
+  `TextLoadRefill_IsHeldToTheSameMaximumAndToNoByteOnItsFrameThread`, because the task changes what the row
+  promises: its frame-thread bytes are now judged rather than only reported.
+
+### Follow-ups noticed, not done here
+
+- `GlyphSupply._placed` is still a dictionary that grows with the glyphs the atlas holds. Measured at 9,440
+  bytes in one warm-up frame of the refilling scene and nothing after, because the atlas settles early, so no
+  measured frame of any scene in this goal reaches it; a scene whose atlas kept growing after warm-up would.
+  Bounding it needs a glyph capacity for an atlas, which `GlyphAtlas` does not state today.

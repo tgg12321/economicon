@@ -408,3 +408,24 @@ how fast the engine is.
 3. Leave it: every acceptance run carries a row that fails about one time in seven on a machine the owner also
    uses, which is the state this question is about.
 **Answer:** _(owner)_
+
+## A16 (T13, 2026-12-24): Owner review: a font keeps its answers at four sizes and 8,192 code points
+**Question:** Reading a font while the frames draw is the point of the refilling text scene, and the tables a
+face keeps its answers in were made the first time text was laid out at a size - which, for a font that
+arrives mid-run, is inside a measured frame. Where should those tables be made instead?
+**Options:**
+- *Make every table with the face, on the thread that reads the font, with a fixed number of them.* A face
+  keeps four pixel sizes and 8,192 code points, all allocated at the read; a fifth size and a code point the
+  table has no room for are read from the file every time instead, which is slower and allocates nothing.
+  Costs 456 KiB a face for a font of 1,400 glyphs, against 98 KiB a size before, and the engine's own scene
+  uses two sizes and about forty code points.
+- *Let the frame thread read the file instead of making a table.* The rasterizing thread already asks a face
+  for every glyph's metrics, so it would make the table a frame later. Measured: the three file reads a glyph
+  cost 4.8 ms of a 5.8 ms frame for 20,000 glyphs before this cache existed (work/m4-text/progress.md, T10),
+  so the frames until the table arrives would blow the 13.9 ms maximum - a worse hitch than the allocation.
+- *Tell the library which sizes a font will be laid out at.* The sizes belong to the screen, not the font, so
+  every caller and the pack format would carry them, for one mechanism's benefit.
+**Chosen:** the first. The frame thread allocates nothing at any size or code point, the memory is bounded and
+stated, and the two boundaries degrade into a slower read rather than a wrong answer.
+**To change it later:** two constants (`SizesKept`, `CodePointsCached` in `GlyphMeasurements`). Raising either
+costs memory a face; lowering it moves more answers back to the file.
