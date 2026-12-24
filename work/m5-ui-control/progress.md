@@ -621,3 +621,89 @@ towards, because the wheel did reach it - an agent that wants to know whether an
 offset in the next tree. A kind that overrides `TakeTheWheel` but forgets `Scrolls` is refused
 `TakesNoWheel` by ID while a real wheel still scrolls it; nothing in the repo does that, and the two calls
 are documented as a pair.
+
+## 2026-12-24, T6: the frame is never held up by a reading
+
+**What changed.** `ScreenReads` (`src/Economicon.UI/ScreenReads.cs`) is what stands between a running frame
+loop and an agent reading the screen. The frame thread calls `ServeTheFrame(screen, frame)` once a frame,
+where the screen is laid out and standing still; a thread that asked for the tree has its copy taken there and
+then writes the JSON itself, off the frame thread, while that frame and the ones after it carry on. The frame's
+whole share of an answer is the copy T2 built; a frame nobody is waiting on costs it two reads of a flag, no
+lock and nothing on the heap.
+
+`Read(output, from, limit, fromRow, rowLimit)` answers the frame it was taken at and writes
+`ScreenCopyJson`'s object to the stream the caller owns. `Drive(input)` asks for one input by widget ID and
+answers an `InputAnswer`: the refusal and the frame it was applied at, which is the frame after the one that
+was in flight when it asked. The input itself is a `DrivenInput` - the call on the screen, run by the frame
+thread at its point - so every way T4 and T5 taught the screen to be driven by ID goes through one method and
+a kind of driving a mod adds needs nothing here (A7).
+
+One read or input is in flight at a time, in one slot an agent holds until its answer is written out. While it
+holds it, the frame thread reaches for no lock at all: a loop spinning on a gate the agent needs back would
+starve the very answer it is waiting for, which is the first bug the first test of this task caught.
+
+Whatever an agent's own ask throws on the frame thread - a screen no frame laid out, a widget kind reporting
+more state than one widget carries, a column no table of that widget has - is caught there and thrown again
+on the thread that asked. An exception left on the frame thread would end the game's process over what one
+agent asked for; the frame loop is left running and the agent is told.
+
+**The bytes one answer costs.** 0, on both threads, after warm-up. The frame thread allocates nothing whether
+it is serving or idle. The thread that asks allocated 113,920 bytes an answer at first, all of it the
+`Utf8JsonWriter` a fresh answer made and the buffer it grew to the size of the screen; one writer kept and
+`Reset` to each answer's stream brought that to 0. What the caller's own stream does with the bytes is the
+caller's, so the figure is the mechanism's own, measured to `Stream.Null` on a 200-widget screen at 2560 by
+1440 (`ScreenReadsAllocationTests`, which writes the figure into the test output so it is never guessed).
+
+**Decisions and assumptions.** A7: an agent's input is handed to the frame as the call itself rather than as
+one of five named kinds. A8: a read gives up after thirty seconds rather than waiting for a frame for ever,
+the deadline `Economicon.Testing.Rendezvous` already uses for the same reason. `ScreenCopy`'s two limit checks
+became `internal` so a read is refused a bad page on the thread that asked, before any frame is handed one.
+`ScreenReads` is `IDisposable` because it owns the writer.
+
+**Evidence.** `GREEN in 217.5s` (build 111.1s, fast tests 97.8s, guard scan 8.6s). New tests:
+`ScreenReadsTests` (9: the frame number an answer carries, the answer written on the asking thread and not the
+frame's, a frame loop going on taking frames while an answer is held half written, an input applied at the
+frame after the one in flight, a click by ID showing as pressed in the next read, an unknown widget refused by
+name with its frame, a screen no frame laid out throwing on the asking thread and leaving the loop serving, a
+page beyond what one copy holds refused before any frame is asked, and two agents at once both answered in
+full), `ScreenReadsAllocationTests` (3: an idle frame, a frame serving an agent that reads over and over, and
+what one answer costs the thread that asks - all 0 bytes over 200 measured runs after 20 warm-up ones), and
+`ReadingWhileTheScreenIsRebuiltTests` (the run below).
+
+**The run.** `ReadingATreeAFrameLoopKeepsRebuilding_IsAWholeAnswerOfOneFrameEveryTime`: a frame loop that
+clears its screen and builds it from nothing every frame - 60 to 199 buttons, drawn from that frame's own
+seeded stream, every one laid out at a height that names the frame (`RebuiltScreen`) - against an agent
+reading the tree 1,000 times from a thread of its own. Every answer is read back without allocating
+(`AnswerRead`) and held to the shape the frame it names must have had: the buttons that frame's seed put on
+the screen, all at that frame's height, under a root counting exactly them and nothing else holding children.
+1,000 answers, 0 holding two frames, 0 out of shape, and the mechanism's own counts - answers, widgets
+answered, frames, inputs - equal to what the two threads did between them. The loop served well over the
+1,000 frames, because an answer takes a frame and the loop is much the faster of the two. No timing is
+asserted: the goal holds every timing for the owner's PC until he lifts the pause.
+
+**The tests were proved to bite**, each break reverted after. Writing the JSON on the frame thread instead of
+the asking thread left the frame loop itself held inside the test that holds an answer half written, and the
+suite stopped making progress - which is the hitch this task exists to prevent. Having the agent copy the live
+screen instead of the frame taking the copy at its point failed the rebuild run outright. Answering an input
+against the frame that was in flight rather than the one that applied it failed both frame-number tests.
+Narrowing the frame thread's catch so an agent's failure is thrown on the frame thread failed the
+unlaid-out-screen test with that exception on the loop's own thread.
+
+**What I looked at, not only the tests.** A toolbar of two named buttons at 160 by 120, read and driven
+through a throwaway test since deleted, with a real frame loop spinning beside it. The first read came back
+`frame 6498, total 4` with `/` the column, `toolbar` the row counting 2 children, and `buy` and `sell` each
+`40 by 20` with `pressed: false`. `click buy -> None at frame 17127`, `click nobody -> NoSuchWidget at frame
+22091`, and the read after the click showed `buy` with `focused: true`, which is what a real click leaves.
+`read at frame 25616, paged to 2` gave the first two widgets with `total 4` and `next: 2`. The counts came to
+`frames 25953, answers 3, widgets answered 10, inputs 2, wrote on thread 38, this thread 32`: nearly 26,000
+frames ran while the agent got three answers and two inputs in, and not one of them was written on the frame's
+thread.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: `ScreenReads` with its frame point, read,
+drive and counts, `DrivenInput` and `InputAnswer` - what this task exists to add.
+
+**Follow-ups.** `ScreenCopyJson.Write(copy, stream)` is now used only by its own test, since an answer goes
+through the writer `ScreenReads` keeps; it stays as T2 declared it, the plain way for anyone holding a copy
+and a stream. A second read waits for the first rather than being answered from a second copy; nothing in the
+goal reads a screen from two agents at once, and a host that wanted to would add a copy per slot rather than
+change the frame point. `Dispose` expects no frame or agent in flight, which is how a host shuts down.

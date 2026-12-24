@@ -109,3 +109,31 @@ have meant an agent told that a table "takes no wheel" while the table plainly h
 **Chosen:** a table takes the wheel, the same way a list does; the list now asks the table rather than
 keeping a second copy of how far the rows can go.
 **To change it later:** the table's own wheel answer and the two lines that offer it the wheel.
+
+## A7 (T6, 2026-12-24): An agent's input is handed to the frame as a call, not as a kind of input
+**Question:** How does a thread that is not the frame's tell the frame which input to apply - a click, a focus
+move, typed text, a scroll, a sort - when every one of them is already a call on the screen by widget ID?
+**Options:** One method per kind on the mechanism (five of them, each repeating T4's and T5's parameters, and
+a sixth whenever a kind of input is added), or one method taking the call itself as a delegate the frame
+thread runs at its point. The first spells every input out in the mechanism's own API, at the cost of
+duplicating five signatures and growing with every input the screen learns; the second keeps the mechanism
+ignorant of what an input is, so a mod's own kind of driving goes through the same path with nothing added.
+**Chosen:** the delegate (`DrivenInput`), because the mechanism's job is *when* an input runs, not *what* it
+is: the screen already answers every input by ID, and the frame point is the only thing the mechanism adds.
+The screen is handed to the call rather than captured by it, so the screen an input runs against is the
+frame's and never one the agent kept.
+**To change it later:** `DrivenInput`, `ScreenReads.Drive`, and the one field the frame thread reads it from.
+Callers would each gain a named method; nothing about the frame point or the answer would move.
+
+## A8 (T6, 2026-12-24): A read gives up after thirty seconds rather than waiting for a frame for ever
+**Question:** What should a read do when the frame loop has stopped calling the frame point - wait, or give
+up?
+**Options:** Wait for ever is the smallest code and never wrong while a host runs, but a host that has stopped
+its loop leaves an agent's thread stuck with nothing to read, which in `econ serve` is a request that never
+answers. A deadline turns that into a failure that says what happened. `Economicon.Testing.Rendezvous` already
+takes the second line for the same reason, with the same thirty seconds.
+**Chosen:** give up after thirty seconds with a `TimeoutException` naming how many frames were served, which
+is far longer than a frame loop takes to reach its next point on the busiest machine and only ever reached by
+a loop that has stopped.
+**To change it later:** one constant and the one wait it guards; a caller that wants its own deadline would
+need it as a parameter.

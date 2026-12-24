@@ -186,6 +186,10 @@ public sealed class ScreenReads : IDisposable
     /// <param name="input">The call to make on the screen that frame serves.</param>
     /// <exception cref="ArgumentNullException"><paramref name="input"/> is null.</exception>
     /// <exception cref="TimeoutException">No frame applied this input.</exception>
+    /// <remarks>
+    /// Whatever the call itself throws - a column no table of that widget has, a screen no frame has laid out
+    /// - is thrown again here, on the thread that asked, and the frame loop is left running.
+    /// </remarks>
     public InputAnswer Drive(DrivenInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
