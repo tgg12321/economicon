@@ -126,16 +126,12 @@ public sealed partial class WidgetTree
         }
 
         var visible = PixelRectangleOf(widget).IntersectedWith(_scale.PixelsOf(ClipOf(widget)));
-        if (visible.Width <= 0 || visible.Height <= 0)
-        {
-            return InputRefusal.Covered;
-        }
-
         x = visible.X + (visible.Width / 2);
         y = visible.Y + (visible.Height / 2);
 
-        // Hit testing is what decides whether the click lands: a widget drawn over this one at that point
-        // would take the press instead, which is no click of this widget's.
+        // Hit testing is what decides whether the click lands, and it is also what answers a widget clipped
+        // away to nothing: a widget drawn over this one at that point takes the press instead, and a widget
+        // with nothing of it left in view holds no point at all, so neither is a click of this widget's.
         return WidgetUnder(x, y) == widget ? InputRefusal.None : InputRefusal.Covered;
     }
 

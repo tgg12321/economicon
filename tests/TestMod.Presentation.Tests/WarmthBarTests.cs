@@ -171,4 +171,21 @@ public class WarmthBarTests
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _tree.WriteDrawList(_list, WidgetLooks.Neutral);
     }
+    [Test]
+    public void Click_TheModsOwnWidgetByItsId_WarmsItToTheMiddleOfItsTrack()
+    {
+        var bar = new WarmthBar(new FixedAdvanceFontFace(), PixelSize, Warmest);
+        _tree.Add(
+            WidgetTree.Root, _tree.KindFor(WarmthBarType.Kind), new WidgetLayout { Grow = 1 }, bar, "warmth");
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        // The click lands at the middle of the bar, which is the warmth the mod's own kind reads off the
+        // pointer: a kind the engine knows nothing about is driven by ID through the same path as its own.
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.Click("warmth", WidgetLooks.Neutral, 0), Is.EqualTo(InputRefusal.None));
+            Assert.That(bar.Warmth, Is.EqualTo(Warmest / 2));
+        });
+    }
+
 }
