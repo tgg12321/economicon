@@ -196,6 +196,37 @@ public class WrittenChartPictureTests
         TestContext.Out.WriteLine(picture);
     }
 
+    // The same list, shown by a chart nothing hands values to: a binding reads it out of the view model's
+    // published rows. The picture must be the one the chart's own Show would have drawn from those values.
+    [Test]
+    public void Draw_ABarChartBoundToAPublishedList_WritesThePictureItsOwnValuesWouldHave()
+    {
+        var view = new HarvestView();
+        view.Harvests.Take(GeneratedHarvests());
+        var chart = new BarChartWidget(TheFace(), PixelSize) { Style = Style };
+        new BoundValues<HarvestView>(view).Charts(
+            chart, nameof(HarvestView.Harvests), column: 0, BarInk, view.Rows);
+
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.BarChart),
+            new WidgetLayout { Width = Width, Height = Height },
+            chart);
+        _list = ADrawListFor(quads: 256 + BarCount, lines: 1, points: 2);
+        _tree.LayOut(Width, Height);
+        DrawUntilTheGlyphsAreDrawn();
+        var picture = SaveThePicture("bar-chart-bound");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chart.Report.PointsDrawn, Is.EqualTo(BarCount), "every bar was drawn");
+            Assert.That(PixelsOf(BarInk), Is.GreaterThan(0), "pixels of a bar");
+            AssertThePictureIsThere(picture);
+        });
+
+        TestContext.Out.WriteLine(picture);
+    }
+
     [Test]
     public void Draw_ALineChartThePointerRestsOn_WritesItsPictureWithTheNoteOpen()
     {
@@ -269,6 +300,19 @@ public class WrittenChartPictureTests
         }
 
         return values;
+    }
+
+    /// <summary>The same list as rows a view model publishes, which is what the bound chart is read from.</summary>
+    private static Harvest[] GeneratedHarvests()
+    {
+        var values = GeneratedValues();
+        var rows = new Harvest[values.Length];
+        for (var bar = 0; bar < values.Length; bar++)
+        {
+            rows[bar] = new Harvest { Tonnes = (long)values[bar] };
+        }
+
+        return rows;
     }
 
     private void PointAtTheChart(int x, long atMilliseconds) =>

@@ -972,3 +972,72 @@ red online with 24 bytes a background thread allocates once. Use `Allocation.Mea
 `goal/m5-data-binding` passed its review and is merged into this branch, both sides of every conflict kept. The wait of
 T9 on it is cleared. `ChartLoadTests` now counts the other threads after the warm-up (`Allocation.MeasureEveryThread`),
 still 0 bytes, so the note above is done. **Do not wait for online runs in a session**; the plan's text is fixed.
+
+## 2026-12-23 (T9): a chart follows a published property by name
+
+A line chart's series and a bar chart now bind to a view model's properties through the same
+`BoundValues<TView>` every other widget binds through, so a screen names what a chart shows and never copies
+a value into it by hand. Three bindings were added beside `Shows` and `Gives`:
+
+- `Charts(ChartSeries, name, view.Whole)` and `Charts(ChartSeries, name, view.FixedPoint)`: the series records
+  one point for each publication in which that property moved, at the tick the frame is drawing. The reader
+  comes in as a method of the view model, as the text and truth readers do, so binding a series to a kind the
+  view model has none of does not compile.
+- `Charts(BarChartWidget, name, column, colour, view.Rows)`: one bar a row of that list property, in the
+  list's own order, in the colour given at bind time.
+
+`Refresh()` became `Refresh(long tick)` (A17, marked for the owner's review: it is the one call every screen
+makes each frame). The new work is in `src/Economicon.UI/BoundValues.Charts.cs` with the two reader delegates
+`BoundWhole` and `BoundFixedPoint`.
+
+**What decides that a point is recorded** (A18): the property's version, as for every other bound widget, and
+then the series' own tick guard. So a publication in which nothing moved records nothing, and a frame redrawn
+over the publication before it records nothing either. A fixed-point value is converted once, where the
+binding is made, through the engine's own display conversion.
+
+**A list that shrank** (A19). `RowSource` counts the rows it reports changed, and it reports nothing about
+rows it drops, so the refresh compares the source's row count as well as its report count.
+`Refresh_AListThatShrankWithoutChangingTheRowsItKept_DrawsNoBarForTheRowsItDropped` fails against the code
+with the report count alone, which is what that comparison is there for.
+
+**The mod charts a property it publishes itself.** `WarmthReadings` gained a bound whole number,
+`FloorWarmth` - the floor's whole warmth as the newest publication left it - and `WarmthTrend` now follows it
+by name (`Follow`, then `Record(tick)`), through public API alone. `WarmthTrend.Record(tick, floor)`, which
+summed the lease's rows itself, is gone: the sum moved into the view model, which is where a publication is
+read. The six tests that drove it were rewritten to publish through `WarmthReadings` instead of `FloorView`;
+one was added for a trend asked to record before it follows anything.
+
+**Tests.** `BoundChartsTests` (13) in `Economicon.UI.Tests`: a series bound to a whole number and to a
+fixed-point one, a publication in which nothing moved, the tick the series already holds, a history that
+starts empty at bind time, a bar chart over a list that grew, shrank and stood still, a bar chart over a
+whole-number column, and the three refusals (a name of another kind, a column the rows have none of, a text
+column). `Refresh_FramesOfChartDataAfterWarmUp_AllocatesNothing` measures 2,000 frames of publishing a new
+value and a new list of eight rows into a bound series and a bound bar chart: 0 bytes, with the ring filled
+and wrapped.
+
+**Evidence.** `GREEN in 165.8s` (build 54.8s, fast tests 106.5s, guard scan 4.6s) on a PC 40% busy, at the
+task's last commit. The full check runs on CI at every push.
+
+**Looked at it.** `work/m5-charts/pictures/bar-chart-bound.png`, written by
+`Draw_ABarChartBoundToAPublishedList_WritesThePictureItsOwnValuesWouldHave`: 24 bars either side of zero at
+960x540, the same shape as the hand-fed `bar-chart.png` beside it, drawn from rows a view model published and
+a binding read. And `work/m5-charts/pictures/bound-chart.png`, the mod's own trend: a rising green line over
+twelve ticks of its floor's warmth, filled by nothing but the binding. (`chart-load` still has no `econ` verb
+- that is T10, held - so pictures are where a chart is seen.)
+
+**Notes for review this task added.** Two: `src/Economicon.UI/PublicAPI.Unshipped.txt` - the two reader
+delegates, the three `Charts` bindings and `Refresh(long tick)` in place of `Refresh()` are the task's new
+public surface; and `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` - `WarmthReadings.FloorWarmth`
+with its generated `Whole` reader, and `WarmthTrend.Follow` with `Record(long tick)` in place of
+`Record(long, ReadOnlySpan<FloorCell>)`. Each is declared as the analyzer requires; no setting changed. The
+`Economicon.Render` note was already there before this task. The six `WarmthTrendTests` tests renamed or
+rewritten are named above: the behaviour they cover is unchanged, only the path the value takes into the
+chart.
+
+**Follow-ups noticed (not tasks).**
+- A bound series takes its value from one property, so a chart of something computed from several of them
+  still needs a view model that publishes the computed number, as the mod's floor warmth now does.
+- Nothing binds a chart in `chart-load`: it appends to its series directly, which is what its allocation test
+  measures. Whichever goal gives it an `econ` verb (T10) could bind one there and show it in the scene's JSON.
+- `BoundValues` now holds four kinds of binding in two files. If a fifth arrives, the per-kind arrays and
+  their grow-on-bind helper are the thing to look at.

@@ -304,3 +304,54 @@ reading that is not the one the chart holds. The written picture shows what that
 54.07026010124531`. If the owner would rather read `54.07`, it is one format in one method.
 
 **To change it later:** one line in each of the two charts' note writing, and the tests that name the text.
+
+## A17 (T9, 2026-12-23): Owner review: a screen refreshes its bindings with the tick it is drawing
+
+**Question:** A charted series stores the tick beside every value, so the binding that appends the point has
+to know which publication the frame is drawing. Where does that tick come from?
+
+**Options:** Add a tick to the one refresh a screen already makes every frame, so there is still exactly one
+call and a screen with no chart passes the tick it already has. Or keep the no-argument refresh and give
+charts a second call of their own, which every screen with a chart has to remember to make and which can
+fall out of step with the first. Or put the tick on the view model itself, in the interface every view
+model implements, which would make every view model carry a tick whether or not anything charts it.
+
+**Chosen:** the tick on the refresh (`BoundValues<TView>.Refresh(long tick)`, replacing `Refresh()`). One
+call a frame keeps the order of writes fixed and makes a chart that silently stopped recording impossible.
+Text and check boxes pay it no attention; -1, the tick before the world has published once, records nothing.
+
+**To change it later:** one signature, its declared line in the public API file, and every screen and test
+that refreshes - twenty call sites today, all of them in this repository. The engine has no shipped public
+API yet, so nothing outside it is bound to the old shape.
+
+## A18 (T9, 2026-12-23): A bound chart records a point only where the published value moved
+
+**Question:** A bound widget is written into only when its property's version moved. Should a charted series
+follow the same rule, or record a point for every publication the frame sees?
+
+**Options:** Follow the version, as every other binding does, so a value that stood still leaves no point
+and the history is what really changed. Or record every publication, which would hold the same value over
+and over, fill a ring of a hundred thousand points with repeats, and cost a point a frame in a paused game.
+
+**Chosen:** follow the version. A line is drawn between the points it holds, so a value that stands still
+for a thousand ticks still draws flat across them; what it no longer costs is a thousand points. A game that
+wants a point a tick regardless keeps its own history and hands it over in one call (`ChartSeries.Fill`).
+
+**To change it later:** the comparison in one loop, and the tests that count points.
+
+## A19 (T9, 2026-12-23): A bar chart's binding is told which column of a row holds its bar
+
+**Question:** A view model's list property holds rows of several columns. Which one does a bound bar chart
+show, and how does it notice a list that shrank?
+
+**Options:** Name the column when the chart binds, which is one number at setup and no guessing. Or take the
+first number column there is, which would quietly change the chart when a row gains a column. On noticing a
+change: the source counts the rows it reports changed, but it reports nothing about rows it drops, so a
+chart watching that count alone would keep drawing bars for rows that are gone; comparing the length as well
+catches a list that shrank without otherwise moving.
+
+**Chosen:** the column is named at bind time, beside the colour the bars are drawn in, and a text column is
+refused there by name. The refresh compares both the source's report count and its length.
+
+**To change it later:** one parameter, its declared line in the public API file, and the screens that bind a
+bar chart.
