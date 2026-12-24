@@ -49,6 +49,13 @@ internal sealed class CrashReport : IDisposable
     // this process's and another's - still get folders of their own, with nothing for them to agree on.
     private const int RandomIdDigits = 6;
 
+    /// <summary>
+    /// How much of the log file of a run that did not end is copied into its report. A run's own ring keeps
+    /// the last few thousand lines in memory; this is the same order of evidence taken from the end of the
+    /// file instead, and small enough that a report stays a thing the owner can send on.
+    /// </summary>
+    private const int LogBytesKept = 256 * 1024;
+
     /// <summary>What the manifest says where a step was abandoned for taking longer than its share.</summary>
     internal const string TookTooLong = "it took longer than a report may spend on it";
 
@@ -94,16 +101,41 @@ internal sealed class CrashReport : IDisposable
     /// <exception cref="IOException">The folder cannot be made or written in.</exception>
     internal string Write(CrashedRun run, string thread, Exception error)
     {
-        var stamped = _time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var id = $"crash-{stamped}-{RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true)}";
-        var folder = Directory.CreateDirectory(Path.Combine(_reportsFolder, id)).FullName;
+        var folder = NewFolder();
 
         // The evidence first and the manifest last, so that the manifest can say what each piece came to and
         // its presence means the report was finished (see FileName).
         var log = WriteTheRecentLog(folder);
         var commands = CopyTheCommandLog(folder, run.CommandLog);
-        var manifest = _manifest.Render(run, thread, error, log, commands);
+        WriteTheManifest(folder, _manifest.Render(run, thread, error, log, commands));
+        return folder;
+    }
 
+    /// <summary>
+    /// Writes one report for a run that did not end properly, from the marker that run left behind, and
+    /// answers the folder it made. The run itself is long gone, so its evidence is what is on disk: what the
+    /// marker holds, and the end of the log file the run was writing.
+    /// </summary>
+    /// <exception cref="IOException">The folder cannot be made or written in.</exception>
+    internal string WriteForARunThatDidNotEnd(RunMarker marker)
+    {
+        var folder = NewFolder();
+        var log = CopyTheEndOfTheRunsLog(folder, marker.LogFile);
+        WriteTheManifest(folder, _manifest.RenderForARunThatDidNotEnd(marker, log));
+        return folder;
+    }
+
+    public void Dispose() => _manifest.Dispose();
+
+    private string NewFolder()
+    {
+        var stamped = _time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var id = $"crash-{stamped}-{RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true)}";
+        return Directory.CreateDirectory(Path.Combine(_reportsFolder, id)).FullName;
+    }
+
+    private void WriteTheManifest(string folder, ReadOnlySpan<byte> manifest)
+    {
         var path = Path.Combine(folder, FileName);
         try
         {
@@ -117,11 +149,62 @@ internal sealed class CrashReport : IDisposable
             Delete(path);
             throw;
         }
-
-        return folder;
     }
 
-    public void Dispose() => _manifest.Dispose();
+    /// <summary>
+    /// The end of the log file the run was writing, copied beside the manifest. A run that was killed left
+    /// nothing in memory, so its own log file is the only log its report can hold; only the end of it,
+    /// because a long run's log is far larger than anything a report should carry, and cut at a line so that
+    /// every tool that reads a log reads this one too.
+    /// </summary>
+    private LogTailCopy? CopyTheEndOfTheRunsLog(string folder, string? logFile)
+    {
+        if (logFile is null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(folder, LogFileName);
+        try
+        {
+            // Shared for writing: another run of the same game may be writing that log right now.
+            using var from = new FileStream(
+                logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var end = TheEndOf(from);
+            using (var to = _newFileInTheReport(path))
+            {
+                to.Write(end);
+            }
+
+            return new LogTailCopy(end.Length, NotWritten: null);
+        }
+        catch (Exception failed)
+        {
+            // The top of the log's own step: a log the run never wrote, one that has since gone, or a disk
+            // with nothing left on it. The log costs its own lines and the report is still worth writing.
+            Delete(path);
+            return new LogTailCopy(Bytes: 0, failed.Message);
+        }
+    }
+
+    // Whole lines only: a read that starts in the middle of the file starts in the middle of a line, and half
+    // a line of JSON is one no reader of the log can parse.
+    private static ReadOnlySpan<byte> TheEndOf(FileStream log)
+    {
+        var length = log.Length;
+        var take = (int)Math.Min(length, LogBytesKept);
+        log.Seek(length - take, SeekOrigin.Begin);
+        var read = new byte[take];
+        log.ReadExactly(read);
+
+        if (take == length)
+        {
+            return read;
+        }
+
+        var firstWholeLine = Array.IndexOf(read, (byte)'\n') + 1;
+        return firstWholeLine > 0 ? read.AsSpan(firstWholeLine) : default;
+    }
 
     /// <summary>
     /// The lines the run's log kept in memory, written beside the manifest. None at all where the run kept

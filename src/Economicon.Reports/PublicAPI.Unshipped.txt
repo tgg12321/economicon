@@ -92,3 +92,21 @@ override Economicon.Reports.CommandLogBeingWritten.GetHashCode() -> int
 override Economicon.Reports.CommandLogBeingWritten.ToString() -> string!
 static Economicon.Reports.CommandLogBeingWritten.operator !=(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool
 static Economicon.Reports.CommandLogBeingWritten.operator ==(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool
+Economicon.Reports.CrashGuard.LogFile.get -> string?
+Economicon.Reports.CrashGuard.LogFile.set -> void
+Economicon.Reports.CrashGuard.MarkersIgnored.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Reports.CrashGuard.RunsThatDidNotEnd.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.RunThatDidNotEnd!>
+Economicon.Reports.RunThatDidNotEnd
+Economicon.Reports.RunThatDidNotEnd.<Clone>$() -> Economicon.Reports.RunThatDidNotEnd!
+Economicon.Reports.RunThatDidNotEnd.Deconstruct(out string! Report, out string? LastGoodSave) -> void
+Economicon.Reports.RunThatDidNotEnd.Equals(Economicon.Reports.RunThatDidNotEnd? other) -> bool
+Economicon.Reports.RunThatDidNotEnd.LastGoodSave.get -> string?
+Economicon.Reports.RunThatDidNotEnd.LastGoodSave.init -> void
+Economicon.Reports.RunThatDidNotEnd.Report.get -> string!
+Economicon.Reports.RunThatDidNotEnd.Report.init -> void
+Economicon.Reports.RunThatDidNotEnd.RunThatDidNotEnd(string! Report, string? LastGoodSave) -> void
+override Economicon.Reports.RunThatDidNotEnd.Equals(object? obj) -> bool
+override Economicon.Reports.RunThatDidNotEnd.GetHashCode() -> int
+override Economicon.Reports.RunThatDidNotEnd.ToString() -> string!
+static Economicon.Reports.RunThatDidNotEnd.operator !=(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool
+static Economicon.Reports.RunThatDidNotEnd.operator ==(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 
@@ -40,6 +41,7 @@ public sealed class CrashGuard : IDisposable
 
     private readonly CrashReport _report;
     private readonly ReportTimeLimit _limit;
+    private readonly RunMarkerFile _marker;
     private readonly UnhandledExceptionEventHandler _onUnhandled;
 
     // Never set. A second failure waits on it while the first is being reported, because the process is
@@ -48,14 +50,16 @@ public sealed class CrashGuard : IDisposable
     private CrashFacts _facts = new();
     private MachineFacts _machine = new();
     private string? _lastGoodSave;
+    private string? _logFile;
     private CommandLogBeingWritten? _commandLog;
     private int _worldFaulted;
     private int _reported;
 
-    private CrashGuard(CrashReport report, ReportTimeLimit limit)
+    private CrashGuard(CrashReport report, ReportTimeLimit limit, RunMarkerFile marker)
     {
         _report = report;
         _limit = limit;
+        _marker = marker;
         _onUnhandled = OnUnhandled;
     }
 
@@ -72,6 +76,7 @@ public sealed class CrashGuard : IDisposable
         {
             ArgumentNullException.ThrowIfNull(value);
             Volatile.Write(ref _facts, value);
+            PublishTheMarker();
         }
     }
 
@@ -89,8 +94,39 @@ public sealed class CrashGuard : IDisposable
         {
             ArgumentNullException.ThrowIfNull(value);
             Volatile.Write(ref _machine, value);
+            PublishTheMarker();
         }
     }
+
+    /// <summary>
+    /// The file the run writes its log to, whose end the report of a run that did not end holds: nothing a
+    /// run kept in memory outlives being killed. A run hands it over when it opens its log; one that keeps no
+    /// log file leaves it as none and such a report holds no log.
+    /// </summary>
+    public string? LogFile
+    {
+        // One reference, written and read, as Facts is: a run opens its log around the time it installs the
+        // guard, and only the marker ever reads this.
+        get => Volatile.Read(ref _logFile);
+        set
+        {
+            Volatile.Write(ref _logFile, value);
+            PublishTheMarker();
+        }
+    }
+
+    /// <summary>
+    /// The runs this start found had not ended properly, with the report written for each from what the run
+    /// had left on disk. A game reads these as it starts and can offer the player the way back.
+    /// </summary>
+    public ImmutableArray<RunThatDidNotEnd> RunsThatDidNotEnd { get; private init; } = [];
+
+    /// <summary>
+    /// The markers this start left alone and why: one of another machine, of a shape this build cannot read,
+    /// or of a run this process may not ask about. A line each, so that a marker seen and not acted on can be
+    /// told from one that was missed.
+    /// </summary>
+    public ImmutableArray<string> MarkersIgnored { get; private init; } = [];
 
     /// <summary>
     /// The command log the run is recording, which its report copies so that the crash can be played again.
@@ -125,13 +161,25 @@ public sealed class CrashGuard : IDisposable
         ArgumentNullException.ThrowIfNull(tickReached);
 
         var limit = ReportTimeLimit.Default;
-        var guard = new CrashGuard(new CrashReport(reportsFolder, time, tickReached, recentLog, limit), limit)
+        var report = new CrashReport(reportsFolder, time, tickReached, recentLog, limit);
+
+        // Before this run's own marker is written, so that nothing here can read it: every marker left in
+        // the folder now belonged to a run that started before this one.
+        var left = MarkersLeftBehind.NoticedIn(
+            reportsFolder, RunMarker.FingerprintOfThisMachine(), report.WriteForARunThatDidNotEnd);
+        var guard = new CrashGuard(report, limit, new RunMarkerFile(reportsFolder))
         {
             // Read here and not after the error: it asks the operating system questions and, on macOS,
             // starts a program of its own, neither of which a dying process can be relied on to manage.
             Machine = MachineFacts.OfThisMachine(),
+            RunsThatDidNotEnd = left.Reported,
+            MarkersIgnored = left.Ignored,
         };
         AppDomain.CurrentDomain.UnhandledException += guard._onUnhandled;
+
+        // The marker of this run, written here rather than handed to the pool: a run killed a moment after it
+        // started has to have left one, and nothing has drawn a frame yet.
+        guard._marker.Write(guard.RunAsItCrashed(), logFile: null);
         return guard;
     }
 
@@ -147,6 +195,7 @@ public sealed class CrashGuard : IDisposable
         if (Volatile.Read(ref _worldFaulted) == 0)
         {
             Volatile.Write(ref _lastGoodSave, path);
+            PublishTheMarker();
         }
     }
 
@@ -177,13 +226,21 @@ public sealed class CrashGuard : IDisposable
         }
     }
 
-    /// <summary>Takes the process-wide handler off again and gives up what the report held ready.</summary>
+    /// <summary>
+    /// Takes the process-wide handler off again, gives up what the report held ready, and removes this run's
+    /// marker: a run that gets this far ended properly and has nothing for a later start to notice.
+    /// </summary>
     public void Dispose()
     {
         AppDomain.CurrentDomain.UnhandledException -= _onUnhandled;
+        _marker.Dispose();
         _report.Dispose();
         _processEnding.Dispose();
     }
+
+    // What a report of this run would hold, handed to the marker so that a run no code can catch the end of
+    // still leaves one. Off the frame thread: a game publishes a save from wherever it writes one.
+    private void PublishTheMarker() => _marker.Publish(RunAsItCrashed(), LogFile);
 
     internal static string NameOf(EngineThread kind) => kind switch
     {
@@ -276,7 +333,7 @@ public sealed class CrashGuard : IDisposable
             {
                 try
                 {
-                    folder = _report.Write(RunAsItCrashed(), thread, error);
+                    folder = TheReportAndNoMarkerAfterIt(thread, error);
                 }
                 catch (Exception failed)
                 {
@@ -312,6 +369,16 @@ public sealed class CrashGuard : IDisposable
         }
 
         SayTheReportIsIn(say, folder);
+    }
+
+    // The marker goes only once the report is there: a run whose report was given up or refused leaves its
+    // marker, so that the next start can still make one from what is on disk. On the report's own thread, so
+    // that a disk which has stopped answering costs the report's limit and never the exit.
+    private string TheReportAndNoMarkerAfterIt(string thread, Exception error)
+    {
+        var folder = _report.Write(RunAsItCrashed(), thread, error);
+        _marker.Remove();
+        return folder;
     }
 
     private CrashedRun RunAsItCrashed() => new(Facts)

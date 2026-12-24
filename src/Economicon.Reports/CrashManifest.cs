@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
-using System.Collections.Immutable;
 using System.Collections.ObjectModel;
-using System.Reflection;
-using System.Text.Encodings.Web;
 using System.Text.Json;
-using Economicon.Core;
 
 namespace Economicon.Reports;
 
@@ -49,7 +45,7 @@ internal sealed class CrashManifest : IDisposable
     private const int BufferBytes = 64 * 1024;
 
     private readonly Func<long> _tickReached;
-    private readonly string _engineBuild;
+    private readonly EngineBuild _engine;
     private readonly ArrayBufferWriter<byte> _rendered;
     private readonly Utf8JsonWriter _json;
 
@@ -60,81 +56,70 @@ internal sealed class CrashManifest : IDisposable
     internal CrashManifest(Func<long> tickReached)
     {
         _tickReached = tickReached;
-        _engineBuild = BuildOfThisEngine();
+        _engine = EngineBuild.OfThisEngine();
         _rendered = new ArrayBufferWriter<byte>(BufferBytes);
-        _json = new Utf8JsonWriter(
-            _rendered,
-
-            // Indented and relaxed escaping, as the engine's own schema files are written
-            // (Economicon.Cli.SchemaFiles): the owner opens this file and reads it, and the default encoder
-            // turns the characters a version string and a stack trace are full of into escapes nobody reads.
-            new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        _json = new Utf8JsonWriter(_rendered, ReportJson.Options);
     }
 
     /// <summary>
-    /// Renders one manifest and answers the bytes of it. They are the buffer's own, good until the next
-    /// manifest is rendered into it.
+    /// Renders the manifest of a run that crashed on <paramref name="thread"/> and answers the bytes of it.
+    /// They are the buffer's own, good until the next manifest is rendered into it.
     /// </summary>
     internal ReadOnlySpan<byte> Render(
         CrashedRun run, string thread, Exception error, RecentLogCopy? log, CommandLogCopy? commands)
     {
-        // The buffer outlives one report: a guard holds one of these, and whatever a report left in it is
-        // not part of the next one.
-        _rendered.ResetWrittenCount();
-        _json.Reset();
-        _json.WriteStartObject();
-        _json.WriteNumber("formatVersion", FormatVersion);
-        _json.WriteStartObject("engine");
-        _json.WriteString("name", EngineInfo.Name);
-        _json.WriteString("build", _engineBuild);
-        _json.WriteNumber("contractVersion", EngineInfo.ContractVersion);
-        _json.WriteNumber("simulationVersion", EngineInfo.SimulationVersion);
-        _json.WriteEndObject();
-        _json.WriteString("game", run.Facts.Game);
+        Start(_engine, run, uncleanExit: false);
         _json.WriteString("thread", thread);
         WriteTick(_json);
-        WriteVersions(_json, "mods", run.Facts.Mods);
-        WriteVersions(_json, "packs", run.Facts.Packs);
-        _json.WriteString("contentFingerprint", run.Facts.ContentFingerprint);
-        WriteMachine(_json, run.Machine);
-        _json.WriteString("lastGoodSave", run.LastGoodSave);
         WriteRecentLog(_json, log);
         WriteCommandLog(_json, commands);
         _json.WritePropertyName("error");
         WriteError(_json, error, InnerErrorDepth);
-        _json.WriteEndObject();
-        _json.Flush();
-        return _rendered.WrittenSpan;
+        return Finished();
+    }
+
+    /// <summary>
+    /// Renders the manifest of a run that did not end properly - killed, cut off with the power, or faulted
+    /// where no code could catch it - from the marker it left behind. There is no error object and no thread:
+    /// nothing in that process ever caught anything, and the tick it had reached died with it.
+    /// </summary>
+    internal ReadOnlySpan<byte> RenderForARunThatDidNotEnd(RunMarker marker, LogTailCopy? log)
+    {
+        Start(
+            marker.Engine,
+            new CrashedRun(marker.Facts) { Machine = marker.Machine, LastGoodSave = marker.LastGoodSave },
+            uncleanExit: true);
+        _json.WriteNull("thread");
+        _json.WriteNull("tick");
+        WriteTheEndOfTheRunsOwnLog(_json, log);
+        _json.WriteNull("commandLog");
+        _json.WriteNull("error");
+        return Finished();
     }
 
     public void Dispose() => _json.Dispose();
 
-    // The version stamped on the engine's own assembly. No version is set in this repo, so it reads as the
-    // SDK's default followed by the commit the build came from (source link adds that), which is what a
-    // report needs to be matched to a build. Read here, while the process is still well, and never after.
-    private static string BuildOfThisEngine() =>
-        typeof(CrashManifest).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion
-        ?? "unknown";
-
-    private static void WriteVersions(Utf8JsonWriter json, string name, ImmutableArray<VersionedId> loaded)
+    // What every manifest opens with: which shape it is, which kind of ending it describes, which engine was
+    // running, what that run had loaded, the machine and the way back. The buffer outlives one report - a
+    // guard holds one of these - so whatever a report left in it is not part of the next one.
+    private void Start(EngineBuild engine, CrashedRun run, bool uncleanExit)
     {
-        json.WriteStartArray(name);
+        _rendered.ResetWrittenCount();
+        _json.Reset();
+        _json.WriteStartObject();
+        _json.WriteNumber("formatVersion", FormatVersion);
+        _json.WriteBoolean("uncleanExit", uncleanExit);
+        engine.WriteTo(_json, "engine");
+        ReportJson.WriteFacts(_json, run.Facts);
+        ReportJson.WriteMachine(_json, run.Machine);
+        _json.WriteString("lastGoodSave", run.LastGoodSave);
+    }
 
-        // IsDefaultOrEmpty, not Count: a caller that handed over an array it never made would otherwise take
-        // the report down with it, and the manifest is the last thing this process writes.
-        if (!loaded.IsDefaultOrEmpty)
-        {
-            foreach (var one in loaded)
-            {
-                json.WriteStartObject();
-                json.WriteString("id", one.Id);
-                json.WriteString("version", one.Version);
-                json.WriteEndObject();
-            }
-        }
-
-        json.WriteEndArray();
+    private ReadOnlySpan<byte> Finished()
+    {
+        _json.WriteEndObject();
+        _json.Flush();
+        return _rendered.WrittenSpan;
     }
 
     private static void WriteError(Utf8JsonWriter json, Exception error, int depth)
@@ -221,14 +206,29 @@ internal sealed class CrashManifest : IDisposable
         json.WriteEndObject();
     }
 
-    private static void WriteMachine(Utf8JsonWriter json, MachineFacts machine)
+    // The end of the run's own log file, copied into the report of a run that did not end. A process that
+    // was killed left nothing in memory, so its log file is all the log there can be; the manifest says how
+    // much of it reached the report, or why none did.
+    private static void WriteTheEndOfTheRunsOwnLog(Utf8JsonWriter json, LogTailCopy? copy)
     {
-        json.WriteStartObject("machine");
-        json.WriteString("system", machine.System);
-        json.WriteString("processor", machine.Processor);
-        json.WriteString("memory", machine.Memory);
-        json.WriteString("graphicsDevice", machine.GraphicsDevice);
-        json.WriteString("graphicsDriver", machine.GraphicsDriver);
+        if (copy is not { } log)
+        {
+            json.WriteNull("recentLog");
+            return;
+        }
+
+        json.WriteStartObject("recentLog");
+        if (log.NotWritten is { } reason)
+        {
+            json.WriteNull("file");
+            json.WriteString("notWritten", reason);
+        }
+        else
+        {
+            json.WriteString("file", CrashReport.LogFileName);
+            json.WriteNumber("bytes", log.Bytes);
+        }
+
         json.WriteEndObject();
     }
 
