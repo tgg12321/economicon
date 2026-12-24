@@ -1842,3 +1842,144 @@ machine). The nightly's own Windows job is T11's business and is still red there
   sampler. Nothing in the suite does it; a test that wants two passes makes two scene objects.
 - `FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo_...` still compares an ordinary frame with a
   delayed one and goes red when the ordinary frame costs a second on a loaded machine. `main`'s test.
+
+## 2026-12-24, T11: the Windows software driver's fault, found and fixed
+
+`econ` no longer dies on windows-latest: **every scene of the drawn inventory completes a nightly pass on the
+Windows x64 hosted arrangement**, with its full-size workloads kept and no scene left out
+([run 51514064252](https://github.com/tgg12321/economicon/actions/runs/51514064252), branch
+`presentation-try/t11-fence` at `839c49f5`, the nightly presentation job on all three arrangements). The
+Windows job's eight rows: heaviest-world median 23.93 ms, sprites-load 8.26 ms, art-load 9.85 ms, mesh-load
+11.25 ms, mesh-upload 11.56 ms, text-load 2.63 ms, text-load-refill 1.34 ms, frame-load 1,852.67 ms, each with
+its GPU-inclusive median beside it (603 ms to 1,852 ms: the software driver, not the engine). Nothing in the
+whole run contains `0xC0000005` or `Fatal error`. Linux and macOS completed all eight as well. All 24 rows
+fail on one thing only - "the baseline for this machine is missing" - because
+`benchmarks/runner-baselines.jsonl` does not exist yet and a scheduled run never writes one: the Windows job
+is now judged exactly as the other two are, on the same rule, and no job is expected to fail.
+
+### The cause (acceptance 1), from runs and not from guessing
+
+**The fault is a NULL dereference inside SDL's Direct3D 12 uniform push, and what makes the pointer NULL is
+the device running out of memory.** Three pieces of evidence, each from this session:
+
+1. **SDL's own words at the moment of the fault.** A probe branch (`t11-probe/driver-fault`,
+   [run 51506602660](https://github.com/tgg12321/economicon/actions/runs/51506602660)) ran `frame-load` alone
+   on windows-latest twice: once as the nightly runs it with .NET told to dump on a fault, and once with the
+   new driver diagnostics on (below). Both died with `-1073741819` (`0xC0000005`). The diagnostics run printed,
+   19 times:
+
+   ```
+   D3D12 ERROR: ID3D12Device::CreateCommittedResource: Returning E_OUTOFMEMORY, meaning memory was
+   exhausted. [STATE_CREATION ERROR #642]
+   Could not create buffer!! Error Code: Not enough memory resources are available to complete this
+   operation. (0x8007000E)
+   ```
+
+   `Could not create buffer!` is `D3D12_INTERNAL_CreateBuffer`'s own message, and the only caller of it on the
+   draw path is `D3D12_INTERNAL_AcquireUniformBufferFromPool`, which returns NULL when it fails.
+2. **Why NULL kills the process.** `D3D12_INTERNAL_PushUniformData` uses that helper's result without
+   checking it, at four sites (vertex, fragment, compute, and the refill when a 32 KB block is full), so the
+   first read of `uniformBuffer->writeOffset` faults. Read in
+   `src/gpu/d3d12/SDL_gpu_d3d12.c` on `main` this session (lines 4798 to 4930). This is
+   [libsdl-org/SDL#16260](https://github.com/libsdl-org/SDL/issues/16260), opened 2026-09-07 and closed as not
+   planned; the report names the same four sites and the same three NULL paths, and says the Vulkan and Metal
+   backends cannot return NULL there. That is exactly why only the Windows job died while Linux on llvmpipe
+   and macOS on Metal completed the inventory: the engine's stack was always `MeshPipeline.Draw` or
+   `SpriteQueue.BindSprites`, the two places that push uniform data, because they are the only unchecked
+   allocation in the draw path.
+3. **What exhausted the memory.** The debug layer prints a live-object census beside each failed allocation.
+   After 674 drawn frames (674 `ClearRenderTargetView` warnings), the process held **671
+   `ID3D12CommandAllocator`, 1,342 `ID3D12GraphicsCommandList`, ~1,340 `ID3D12DescriptorHeap` and ~4,160
+   `ID3D12Heap`/`ID3D12Resource`**, with the device's refcount at 6,863 and the count of resources still
+   climbing by two per failed allocation. One command allocator per drawn frame is not a working set: SDL
+   makes one only when its command-buffer pool has none to give, so **no submitted command buffer was ever
+   returned to the pool**, and each one it kept holds a reference on every buffer it drew with, which is why
+   `SDL_ReleaseGPUBuffer` freed nothing and ~6 resources a frame accumulated.
+
+### Decision: why the engine's fence hand-off is what changes (T11, 2026-12-24)
+
+**Question:** SDL keeps a submitted command buffer until it recognises it as finished. What stops it
+recognising ours?
+
+**Options:**
+- *The engine releases each frame's fence too early.* SDL's Direct3D 12 backend recognises a submitted
+  command buffer as finished inside the **next** submission, by reading
+  `submittedCommandBuffers[i]->inFlightFence` (`D3D12_Submit`, the loop at the end). A fence the caller has
+  released is back in SDL's pool, and `D3D12_INTERNAL_AcquireFence` **resets a pooled fence to
+  `D3D12_FENCE_UNSIGNALED_VALUE`** when it hands it out again. This renderer releases a finished frame's fence
+  in `Retire`, which runs from `BeginFrame` - *before* the submission that would have read it. On a fast GPU
+  the frames in flight have already finished when the next frame is submitted, so SDL cleans them there,
+  before the engine ever retires them, and nothing is lost. On a software driver, where a frame costs 0.6 s
+  to 1.9 s, no frame in flight is finished at the next submission; each one finishes later, is retired, has
+  its fence released and recycled, and can never be recognised again. That is one command buffer and
+  everything it drew with leaked per frame, on this arrangement only - which is precisely the census above.
+- *The scene simply needs more memory than the runner has.* Ruled out by the same census: the 671 command
+  allocators have nothing to do with what a scene draws, and a local Release pass of the same scene on the
+  owner's PC holds 7 resources and 7 heaps at shutdown with its private memory flat at 1,029 MB for the whole
+  165 s pass (sampled once a second), so the engine itself is not holding thousands of anything.
+- *A timeout killing the device (the software driver taking seconds a frame).* Ruled out: the failure the
+  driver reported is `E_OUTOFMEMORY` from `CreateCommittedResource`, not `DXGI_ERROR_DEVICE_HUNG`, and the
+  runner had 14 GB of its 16 GB free when the job began.
+
+**Sources:** `src/gpu/d3d12/SDL_gpu_d3d12.c` on `main`, fetched and read this session:
+`D3D12_INTERNAL_AcquireFence` (line 8332, the reset at 8366), `D3D12_INTERNAL_CleanCommandBuffer` (8878, the
+command-buffer pool at 8972), `D3D12_Submit`'s clean loop (9188), `D3D12_Cancel` (9206),
+`D3D12_INTERNAL_AcquireUniformBufferFromPool` (4798) and `D3D12_INTERNAL_PushUniformData` (4860);
+[libsdl-org/SDL#16260](https://github.com/libsdl-org/SDL/issues/16260); the two CI runs above; the local
+memory sampling.
+
+**Chosen:** the renderer **holds a finished frame's fence until its next submission** and releases it there,
+once SDL has had its chance to read it (`Renderer.Frames.cs`, `_finished` and `ReleaseFinishedFences`; the
+drain at `Dispose` releases what has no submission left to go with). It is the smallest change that removes
+the only way SDL can mistake a recycled fence for an unfinished frame, it costs one `nint` array of
+`FramesInFlight` entries allocated once, it leaves every other part of the frame path alone, and it is
+reversible. The alternative - giving up the engine's own fences for `SDL_SubmitGPUCommandBuffer` - would have
+rewritten the fence watcher, the completion timing and the upload hand-off, all of which this epic measures.
+
+### The check that fails if it returns (acceptance 3)
+
+- `RendererTests.EndFrame_AfterTheFramesBeforeItFinished_ReleasesTheirFencesOnlyWithItsOwnSubmission`: after
+  a drain has retired finished frames their fences are still held, and the next submission releases them.
+  Reverting the hand-off (releasing in `Retire` again) makes it red - checked, "a finished frame's fence is
+  held for the next submission".
+- The nightly's Windows presentation job is the end-to-end check: it has no `continue-on-error`, so a process
+  that faults mid-frame makes it red, and the quality suite keeps it that way
+  (`Workflows_LetNoStepOrJobFailWithoutFailingTheRun` refused the probe workflow's `continue-on-error` while
+  it was being written, which is why that workflow reports its own exit code instead).
+
+### A run can now ask the driver what it is doing
+
+`App` reads the hint `ECONOMICON_GPU_DIAGNOSTICS` (SDL reads it from the environment too, as it does
+`SDL_GPU_DRIVER`), and with it set creates the GPU device in SDL's debug mode, raises the GPU log category to
+verbose and writes every message SDL's driver produces to standard error. Without it SDL says nothing at all
+about a failing driver, which is why four earlier runs of this crash left only a managed stack. It is off by
+default and must stay off in anything measured: the debug layer validates every call, and the message
+forwarding allocates per message (a local pass with it on read 45 MB on the frame thread against 0 without).
+`App.DriverDiagnostics` says whether it is on. Tests:
+`AppLifetimeTests.Create_WithTheDriverDiagnosticsHintSet_...`, `..._WithNoDriverDiagnosticsHint_...` and
+`DriverDiagnostics_WhenSdlWritesAboutTheGpu_PutTheMessageOnStandardError`.
+
+The first local run with it on also proved the engine's own drawing is clean: the Direct3D 12 debug layer on
+the owner's PC reported no validation error over a whole `frame-load` pass, only two warnings a frame (below)
+and SDL's own live objects at shutdown.
+
+### Notes for review this task adds
+
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares `App.DriverDiagnostics` and
+  `App.DriverDiagnosticsHint`, the door above.
+
+### Follow-ups noticed, not done here
+
+- **Worth reporting upstream:** SDL's Direct3D 12 backend reads a command buffer's `inFlightFence` in the
+  next submission even though the caller of `SDL_SubmitGPUCommandBufferAndAcquireFence` owns that fence and
+  may already have released it, after which `D3D12_INTERNAL_AcquireFence` resets it; the command buffer is
+  then kept for the life of the device. Issue #16260 (the unchecked NULL that turns it into an access
+  violation) is closed as not planned, so a report would be a new one, written by hand and from symptoms, as
+  that thread's maintainer asked.
+- Every frame draws two Direct3D 12 warnings on every machine: `ClearRenderTargetView` and
+  `ClearDepthStencilView` say "the clear values do not match those passed to resource creation. The clear
+  operation is typically slower as a result". The offscreen targets are created with one clear value and the
+  frames clear to another; giving a target the clear value its frames use would make every clear cheaper.
+- No runner has recorded presentation baselines yet (`benchmarks/runner-baselines.jsonl` does not exist), so
+  every nightly row on every arrangement fails on a missing baseline. That is the recording dispatch's job,
+  not a measurement fault.
