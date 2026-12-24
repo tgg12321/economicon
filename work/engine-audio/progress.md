@@ -1715,3 +1715,66 @@ reverse either way.
 **Follow-ups noticed.** Every music fault reads `Sound '<id>'`, because music and sounds share
 `AudioFile.Fault`; a track is not a sound, and the message a modder reads should say so. Wording only, nothing
 behaves differently.
+
+## 2026-12-24 — T14: the samples a streamed track is resampled to are tested
+
+Adversary round 1, finding 4. `MusicTrack` reads a file recorded at another rate than the mixer's by
+interpolating between the pair of the file's own frames an output frame falls between
+(src/Economicon.Audio/MusicTrack.cs:226-231), and no test looked at those samples: the only test of the
+conversion asserted output frame 0 alone, which falls exactly on the file's frame 0 whatever the code between
+them does, and the pair of `chime` fixtures is at the mixer's own 48 kHz, where the conversion has nothing to
+do. Nearest neighbour would have passed the whole suite.
+
+**What changed.** Two tests in `MusicTrackTests`, each holding 2,000 output frames — 4,000 samples — to the
+straight line between the file's own frames, written out from the file's samples by the test rather than from
+the code under test (`TheLineBetween`): output frame n falls n steps of the file's rate over the mixer's into
+the file, between the pair of frames it lands between.
+
+- `Ready_OverATrackRecordedBelowTheMixersRate_FollowsTheLineBetweenTheFilesOwnFrames` runs the committed
+  `tone-long.ogg`, the 22,050 Hz file this goal's own content is recorded at (the sample's `theme.ogg` is the
+  same rate), read against its own first block through a second reader, so the comparison is of decoded
+  samples and the lossy encoding stands outside it. Step 0.459375.
+- `Ready_OverATrackRecordedAboveTheMixersRate_FollowsTheLineBetweenTheFilesOwnFrames` runs a file the test
+  writes at 88,200 Hz, step 1.8375, so `Stepped` pulls more than one of the file's frames per output frame and
+  the loop that does it is read too. No committed file is above the mixer's rate, and the step is never a
+  whole number, so the fraction between the pair of frames takes 320 different values rather than staying 0.
+
+`Ready_OverATrackRecordedBelowTheMixersRate_StartsAtTheFilesOwnFirstFrame` is gone: the first of the 2,000
+frames the new test asserts is that same frame against that same file, so it is a strict subset of it and
+nothing it caught is uncaught. Its `TheFileOf(file, whole: false)` branch went with it, replaced by
+`TheFirstFramesOf`. `WaveFile.Of` takes the rate to write into the header (it wrote the mixer's own rate and
+nothing else), which is what lets a test write a file above the mixer's rate at all; one caller passes
+`between:` by name now that an optional parameter sits before it.
+
+**The mutation.** With `frame[channel] = _previous[channel]` in place of the interpolation, 172 of the 174
+audio tests stay green and both new tests fail:
+
+| | expected (the line) | nearest neighbour | out by |
+|---|---|---|---|
+| 22,050 Hz, first mismatch | 0.0352822244 | 0.0225796308 | 0.0127 |
+| 88,200 Hz, first mismatch | 0.271205515 | 0.15447998 | 0.1167 |
+
+On the unmutated code every one of the 8,000 samples is inside 0.0000001, which is where the tolerance
+`OffTheLine` of 0.000001 comes from: ten times the worst reading measured, four orders of magnitude under what
+the mutation costs, and above the last bits of a float so another machine's rounding cannot fail it.
+
+**The conversion was right, not wrong.** Both tests passed on the code as it stood, at a tolerance ten times
+tighter than the one committed, so nothing in `MusicTrack` changed; the finding was untested behavior, not a
+defect. The invariant the tests state, proved over both steps: a track's output frame n is the file
+interpolated at n × (file rate ÷ mixer rate), because `_fraction` accumulates the step and `Stepped` carries
+the pair of frames on by as many of the file's frames as the accumulation passed whole numbers.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 340.2s`; the audio suite alone is 173
+passed in 9 s. No new notes for review: the removed test is recorded above and the guard scan raised nothing.
+
+**Looked at it.** `econ audio packs/economicon.audio samples/SampleSoundPack --music sample.sound:theme
+--render 48000 --device dummy --json` plays the sample's 22,050 Hz theme through the real device path for a
+second: `"played":49040`, `"underruns":0`, the track `"ahead":32768` with its ring full and `"starving":false`,
+starved only over the first 5,120 frames while the decoding thread started. The same run without a device
+(`--render 96000`) reports starved the whole way with `"ahead":0`, which is the render loop mixing two seconds
+of audio in milliseconds rather than anything wrong with the track: with a device pumping in real time the
+decoder keeps the ring full.
+
+**Follow-ups noticed.** None from this task. `CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock`
+failed once at the start of this session (100 ms where 50 ± 50 ms was expected) and passed on its own on a
+re-run; it is already written down as a follow-up under T12 and has nothing to do with sound.

@@ -68,7 +68,7 @@ internal sealed class WavTests
     [Test]
     public void Read_OfAFileWithAChunkBetweenFormatAndData_SkipsThatChunk()
     {
-        var read = Read(WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([16384, -16384]), ("LIST", [1, 2, 3])));
+        var read = Read(WaveFile.Of(channels: 2, bits: 16, Pcm, WaveFile.Sixteen([16384, -16384]), between: ("LIST", [1, 2, 3])));
 
         Assert.Multiple(() =>
         {

@@ -1,3 +1,3 @@
-**Now:** Music with no volume controls beside it is now reported instead of playing silently
+**Now:** Testing the samples a long track is stretched to; both rates hold the line
 **Health:** on-track
-**Updated:** 2026-12-24T20:04:00Z
+**Updated:** 2026-12-24T20:28:33Z

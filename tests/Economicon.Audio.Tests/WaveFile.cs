@@ -18,9 +18,14 @@ internal static class WaveFile
     public const ushort Float = 0x0003;
 
     /// <summary>A WAVE file of one fmt chunk, any chunks the test asks for between it and the data, and
-    /// the data.</summary>
+    /// the data, recorded at <paramref name="rate"/>.</summary>
     public static byte[] Of(
-        ushort channels, ushort bits, ushort format, byte[] data, params (string Id, byte[] Bytes)[] between)
+        ushort channels,
+        ushort bits,
+        ushort format,
+        byte[] data,
+        int rate = Mixer.SampleRate,
+        params (string Id, byte[] Bytes)[] between)
     {
         using var file = new MemoryStream();
         using var writing = new BinaryWriter(file);
@@ -33,8 +38,8 @@ internal static class WaveFile
         writing.Write(16);
         writing.Write(format);
         writing.Write(channels);
-        writing.Write(Mixer.SampleRate);
-        writing.Write(Mixer.SampleRate * blockAlign);
+        writing.Write(rate);
+        writing.Write(rate * blockAlign);
         writing.Write(blockAlign);
         writing.Write(bits);
         foreach (var (id, bytes) in between)
