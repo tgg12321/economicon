@@ -571,3 +571,71 @@ task. Smaller ones:
 - In debug on a busy PC the screen's first frame came 691 ms after the request, against the 250 ms the goal
   allows; 423 ms of that was the reading. A release pass on a quiet PC is T10's, and if it misses the budget
   there, that is a finding for T10 and not a number to loosen.
+
+## 2026-12-24: T6 - a data-only pack changes a game's screen through the loader's own operations
+
+**What changed.** No engine code: the shape T1 chose - one def per screen and one per widget, each widget
+naming its screen and its holder - already carries every operation, so this task is the proof that it does,
+and the proof is packs on disk rather than strings in a test. Five folder packs are committed under
+`testmods/packs`, none of them carrying code and none of them named by any file under `src/`:
+`testpack-layout-base` stands in for a game's own screens (a screen bound to a view model, a heading, a row
+holding a column holding a bound run of text four levels under the root, and a footer);
+`testpack-layout-mod` is the data-only mod, which moves the deepest widget under the screen's body by
+patching its `holder` and nothing else, patches the heading's text, removes the footer and adds a whole screen
+of its own over the game's view model; `testpack-layout-later-mod` patches the heading again and depends on
+the mod, so it loads after it; `testpack-layout-clashing-mod` patches the widget the mod removed; and
+`testpack-layout-broken-mod` moves a widget under a container no pack declares.
+
+**Evidence.** `GREEN in 97.4s` (build, fast tests, guard scan). New tests, all in `ModdedScreenTests` (7),
+each reading the result off the widget tree the load builds:
+`Load_AModMovingAWidgetFourLevelsDownByItsIdAlone_HoldsItUnderTheContainerItNames`,
+`Load_AModPatchingOneWidgetsText_ChangesThatTextAndLeavesTheWidgetsBesideItAlone`,
+`Load_AModRemovingAWidget_BuildsTheScreenWithoutIt` (compared against the same screen loaded without the mod,
+so the count is the game's own minus one), `Load_AModAddingAScreenOverTheGamesViewModel_PublishesItAndBindsItsWidgets`,
+`Load_TwoModsPatchingOneWidget_LeavesTheOneThatLoadsLaterShowing`,
+`Load_TwoPacksWhoseOperationsClashOnOneScreen_ReportsItTheWayTheLoaderReportsItForAnyDef` (asserted on
+`ContentErrorKind.OperationOnMissingDef`, `ContentStage.Resolving`, the patching pack's file and line, the
+removing pack beside it and the def type, ID and operation in `Ids` - the loader's own reporting for a def of
+any type, not a sentence this stage writes), and
+`Load_AModThatBrokeAScreen_ReportsItsPackFileAndLineAndLeavesTheScreensAlreadyInUseInUse`.
+
+Each test was checked to catch what it is for: with the mod pack's def file emptied to `[]`, five of the
+seven fail (the move, the patch, the remove, the add and the clash); the other two are held by their own
+packs - the later mod's test fails if the two mods load the other way round, and the broken mod's fails if a
+faulted load replaces the screens already published.
+
+**What I looked at, not only the tests.** `econ content validate` over the committed sets. The clashing set
+(base, mod, clash) prints the load order with each pack's reason and one fault, exit 1:
+`resolving testpack.floor-clash/defs/screens.json:2:3: operation-on-missing-def: this entry would patch
+'testpack.floor:footer', and the pack 'testpack.floor-mod' removed it`. The broken set (base, broken) reports
+`checks testpack.floor-broken/defs/screens.json:3:26: widget-not-on-the-screen: 'testpack.floor:nowhere' is
+no widget any pack of this load declares` - at the mod's own file and line and not at the base pack's, which
+is a patched field keeping the place the pack that wrote it wrote it at. Both sets also report
+`unknown-view-model` for `testpack.floor:warmth` on every screen that names it, which is A4: the tool
+registers no view models, so a screen bound to game data cannot validate clean through it. That is why a
+committed layout pack bound to a view model can never be `"ok":true` from the tool alone, and it is a
+consequence of an assumption the owner is already reviewing rather than something this task could fix.
+
+**Decisions.** All routine, one line each:
+- Chose committed folder packs under `testmods/packs` over def text written into a test folder: the first
+  *Done when* item asks for a data-only pack, these are the same bytes on every machine, and the engine is
+  held to naming none of them (`TestPackNamesTests`). The written-pack tests of T1 to T5 stay as they are.
+- Chose a removed widget patched by the next pack as the conflict to prove, over two packs adding one ID:
+  both are the loader's own faults, and a remove against a patch is the clash a player meets when two mods
+  change one screen, which is what the goal item is about.
+- Chose to prove the remove by loading the same screen twice, once without the mod, over counting the
+  widgets the file wrote: the count then comes from the game's own pack rather than from a number this test
+  would have to be kept in step with.
+- Chose to share `ScreenPacks.Views` by giving it the view ID as an argument rather than writing a second
+  registration: the committed packs name their view model something else, and that was the only difference.
+
+**Notes for review, with reasons.** My change added none. The five the check lists are T3's and T5's and
+keep their reasons in those entries.
+- `tests/Economicon.Quality.Tests/TestPackNamesTests.cs` and `CommittedPackTests.cs` gained the five new
+  packs' names and their places in the committed load order: both tests read what is on disk and compare it
+  against a list, so a pack committed by this task belongs in both lists. Neither is a loosened check.
+
+**Follow-ups.**
+- The committed layout packs cannot validate clean through `econ content validate` while the tool registers
+  no view models (A4, already an owner-review assumption). A pack's own code bringing its view models to the
+  tool, the way T7 brings its widget kinds, would close it.
