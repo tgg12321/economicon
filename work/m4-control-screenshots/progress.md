@@ -1197,7 +1197,8 @@ is read off a run rather than guessed at.
   `framesUntimed`. `DrivenTicks.FrameIntervals` reads each completion after every frame the run draws, which
   is often enough to lose none: the renderer keeps its last `FramesInFlight` intervals and at most that many
   retire per submission. A completion that got past a read anyway is counted, not read, so an incomplete
-  record says so instead of passing for a whole one. `framesUntimed` was 0 in every run and test tonight.
+  record says so instead of passing for a whole one. `framesUntimed` was 0 in every run and test tonight, which is an observation about those runs and not a
+  property: the review read 3 on a run of its own.
 - `world:tick` answers the same three numbers for the frames since it was last asked, which is what a
   capture's cost is held against. Without it a run proved a picture but had nothing to compare it with.
 - The sample's serve loop now draws through `DrivenTicks.Draw` instead of `GameHost.NextFrame`, so
@@ -1343,3 +1344,77 @@ diagnosis and repair (goal.md:61-64).
 
 **No budget was loosened, no baseline re-recorded, no test weakened, nothing skipped.** T10 stays blocked on
 Q2, whose context is updated with these numbers.
+
+## Adversary round 1 (2026-12-24, commit 5877563c)
+
+**Verdict: FIX FIRST.** Three blocking findings, all made into tasks with the probe the review wrote as their
+acceptance. The review ran the fast check green in its own throwaway worktree (157.8s) and the slow Render,
+WindowTarget, SampleScene.Control, Host, RenderSmoke and Quality SampleControl suites; it committed and pushed
+nothing. Its one red test (`FrameReportTests.EndFrame_OfAFrameWhoseGpuWorkIsHeavy_ReportsAFrameTimeFarAboveItsCpuTime`)
+is in a file this goal never touches and went red only because the PC was busy; the full gate here was green.
+
+- **T11, a bug.** Two controlled runs whose folders share a leaf name take the *same* Windows named pipe, so a
+  client reading run A's connection file reaches run B about half the time and is refused for its token. A2
+  made the run id the folder's own name, and `ControlListener` opens pipes with `MaxAllowedServerInstances`, so
+  the second serve aliases the first rather than failing. Proved with two Release runs both advertising
+  `pipe://economicon-run1` and 20 client calls splitting 10 pass / 10 fail on `-32001`. Breaks *Done when* 2
+  ("independent runs have independent endpoints") and T2 acceptance 3. Windows only, which is why the
+  three-OS run did not catch it, and the documented command shapes make a shared leaf name the norm.
+- **T12, a bug.** `world:resume` does not give a controlled run its speed back: `DrivenTicks.Resume` queues
+  `NormalRate = 20`, but every controlled run's clock is a `CaptureClock` whose timestamp jumps 1000 ms a read
+  once the target is passed, so a tick runs on every loop iteration. Measured ~1,000,000 ticks a second
+  against the 20 queued; one run reached tick 51,517,482 about 20 s after a resume. Breaks *Done when* 3
+  ("Preserve the host's scheduled speed/pause and input-command behaviour").
+  `ControlledRun_Resumed_RunsOnOfItsOwnAgain` passes either way because it only asserts ten more ticks.
+- **T13, untested behaviour.** Nothing protects the headline claim that a capture's `shownTick` is the data
+  actually drawn rather than the simulation's newer tick when encoding finishes. Moving the read from before
+  `WaitForTheFile` to after it left `check.ps1` green *and* the slow `SampleScene.Control.Tests` 9/9, because
+  every `shownTick` test runs against a world the capture clock holds still. On a `--host --control` run the
+  simulation ticks at 20 Hz while a capture takes ~28 ms, so the mislabel would be live about half the time.
+  Two neighbouring mutations were killed, so the area is otherwise covered. Breaks *Done when* 4's frame
+  identity requirement in the only way that matters: a test that cannot fail.
+
+**Probes that held** (recorded so a later round need not redo them): 24 simultaneous clients all answered;
+zero managed bytes over 256 warmed frames on a real `HostedRun`; a 4096x4096 capture (4.5x the measured area)
+at 77-83 ms of the 1000 ms budget with no frame worse than its run's no-capture reading; nine refusals each
+named by hand with exit 3 and no file written, the serve answering after every one; non-square and odd sizes
+honoured; the mid-capture resize test green; pause holding the tick while frames go on; ten steps advancing
+exactly ten; `host:stop` leaving nothing behind; `econ call` listing `world:screenshot` with all four
+arguments; no file under `src/` naming a test mod; and no reference picture, baseline, budget or test changed,
+skipped or removed anywhere in the diff. The six notes for review are each given a reason here.
+
+**On T10.** The review could not settle the 13.9 ms frame half either: its own runs read 13.17-15.20 ms during
+captures against 15.1-21.5 ms with nothing captured, including with the 4.5x larger capture. That supports the
+attribution to the windowed host's pacing rather than to the capture, and leaves the budget decision with the
+owner as Q2.
+
+**Fixed in this session** (a one-minute note, no second review): progress.md claimed `framesUntimed` was 0 as
+though it were a property; it now says it is an observation about those runs, the review having read 3.
+
+**Follow-ups from round 1** (not tasks; none is reached by this goal's own use):
+
+- On an advancing world a screenshot reply can carry `shownTick` greater than `tick`, because `tick` is read
+  when the request is accepted and the view is drawn after; the pixel/tick pair is right but the reply reads
+  as impossible.
+- The screenshot ordinal counts refused requests, and the file name carries the accept-time tick rather than
+  the tick drawn, so the first picture of a run can be `screenshot-6-tick11.png`.
+- A view screenshot on a game host never consults `SpritesTheLastViewPictureSkipped`; only the `econ serve`
+  path retries and then refuses, so a host picture missing a sprite still on its way to the GPU is answered as
+  success.
+- A 4096x4096 capture pins its 67 MB download buffer for the host's lifetime: bounded as the decision record
+  says, but the slot never shrinks.
+- `GameHost` fixes `capacity: 1` and `TryCaptureView` reuses one `_viewPicture`, refusing while any capture is
+  in flight; a second slot needs a picture per slot. This is the first friction the in-game report feature
+  that goal.md lists under *Out* will meet.
+- The reply shape and file naming live in `HostControl`, linked into two composition roots, so an in-process
+  report feature would reassemble that metadata rather than reuse it.
+- `FrameReport` is a class the renderer reuses, so a view capture overwrites `Report.Render`; `_frameShown`
+  fixes the answered frame, but the host report's own `render.submittedFrame` still names the capture's frame
+  after one has been taken.
+- T10's frame-interval collection (`DrivenTicks.FrameIntervals`) is a real trade-off recorded as an inline
+  paragraph rather than a decision record with options and sources, unlike every other mechanism in this goal.
+- The macOS `ControlListener.Drain` fix has two tests that stay green on Windows with the fix reverted, so
+  only CI's Mac guards it.
+- `ControlServer.RunWhatArrived` is the only drain and the frame thread is kept out of it during a long
+  `world:run-to`, so a client asking to run to a very distant tick makes the run unreachable to other clients
+  until it finishes. The window-close escape hatch still works.

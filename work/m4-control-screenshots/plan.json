@@ -169,6 +169,45 @@
       ],
       "passes": false,
       "blocked_by": "Q2"
+    },
+    {
+      "id": "T11",
+      "title": "Give each controlled run its own endpoint",
+      "acceptance": [
+        "Two controlled runs whose run folders share a leaf name advertise different endpoints: a test in tests/Economicon.Session.Tests opens two ControlServers on folders a/run and b/run and asserts their connection files carry different endpoints, and it fails when the fix is reverted.",
+        "A client reading one run's connection file always reaches that run: repeated econ call world:tick against the first of two same-leaf-named runs answers every time, never the other run's 'the request carried no token, or not this run's token' refusal.",
+        "The run id a client attaches by stays the run folder's own name (assumption A2 is preserved); only the transport address becomes unique per serve, or a second serve on a taken address fails loudly at ControlListener.Start instead of aliasing the first.",
+        "goal.md Done when item 2 'independent runs have independent endpoints' and T2 acceptance 3 hold on Windows named pipes as well as the loopback transport; progress.md records which of the two fixes was taken and why."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Resume a controlled run at the speed it was given",
+      "acceptance": [
+        "world:resume returns a controlled sample run to its scheduled speed rather than removing the clock's limit: after a resume the run advances at about the queued rate, not at whatever the CPU allows.",
+        "A test asserts the rate, not merely that the tick moved: ControlledRun_Resumed_RunsOnOfItsOwnAgain today passes with the defect present because it only checks ten more ticks were reached. The new or rewritten test fails when the fix is reverted.",
+        "goal.md Done when item 3 'Preserve the host's scheduled speed/pause and input-command behaviour' holds for a run built with the capture clock, which is every controlled run.",
+        "progress.md records why the capture clock and a resumed run's pacing conflicted and what the resume now hands the clock back to."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Prove a capture's shown tick is the tick its pixels came from",
+      "acceptance": [
+        "A test captures on a run whose simulation is advancing while the file is written and asserts the answered shownTick is the tick of the frame the pixels came from, not a later one; it fails when the read is moved to after the capture's file is closed.",
+        "The mutation the review used is killed: reading _host.Report.PublicationTick after WaitForTheFile instead of before it must turn the suite red (it is green today, including the slow SampleScene.Control.Tests).",
+        "goal.md Done when item 4 'enough frame identity to associate the answer with the pixels' is protected by that test rather than asserted only in progress.md; existing shownTick assertions against a capture-clock-held world are kept but are no longer the only cover.",
+        "progress.md records that the previous tests could not distinguish the correct read because no tick passes while a held world writes its file."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

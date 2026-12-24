@@ -1,3 +1,3 @@
-**Now:** In final review; one choice about the smoothness limit is waiting for you
-**Health:** stuck
-**Updated:** 2026-12-24T06:05:00Z
+**Now:** Fixing 3 problems the final review found; one choice still waiting for you
+**Health:** slowed
+**Updated:** 2026-12-24T07:20:00Z
