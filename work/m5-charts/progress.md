@@ -1101,3 +1101,65 @@ first and then the kind holding the press. Do T11 and T12, in one session if the
 review round. T10 stays open as goal.md allows. **Do not wait for an online run in a session.**
 `WidgetTree.Pixels.cs` is new: the merge took `WidgetTree.cs` over the 400-line limit, so its pixel mapping moved there
 unchanged.
+
+## 2026-12-24, T11: the draw list's line is a mod's to draw
+`UiDrawList.AddPolyline`, `RoomForPolylines` and `RoomForLinePoints` are public, beside `AddQuad`,
+`AddGlyphRun` and `RoomForQuads`, and declared in `src/Economicon.UI/PublicAPI.Unshipped.txt`. Nothing else
+of the list changed: `AddPolyline` already copied its points in and already carried the current clip, so
+opening it up was a visibility change and two doc lines saying a caller checks the room itself, as `AddQuad`
+says.
+
+**What proves a mod can reach it.** `testmods/TestMod.Presentation/WarmthSparkType.cs`, a `WidgetType` of the
+mod's own registered beside the warmth bar and the order slip, draws a `WarmthSpark`: the floor's warmth cell
+by cell as one bare line with no axis and no label, which is not a chart the engine builds. It writes a quad
+and a line through the engine's public API alone. Before the change it did not compile: CS1061 on
+`AddPolyline`, `RoomForPolylines` and `RoomForLinePoints`, which is exactly the adversary's probe (round 1,
+T11 finding).
+
+**Evidence.** `scripts/check.ps1`: GREEN in 380.3s (build 174.2s, fast tests 187.3s, guard scan 18.6s; the 3s
+fast-test limit was not judged, other programs used 49% of this PC). Ten tests in
+`tests/TestMod.Presentation.Tests/WarmthSparkTests.cs` and one in `WarmthSparkAllocationTests.cs`:
+`KindFor_TheModsOwnLineKind_AnswersItBesideTheEnginesOwnKinds`,
+`WriteDrawList_WarmthAcrossTheFloor_DrawsOneLineInTheModsOwnColourAndWidth`,
+`WriteDrawList_WarmthRisingAcrossTheFloor_PutsItsPointsAcrossTheWidgetsPixelsColdestLowest`,
+`WriteDrawList_WarmthTheSameInEveryCell_DrawsTheLineFlatAcrossTheMiddle`,
+`WriteDrawList_TheSparkOnTheScreen_DrawsItsLineUnderTheSameClipAsItsBacking`,
+`WriteDrawList_ASparkHalfOutOfAScrollContainer_CutsItsLineToWhatTheContainerShows`,
+`WriteDrawList_FewerThanTwoReadings_DrawsTheBackingAndNoLineAtAll`,
+`WriteDrawList_ADrawListWithNoRoomForTheLinesPoints_ThrowsNamingWhatTheSparkNeeds`,
+`Show_MoreReadingsThanTheSparkWasBuiltFor_SaysSoRatherThanDrawingHalfOfThem`, and
+`WriteDrawList_TheModsLineOverAWholeFloor_AllocatesNothing` (64 cells, 20 warm-up and 500 measured frames
+with the warmths rising every frame so the whole mapping is worked out again: 0 bytes).
+
+**What I looked at.** The placement test writes the line out as text, a row of characters a row of the
+widget's pixels (visibility rule), and the frame it drew is a line rising from the bottom left to the top
+right of the widget through its middle - the coldest cell on the bottom row of pixels, the warmest on the
+top - which is what the kind's summary says it draws. The clip tests are the other half: the line the mod
+wrote carries the same clip as its own backing quad, and a spark half out of a scroll container writes its
+line under the container's shorter clip, so a mod's line is cut to what it was given exactly as an engine
+chart's lines are.
+
+**Decisions, routine.** Chose a draw-data test over a rendered picture: the acceptance allows either, the
+mod's one GPU-backed harness (`WarmthTrend`) sizes its buffers for a chart exactly and commits a picture
+whose pixel counts are asserted, so putting the spark on it would have rewritten that picture and its tests
+for no new evidence. Chose to leave `ClipTo` internal: the tree sets the clip before a kind's
+`WriteDrawList`, so a mod's line is already cut to the area the widget was given, and a public `ClipTo` takes
+an absolute rectangle without intersecting, which would let a mod draw wider than the scroll container above
+it allows. Chose `Show(ReadOnlySpan<long>)` over taking the published `WarmthReading` rows: the spark then
+depends on no row type and a screen hands it whatever warmths it has.
+
+**Notes for review this task added.** Two files: `src/Economicon.UI/PublicAPI.Unshipped.txt` - the three
+members this task opened up, which is the task itself; and
+`testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` - the mod's new spark and its widget kind. Both are
+declared as the analyzer requires and no setting changed. `tests/TestMod.Presentation.Tests/*.csproj` gained
+`<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` and a reference to `Economicon.Testing`,
+because the engine's allocation measurement refuses a host that collects in the background; every other test
+project that measures allocation already has both. The guard scan gave no note for it.
+
+**Follow-ups noticed (not tasks).**
+- A mod cannot read the UI scale: `WidgetTree.ScaleOfTheLastLayout` is internal, so the spark takes its line
+  width in pixels from the mod's content rather than scaling a logical width the way the engine's chart does.
+  A mod can divide its pixel rectangle by its logical one to get the same ratio.
+- `AddPolyline` does not drop a line the clip cannot reach, as `AddQuad` and `AddGlyphRun` drop a rectangle:
+  a widget laid out to no width still spends a line and its points, which the renderer then draws nothing of.
+  Nothing in the repo lays a chart or a spark out to no width.
