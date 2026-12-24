@@ -235,6 +235,7 @@ override IdleGame.Presentation.WorkshopsDrawn.ToString() -> string!
 static IdleGame.Presentation.GameReadings.BoundCommandNames.get -> string!
 static IdleGame.Presentation.GameReadings.BoundPropertyNames.get -> string!
 static IdleGame.Presentation.GameReadings.BoundViewName.get -> string!
+static IdleGame.Presentation.GameReadings.ColumnsOf(int property) -> int
 static IdleGame.Presentation.GameReadings.KindOf(int property) -> Economicon.UI.BoundKind
 static IdleGame.Presentation.GameReadings.NothingPublished.get -> long
 static IdleGame.Presentation.GameReadings.OneUnit.get -> long
