@@ -1,3 +1,3 @@
-**Now:** The text in the heaviest scene no longer stutters; the all-in check still trips on other tests
+**Now:** Found where the combined scene's frame time goes; the one big speed-up is next
 **Health:** slowed
-**Updated:** 2026-12-24T18:55:00Z
+**Updated:** 2026-12-24T20:12:09Z

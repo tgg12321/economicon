@@ -2602,3 +2602,98 @@ its third item, a green full check, is held up by tests that fail under load or 
 and pass on their own. That is **T18** below, and T15's last item waits on the same thing.
 
 **Follow-ups noticed.** None beyond T18.
+
+## 2026-12-24 — T16: the upload lead is wrong, the frame's time measured piece by piece, and a false "a frame waited"
+
+**Conditions.** Release, `direct3d12`, RTX 3090, 2560x1440, 2 frames in flight, **the PC in heavy use throughout**
+(the owner's own programs; a run's whole-frame mean moved 16 % between two runs an hour apart), and outside the
+agent job, so 24 logical processors rather than 16 and no stored baseline matches the identity. Every absolute
+number below is this machine busy. Only ratios within one run, and the within-run comparisons, say anything.
+
+**The lead from quiet window 5 is wrong (Done when item 1).** The window-5 note proposed that the pass's 99th
+percentile might simply be the cost of a frame carrying an arriving texture, because the count of such frames
+(about 100) sits right at the hundredth frame. Measured directly: a scratch build kept, for each of the 10,240
+measured frames, the frame's own CPU time to submit and whether that frame recorded any upload bytes and
+whether the refilled atlas's glyphs were still coming back. Two runs:
+
+| frames | run A n / median / p90 / p99 ms | run B n / median / p90 / p99 ms |
+|---|---|---|
+| carried an upload | 224 / 8.88 / 11.90 / 29.50 | 233 / 8.73 / — / 20.21 |
+| carried nothing | 10,007 / 9.58 / 24.30 / 118.10 | 10,006 / 8.85 / — / 46.45 |
+
+The frames that carry an upload are **not slower than the rest; they are faster**, and all of them fall in the
+first 234 measured frames. The 99th percentile is made by the other 10,006 frames. So the cost to cut is the
+drawing of every frame, not what the frame thread does for an arriving texture, and nothing about the loading
+has to move. The scratch build was reverted.
+
+**Where the frame's CPU time goes, piece by piece (Done when item 1).** A second scratch build accumulated the
+frame thread's own clock around each piece of the combined view, over all measured frames, and inside the
+readouts around the layout and the glyph drawing separately. Mean of a measured frame (the counters the
+fixtures accumulate run over both passes of the measurement, so those two are halved here):
+
+| piece | mean a frame | share of the CPU frame |
+|---|---|---|
+| the 100,000 moving sprites (the field's own maths and `DrawSprite`) | 5,597 us | 43 % |
+| the readouts' 20,000 glyphs, in all | 2,845 us | 22 % |
+| &nbsp;&nbsp;of which laying the glyphs out (`TextLayout.Of`) | ~1,570 us | 12 % |
+| &nbsp;&nbsp;of which drawing them (`TextDrawer.Draw`) | ~1,465 us | 11 % |
+| the 10,000 mesh tiles | 584 us | 4.5 % |
+| the 100 art sprites, the mesh upload and the brackets | 31 us | 0.2 % |
+| the rest: the sample's own view, the pump, and `EndFrame` (sort, gather, copy, 134 draw calls, submit) | 3,910 us | 30 % |
+| the whole CPU frame to submit | 12,965 us | |
+
+Per item that is 56 ns a moving sprite, 78 ns a glyph to lay out and 73 ns a glyph to draw. T16's earlier
+experiments put `Renderer.DrawSprite` plus `SpriteQueue.Add` at 16.5 ns a sprite, so a little over half of the
+field's cost and about a fifth of the glyph drawing is the engine's; the rest is the fixtures' own maths.
+
+**A candidate measured and dropped.** `GlyphSupply.TryGet`, called once a glyph, resolves the font by number
+and rounds the pixel size (`GlyphAtlas.PixelSizeFor`, two integer divisions) on every call, though a whole run
+of glyphs is drawn at one font and one size. A build that remembered the last size and deferred the font
+lookup into the miss branch measured **no gain**: against the field's own cost, which it cannot touch, the glyph
+drawing went from 0.262 to 0.279 of it - noise, in the wrong direction. Reverted; it is not worth the change.
+
+**What was fixed: a frame that never waited, reported as waiting.** `timesAFrameWaitedForALoad` was 1 in one
+pass of window 5 and one of window 4, and the pass fails on it. The cause is not a frame at all.
+`Renderer.CreateTexture` and `WriteTexture` passed `duringFrame: _commands is not null` to the texture
+handoff - "a frame is open", not "the frame thread is asking". The combined scene rasterizes and sends its
+glyph pages on a thread of its own, woken inside the frame, so **that** thread creates and writes the atlas
+page textures while a frame is open, and the handoff gate it waited for was counted as a frame's wait. No frame
+in the scene ever creates or writes a texture. `Renderer` now records the thread that opened the frame and
+counts the wait only for it.
+
+**Red first.** `TextureLoadTests.TimesAFrameBlockedOnTheTextureHandoff_WhenAnotherThreadCreatesATextureWhileAFrameIsOpen_CountsNone`
+holds the handoff gate from a thread of its own, opens a frame, and has a third thread create a texture; it
+asserts the thread really did wait and that the count stays 0. Against the old code it read **1**. The existing
+`..._AfterFramesCarriedATextureToTheGpu_CountsNone` keeps the ordinary path covered. The positive case - the
+frame thread's own wait counted - has no test: forcing lock contention on a named thread needs a wall clock to
+tell "blocked" from "not scheduled yet", which is the kind of test T18 exists to remove.
+
+**Evidence.**
+- The fast check: **GREEN in 257.8s**, no new notes for review.
+- `TimesAFrameBlockedOnTheTextureHandoff` tests: 2 of 2; the whole fast suite green, the 311 renderer tests among it.
+- Looked at the scene: `econ bench presentation --only presentation:frame-load --json` in Release draws the same
+  work as before the fix - 100,000 moving sprites, 10,008 mesh instances, 20,000 glyphs, 100,009 scene-pass and
+  20,003 interface-pass sprites, 0 frames short of the whole scene, 134 draw calls, 1 atlas refill, 100 of 100
+  textures on the GPU, 3 fonts read, 2,097,152 bytes the most any frame carried - with **0 bytes on the frame
+  thread**, 0 frames that waited for their own submission and **0 times a frame waited for a load**.
+
+**Where the headroom has to come from, and why it is not in this session.** The 99th percentile on a quiet PC
+sits at 6.6 to 6.8 ms against a 6.9 ms budget with a median of 4.55 ms, so the gap between the median and the
+99th is about 45 % and is the machine's own jitter; the only way under the line is a lower median, and the
+measurements say that needs about 10 %. Nothing left in reach is that big on its own: the per-sprite record of
+what a sprite is batched by is 1.4 ns of the 16.5 (about 180 us a frame on this machine), and a one-pass
+counting sort over a table of the frame's distinct keys would take about half of the sort's two moving passes
+(about 160 us). The one change the measurements name that is large enough is a span-taking sprite draw - the
+caller hands a run of one texture and one material and the eight refusals `DrawSprite` makes per sprite (7.0 ns
+of the 16.5) are made once for the run. The field's sprites are already ordered by texture, since its sort key
+*is* its texture, so grouping them at submission leaves the sorted order, the batches, the draw-call count and
+the picture exactly as they are. It is a public API addition and it changes how a scene submits sprites, so it
+is a session of its own, and it has to be measured in a scratch fixture of a few hundred thousand calls rather
+than in a whole run: this PC's run-to-run spread is 13 to 16 %, which cannot resolve a 5 % change.
+
+T16 stays open and unblocked. Its first item is met; the second is met once (the sort and the gather, window 5)
+and wants the span-taking draw before the third and fourth can be met in a quiet window.
+
+**Follow-ups noticed.**
+- `Economicon.Render.Tests` can now reach the texture handoff through `Renderer.Uploads`, an internal property
+  added for the test above. Nothing else uses it.
