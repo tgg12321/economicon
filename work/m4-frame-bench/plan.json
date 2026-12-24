@@ -297,6 +297,21 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Found in T17's session, 2026-12-24. Three full runs at a3bf9224 were red on six different tests between them, none in the glyph path, and every one of them passed when run on its own (progress.md, the T17 entry, has the table). The test host did not crash in any of the three, which the run before this session did, so the crash and the glyph allocation flake are both gone. This blocks a Done when item twice over: T17's third acceptance item and T15's fourth both read 'check.ps1 -Full is green'. The InfoJson one is not timing: the econ it starts is given a different set of processors than the test host has (23 job threads against 15), so it is the agent job's core mask, and the fix is for the test to ask the child what it was given rather than assume the host's count."
+    },
+    {
+      "id": "T19",
+      "title": "Hold the hosted run’s controls to a bound the PC’s load cannot break",
+      "acceptance": [
+        "`DrivenTicks.PumpUntil` no longer gives up after a wall-clock span: what it bounds is a run that is not answering, so it is bounded by something the test itself drives (frames drawn with no answer, or an answer the host reports), with a wall-clock backstop only so a starved thread fails instead of hanging. A test fails when the new bound is reverted.",
+        "`HostControlTests.MethodsFor_Pause_HoldsTheRunAndNamesTheBoundary` and every other test of that fixture pass with the PC busy and inside the agent job, ten runs in a row, without weakening what any of them asserts.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green twice in a row in those conditions, and the runs’ times go in progress.md."
+      ],
+      "depends": [
+        "T18"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T16's session, 2026-12-24, when the fast check went red twice in a row on this PC with the owner's own programs using 37 % and then 70 % of it. Two tests of Economicon.RenderSmoke.Tests.HostControlTests failed, each in a different run, each passing on its own: MethodsFor_Pause_HoldsTheRunAndNamesTheBoundary (DrivenTicks.PumpUntil, src/DrivenHost/DrivenTicks.cs:342, gives up when the run reaches no new tick for five seconds, and a paused run reaches none by definition, so the only thing holding it is the acknowledgement arriving inside that span) and Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom. The second is fixed in that session (61d06bde): its helper thread now waits for its own first publication instead of hoping the scheduler runs it inside the window the test measures. The first is not: it is a wall-clock liveness bound in test-support code, and widening it would be weakening a check. The fast check is the gate every session runs, so this blocks work on a busy PC; it is T18's family and comes after it."
     }
   ]
 }

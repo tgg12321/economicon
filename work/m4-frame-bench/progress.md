@@ -2697,3 +2697,28 @@ and wants the span-taking draw before the third and fourth can be met in a quiet
 **Follow-ups noticed.**
 - `Economicon.Render.Tests` can now reach the texture handoff through `Renderer.Uploads`, an internal property
   added for the test above. Nothing else uses it.
+
+## 2026-12-24 — The fast check went red twice on a busy PC; one of the two fixed, the other is T19
+
+After T16's entry above was pushed, the fast check - green at 257.8 s an hour earlier - went red twice in a
+row, each time on a different test of `Economicon.RenderSmoke.Tests.HostControlTests` and each time with the
+owner's own programs using a lot of this PC (37 %, then 70 %). The working tree was clean and committed both
+times, and each test passed on its own (`MethodsFor_Pause...` 3 of 3).
+
+1. **`Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom` - fixed here (61d06bde).** The
+   test starts a thread that publishes one tick after another and then asserts the host's report has moved
+   past the captured tick, which is what makes the real assertion (the picture is answered with the tick its
+   pixels came from, not a later one) mean anything. The thread was started and never waited for: on a busy PC
+   the operating system can leave it unscheduled for the whole window the screenshot is written in, and the
+   premise then fails. `AWorldThatGoesOnPublishing` now waits for its own first publication before its
+   constructor returns, with a 30-second backstop so a thread that never runs fails the test instead of
+   hanging it. Nothing was widened or weakened: the premise assertion and the real one both stand as they were.
+2. **`MethodsFor_Pause_HoldsTheRunAndNamesTheBoundary` - not fixed; it is T19.** `DrivenTicks.PumpUntil`
+   (src/DrivenHost/DrivenTicks.cs:342) gives up when the run has reached no new tick for five seconds. A
+   paused run reaches no new tick by definition, so the only thing holding that bound off is the
+   acknowledgement arriving inside those five seconds, and on a loaded PC it does not always. Widening the
+   span would be weakening a check, so the bound has to measure what it means instead - something the test
+   itself drives. That is T19, appended to the plan and after T18, whose family it belongs to.
+
+**Evidence.** `Economicon.RenderSmoke.Tests` 82 of 82 after the fix; the fast check **GREEN in 128.3s** with
+other programs using 42 % of this PC. No new notes for review.
