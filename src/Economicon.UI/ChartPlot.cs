@@ -61,13 +61,13 @@ internal sealed class ChartPlot
 
     /// <summary>The fill behind the plot, which the theme sets where the chart's own style leaves it.</summary>
     internal Rgba PlotBackground =>
-        Over(_style.PlotBackground, ChartStyle.Neutral.PlotBackground, _themed.Background);
+        Over(_style.PlotBackground, NeutralLook.PlotBackground, _themed.Background);
 
     /// <summary>The colour of the grid lines across it, likewise.</summary>
-    internal Rgba Grid => Over(_style.Grid, ChartStyle.Neutral.Grid, _themed.Grid);
+    internal Rgba Grid => Over(_style.Grid, NeutralLook.PlotGrid, _themed.Grid);
 
     /// <summary>The ink of the axis labels beside it, which is the style's foreground.</summary>
-    internal Rgba Labels => Over(_style.Labels, ChartStyle.Neutral.Labels, _themed.Foreground);
+    internal Rgba Labels => Over(_style.Labels, NeutralLook.PlotLabels, _themed.Foreground);
 
     /// <summary>The axis up the plot's left side, as the last <see cref="LayOutAxes"/> worked it out.</summary>
     internal ChartAxis Values { get; private set; }

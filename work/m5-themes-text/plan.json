@@ -193,7 +193,7 @@
         "The charts' own tests pass, their committed pictures are unchanged under the neutral theme, and a warmed chart frame still allocates 0 bytes."
       ],
       "depends": ["T12", "T13"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

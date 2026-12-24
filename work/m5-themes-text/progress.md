@@ -1124,3 +1124,68 @@ switch's first frame threw.
 Check: `GREEN in 131.0s` (build 58.8s, fast tests 62.2s, guard scan 10.0s). No new "Notes for review" line.
 
 Next: T14 (merge the charts in and style them), the last open task besides the held T10.
+
+## 2026-12-24, T14: the charts are merged in and styled by the theme
+**The merge.** `origin/main` (80718b81, which holds `m5-charts`) merged into the branch, both sides of every
+conflict kept. Five conflicts: `BoundWhole.cs` and `BoundFixedPoint.cs` were added on both sides with the same
+delegate and different wording (took main's); `BoundValues.Refresh` became `Refresh(long tick)` on main and
+gained `RefilledTexts()` here, so the merged one is `RefreshedTexts() + RefreshedTruths() + RefilledTexts() +
+AppendedPoints(tick) + ShownBarCharts()`; the presentation test project keeps both project references
+(`Economicon.Sim` for theme content, `Economicon.Testing` for the allocation measurement); the public API list
+is the union of both sides with main's `WidgetLooks`/`CheckboxLooks`/`ListTints`/`TabTints`/`TextFieldLooks`/
+`TooltipLooks` lines removed, which the analyzer named one by one. Beyond the conflicts, the two chart kinds
+and the mod's spark kind dropped the `WidgetLooks` parameter from `WriteDrawList`, and the chart tooltip and
+picture tests that built a `TooltipLooks` now style `engine:tooltip` through a theme with the same colours and
+delay. Nothing in `src`, `tests` or `testmods` names `WidgetLooks` or `TooltipLooks`.
+
+The merge was committed before its check was green on the guard scan alone: the scan diffs against
+`merge-base HEAD origin/main`, which while the merge was uncommitted was still the old base, so main's own
+edits to `.claude/` and `docs/agents/` read as a goal branch changing owner files. Committing the merge makes
+the base `origin/main` itself and the scan is green, with the same files. Build and tests were green first.
+
+**The styling.** `ChartPlot` resolves each of the three colours as *the chart's own style if it was set,
+otherwise the theme's, otherwise the engine's neutral*: `PlotBackground` over `ResolvedStyle.Background`,
+`Grid` over the new `ResolvedStyle.Grid`, `Labels` over `Foreground`. "Was set" means "differs from the
+neutral value", which is how the tree already fills a container's gap, padding and alignment in from a look
+(A10). `LineChartType` and `BarChartType` hand the resolved style down once a frame rather than at a restyle,
+so a theme change reaches a chart in the same frame it reaches every other widget. The widths, the gutters and
+the tick target stay the screen's: a theme that moved a gutter would move the plot a chart's own reduction was
+measured in. Recorded as A19 and A20 (both `Owner review:`: the composition rule and the new modder-facing
+`grid` field).
+
+`NeutralLook` gained `PlotBackground`, `PlotGrid` and `PlotLabels`, and `ChartStyle.Neutral` now reads them, so
+the engine's neutral chart look sits with the rest of the neutral look rather than in two places.
+
+**A latent bug found on the way.** `ResolvedTheme.FieldCount` was `(int)StyleField.Thickness + 1`, and its
+comment claimed the arrays and the enum could not drift. Appending `Grid` to the enum made the resolve read
+one past the end of its span (`IndexOutOfRangeException`), with nothing in the compiler to catch it. The
+constant now names `Grid`, and `ThemeResolveTests.FieldCount_TheFieldsAStyleHas_CountsEveryMemberOfTheEnum`
+fails if the next field is appended without it.
+
+**Tests.** New `ChartStylingTests` (6): a line chart and a bar chart each take their three colours from their
+kind's style; a style class over the kind; a colour the screen set stands over the theme's; a screen with no
+theme is the neutral look; and a theme changed while the chart's note is open draws both in the new theme in
+one frame and keeps every point the series held. Commenting out the two `chart.ThemedBy(...)` lines turns 4 of
+the 6 red and leaves the other 2 (code wins, neutral look) green, which is what those two are for.
+`ThemeModPackTests` gained the mod patching a chart's grid and the base pack's grid without the mod.
+`ChartFrameAllocationTests.WriteDrawList_AChartOfAThemeThatStylesIt_AllocatesNothing` measures a themed frame
+at 0 bytes over 500 frames.
+
+**Looked at it, not only the tests.** The committed test pack now styles `engine:line-chart` and the data mod
+patches its grid, so `ThemeModPictureTests` draws a chart under the screen it already drew. Opened the three
+pictures: `themes-base-pack.png` has the chart's plot and grid in the base pack's slate, and
+`themes-with-the-mod.png` has the same chart with its grid in the mod's orange while its plot, its labels and
+the series' own red are unchanged - a pack with no code in it restyling a chart. The charts' own committed
+pictures in `work/m5-charts/pictures/` are byte-identical after the merge, the tooltip one included, because
+the theme the note test now uses sets the colours and delay the looks did.
+
+Check: `GREEN in 124.6s` (build 14.4s, fast tests 103.5s, guard scan 6.7s). No new "Notes for review" line:
+the four API-list entries were already noted, and this task's additions (`grid`, the three neutral colours)
+are part of that same note.
+
+**Follow-ups, not tasks.** (1) `TestMod.Presentation`'s own spark kind still paints its backing and its line
+from constants in the mod rather than from its style; the goal's *Done when* for a mod's widget type is met by
+`WarmthBarType`, which is styled by its type ID. (2) The `econ` chart scene (`ChartLoad`) draws with no theme,
+so its charts are the neutral look; nothing reads a theme in the CLI scenes yet. (3) `ChartStyle.Neutral` is a
+property that builds the whole record on each read; the three colour reads now go to `NeutralLook` directly,
+but anything else reading `Neutral` field by field builds it once per field.
