@@ -925,6 +925,7 @@ Economicon.UI.WidgetTree.StaleSweeps.get -> int
 Economicon.UI.WidgetTree.StateOf<T>(int widget) -> T!
 Economicon.UI.WidgetTree.TakesFocus(int widget) -> bool
 Economicon.UI.WidgetTree.TakesPointer(int widget) -> bool
+Economicon.UI.WidgetTree.BlocksPointer(int widget) -> bool
 Economicon.UI.WidgetTree.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.WidgetTree.WasLaidOutAgain(int widget) -> bool
 Economicon.UI.WidgetTree.WidgetOf(Economicon.UI.WidgetHandle handle) -> int
@@ -1543,3 +1544,4 @@ Economicon.UI.StyleField.Grid = 21 -> Economicon.UI.StyleField
 static Economicon.UI.NeutralLook.PlotBackground.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.PlotGrid.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.PlotLabels.get -> Economicon.Render.Rgba
+virtual Economicon.UI.WidgetType.BlocksPointer(Economicon.UI.WidgetTree! tree, int widget) -> bool

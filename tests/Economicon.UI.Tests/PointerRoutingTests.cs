@@ -360,13 +360,13 @@ internal sealed class PointerRoutingTests
     }
 
     [Test]
-    public void PointerIsTaken_ThePointerOverADisabledButton_IsFalse()
+    public void PointerIsTaken_ThePointerOverADisabledButton_IsTrueSoTheGameBehindGetsNoClick()
     {
         _top.Enabled = false;
 
         Move(InTheTop);
 
-        Assert.That(_tree.PointerIsTaken, Is.False);
+        Assert.That(_tree.PointerIsTaken, Is.True);
     }
 
     /// <summary>

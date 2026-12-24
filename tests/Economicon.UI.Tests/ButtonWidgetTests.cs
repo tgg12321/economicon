@@ -118,7 +118,7 @@ internal sealed class ButtonWidgetTests
     }
 
     [Test]
-    public void TakesPointer_ADisabledButton_IsFalseSoThePointerPassesIt()
+    public void TakesPointer_ADisabledButton_IsFalseSoNothingHoversOrPressesIt()
     {
         _button.Enabled = false;
 

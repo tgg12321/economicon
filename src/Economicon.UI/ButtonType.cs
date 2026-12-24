@@ -56,6 +56,8 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Enabled;
 
+    protected internal override bool BlocksPointer(WidgetTree tree, int widget) => true;
+
     protected internal override bool TakesFocus(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Enabled;
 

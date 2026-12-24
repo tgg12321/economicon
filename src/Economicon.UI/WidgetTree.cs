@@ -99,6 +99,7 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+    private bool _swallowingAPress;
 
     // The widget whose press this frame belongs to, which its kind is offered the frame for. An index and
     // not a handle: it is read inside the one report that set it and never outlives it.

@@ -42,10 +42,19 @@ public abstract class WidgetType
     protected internal abstract void WriteDrawList(WidgetTree tree, int widget, UiDrawList list);
 
     /// <summary>
-    /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
-    /// disabled button shows neither hover nor press.
+    /// Whether this widget answers the pointer at all: false means it is never hovered, pressed or clicked,
+    /// which is what a label and a disabled button both answer. Whether the pointer then goes on to what is
+    /// behind the widget is <see cref="BlocksPointer"/>'s to say.
     /// </summary>
     protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
+
+    /// <summary>
+    /// Whether this widget keeps the pointer from whatever is behind it, a widget under it and the game
+    /// alike. A widget that takes the pointer always should, and does unless its kind says otherwise; a kind
+    /// that can be disabled answers true for a disabled widget too, so a click on a greyed-out button does
+    /// nothing at all rather than landing in the game.
+    /// </summary>
+    protected internal virtual bool BlocksPointer(WidgetTree tree, int widget) => TakesPointer(tree, widget);
 
     /// <summary>
     /// Whether this widget can hold the keyboard: false leaves it out of the order Tab walks and out of

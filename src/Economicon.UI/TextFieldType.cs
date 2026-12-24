@@ -70,6 +70,8 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Enabled;
 
+    protected internal override bool BlocksPointer(WidgetTree tree, int widget) => true;
+
     protected internal override bool TakesFocus(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Enabled;
 
