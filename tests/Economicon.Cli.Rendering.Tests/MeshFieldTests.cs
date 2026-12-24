@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
@@ -34,6 +35,7 @@ public class MeshFieldTests
         using var target = renderer.CreateOffscreenTarget(field.Width, field.Height);
         field.Prepare(renderer);
         DrawUntilNothingIsPending();
+        Assert.That(field.Pending, Is.False, "the field's first geometry reached the GPU");
 
         var replacement = field.Mesh.UpdateAsync(
             field.VertexPositions,
@@ -41,19 +43,32 @@ public class MeshFieldTests
             field.TexelCoordinates,
             field.TriangleIndices);
 
-        // No frame has been drawn since, and a replacement reaches the GPU inside a frame, so it cannot have
-        // arrived: a field that said otherwise would let a caller release a mesh the renderer is writing to.
-        Assert.That(field.Pending, Is.True);
-        DrawUntilNothingIsPending();
+        try
+        {
+            // No frame has been drawn since, and a replacement reaches the GPU inside a frame, so it cannot
+            // have arrived: a field that said otherwise would let a caller release a mesh the renderer is
+            // still writing to.
+            Assert.That(field.Pending, Is.True);
+        }
+        finally
+        {
+            // Before the field is released, whatever the assertions made of it: the renderer refuses to
+            // release a mesh it is writing to, and a leaked device would take every later fixture with it.
+            DrawUntilNothingIsPending();
+        }
+
         Assert.Multiple(() =>
         {
             Assert.That(replacement.IsCompletedSuccessfully, Is.True);
             Assert.That(field.Pending, Is.False);
         });
 
+        // Frames until the renderer has it, with a bound on the wait and not on the frames: a loaded machine
+        // can take many frames of this empty scene before the thread preparing the geometry has run at all.
         void DrawUntilNothingIsPending()
         {
-            for (var frame = 0; frame < 256 && field.Pending; frame++)
+            var started = Stopwatch.GetTimestamp();
+            while (field.Pending && Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(30))
             {
                 renderer.BeginFrame(target, Night, clears: 1);
                 renderer.EndFrame();
