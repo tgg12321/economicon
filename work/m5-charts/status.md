@@ -1,3 +1,3 @@
-**Now:** Both problems the review found are fixed; ready for the second review round
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-24T03:31:35Z
+**Updated:** 2026-12-24T04:05:00Z
