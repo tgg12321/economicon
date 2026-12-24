@@ -21,8 +21,12 @@ namespace Economicon.Host;
 /// </param>
 public sealed record HowTheLastRunEnded(bool Badly, string? Report, string? LastGoodSave)
 {
-    /// <summary>The answer where every run before this one ended properly: nothing to show and nothing to offer.</summary>
-    public static HowTheLastRunEnded Well { get; } = new(Badly: false, Report: null, LastGoodSave: null);
+    /// <summary>
+    /// The answer where every run before this one ended properly: nothing to show and nothing to offer. Made
+    /// each time it is asked for rather than kept, because a presentation assembly holds no static field of
+    /// its own, and two of these are equal whenever they say the same thing.
+    /// </summary>
+    public static HowTheLastRunEnded Well => new(Badly: false, Report: null, LastGoodSave: null);
 
     /// <summary>
     /// The newest of the runs a start found had not ended properly

@@ -32,7 +32,6 @@ Economicon.Host.GameHost.Size.get -> (int Width, int Height)
 Economicon.Host.GameHost.SpritesTheLastViewPictureSkipped.get -> int
 Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0, Economicon.Reports.CrashGuard? guard = null) -> void
 Economicon.Host.GameHost.StopRequested.get -> bool
-Economicon.Host.GameHost.TextInputStarted.get -> bool
 Economicon.Host.GameHost.Tick.get -> long
 Economicon.Host.GameHost.TryCaptureFrame(string! path, Economicon.Render.FrameCaptured! captured, out long frame) -> bool
 Economicon.Host.GameHost.TryCaptureView(Economicon.Core.NamespacedId view, int width, int height, Economicon.Render.Rgba clear, string! path, Economicon.Render.FrameCaptured! captured, out long frame, out long? shownTick) -> bool
@@ -53,9 +52,11 @@ Economicon.Host.HostFrameReport.RefusedOrders.get -> int
 Economicon.Host.HostFrameReport.ResponseFrame.get -> long?
 Economicon.Host.HostFrameReport.ResponseLatency.get -> System.TimeSpan?
 Economicon.Host.HostFrameReport.ResponseSubmission.get -> long?
+Economicon.Host.HostFrameReport.ToJson() -> string!
+Economicon.Host.SessionPort
+Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null) -> void
 Economicon.Host.HostFrameReport.RowsCompared.get -> int
 Economicon.Host.HostFrameReport.RowsRebuilt.get -> int
-Economicon.Host.HostFrameReport.ToJson() -> string!
 Economicon.Host.HowTheLastRunEnded
 Economicon.Host.HowTheLastRunEnded.<Clone>$() -> Economicon.Host.HowTheLastRunEnded!
 Economicon.Host.HowTheLastRunEnded.Badly.get -> bool
@@ -70,8 +71,6 @@ Economicon.Host.HowTheLastRunEnded.Report.init -> void
 Economicon.Host.OutboundEvents<T>
 Economicon.Host.OutboundEvents<T>.Take(long tick, System.ReadOnlySpan<T> published) -> void
 Economicon.Host.OutboundEvents<T>.TryRead(out long tick, out T payload) -> bool
-Economicon.Host.SessionPort
-Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null) -> void
 Economicon.Host.SubmitOrder
 Economicon.Host.TakeInput
 Economicon.Host.ViewFrame
@@ -90,7 +89,6 @@ Economicon.Host.ViewLease<T>.PreviousTick.get -> long
 Economicon.Host.ViewLease<T>.Rows.get -> System.ReadOnlySpan<T>
 Economicon.Host.ViewLease<T>.Tick.get -> long
 Economicon.Host.ViewLease<T>.ViewLease() -> void
-const Economicon.Host.GameHost.DefaultEventCapacity = 1024 -> int
 override Economicon.Host.HowTheLastRunEnded.Equals(object? obj) -> bool
 override Economicon.Host.HowTheLastRunEnded.GetHashCode() -> int
 override Economicon.Host.HowTheLastRunEnded.ToString() -> string!
@@ -101,3 +99,5 @@ static Economicon.Host.HowTheLastRunEnded.operator ==(Economicon.Host.HowTheLast
 virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
+const Economicon.Host.GameHost.DefaultEventCapacity = 1024 -> int
+Economicon.Host.GameHost.TextInputStarted.get -> bool

@@ -119,8 +119,9 @@ internal sealed class CrashOnPurpose(string where)
         public const int Chunks = 2;
 
         // Only bounds a run whose workers never start: a working scheduler wakes one before the caller's
-        // first chunk, so the wait is over in microseconds.
-        private static readonly TimeSpan WaitForAWorker = TimeSpan.FromSeconds(5);
+        // first chunk, so the wait is over in microseconds. A number of milliseconds rather than a span,
+        // because a presentation assembly holds no static field of its own.
+        private const int WaitForAWorkerMilliseconds = 5000;
 
         private int _aWorkerThrew;
 
@@ -128,7 +129,7 @@ internal sealed class CrashOnPurpose(string where)
         {
             if (chunk.ThreadNumber == 0)
             {
-                SpinWait.SpinUntil(() => Volatile.Read(ref _aWorkerThrew) != 0, WaitForAWorker);
+                SpinWait.SpinUntil(() => Volatile.Read(ref _aWorkerThrew) != 0, WaitForAWorkerMilliseconds);
                 return;
             }
 

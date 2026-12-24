@@ -197,16 +197,23 @@ internal sealed class RunMarkerFile : IDisposable
     /// </summary>
     internal void ItReportedItselfIn(CrashedRun run, string? logFile, string report)
     {
-        Volatile.Write(ref _published, RunMarker.OfThisRun(run, logFile) with { Report = report });
-        WriteWhatWasPublishedLast();
-
-        // After the write and not before: the marker's own thread may hold a picture of the run from before
-        // the crash, and putting that back would send the next start to write a second report.
         lock (_writing)
         {
+            if (_stopped)
+            {
+                return;
+            }
+
+            // The written picture and the stop go together under the one lock: the marker's own thread holds
+            // a picture of the run from before the crash, and putting that back after this would send the
+            // next start to write a second report of a run that reported itself.
+            var marker = RunMarker.OfThisRun(run, logFile) with { Report = report };
+            Volatile.Write(ref _published, marker);
+            WriteToTheFile(marker);
             _stopped = true;
         }
 
+        // Ends the writer, as Remove does: it sees that nothing more is to be written and stops.
         _somethingToWrite.Set();
     }
 
@@ -313,32 +320,38 @@ internal sealed class RunMarkerFile : IDisposable
     {
         lock (_writing)
         {
-            if (_stopped || Volatile.Read(ref _published) is not { } marker)
+            if (!_stopped && Volatile.Read(ref _published) is { } marker)
             {
-                return;
+                WriteToTheFile(marker);
+            }
+        }
+    }
+
+    // One marker to the file, under another name and moved into place. The caller holds _writing, and hands
+    // over the marker rather than leaving this to read what was published: a run publishing as this writes
+    // must not change what is being written halfway through.
+    private void WriteToTheFile(RunMarker marker)
+    {
+        try
+        {
+            Directory.CreateDirectory(_folder);
+            using (var file = _newFile(_beingWritten))
+            {
+                marker.RenderTo(file);
             }
 
-            try
+            if (!SpinWait.SpinUntil(ItMovesIntoPlace, WhileSomethingReadsIt)
+                && !ItTakesTheNameAndMovesIntoPlace())
             {
-                Directory.CreateDirectory(_folder);
-                using (var file = _newFile(_beingWritten))
-                {
-                    marker.RenderTo(file);
-                }
-
-                if (!SpinWait.SpinUntil(ItMovesIntoPlace, WhileSomethingReadsIt)
-                    && !ItTakesTheNameAndMovesIntoPlace())
-                {
-                    Delete(_beingWritten);
-                }
-            }
-            catch (Exception)
-            {
-                // The top of one marker's write: a folder that cannot be made, a disk with nothing left on
-                // it. A run has to start where nothing can be written - its report says so when it crashes -
-                // so the cost of this is that such a run's kill goes unnoticed, never the run itself.
                 Delete(_beingWritten);
             }
+        }
+        catch (Exception)
+        {
+            // The top of one marker's write: a folder that cannot be made, a disk with nothing left on
+            // it. A run has to start where nothing can be written - its report says so when it crashes -
+            // so the cost of this is that such a run's kill goes unnoticed, never the run itself.
+            Delete(_beingWritten);
         }
     }
 }

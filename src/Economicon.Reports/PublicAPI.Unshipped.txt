@@ -1,14 +1,4 @@
 #nullable enable
-Economicon.Reports.CommandLogBeingWritten
-Economicon.Reports.CommandLogBeingWritten.<Clone>$() -> Economicon.Reports.CommandLogBeingWritten!
-Economicon.Reports.CommandLogBeingWritten.CommandLogBeingWritten(string! Path, System.Action! Flush) -> void
-Economicon.Reports.CommandLogBeingWritten.Deconstruct(out string! Path, out System.Action! Flush) -> void
-Economicon.Reports.CommandLogBeingWritten.Equals(Economicon.Reports.CommandLogBeingWritten? other) -> bool
-Economicon.Reports.CommandLogBeingWritten.Flush.get -> System.Action!
-Economicon.Reports.CommandLogBeingWritten.Flush.init -> void
-Economicon.Reports.CommandLogBeingWritten.Path.get -> string!
-Economicon.Reports.CommandLogBeingWritten.Path.init -> void
-Economicon.Reports.CpuModel
 Economicon.Reports.CrashFacts
 Economicon.Reports.CrashFacts.<Clone>$() -> Economicon.Reports.CrashFacts!
 Economicon.Reports.CrashFacts.ContentFingerprint.get -> string?
@@ -22,30 +12,42 @@ Economicon.Reports.CrashFacts.Mods.init -> void
 Economicon.Reports.CrashFacts.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
 Economicon.Reports.CrashFacts.Packs.init -> void
 Economicon.Reports.CrashGuard
-Economicon.Reports.CrashGuard.CommandLog.get -> Economicon.Reports.CommandLogBeingWritten?
-Economicon.Reports.CrashGuard.CommandLog.set -> void
 Economicon.Reports.CrashGuard.Dispose() -> void
 Economicon.Reports.CrashGuard.Facts.get -> Economicon.Reports.CrashFacts!
 Economicon.Reports.CrashGuard.Facts.set -> void
-Economicon.Reports.CrashGuard.KeepOutOfReports(string! secret) -> void
-Economicon.Reports.CrashGuard.LastGoodSave.get -> string?
-Economicon.Reports.CrashGuard.LogFile.get -> string?
-Economicon.Reports.CrashGuard.LogFile.set -> void
-Economicon.Reports.CrashGuard.Machine.get -> Economicon.Reports.MachineFacts!
-Economicon.Reports.CrashGuard.Machine.set -> void
-Economicon.Reports.CrashGuard.MarkersIgnored.get -> System.Collections.Immutable.ImmutableArray<string!>
-Economicon.Reports.CrashGuard.ModsInTheRun.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ModInTheRun!>
-Economicon.Reports.CrashGuard.ModsInTheRun.set -> void
 Economicon.Reports.CrashGuard.OnThread(Economicon.Reports.EngineThread kind, System.Action! body) -> void
-Economicon.Reports.CrashGuard.Reports.get -> Economicon.Reports.ReportsInTheFolder!
-Economicon.Reports.CrashGuard.RunsThatDidNotEnd.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.RunThatDidNotEnd!>
-Economicon.Reports.CrashGuard.SaveWritten(string! path) -> void
-Economicon.Reports.CrashGuard.WorldFaulted() -> void
 Economicon.Reports.EngineThread
 Economicon.Reports.EngineThread.Background = 3 -> Economicon.Reports.EngineThread
 Economicon.Reports.EngineThread.Frame = 0 -> Economicon.Reports.EngineThread
 Economicon.Reports.EngineThread.JobWorker = 2 -> Economicon.Reports.EngineThread
 Economicon.Reports.EngineThread.Simulation = 1 -> Economicon.Reports.EngineThread
+Economicon.Reports.ReportsFolder
+Economicon.Reports.ThreadAFailureCameFrom
+Economicon.Reports.VersionedId
+Economicon.Reports.VersionedId.Deconstruct(out string! Id, out string! Version) -> void
+Economicon.Reports.VersionedId.Equals(Economicon.Reports.VersionedId other) -> bool
+Economicon.Reports.VersionedId.Id.get -> string!
+Economicon.Reports.VersionedId.Id.init -> void
+Economicon.Reports.VersionedId.Version.get -> string!
+Economicon.Reports.VersionedId.Version.init -> void
+Economicon.Reports.VersionedId.VersionedId() -> void
+Economicon.Reports.VersionedId.VersionedId(string! Id, string! Version) -> void
+const Economicon.Reports.CrashGuard.ExitCode = 3 -> int
+override Economicon.Reports.CrashFacts.Equals(object? obj) -> bool
+override Economicon.Reports.CrashFacts.GetHashCode() -> int
+override Economicon.Reports.CrashFacts.ToString() -> string!
+override Economicon.Reports.VersionedId.GetHashCode() -> int
+static Economicon.Reports.CrashFacts.operator !=(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
+static Economicon.Reports.CrashFacts.operator ==(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
+static Economicon.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached, Economicon.Core.RecentLines? recentLog = null) -> Economicon.Reports.CrashGuard!
+static Economicon.Reports.ReportsFolder.Default(string! game) -> string!
+static Economicon.Reports.ThreadAFailureCameFrom.Of(System.Exception! failure) -> Economicon.Reports.EngineThread?
+static Economicon.Reports.ThreadAFailureCameFrom.Was(System.Exception! failure, Economicon.Reports.EngineThread kind) -> void
+static Economicon.Reports.VersionedId.operator !=(Economicon.Reports.VersionedId left, Economicon.Reports.VersionedId right) -> bool
+static Economicon.Reports.VersionedId.operator ==(Economicon.Reports.VersionedId left, Economicon.Reports.VersionedId right) -> bool
+~override Economicon.Reports.VersionedId.Equals(object obj) -> bool
+~override Economicon.Reports.VersionedId.ToString() -> string
+Economicon.Reports.CpuModel
 Economicon.Reports.MachineFacts
 Economicon.Reports.MachineFacts.<Clone>$() -> Economicon.Reports.MachineFacts!
 Economicon.Reports.MachineFacts.Equals(Economicon.Reports.MachineFacts? other) -> bool
@@ -60,6 +62,80 @@ Economicon.Reports.MachineFacts.Processor.get -> string?
 Economicon.Reports.MachineFacts.Processor.init -> void
 Economicon.Reports.MachineFacts.System.get -> string?
 Economicon.Reports.MachineFacts.System.init -> void
+override Economicon.Reports.MachineFacts.Equals(object? obj) -> bool
+override Economicon.Reports.MachineFacts.GetHashCode() -> int
+override Economicon.Reports.MachineFacts.ToString() -> string!
+static Economicon.Reports.CpuModel.FromCpuId(System.Func<int, (int Eax, int Ebx, int Ecx, int Edx)>! leaf) -> (string? Model, string! CameBack)
+static Economicon.Reports.CpuModel.FromLinuxArmIdRegister(string? register) -> (string? Model, string! CameBack)
+static Economicon.Reports.CpuModel.FromSysctlLine(string? line) -> (string? Model, string! CameBack)
+static Economicon.Reports.CpuModel.PrintedBySysctl() -> string?
+static Economicon.Reports.CpuModel.PublishedByLinuxOnArm() -> string?
+static Economicon.Reports.MachineFacts.Of(System.Func<string?>! system, System.Func<string?>! processor, System.Func<string?>! memory) -> Economicon.Reports.MachineFacts!
+static Economicon.Reports.MachineFacts.OfThisMachine() -> Economicon.Reports.MachineFacts!
+static Economicon.Reports.MachineFacts.operator !=(Economicon.Reports.MachineFacts? left, Economicon.Reports.MachineFacts? right) -> bool
+static Economicon.Reports.MachineFacts.operator ==(Economicon.Reports.MachineFacts? left, Economicon.Reports.MachineFacts? right) -> bool
+Economicon.Reports.CrashGuard.Machine.get -> Economicon.Reports.MachineFacts!
+Economicon.Reports.CrashGuard.Machine.set -> void
+Economicon.Reports.CrashGuard.LastGoodSave.get -> string?
+Economicon.Reports.CrashGuard.SaveWritten(string! path) -> void
+Economicon.Reports.CrashGuard.WorldFaulted() -> void
+Economicon.Reports.CommandLogBeingWritten
+Economicon.Reports.CommandLogBeingWritten.<Clone>$() -> Economicon.Reports.CommandLogBeingWritten!
+Economicon.Reports.CommandLogBeingWritten.CommandLogBeingWritten(string! Path, System.Action! Flush) -> void
+Economicon.Reports.CommandLogBeingWritten.Deconstruct(out string! Path, out System.Action! Flush) -> void
+Economicon.Reports.CommandLogBeingWritten.Equals(Economicon.Reports.CommandLogBeingWritten? other) -> bool
+Economicon.Reports.CommandLogBeingWritten.Flush.get -> System.Action!
+Economicon.Reports.CommandLogBeingWritten.Flush.init -> void
+Economicon.Reports.CommandLogBeingWritten.Path.get -> string!
+Economicon.Reports.CommandLogBeingWritten.Path.init -> void
+Economicon.Reports.CrashGuard.CommandLog.get -> Economicon.Reports.CommandLogBeingWritten?
+Economicon.Reports.CrashGuard.CommandLog.set -> void
+override Economicon.Reports.CommandLogBeingWritten.Equals(object? obj) -> bool
+override Economicon.Reports.CommandLogBeingWritten.GetHashCode() -> int
+override Economicon.Reports.CommandLogBeingWritten.ToString() -> string!
+static Economicon.Reports.CommandLogBeingWritten.operator !=(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool
+static Economicon.Reports.CommandLogBeingWritten.operator ==(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool
+Economicon.Reports.CrashGuard.LogFile.get -> string?
+Economicon.Reports.CrashGuard.LogFile.set -> void
+Economicon.Reports.CrashGuard.MarkersIgnored.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Reports.CrashGuard.RunsThatDidNotEnd.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.RunThatDidNotEnd!>
+Economicon.Reports.RunThatDidNotEnd
+Economicon.Reports.RunThatDidNotEnd.<Clone>$() -> Economicon.Reports.RunThatDidNotEnd!
+Economicon.Reports.RunThatDidNotEnd.Deconstruct(out string! Report, out string? LastGoodSave) -> void
+Economicon.Reports.RunThatDidNotEnd.Equals(Economicon.Reports.RunThatDidNotEnd? other) -> bool
+Economicon.Reports.RunThatDidNotEnd.LastGoodSave.get -> string?
+Economicon.Reports.RunThatDidNotEnd.LastGoodSave.init -> void
+Economicon.Reports.RunThatDidNotEnd.Report.get -> string!
+Economicon.Reports.RunThatDidNotEnd.Report.init -> void
+Economicon.Reports.RunThatDidNotEnd.RunThatDidNotEnd(string! Report, string? LastGoodSave) -> void
+override Economicon.Reports.RunThatDidNotEnd.Equals(object? obj) -> bool
+override Economicon.Reports.RunThatDidNotEnd.GetHashCode() -> int
+override Economicon.Reports.RunThatDidNotEnd.ToString() -> string!
+static Economicon.Reports.RunThatDidNotEnd.operator !=(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool
+static Economicon.Reports.RunThatDidNotEnd.operator ==(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool
+Economicon.Reports.CrashGuard.KeepOutOfReports(string! secret) -> void
+Economicon.Reports.ReportedPath
+static Economicon.Reports.ReportedPath.OnThisMachine(string! named) -> string!
+Economicon.Reports.ReportsInTheFolder
+Economicon.Reports.ReportsInTheFolder.<Clone>$() -> Economicon.Reports.ReportsInTheFolder!
+Economicon.Reports.ReportsInTheFolder.Deconstruct(out int Kept, out int Removed, out int NotTheEngines) -> void
+Economicon.Reports.ReportsInTheFolder.Equals(Economicon.Reports.ReportsInTheFolder? other) -> bool
+Economicon.Reports.ReportsInTheFolder.Kept.get -> int
+Economicon.Reports.ReportsInTheFolder.Kept.init -> void
+Economicon.Reports.ReportsInTheFolder.NotTheEngines.get -> int
+Economicon.Reports.ReportsInTheFolder.NotTheEngines.init -> void
+Economicon.Reports.ReportsInTheFolder.Removed.get -> int
+Economicon.Reports.ReportsInTheFolder.Removed.init -> void
+Economicon.Reports.ReportsInTheFolder.ReportsInTheFolder(int Kept, int Removed, int NotTheEngines) -> void
+Economicon.Reports.CrashGuard.Reports.get -> Economicon.Reports.ReportsInTheFolder!
+const Economicon.Reports.ReportsInTheFolder.HowManyAreKept = 20 -> int
+override Economicon.Reports.ReportsInTheFolder.Equals(object? obj) -> bool
+override Economicon.Reports.ReportsInTheFolder.GetHashCode() -> int
+override Economicon.Reports.ReportsInTheFolder.ToString() -> string!
+static Economicon.Reports.ReportsInTheFolder.operator !=(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool
+static Economicon.Reports.ReportsInTheFolder.operator ==(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool
+Economicon.Reports.CrashGuard.ModsInTheRun.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ModInTheRun!>
+Economicon.Reports.CrashGuard.ModsInTheRun.set -> void
 Economicon.Reports.ModInTheRun
 Economicon.Reports.ModInTheRun.<Clone>$() -> Economicon.Reports.ModInTheRun!
 Economicon.Reports.ModInTheRun.Code.get -> System.Type!
@@ -73,6 +149,11 @@ Economicon.Reports.ModInTheRun.Pack.get -> Economicon.Reports.VersionedId
 Economicon.Reports.ModInTheRun.Pack.init -> void
 Economicon.Reports.ModInTheRun.ReportLines.get -> System.Action<System.IO.TextWriter!>?
 Economicon.Reports.ModInTheRun.ReportLines.init -> void
+override Economicon.Reports.ModInTheRun.Equals(object? obj) -> bool
+override Economicon.Reports.ModInTheRun.GetHashCode() -> int
+override Economicon.Reports.ModInTheRun.ToString() -> string!
+static Economicon.Reports.ModInTheRun.operator !=(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
+static Economicon.Reports.ModInTheRun.operator ==(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
 Economicon.Reports.ReportOnDisk
 Economicon.Reports.ReportOnDisk.<Clone>$() -> Economicon.Reports.ReportOnDisk!
 Economicon.Reports.ReportOnDisk.Deconstruct(out string! Id, out string! Folder, out System.DateTimeOffset? Written) -> void
@@ -85,93 +166,12 @@ Economicon.Reports.ReportOnDisk.Manifest.get -> string!
 Economicon.Reports.ReportOnDisk.ReportOnDisk(string! Id, string! Folder, System.DateTimeOffset? Written) -> void
 Economicon.Reports.ReportOnDisk.Written.get -> System.DateTimeOffset?
 Economicon.Reports.ReportOnDisk.Written.init -> void
-Economicon.Reports.ReportedPath
-Economicon.Reports.ReportsFolder
-Economicon.Reports.ReportsInTheFolder
-Economicon.Reports.ReportsInTheFolder.<Clone>$() -> Economicon.Reports.ReportsInTheFolder!
-Economicon.Reports.ReportsInTheFolder.Deconstruct(out int Kept, out int Removed, out int NotTheEngines) -> void
-Economicon.Reports.ReportsInTheFolder.Equals(Economicon.Reports.ReportsInTheFolder? other) -> bool
-Economicon.Reports.ReportsInTheFolder.Kept.get -> int
-Economicon.Reports.ReportsInTheFolder.Kept.init -> void
-Economicon.Reports.ReportsInTheFolder.NotTheEngines.get -> int
-Economicon.Reports.ReportsInTheFolder.NotTheEngines.init -> void
-Economicon.Reports.ReportsInTheFolder.Removed.get -> int
-Economicon.Reports.ReportsInTheFolder.Removed.init -> void
-Economicon.Reports.ReportsInTheFolder.ReportsInTheFolder(int Kept, int Removed, int NotTheEngines) -> void
-Economicon.Reports.RunThatDidNotEnd
-Economicon.Reports.RunThatDidNotEnd.<Clone>$() -> Economicon.Reports.RunThatDidNotEnd!
-Economicon.Reports.RunThatDidNotEnd.Deconstruct(out string! Report, out string? LastGoodSave) -> void
-Economicon.Reports.RunThatDidNotEnd.Equals(Economicon.Reports.RunThatDidNotEnd? other) -> bool
-Economicon.Reports.RunThatDidNotEnd.LastGoodSave.get -> string?
-Economicon.Reports.RunThatDidNotEnd.LastGoodSave.init -> void
-Economicon.Reports.RunThatDidNotEnd.Report.get -> string!
-Economicon.Reports.RunThatDidNotEnd.Report.init -> void
-Economicon.Reports.RunThatDidNotEnd.RunThatDidNotEnd(string! Report, string? LastGoodSave) -> void
-Economicon.Reports.ThreadAFailureCameFrom
-Economicon.Reports.VersionedId
-Economicon.Reports.VersionedId.Deconstruct(out string! Id, out string! Version) -> void
-Economicon.Reports.VersionedId.Equals(Economicon.Reports.VersionedId other) -> bool
-Economicon.Reports.VersionedId.Id.get -> string!
-Economicon.Reports.VersionedId.Id.init -> void
-Economicon.Reports.VersionedId.Version.get -> string!
-Economicon.Reports.VersionedId.Version.init -> void
-Economicon.Reports.VersionedId.VersionedId() -> void
-Economicon.Reports.VersionedId.VersionedId(string! Id, string! Version) -> void
-const Economicon.Reports.CrashGuard.ExitCode = 3 -> int
-const Economicon.Reports.ReportsInTheFolder.HowManyAreKept = 20 -> int
-override Economicon.Reports.CommandLogBeingWritten.Equals(object? obj) -> bool
-override Economicon.Reports.CommandLogBeingWritten.GetHashCode() -> int
-override Economicon.Reports.CommandLogBeingWritten.ToString() -> string!
-override Economicon.Reports.CrashFacts.Equals(object? obj) -> bool
-override Economicon.Reports.CrashFacts.GetHashCode() -> int
-override Economicon.Reports.CrashFacts.ToString() -> string!
-override Economicon.Reports.MachineFacts.Equals(object? obj) -> bool
-override Economicon.Reports.MachineFacts.GetHashCode() -> int
-override Economicon.Reports.MachineFacts.ToString() -> string!
-override Economicon.Reports.ModInTheRun.Equals(object? obj) -> bool
-override Economicon.Reports.ModInTheRun.GetHashCode() -> int
-override Economicon.Reports.ModInTheRun.ToString() -> string!
 override Economicon.Reports.ReportOnDisk.Equals(object? obj) -> bool
 override Economicon.Reports.ReportOnDisk.GetHashCode() -> int
 override Economicon.Reports.ReportOnDisk.ToString() -> string!
-override Economicon.Reports.ReportsInTheFolder.Equals(object? obj) -> bool
-override Economicon.Reports.ReportsInTheFolder.GetHashCode() -> int
-override Economicon.Reports.ReportsInTheFolder.ToString() -> string!
-override Economicon.Reports.RunThatDidNotEnd.Equals(object? obj) -> bool
-override Economicon.Reports.RunThatDidNotEnd.GetHashCode() -> int
-override Economicon.Reports.RunThatDidNotEnd.ToString() -> string!
-override Economicon.Reports.VersionedId.GetHashCode() -> int
-static Economicon.Reports.CommandLogBeingWritten.operator !=(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool
-static Economicon.Reports.CommandLogBeingWritten.operator ==(Economicon.Reports.CommandLogBeingWritten? left, Economicon.Reports.CommandLogBeingWritten? right) -> bool
-static Economicon.Reports.CpuModel.FromCpuId(System.Func<int, (int Eax, int Ebx, int Ecx, int Edx)>! leaf) -> (string? Model, string! CameBack)
-static Economicon.Reports.CpuModel.FromLinuxArmIdRegister(string? register) -> (string? Model, string! CameBack)
-static Economicon.Reports.CpuModel.FromSysctlLine(string? line) -> (string? Model, string! CameBack)
-static Economicon.Reports.CpuModel.PrintedBySysctl() -> string?
-static Economicon.Reports.CpuModel.PublishedByLinuxOnArm() -> string?
-static Economicon.Reports.CrashFacts.operator !=(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
-static Economicon.Reports.CrashFacts.operator ==(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
-static Economicon.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached, Economicon.Core.RecentLines? recentLog = null) -> Economicon.Reports.CrashGuard!
-static Economicon.Reports.MachineFacts.Of(System.Func<string?>! system, System.Func<string?>! processor, System.Func<string?>! memory) -> Economicon.Reports.MachineFacts!
-static Economicon.Reports.MachineFacts.OfThisMachine() -> Economicon.Reports.MachineFacts!
-static Economicon.Reports.MachineFacts.operator !=(Economicon.Reports.MachineFacts? left, Economicon.Reports.MachineFacts? right) -> bool
-static Economicon.Reports.MachineFacts.operator ==(Economicon.Reports.MachineFacts? left, Economicon.Reports.MachineFacts? right) -> bool
-static Economicon.Reports.ModInTheRun.operator !=(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
-static Economicon.Reports.ModInTheRun.operator ==(Economicon.Reports.ModInTheRun? left, Economicon.Reports.ModInTheRun? right) -> bool
 static Economicon.Reports.ReportOnDisk.At(string! folder) -> Economicon.Reports.ReportOnDisk?
 static Economicon.Reports.ReportOnDisk.FormatVersion.get -> int
 static Economicon.Reports.ReportOnDisk.In(string! reportsFolder) -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ReportOnDisk!>
 static Economicon.Reports.ReportOnDisk.Named(string! reportsFolder, string! id) -> Economicon.Reports.ReportOnDisk?
 static Economicon.Reports.ReportOnDisk.operator !=(Economicon.Reports.ReportOnDisk? left, Economicon.Reports.ReportOnDisk? right) -> bool
 static Economicon.Reports.ReportOnDisk.operator ==(Economicon.Reports.ReportOnDisk? left, Economicon.Reports.ReportOnDisk? right) -> bool
-static Economicon.Reports.ReportedPath.OnThisMachine(string! named) -> string!
-static Economicon.Reports.ReportsFolder.Default(string! game) -> string!
-static Economicon.Reports.ReportsInTheFolder.operator !=(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool
-static Economicon.Reports.ReportsInTheFolder.operator ==(Economicon.Reports.ReportsInTheFolder? left, Economicon.Reports.ReportsInTheFolder? right) -> bool
-static Economicon.Reports.RunThatDidNotEnd.operator !=(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool
-static Economicon.Reports.RunThatDidNotEnd.operator ==(Economicon.Reports.RunThatDidNotEnd? left, Economicon.Reports.RunThatDidNotEnd? right) -> bool
-static Economicon.Reports.ThreadAFailureCameFrom.Of(System.Exception! failure) -> Economicon.Reports.EngineThread?
-static Economicon.Reports.ThreadAFailureCameFrom.Was(System.Exception! failure, Economicon.Reports.EngineThread kind) -> void
-static Economicon.Reports.VersionedId.operator !=(Economicon.Reports.VersionedId left, Economicon.Reports.VersionedId right) -> bool
-static Economicon.Reports.VersionedId.operator ==(Economicon.Reports.VersionedId left, Economicon.Reports.VersionedId right) -> bool
-~override Economicon.Reports.VersionedId.Equals(object obj) -> bool
-~override Economicon.Reports.VersionedId.ToString() -> string
