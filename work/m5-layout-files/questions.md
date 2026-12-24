@@ -82,3 +82,23 @@ duplicate widget ID and a value of a type no field could hold are reported in th
 pack, file and line, and both of those are also reported together rather than one at a time.
 **To change it later:** the stage gate is `ContentLoad.Complete`, shared by every loading stage of the engine;
 changing it for layouts alone is not possible, and changing it for all of them is a change to design section 7.
+
+## A6 (T5, 2026-12-24): Owner review: a widget says how wide and how high it is in the layout file itself
+**Question:** A widget built from a file carried no size of its own, so a screen from a pack laid out as lines
+of no height and a frame drew nothing of it (the T3 follow-up parked this with T8). T5 asks for a 5,000-widget
+screen whose frames are drawn and timed, which none of that can be. Where does a widget's size come from, and
+in which task?
+**Options:** Add the two sizes to the widget def now, written as `"width": { "pixels": 320 }` the way every
+other size a layout file states is written, and read by the tree for every kind (this is what the theme files
+of `m5-themes-text` use for a style's sizes, so the two shapes already match); or leave a widget sizeless
+until T8, which waits on that goal reaching main, and let T5's frames draw an empty screen and its measured
+budget mean nothing; or give the scene's widgets a size in code, which no modder's pack could ask for and
+would measure a screen no file can write.
+**Chosen:** the two fields now. T5's own criteria need a screen a frame really draws, T8 is blocked on another
+goal, and the shape is the one the themes branch already writes, so reconciling the two is naming and not
+format. What a file still cannot say about a widget is its padding, the gap between its children, how it grows
+or shrinks, its smallest and largest size and how it aligns them; those stay with T8, which is where style
+classes decide them.
+**To change it later:** the fields are `WidgetDef.Width` and `WidgetDef.Height` and the tree reads them in one
+place (`ScreenLibrary.TheBox`). If T8 moves sizes into a style class, a pack that wrote them on the widget
+would have to be rewritten, which is the cost of having them now.

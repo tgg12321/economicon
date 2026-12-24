@@ -465,3 +465,109 @@ section 7). Smaller ones:
 - A chain of widgets nested far past the bound reports one fault per widget past it, bounded in print by the
   verb's own limit of 50. Fine as it is; a single "this chain is too deep" fault would need the stage to work
   out which chain a widget belongs to.
+
+## 2026-12-24: T5 - screens open and close by ID, and a 5,000-widget screen opens off the frame thread
+
+**What changed.** `ScreenLibrary.Build` became `ScreenLibrary.Open`: it empties the tree, builds the screen's
+widgets into it and tells the tree which screen it is showing (`WidgetTree.Screen`, a new property; emptying a
+tree closes whatever it showed). `ScreenLibrary.Close(tree, screen)` closes the screen the tree is showing and
+refuses any other with the one that is open, and `Open` still refuses an ID no pack declared with the IDs that
+are there. A widget now says how wide and how high it is in the file (`WidgetDef.Width`, `WidgetDef.Height`,
+both `PixelsDef`), checked as the screen loads and handed to the tree as the widget's box; see A6 for why that
+came into this task.
+
+The scene the goal's budget is written against is `engine:screen-open-under-load`
+(`src/Economicon.Cli/ScreenOpenUnderLoad.cs`, its pack in `ScreenOpenPack.cs`, its wiring in
+`EngineSuite.ScreenOpen.cs`): a generated pack of a screen of 5,000 widgets - a column of rows of text
+widgets, every one of them with a box - read, parsed and checked on a reading thread of its own while the
+frames of `table-load` keep running at its own size, built into a tree on the first frame after the checking
+finished, and laid out and drawn every frame after that. The scene paces its frames to 144 a second, reports
+what the opening cost and refuses a pass whose screen never opened, came later than the goal's 250 ms or was
+read on the frame thread.
+
+**Evidence.** `GREEN in 90.4s` (build, fast tests, guard scan). New tests: `ScreenOpenTests` (7) - a screen
+opens by its ID and the tree says which one it shows, closes by it and holds none of its widgets after,
+refuses the wrong ID with the one on view and refuses closing a tree showing none, replaces a screen already
+open, empties to no screen, and lays widgets out in the boxes the file wrote and draws their text;
+`ScreenLoadThreadTests` (1) - a 500-widget screen read and checked on a thread of its own while the thread
+drawing frames of the screen on view drew 18,000 of them, with the load's own thread asserted not to be the
+frame thread; `ScreenFaultTests` gained a height of -4 reported as `field-out-of-range` at its line;
+`ScreenBindingAllocationTests` gained `Frame_WarmedFramesOfAnOpenPackScreen_AllocateNothing` - 2,000 frames of
+laying an open pack screen out and writing its draw list allocate 0 bytes and draw quads every frame;
+`ScreenOpenUnderLoadTests` (5) - the 5,000-widget screen built whole in a functional run of the scene, the
+frames drawn while it was read, the reader's own thread, the screen's first frame and the frames after it, the
+scene's JSON (screen, widgets, what the opening and the reading cost, the glyph runs drawn and the table load
+under it) and its counts, and the JSON before any screen is open.
+
+**What I looked at, not only the tests.** A pack of a column and a text widget with boxes through
+`econ content validate --json`: `"ok":true`, exit 0, and every size listed with its pack, file and line
+(`width.pixels whole 2400 at t5pack defs/screens.json:4`, `height.pixels whole 1200 ... :4`,
+`width.pixels whole 180 ... :6`). The same pack with a width of -6: one fault, exit 1,
+`checks t5pack/defs/screens.json:6:59: field-out-of-range: A widget is as wide as its 'width' asks. It is
+written as 0 to 2147483647 logical pixels, and this one is -6.` The scene's own numbers, printed by its
+functional test in debug: `5000 widgets open 691 ms after the request, 29 frames drawn while the pack was
+read, 3 frames of the screen`, the reading itself 423 ms. Debug and on a busy PC, so they are what the wiring
+does and not a measurement: `econ bench` refuses a build without optimization, and the release pass on a quiet
+PC is T10's.
+
+### Decision: how the opening scene paces its frames (T5, 2026-12-24)
+**Options:** Run frames flat out, as `table-load` and `art-load` do, which is how every engine-suite scene
+works and needs no clock in the scene: but a frame before the screen arrives costs microseconds while reading
+and checking 5,000 widget defs costs hundreds of milliseconds, so tens of thousands of frames fall inside the
+goal's 250 ms and the pass's length depends on how fast the machine reads a pack - measured here, 18,517
+frames of a small table ran during one read, and the frames after the screen opens cost a hundred times what
+the frames before it do, so no fixed frame count serves both halves of the pass. Or pace the frames to the
+rate the budget is written for, 144 a second (design section 9), waiting out the rest of each slot outside the
+frame the bench times: 1,008 frames then cover seven seconds, the 250 ms the screen has to be there in is
+about 36 frames, and the pass is the same length on every machine.
+**Sources:** the scene's own run, printed above: 18,517 frames while reading unpaced against 29 paced, with
+the same 423 ms read. `BenchmarkScenario.BeforeEachTick` is outside the timing and inside the byte count
+(`src/Economicon.Cli/ScenarioMeasurement.cs:55-71`), which is where the wait goes.
+**Chosen:** pace them. The budget is two numbers about a game running at 144 frames a second, and a frame
+thread spinning flat out is not that game. The wait gives the rest of the slot back to the machine rather than
+spinning it out, because the owner games on this PC while a pass runs, and it waits on the clock reaching the
+slot rather than sleeping blind (`Thread.Sleep` is banned in this repo).
+
+**Decisions.** A6 in questions.md, headed `Owner review:`, on a widget's own size coming from the file in this
+task. Smaller ones:
+- Chose one screen per tree, opened by emptying it, over a stack of screens in one tree: the tree keeps a
+  parent's children in one span (`WidgetTree.Add`), so a screen cannot be taken out of the middle of one, and
+  a game showing two things at once gives each its own tree. `Close` is `static` because it needs nothing of
+  the library the screen came from, which is what the analyzers ask of a method that uses no instance state.
+- Chose to report a widget's box as the library's own check rather than each kind's: the tree lays every
+  widget out in it, whatever the kind, so one check covers kinds a mod registers as well
+  (`ScreenLibrary.ReportABoxNoTreeCanLayOut`). A width or a height nothing wrote is a widget asking for none,
+  so neither field has to be there.
+- Chose a budget of the goal's one figure - no frame over 13.9 ms - with no median or 99th percentile, as
+  `art-load` has none for the same reason: what the goal asks of this scene is that no frame hitches while a
+  screen opens and that the screen is there within 250 ms, not what a typical frame of it costs. The first
+  median and 99th percentile are the owner's to measure (T10). The 250 ms is checked as a fault of the pass
+  rather than as a tick budget, as `reload-under-load` checks its own save-to-use limit.
+- Chose a generated pack on the disk over a pack written into the repo: it is the same bytes on every machine,
+  it is written through `BenchPackFixture` as the other bench packs are, and a test runs the scene in a folder
+  of its own so nothing writes over the machine's fixture.
+
+**Notes for review, with reasons.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` changed: `Build` became `Open` (a screen now opens and closes by
+  ID, which is what T5 is), `Close` and `WidgetTree.Screen` are the closing and the reading of what is open,
+  and `WidgetDef.Width` and `WidgetDef.Height` are what a pack writes for a widget's box (A6).
+- The tests of T1 to T3 call `Open` where they called `Build`: the method was renamed, and each test still
+  asserts the same tree. `ScreenBindingAllocationTests`'s pack gained boxes on its three widgets, because a
+  frame of a screen with none of them draws nothing to measure.
+- `src/Economicon.UI/WidgetTree.cs` and `src/Economicon.Cli/EngineSuite.Budgets.cs` passed the 400-line file
+  limit, so what the tree knows about the screen it shows moved to `WidgetTree.Screen.cs` and the budgets of
+  the scenes whose tick is a frame to `EngineSuite.FrameBudgets.cs`, as `EngineSuite.CoreLoadBudgets.cs`
+  already is.
+- The three `PublicAPI.Unshipped.txt` and golden-file notes from T3, and the renamed test from T2, are
+  unchanged and keep their reasons there.
+
+**Follow-ups.**
+- A layout file still says nothing about a widget's padding, the gap between its children, how it grows or
+  shrinks, its smallest and largest size or how it aligns its children (A6). T8 is where style classes decide
+  those.
+- The scene's opening frame allocates - 5,000 widgets' state and the tree's arrays - so the scenario is
+  marked as one that may allocate and the bench judges no byte of it. The frames after it are held to zero
+  bytes by `ScreenBindingAllocationTests` and not by the pass.
+- In debug on a busy PC the screen's first frame came 691 ms after the request, against the 250 ms the goal
+  allows; 423 ms of that was the reading. A release pass on a quiet PC is T10's, and if it misses the budget
+  there, that is a finding for T10 and not a number to loosen.
