@@ -29,5 +29,16 @@
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <!-- The font files the repo commits, copied beside the tests, where TestFonts reads them from. -->
     <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The sound fixtures the audio tests own, linked rather than copied as the interface's helpers above
+         are: the scratch pack writer, the def files a modder would write, and the module that registers the
+         sound def types, which is the host's job and which a test stands in for here. -->
+    <Compile Include="../Economicon.Audio.Tests/AudioDefs.cs" Link="AudioDefs.cs" />
+    <Compile Include="../Economicon.Audio.Tests/AudioPacks.cs" Link="AudioPacks.cs" />
+    <Compile Include="../Economicon.Audio.Tests/SoundJson.cs" Link="SoundJson.cs" />
+    <Compile Include="../Economicon.Audio.Tests/SoundModule.cs" Link="SoundModule.cs" />
+    <Compile Include="../Economicon.Audio.Tests/WaveFile.cs" Link="WaveFile.cs" />
+    <!-- The engine's own audio pack, where a game puts it in its load order: the buses the mod's sounds play
+         under are read off disk exactly as a mod's own defs are. -->
+    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
