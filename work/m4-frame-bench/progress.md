@@ -2541,3 +2541,8 @@ never waits for one. Find where that wait is and take it out; it is part of T16.
 
 T16 is open again. T17 stands beside it. Work on a busy PC judges by paired runs and by the split above; when only the quiet
 runs are left, block T16 again with "waits on a quiet window the orchestrator arranges".
+
+## 2026-12-24 — Order of the last three tasks (orchestrator)
+
+T15, T16 and T17 waited on each other in a circle, so nothing was workable. The order is now T17 (the allocation fix),
+T16 (the slow frames), T15 (the full check that proves both). No task text or acceptance changed.
