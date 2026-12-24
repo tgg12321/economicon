@@ -2213,3 +2213,90 @@ that on every full check. No new "Notes for review" entries, no settings, budget
 512 frames) is larger than its GPU-inclusive median, i.e. a few frames waited very long while the owner's PC
 was in use; nothing is wrong with the numbers, but a nightly report that stated the wait's median and maximum
 beside its total would show that without arithmetic. One line, any later goal that touches the report.
+
+## 2026-12-24 - T15: the presentation mod's scene in the acceptance, beside the heaviest world
+
+Adversary round 1, finding 1, and goal.md *Done when* item 1: the acceptance inventory named the
+presentation-mod scene and could not hold it, because `PresentationAcceptance` built its rows out of the two
+engine suites alone and nothing could hand it a scene without an engine file naming the test mod.
+
+**The seam.** The acceptance now takes drawn scenes from its caller through the hand-off the mod's
+registration already uses - `Program.Run(args, output, error, time, scenes)`, which puts them in
+`VerbHost.BenchScenarios` - and `BenchSuites.Bench` passes them on. One new `Program.Run` overload (drawn
+scenes with no machine handed in, so the engine's suites are still built and this process's machine is read),
+one new constructor parameter, and the dispatch line that was already there. Chose the existing property over
+a second one on `VerbHost`: a caller that hands a machine as well still replaces the suite's scenarios
+outright, which is what every bench test does, and a caller that hands scenes alone adds them to the suite it
+asked for. `PresentationAcceptance` is public already, and `Economicon.Cli` declares no public API file, so
+nothing had to be declared.
+
+**The row.** `testmod:floor-frame` is measured as `presentation-acceptance:testmod-floor-frame`: the
+acceptance's pack with the caller's own pack kept inside the name, where an engine scene drops its pack. The
+engine owns the two packs its scenes come from and their rows are the names this machine's baselines are
+already stored under; a caller's pack is the only thing that tells two mods' scenes of one name apart, in the
+report and in the identity each baseline is stored under (.claude/rules/moddability.md, *Stable, namespaced
+identity*). The row is shaped like every other non-`heaviest-world` row: the acceptance's 10,240 frames (512
+under `--nightly`), the scene's own warm-up, the stricter of its budget and the epic's frame, the heaviest
+world turning beside it with its faults failing the row, and `judgedAgainstItsBaseline`. `RequiredScenes` is
+now the inventory the suite holds - the engine's eight and the caller's scenes - so a pass that would leave
+the mod's row out measures nothing and names it; `ScenesItWouldMiss` moved from static to instance with it.
+
+**The caller.** `testmods/TestMod.Presentation.Bench`, 30 lines: econ's own command line with
+`new FloorBenchmark().Scenario()` handed in. It owns its main thread, as `samples/SampleScene.Run` does
+(macOS creates a GPU device only there), and copies econ's four GC settings - server GC, concurrent GC, 8
+heaps, tiered PGO - because the acceptance's eight engine rows are judged in its passes against baselines
+econ's own runs recorded, and a pass measures what the process's collector does between its frames. It is
+not in `PresentationArchitectureTests.PresentationProjects`: it declares no public API, holds no presentation
+code of its own and has no static field, so the rules that list would hold it to have nothing to find; adding
+it would have cost two empty API files and a reference from the quality tests.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 172.0s** (build 34.4s, fast tests 110.7s, guard scan
+  25.7s), while other programs used 64 % of the PC. Four new notes for review, all one kind (below).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 869.0s** (build 91.1s, all tests 770.5s, guard
+  scan 7.4s), the 16 notes for review being the 12 this file already gives reasons for and the four new
+  filter lines. The serve flake that hit two of the last session's gates did not appear in this one.
+- Four new tests, each red when its own mechanism is reverted:
+  `Scenarios_OfTheAcceptanceHandedACallersScene_MeasureItAfterTheEnginesOwnUnderItsOwnPack`,
+  `Scenarios_ACallersSceneInTheAcceptance_IsMeasuredAtTheAcceptancesWindowBesideTheHeaviestWorld`,
+  `Bench_TheAcceptanceWithACallersSceneLeftOut_MeasuresNothingAndExitsNamingIt` (all three on a stand-in
+  scene of a pack of its own, so the acceptance's own tests need no mod) and
+  `Scenarios_TheAcceptanceHandedTheModsScene_MeasureTheModsFloorBesideTheHeaviestWorld` (the real scene).
+  `TheModsBenchProgram_AskedForTheEnginesRowsAlone_StillRequiresTheModsRowAndMeasuresNothing` drives the
+  owner's command from inside. **Teeth:** with the caller's loop taken out of `Scenarios()`, exactly the
+  three inventory tests went red and the other 18 stayed green; with the caller's scenes taken out of
+  `RequiredScenes` (kept compiling), the left-out test and the mod's row test went red.
+- The two existing acceptance tests that read `PresentationAcceptance.RequiredScenes` now read the instance
+  property; nothing else about them changed, and no test was removed, skipped or loosened.
+
+**Looked at through the CLI.** A dry nightly pass of the whole inventory through the new caller, Release,
+`bench presentation-acceptance --nightly --json --baselines tmp/t15/baselines.jsonl`, 23 s, `direct3d12` on an
+RTX 3090 at 2560x1440 with the PC in use (`tmp/t15/nightly.json`): **nine rows**, the mod's last. Its row read
+a **48,100 ns** median, **0 bytes** on its frame thread, 40 of 40 cells drawn on every frame, its floor
+publishing new ticks while they drew, and `heaviestSimulationBeside` showing the heaviest world turning
+through it - 100,000 entities, 8 heavy ticks and 8 saves taken. Its baseline identity reads
+`presentation-acceptance:testmod-floor-frame on ... measured under direct3d12, 2560x1440, 2 frames in flight,
+512 measured frames, beside the heaviest world, host clock over the whole tick`. The pass exits 1 on missing
+baselines alone, which is what the parked window is for; the eight engine rows reported the same, because the
+nightly shape is not the shape this machine's baselines hold.
+
+**Parked: Q18, the recording window.** The row has no committed baseline, and a baseline is the median of five
+runs each in its own process (`BaselineRecording.RunsOfABaseline`), taken with nothing else on the machine -
+this is the lightest row of the nine, 48 microseconds against a 2 ms median budget, so a busy half hour would
+be baked into the number every later run is judged against (Q16 and Q17 are the same ground). Q18 holds the
+window's commands and what must be true at each step; the eight stored baselines are not touched by it,
+because a pass stores only a row whose baseline is missing (`BenchCommand.Reported`). T15 stays open on it.
+
+**Notes for review this change added.** Four, all the same kind: `.github/macos-gate.slnf`,
+`gate-cli.slnf`, `gate-values.slnf` and `gate-rest.slnf` each gained the new caller project, because every
+filter must hold every project of the solution (`GateSolutionTests`). No test was removed, skipped or
+loosened, no analyzer suppressed, no budget moved and no baseline replaced.
+
+**Follow-ups.**
+- The engine binary's own `econ bench presentation-acceptance` is now the eight engine rows and exits 0; the
+  nine-row inventory is the caller's command. The summary's documented acceptance command must be the
+  caller's, and the nightly job still runs the engine's eight (A11's reading of the acceptance).
+- A scene handed to `Program.Run(..., drawnScenes)` for any suite but the acceptance is ignored rather than
+  refused, since `BenchCommand` keeps only the scenarios whose pack is the suite asked for. Nothing reaches
+  it: the one caller asks for the acceptance.

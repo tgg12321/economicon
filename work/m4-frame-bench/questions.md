@@ -429,3 +429,59 @@ arrives mid-run, is inside a measured frame. Where should those tables be made i
 stated, and the two boundaries degrade into a slower read rather than a wrong answer.
 **To change it later:** two constants (`SizesKept`, `CodePointsCached` in `GlyphMeasurements`). Raising either
 costs memory a face; lowering it moves more answers back to the file.
+
+## Q18 (T15, 2026-12-24): Can the PC be left alone for half an hour for one more speed record?
+
+**Decision:** May the speed record for the add-on's own picture be taken in a quiet half hour?
+**Why it matters:** Nothing can say that picture got slower until its first record exists, and a record taken
+while anything else runs is a record of a busy machine that every later run is then judged against.
+**Choices:**
+- **A quiet half hour, nothing else running** (recommended): the record comes out right the first time and
+  the run that proves the whole set, the add-on's picture among them, is the one you read.
+- **Take it while other work runs**: no waiting, but this is the lightest picture of the set, a twentieth of
+  a millisecond, and a busy half hour would bake this machine's worst day into the number every later run of
+  it is compared against.
+- **Leave the record untaken for now**: everything else of the work is finished and the whole set already
+  runs in one command; the speed check for this one picture stays silent until somebody takes it.
+**Recommendation:** The record is written once and never written over, so the half hour it is taken in is the
+half hour every later run of that picture is compared against. The rest of the set keeps the records it
+already has: nothing of them is taken again.
+**Question:** When can an exclusive, quiet window of about 35 minutes be held on the owner's PC so that
+`presentation-acceptance:testmod-floor-frame` can be recorded and the whole nine-row acceptance run judged?
+**Context:** The seam, the row, its requirement and the caller are built, tested and pushed (progress.md,
+T15). A dry nightly pass through the new caller measured all nine rows in 23 s on `direct3d12`
+(RTX 3090, 2560x1440, 512 frames a scene, the PC in use): the mod's row read a 48,100 ns median with 0 bytes
+on its frame thread, 40 of 40 cells drawn every frame, and the heaviest world turning beside it (100,000
+entities, 8 heavy ticks, 8 saves) - `tmp/t15/nightly.json`. What is missing is only the record: no entry for
+that row exists in `benchmarks/baselines.jsonl`, and a baseline is the median of five runs, each its own
+process (`BaselineRecording.RunsOfABaseline`). The eight rows already stored are never written over - a run
+stores only a row whose baseline is missing (`BenchCommand.Reported`) - so this window adds one entry and
+changes none. Baseline runs are exclusive across epics (goal.md, *Dependencies*), so the other lanes stop
+first.
+**Options:** The window, in order. Run every command from this worktree, **inside the agent job**: the stored
+identity carries the processor count, the job pins a session to processors 16-31, and every record in the file
+was taken at 16 logical processors. The dry pass above ran outside the job and read 24, which is why it is
+evidence of the seam and not of the speed.
+
+1. `dotnet build testmods/TestMod.Presentation.Bench -c Release --nologo` - about 60 s. Needed once; it does
+   not need the window and may be done before it.
+2. Five recording passes, each its own process, each about 4 minutes:
+   `dotnet testmods/TestMod.Presentation.Bench/bin/Release/net10.0/TestMod.Presentation.Bench.dll bench presentation-acceptance --record --json > tmp/window-3/record-<n>.json`
+   for `<n>` 1 to 5. **What must be true:** every pass measures all nine rows; the only failure the mod's row
+   reports is its missing baseline, and `recorded.ofRuns` says how many runs it still wants. The eight engine
+   rows are judged against their stored baselines in these passes and record nothing. After the fifth,
+   `benchmarks/baselines.jsonl` holds one new entry, `presentation-acceptance:testmod-floor-frame`, and
+   `benchmarks/baselines.recording.jsonl` is gone.
+3. The acceptance run itself, judged against what step 2 stored, about 4 minutes:
+   `dotnet testmods/TestMod.Presentation.Bench/bin/Release/net10.0/TestMod.Presentation.Bench.dll bench presentation-acceptance --pictures tmp/window-3/pictures --json > tmp/window-3/acceptance.json`
+   **What must be true:** it exits 0; every row's `judged.baselineIdentity` is found rather than missing; the
+   mod's row reports `measuredFrames` 10,240, 40 of 40 cells on every frame, `allocatedOnTheTickThread` 0 and
+   a published tick behind every measured frame.
+4. `pwsh -NoProfile -File scripts/check.ps1 -Full` after the measurements, with its time written down.
+
+Two notes for the answer. A miss in step 3 is repeated in a quieter window with both runs recorded (goal.md,
+*Performance*); it is never repaired by shortening the run or loosening a budget. And this row is the
+lightest of the nine (48 microseconds against a 2 ms median budget), so whatever is decided in Q17 for the
+other light row - judging it on its limits alone rather than against its own record - should be decided for
+this row in the same breath.
+**Answer:** _(owner)_
