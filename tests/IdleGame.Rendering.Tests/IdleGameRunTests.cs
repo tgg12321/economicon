@@ -195,15 +195,27 @@ public class IdleGameRunTests
     /// <summary>
     /// A warmed frame of the running game allocates nothing on the frame thread. A garbage collection is a
     /// hitch, so the frame path must not make one however long the game is left playing
-    /// (.claude/rules/performance.md).
+    /// (.claude/rules/performance.md). Warm here means a frame has drawn the whole game, not a number of
+    /// frames: see <see cref="WarmedFrame"/> for why counting frames measured the wrong ones.
     /// </summary>
     [Test]
     public void Frame_OfAWarmedRun_AllocatesNoBytesOnTheFrameThread()
     {
         using var game = IdleGameRun.Open(ASmallGame(ticks: 1), IdleGameRun.BesideTheProgram);
+        WarmedFrame.Warm(game);
 
         var bytes = Allocation.Measure(warmUpRuns: 32, measuredRuns: 32, _ => game.Frame());
 
-        Assert.That(bytes, Is.Zero);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bytes, Is.Zero);
+
+            // What was measured, so a frame that drew nothing can never be read as a frame that allocated
+            // nothing: every measured frame drew the game the warm-up waited for.
+            Assert.That(
+                game.Report().Workshops.Sprites,
+                Is.EqualTo(TheWorkshopsANewGameStandsWith),
+                "the measured frames drew no workshops");
+        });
     }
 }
