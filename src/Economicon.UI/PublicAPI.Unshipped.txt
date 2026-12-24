@@ -724,6 +724,8 @@ Economicon.UI.WidgetBinding.Shows(Economicon.UI.TextWidget! widget) -> void
 Economicon.UI.WidgetBinding.WidgetBinding() -> void
 Economicon.UI.WidgetDef
 Economicon.UI.WidgetDef.<Clone>$() -> Economicon.UI.WidgetDef!
+Economicon.UI.WidgetDef.BelongsTo.get -> string?
+Economicon.UI.WidgetDef.BelongsTo.init -> void
 Economicon.UI.WidgetDef.Binding.get -> string?
 Economicon.UI.WidgetDef.Binding.init -> void
 Economicon.UI.WidgetDef.Command.get -> string?
@@ -739,6 +741,8 @@ Economicon.UI.WidgetDef.Holder.get -> string?
 Economicon.UI.WidgetDef.Holder.init -> void
 Economicon.UI.WidgetDef.Kind.get -> string!
 Economicon.UI.WidgetDef.Kind.init -> void
+Economicon.UI.WidgetDef.Padding.get -> Economicon.UI.PaddingDef?
+Economicon.UI.WidgetDef.Padding.init -> void
 Economicon.UI.WidgetDef.Screen.get -> string!
 Economicon.UI.WidgetDef.Screen.init -> void
 Economicon.UI.WidgetDef.StepRange.get -> Economicon.UI.StepRangeDef?
@@ -747,6 +751,8 @@ Economicon.UI.WidgetDef.Text.get -> string?
 Economicon.UI.WidgetDef.Text.init -> void
 Economicon.UI.WidgetDef.WholeRange.get -> Economicon.UI.WholeRangeDef?
 Economicon.UI.WidgetDef.WholeRange.init -> void
+Economicon.UI.WidgetDef.WidestLine.get -> Economicon.UI.PixelsDef?
+Economicon.UI.WidgetDef.WidestLine.init -> void
 Economicon.UI.WidgetDef.WidgetDef() -> void
 Economicon.UI.WidgetHandle
 Economicon.UI.WidgetHandle.Deconstruct(out int Widget, out int Serial) -> void
@@ -1093,6 +1099,8 @@ virtual Economicon.UI.BoundRows.Invoke(int index) -> Economicon.UI.RowSource!
 virtual Economicon.UI.BoundText.Invoke(int index) -> string!
 virtual Economicon.UI.BoundTruth.Invoke(int index) -> bool
 virtual Economicon.UI.FontFileReader.Invoke(System.ReadOnlyMemory<byte> file) -> Economicon.UI.IFontFace!
+virtual Economicon.UI.WidgetType.BelongsTo(Economicon.UI.WidgetTree! tree, int widget, int another) -> void
+virtual Economicon.UI.WidgetType.BelongsToAnotherWidget.get -> bool
 virtual Economicon.UI.WidgetType.Bind(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.WidgetBinding binding) -> void
 virtual Economicon.UI.WidgetType.ChildShown(Economicon.UI.WidgetTree! tree, int widget, out Economicon.UI.LaidOutRect box) -> int
 virtual Economicon.UI.WidgetType.Clicked(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void

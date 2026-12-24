@@ -183,6 +183,22 @@ public abstract class WidgetType
     protected internal virtual BoundKind? ShowsBoundValue => null;
 
     /// <summary>
+    /// Whether a widget of this kind is about another widget of its screen, which a layout file names on it
+    /// (<see cref="WidgetDef.BelongsTo"/>), and which is what a tooltip answers. A file naming one on a kind
+    /// that answers false is a fault of the pack.
+    /// </summary>
+    protected internal virtual bool BelongsToAnotherWidget => false;
+
+    /// <summary>
+    /// Told which widget of the screen this one is about, as the screen is built. Called once per widget of
+    /// this kind whose file named one, after a load that reported nothing, so the widget named is one of the
+    /// same screen and is already in the tree. A kind that is about nothing but itself leaves this alone.
+    /// </summary>
+    protected internal virtual void BelongsTo(WidgetTree tree, int widget, int another)
+    {
+    }
+
+    /// <summary>
     /// Whether a click on a widget of this kind gives the command a layout file named on it
     /// (<see cref="WidgetDef.Command"/>), which is what a button answers. A file naming a command on a kind
     /// that answers false is a fault of the pack.

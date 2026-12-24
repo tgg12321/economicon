@@ -41,6 +41,14 @@ public sealed record WidgetDef
     /// </summary>
     public string? Holder { get; init; }
 
+    /// <summary>
+    /// The <c>pack:name</c> of the widget of this same screen that this one is about, for a kind that says
+    /// something about another widget rather than about itself: a tooltip opens while the pointer rests on
+    /// the widget it belongs to. Not the holder, because such a widget sits beside the one it is about rather
+    /// than inside it, so the container it is laid out in keeps no room for it.
+    /// </summary>
+    public string? BelongsTo { get; init; }
+
     /// <summary>What a kind that shows a run of text says, which is what <c>engine:text</c> reads.</summary>
     public string? Text { get; init; }
 
@@ -85,4 +93,16 @@ public sealed record WidgetDef
 
     /// <summary>The fixed-point steps a number field accepts; the other half of <see cref="WholeRange"/>.</summary>
     public StepRangeDef? StepRange { get; init; }
+
+    /// <summary>
+    /// How wide a kind that wraps its own text lets a line of it run, for a kind the tree gives no box of its
+    /// own, which is what <c>engine:tooltip</c> is: it is as wide as its longest line and no wider.
+    /// </summary>
+    public PixelsDef? WidestLine { get; init; }
+
+    /// <summary>
+    /// The space a kind that keeps its own keeps between its edges and its text, for a kind the tree gives no
+    /// box of its own. Nothing written is no space at all.
+    /// </summary>
+    public PaddingDef? Padding { get; init; }
 }

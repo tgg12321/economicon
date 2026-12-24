@@ -82,10 +82,29 @@ public sealed partial class ScreenLibrary
         ThrowIfTheBindingsAreOfAnotherViewModel(published, bindings);
 
         var widgets = loaded.Widgets.Where(widget => widget.Screen.Equals(screen)).ToArray();
+        var added = AddTheWidgets(tree, widgets, face, pixelSize, bindings);
 
-        // A parent's children must all be added together, because the tree keeps them in one span
-        // (WidgetTree.Add), so the widgets are added holder by holder rather than branch by branch: the
-        // screen's root first, then each widget already added in the order it was added.
+        // The widget a tooltip is about may be declared after the tooltip itself, so every widget is in the
+        // tree before any of them is told what it is about.
+        foreach (var widget in widgets)
+        {
+            if (widget.BelongsTo is { } about)
+            {
+                _types.TypeOf(widget.Kind)?.BelongsTo(tree, added[widget.Id], added[about]);
+            }
+        }
+    }
+
+    // A parent's children must all be added together, because the tree keeps them in one span
+    // (WidgetTree.Add), so the widgets are added holder by holder rather than branch by branch: the screen's
+    // root first, then each widget already added in the order it was added. Answers where each of them went.
+    private Dictionary<NamespacedId, int> AddTheWidgets(
+        WidgetTree tree,
+        PackWidget[] widgets,
+        IFontFace face,
+        int pixelSize,
+        ScreenBindings? bindings)
+    {
         var added = new Dictionary<NamespacedId, int>(widgets.Length);
         var toFill = new Queue<NamespacedId?>();
         toFill.Enqueue(null);
@@ -113,6 +132,8 @@ public sealed partial class ScreenLibrary
                 toFill.Enqueue(widget.Id);
             }
         }
+
+        return added;
     }
 
     // A screen's widgets were checked against the view model its file names, so building it against another

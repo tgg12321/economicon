@@ -23,5 +23,8 @@ internal sealed record PackWidget
     /// <summary>The widget that holds this one, or nothing when the screen's own root holds it.</summary>
     public required NamespacedId? Holder { get; init; }
 
+    /// <summary>The widget of the same screen this one is about, or nothing for a kind about none.</summary>
+    public required NamespacedId? BelongsTo { get; init; }
+
     public required WidgetDef Written { get; init; }
 }

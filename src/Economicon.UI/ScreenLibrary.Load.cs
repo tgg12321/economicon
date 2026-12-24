@@ -28,6 +28,8 @@ public sealed partial class ScreenLibrary
 
     private const string HolderField = "holder";
 
+    private const string BelongsToField = "belongsTo";
+
     private const string ViewField = "view";
 
     private const string BindingField = "binding";
@@ -119,8 +121,22 @@ public sealed partial class ScreenLibrary
         var screen = TheId(def, ScreenField, written.Screen, faults);
         var kind = TheKind(def, TheId(def, KindField, written.Kind, faults), faults);
         var holder = written.Holder is null ? (NamespacedId?)null : TheId(def, HolderField, written.Holder, faults);
+        var about = written.BelongsTo is null
+            ? (NamespacedId?)null
+            : TheId(def, BelongsToField, written.BelongsTo, faults);
         if (faults.Count > reported)
         {
+            return null;
+        }
+
+        if (about is not null && !(_types.TypeOf(kind)?.BelongsToAnotherWidget ?? false))
+        {
+            faults.Add(Fault(
+                def.WhereOf(BelongsToField) ?? def.Where,
+                def.Id,
+                ContentErrorKind.UnknownField,
+                $"A widget of kind '{_types.IdOfKind(kind)}' is about nothing but itself, so it is written "
+                    + $"with no '{BelongsToField}'."));
             return null;
         }
 
@@ -142,6 +158,7 @@ public sealed partial class ScreenLibrary
                 Screen = screen,
                 Kind = kind,
                 Holder = holder,
+                BelongsTo = about,
                 Written = written,
             };
     }
@@ -200,28 +217,42 @@ public sealed partial class ScreenLibrary
                     $"'{widget.Screen}' is no screen any pack of this load declares."));
             }
 
-            if (widget.Holder is not { } holder)
+            if (widget.Holder is { } holder)
             {
-                continue;
+                ReportAWidgetThatIsNotThere(def, widget, widgets, holder, HolderField, "held by", faults);
             }
 
-            var message = TheWidgetNamed(widgets, holder) switch
+            if (widget.BelongsTo is { } about)
             {
-                null => $"'{holder}' is no widget any pack of this load declares.",
-                { Screen: var on } when !on.Equals(widget.Screen) =>
-                    $"'{holder}' is a widget of screen '{on}', and a widget is held by one of its own screen, "
-                        + $"which is '{widget.Screen}'.",
-                _ => null,
-            };
-
-            if (message is not null)
-            {
-                faults.Add(Fault(
-                    def.WhereOf(HolderField) ?? def.Where,
-                    def.Id,
-                    ContentErrorKind.MissingReference,
-                    message));
+                ReportAWidgetThatIsNotThere(def, widget, widgets, about, BelongsToField, "about", faults);
             }
+        }
+    }
+
+    // The holder and the widget a tooltip is about are both widgets of the same screen, named by ID, so one
+    // check serves them: <paramref name="role"/> is what the named widget is to this one.
+    private static void ReportAWidgetThatIsNotThere(
+        BoundDef def,
+        PackWidget widget,
+        List<(BoundDef Def, PackWidget Widget)> widgets,
+        NamespacedId named,
+        string field,
+        string role,
+        ICollection<ContentError> faults)
+    {
+        var message = TheWidgetNamed(widgets, named) switch
+        {
+            null => $"'{named}' is no widget any pack of this load declares.",
+            { Screen: var on } when !on.Equals(widget.Screen) =>
+                $"'{named}' is a widget of screen '{on}', and a widget is {role} one of its own screen, "
+                    + $"which is '{widget.Screen}'.",
+            _ => null,
+        };
+
+        if (message is not null)
+        {
+            faults.Add(Fault(
+                def.WhereOf(field) ?? def.Where, def.Id, ContentErrorKind.MissingReference, message));
         }
     }
 

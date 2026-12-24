@@ -231,6 +231,111 @@ public class ScreenWidgetKindTests
         });
     }
 
+    // A tooltip and the button it is about: the tooltip is a widget of the screen like any other and names
+    // the widget the pointer has to rest on for it to open.
+    private const string AButtonAndItsTooltip = """
+        [
+          { "type": "engine:screen", "id": "testpack.screens:main" },
+          { "type": "engine:widget", "id": "testpack.screens:save",
+            "screen": "testpack.screens:main", "kind": "engine:button", "text": "Save" },
+          { "type": "engine:widget", "id": "testpack.screens:note",
+            "screen": "testpack.screens:main", "kind": "engine:tooltip",
+            "text": "Writes the world to disk", "widestLine": { "pixels": 180 },
+            "padding": { "left": 6, "top": 4, "right": 6, "bottom": 4 },
+            "belongsTo": "testpack.screens:save" }
+        ]
+        """;
+
+    [Test]
+    public void Build_APackOfATooltipAboutAButton_HoldsTheNoteAndTheWidgetItIsAbout()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var load = ScreenPacks.Written(screens, folder, AButtonAndItsTooltip);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+
+        screens.Build(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize);
+
+        var button = tree.ChildOf(WidgetTree.Root, 0);
+        var tooltip = tree.StateOf<TooltipWidget>(tree.ChildOf(WidgetTree.Root, 1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(tooltip.Text.Text, Is.EqualTo("Writes the world to disk"));
+            Assert.That(tooltip.WidestLine, Is.EqualTo(180));
+            Assert.That(tooltip.Padding, Is.EqualTo(new Padding(6, 4, 6, 4)));
+            Assert.That(
+                tree.WidgetOf(tooltip.Owner),
+                Is.EqualTo(button),
+                "the widget the file said it is about, which is the one the pointer rests on to open it");
+        });
+    }
+
+    [Test]
+    public void Load_ATooltipAboutAWidgetNoPackDeclares_ReportsThePackTheFileAndTheLine()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var aTooltipAboutNothing = AButtonAndItsTooltip.Replace(
+            @"""belongsTo"": ""testpack.screens:save""",
+            @"""belongsTo"": ""testpack.screens:absent""",
+            StringComparison.Ordinal);
+
+        var load = ScreenPacks.Written(screens, folder, aTooltipAboutNothing);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingReference));
+            Assert.That(load.Errors[0].Message, Does.Contain("testpack.screens:absent"));
+            Assert.That(load.Errors[0].Where.Line, Is.EqualTo(9), "the line 'belongsTo' was written on");
+        });
+    }
+
+    [Test]
+    public void Load_AButtonSaidToBeAboutAnotherWidget_ReportsThatItsKindIsAboutNoneAtAll()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        const string AButtonAboutAButton = """
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main" },
+              { "type": "engine:widget", "id": "testpack.screens:save",
+                "screen": "testpack.screens:main", "kind": "engine:button", "text": "Save" },
+              { "type": "engine:widget", "id": "testpack.screens:again",
+                "screen": "testpack.screens:main", "kind": "engine:button", "text": "Again",
+                "belongsTo": "testpack.screens:save" }
+            ]
+            """;
+
+        var load = ScreenPacks.Written(screens, folder, AButtonAboutAButton);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.UnknownField));
+            Assert.That(load.Errors[0].Message, Does.Contain("engine:button"));
+        });
+    }
+
+    [Test]
+    public void Load_ATooltipWithNoWidestLine_ReportsTheFieldItsKindNeeds()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var aTooltipWithNoWidestLine = AButtonAndItsTooltip.Replace(
+            @"""widestLine"": { ""pixels"": 180 },", string.Empty, StringComparison.Ordinal);
+
+        var load = ScreenPacks.Written(screens, folder, aTooltipWithNoWidestLine);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingField));
+            Assert.That(load.Errors[0].Message, Does.Contain("widestLine"));
+        });
+    }
+
     private static string Faults(ContentLoad load) =>
         string.Join("; ", load.Errors.Select(fault => fault.Message));
 }
