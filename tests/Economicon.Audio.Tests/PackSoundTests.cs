@@ -18,6 +18,11 @@ internal sealed class PackSoundTests
 
     private const string ThunderFile = "audio/base/thunder.wav";
 
+    private const string ChimeFile = "audio/base/chime.ogg";
+
+    // The committed pair's worst sample is out by 0.015 (OggVorbisTests); the same room is left here.
+    private const float CompressedTolerance = 0.03f;
+
     private const string Music = "economicon.audio:music";
 
     private static readonly NamespacedId Thunder = new("base:thunder");
@@ -223,7 +228,9 @@ internal sealed class PackSoundTests
     }
 
     [TestCase("sub/thunder.wav", "folder")]
-    [TestCase("thunder.ogg", ".wav")]
+    // T5 added the compressed format, so a '.ogg' name is one the engine does look for now; an '.mp3' is
+    // the name that stands for a format it reads neither of.
+    [TestCase("thunder.mp3", ".wav")]
     public void Load_WhenTheFilesNameIsNotOneTheEngineWillLookFor_FaultsNamingTheNameAndWhy(
         string name, string said)
     {
@@ -319,6 +326,74 @@ internal sealed class PackSoundTests
             Assert.That(load.Errors[0].Message, Does.Contain("base:missing"));
             Assert.That(mixed, Is.EqualTo(BaseSamples).AsCollection, "the sound that was fine still plays");
         });
+    }
+
+    [Test]
+    public void Play_ForASoundWhoseFileIsTheCompressedFormat_PlaysTheSameAudioAsTheWaveOfIt()
+    {
+        Write("base", DefOfThunder("chime.ogg"), (ChimeFile, Fixture.Bytes("chime.ogg")));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
+        var mixer = new Mixer(VoiceLimit);
+        var sounds = new PackSounds(packs.Lookup, mixer);
+        var load = Load(packs, sounds);
+
+        var voice = sounds.Play(Thunder);
+
+        var wave = Wav.Read(Fixture.Bytes("chime.wav")).Sound.Samples.ToArray();
+        var mixed = new float[wave.Length];
+        mixer.Render(mixed);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.True, Faults(load));
+            Assert.That(voice.Exists, Is.True);
+            Assert.That(mixed, Is.EqualTo(wave).Within(CompressedTolerance).AsCollection);
+        });
+    }
+
+    [TestCase("empty", TestName = "Load_WhenTheCompressedFileIsEmpty_FaultsNamingThePackAndTheFile")]
+    [TestCase("cut short", TestName = "Load_WhenTheCompressedFileIsCutShort_FaultsNamingThePackAndTheFile")]
+    [TestCase("garbled", TestName = "Load_WhenTheCompressedFileIsGarbled_FaultsNamingThePackAndTheFile")]
+    public void Load_WhenTheCompressedFileIsDamaged_FaultsNamingThePackAndTheFile(string damage)
+    {
+        Write("base", DefOfThunder("chime.ogg"), (ChimeFile, Damaged(damage)));
+        using var packs = _packs.OpenBesideTheEnginesOwn("base");
+        var mixer = new Mixer(VoiceLimit);
+        var sounds = new PackSounds(packs.Lookup, mixer);
+
+        var load = Load(packs, sounds);
+        var voice = sounds.Play(Thunder);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FileUnreadable));
+            Assert.That(load.Errors[0].Where.Pack, Is.EqualTo("base"));
+            Assert.That(load.Errors[0].Where.Path, Is.EqualTo(ChimeFile));
+            Assert.That(load.Errors[0].Message, Does.Contain("base:thunder").And.Contain(ChimeFile));
+            Assert.That(voice.Exists, Is.False, "a sound whose file was refused plays nothing");
+        });
+    }
+
+    // The committed file damaged the three ways a copy of it can go wrong: nothing at all, half of it, and
+    // all of it with the bytes past its middle flipped.
+    private static byte[] Damaged(string damage)
+    {
+        var whole = Fixture.Bytes("chime.ogg");
+        switch (damage)
+        {
+            case "empty":
+                return [];
+            case "cut short":
+                return whole[..(whole.Length / 2)];
+            default:
+                for (var at = whole.Length / 2; at < whole.Length; at++)
+                {
+                    whole[at] = (byte)(whole[at] ^ 0xFF);
+                }
+
+                return whole;
+        }
     }
 
     // The def type, the sound and the field a fault about one of the sound's fields names.

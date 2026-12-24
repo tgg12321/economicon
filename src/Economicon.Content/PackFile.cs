@@ -12,4 +12,7 @@ public readonly record struct PackFile(ContentPack Pack, string Path)
 {
     /// <summary>Reads the file's bytes, stopping at the pack's limits as they arrive.</summary>
     public PackFileResult Read() => Pack.Read(Path);
+
+    /// <inheritdoc cref="ContentPack.OpenRead"/>
+    public PackFileOpen OpenRead() => Pack.OpenRead(Path);
 }

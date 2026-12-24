@@ -422,6 +422,7 @@ Economicon.Content.PackFile.PackFile() -> void
 Economicon.Content.PackFile.PackFile(Economicon.Content.ContentPack! Pack, string! Path) -> void
 Economicon.Content.PackFile.Path.get -> string!
 Economicon.Content.PackFile.Path.init -> void
+Economicon.Content.PackFile.OpenRead() -> Economicon.Content.PackFileOpen
 Economicon.Content.PackFile.Read() -> Economicon.Content.PackFileResult
 Economicon.Content.PackFileOpen
 Economicon.Content.PackFileOpen.Deconstruct(out System.IO.Stream? Stream, out Economicon.Content.ContentError? Error) -> void

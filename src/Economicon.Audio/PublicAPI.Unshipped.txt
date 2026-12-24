@@ -122,6 +122,7 @@ const Economicon.Audio.Mixer.FastestPitch = 4 -> float
 const Economicon.Audio.Mixer.RefusalsRemembered = 64 -> int
 const Economicon.Audio.Mixer.SampleRate = 48000 -> int
 const Economicon.Audio.Mixer.SlowestPitch = 0.25 -> float
+const Economicon.Audio.PackSounds.CompressedFileSuffix = ".ogg" -> string!
 const Economicon.Audio.PackSounds.FileSuffix = ".wav" -> string!
 const Economicon.Audio.PackSounds.Folder = "audio/" -> string!
 override Economicon.Audio.Bus.GetHashCode() -> int

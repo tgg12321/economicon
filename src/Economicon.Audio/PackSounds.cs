@@ -25,8 +25,14 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     /// <summary>The folder a pack's sound files live in, under the pack the sound's ID names.</summary>
     public const string Folder = "audio/";
 
-    /// <summary>The only sound file the engine reads so far; T5 adds the compressed one.</summary>
+    /// <summary>The uncompressed sound file the engine reads, for short sounds kept whole.</summary>
     public const string FileSuffix = ".wav";
+
+    /// <summary>
+    /// The compressed sound file the engine reads, which every sound editor exports
+    /// (work/engine-audio/progress.md, T5).
+    /// </summary>
+    public const string CompressedFileSuffix = ".ogg";
 
     // Said of a play of an ID the content has no sound for. A constant, because a play happens on the frame
     // thread and building a sentence there would allocate; the ID the refusal carries says which sound.
@@ -94,8 +100,9 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     {
         "" => "Expected a sound file name.",
         _ when file.AsSpan().ContainsAny('/', '\\') => $"'{file}' names a folder; expected a file name alone.",
-        _ when !file.EndsWith(FileSuffix, StringComparison.Ordinal) =>
-            $"'{file}' is not a {FileSuffix} file, which is all the engine reads so far.",
+        _ when !file.EndsWith(FileSuffix, StringComparison.Ordinal)
+            && !file.EndsWith(CompressedFileSuffix, StringComparison.Ordinal) =>
+            $"'{file}' is not a {FileSuffix} or {CompressedFileSuffix} file, which is all the engine reads.",
         _ => null,
     };
 
@@ -213,14 +220,47 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         }
 
         var file = found.File!.Value;
+
+        return name.EndsWith(CompressedFileSuffix, StringComparison.Ordinal)
+            ? Compressed(def, file, path, faults)
+            : Uncompressed(def, file, path, faults);
+    }
+
+    // A WAVE file, read whole: it is already the samples, so nothing is saved by reading it in pieces.
+    private Sound? Uncompressed(
+        BoundDef def, PackFile file, string path, ICollection<ContentError> faults)
+    {
         var bytes = file.Read();
-        if (bytes.Error is { } unreadable)
+        if (bytes.Error is not { } unreadable)
         {
-            Refuse(def, faults, Refused(def, path, unreadable));
-            return null;
+            return Decoded(def, file, path, faults, Wav.Read(bytes.Bytes.Span));
         }
 
-        var read = Wav.Read(bytes.Bytes.Span);
+        Refuse(def, faults, Refused(def, path, unreadable));
+        return null;
+    }
+
+    // A compressed file, decoded block by block out of the open file: a sound a voice starts without waiting
+    // must be samples before the frame thread asks for it, but the engine need never hold both the packed
+    // bytes and the samples (work/engine-audio/progress.md, T5).
+    private Sound? Compressed(
+        BoundDef def, PackFile file, string path, ICollection<ContentError> faults)
+    {
+        using var opened = file.OpenRead();
+        if (opened.Error is not { } unreadable)
+        {
+            return Decoded(def, file, path, faults, OggVorbis.Read(opened.Stream!));
+        }
+
+        Refuse(def, faults, Refused(def, path, unreadable));
+        return null;
+    }
+
+    // What a reader gave: the sound, or the fault its refusal becomes, named with the sound that wanted the
+    // file and the pack the file came from.
+    private Sound? Decoded(
+        BoundDef def, PackFile file, string path, ICollection<ContentError> faults, SoundRead read)
+    {
         if (read.Refusal is not { } refusal)
         {
             return read.Sound;
