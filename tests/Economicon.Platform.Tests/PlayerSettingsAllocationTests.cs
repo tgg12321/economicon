@@ -44,4 +44,30 @@ internal sealed class PlayerSettingsAllocationTests
             Assert.That(chosen, Is.EqualTo("borderless"));
         });
     }
+
+    [Test]
+    public void EngineSettings_ReadingTheModeTheDisplayAndTheScaleOnEveryFrame_AllocateNothing()
+    {
+        var engine = new EngineSettings(
+            new PlayerSettings(),
+            [new Display("A screen", new WindowPlace(0, 0, 1920, 1080))]);
+        var mode = WindowMode.Maximized;
+        var display = default(Display);
+        var percent = 0;
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ =>
+        {
+            mode = engine.Mode;
+            display = engine.Display;
+            percent = engine.InterfaceScalePercent;
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(mode, Is.EqualTo(WindowMode.Windowed), "the measured frames read the settings");
+            Assert.That(display.Name, Is.EqualTo("A screen"));
+            Assert.That(percent, Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged));
+        });
+    }
 }

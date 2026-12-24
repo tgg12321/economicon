@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Platform.WindowAndInput.Tests;
@@ -100,6 +101,20 @@ public sealed class EngineSettingsWindowTests
         _settings.SetChoice(EngineSettings.DisplayId, _app.ListDisplays()[0].Id);
 
         Assert.That(_engine.ApplyAnyChange(_window), Is.False);
+    }
+
+    [Test]
+    public void ApplyAnyChange_OnFrameAfterFrameWithNothingSet_AllocatesNothing()
+    {
+        var asked = true;
+
+        var allocated = Allocation.Measure(20, 1000, _ => asked = _engine.ApplyAnyChange(_window));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(asked, Is.False, "the measured frames really did look for a change");
+        });
     }
 
     [Test]

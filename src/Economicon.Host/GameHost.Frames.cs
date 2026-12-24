@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Platform;
 using Economicon.Render;
 
 namespace Economicon.Host;
@@ -13,7 +14,41 @@ public sealed partial class GameHost
     {
         RequireOwner();
         _driver?.CheckFault();
+        PutAnyPlayerSettingChangeIntoForce();
         ForgetTheLastFrame();
+        PumpThisFramesInput();
+        BeginPicture(clear);
+        _drawing = true;
+        FrameReport report;
+        try
+        {
+            var frame = new ViewFrame(
+                _renderer, _events.Input, Bindings, Report,
+                _screen is null ? _displayScale : _screen.DisplayScale,
+                _playerSettings?.InterfaceScalePercent ?? EngineSettings.InterfaceScaleWhenUnchanged,
+                PixelSize,
+                WindowUnitSize);
+            foreach (var view in _views)
+            {
+                view.Draw(frame);
+            }
+        }
+        finally
+        {
+            _drawing = false;
+            // Finish even a partial picture so a failed draw never strands an open command buffer.
+            report = _renderer.EndFrame();
+            Report.Render = report;
+            RecordSubmission(report);
+        }
+
+        AttributeCompletedResponse(report);
+        return report;
+    }
+
+    // One pump, what the interface took of it, and the actions and orders the rest of it resolved to.
+    private void PumpThisFramesInput()
+    {
         _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
         var taken = WhatTheInterfaceTook();
@@ -33,32 +68,6 @@ public sealed partial class GameHost
         {
             _commands?.SubmitWhatWasPressed(Bindings);
         }
-
-        BeginPicture(clear);
-        _drawing = true;
-        FrameReport report;
-        try
-        {
-            var frame = new ViewFrame(
-                _renderer, _events.Input, Bindings, Report,
-                _screen is null ? _displayScale : _screen.DisplayScale,
-                PixelSize);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
-        }
-        finally
-        {
-            _drawing = false;
-            // Finish even a partial picture so a failed draw never strands an open command buffer.
-            report = _renderer.EndFrame();
-            Report.Render = report;
-            RecordSubmission(report);
-        }
-
-        AttributeCompletedResponse(report);
-        return report;
     }
 
     // The per-frame numbers hold only what this frame did, unlike the totals beside them, so each one starts

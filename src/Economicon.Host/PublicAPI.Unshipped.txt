@@ -72,3 +72,7 @@ virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.Host.GameHost.TextInputStarted.get -> bool
+Economicon.Host.GameHost.UsePlayerSettings(Economicon.Platform.EngineSettings! settings, Economicon.Platform.SettingsFile? file = null) -> void
+Economicon.Host.ViewFrame.InterfaceScalePercent.get -> int
+Economicon.Host.ViewFrame.SizeInWindowUnits.get -> (int Width, int Height)
+Economicon.Host.GameHost.ListDisplays() -> Economicon.Platform.Display[]!
