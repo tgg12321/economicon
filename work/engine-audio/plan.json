@@ -24,7 +24,7 @@
         "Mixing into a warmed buffer allocates exactly 0 bytes, with a fast-tier allocation test."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

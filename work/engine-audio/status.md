@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with a mix the tests can check without a speaker
+**Now:** Sounds now mix together in memory, so tests can check them; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T05:47:06Z
+**Updated:** 2026-12-24T06:14:31Z
