@@ -73,7 +73,7 @@ public class CrashEndingAllocationTests
     // console's encoding of them.
     private static void SayTheRunEnded()
     {
-        CrashGuard.SayTheRunStoppedOn(TextWriter.Null, NoMemoryLeft);
-        CrashGuard.SayThereIsNoReportBecause(TextWriter.Null, NoRoomForTheReport);
+        LastWords.SayTheRunStoppedOn(TextWriter.Null, NoMemoryLeft);
+        LastWords.SayThereIsNoReportBecause(TextWriter.Null, NoRoomForTheReport);
     }
 }

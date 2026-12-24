@@ -29,16 +29,6 @@ public sealed class CrashGuard : IDisposable
     /// <summary>What a crashed process leaves for the shell: an engine error (design section 9).</summary>
     public const int ExitCode = 3;
 
-    /// <summary>What a run says before it says what became of its report, whatever became of it.</summary>
-    internal const string StoppedOnAnUnhandledError = "The engine stopped on an unhandled error.";
-
-    internal const string TheReportIsIn = "Its report is in ";
-
-    internal const string NoReportBecause = "No report was written: ";
-
-    internal const string TheReportWasGivenUp =
-        "No report was written: it took longer than a report may take.";
-
     private readonly CrashReport _report;
     private readonly ReportTimeLimit _limit;
     private readonly RunMarkerFile _marker;
@@ -284,35 +274,6 @@ public sealed class CrashGuard : IDisposable
         Thread.CurrentThread.Name
         ?? FormattableString.Invariant($"thread {Environment.CurrentManagedThreadId}");
 
-    /// <summary>
-    /// Says what a run ends on, with nothing of its own to make: the message is the one the error already
-    /// holds. The error goes out before the report is attempted, so that a report which cannot be written
-    /// takes nothing with it (goal.md) and a run says the same about the error either way.
-    /// </summary>
-    internal static void SayTheRunStoppedOn(TextWriter say, Exception error)
-    {
-        say.WriteLine(StoppedOnAnUnhandledError);
-        say.WriteLine(error.Message);
-    }
-
-    // Written in pieces rather than as one line, so that nothing here needs a new string: a run that has no
-    // memory left is the one that most needs to be able to say it gave up (goal.md).
-    private static void SayTheReportIsIn(TextWriter say, string? folder)
-    {
-        say.Write(TheReportIsIn);
-        say.WriteLine(folder);
-    }
-
-    /// <summary>
-    /// Says there is no report and why, with nothing of its own to make: a run that stopped because there
-    /// was no memory left is the one that most needs to be able to say so (goal.md).
-    /// </summary>
-    internal static void SayThereIsNoReportBecause(TextWriter say, Exception stopped)
-    {
-        say.Write(NoReportBecause);
-        say.WriteLine(stopped.Message);
-    }
-
     private void Crashed(Exception error, string caughtOn, string? raisedOn)
     {
         if (Interlocked.Exchange(ref _reported, 1) != 0)
@@ -325,7 +286,7 @@ public sealed class CrashGuard : IDisposable
         }
 
         var say = Console.Error;
-        SayTheRunStoppedOn(say, error);
+        LastWords.SayTheRunStoppedOn(say, error);
         SayWhatBecameOfTheReport(say, error, raisedOn ?? caughtOn);
         Environment.Exit(ExitCode);
     }
@@ -361,7 +322,7 @@ public sealed class CrashGuard : IDisposable
             writing.Start();
             if (!writing.Join(_limit.Whole))
             {
-                say.WriteLine(TheReportWasGivenUp);
+                say.WriteLine(LastWords.TheReportWasGivenUp);
                 return;
             }
         }
@@ -369,18 +330,18 @@ public sealed class CrashGuard : IDisposable
         {
             // There was not even enough left to start the report or to take the picture of the run: a
             // process out of memory still says so here, and still ends the way every other crash does.
-            SayThereIsNoReportBecause(say, cannot);
+            LastWords.SayThereIsNoReportBecause(say, cannot);
             return;
         }
 
         // Join above is a barrier, so whatever the report thread left is what is read here.
         if (stopped is { } failed)
         {
-            SayThereIsNoReportBecause(say, failed);
+            LastWords.SayThereIsNoReportBecause(say, failed);
             return;
         }
 
-        SayTheReportIsIn(say, folder);
+        LastWords.SayTheReportIsIn(say, folder);
     }
 
     // The marker goes only once the report is there: a run whose report was given up or refused leaves its
