@@ -521,6 +521,142 @@ public class SpriteTests
         }
     }
 
+    // A run of sprites of one texture and material is the same drawing as the same sprites one by one: the
+    // renderer judges the run's pass, texture and material once instead of per sprite, which is where a
+    // frame of a hundred thousand sprites spends 7 ns of every 16.5 (progress.md, T16).
+    [Test]
+    public void DrawSprites_OfARunOfOneTexture_DrawsThemWhereDrawSpriteOneByOneWould()
+    {
+        var run = new[] { Nested(24, new Rgba(0, 0, 255, 255)), Nested(16, new Rgba(0, 255, 0, 255)), Nested(8, new Rgba(255, 0, 0, 255)) };
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
+        _renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, run[0]);
+        _renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, run[1]);
+        _renderer.DrawSprite(RenderPass.Scene, _white, PointSampled, run[2]);
+        _renderer.EndFrame();
+        var oneByOne = new byte[_pixels.Length];
+        _target.ReadPixels(oneByOne);
+
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
+        _renderer.DrawSprites(RenderPass.Scene, _white, PointSampled, run);
+        var report = _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+
+        Assert.That(report.SpritesDrawn, Is.EqualTo(run.Length));
+        Assert.That(_pixels, Is.EqualTo(oneByOne));
+        Assert.That(
+            Pixels.CountOtherThan(_pixels, TargetWidth, Middle(8), 255, 0, 0, 255), Is.Zero, "the last sprite of the run is on top");
+    }
+
+    // The sprites a run holds are still each judged against their texture: one sprite's bad sub-rectangle is
+    // a mistake in that sprite, not in the run, and hoisting the test out of the loop would lose it.
+    [Test]
+    public void DrawSprites_WithOneSpritesSubRectangleOutsideTheTexture_ThrowsNamingItAndTheTexturesSize()
+    {
+        var run = new[]
+        {
+            new Sprite(new Vector2(16, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 1, 1), White),
+            new Sprite(new Vector2(24, 8), new Vector2(TexelSize, TexelSize), new TexelRect(0, 0, 5, 1), White),
+        };
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
+
+        try
+        {
+            Assert.That(
+                () => _renderer.DrawSprites(RenderPass.Scene, _tiles, PointSampled, run),
+                Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message
+                    .Contains("0, 0, 5 by 1").And.Message
+                    .Contains($"{TextureWidth} by {TextureHeight}"));
+        }
+        finally
+        {
+            _renderer.EndFrame();
+        }
+    }
+
+    // The run is judged before its sprites, once: the pass has to draw sprites and to have a camera, the
+    // material's filter has to be one the engine samples with, and the texture has to be alive.
+    [Test]
+    public void DrawSprites_IntoAPassWithNoCamera_ThrowsNamingThePass()
+    {
+        var run = new[] { Nested(8, White) };
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+
+        try
+        {
+            Assert.That(
+                () => _renderer.DrawSprites(RenderPass.Scene, _white, PointSampled, run),
+                Throws.InstanceOf<InvalidOperationException>().With.Message.Contains(nameof(RenderPass.Scene)));
+        }
+        finally
+        {
+            _renderer.EndFrame();
+        }
+    }
+
+    [Test]
+    public void DrawSprites_WithADisposedTexture_ThrowsObjectDisposed()
+    {
+        var run = new[] { Nested(8, White) };
+        var texture = _renderer.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
+        Uploads.Finish(_renderer, _target, texture);
+        texture.Dispose();
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, InPixels);
+
+        try
+        {
+            Assert.That(
+                () => _renderer.DrawSprites(RenderPass.Scene, texture, PointSampled, run),
+                Throws.InstanceOf<ObjectDisposedException>());
+        }
+        finally
+        {
+            _renderer.EndFrame();
+        }
+    }
+
+    [Test]
+    public void DrawSprites_WithNoFrameRunning_ThrowsInvalidOperation()
+    {
+        var run = new[] { Nested(8, White) };
+
+        Assert.That(
+            () => _renderer.DrawSprites(RenderPass.Scene, _white, PointSampled, run),
+            Throws.InstanceOf<InvalidOperationException>());
+    }
+
+    // The frame path: a run draws no sprite record of its own, so frame after frame it holds no bytes.
+    [Test]
+    public void DrawSprites_FrameAfterFrame_AllocatesNothing()
+    {
+        const int WarmUpFrames = 4;
+        const int MeasuredFrames = 16;
+        var run = new Sprite[3];
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
+        {
+            for (var sprite = 0; sprite < run.Length; sprite++)
+            {
+                run[sprite] = new Sprite(
+                    new Vector2(frame + sprite, 8),
+                    new Vector2(TexelSize, TexelSize),
+                    new TexelRect(0, 0, 1, 1),
+                    White);
+            }
+
+            _renderer.BeginFrame(_target, new Rgba(32, 64, (byte)frame, 255), clears: 1);
+            _renderer.UseCamera(RenderPass.Scene, InPixels);
+            _renderer.DrawSprites(RenderPass.Scene, _tiles, PointSampled, run);
+            _renderer.EndFrame();
+            _target.ReadPixels(_pixels);
+        });
+
+        Assert.That(allocated, Is.Zero);
+    }
+
     [Test]
     public void CreateTexture_WithPixelsThatAreNotItsSize_ThrowsNamingTheSizeItNeeds()
     {

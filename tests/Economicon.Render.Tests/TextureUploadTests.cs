@@ -357,6 +357,38 @@ public class TextureUploadTests
         });
     }
 
+    // A run's texture is judged once, so a run of a texture that is still uploading draws nothing and counts
+    // every sprite it held skipped: a frame never waits for an upload, whether it draws one sprite or many.
+    [Test]
+    public void DrawSprites_OfATextureWhoseUploadHasNotFinished_DrawNothingAndCountEveryOneOfThemSkipped()
+    {
+        var texture = Created();
+        var run = new Sprite[3];
+        Array.Fill(
+            run,
+            new Sprite(
+                Vector2.Zero,
+                new Vector2(texture.Width, texture.Height),
+                new TexelRect(0, 0, texture.Width, texture.Height),
+                White));
+
+        _renderer.BeginFrame(_target, ClearColour, clears: 1);
+        _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(texture.Width, texture.Height));
+        _renderer.DrawSprites(RenderPass.Scene, texture, PointSampled, run);
+        var report = _renderer.EndFrame();
+        _target.ReadPixels(_pixels);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.SpritesSkipped, Is.EqualTo(run.Length));
+            Assert.That(report.SpritesDrawn, Is.Zero);
+            Assert.That(
+                Pixels.CountOtherThan(_pixels, ClearColour.Red, ClearColour.Green, ClearColour.Blue, ClearColour.Alpha),
+                Is.Zero,
+                "a run of a texture that is still uploading drew something");
+        });
+    }
+
     [Test]
     public void Frames_AfterATextureIsCreated_MakeItReadyAndDrawEveryOneOfItsTexels()
     {

@@ -42,6 +42,7 @@ Economicon.Render.IRenderer.CreateTexture(int width, int height, System.ReadOnly
 Economicon.Render.IRenderer.CreateWindowTarget(Economicon.Platform.Window! window) -> Economicon.Render.WindowTarget!
 Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.ArtTexture! art, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.IRenderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
+Economicon.Render.IRenderer.DrawSprites(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, System.ReadOnlySpan<Economicon.Render.Sprite> sprites) -> void
 Economicon.Render.IRenderer.EndFrame() -> Economicon.Render.FrameReport!
 Economicon.Render.IRenderer.LoadTexture(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtTexture!
 Economicon.Render.IRenderer.MaxTargetSize.get -> int
@@ -109,6 +110,7 @@ Economicon.Render.Renderer.CreateWindowTarget(Economicon.Platform.Window! window
 Economicon.Render.Renderer.Dispose() -> void
 Economicon.Render.Renderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.ArtTexture! art, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
 Economicon.Render.Renderer.DrawSprite(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, in Economicon.Render.Sprite sprite) -> void
+Economicon.Render.Renderer.DrawSprites(Economicon.Render.RenderPass pass, Economicon.Render.Texture! texture, Economicon.Render.Material material, System.ReadOnlySpan<Economicon.Render.Sprite> sprites) -> void
 Economicon.Render.Renderer.EndFrame() -> Economicon.Render.FrameReport!
 Economicon.Render.Renderer.LoadTexture(Economicon.Core.NamespacedId id) -> Economicon.Render.ArtTexture!
 Economicon.Render.Renderer.MaxTargetSize.get -> int
