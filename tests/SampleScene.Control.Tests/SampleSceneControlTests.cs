@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Economicon.Cli.Tests;
@@ -39,6 +40,9 @@ public sealed class SampleSceneControlTests
     // The tick a held run is started at: enough ticks for the scene to have published figures, and few
     // enough that a machine reaches it in a moment.
     private const long HeldAt = 25;
+
+    // The speed a resumed run goes back to, which is the speed the host starts at.
+    private const int ScheduledTicksASecond = 20;
 
     // How long a resumed run is given to run ten ticks of its own, which is half a second at its own speed.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
@@ -116,16 +120,31 @@ public sealed class SampleSceneControlTests
     }
 
     [Test]
-    public void ControlledRun_Resumed_RunsOnOfItsOwnAgain()
+    public void ControlledRun_Resumed_RunsOnAtTheSpeedItWasGiven()
     {
         using var run = ControlledRun.StartAt(_folder, Width, Height, HeldAt);
         using var client = ControlCaller.ConnectTo(_folder);
 
+        var watched = Stopwatch.StartNew();
         var released = TickOf(client.Call("world:resume"));
         var ranOn = SpinWait.SpinUntil(() => TickOf(client.Call("world:tick", id: 2)) > released + Steps, Patience);
-        _ = client.Call("host:stop", id: 3);
+        var ticked = TickOf(client.Call("world:tick", id: 3)) - released;
+        var measured = watched.Elapsed;
+        _ = client.Call("host:stop", id: 4);
 
-        Assert.That(ranOn, Is.True, $"a resumed run reached {Steps} more ticks on its own within {Patience}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(ranOn, Is.True, $"a resumed run reached {Steps} more ticks on its own within {Patience}");
+
+            // The stretch is timed from before the resume was asked for, so the rate it reads can only be
+            // lower than the rate the run kept: a reading anywhere near the scheduled speed is that schedule.
+            // A run let off its clock altogether reads six orders of magnitude above it.
+            Assert.That(
+                ticked / measured.TotalSeconds,
+                Is.LessThan(2 * ScheduledTicksASecond),
+                $"a resumed run advances at about {ScheduledTicksASecond} ticks a second, not as fast as the processor allows");
+        });
+
         Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
     }
 

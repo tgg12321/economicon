@@ -1482,3 +1482,49 @@ the old name stated what is now false. It also now asserts the new address diffe
 **Follow-up noticed.** `econ serve` run folders carry six random hex digits, so two of them never share a leaf
 name; the collision was only ever reachable through a game host's `--control <folder>`. Nothing to do, but it
 is why no `econ serve` test could have caught it.
+
+## 2026-12-24, T12: a resumed run goes back to the speed it was given
+A controlled run is built with the `CaptureClock`, whose whole job is to stop the simulation on the tick the
+run's line named: once the session is past that tick the clock stands still, so the driver's next deadline
+never arrives and no tick runs. `world:resume` released that hold by moving the target out of reach
+(`clock.RunOnTo(long.MaxValue)`), which is the opposite extreme: every read of the clock then jumped a whole
+second, so `RunOnSchedule` found its 50 ms deadline long past on every loop iteration and ran a tick each
+time. The run advanced at whatever the processor allowed - 67,418 ticks a second measured in the red test on
+this PC - instead of the 20 a second the host queues, breaking *Done when* 3 for every controlled run.
+
+**What the resume now hands the clock back to: real time.** `CaptureClock.RunsOnRealTime` records the real
+moment it was called (`Stopwatch.GetTimestamp`) and from then on answers `GetTimestamp` as the time the hold
+had reached plus the real time since, so time runs at one second per second and the driver's 50 ms interval
+is a real 50 ms again. Carrying on from the held time rather than from zero keeps the clock monotonic: the
+driver is already waiting on a deadline measured in the held time's units, and a clock that restarted lower
+would make that deadline unreachable. Nothing can hold the run again afterwards, which is right: a released
+run is paused by its speed (`QueueSpeed(0)`), not by its clock, and pause, step and run-to all go through the
+host's own queue and were unaffected either way.
+
+Chose this over giving the host a way to swap the driver's `TimeProvider` back to `TimeProvider.System` on a
+resume: the swap is an engine API change for one sample's benefit, and the driver reads its clock on its own
+thread with no synchronisation, so a reference swapped underneath it would be a new race. The clock already
+owns the question of when time moves, so the hand-back belongs in it.
+
+**Evidence.**
+- `ControlledRun_Resumed_RunsOnAtTheSpeedItWasGiven` (slow, the sample driven by the shipped client): resumes,
+  waits for ten more ticks, and divides the ticks run by the stretch they took. Reverted to
+  `RunOnTo(long.MaxValue)` it fails with "Expected: less than 40, But was: 67417.9"; with the fix it passes.
+  The stretch is timed from before the resume is asked for, so the rate it reads can only understate the run's
+  own - which is why a reading near 20 is proof of the schedule and not of a slow poll.
+- `CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock` (fast): 50 ms of the
+  clock's time takes about 50 ms of a real stopwatch's, where a held clock covers it in one jump or never.
+  `..._GoesOnFromWhereTheHoldLeftIt`: the first time after the hand-back is not behind the held time.
+- The three tests that were already there for the hold are unchanged and still green, so releasing the clock
+  did not loosen the hold a capture depends on.
+- `SampleScene.Control.Tests`: 9/9 (the slow suite this touches).
+- `check.ps1`: GREEN (build, fast tests, guard scan).
+- Looked at it through the shipped client: a `SampleScene.Run --control` host held at tick 25 answered
+  `world:tick` 26, then `world:resume`, then 54 and 218 over about eight seconds of wall clock - about 20
+  ticks a second, with `framesDrawn` growing throughout and `host:stop` leaving nothing behind. The scratch
+  folder was removed afterwards.
+
+**Notes for review this change added.** `ControlledRun_Resumed_RunsOnOfItsOwnAgain` is renamed
+`ControlledRun_Resumed_RunsOnAtTheSpeedItWasGiven`: the task's whole point is that the old name's behaviour
+(ten more ticks were reached) was all the test asserted and passed with the defect present, so the name now
+states the behaviour that is asserted. No test was removed, skipped or loosened.

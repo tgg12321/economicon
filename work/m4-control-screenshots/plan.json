@@ -193,7 +193,7 @@
         "progress.md records why the capture clock and a resumed run's pacing conflicted and what the resume now hands the clock back to."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -495,7 +495,7 @@ internal static class SampleSceneRun
             DrawUntilTheBoundKeysCommandHasRun(host, view, loading, clock, longestWait);
         }
 
-        var ticks = new DrivenTicks(host, Background, loading.Wake, () => clock.RunOnTo(long.MaxValue));
+        var ticks = new DrivenTicks(host, Background, loading.Wake, clock.RunsOnRealTime);
         using var control = HostControl.AskedFor(
             runFolder, folder => HostControl.MethodsFor(ticks, host.RequestStop, folder), error)
             ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");

@@ -50,7 +50,8 @@ internal sealed class DrivenTicks
     /// </param>
     /// <param name="letTimeRunOn">
     /// Run when a client resumes, for a program whose run is held at one tick by a clock of its own rather
-    /// than by its speed: without it a resumed run would keep its speed and still never reach a tick.
+    /// than by its speed: without it a resumed run would keep its speed and still never reach a tick. It
+    /// hands that run back to real time, so the speed queued below is the speed it goes on at.
     /// </param>
     public DrivenTicks(GameHost host, Rgba clear, Action? drewAFrame = null, Action? letTimeRunOn = null)
     {
