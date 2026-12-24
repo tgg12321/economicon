@@ -1026,3 +1026,127 @@ limit.
   would turn it back into a path a reader can open, at the cost of putting the home folder on the output.
 - Nothing lists the runs that are still going (their markers): a marker is not a report until a start turns
   it into one, and that is what `econ report list` is about.
+
+## 2026-12-24 - T9: Tell a game on start that the last run crashed, and crash the sample on purpose
+
+`origin/main` was merged first (three conflicts, all in lists: the solution and the CI project list each
+gained this goal's projects beside the control tests `main` brought, and `econ`'s format list needed both
+usings). Then three things.
+
+**A crashed run leaves its marker naming the report it wrote.** Until now a run that reported itself removed
+its marker, so nothing on disk told the next start that the run before it had crashed: only a run that was
+killed left a trace. A crash now writes the marker one last time with the folder its report went in
+(`RunMarkerFile.ItReportedItselfIn`), and a start that finds such a marker offers that report as it is and
+writes no second one (`MarkersLeftBehind`). The marker gained one field, `report`; the shape stayed version
+1, as T7's three fields did. A marker whose report has since been removed is left as a line in
+`MarkersIgnored` naming the folder that went. Markers are also no longer counted among the things in the
+reports folder the engine did not write (`RunMarkerFile.IsOne`), which otherwise made every start after a
+crash say "1 not the engine's" about the engine's own file.
+
+**The host's part.** `SimulationDriver.Crashes.cs` holds it: the simulation thread's own catch tells the
+guard the world has broken before the fault is published, so a save the frame writes in between is not
+recorded as a way back, and marks the failure with the thread it came from. The frame finds the fault on its
+next frame, as it always did, and `CrashGuard` names the thread the mark says rather than the frame that
+caught it (`ThreadAFailureCameFrom`, `CrashGuard.ThreadItCameFrom`). A chunk that threw on a worker still
+wins over the mark, being the nearer thread. `StartSimulation` takes the guard; a host given none keeps the
+fault for the frame exactly as before. `HowTheLastRunEnded` is the one surface a game reads on start: whether
+the run before it ended badly, its report folder and the save to go back to, as the newest of the runs a
+start found.
+
+**The sample.** `--reports <folder>` installs a guard, says what the run before it came to, and runs the
+whole frame thread through the guard; `--crash frame|simulation|job-worker` fails on purpose on that kind of
+thread at tick 2, having saved a real world at tick 1 and told the guard
+(`TheWayBack`, `CrashOnPurpose`, `TheCrashGuardOfTheSample`). The run also publishes its own version, its
+packs in order and the graphics device and driver, which only a host knows. A run that names no reports
+folder does none of this.
+
+### Decision: how a start learns that the run before it crashed (T9, 2026-12-24)
+**Options:**
+- *The crashed run leaves its marker naming its report (chosen).* One field on a file that already exists for
+  exactly this question - "did the run that wrote this end properly?" - and one branch where a start reads it
+  (`src/Economicon.Reports/MarkersLeftBehind.cs:78`). It covers both kinds of bad ending through one path, so
+  `CrashGuard.RunsThatDidNotEnd` and the start-up answer built on it need no second list. A clean exit still
+  removes the marker, so the answer is about the last run and not about any crash ever.
+- *A file in the reports folder naming the newest report a start has already offered.* No change to the
+  marker, but a second piece of state with its own name, its own shape and its own removal rules, and two
+  places a start has to agree with itself about what "already offered" means.
+- *Read the newest report in the folder and offer it.* Nothing new on disk at all, but a game would offer the
+  same crash at every start for as long as the report is kept: nothing on disk says which runs since then
+  ended well.
+
+**Sources:** the marker's own design, read in this session
+(`src/Economicon.Reports/RunMarker.cs:11`, which states that a start writes one and a normal exit removes it,
+and `src/Economicon.Reports/RunMarkerFile.cs:160` for where the crash path removed it); and two real runs of
+the sample on this PC, which is what settled it: a run crashed on the frame thread left
+`crash-20261224-185245-1f3d52` and its marker, and the next run printed "The last run crashed. Its report is
+in ..." with the way back, having written no report of its own.
+
+**Chosen:** the marker. The question it answers is the one the marker exists to answer, and the alternative
+that needed no new state could not tell the last run from an older one.
+
+### Evidence
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 152.0s (build 59.9s, fast tests 84.6s, guard scan 7.4s;
+other programs used 32% of this PC during the tests, so the 3s fast-test limit was not judged). The slow tests this
+task added were run on their own: 7 in `SampleSceneCrashTests`, which crash a real hosted game.
+
+- the host's part: `StartSimulation_WithAGuardAndAWorldThatBreaks_KeepsTheSaveFromBeforeItAsTheWayBack`
+  (the way back after a crash is the save from before it), `NextFrame_AfterTheWorldBroke_FailsWithAnErrorMarkedAsComingFromTheSimulation`,
+  the four `TheRunBefore_*` tests, and `NextFrame_FrameAfterFrameWithAGuardInstalled_AllocatesNothing` (0
+  bytes per warmed frame with a guard installed, 10 warm-up and 64 measured frames);
+- the marker: `ItReportedItselfIn_AfterTheRunWroteItsOwnReport_LeavesAMarkerNamingThatFolder`,
+  `Publish_AfterTheRunReportedItself_LeavesTheMarkerNamingTheReport` (nothing the run published before the
+  crash is written over it), `Install_AfterARunThatReportedItself_OffersThatReportAndWritesNoOther`,
+  `Install_AfterARunWhoseOwnReportHasGone_OffersNothingAndSaysWhichFolderWent`,
+  `Install_WhereARunLeftItsMarker_CountsItAsNoneOfWhatTheEngineDidNotWrite`, and in a real process
+  `Run_ThatCrashed_IsOfferedByTheNextStartWithTheWayBackFromIt`;
+- the hosted game: `Run_AskedToFailOnAThread_EndsWithAnEngineErrorAndAReportNamingThatThread` for the frame,
+  the simulation and a job worker; `Run_AskedToFail_LeavesAReportHoldingWhatTheRunWasAndWhatItWasDrawingWith`;
+  `Run_StartedAgainAfterItFailed_SaysTheLastRunCrashedAndWhereTheWayBackIs`;
+  `Run_WithNoReportsFolderAtAll_DrawsItsSceneAndSaysNothingOfAnyCrash` and
+  `Run_WithAGuardAndAPictureItCannotWrite_RefusesItWithNoReportAtAll` for a game that asks nothing of the
+  guard and for a failure the program answers itself;
+- the command line: five cases in `SampleSceneArgumentsTests`.
+
+**Looked at, not only tested.** Crashed the sample for real on each kind of thread and read what it left.
+`--crash job-worker` left a report naming thread "job worker", tick 2, game `1.0.0+c0ae97ef`, packs `sample`
+and `sample.scene` at 1.0.0, machine "AMD Ryzen 9 9950X3D ... 16 logical processors" with graphics device
+"NVIDIA GeForce RTX 3090" and driver "direct3d12", an error chain whose inner message was "The sample was
+asked to fail on the job worker.", and the way back as the save written the tick before. Exit code 3. Started
+again, the sample printed "The last run crashed. Its report is in ..." and "The way back from it is ..." and
+left the folder holding that one report.
+
+**Notes for review, with reasons.** `src/Economicon.Host/PublicAPI.Unshipped.txt` gained
+`HowTheLastRunEnded` and the guard parameter on `StartSimulation`: the host's two new public surfaces.
+`src/Economicon.Reports/PublicAPI.Unshipped.txt` gained `ThreadAFailureCameFrom`, which is how a thread that
+keeps its failure for another to find tells the report where it came from. No suppression, no skipped test
+and no loosened budget.
+
+**A test rewritten because this task changes that behavior.**
+`CrashSmokeTests.Run_ThatCrashedAndLeftAReport_LeavesNothingForTheNextStartToReport` asserted that a start
+after a crash says nothing about it, which is exactly what T9 had to change; it is replaced by
+`Run_ThatCrashed_IsOfferedByTheNextStartWithTheWayBackFromIt`, which asserts the new behaviour and still
+asserts the old one's point, that no second report is written.
+`Run_WithASaveInReachOfItsReport_LeavesItByteForByteUnchangedAndWritesNowhereElse` now ignores the marker
+among the loose files, because a crashed run legitimately leaves one.
+
+**Routine choices** (one line each). The sample's crash tick is 2, the save the tick before it, so a report
+names a tick the run really reached and a crash always has a way back to offer. A run asked to fail takes no
+capture clock, because the clock stops the simulation at the tick a line named and the run has to reach the
+one it fails on. A run asked to fail on a job worker starts the simulation with two threads rather than one,
+because a chunk can only fail on a worker where there is one to take it. `--crash` without `--reports` is
+refused rather than ignored, because a run that fails with nowhere to leave its report is the opposite of
+what the switch is for.
+
+**Follow-ups noticed (not tasks).**
+- `Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile` failed once in six runs of the whole fast
+  suite on this PC while other programs used a third of it, and passed eight times out of eight on its own.
+  Its path is unchanged by this task beyond one method being split in two, so this looks like a race in the
+  test rather than in the marker; worth a look before the goal is finished.
+- The sample writes its save on the simulation thread, which costs that tick the write. A game would put a
+  save on a background job; the sample saves once and only when it was asked to fail, so it is the shortest
+  honest demonstration rather than the shape a game should copy.
+- The sample's report does not name a content fingerprint: the fingerprint lives in the content load, which
+  the sample's look reading throws away. A game that keeps it publishes it in the same facts.
+- Only the sample's own printed line shows what a start made of the run before it. `econ` can list and read
+  the reports, but nothing asks it "did the last run end badly" - a game's crash screen is where that is
+  read, and there is no game with one yet.

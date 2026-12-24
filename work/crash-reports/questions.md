@@ -227,3 +227,58 @@ and the mods after it are not asked, which the report says by naming only what i
 
 **To change it later:** Both are one constant each (`ModsOwnLines.CharactersFromAMod`,
 `ReportTimeLimit.Default`). Reports already written are unaffected: each says what it cut.
+
+## A11 (T9, 2026-12-24): A run that crashed leaves a note naming its report, which the next start reads
+
+**Question:** How does a start know that the run before it crashed, rather than that some run once did?
+
+**Options:** A run that crashed used to leave nothing: it wrote its report and removed the note it had kept
+while it ran, so only a run that was killed left a trace for the next start
+(`src/Economicon.Reports/RunMarker.cs:11`). Three ways out: have the crashed run leave that note with the
+folder of the report it wrote; keep a second file naming the newest report a start has already offered; or
+read the newest report in the folder each start and offer it. The third cannot tell the last run from an
+older one - nothing says which runs since then ended well - and the second is a second piece of state with
+its own shape and removal rules for a question the note already answers.
+
+**Chosen:** the note, with one field added for the report's folder
+(`RunMarkerFile.ItReportedItselfIn`). Both kinds of bad ending - a crash the engine caught and a run that was
+killed - now reach a game through the one list it already read, and a run that ends properly still takes its
+note with it, so what a start offers is about the last run.
+
+**To change it later:** one field on a file the engine writes and reads itself, nothing a player or a tool
+sees; the shape's version did not change, as it did not when three fields were added for mods.
+
+## A12 (T9, 2026-12-24): The sample saves a real game before it fails, so a crash has a way back to offer
+
+**Question:** The way back a crash report names has to be a real save. The sample never saved anything; what
+does it name?
+
+**Options:** Name nothing, and the report's way back stays empty, which shows the owner nothing of what the
+feature is for. Name a file that is not really a save, which would be a lie in a report. Or have the sample
+save a real world, which costs it the engine's save writer as a dependency.
+
+**Chosen:** a real save. A run asked to fail writes the world and its session the tick before it fails and
+tells the guard, which is exactly what a game does to have a way back, and the report then names a file a
+player could open (`samples/SampleScene.Run/TheWayBack.cs`). Only a run asked to fail saves at all, so every
+other run of the sample is untouched.
+
+**To change it later:** one file in the sample and one project reference. Nothing in the engine depends on it.
+
+## A13 (T9, 2026-12-24): A failure the sample answers itself is told from a crash by the thread it came from
+
+**Question:** The sample answers some failures with a message and a code - packs it could not load, a picture
+it cannot write - and the kind of error it uses for those is the same kind the host hands over when the
+simulation breaks. With a guard installed, which of the two is a crash?
+
+**Options:** Let the guard catch everything first, which makes the program's own answers unreachable whenever
+a reports folder is named, so a machine that cannot render would leave a crash report instead of saying so.
+Or let the program answer first, which would swallow a broken simulation and leave no report. Or tell them
+apart.
+
+**Chosen:** tell them apart by the mark the engine already puts on a failure that came from one of its own
+threads (`ThreadAFailureCameFrom`): the sample's catch takes only unmarked failures, so a broken simulation,
+a failing job worker and the sample's own deliberate failure all become reports, and everything the program
+refuses itself still answers with a message and a code.
+
+**To change it later:** one condition on one catch in the sample. The mark itself is what the report's thread
+is read from and is needed either way.
