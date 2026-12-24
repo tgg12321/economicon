@@ -1,7 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using System.Text;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -306,25 +305,6 @@ internal sealed class DrivingByIdTests
     private string TheStateOf(int widget)
     {
         _copy.Take(_tree, Frame);
-        var fields = new StringBuilder();
-        for (var field = 0; field < _copy.FieldCountOf(widget); field++)
-        {
-            var reported = _copy.FieldOf(widget, field);
-            fields.Append(field == 0 ? string.Empty : " ").Append(reported.Name).Append('=');
-            switch (reported.Kind)
-            {
-                case ReportedFieldKind.Text:
-                    fields.Append(reported.Text);
-                    break;
-                case ReportedFieldKind.Truth:
-                    fields.Append(reported.Truth ? "true" : "false");
-                    break;
-                default:
-                    fields.Append(reported.Whole.ToString(CultureInfo.InvariantCulture));
-                    break;
-            }
-        }
-
-        return fields.ToString();
+        return Fields.Of(_copy, widget);
     }
 }

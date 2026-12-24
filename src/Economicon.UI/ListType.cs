@@ -66,6 +66,8 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
         tree.StateOf<ListWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);
 
+    protected internal override bool Scrolls(WidgetTree tree, int widget) => true;
+
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {
         var rows = tree.StateOf<ListWidget>(widget);

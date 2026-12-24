@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -26,7 +26,6 @@ public sealed class ListWidget
     private LaidOutRect _box;
 
     /// <summary>How far the last layout found the rows could be scrolled, which the wheel moves inside.</summary>
-    private int _scrollLimit;
 
     /// <summary>A list of these rows, every row this high, in this face.</summary>
     /// <param name="rows">Where the rows read their values; it has one column.</param>
@@ -143,17 +142,8 @@ public sealed class ListWidget
     /// if they cannot, so a list scrolled to its bottom carries on scrolling the page it sits in. The range
     /// is the one the last layout found; the next layout clamps the offset to it in any case.
     /// </summary>
-    internal bool TakeTheWheel(int notches, int stepInLogicalUnits)
-    {
-        var canScroll = notches > 0 ? ScrollOffset > 0 : ScrollOffset < _scrollLimit;
-        if (!canScroll)
-        {
-            return false;
-        }
-
-        ScrollOffset -= notches * stepInLogicalUnits;
-        return true;
-    }
+    internal bool TakeTheWheel(int notches, int stepInLogicalUnits) =>
+        _table.TakeTheWheel(notches, stepInLogicalUnits);
 
     /// <summary>
     /// Picks the row drawn at a point in the pixels of the last layout, or <see cref="NoRow"/> when the point
@@ -179,8 +169,5 @@ public sealed class ListWidget
     {
         _box = box;
         _table.LayOut(box, clip);
-
-        var furthest = ((long)Rows.RowCount * RowHeight) - box.Height;
-        _scrollLimit = furthest <= 0 ? 0 : (int)furthest;
     }
 }

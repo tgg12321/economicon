@@ -43,6 +43,18 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
         tree.StateOf<TableWidget>(widget).Navigate(action);
 
+    protected internal override bool TakeTheWheel(
+        WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
+        tree.StateOf<TableWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);
+
+    protected internal override bool Scrolls(WidgetTree tree, int widget) => true;
+
+    protected internal override int SortableColumns(WidgetTree tree, int widget) =>
+        tree.StateOf<TableWidget>(widget).HeaderCount;
+
+    protected internal override LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) =>
+        tree.StateOf<TableWidget>(widget).HeaderOf(column);
+
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {
         var table = tree.StateOf<TableWidget>(widget);

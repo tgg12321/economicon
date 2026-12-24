@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Platform;
@@ -168,6 +168,29 @@ public abstract class WidgetType
     /// </summary>
     protected internal virtual bool TakeTheWheel(
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) => false;
+
+    /// <summary>
+    /// Whether this kind scrolls content of its own at all, however far it happens to be scrolled right now.
+    /// A kind that overrides <see cref="TakeTheWheel"/> answers true here, because that call cannot be asked
+    /// without turning the wheel and answers false both for a kind that does not scroll and for one that has
+    /// run out of room. It is what tells an agent scrolling by widget ID that a widget takes no wheel at all.
+    /// </summary>
+    protected internal virtual bool Scrolls(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// How many of this kind's columns show a header a click sorts by, which is none for every kind but a
+    /// table built with a header strip. An agent sorting by widget ID is refused a widget that answers none.
+    /// </summary>
+    protected internal virtual int SortableColumns(WidgetTree tree, int widget) => 0;
+
+    /// <summary>
+    /// Where the last layout put the header of one column, in logical units, for a kind that answers more
+    /// than none to <see cref="SortableColumns"/>. The point a sort by widget ID presses is the middle of it.
+    /// </summary>
+    /// <param name="tree">The screen the widget is on.</param>
+    /// <param name="widget">The widget whose header is asked for.</param>
+    /// <param name="column">A column below <see cref="SortableColumns"/>.</param>
+    protected internal virtual LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) => default;
 
     /// <summary>
     /// Which one of a widget's children this kind shows, for a kind that holds the content of several things

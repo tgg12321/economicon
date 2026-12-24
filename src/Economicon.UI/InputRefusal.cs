@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -42,4 +42,16 @@ public enum InputRefusal
     /// never typed into.
     /// </summary>
     TakesNoKeyboard,
+
+    /// <summary>
+    /// Neither the widget's own kind nor anything holding it scrolls, so a wheel turned over it would move
+    /// nothing: a button on a screen that is no taller than itself.
+    /// </summary>
+    TakesNoWheel,
+
+    /// <summary>
+    /// The widget shows no column header to press, so no column of it can be sorted: a list, or a table
+    /// built without a header strip.
+    /// </summary>
+    TakesNoSort,
 }

@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 Economicon.UI.AtlasGlyph
 Economicon.UI.AtlasGlyph.AtlasGlyph() -> void
 Economicon.UI.AtlasGlyph.AtlasGlyph(int Page, int X, int Y, int Width, int Height, int Left, int Top) -> void
@@ -1295,3 +1295,12 @@ Economicon.UI.ScreenCopy.FieldOf(int at, int field) -> Economicon.UI.ReportedFie
 Economicon.UI.TextWidget.BoundTo.get -> string?
 const Economicon.UI.ScreenCopy.MostFieldsAKindReports = 16 -> int
 virtual Economicon.UI.WidgetType.WriteState(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.ReportedState! state) -> void
+Economicon.UI.InputRefusal.TakesNoWheel = 8 -> Economicon.UI.InputRefusal
+Economicon.UI.InputRefusal.TakesNoSort = 9 -> Economicon.UI.InputRefusal
+Economicon.UI.TableWidget.ScrollLimit.get -> int
+Economicon.UI.TableWidget.HeaderCount.get -> int
+Economicon.UI.WidgetTree.ScrollBy(string! id, int notches, Economicon.UI.WidgetLooks looks, long atMilliseconds) -> Economicon.UI.InputRefusal
+Economicon.UI.WidgetTree.SortBy(string! id, int column, Economicon.UI.WidgetLooks looks, long atMilliseconds) -> Economicon.UI.InputRefusal
+virtual Economicon.UI.WidgetType.Scrolls(Economicon.UI.WidgetTree! tree, int widget) -> bool
+virtual Economicon.UI.WidgetType.SortableColumns(Economicon.UI.WidgetTree! tree, int widget) -> int
+virtual Economicon.UI.WidgetType.HeaderOfColumn(Economicon.UI.WidgetTree! tree, int widget, int column) -> Economicon.UI.LaidOutRect

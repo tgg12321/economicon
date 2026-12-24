@@ -1,7 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using System.Text;
 using NUnit.Framework;
 
 namespace Economicon.UI.Tests;
@@ -270,26 +269,7 @@ internal sealed class ReportedStateTests
     // screen's JSON carries. A reader of the copy, not of the tree.
     private string TheStateOf(int widget)
     {
-        var fields = new StringBuilder();
-        for (var field = 0; field < _copy.FieldCountOf(widget); field++)
-        {
-            var reported = _copy.FieldOf(widget, field);
-            fields.Append(field == 0 ? string.Empty : " ").Append(reported.Name).Append('=');
-            switch (reported.Kind)
-            {
-                case ReportedFieldKind.Text:
-                    fields.Append(reported.Text);
-                    break;
-                case ReportedFieldKind.Truth:
-                    fields.Append(reported.Truth ? "true" : "false");
-                    break;
-                default:
-                    fields.Append(reported.Whole.ToString(CultureInfo.InvariantCulture));
-                    break;
-            }
-        }
-
-        return fields.ToString();
+        return Fields.Of(_copy, widget);
     }
 
     // A kind that reports one field per row of something instead of per widget, which is what the boundary on
