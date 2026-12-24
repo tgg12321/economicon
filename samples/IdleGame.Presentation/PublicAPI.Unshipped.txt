@@ -44,9 +44,11 @@ IdleGame.Presentation.GoodRow.Price -> Economicon.Core.Fixed64
 IdleGame.Presentation.GoodRow.Stock -> long
 IdleGame.Presentation.IdleGameReport
 IdleGame.Presentation.IdleGameReport.<Clone>$() -> IdleGame.Presentation.IdleGameReport!
+IdleGame.Presentation.IdleGameReport.Away.get -> IdleGame.Presentation.TimeAwayShown!
+IdleGame.Presentation.IdleGameReport.Away.init -> void
 IdleGame.Presentation.IdleGameReport.ContentRoot.get -> string!
 IdleGame.Presentation.IdleGameReport.ContentRoot.init -> void
-IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host, out IdleGame.Presentation.WorkshopsDrawn! Workshops, out IdleGame.Presentation.ReadingsShown! Readings, out IdleGame.Presentation.SavesShown! Saves) -> void
+IdleGame.Presentation.IdleGameReport.Deconstruct(out string! ContentRoot, out System.Collections.Generic.IReadOnlyList<string!>! Packs, out int Seed, out int Width, out int Height, out bool Visible, out long Frames, out long RequestedTicks, out long Tick, out string? GpuBackend, out string! Host, out IdleGame.Presentation.WorkshopsDrawn! Workshops, out IdleGame.Presentation.ReadingsShown! Readings, out IdleGame.Presentation.SavesShown! Saves, out IdleGame.Presentation.TimeAwayShown! Away) -> void
 IdleGame.Presentation.IdleGameReport.Equals(IdleGame.Presentation.IdleGameReport? other) -> bool
 IdleGame.Presentation.IdleGameReport.Frames.get -> long
 IdleGame.Presentation.IdleGameReport.Frames.init -> void
@@ -56,7 +58,7 @@ IdleGame.Presentation.IdleGameReport.Height.get -> int
 IdleGame.Presentation.IdleGameReport.Height.init -> void
 IdleGame.Presentation.IdleGameReport.Host.get -> string!
 IdleGame.Presentation.IdleGameReport.Host.init -> void
-IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host, IdleGame.Presentation.WorkshopsDrawn! Workshops, IdleGame.Presentation.ReadingsShown! Readings, IdleGame.Presentation.SavesShown! Saves) -> void
+IdleGame.Presentation.IdleGameReport.IdleGameReport(string! ContentRoot, System.Collections.Generic.IReadOnlyList<string!>! Packs, int Seed, int Width, int Height, bool Visible, long Frames, long RequestedTicks, long Tick, string? GpuBackend, string! Host, IdleGame.Presentation.WorkshopsDrawn! Workshops, IdleGame.Presentation.ReadingsShown! Readings, IdleGame.Presentation.SavesShown! Saves, IdleGame.Presentation.TimeAwayShown! Away) -> void
 IdleGame.Presentation.IdleGameReport.Packs.get -> System.Collections.Generic.IReadOnlyList<string!>!
 IdleGame.Presentation.IdleGameReport.Packs.init -> void
 IdleGame.Presentation.IdleGameReport.Played.get -> bool
@@ -144,6 +146,32 @@ IdleGame.Presentation.SavesShown.Slots.init -> void
 IdleGame.Presentation.SavesShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
 IdleGame.Presentation.SavesShown.Written.get -> long
 IdleGame.Presentation.SavesShown.Written.init -> void
+IdleGame.Presentation.TimeAwayShown
+IdleGame.Presentation.TimeAwayShown.<Clone>$() -> IdleGame.Presentation.TimeAwayShown!
+IdleGame.Presentation.TimeAwayShown.AwaySeconds.get -> double
+IdleGame.Presentation.TimeAwayShown.AwaySeconds.init -> void
+IdleGame.Presentation.TimeAwayShown.CapSeconds.get -> int
+IdleGame.Presentation.TimeAwayShown.CapSeconds.init -> void
+IdleGame.Presentation.TimeAwayShown.Deconstruct(out int? Slot, out string? Refused, out System.DateTimeOffset? SavedAt, out double AwaySeconds, out int CapSeconds, out long TicksMissed, out long TicksRun, out long TicksLeft, out int Slices, out bool Stopped) -> void
+IdleGame.Presentation.TimeAwayShown.Equals(IdleGame.Presentation.TimeAwayShown? other) -> bool
+IdleGame.Presentation.TimeAwayShown.Refused.get -> string?
+IdleGame.Presentation.TimeAwayShown.Refused.init -> void
+IdleGame.Presentation.TimeAwayShown.SavedAt.get -> System.DateTimeOffset?
+IdleGame.Presentation.TimeAwayShown.SavedAt.init -> void
+IdleGame.Presentation.TimeAwayShown.Slices.get -> int
+IdleGame.Presentation.TimeAwayShown.Slices.init -> void
+IdleGame.Presentation.TimeAwayShown.Slot.get -> int?
+IdleGame.Presentation.TimeAwayShown.Slot.init -> void
+IdleGame.Presentation.TimeAwayShown.Stopped.get -> bool
+IdleGame.Presentation.TimeAwayShown.Stopped.init -> void
+IdleGame.Presentation.TimeAwayShown.TicksLeft.get -> long
+IdleGame.Presentation.TimeAwayShown.TicksLeft.init -> void
+IdleGame.Presentation.TimeAwayShown.TicksMissed.get -> long
+IdleGame.Presentation.TimeAwayShown.TicksMissed.init -> void
+IdleGame.Presentation.TimeAwayShown.TicksRun.get -> long
+IdleGame.Presentation.TimeAwayShown.TicksRun.init -> void
+IdleGame.Presentation.TimeAwayShown.TimeAwayShown(int? Slot, string? Refused, System.DateTimeOffset? SavedAt, double AwaySeconds, int CapSeconds, long TicksMissed, long TicksRun, long TicksLeft, int Slices, bool Stopped) -> void
+IdleGame.Presentation.TimeAwayShown.Write(System.Text.Json.Utf8JsonWriter! json, string! property) -> void
 IdleGame.Presentation.UpgradeRow
 IdleGame.Presentation.UpgradeRow.Bought -> long
 IdleGame.Presentation.UpgradeRow.Cost -> long
@@ -198,6 +226,9 @@ override IdleGame.Presentation.SavedSlot.ToString() -> string!
 override IdleGame.Presentation.SavesShown.Equals(object? obj) -> bool
 override IdleGame.Presentation.SavesShown.GetHashCode() -> int
 override IdleGame.Presentation.SavesShown.ToString() -> string!
+override IdleGame.Presentation.TimeAwayShown.Equals(object? obj) -> bool
+override IdleGame.Presentation.TimeAwayShown.GetHashCode() -> int
+override IdleGame.Presentation.TimeAwayShown.ToString() -> string!
 override IdleGame.Presentation.WorkshopsDrawn.Equals(object? obj) -> bool
 override IdleGame.Presentation.WorkshopsDrawn.GetHashCode() -> int
 override IdleGame.Presentation.WorkshopsDrawn.ToString() -> string!
@@ -218,6 +249,8 @@ static IdleGame.Presentation.SavedSlot.operator !=(IdleGame.Presentation.SavedSl
 static IdleGame.Presentation.SavedSlot.operator ==(IdleGame.Presentation.SavedSlot? left, IdleGame.Presentation.SavedSlot? right) -> bool
 static IdleGame.Presentation.SavesShown.operator !=(IdleGame.Presentation.SavesShown? left, IdleGame.Presentation.SavesShown? right) -> bool
 static IdleGame.Presentation.SavesShown.operator ==(IdleGame.Presentation.SavesShown? left, IdleGame.Presentation.SavesShown? right) -> bool
+static IdleGame.Presentation.TimeAwayShown.operator !=(IdleGame.Presentation.TimeAwayShown? left, IdleGame.Presentation.TimeAwayShown? right) -> bool
+static IdleGame.Presentation.TimeAwayShown.operator ==(IdleGame.Presentation.TimeAwayShown? left, IdleGame.Presentation.TimeAwayShown? right) -> bool
 static IdleGame.Presentation.WorkshopsDrawn.operator !=(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
 static IdleGame.Presentation.WorkshopsDrawn.operator ==(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
 static IdleGame.Presentation.WorkshopsView.CellPixels.get -> int

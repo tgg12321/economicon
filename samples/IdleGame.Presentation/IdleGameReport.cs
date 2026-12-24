@@ -34,6 +34,10 @@ namespace IdleGame.Presentation;
 /// What the run's saving came to: where the slots live, how often the game saves itself, how many saves
 /// were written and what every slot holds.
 /// </param>
+/// <param name="Away">
+/// What the run made of the time its saved game was put down for: the slot it carried on from, how long the
+/// clock says it was away, and how far the catch-up got.
+/// </param>
 /// <param name="Host">
 /// The host's own frame report as it wrote it: the frame counted, the publication ticks its views read, the
 /// orders it refused and the pumped and response frames of injected input. Nested whole, so the run adds
@@ -53,7 +57,8 @@ public sealed record IdleGameReport(
     string Host,
     WorkshopsDrawn Workshops,
     ReadingsShown Readings,
-    SavesShown Saves)
+    SavesShown Saves,
+    TimeAwayShown Away)
 {
     /// <summary>
     /// Whether the run played the game it was asked for: it drew at least one frame and its world reached the
@@ -89,6 +94,7 @@ public sealed record IdleGameReport(
             this.Workshops.Write(json, "workshops");
             this.Readings.Write(json, "readings");
             this.Saves.Write(json, "saves");
+            this.Away.Write(json, "timeAway");
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
             json.WritePropertyName("host");

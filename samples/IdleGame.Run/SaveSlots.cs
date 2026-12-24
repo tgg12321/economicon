@@ -3,6 +3,7 @@
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Persistence;
+using Economicon.Session;
 using Economicon.Sim;
 using IdleGame.Presentation;
 
@@ -143,10 +144,22 @@ internal sealed class SaveSlots
         var listed = new SavedSlot[SlotCount];
         for (var slot = 0; slot < listed.Length; slot++)
         {
-            listed[slot] = Read(slot);
+            listed[slot] = Listed(slot);
         }
 
         return listed;
+    }
+
+    /// <summary>
+    /// What one slot holds, read off the head of its file: the tick the game was at, when the file was
+    /// written and how big it is, or what is wrong with a file that is not a save of this game. When it was
+    /// written is what says how long a game carried on from it was put down for.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such slot.</exception>
+    public SavedSlot Listed(int slot)
+    {
+        ThrowIfNoSuchSlot(slot);
+        return Read(slot);
     }
 
     /// <summary>
@@ -159,12 +172,20 @@ internal sealed class SaveSlots
     /// left exactly as it was, because the engine checks a save against the world before it writes any store
     /// (<see cref="SaveReader.Load"/>). The program says so and plays on.
     /// </remarks>
+    /// <param name="slot">The slot the save is read from.</param>
+    /// <param name="into">The world the save is restored into.</param>
+    /// <param name="session">
+    /// The session that was playing the saved world, for the caller to give its own session back
+    /// (<see cref="PlaySession.RestoreFrom"/>), or null where the save holds none or was refused. A world
+    /// restored without it would be a tick ahead of the session playing it.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="into"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There is no such slot.</exception>
-    public string? Load(int slot, World into)
+    public string? Load(int slot, World into, out SaveSession? session)
     {
         ArgumentNullException.ThrowIfNull(into);
         ThrowIfNoSuchSlot(slot);
+        session = null;
         var file = FileOf(slot);
         if (!File.Exists(file))
         {
@@ -174,7 +195,7 @@ internal sealed class SaveSlots
         try
         {
             using var read = File.OpenRead(file);
-            SaveReader.Load(read, into, new SaveReadLimits());
+            session = SaveReader.Load(read, into, new SaveReadLimits()).Session;
             return null;
         }
         catch (ByteFormatException notASave)

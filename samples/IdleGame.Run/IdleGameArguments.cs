@@ -17,6 +17,8 @@ namespace IdleGame.Run;
 /// <param name="Saves">The folder the save slots live in, or null for where this system keeps a game's data.</param>
 /// <param name="AutosaveSeconds">How often the game saves itself, or zero to leave its own timer off.</param>
 /// <param name="SaveSlot">The slot the run saves to once it has played, or null to save none by hand.</param>
+/// <param name="LoadSlot">The slot the run carries a saved game on from, or null to start a new game.</param>
+/// <param name="AwayCapSeconds">The longest absence the game carries on for, or zero to carry none on.</param>
 internal sealed record IdleGameArguments(
     long Ticks,
     int Seed,
@@ -25,13 +27,16 @@ internal sealed record IdleGameArguments(
     string? Report = null,
     string? Saves = null,
     int AutosaveSeconds = IdleGameArguments.DefaultAutosaveSeconds,
-    int? SaveSlot = null)
+    int? SaveSlot = null,
+    int? LoadSlot = null,
+    int AwayCapSeconds = TimeAway.DefaultCapSeconds)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: IdleGame.Run [--ticks <whole number>] [--seed <whole number>]"
         + " [--size <width>x<height>] [--report <file.json>] [--saves <folder>]"
-        + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>]";
+        + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>] [--load <slot>]"
+        + " [--away-cap-seconds <whole number, 0 for none>]";
 
     /// <summary>
     /// How many ticks of the game a run plays when the line does not name a number: one, which is what shows
@@ -111,6 +116,7 @@ internal sealed record IdleGameArguments(
         "--ticks" or "--seed" or "--size" => ReadWhatIsPlayed(option, value, ref arguments),
         "--report" or "--saves" or "--autosave-seconds" or "--save-slot" =>
             ReadWhereItsFilesGo(option, value, ref arguments),
+        "--load" or "--away-cap-seconds" => ReadWhatIsCarriedOn(option, value, ref arguments),
         _ => $"The option '{option}' is not one a run takes.",
     };
 
@@ -159,6 +165,25 @@ internal sealed record IdleGameArguments(
                 return null;
             default:
                 return $"--save-slot needs a whole number from 0 to {SaveSlots.SlotCount - 1}. Got: '{value}'.";
+        }
+    }
+
+    // The options that say what saved game the run carries on and how much of the time away it carries on for.
+    private static string? ReadWhatIsCarriedOn(string option, string value, ref IdleGameArguments arguments)
+    {
+        switch (option)
+        {
+            case "--load" when TryReadWholeNumber(value, out var slot, 0) && slot < SaveSlots.SlotCount:
+                arguments = arguments with { LoadSlot = slot };
+                return null;
+            case "--load":
+                return $"--load needs a whole number from 0 to {SaveSlots.SlotCount - 1}. Got: '{value}'.";
+            case "--away-cap-seconds" when TryReadWholeNumber(value, out var seconds, 0)
+                && seconds <= TimeAway.LongestCapSeconds:
+                arguments = arguments with { AwayCapSeconds = seconds };
+                return null;
+            default:
+                return $"--away-cap-seconds needs a whole number from 0 to {TimeAway.LongestCapSeconds}. Got: '{value}'.";
         }
     }
 

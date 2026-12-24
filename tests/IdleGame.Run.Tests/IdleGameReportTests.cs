@@ -15,7 +15,7 @@ public class IdleGameReportTests
     private static IdleGameReport AReport(int frames = 8, long requested = 4, long tick = 12) =>
         new("/content/IdleGame/pack", ["idle"], Seed: 1, Width: 640, Height: 360, Visible: false, frames,
             requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""", TheWorkshopsDrawn,
-            TheReadingsShown, TheSavesShown);
+            TheReadingsShown, TheSavesShown, TheTimeAwayShown);
 
     /// <summary>A frame that drew three workshops, each on its own patch of yard, in one batch of each.</summary>
     private static WorkshopsDrawn TheWorkshopsDrawn =>
@@ -37,6 +37,15 @@ public class IdleGameReportTests
                 new SavedSlot(Slot: 0, Tick: 11, new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.Zero), Bytes: 4096, Refused: null),
                 new SavedSlot(Slot: 1, Tick: null, WrittenAt: null, Bytes: 0, Refused: null),
             ]);
+
+    /// <summary>
+    /// What a run that carried a saved game on made of the time it was away: the slot it came from, how long
+    /// the clock said it had been, and a catch-up stopped with ticks still owed.
+    /// </summary>
+    private static TimeAwayShown TheTimeAwayShown =>
+        new(Slot: 1, Refused: null, new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.Zero),
+            AwaySeconds: 1800.5, CapSeconds: 3600, TicksMissed: 36_010, TicksRun: 400, TicksLeft: 35_610,
+            Slices: 2, Stopped: true);
 
     [Test]
     public void ToJson_OfARunThatPlayed_CarriesEveryFieldAndTheHostsReportWhole()
@@ -192,5 +201,68 @@ public class IdleGameReportTests
             Assert.That(slots[1].GetProperty("tick").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(slots[1].GetProperty("writtenAt").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
+    }
+
+    /// <summary>
+    /// What the time away adds to the report: the slot the game was carried on from, when it was written,
+    /// how long the clock said it had been away, the cap, and the ticks it missed, ran and has left. An
+    /// agent reads how far a catch-up got without a window being opened (design principle 7).
+    /// </summary>
+    [Test]
+    public void ToJson_OfARunThatCarriedASavedGameOn_CarriesTheTicksMissedRunAndLeft()
+    {
+        using var json = JsonDocument.Parse(AReport().ToJson());
+
+        var away = json.RootElement.GetProperty("timeAway");
+        Assert.Multiple(() =>
+        {
+            Assert.That(away.GetProperty("slot").GetInt32(), Is.EqualTo(1));
+            Assert.That(away.GetProperty("refused").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(away.GetProperty("savedAt").GetDateTimeOffset(),
+                Is.EqualTo(new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.Zero)));
+            Assert.That(away.GetProperty("awaySeconds").GetDouble(), Is.EqualTo(1800.5));
+            Assert.That(away.GetProperty("capSeconds").GetInt32(), Is.EqualTo(3600));
+            Assert.That(away.GetProperty("ticksMissed").GetInt64(), Is.EqualTo(36_010));
+            Assert.That(away.GetProperty("ticksRun").GetInt64(), Is.EqualTo(400));
+            Assert.That(away.GetProperty("ticksLeft").GetInt64(), Is.EqualTo(35_610));
+            Assert.That(away.GetProperty("slices").GetInt32(), Is.EqualTo(2));
+            Assert.That(away.GetProperty("stopped").GetBoolean(), Is.True);
+        });
+    }
+
+    // A run that started a new game carried nothing on, and null is what a reader has to be given for the
+    // slot and the time rather than a zero it would have to tell from a save written this very second.
+    [Test]
+    public void ToJson_OfARunThatStartedANewGame_WritesTheSlotAndTheSaveTimeAsNull()
+    {
+        var report = AReport() with
+        {
+            Away = TheTimeAwayShown with { Slot = null, SavedAt = null },
+        };
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        var away = json.RootElement.GetProperty("timeAway");
+        Assert.Multiple(() =>
+        {
+            Assert.That(away.GetProperty("slot").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(away.GetProperty("savedAt").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
+    // A slot the game could not read says so where an agent reads everything else about the run.
+    [Test]
+    public void ToJson_OfARunWhoseSlotWasRefused_CarriesWhatWasWrongWithIt()
+    {
+        var report = AReport() with
+        {
+            Away = TheTimeAwayShown with { Refused = "Slot 1 holds no save." },
+        };
+
+        using var json = JsonDocument.Parse(report.ToJson());
+
+        Assert.That(
+            json.RootElement.GetProperty("timeAway").GetProperty("refused").GetString(),
+            Is.EqualTo("Slot 1 holds no save."));
     }
 }

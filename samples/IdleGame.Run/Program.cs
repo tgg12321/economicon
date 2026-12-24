@@ -109,7 +109,10 @@ internal static class Program
         while (!game.StopRequested)
         {
             game.Frame();
-            var played = game.HasPlayed(arguments.Ticks);
+
+            // The catch-up as well as the ticks the line asked for: a run that carried a saved game on has
+            // not played the game it was asked for until the time it was away has been run.
+            var played = game.HasPlayed(arguments.Ticks) && !game.CatchingUpStill;
             if (played && !askedForTheSave && savesWanted > 0)
             {
                 // Once, and only once the game has played what it was asked for, so the save holds a game

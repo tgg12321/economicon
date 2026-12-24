@@ -69,7 +69,7 @@ public class SaveSurvivesAKillTests
         var slots = new SaveSlots(_saves);
         var listed = slots.List()[SaveSlots.TimerSlot];
         using var into = AWorldOfTheGame();
-        var refusal = slots.Load(SaveSlots.TimerSlot, into.World);
+        var refusal = slots.Load(SaveSlots.TimerSlot, into.World, out _);
         TestContext.Out.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
             $"the slot held {listed.Bytes} bytes at tick {listed.Tick} after the kill; the save already there was {first} bytes; the kill landed {(halfWritten ? "while a save was being written" : "with no save in flight")}"));

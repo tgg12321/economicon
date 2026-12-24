@@ -165,7 +165,7 @@ public class SaveSlotsTests
         slots.Write(1, ASaveOfAWorldAt(TheSavedTick));
         using var into = AWorld();
 
-        var refused = slots.Load(1, into.World);
+        var refused = slots.Load(1, into.World, out _);
 
         Assert.Multiple(() =>
         {
@@ -187,7 +187,7 @@ public class SaveSlotsTests
         File.WriteAllBytes(slots.FileOf(0), whole[..(whole.Length / 2)]);
         using var into = AWorld();
 
-        var refused = slots.Load(0, into.World);
+        var refused = slots.Load(0, into.World, out _);
 
         Assert.That(refused, Is.Not.Null.And.Contains("Slot 0"));
     }
@@ -203,7 +203,7 @@ public class SaveSlotsTests
         slots.Write(2, ASaveOfAWorldAt(TheSavedTick));
         using var into = AWorld(new AnotherGamesModule());
 
-        var refused = slots.Load(2, into.World);
+        var refused = slots.Load(2, into.World, out _);
 
         Assert.That(refused, Is.Not.Null.And.Contains("Slot 2"));
     }
@@ -215,7 +215,7 @@ public class SaveSlotsTests
         var slots = new SaveSlots(_folder);
         using var into = AWorld();
 
-        var refused = slots.Load(3, into.World);
+        var refused = slots.Load(3, into.World, out _);
 
         Assert.That(refused, Is.Not.Null.And.Contains("Slot 3"));
     }

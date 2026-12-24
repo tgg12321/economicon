@@ -6,6 +6,7 @@ using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
 using Economicon.Net;
+using Economicon.Persistence;
 using Economicon.Render;
 using Economicon.Session;
 using Economicon.Sim;
@@ -59,6 +60,12 @@ internal sealed class IdleGameRun : IDisposable
     private readonly SaveSlots _slots;
     private readonly SavedGames _saves;
     private readonly string _contentRoot;
+    private readonly TimeAway _away;
+    private readonly string? _loadRefused;
+    private readonly DateTimeOffset? _savedAt;
+
+    // Null where the run started a new game or the save it carried on had missed no tick at all.
+    private readonly CatchingUp? _catchingUp;
 
     // The last frame's counts, copied out of the report the renderer refills every frame.
     private int _sprites;
@@ -69,7 +76,7 @@ internal sealed class IdleGameRun : IDisposable
     private IdleGameRun(
         JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, WorkshopsView workshops,
         GameReadings readings, PriceHistory prices, SaveSlots slots, SavedGames saves, string contentRoot,
-        IdleGameArguments arguments)
+        IdleGameArguments arguments, CarriedOn carriedOn)
     {
         _log = log;
         _metrics = metrics;
@@ -82,6 +89,7 @@ internal sealed class IdleGameRun : IDisposable
         _saves = saves;
         _contentRoot = contentRoot;
         this.Arguments = arguments;
+        (_away, _loadRefused, _savedAt, _catchingUp) = carriedOn;
     }
 
     /// <summary>
@@ -161,18 +169,9 @@ internal sealed class IdleGameRun : IDisposable
         prices.Follow(readings);
         var host = TheHost(log, packs, arguments);
 
-        // The saving is made inside the build below, on the thread that owns the world, because the first
-        // copy of the world is taken there, between two ticks. StartSimulation has run that build by the
-        // time it returns, so what it made is here to keep.
         var slots = new SaveSlots(arguments.Saves ?? SaveSlots.DefaultFolder);
-        SavedGames? saves = null;
-        host.StartSimulation(
-            Workers,
-            OrderCapacity,
-            OrderPayloadBytes,
-            jobs => TheGame(
-                log, metrics, defs, rules, arguments.Seed, jobs, host, workshops, readings, slots,
-                fingerprint, TimeSpan.FromSeconds(arguments.AutosaveSeconds), out saves));
+        var (saves, carriedOn) = StartTheSimulation(
+            log, metrics, defs, rules, host, workshops, readings, slots, fingerprint, arguments);
 
         // After the simulation has started, because that is where the host's map of actions to commands is
         // made: from here a click on a bound button, and a key bound to the same action, queue one order.
@@ -183,7 +182,7 @@ internal sealed class IdleGameRun : IDisposable
             prices.Record(readings.ShownTick) ? 1 : 0, rowsCompared: 0, rowsRebuilt: 0));
         return new IdleGameRun(
             log, metrics, packs, host, workshops, readings, prices, slots, saves!,
-            TheContentRootUnder(contentRoot), arguments);
+            TheContentRootUnder(contentRoot), arguments, carriedOn);
     }
 
     /// <summary>
@@ -196,6 +195,10 @@ internal sealed class IdleGameRun : IDisposable
         // so what the world runs stays the same on every machine. The ask costs a clock reading and the
         // copying happens on the world's own thread at the next tick boundary.
         _saves.AskIfItIsTime();
+
+        // On this thread and off it: the slice is asked for here and run on the simulation's own thread, so
+        // the frame below is drawn while the game catches up rather than after it.
+        _catchingUp?.CarryOn();
         var drawn = _host.NextFrame(Background);
         this.Frames++;
 
@@ -218,6 +221,28 @@ internal sealed class IdleGameRun : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">There is no such slot.</exception>
     public void AskForASave(int slot) => _saves.AskForASave(slot);
 
+    /// <summary>
+    /// Whether a tick the game missed is still to run or to finish. While it is true the game is carrying on
+    /// the time it was away; once it is false the world stands on a whole tick with nothing outstanding.
+    /// </summary>
+    public bool CatchingUpStill => _catchingUp?.Running ?? false;
+
+    /// <summary>
+    /// Asks the catch-up to stop. The slice already asked for runs to its end, so the world is left on a
+    /// whole tick and a save of it can be taken and carried on from; the ticks never run stay in the report.
+    /// </summary>
+    public void StopCatchingUp() => _catchingUp?.Stop();
+
+    /// <summary>
+    /// Asks the simulation for the hash of its state at its next tick boundary, running no tick for it, so a
+    /// run can be compared with another without any other thread reading stores a tick is changing.
+    /// </summary>
+    public void AskForTheStateHash() => _host.QueueStateHash();
+
+    /// <summary>Reads a state hash the simulation has answered, and the tick it was taken at, once.</summary>
+    public bool TryReadTheStateHash(out long tick, out ulong hash) =>
+        _host.TryReadStateHash(out tick, out hash);
+
     /// <summary>How many saves the run has written in full.</summary>
     public long SavesWritten => _saves.Written;
 
@@ -234,6 +259,23 @@ internal sealed class IdleGameRun : IDisposable
             _saves.Written,
             _saves.Failure?.Message,
             _slots.List());
+
+    /// <summary>What the run made of the time its saved game was put down for.</summary>
+    public TimeAwayShown Away()
+    {
+        var progress = _catchingUp?.Progress ?? default;
+        return new TimeAwayShown(
+            this.Arguments.LoadSlot,
+            _loadRefused,
+            _savedAt,
+            _away.Away.TotalSeconds,
+            this.Arguments.AwayCapSeconds,
+            _away.TicksMissed,
+            progress.TicksDone,
+            _away.TicksMissed - progress.TicksDone,
+            progress.SlicesDone,
+            _catchingUp?.Stopped ?? false);
+    }
 
     /// <summary>What the run has drawn and how far the game got, as a report an agent reads.</summary>
     public IdleGameReport Report() =>
@@ -268,7 +310,49 @@ internal sealed class IdleGameRun : IDisposable
                 _readings.ChosenGood,
                 (double)_readings.ShownPrice,
                 _prices.PointsHeld),
-            Saves());
+            Saves(),
+            Away());
+
+    // The world the game plays in, built on the thread that owns it.
+    private static World TheWorld(
+        JsonLinesLog log, MetricSampler metrics, DefDatabase defs, CompiledRules rules, JobScheduler jobs,
+        int seed) =>
+        new WorldBuilder([new IdleModule()])
+        {
+            // A line names a seed as a whole number; the world takes the whole range, of which that is part.
+            Seed = new WorldSeed((ulong)seed),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Jobs = jobs,
+            Profiler = new Profiler(TimeProvider.System, ProfilerZones),
+            Defs = defs,
+            Rules = rules,
+            ChunkSize = ChunkSize,
+            MaximumLiveEntityIds = MostWorkshops,
+            TimedTickCapacity = TimedTicks,
+        }.Build();
+
+    // The session the world is advanced through, over a loopback transport of one peer: this game is one
+    // player on one machine, and a session is what records its commands and carries them in a save.
+    private static PlaySession TheSession(World world)
+    {
+        var network = new LoopbackNetwork(
+            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+        return new PlaySessionBuilder(world, network.PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+
+            // Every command a player of this game gives. They are declared here, where the session is built,
+            // because a session carries only the command types it was built with.
+            CommandTypes =
+            [
+                IdleModule.Sell, IdleModule.SwitchAutoSell, IdleModule.BuyWorkshop, IdleModule.BuyUpgrade,
+                IdleModule.Restart,
+            ],
+        }.Build();
+    }
 
     public void Dispose()
     {
@@ -282,6 +366,11 @@ internal sealed class IdleGameRun : IDisposable
         _metrics.Dispose();
         _log.Dispose();
     }
+
+    // What a run carried on from, gathered in Open and handed to the constructor whole: what the clock made
+    // of the time away, what was wrong with the slot, when it was written, and the catch-up itself.
+    private readonly record struct CarriedOn(
+        TimeAway Away, string? Refused, DateTimeOffset? SavedAt, CatchingUp? CatchingUp);
 
     // What a screen shows and what a price chart plots, sized from the content that was just read: a pack
     // that brings a good, a kind of workshop or an upgrade of its own is shown like any other.
@@ -363,6 +452,48 @@ internal sealed class IdleGameRun : IDisposable
         return (content.Database!, content.Rules, materials, fingerprint);
     }
 
+    // Starts the simulation and gives back the saving it built and what the run carries on from. The time
+    // away is worked out here, on the thread that opened the run and never inside a tick: the slot's own
+    // file says when the game was put down and the wall clock says what time it is now, and the two become a
+    // number of ticks (work/m7-idle-game/goal.md, *Decisions already made*). The saving is made inside the
+    // build, on the thread that owns the world, because the first copy of the world is taken there, between
+    // two ticks; StartSimulation has run that build by the time it returns, so what it made is here to keep.
+    private static (SavedGames Saves, CarriedOn CarriedOn) StartTheSimulation(
+        JsonLinesLog log,
+        MetricSampler metrics,
+        DefDatabase defs,
+        CompiledRules rules,
+        GameHost host,
+        WorkshopsView workshops,
+        GameReadings readings,
+        SaveSlots slots,
+        ContentFingerprint fingerprint,
+        IdleGameArguments arguments)
+    {
+        var savedAt = arguments.LoadSlot is { } loading ? slots.Listed(loading).WrittenAt : null;
+        var away = savedAt is { } written
+            ? TimeAway.Since(written, DateTimeOffset.UtcNow, arguments.AwayCapSeconds)
+            : default;
+
+        SavedGames? saves = null;
+        string? refused = null;
+        host.StartSimulation(
+            Workers,
+            OrderCapacity,
+            OrderPayloadBytes,
+            jobs => TheGame(
+                log, metrics, defs, rules, jobs, host, workshops, readings, slots, fingerprint, arguments,
+                out saves, out refused));
+
+        // After the simulation has started and before the first frame: the catch-up pauses the schedule, so
+        // the only ticks that run are the ones the game really missed. A game that was away no time at all,
+        // or whose slot was refused, has none.
+        var catchingUp = away.TicksMissed > 0 && refused is null
+            ? new CatchingUp(host, away.TicksMissed)
+            : null;
+        return (saves!, new CarriedOn(away, refused, savedAt, catchingUp));
+    }
+
     // The world and the session behind it, built on the thread that owns the world, which is where a
     // module's own connect hook runs.
     private static SessionPort TheGame(
@@ -370,54 +501,43 @@ internal sealed class IdleGameRun : IDisposable
         MetricSampler metrics,
         DefDatabase defs,
         CompiledRules rules,
-        int seed,
         JobScheduler jobs,
         GameHost host,
         WorkshopsView workshops,
         GameReadings readings,
         SaveSlots slots,
         ContentFingerprint fingerprint,
-        TimeSpan autosave,
-        out SavedGames saves)
+        IdleGameArguments arguments,
+        out SavedGames saves,
+        out string? refused)
     {
-        var world = new WorldBuilder([new IdleModule()])
-        {
-            // A line names a seed as a whole number; the world takes the whole range, of which that is part.
-            Seed = new WorldSeed((ulong)seed),
-            Time = TimeProvider.System,
-            Log = log,
-            Metrics = metrics,
-            Jobs = jobs,
-            Profiler = new Profiler(TimeProvider.System, ProfilerZones),
-            Defs = defs,
-            Rules = rules,
-            ChunkSize = ChunkSize,
-            MaximumLiveEntityIds = MostWorkshops,
-            TimedTickCapacity = TimedTicks,
-        }.Build();
+        var world = TheWorld(log, metrics, defs, rules, jobs, arguments.Seed);
+
+        // Before the views and before anything is published: a save restores the stores whole, so a view
+        // subscribed first would publish the new game the save is about to replace. A slot that is refused
+        // leaves the world exactly as it was and its message goes to the report; the game plays on as a new
+        // one (work/m7-idle-game/goal.md, *Done when*, a damaged save).
+        SaveSession? restored = null;
+        refused = arguments.LoadSlot is { } slot ? slots.Load(slot, world, out restored) : null;
 
         // Here, on the thread that owns the world: the subscription has to be in place before the world's
         // first publish, and the view reads the buffers it is handed and never the world itself.
         workshops.Open(host, world);
         readings.Open(host, world);
-        var network = new LoopbackNetwork(
-            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
-        var session = new PlaySessionBuilder(world, network.PeerAt(0))
-        {
-            SlotCount = 1,
-            TurnDelay = 1,
+        var session = TheSession(world);
 
-            // Every command a player of this game gives. They are declared here, where the session is built,
-            // because a session carries only the command types it was built with.
-            CommandTypes =
-            [
-                IdleModule.Sell, IdleModule.SwitchAutoSell, IdleModule.BuyWorkshop, IdleModule.BuyUpgrade,
-                IdleModule.Restart,
-            ],
-        }.Build();
+        // The session the save was taken in, given back to this one: a world restored without it would be a
+        // tick ahead of the session playing it, and the turn the save was holding would be lost.
+        if (restored is { } savedSession)
+        {
+            session.RestoreFrom(savedSession);
+        }
+
         // Here too, and not above: the first copy of the world is taken on the thread that owns it, between
         // two ticks, which is the only place a snapshot may be taken at all.
-        saves = new SavedGames(world, session, slots, fingerprint, TimeProvider.System, autosave);
+        saves = new SavedGames(
+            world, session, slots, fingerprint, TimeProvider.System,
+            TimeSpan.FromSeconds(arguments.AutosaveSeconds));
 
         // The save is taken through the hook the host runs on the simulation thread after every tick that
         // closed, which is the tick boundary a snapshot belongs at. The tick itself is not wanted: the copy
