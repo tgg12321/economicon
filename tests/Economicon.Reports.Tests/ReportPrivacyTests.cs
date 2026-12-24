@@ -2,6 +2,7 @@
 
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Economicon.Core;
 using Microsoft.Extensions.Logging;
@@ -73,12 +74,76 @@ public class ReportPrivacyTests
         Assert.That(report, Has.Some.Contains(PrivateText.HomeFolder));
     }
 
+    /// <summary>
+    /// The evidence of a report arrives in pieces - a ring hands over its two halves, a copy a buffer at a
+    /// time - and a piece may end in the middle of a path. The bytes that may be the start of one are held
+    /// back until what follows decides, so a path split between two writes is still replaced.
+    /// </summary>
+    [Test]
+    public void Write_WhereAPathIsSplitBetweenTwoWrites_StillReplacesIt()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var named = Encoding.UTF8.GetBytes(home + Path.AltDirectorySeparatorChar + "harvest.esav");
+        var into = new MemoryStream();
+
+        using (var file = new WithoutPrivateText(into, PrivateText.OfThisMachine()))
+        {
+            file.Write(named.AsSpan(0, 5));
+            file.Write(named.AsSpan(5));
+        }
+
+        Assert.That(
+            Encoding.UTF8.GetString(into.ToArray()),
+            Is.EqualTo(PrivateText.HomeFolder + Path.AltDirectorySeparatorChar + "harvest.esav"));
+    }
+
+    /// <summary>
+    /// What was held back is written when the file closes: a file whose last bytes look like the start of a
+    /// path was never holding that path, and losing them would lose the evidence.
+    /// </summary>
+    [Test]
+    public void Write_WhereTheLastBytesLookLikeTheStartOfAPath_WritesThemAllTheSame()
+    {
+        var beginningOfTheHomeFolder =
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)[..4];
+        var into = new MemoryStream();
+
+        using (var file = new WithoutPrivateText(into, PrivateText.OfThisMachine()))
+        {
+            file.Write(Encoding.UTF8.GetBytes(beginningOfTheHomeFolder));
+        }
+
+        Assert.That(Encoding.UTF8.GetString(into.ToArray()), Is.EqualTo(beginningOfTheHomeFolder));
+    }
+
     [Test]
     public void Write_ForARunHoldingAControlToken_HoldsItInNoFile()
     {
         var report = AReportOfARunThatHad(AControlToken, aSecretTheRunWasKeeping: AControlToken);
 
         Assert.That(report, Has.None.Contains(AControlToken));
+    }
+
+    /// <summary>
+    /// A path the run wrote with the other kind of separator is still a path under one of those folders: both
+    /// are separators on Windows, and a game, a mod or a command line hands over whichever it was given.
+    /// </summary>
+    [Test]
+    public void Write_WhereTheRunNamedItsSaveWithTheOtherSeparator_StillNamesItUnderAFolder()
+    {
+        var save = Path.Combine(_reports, "harvest.esav")
+            .Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        using var writer = new CrashReport(
+            _reports, TimeProvider.System, () => 1309, recentLog: null, ReportTimeLimit.Default);
+
+        var written = writer.Write(
+            new CrashedRun(new CrashFacts()) { LastGoodSave = save },
+            "simulation",
+            new InvalidOperationException("the till jammed"));
+
+        var report = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(written, CrashReport.FileName)))
+            .RootElement;
+        Assert.That(report.GetProperty("lastGoodSave").GetString(), Does.StartWith("<"));
     }
 
     /// <summary>

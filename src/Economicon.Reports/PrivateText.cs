@@ -192,8 +192,22 @@ internal sealed class PrivateText
 
     // A folder the system named, without the separator it may end with, so that what lies under it reads as
     // <temp>/harvest.esav rather than <temp>//harvest.esav.
-    private static Replacement[] Folder(string path, string instead) =>
-        string.IsNullOrWhiteSpace(path) ? [] : Found(Trimmed(path), instead);
+    // Written with either separator: both are separators on Windows, and a game, a mod or a command line
+    // hands over whichever one it was given.
+    private static Replacement[] Folder(string path, string instead)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return [];
+        }
+
+        var asTheSystemGivesIt = Trimmed(path);
+        var withTheOtherSeparator = asTheSystemGivesIt.Replace(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return withTheOtherSeparator.Equals(asTheSystemGivesIt, StringComparison.Ordinal)
+            ? Found(asTheSystemGivesIt, instead)
+            : [.. Found(asTheSystemGivesIt, instead), .. Found(withTheOtherSeparator, instead)];
+    }
 
     private static Replacement[] Name(string name, string instead) =>
         string.IsNullOrWhiteSpace(name) || name.Length < ShortestNameReplaced ? [] : Found(name, instead);
