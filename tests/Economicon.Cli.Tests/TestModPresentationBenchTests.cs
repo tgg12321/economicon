@@ -28,6 +28,22 @@ public class TestModPresentationBenchTests
     // mod's own pack kept inside the name (PresentationAcceptance).
     private const string TheModsAcceptanceRow = "presentation-acceptance:testmod-floor-frame";
 
+    private const int UsageError = 2;
+
+    // The engine's own rows of the acceptance inventory, which a run that asks for them alone leaves the
+    // mod's row out of (PresentationAcceptanceTests holds the whole inventory).
+    private static readonly string[] TheEnginesAcceptanceRows =
+    [
+        "presentation-acceptance:heaviest-world",
+        "presentation-acceptance:sprites-load",
+        "presentation-acceptance:art-load",
+        "presentation-acceptance:mesh-load",
+        "presentation-acceptance:mesh-upload",
+        "presentation-acceptance:text-load",
+        "presentation-acceptance:text-load-refill",
+        "presentation-acceptance:frame-load",
+    ];
+
     // An engine scene's baseline recorded beside the mod's, with numbers nothing of the mod's could reach:
     // a lookup that read the machine alone, or the first entry of the file, would quote these.
     private const string AnEngineScene = "presentation:frame-load";
@@ -116,6 +132,33 @@ public class TestModPresentationBenchTests
             Assert.That(
                 acceptance.RequiredScenes.Take(acceptance.RequiredScenes.Count - 1),
                 Has.None.Contains("testmod").IgnoreCase);
+        });
+    }
+
+    /// <summary>
+    /// The one command the owner runs for the whole drawn inventory, driven from inside: the mod's bench
+    /// program hands econ the mod's drawn scene, so <c>bench presentation-acceptance</c> requires the mod's
+    /// row of that pass. This run asks for the engine's eight rows alone, which leaves the mod's scene out,
+    /// and the suite measures nothing and names it: without the hand-off there would be no such row to miss
+    /// (goal.md, the owner's check, step 6).
+    /// </summary>
+    [Test]
+    public void TheModsBenchProgram_AskedForTheEnginesRowsAlone_StillRequiresTheModsRowAndMeasuresNothing()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = global::TestMod.Presentation.Bench.Program.Run(
+            ["bench", PresentationAcceptance.Name, .. TheEnginesAcceptanceRows.SelectMany(row => new[] { "--only", row })],
+            output,
+            error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error.ToString(), Does.Contain(TheModsAcceptanceRow));
+            Assert.That(error.ToString(), Does.Contain("Nothing was measured"));
+            Assert.That(output.ToString(), Is.Empty);
         });
     }
 

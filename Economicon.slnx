@@ -35,6 +35,7 @@
     <Project Path="testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
     <Project Path="testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
     <Project Path="testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <Project Path="testmods/TestMod.Presentation.Bench/TestMod.Presentation.Bench.csproj" />
     <Project Path="testmods/TestMod.Shelf/TestMod.Shelf.csproj" />
     <Project Path="testmods/TestMod.WideShelf/TestMod.WideShelf.csproj" />
     <Project Path="testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj" />

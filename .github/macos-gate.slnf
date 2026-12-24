@@ -28,6 +28,7 @@
       "testmods/TestMod/TestMod.csproj",
       "testmods/TestMod.Authority/TestMod.Authority.csproj",
       "testmods/TestMod.Presentation/TestMod.Presentation.csproj",
+      "testmods/TestMod.Presentation.Bench/TestMod.Presentation.Bench.csproj",
       "testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj",
       "testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj",
       "testmods/TestMod.Shelf/TestMod.Shelf.csproj",
