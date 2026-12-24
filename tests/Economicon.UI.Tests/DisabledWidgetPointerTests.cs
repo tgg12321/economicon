@@ -148,11 +148,16 @@ internal sealed class DisabledWidgetPointerTests
     {
         var tree = new WidgetTree();
         var button = tree.KindFor(WidgetTree.Button);
-        var behind = tree.Add(
-            WidgetTree.Root, button, Box, new ButtonWidget("", new FixedAdvanceFontFace(), 2));
+
+        // A holder one unit high whose button overflows it, so the button after the holder is drawn over it.
+        var holder = tree.Add(
+            WidgetTree.Root, tree.KindFor(WidgetTree.Column), new WidgetLayout { Width = Half, Height = 1 });
         tree.Add(
-            behind, button, Box, new ButtonWidget("", new FixedAdvanceFontFace(), 2) { Enabled = false });
+            WidgetTree.Root, button, Box, new ButtonWidget("sell", new FixedAdvanceFontFace(), 2) { Enabled = false });
+        var behind = tree.Add(holder, button, Box, new ButtonWidget("buy", new FixedAdvanceFontFace(), 2));
         tree.LayOut(Screen, Screen);
+        Assert.That(
+            tree.PixelRectangleOf(behind).Contains(OnTheDead.X, OnTheDead.Y), Is.True, "the two overlap");
 
         tree.ReportPointer(new PointerFrame(OnTheDead.X, OnTheDead.Y) { WentDown = true, IsDown = true });
 
