@@ -7,6 +7,7 @@ using Economicon.Core;
 using Economicon.DrivenHost;
 using Economicon.Render;
 using Economicon.Session;
+using Economicon.Sim;
 using NUnit.Framework;
 
 namespace Economicon.RenderSmoke.Tests;
@@ -31,6 +32,10 @@ public sealed class HostControlTests
     // A view of this run's own, opened by the test that captures it: the run opens none, so a picture of the
     // window holds nothing but the colour its frame was drawn in.
     private static readonly NamespacedId Panel = new("test:panel");
+
+    // The tick the frame a picture is taken of showed. Any number does; this one is not zero, so a picture
+    // answered with nothing at all cannot pass for it.
+    private const long Captured = 7;
 
     private string _folder = null!;
 
@@ -242,6 +247,34 @@ public sealed class HostControlTests
                 drawnAt.Where(at => at != run.Host.Size), Is.EqualTo(new[] { (6, 3) }), "what the view drew at");
             Assert.That(
                 PixelsOtherThan(written.Pixels.Span, HostedRun.Clear), Is.Zero, "pixels of the run's colour");
+        });
+    }
+
+    // The tick a picture is answered with is the tick its pixels came from. Every frame reads the world's
+    // newest publication, and frames go on being drawn while the file is written, so a run whose world is
+    // advancing has a newer tick to offer by the time the picture is closed; reading it then would label the
+    // pixels with state they never showed. The host keeps one report, which is why the read has to be the
+    // first thing after the capture is accepted (work/m4-control-screenshots/progress.md, T13).
+    [Test]
+    public void Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom()
+    {
+        using var run = new HostedRun();
+        Directory.CreateDirectory(_folder);
+        var publication = new PublicationHandover<long>(PublicationHandover<long>.MinimumBufferCount, 1);
+        run.Host.OpenView(Panel, publication, () => { }, () => { }, (_, _) => { });
+        Publish(publication, Captured);
+        run.Ticks.Draw(HostedRun.Clear);
+
+        using var advancing = new AWorldThatGoesOnPublishing(publication, Captured);
+        var shot = run.Ticks.Screenshot(Path.Combine(_folder, "shown.png"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                run.Host.Report.PublicationTick,
+                Is.GreaterThan(Captured),
+                "the world published on while the file was written, so a later tick was there to be answered with");
+            Assert.That(shot.ShownTick, Is.EqualTo(Captured), "the tick the captured frame showed");
         });
     }
 
@@ -466,5 +499,42 @@ public sealed class HostControlTests
         }
 
         return wrong;
+    }
+
+    private static void Publish(PublicationHandover<long> publication, long tick)
+    {
+        publication.RowsToFill()[0] = tick;
+        publication.Publish(tick, 1);
+    }
+
+    // A world on its own thread, publishing one tick after another for as long as it is kept: the sim side
+    // of a hand-over belongs to one thread, and this is the thread a running simulation would publish from.
+    private sealed class AWorldThatGoesOnPublishing : IDisposable
+    {
+        private readonly CancellationTokenSource _stopped = new();
+        private readonly Thread _thread;
+
+        internal AWorldThatGoesOnPublishing(PublicationHandover<long> publication, long from)
+        {
+            _thread = new Thread(() =>
+            {
+                for (var tick = from + 1; !_stopped.IsCancellationRequested; tick++)
+                {
+                    Publish(publication, tick);
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "a world that goes on",
+            };
+            _thread.Start();
+        }
+
+        public void Dispose()
+        {
+            _stopped.Cancel();
+            _thread.Join();
+            _stopped.Dispose();
+        }
     }
 }

@@ -1528,3 +1528,42 @@ owns the question of when time moves, so the hand-back belongs in it.
 `ControlledRun_Resumed_RunsOnAtTheSpeedItWasGiven`: the task's whole point is that the old name's behaviour
 (ten more ticks were reached) was all the test asserted and passed with the defect present, so the name now
 states the behaviour that is asserted. No test was removed, skipped or loosened.
+
+## 2026-12-24, T13: a capture's shown tick is proved to be the tick its pixels came from
+`DrivenTicks.Screenshot(path)` reads `_host.Report.PublicationTick` as the first thing after the capture is
+accepted, because the host keeps one report and writes every frame into it. Moving that read after
+`WaitForTheFile` left the whole suite green, the slow `SampleScene.Control.Tests` included, so the headline
+claim that a picture is labelled with the tick it shows had no test behind it.
+
+**Why nothing could tell the difference.** Every `shownTick` test ran against a world the capture clock holds
+still: a controlled run is stopped on the tick its line named, so the frames drawn while the file is written
+read the same publication the captured frame did and both reads answer the same number. The one place the
+reads differ is a world that publishes while the file is written, which is every run a client has resumed and
+every game host that is simply running.
+
+**The test.** `HostControlTests.Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom`
+opens a view over a `PublicationHandover<long>`, publishes tick 7, draws the frame the picture will hold, and
+then keeps a thread publishing tick after tick for as long as the capture lasts - the sim side of a hand-over
+belongs to one thread, and this is the thread a running simulation publishes from, so the view's tick moves
+exactly as it does in a real run. The answer must be 7. It also asserts the host's report ended on a later
+tick, so a run where nothing advanced cannot pass for proof.
+
+**Evidence.**
+- Reverted to the review's mutation (`WaitForTheFile` first, `PublicationTick` read after): "Expected: 7, But
+  was: 247274". With the read where it belongs: green in 540 ms, fast tier.
+- `check.ps1`: GREEN in 231.2s (build, fast tests, guard scan), no new notes for review.
+- The existing `shownTick` assertions against a held world are unchanged and still green; nothing was removed,
+  skipped or loosened.
+- Looked at it on a real advancing run: a 2560x1440 `SampleScene.Run --control` host, resumed, answered
+  `world:screenshot` with tick 51 / shownTick 50 and tick 86 / shownTick 85 - the frame's own tick, one behind
+  the tick the request was accepted at. The two files took 117 ms and 238 ms to write, over which the run
+  advanced three and five ticks, so the mislabel would have been live in both. The scratch folder was removed
+  afterwards.
+
+**Follow-up noticed.** `Screenshot(path, view, width, height)` takes its tick straight out of
+`TryCaptureView`, which draws the view for the picture, so the view path was never exposed to this; only the
+window path reads the report. Nothing to do.
+
+**An observation for T10, not evidence for it.** That look was a Debug build: the first 2560x1440 capture
+reported `longestFrameMilliseconds` 14.0 over 10 frames and the second 43.7 over 15. T10 measures this in
+Release, where it belongs.

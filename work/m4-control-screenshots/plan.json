@@ -206,7 +206,7 @@
         "progress.md records that the previous tests could not distinguish the correct read because no tick passes while a held world writes its file."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]
