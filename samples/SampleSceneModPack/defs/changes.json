@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What this mod does to the look of the scene: the colour its ground is drawn in and the key that recolours
-// its figures. Both are defs of the pack below, patched by their names there, and the scene's own code names
-// neither the colour nor the key.
+// What this mod does to the look and the sound of the scene: the colour its ground is drawn in, the key that
+// recolours its figures, how loud its effects play, and a sound of its own beside the one it replaces by
+// shipping a file of its own at the same path. Every def it changes belongs to a pack below and is patched by
+// its name there; the scene's own code names none of the colour, the key, the volume or the new sound.
 [
   {
     // The colour alone: the shader, the texture and the opacity the look pack wrote stay as they are, so the
@@ -16,5 +17,27 @@
     "type": "engine:input-binding",
     "id": "sample.scene:recolour-on-a-key",
     "patch": { "input": "R" }
+  },
+  {
+    // How loud every sound on the effects bus plays, as a fraction of what its def asked for. The bus is a
+    // def of the engine's own audio pack, so this is the one change a player's pack makes to turn the game
+    // down, and it reaches a voice that is already playing as well as one started after it.
+    "type": "engine:bus",
+    "id": "economicon.audio:effects",
+    "patch": { "volume": 0.25 }
+  },
+  {
+    // A sound only this mod ships, under this mod's own name, with its file beside it in this pack. The
+    // scene plays the chime and not this one; what this def proves is that a data mod adds a sound at all,
+    // which econ's audio verb plays by ID (work/engine-audio/progress.md, T9).
+    "type": "engine:sound",
+    "id": "sample.scene.mod:bell",
+    "add": {
+      "file": "bell.wav",
+      "bus": "economicon.audio:effects",
+      "volume": 1,
+      "pitch": 1,
+      "loops": false
+    }
   }
 ]

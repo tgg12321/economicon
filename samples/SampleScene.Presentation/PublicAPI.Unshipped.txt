@@ -74,3 +74,13 @@ static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.Namesp
 static SampleScene.Presentation.SceneView.TickPixels.get -> int
 ~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
 ~override SampleScene.Presentation.SceneReadiness.ToString() -> string
+SampleScene.Presentation.SceneSounds
+SampleScene.Presentation.SceneSounds.Dispose() -> void
+SampleScene.Presentation.SceneSounds.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+SampleScene.Presentation.SceneSounds.Mixer.get -> Economicon.Audio.Mixer!
+SampleScene.Presentation.SceneSounds.PlayTheChime() -> Economicon.Audio.Voice
+SampleScene.Presentation.SceneSounds.PlayTheTheme() -> Economicon.Audio.Voice
+SampleScene.Presentation.SceneSounds.SceneSounds(Economicon.Content.ContentLookup! packs) -> void
+const SampleScene.Presentation.SceneSounds.Voices = 8 -> int
+static SampleScene.Presentation.SceneSounds.Chime.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneSounds.Theme.get -> Economicon.Core.NamespacedId

@@ -52,7 +52,7 @@ public sealed class HostFrameReport
     public long DroppedEvents { get; internal set; }
 
     /// <summary>
-    /// What the frame's sound did, null on a host no mixer was opened on (<see cref="GameHost.OpenSound"/>).
+    /// What the frame's sound did, null on a host no mixer was opened on (<see cref="GameHost.OpenSound(Economicon.Audio.Mixer)"/>).
     /// Unlike the per-frame numbers above, its counts run over the whole run.
     /// </summary>
     public SoundFrame? Sound { get; internal set; }

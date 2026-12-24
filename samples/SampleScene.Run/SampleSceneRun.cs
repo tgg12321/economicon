@@ -41,6 +41,7 @@ internal static class SampleSceneRun
     private const string ReportExtension = ".json";
 
     // What the packs call themselves, which is how a load order names them.
+    private const string EngineAudioPackId = "economicon.audio";
     private const string SamplePackId = "sample";
     private const string SceneLookPackId = "sample.scene";
     private const string DataModId = "sample.mod";
@@ -59,20 +60,23 @@ internal static class SampleSceneRun
     public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
 
     /// <summary>
-    /// The packs a run loads, in load order: the sample's own, then the one holding the look of the scene,
-    /// which patches nothing of the first and only says how the ground under a figure is drawn. A modded run
-    /// loads the sample's data mod last, so what it changes lands over both. The mod comes in two folders
-    /// because the scene's look does: each half changes the defs and files of the pack beside it.
+    /// The packs a run loads, in load order: the engine's own audio pack, which holds the volume buses the
+    /// scene's sounds name, then the sample's own, then the one holding the look and the sound of the scene,
+    /// which patches nothing of the first and only says how the ground under a figure is drawn and what the
+    /// scene sounds like. A modded run loads the sample's data mod last, so what it changes lands over all of
+    /// them. The mod comes in two folders because the scene's own content does: each half changes the defs
+    /// and files of the pack beside it.
     /// </summary>
     private static ImmutableArray<string> ContentRootsFor(bool modded, string content)
     {
+        var engineAudio = Path.Combine(content, EngineAudioPackId);
         var sceneLook = Path.Combine(content, "SampleScenePack");
         return modded
             ? [
-                ContentRootOf(content), sceneLook, Path.Combine(content, "SampleDataMod", "pack"),
-                Path.Combine(content, "SampleSceneModPack"),
+                engineAudio, ContentRootOf(content), sceneLook,
+                Path.Combine(content, "SampleDataMod", "pack"), Path.Combine(content, "SampleSceneModPack"),
             ]
-            : [ContentRootOf(content), sceneLook];
+            : [engineAudio, ContentRootOf(content), sceneLook];
     }
 
     private static string ContentRootOf(string content) => Path.Combine(content, "SampleBasePack", "pack");
@@ -83,8 +87,8 @@ internal static class SampleSceneRun
     /// </summary>
     private static ImmutableArray<string> LoadOrderFor(bool modded) =>
         modded
-            ? [SamplePackId, SceneLookPackId, DataModId, SceneModId]
-            : [SamplePackId, SceneLookPackId];
+            ? [EngineAudioPackId, SamplePackId, SceneLookPackId, DataModId, SceneModId]
+            : [EngineAudioPackId, SamplePackId, SceneLookPackId];
 
     /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
@@ -182,7 +186,7 @@ internal static class SampleSceneRun
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
-    private static PackSet OpenPacks(bool modded, string content)
+    internal static PackSet OpenPacks(bool modded, string content)
     {
         var roots = ContentRootsFor(modded, content);
         var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded));

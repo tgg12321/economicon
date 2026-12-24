@@ -8,7 +8,7 @@ Economicon.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
 Economicon.Host.GameHost.Dispose() -> void
 Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
 Economicon.Host.GameHost.Fences.set -> void
-Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1) -> void
+Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false) -> void
 Economicon.Host.GameHost.GpuBackend.get -> string?
 Economicon.Host.GameHost.GpuDevice.get -> string?
 Economicon.Host.GameHost.Injection.get -> Economicon.Platform.InjectedInput!
@@ -16,6 +16,7 @@ Economicon.Host.GameHost.InputStep.get -> Economicon.Host.TakeInput?
 Economicon.Host.GameHost.InputStep.set -> void
 Economicon.Host.GameHost.NextFrame(Economicon.Render.Rgba clear) -> Economicon.Render.FrameReport!
 Economicon.Host.GameHost.OpenEvents<T>(Economicon.Core.NamespacedId id, int capacity = 1024) -> Economicon.Host.OutboundEvents<T>!
+Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer) -> bool
 Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer, Economicon.Audio.SoundDevice! device) -> bool
 Economicon.Host.GameHost.OpenView(Economicon.Core.NamespacedId id, Economicon.Host.DrawView! draw) -> void
 Economicon.Host.GameHost.OpenView<T>(Economicon.Core.NamespacedId id, Economicon.Core.IViewBuffer<T>! buffer, System.Action! subscribe, System.Action! unsubscribe, System.Action<Economicon.Host.ViewFrame, Economicon.Host.ViewLease<T>>! draw, bool interpolate = false) -> void

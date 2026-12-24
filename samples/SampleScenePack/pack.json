@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The look of the sample's scene, as a pack over the base pack: the tile material a frame draws the ground
-// with is a def like any other, so a mod patches it by ID.
+// The look and the sound of the sample's scene, as a pack over the base pack: the tile material a frame draws
+// the ground with and the sounds a frame plays are defs like any other, so a mod patches them by ID. The buses
+// those sounds name are the engine's own audio pack's, which is why this pack depends on it.
 //
 // This folder is itself the pack root, with no inner folder named for a pack. The engine's command line loads
 // every pack folder it finds under the samples folder beside itself with the simulation modules alone, and
@@ -10,5 +11,5 @@
   "id": "sample.scene",
   "version": "1.0.0",
   "gameVersions": "(,)",
-  "dependencies": ["sample"]
+  "dependencies": ["sample", "economicon.audio"]
 }

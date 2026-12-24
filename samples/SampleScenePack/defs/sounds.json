@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the sample's scene sounds like, as data: the chime a press of the recolour key plays and the track
+// that runs under it. Each names the bus it plays on, which is a def of the engine's own audio pack, so a
+// player's or a mod's pack turns either down without this pack changing (design principle 3).
+[
+  {
+    "type": "engine:sound",
+    "id": "sample.scene:chime",
+    "file": "chime.wav",
+    "bus": "economicon.audio:effects",
+    "volume": 0.5,
+    "pitch": 1,
+    "loops": false
+  },
+  {
+    "type": "engine:music",
+    "id": "sample.scene:theme",
+    "file": "theme.ogg",
+    "bus": "economicon.audio:music",
+    "volume": 0.5,
+    "loops": true
+  }
+]

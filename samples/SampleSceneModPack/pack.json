@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The half of the sample's data mod that changes defs the renderer registers: the tile material the ground is
-// drawn with and the key the scene's recolour is bound to. It carries no code either.
+// The half of the sample's data mod that changes defs the renderer and the mixer register: the tile material
+// the ground is drawn with, the key the scene's recolour is bound to, the volume of the bus its effects play
+// on, the chime it replaces by shipping a file of its own, and a sound of its own besides. It carries no code
+// either. The bus it patches is the engine's own audio pack's, which is why it depends on that pack too.
 //
 // Like the look pack it changes, this folder is itself the pack root, with no inner folder named for a pack.
 // The engine's command line loads every pack folder it finds under an inner pack folder of the samples folder
@@ -10,6 +12,6 @@
   "id": "sample.scene.mod",
   "version": "1.0.0",
   "gameVersions": "(,)",
-  "dependencies": ["sample.scene"],
+  "dependencies": ["sample.scene", "economicon.audio"],
   "carriesCode": false
 }
