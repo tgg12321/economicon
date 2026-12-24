@@ -42,6 +42,12 @@ public sealed partial class SettingsFile : IDisposable
     /// <summary>The version of the format, written into the file and raised when its shape changes.</summary>
     public const int Format = 1;
 
+    /// <summary>
+    /// What the keys the player moved an action onto are written under. A run that rebound nothing writes no
+    /// such group at all, so a player who never touched a binding has the same file as before this existed.
+    /// </summary>
+    private const string BindingsGroup = "bindings";
+
     private readonly PlayerSettings _settings;
     private readonly PlayerFolder _folder;
     private readonly JsonLinesLogger? _log;
@@ -272,9 +278,31 @@ public sealed partial class SettingsFile : IDisposable
             }
 
             writer.WriteEndObject();
+            WriteAnyReboundKeys(writer);
             writer.WriteEndObject();
         }
 
         return bytes.ToArray();
+    }
+
+    // The player's own keys, sorted by action, so one run's rebindings come out the same way every time.
+    private void WriteAnyReboundKeys(Utf8JsonWriter writer)
+    {
+        var started = false;
+        foreach (var (action, key) in _settings.ReboundKeys)
+        {
+            if (!started)
+            {
+                writer.WriteStartObject(BindingsGroup);
+                started = true;
+            }
+
+            writer.WriteString(action.ToString(), Enum.GetName(key));
+        }
+
+        if (started)
+        {
+            writer.WriteEndObject();
+        }
     }
 }

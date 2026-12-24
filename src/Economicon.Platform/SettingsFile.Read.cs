@@ -85,7 +85,59 @@ public sealed partial class SettingsFile
             }
         }
 
+        return faults + ReboundKeysThatCouldNotBeRead(root);
+    }
+
+    // The keys the player moved an action onto, which a file written before anybody rebound anything does
+    // not hold at all. An action no loaded pack names is still taken: a mod that is not loaded this run may
+    // name it the next (work/window-settings/goal.md, *A missing mod's settings are kept*).
+    private int ReboundKeysThatCouldNotBeRead(JsonElement root)
+    {
+        if (!root.TryGetProperty(BindingsGroup, out var rebound))
+        {
+            return 0;
+        }
+
+        if (rebound.ValueKind != JsonValueKind.Object)
+        {
+            SayTheSettingWasNotRead("The keys the player moved an action onto are not a group of actions.");
+            return 1;
+        }
+
+        var faults = 0;
+        foreach (var entry in rebound.EnumerateObject())
+        {
+            var refusal = ReasonTheReboundKeyWasNotRead(entry);
+            if (refusal is not null)
+            {
+                SayTheSettingWasNotRead(refusal);
+                faults++;
+            }
+        }
+
         return faults;
+    }
+
+    private string? ReasonTheReboundKeyWasNotRead(JsonProperty entry)
+    {
+        if (NamespacedId.ReasonItIsNotAnId(entry.Name) is string malformed)
+        {
+            return $"'{entry.Name}' is not the name of an action: {malformed}";
+        }
+
+        if (entry.Value.ValueKind != JsonValueKind.String)
+        {
+            return $"The key action '{entry.Name}' was moved onto is {Described(entry.Value)} and not a key's name.";
+        }
+
+        var named = entry.Value.GetString()!;
+        if (!Enum.TryParse<Key>(named, out var key) || key == Key.Unknown)
+        {
+            return $"Action '{entry.Name}' was moved onto '{named}', which is no key the engine names.";
+        }
+
+        _settings.MoveActionOnto(new NamespacedId(entry.Name), key);
+        return null;
     }
 
     // Null where the setting was read and is now in force, or where nothing declared it, which is no fault

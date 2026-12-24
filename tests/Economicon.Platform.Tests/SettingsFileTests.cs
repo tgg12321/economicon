@@ -93,6 +93,77 @@ internal sealed class SettingsFileTests
     }
 
     [Test]
+    public void Save_AKeyThePlayerMovedAnActionOnto_WritesItBesideTheSettingsSortedByAction()
+    {
+        var settings = Declared();
+        using var file = new SettingsFile(_folder, settings, _logger);
+        new InputBindings(settings).Rebind(new NamespacedId("testmod:crouch"), Key.C);
+        new InputBindings(settings).Rebind(new NamespacedId("engine:walk"), Key.K);
+
+        file.SaveAnyChange();
+        file.WaitForTheSave();
+
+        Assert.That(
+            File.ReadAllText(FilePath).ReplaceLineEndings("\n"),
+            Is.EqualTo(
+                """
+                {
+                  "formatVersion": 1,
+                  "settings": {
+                    "engine:interface-scale": 125,
+                    "engine:window-mode": "windowed"
+                  },
+                  "bindings": {
+                    "engine:walk": "K",
+                    "testmod:crouch": "C"
+                  }
+                }
+                """.ReplaceLineEndings("\n")));
+    }
+
+    [Test]
+    public void Save_AfterAFileWithReboundKeysWasRead_WritesNothingBecauseThePlayerChangedNothing()
+    {
+        WriteTheFile(
+            """{"formatVersion": 1, "settings": {"engine:interface-scale": 150}, "bindings": {"engine:walk": "K"}}""");
+        var settings = Declared();
+        using var file = new SettingsFile(_folder, settings, _logger);
+
+        var handedOver = file.SaveAnyChange();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handedOver, Is.False, "reading a file is not a player's doing");
+            Assert.That(file.SavesWritten, Is.Zero);
+            Assert.That(Logged(), Is.Empty);
+        });
+    }
+
+    [TestCase("""{"engine:walk": "NoSuchKey"}""", "no key the engine names")]
+    [TestCase("""{"engine:walk": 42}""", "not a key's name")]
+    [TestCase("""{"walk": "K"}""", "not the name of an action")]
+    [TestCase(""""["engine:walk"]"""", "not a group of actions")]
+    public void Read_AReboundKeyThisBuildCannotRead_LeavesThePacksBindingInForceAndSaysWhy(
+        string bindings, string why)
+    {
+        WriteTheFile($$"""{"formatVersion": 1, "settings": {}, "bindings": {{bindings}}}""");
+        var settings = Declared();
+        using var file = new SettingsFile(_folder, settings, _logger);
+
+        var table = new InputBindings(settings);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.ResetBinding(new NamespacedId("engine:walk")), Is.False, "nothing was rebound");
+            Assert.That(Logged(), Does.Contain(why));
+            Assert.That(
+                File.Exists(_folder.File(SettingsFile.NameWhenItIsKeptAside)),
+                Is.True,
+                "a file this build could not read whole is kept beside the live one");
+        });
+    }
+
+    [Test]
     public void Save_APlayerFolderThatIsNotThereYet_CreatesIt()
     {
         Assert.That(Directory.Exists(_folderPath), Is.False, "the folder is made by the first write, not before");

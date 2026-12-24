@@ -22,6 +22,11 @@ public sealed class PlayerSettings
     private readonly List<SettingSlot> _rows = [];
     private readonly List<long> _values = [];
 
+    // The key the player moved each rebound action onto. An action no loaded pack names is kept here all the
+    // same, because a mod that is not loaded this run may name it the next
+    // (work/window-settings/goal.md, *A missing mod's settings are kept*).
+    private readonly Dictionary<NamespacedId, Key> _reboundKeys = [];
+
     // Raised by a set and taken by the next save, so that several sets made before one save are written once
     // and a save with nothing to write touches no file (work/window-settings/questions.md, A2).
     private bool _changed;
@@ -150,6 +155,50 @@ public sealed class PlayerSettings
         _changed = true;
         return slot.Effect;
     }
+
+    /// <summary>
+    /// Records that the player has moved <paramref name="action"/> onto <paramref name="key"/>, over every
+    /// key a pack bound it to. <see cref="InputBindings.Rebind"/> is how a game reaches this, because the
+    /// binding table is what has to be rebuilt for the change to act.
+    /// </summary>
+    internal void Rebind(NamespacedId action, Key key)
+    {
+        MoveActionOnto(action, key);
+        _changed = true;
+    }
+
+    /// <summary>
+    /// Records a key the file already held, without marking the registry changed: reading a file is not a
+    /// player's doing, so a run that starts and changes nothing writes nothing, as it does for a value
+    /// (<see cref="TrySetWhole"/>).
+    /// </summary>
+    internal void MoveActionOnto(NamespacedId action, Key key) => _reboundKeys[action] = key;
+
+    /// <summary>
+    /// Forgets the player's key for <paramref name="action"/>, so the packs' own bindings for it act again,
+    /// and says whether there was one to forget. The next save writes the file without it, which is what
+    /// leaves the reset in force at the next start.
+    /// </summary>
+    internal bool ForgetTheReboundKey(NamespacedId action)
+    {
+        if (!_reboundKeys.Remove(action))
+        {
+            return false;
+        }
+
+        _changed = true;
+        return true;
+    }
+
+    /// <summary>The key the player moved <paramref name="action"/> onto, or false where they moved none.</summary>
+    internal bool TryReboundKey(NamespacedId action, out Key key) => _reboundKeys.TryGetValue(action, out key);
+
+    /// <summary>
+    /// Every action the player has moved onto a key of their own, sorted by action, which is the order the
+    /// file is written in: one run's choices come out the same way every time.
+    /// </summary>
+    internal IEnumerable<KeyValuePair<NamespacedId, Key>> ReboundKeys =>
+        _reboundKeys.OrderBy(static rebound => rebound.Key);
 
     /// <summary>What the setting in <paramref name="row"/> stands at: a whole setting's number, a choice's
     /// option index. The read a frame makes.</summary>

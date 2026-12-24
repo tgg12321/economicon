@@ -362,7 +362,6 @@ Economicon.Platform.InputBindings
 Economicon.Platform.InputBindings.Action(Economicon.Core.NamespacedId action) -> Economicon.Platform.ActionState
 Economicon.Platform.InputBindings.ActionAt(int index) -> Economicon.Core.NamespacedId
 Economicon.Platform.InputBindings.ActionCount.get -> int
-Economicon.Platform.InputBindings.InputBindings() -> void
 Economicon.Platform.InputBindings.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
 Economicon.Platform.InputBindings.Resolve(Economicon.Platform.InputState! input, Economicon.Platform.TakenInput taken = default(Economicon.Platform.TakenInput)) -> void
 Economicon.Platform.InputBindings.TryAction(Economicon.Platform.Key key, Economicon.Platform.InputState! input, out Economicon.Core.NamespacedId action) -> bool
@@ -522,3 +521,6 @@ Economicon.Platform.SettingEffect
 Economicon.Platform.SettingEffect.AtOnce = 0 -> Economicon.Platform.SettingEffect
 Economicon.Platform.SettingEffect.AtTheNextStart = 1 -> Economicon.Platform.SettingEffect
 Economicon.Platform.WholeSetting.Effect.get -> Economicon.Platform.SettingEffect
+Economicon.Platform.InputBindings.InputBindings(Economicon.Platform.PlayerSettings? player = null) -> void
+Economicon.Platform.InputBindings.Rebind(Economicon.Core.NamespacedId action, Economicon.Platform.Key key) -> void
+Economicon.Platform.InputBindings.ResetBinding(Economicon.Core.NamespacedId action) -> bool
