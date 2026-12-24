@@ -44,31 +44,9 @@ public abstract class ContentPack : IDisposable
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        // A host may close its packs and run the code they carried afterwards (src/Economicon.Cli/ScenarioCode.cs
-        // does), and that code may ask for a file at any time. A folder pack holds nothing open and would
-        // read the file as if the pack were still there, an archive would throw out of its closed file: both
-        // are the same mistake and both answer it here.
-        if (_closed)
+        if (RefusalOfThePath(path) is { } refusal)
         {
-            return new PackFileResult(
-                default,
-                Fault(
-                    Pack,
-                    path,
-                    ContentErrorKind.FileUnreadable,
-                    "this pack was closed before this file was read"));
-        }
-
-        if (PackPath.Fault(path) is { } fault)
-        {
-            return new PackFileResult(default, Fault(Pack, path, ContentErrorKind.PathNotInsidePack, fault));
-        }
-
-        if (ImmutableArray.BinarySearch(Files, path, StringComparer.Ordinal) < 0)
-        {
-            return new PackFileResult(
-                default,
-                Fault(Pack, path, ContentErrorKind.FileNotInPack, "this pack has no file at that path"));
+            return new PackFileResult(default, refusal);
         }
 
         // Loading a pack reports its faults as values (ContentException), and the file system can refuse a
@@ -88,6 +66,42 @@ public abstract class ContentPack : IDisposable
         }
     }
 
+    /// <summary>
+    /// Opens one file of the pack by its path in <see cref="Files"/>, for a reader that takes it a block at
+    /// a time rather than whole: a music track a voice decodes while it plays
+    /// (work/engine-audio/progress.md, T5). The caller closes the stream.
+    /// </summary>
+    /// <remarks>
+    /// A folder pack's file is opened where it lies, so however long the track is, only the reader's own
+    /// buffer is held; <see cref="ContentLimits.MaxFileBytes"/> is not weighed, because it is there to bound
+    /// the memory a whole file would take and a stream takes none of it. An archive's entry cannot be seeked
+    /// where it lies, and a compressed format's decoder reads its file's end to learn the track's length, so
+    /// an archive hands over the entry's bytes - read through every limit, exactly as <see cref="Read"/>
+    /// does - and the samples, which are several times larger, are still never held whole.
+    /// </remarks>
+    public PackFileOpen OpenRead(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        if (RefusalOfThePath(path) is { } refusal)
+        {
+            return new PackFileOpen(null, refusal);
+        }
+
+        try
+        {
+            return OpenWithinTheLimits(path);
+        }
+        catch (IOException cause)
+        {
+            return new PackFileOpen(null, Unreadable(Pack, path, cause));
+        }
+        catch (UnauthorizedAccessException cause)
+        {
+            return new PackFileOpen(null, Unreadable(Pack, path, cause));
+        }
+    }
+
     /// <summary>Releases what the pack holds open. A folder pack holds nothing; an archive holds its file.</summary>
     public void Dispose()
     {
@@ -99,10 +113,36 @@ public abstract class ContentPack : IDisposable
     /// <summary>Reads a file this pack is known to hold, stopping at the limits as the bytes arrive.</summary>
     protected abstract PackFileResult ReadWithinTheLimits(string path);
 
+    /// <summary>Opens a file this pack is known to hold for reading, within the limits its kind can weigh.</summary>
+    protected abstract PackFileOpen OpenWithinTheLimits(string path);
+
     /// <inheritdoc cref="Dispose()"/>
     /// <param name="disposing">Whether managed state is being released.</param>
     protected virtual void Dispose(bool disposing)
     {
+    }
+
+    // The faults every way into a file of a pack answers before it touches one, whichever kind the pack is.
+    private ContentError? RefusalOfThePath(string path)
+    {
+        // A host may close its packs and run the code they carried afterwards (src/Economicon.Cli/ScenarioCode.cs
+        // does), and that code may ask for a file at any time. A folder pack holds nothing open and would
+        // read the file as if the pack were still there, an archive would throw out of its closed file: both
+        // are the same mistake and both answer it here.
+        if (_closed)
+        {
+            return Fault(
+                Pack, path, ContentErrorKind.FileUnreadable, "this pack was closed before this file was read");
+        }
+
+        if (PackPath.Fault(path) is { } fault)
+        {
+            return Fault(Pack, path, ContentErrorKind.PathNotInsidePack, fault);
+        }
+
+        return ImmutableArray.BinarySearch(Files, path, StringComparer.Ordinal) < 0
+            ? Fault(Pack, path, ContentErrorKind.FileNotInPack, "this pack has no file at that path")
+            : null;
     }
 
     private static ContentError Unreadable(string pack, string path, Exception cause) =>
