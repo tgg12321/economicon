@@ -707,3 +707,10 @@ through the writer `ScreenReads` keeps; it stays as T2 declared it, the plain wa
 and a stream. A second read waits for the first rather than being answered from a second copy; nothing in the
 goal reads a screen from two agents at once, and a host that wanted to would add a copy per slot rather than
 change the frame point. `Dispose` expects no frame or agent in flight, which is how a host shuts down.
+
+## 2026-12-24, after T6: nothing left to work
+
+T7 and T8 wait on `m4-control-screenshots` reaching `main` (its `ControlServer`, `HostControl` and the
+`--control` command line are not there yet: checked `origin/main` this session), and T9 waits on the quiet
+window the orchestrator arranges for the held timings. Every task that could be worked without them is done,
+so the goal stops here until one of those arrives.
