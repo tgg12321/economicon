@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -20,6 +21,11 @@ public partial class GameHostTests
     // Twice the 6.9 ms frame a game holds at 144 fps: no frame may cost more because a setting was saved
     // (work/window-settings/goal.md, Performance).
     private const double LongestFrameInMilliseconds = 13.9;
+
+    // Enough frames that a percentile is the usual frame and not one of them, as the control API's own
+    // round-trip budget is measured over (ServedRoundTripTests).
+    private const int FramesWarmedUp = 100;
+    private const int FramesMeasured = 1000;
 
     private static readonly Display OneScreen = new("A screen", new WindowPlace(0, 0, 1920, 1080));
 
@@ -81,58 +87,127 @@ public partial class GameHostTests
     }
 
     [Test]
-    public void NextFrame_WithASettingChangedEveryFrame_HandsEachChangeOverWithoutCostingAFrameItsBudget()
+    public void NextFrame_WithASettingChangedEveryFrame_HandsEachChangeOverWithoutTheFrameWritingTheFile()
     {
-        var folderPath = Path.Combine(
-            Path.GetTempPath(), FormattableString.Invariant($"economicon-host-settings-{Guid.NewGuid():N}"));
+        using var folder = new SettingsScratchFolder();
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var renderer = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
+        using var host = new GameHost(log, renderer, 16, 8);
+        var settings = new PlayerSettings();
+        using var file = new SettingsFile(PlayerFolder.At(folder.Path), settings);
+        host.UsePlayerSettings(new EngineSettings(settings, [OneScreen]), file);
+
+        for (var frame = 1; frame <= 40; frame++)
+        {
+            settings.SetWhole(
+                EngineSettings.InterfaceScaleId, EngineSettings.SmallestInterfaceScale + (frame % 100));
+            host.NextFrame(default);
+        }
+
+        file.WaitForTheSave();
+        Assert.Multiple(() =>
+        {
+            Assert.That(file.SavesWritten, Is.GreaterThan(0), "the frames really did hand changes over");
+            Assert.That(
+                file.ThreadThatWroteTheLastSave,
+                Is.Not.EqualTo(Environment.CurrentManagedThreadId),
+                "no frame wrote the file itself");
+            Assert.That(File.Exists(Path.Combine(folder.Path, SettingsFile.Name)), Is.True);
+        });
+    }
+
+    /// <summary>
+    /// What saving a change costs a frame, which is the budget the goal sets
+    /// (work/window-settings/goal.md, *Performance*: "no frame over 13.9 ms because of it"). The same host
+    /// draws the same frames twice, once handing a change over on every frame and once changing nothing, and
+    /// what is judged is the difference: a frame's own cost, the machine's load and whatever else runs beside
+    /// the tests are in both runs and cancel, which is the only way a wall clock says anything on a PC the
+    /// owner is playing a game on. The maximum is reported rather than judged - one scheduler preemption
+    /// lands in it - and the 99th percentile is judged beside the median, so a save that ever waited for the
+    /// disk would be seen at once.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void NextFrame_SavingAChangeOnEveryFrame_CostsAFrameFarLessThanItsBudget()
+    {
+        using var folder = new SettingsScratchFolder();
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         var renderer = new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame);
         using var host = new GameHost(log, renderer, 16, 8);
         var settings = new PlayerSettings();
         var engine = new EngineSettings(settings, [OneScreen]);
-        try
+        using var file = new SettingsFile(PlayerFolder.At(folder.Path), settings);
+
+        host.UsePlayerSettings(engine, file);
+        DrawFrames(host, settings, FramesWarmedUp, into: null);
+        var saving = new FrameTimes();
+        DrawFrames(host, settings, FramesMeasured, into: saving);
+
+        host.UsePlayerSettings(engine);
+        DrawFrames(host, settings: null, FramesWarmedUp, into: null);
+        var drawingOnly = new FrameTimes();
+        DrawFrames(host, settings: null, FramesMeasured, into: drawingOnly);
+
+        var addedToTheMiddlingFrame = saving.AtPercent(50) - drawingOnly.AtPercent(50);
+        var addedToTheSlowestFrames = saving.AtPercent(99) - drawingOnly.AtPercent(99);
+        TestContext.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""
+            saving a change: median {saving.AtPercent(50):0.000} ms, 99th {saving.AtPercent(99):0.000} ms, maximum {saving.Maximum:0.000} ms
+            drawing only:    median {drawingOnly.AtPercent(50):0.000} ms, 99th {drawingOnly.AtPercent(99):0.000} ms, maximum {drawingOnly.Maximum:0.000} ms
+            what saving added: {addedToTheMiddlingFrame:0.000} ms at the median, {addedToTheSlowestFrames:0.000} ms at the 99th, over {FramesMeasured} frames each
+            {file.SavesWritten} saves reached the file, the last of them on thread {file.ThreadThatWroteTheLastSave} and not {Environment.CurrentManagedThreadId}
+            """));
+
+        Assert.Multiple(() =>
         {
-            using (var file = new SettingsFile(PlayerFolder.At(folderPath), settings))
-            {
-                host.UsePlayerSettings(engine, file);
-                var longest = TimeSpan.Zero;
+            Assert.That(addedToTheMiddlingFrame, Is.LessThan(LongestFrameInMilliseconds));
+            Assert.That(addedToTheSlowestFrames, Is.LessThan(LongestFrameInMilliseconds));
+            Assert.That(file.SavesWritten, Is.GreaterThan(0), "the measured frames really did save");
+        });
+    }
 
-                // The first frames warm the path up; the rest are judged. Each sets a different value, so
-                // every judged frame really has a change to hand over.
-                for (var frame = 1; frame <= 120; frame++)
-                {
-                    settings.SetWhole(
-                        EngineSettings.InterfaceScaleId,
-                        EngineSettings.SmallestInterfaceScale + (frame % 100));
-                    var started = Stopwatch.GetTimestamp();
-                    host.NextFrame(default);
-                    var took = Stopwatch.GetElapsedTime(started);
-                    if (frame > 20)
-                    {
-                        longest = took > longest ? took : longest;
-                    }
-                }
-
-                file.WaitForTheSave();
-                TestContext.Out.WriteLine(
-                    FormattableString.Invariant(
-                        $"longest frame {longest.TotalMilliseconds:0.000} ms, {file.SavesWritten} saves written"));
-                Assert.Multiple(() =>
-                {
-                    Assert.That(longest.TotalMilliseconds, Is.LessThan(LongestFrameInMilliseconds));
-                    Assert.That(file.SavesWritten, Is.GreaterThan(0), "the frames really did hand changes over");
-                    Assert.That(
-                        file.ThreadThatWroteTheLastSave,
-                        Is.Not.EqualTo(Environment.CurrentManagedThreadId),
-                        "no frame wrote the file itself");
-                });
-            }
+    // One run of frames, each setting a different value where there are settings to set, timed into `into`.
+    private static void DrawFrames(GameHost host, PlayerSettings? settings, int frames, FrameTimes? into)
+    {
+        for (var frame = 1; frame <= frames; frame++)
+        {
+            settings?.SetWhole(
+                EngineSettings.InterfaceScaleId, EngineSettings.SmallestInterfaceScale + (frame % 100));
+            var started = Stopwatch.GetTimestamp();
+            host.NextFrame(default);
+            into?.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
-        finally
+    }
+
+    // How long each frame of one run took, in milliseconds, read back at a percentile.
+    private sealed class FrameTimes
+    {
+        private readonly List<double> _milliseconds = [];
+
+        internal double Maximum => _milliseconds.Max();
+
+        internal void Add(double milliseconds) => _milliseconds.Add(milliseconds);
+
+        internal double AtPercent(int percent)
         {
-            if (Directory.Exists(folderPath))
+            var sorted = _milliseconds.Order().ToArray();
+            return sorted[Math.Min(sorted.Length - 1, sorted.Length * percent / 100)];
+        }
+    }
+
+    // A player folder of this test's own, removed with everything the saves put in it.
+    private sealed class SettingsScratchFolder : IDisposable
+    {
+        internal string Path { get; } = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            FormattableString.Invariant($"economicon-host-settings-{Guid.NewGuid():N}"));
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
             {
-                Directory.Delete(folderPath, recursive: true);
+                Directory.Delete(Path, recursive: true);
             }
         }
     }
