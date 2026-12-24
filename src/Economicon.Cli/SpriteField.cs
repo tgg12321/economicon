@@ -54,10 +54,14 @@ internal sealed class SpriteField : IDisposable
     // Point sampling: a sprite's pixels are then the texture's own texels (work/m4-render-core/progress.md, T1).
     private static readonly Material SpriteMaterial = new(TextureFilter.Nearest);
 
-    // The sprites' state, one array per field rather than one array of sprites: the move below walks all of
-    // them in step, and every array is made once, so a frame allocates nothing.
-    private readonly Vector2[] _positions;
+    // The sprites as the renderer takes them, grouped by texture so each texture's sprites are one run of
+    // one span (IRenderer.DrawSprites), and their steps beside them. Only a sprite's position changes from
+    // frame to frame, so the move below rewrites these records in place; both arrays are made once, so a
+    // frame allocates nothing.
+    private readonly Sprite[] _drawn;
     private readonly Vector2[] _steps;
+    private readonly int[] _runFrom = new int[Textures];
+    private readonly int[] _runLength = new int[Textures];
     private readonly Texture[] _textures = new Texture[Textures];
     private readonly int _width;
     private readonly int _height;
@@ -74,20 +78,41 @@ internal sealed class SpriteField : IDisposable
         ThrowIfTheFieldCannotBeDrawn(sprites, width, height);
         _width = width;
         _height = height;
-        _positions = new Vector2[sprites];
+        _drawn = new Sprite[sprites];
         _steps = new Vector2[sprites];
-        for (var sprite = 0; sprite < _positions.Length; sprite++)
+
+        // Laid out texture by texture, taking the sprites of each texture in the order the field numbers
+        // them: the renderer draws equal sort keys in the order it was given them, and a sprite's key is its
+        // texture, so this is the same picture as one call a sprite in the field's own order, in 8 calls.
+        var at = 0;
+        for (var texture = 0; texture < Textures; texture++)
         {
-            _positions[sprite] = StartOf(sprite, width, height);
-            _steps[sprite] = StepOf(sprite);
+            _runFrom[texture] = at;
+            for (var sprite = texture; sprite < sprites; sprite += Textures)
+            {
+                var tile = (sprite / Textures) % TilesPerTexture;
+                _drawn[at] = new Sprite(
+                    StartOf(sprite, width, height),
+                    new Vector2(SpriteSide, SpriteSide),
+                    new TexelRect(
+                        tile % TilesPerSide * SpriteSide, tile / TilesPerSide * SpriteSide, SpriteSide, SpriteSide),
+                    TintOf(sprite),
+                    texture);
+                _steps[at] = StepOf(sprite);
+                at++;
+            }
+
+            _runLength[texture] = at - _runFrom[texture];
         }
     }
 
     /// <summary>How many sprites one frame of the field draws.</summary>
-    internal int Sprites => _positions.Length;
+    internal int Sprites => _drawn.Length;
 
-    /// <summary>Where each sprite is now, in the target's own pixels from its left top corner.</summary>
-    internal ReadOnlySpan<Vector2> Positions => _positions;
+    /// <summary>
+    /// Every sprite as it is drawn now, grouped by texture rather than in the order the field numbers them.
+    /// </summary>
+    internal ReadOnlySpan<Sprite> Drawn => _drawn;
 
     /// <summary>
     /// Whether every texture's pixels have reached the GPU. A sprite of a texture that has not arrived is
@@ -114,27 +139,19 @@ internal sealed class SpriteField : IDisposable
     }
 
     /// <summary>
-    /// Moves every sprite and draws all of them into the scene pass, batched by texture. The caller gives
+    /// Moves every sprite and draws all of them into the scene pass, one run a texture. The caller gives
     /// that pass its camera; nothing here allocates.
     /// </summary>
     internal void MoveAndDraw(IRenderer renderer)
     {
         Move();
-        for (var sprite = 0; sprite < _positions.Length; sprite++)
+        for (var texture = 0; texture < Textures; texture++)
         {
-            var texture = sprite % Textures;
-            var tile = (sprite / Textures) % TilesPerTexture;
-            renderer.DrawSprite(
+            renderer.DrawSprites(
                 RenderPass.Scene,
                 _textures[texture],
                 SpriteMaterial,
-                new Sprite(
-                    _positions[sprite],
-                    new Vector2(SpriteSide, SpriteSide),
-                    new TexelRect(
-                        tile % TilesPerSide * SpriteSide, tile / TilesPerSide * SpriteSide, SpriteSide, SpriteSide),
-                    TintOf(sprite),
-                    texture));
+                _drawn.AsSpan(_runFrom[texture], _runLength[texture]));
         }
     }
 
@@ -169,12 +186,13 @@ internal sealed class SpriteField : IDisposable
     {
         var acrossLimit = _width - SpriteSide;
         var downLimit = _height - SpriteSide;
-        for (var sprite = 0; sprite < _positions.Length; sprite++)
+        for (var sprite = 0; sprite < _drawn.Length; sprite++)
         {
-            ref var position = ref _positions[sprite];
+            ref var drawn = ref _drawn[sprite];
             ref var step = ref _steps[sprite];
-            position.X = Bounced(position.X + step.X, acrossLimit, ref step.X);
-            position.Y = Bounced(position.Y + step.Y, downLimit, ref step.Y);
+            var across = Bounced(drawn.Position.X + step.X, acrossLimit, ref step.X);
+            var down = Bounced(drawn.Position.Y + step.Y, downLimit, ref step.Y);
+            drawn = drawn with { Position = new Vector2(across, down) };
         }
     }
 

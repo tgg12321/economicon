@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -157,8 +156,8 @@ public sealed partial class SpritesLoad : IDisposable
     /// </summary>
     public string LastFrameJson => _lastFrame?.ToJson() ?? "null";
 
-    /// <summary>Where each sprite is now, in the target's own pixels from its left top corner.</summary>
-    public ReadOnlySpan<Vector2> Positions => _field.Positions;
+    /// <summary>Every sprite of the field as it is drawn now, grouped by the texture it is drawn from.</summary>
+    public ReadOnlySpan<Sprite> Drawn => _field.Drawn;
 
     /// <summary>
     /// The bytes the renderer's upload thread has allocated, so a measurement of a frame counts that thread's
