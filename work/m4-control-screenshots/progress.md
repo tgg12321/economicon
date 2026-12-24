@@ -1185,3 +1185,109 @@ a run yet. First half of T10, no quiet PC needed: have a `--window --control` ru
 request to file-closed time and the longest frame completion interval while it was in progress
 (`GameHost.CompletedFrameTime`), with a test. Then write the exact commands in `questions.md` and block T10 on the quiet
 window; the orchestrator runs them. **Do not wait for online runs in a session.**
+
+## 2026-12-24 — T10: the visible run is measured; the frame half parked as Q2
+
+**What changed.** A controlled run now answers what its pictures and its frames cost, so the owner's PC timing
+is read off a run rather than guessed at.
+
+- Every `world:screenshot` reply carries `tookMilliseconds` (the accepted request to the picture's file being
+  closed, measured by the run, not by its client), `longestFrameMilliseconds` (the longest GPU completion
+  interval among the frames the host finished while the file was being written), `framesTimed` and
+  `framesUntimed`. `DrivenTicks.FrameIntervals` reads each completion after every frame the run draws, which
+  is often enough to lose none: the renderer keeps its last `FramesInFlight` intervals and at most that many
+  retire per submission. A completion that got past a read anyway is counted, not read, so an incomplete
+  record says so instead of passing for a whole one. `framesUntimed` was 0 in every run and test tonight.
+- `world:tick` answers the same three numbers for the frames since it was last asked, which is what a
+  capture's cost is held against. Without it a run proved a picture but had nothing to compare it with.
+- The sample's serve loop now draws through `DrivenTicks.Draw` instead of `GameHost.NextFrame`, so
+  `framesDrawn` counts every frame. It was reporting 17 for a run that had submitted over 200
+  (`sample-windows-x64-control-base.replies.json` of the first run tonight) - a visibility defect in a number
+  T3 shipped and T9 uploaded. `Draw` now returns the frame's own report, which is what the loop needed.
+- `GameHost` gained `FramesInFlight` and `CompletedFrame` (declared public API), the two readings a caller
+  collecting every interval needs; `CompletedFrameTime` already existed and needed them to be usable safely.
+- `.github/sample-control.ps1` prints the four pictures' timing and the run's own frame reading, and takes
+  `-Visible` for the shown window T10 asks for. It prints and does not judge: CI's machines draw on software
+  drivers, where a GPU frame time means nothing, so there is nowhere for an automated budget to live.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 152.3s` (build 53.9 s, fast tests 75.4 s,
+guard scan 23.0 s; the 3 s fast limit was not judged, other programs used 54% of this PC).
+
+- `MethodsFor_Screenshot_ReportsWhatTakingItCost` and
+  `MethodsFor_Screenshot_OfAViewAtTheSizeAGameRunsAt_TimesTheFramesDrawnWhileItIsWritten` (slow): a picture's
+  own reply carries the timing, and a 2560x1440 one times every frame drawn while it is written
+  (`framesTimed` 1347, `framesUntimed` 0, longest 9.27 ms on the 8x8 offscreen host).
+- `MethodsFor_Tick_ReportsTheLongestFrameSinceItWasLastAsked`: asked twice with no frame between, the second
+  answer is of no frames, so two asks never report one frame twice.
+- `Tick_WhileTheRunServesAPausedWorld_CountsTheFramesItGoesOnDrawing` (SampleScene.Control.Tests): red before
+  the serve-loop fix (`framesDrawn` did not move while the run drew hundreds of frames), green after.
+- `SampleControl_OfTheBaseVariant_HoldsAndKeepsWhatItDid` and the modded case now hold every picture's reply
+  to a timing it answered and no frame left untimed.
+- `MethodsFor_Tick_AnswersTheTickAndTheFramesTheHostHasDrawn` was asserting the reply's exact JSON text; it
+  now reads the two fields it is about, the task having added three more. Same assertions.
+
+### The measurement T10 asks for (owner's PC, 2026-12-24, 04:00-04:40 UTC)
+
+Machine: Windows 11 Pro 26300, NVIDIA GeForce RTX 3090, SDL backend `direct3d12` (default, nothing set in
+`SDL_GPU_DRIVER`), Release build, `--window --control`, seed 1, tick 120, 2560x1440, two frames in flight.
+Both documented lines, driven by the shipped client through `.github/sample-control.ps1 -Visible`.
+
+**Capture latency, 2560x1440, accepted request through file close.** Met with room to spare:
+
+| run | held window | held view | driven-on window | driven-on view |
+|-----|-------------|-----------|------------------|----------------|
+| 1 (others 23%) | 38.8 ms | 34.4 ms | 36.9 ms | 37.1 ms |
+| 2 (others 68%) | 43.7 ms | 41.0 ms | 39.2 ms | 46.3 ms |
+| 3 (others 78%) | 57.6 ms | 50.0 ms | 42.2 ms | 46.4 ms |
+| 4 (others 81%) | 44.7 ms | 41.3 ms | 42.6 ms | 35.1 ms |
+
+34 to 58 ms of the 1000 ms the criterion allows, on a PC 23% to 81% busy with other programs. Every picture
+was 2560x1440 and the two held ones fingerprint `21a70e6f...` of 18,735 bytes, the same bytes the three-system
+run of T9 compared against the committed Windows references.
+
+**Frame evidence, the same runs.** The longest GPU completion interval while each capture was in progress:
+13.88, 13.91, 13.91, 13.95, 13.95, 13.99, 14.02, 14.03, 14.12, 14.14, 14.19, 14.22 ms over the four 2560x1440
+runs (3 to 5 frames per capture, none untimed), and 13.83 to 13.99 ms over two runs with the window hidden.
+**That is over the 13.9 ms the criterion allows, by 0.0 to 0.32 ms.**
+
+**The capture is not the cause.** Two experiments:
+
+- *Size.* The same sequence at 64x36 and 640x360 reports the same longest frame as at 2560x1440 (13.87, 13.89,
+  13.89, 13.93 and 13.87, 13.89, 13.89, 13.90 against 13.88 to 14.22), while `took` falls from 35-43 ms to
+  23-28 ms. The download and the encoding grow with the picture; the longest frame does not.
+- *Paired, one run, one load (others 44%).* Four rounds of: forget, two seconds of frames with nothing asked,
+  read, then both captures.
+
+  | round | longest with no capture (over ~180 frames) | window capture (3-4 frames) | view capture (4 frames) |
+  |-------|-------------------------------------------|------------------------------|--------------------------|
+  | 1 | 15.85 ms | 14.20 ms | 14.01 ms |
+  | 2 | 16.53 ms | 13.88 ms | 15.18 ms |
+  | 3 | 14.44 ms | 13.88 ms | 13.88 ms |
+  | 4 | 14.65 ms | 13.93 ms | 14.01 ms |
+
+  In every round the longest frame with no capture in progress is higher than the longest during either
+  capture. The run draws at about 7 ms a frame (measured separately: 143 fps over one three-second window on a
+  quieter moment), so a frame that misses one display refresh is 13.89 ms and the 13.9 ms limit has no
+  headroom at all over a single skipped refresh.
+
+**What loaded the PC.** The owner's own programs, not agents: JagexLauncher, Steam and two steamwebhelpers,
+Discord, Chrome and msedgewebview2, with the machine at 55-77% total through the measurement. The PC cannot be
+made quiet by an agent, and T10 requires a miss to be repeated in a quieter window before it counts.
+
+**Parked as Q2, T10 blocked.** The capture half of criterion 2 is met and recorded above. The frame half is
+over the limit by a hair, on a busy PC, for a reason that is the windowed host's pacing and not the capture -
+which this goal excludes from diagnosis and repair (goal.md:61-64), and which `m4-d3d12-frame-budget`'s own
+summary already describes ("the limit is met on an idle PC; a busy PC still stalls now and then"). Reading the
+criterion as met would be loosening a performance budget, which is the owner's alone. **No budget was
+loosened, no baseline re-recorded, no test weakened, nothing skipped.** The exact commands for the quiet-window
+run are in Q2's context and in the script's own header.
+
+**Notes for review added by this task.** `.github/sample-control.ps1` (CI: the per-picture timing it prints
+and the `-Visible` switch the owner's PC run needs) and `src/Economicon.Host/PublicAPI.Unshipped.txt` (the
+declared public API: `GameHost.FramesInFlight` and `GameHost.CompletedFrame`, the two readings a caller
+collecting every frame interval needs). The `gate-rest.slnf`, `ci.yml` and the Render and Session API notes
+are earlier tasks' and the merge's.
+
+**Follow-ups** (not tasks): the sample's report still says `frames: 4` for a controlled run, that being the
+number of frames it draws before reporting rather than the number it drew; `host.render.submittedFrame` in the
+same report is accurate, so nothing is hidden. The three earlier sessions' follow-ups still stand.

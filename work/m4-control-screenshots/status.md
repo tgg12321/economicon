@@ -1,3 +1,3 @@
-**Now:** Live control and screenshots work on all three systems; timing them on your PC is left
-**Health:** on-track
-**Updated:** 2026-12-23T21:42:37Z
+**Now:** Pictures are proven fast; the smoothness number needs your PC quiet for a minute
+**Health:** stuck
+**Updated:** 2026-12-24T04:40:13Z

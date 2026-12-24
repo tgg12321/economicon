@@ -206,3 +206,33 @@ prove two systems and leave the third to the merge. (c) Change which events brin
 owner's rule from 2026-12-22, made because branches waited on hosted Macs.
 **Answer:** Start one now (orchestrator, under the owner's standing approval of recommendations, 2026-12-23).
 Run 51413053476; what it found and the run after the fix are in progress.md.
+
+## Q2 (T10, 2026-12-24): Can the timing run have your PC to itself for a few minutes?
+**Decision:** Shall the picture timing be measured again with nothing else of yours running?
+**Why it matters:** With your browser, chat and game launcher going, the window drops a picture every second or two whether or not anything is being saved, so the last number this work needs cannot be read.
+**Choices:**
+- **Give it a quiet few minutes** (recommended): You close your other programs once and say so. The run takes about a minute and finishes the last open item of this work.
+- **Take what has been measured**: Saving a picture is proven fast and proven to cost the drawing nothing, and the smoothness number stays unproven on your PC until some later work measures it.
+- **Say what the smoothness number should mean**: The limit is exactly one skipped screen refresh on your monitor, so the smallest wobble reads as a miss. You could say a single skipped refresh is allowed.
+**Recommendation:** The run is short and settles the one thing left. Everything else of this work is measured, green and pushed, so a quiet minute is all that is missing.
+**Question:** T10 asks that no frame exceed 13.9 ms while a 2560x1440 capture is taken on the owner's PC.
+Measured over eleven controlled runs tonight, the longest frame during a capture is 13.83 to 15.18 ms, and
+the longest frame over the same run with no capture at all is 14.21 to 16.53 ms. Other programs of the
+owner's (JagexLauncher, Steam, Discord, Chrome, Edge) used 23% to 80% of the PC throughout, and the
+frames come at about 7 ms, so one skipped refresh is 13.89 ms and leaves the 13.9 ms limit no headroom.
+Is the criterion to be read on a quiet PC, and who makes it quiet?
+**Context:** The capture half of the criterion is met with room to spare: a 2560x1440 picture is closed on
+disk 34 to 58 ms after the request was accepted, where it has 1000 ms. The frame half is where the numbers
+sit on the line. The capture is not the cause: a 64x36 picture reports the same 13.87 to 13.93 ms longest
+frame as a 2560x1440 one, and in every round of a paired run the longest frame with no capture in progress
+(over ~180 frames) was higher than the longest during the two captures (over 3 to 4 frames each). The
+windowed host's own pacing under load is the cause, which this goal excludes from diagnosis and repair
+(`work/m4-control-screenshots/goal.md:61-64`); `work/m4-d3d12-frame-budget/summary.md` says of its own fix
+"the limit is met on an idle PC; a busy PC still stalls now and then, as it did before". All the numbers,
+the machine and the commands are in progress.md under T10.
+**Options:** (a) The owner closes his own programs once and an agent re-runs the two documented lines; the
+criterion is then read on a quiet PC, which is what "repeated in a quieter window" in T10 asks for. (b) Leave
+the frame half unproven here and record it as a follow-up for the frame-bench goal, which owns combined-load
+frame evidence. (c) Read the limit as "no more than one skipped refresh", which would make tonight's capture
+numbers pass; that is loosening a performance budget and is the owner's alone.
+**Answer:** _(owner)_
