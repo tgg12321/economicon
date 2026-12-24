@@ -52,6 +52,11 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
     // started. No command buffer means no frame is running.
     private SDL_GPUCommandBuffer* _commands;
+
+    // The thread that opened the running frame. Another thread may create or write a texture while a frame is
+    // open - the thread a scene rasterizes its glyphs on does - and its wait for the handoff is its own and
+    // not a frame's (progress.md, T16).
+    private int _frameThread;
     private OffscreenTarget? _target;
     private WindowTarget? _presentTo;
     private long _started;
@@ -170,6 +175,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _commands = commands;
+        _frameThread = Environment.CurrentManagedThreadId;
         _target = target;
         _presentTo = null;
         _started = started;
