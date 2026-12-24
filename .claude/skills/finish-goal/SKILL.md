@@ -6,10 +6,10 @@ argument-hint: <goal-folder-name>
 
 # Finish a goal
 
-1. Confirm every task in `work/$ARGUMENTS/plan.json` passes and `pwsh -NoProfile -File scripts/check.ps1 -Full`
-   is green on `goal/$ARGUMENTS`. CI on the branch head must be green too before you write the summary; do
-   not wait for it here, the adversary runs meanwhile (re-run a job the hosted queue cancelled; a real
-   failure becomes a task, as in step 3).
+1. Confirm every task in `work/$ARGUMENTS/plan.json` passes and `pwsh -NoProfile -File scripts/check.ps1` is
+   green on `goal/$ARGUMENTS`. The full check runs on CI, on the pull request step 6 opens. Run
+   `scripts/check.ps1 -Full` here too only when the goal changed what the graphics card draws (workflow doc,
+   *Review once per goal*).
 2. Rewrite `status.md` first (workflow doc, *Write for the owner*; e.g. `**Now:** In final review before it
    comes to you`), and commit it, so the adversary checks it with the rest. Then run the `adversary` agent on
    the goal, in the foreground, and wait for its report. Give it the goal folder
@@ -39,8 +39,9 @@ argument-hint: <goal-folder-name>
    Go on to step 5 when the adversary says SHIP, when its remaining findings are all recorded disagreements,
    or when this was the second round. After a second round that still found real problems, add no tasks: list
    the findings in the summary and give it the status "needs owner".
-5. First wait for CI on the branch head (`gh run watch`). If a job really failed, add a task for it and end
-   the session as in step 4 (after round 2: list it in the summary with the status "needs owner").
+5. If CI has already finished on the branch and a job really failed, add a task for it and end the session as
+   in step 4 (after round 2: list it in the summary with the status "needs owner"). Do not wait for a run: the
+   pull request is not merged until its own is green, and a failure there comes back as a task.
    Then write `work/$ARGUMENTS/summary.md` for the owner. Under its `# ` title (the goal's plain *Name*) it starts
    with the owner layer, in plain words (workflow doc, *Write for the owner*):
 
@@ -61,7 +62,7 @@ argument-hint: <goal-folder-name>
    - every assumption made (the `A` entries in questions.md): the question and what was chosen, one line each,
      so the owner can reverse any of them;
    - the decision records in progress.md, one line each;
-   - the noteworthy entries under "Notes for review" in the `check.ps1 -Full` output (a suppressed warning, a
+   - the noteworthy entries under "Notes for review" in the `check.ps1` output (a suppressed warning, a
      changed setting, CI or golden file, a removed, renamed or skipped test), one line each with its reason
      from progress.md. They go here, not under *Before you merge*, unless the owner must act on one;
    - questions still parked (the `Q` entries without an answer) and follow-ups;
