@@ -15,7 +15,7 @@ public class IdleGameReportTests
     private static IdleGameReport AReport(int frames = 8, long requested = 4, long tick = 12) =>
         new("/content/IdleGame/pack", ["idle"], Seed: 1, Width: 640, Height: 360, Visible: false, frames,
             requested, tick, GpuBackend: "vulkan", Host: """{"hostFrame":8}""", TheWorkshopsDrawn,
-            TheReadingsShown);
+            TheReadingsShown, TheSavesShown);
 
     /// <summary>A frame that drew three workshops, each on its own patch of yard, in one batch of each.</summary>
     private static WorkshopsDrawn TheWorkshopsDrawn =>
@@ -26,6 +26,17 @@ public class IdleGameReportTests
     private static ReadingsShown TheReadingsShown =>
         new(ShownTick: 11, Purse: 250, Goods: 3, Kinds: 3, Upgrades: 3, Bought: 1, ShownGood: 0,
             ShownPrice: 7.5, PricePoints: 11);
+
+    /// <summary>
+    /// What the saving came to: where the slots live, how often the game saves itself, and what two of the
+    /// four slots hold - one a save and one nothing.
+    /// </summary>
+    private static SavesShown TheSavesShown =>
+        new("/saves", AutosaveSeconds: 60, Written: 2, Failure: null,
+            [
+                new SavedSlot(Slot: 0, Tick: 11, new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.Zero), Bytes: 4096, Refused: null),
+                new SavedSlot(Slot: 1, Tick: null, WrittenAt: null, Bytes: 0, Refused: null),
+            ]);
 
     [Test]
     public void ToJson_OfARunThatPlayed_CarriesEveryFieldAndTheHostsReportWhole()
@@ -151,5 +162,35 @@ public class IdleGameReportTests
         var report = AReport(frames, requested, tick);
 
         Assert.That(report.Played, Is.EqualTo(played));
+    }
+
+    /// <summary>
+    /// What the saving adds to the report: where the slots live, how often the game saves itself, how many
+    /// saves were written, and the tick and the time of every slot. An agent reads which slot holds what
+    /// without loading any of them (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void ToJson_OfARunThatSaved_NamesTheFolderTheIntervalAndWhatEverySlotHolds()
+    {
+        using var json = JsonDocument.Parse(AReport().ToJson());
+
+        var saves = json.RootElement.GetProperty("saves");
+        var slots = saves.GetProperty("slots").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(saves.GetProperty("folder").GetString(), Is.EqualTo("/saves"));
+            Assert.That(saves.GetProperty("autosaveSeconds").GetInt32(), Is.EqualTo(60));
+            Assert.That(saves.GetProperty("written").GetInt64(), Is.EqualTo(2));
+            Assert.That(saves.GetProperty("failure").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(slots, Has.Length.EqualTo(2));
+            Assert.That(slots[0].GetProperty("slot").GetInt32(), Is.Zero);
+            Assert.That(slots[0].GetProperty("tick").GetInt64(), Is.EqualTo(11));
+            Assert.That(
+                slots[0].GetProperty("writtenAt").GetDateTime(),
+                Is.EqualTo(new DateTime(2026, 12, 24, 9, 30, 0, DateTimeKind.Utc)));
+            Assert.That(slots[0].GetProperty("bytes").GetInt64(), Is.EqualTo(4096));
+            Assert.That(slots[1].GetProperty("tick").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(slots[1].GetProperty("writtenAt").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
     }
 }

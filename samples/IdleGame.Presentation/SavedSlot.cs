@@ -2,11 +2,11 @@
 
 using System.Text.Json;
 
-namespace IdleGame.Run;
+namespace IdleGame.Presentation;
 
 /// <summary>
-/// What one save slot holds, as a browser lists it: read off the head of the file, with no world built and
-/// nothing restored.
+/// What one save slot holds, as a screen lists it and an agent reads it: taken from the head of the slot's
+/// file, with no world built and nothing restored.
 /// </summary>
 /// <param name="Slot">Which slot this is.</param>
 /// <param name="Tick">The tick the game was at, or null for a slot holding nothing or holding a refused file.</param>
@@ -15,7 +15,7 @@ namespace IdleGame.Run;
 /// <param name="Refused">
 /// What is wrong with the file, naming the slot, or null where the slot holds a save this build reads.
 /// </param>
-internal sealed record SavedSlot(int Slot, long? Tick, DateTimeOffset? WrittenAt, long Bytes, string? Refused)
+public sealed record SavedSlot(int Slot, long? Tick, DateTimeOffset? WrittenAt, long Bytes, string? Refused)
 {
     /// <summary>Writes the slot as one JSON object, which is how an agent reads what a slot holds.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>

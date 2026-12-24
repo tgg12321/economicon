@@ -216,7 +216,7 @@ internal sealed class SavedGames : IDisposable
     /// <summary>Writes the saves already asked for, ends the saving thread and lets its wait go.</summary>
     public void Dispose()
     {
-        this.WaitForTheSavesAskedFor();
+        WaitForTheSavesAskedFor();
         _waiting.Dispose();
     }
 
@@ -232,7 +232,7 @@ internal sealed class SavedGames : IDisposable
         }
         catch (Exception failure)
         {
-            this.Failure = failure;
+            Failure = failure;
         }
     }
 

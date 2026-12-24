@@ -27,12 +27,18 @@ public class IdleGameArgumentsTests
     public void Parse_OfEveryOption_ReadsThemAll()
     {
         var arguments = IdleGameArguments.Parse(
-            ["--ticks", "3", "--seed", "7", "--size", "640x360", "--report", "run.json"], out var error);
+            [
+                "--ticks", "3", "--seed", "7", "--size", "640x360", "--report", "run.json",
+                "--saves", "slots", "--autosave-seconds", "30", "--save-slot", "2",
+            ],
+            out var error);
 
         Assert.Multiple(() =>
         {
             Assert.That(error, Is.Empty);
-            Assert.That(arguments, Is.EqualTo(new IdleGameArguments(3, 7, 640, 360, "run.json")));
+            Assert.That(
+                arguments,
+                Is.EqualTo(new IdleGameArguments(3, 7, 640, 360, "run.json", "slots", 30, 2)));
         });
     }
 
@@ -43,6 +49,12 @@ public class IdleGameArgumentsTests
     [TestCase("--size", "640")]
     [TestCase("--size", "0x360")]
     [TestCase("--size", "99999x360")]
+    [TestCase("--autosave-seconds", "-1")]
+    [TestCase("--autosave-seconds", "90000")]
+    [TestCase("--autosave-seconds", "often")]
+    [TestCase("--save-slot", "4")]
+    [TestCase("--save-slot", "-1")]
+    [TestCase("--save-slot", "first")]
     [TestCase("--colour", "red")]
     public void Parse_OfAValueARunDoesNotTake_NamesThatOptionAndTheUsage(string option, string value)
     {

@@ -30,6 +30,10 @@ namespace IdleGame.Presentation;
 /// What the game's screens were showing: the tick the numbers came from, the purse, how much content there
 /// is to show, and what the price chart holds.
 /// </param>
+/// <param name="Saves">
+/// What the run's saving came to: where the slots live, how often the game saves itself, how many saves
+/// were written and what every slot holds.
+/// </param>
 /// <param name="Host">
 /// The host's own frame report as it wrote it: the frame counted, the publication ticks its views read, the
 /// orders it refused and the pumped and response frames of injected input. Nested whole, so the run adds
@@ -48,7 +52,8 @@ public sealed record IdleGameReport(
     string? GpuBackend,
     string Host,
     WorkshopsDrawn Workshops,
-    ReadingsShown Readings)
+    ReadingsShown Readings,
+    SavesShown Saves)
 {
     /// <summary>
     /// Whether the run played the game it was asked for: it drew at least one frame and its world reached the
@@ -83,6 +88,7 @@ public sealed record IdleGameReport(
             json.WriteBoolean("played", this.Played);
             this.Workshops.Write(json, "workshops");
             this.Readings.Write(json, "readings");
+            this.Saves.Write(json, "saves");
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
             json.WritePropertyName("host");

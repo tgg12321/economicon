@@ -14,17 +14,24 @@ namespace IdleGame.Run;
 /// <param name="Width">How wide the window is, in pixels.</param>
 /// <param name="Height">How tall the window is, in pixels.</param>
 /// <param name="Report">The file the report is written to as well as to standard output, or null for none.</param>
+/// <param name="Saves">The folder the save slots live in, or null for where this system keeps a game's data.</param>
+/// <param name="AutosaveSeconds">How often the game saves itself, or zero to leave its own timer off.</param>
+/// <param name="SaveSlot">The slot the run saves to once it has played, or null to save none by hand.</param>
 internal sealed record IdleGameArguments(
     long Ticks,
     int Seed,
     int Width,
     int Height,
-    string? Report = null)
+    string? Report = null,
+    string? Saves = null,
+    int AutosaveSeconds = IdleGameArguments.DefaultAutosaveSeconds,
+    int? SaveSlot = null)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: IdleGame.Run [--ticks <whole number>] [--seed <whole number>]"
-        + " [--size <width>x<height>] [--report <file.json>]";
+        + " [--size <width>x<height>] [--report <file.json>] [--saves <folder>]"
+        + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>]";
 
     /// <summary>
     /// How many ticks of the game a run plays when the line does not name a number: one, which is what shows
@@ -34,6 +41,18 @@ internal sealed record IdleGameArguments(
 
     /// <summary>The fewest ticks a run plays: a run whose world never ticked never played the game.</summary>
     public const long FewestTicks = 1;
+
+    /// <summary>
+    /// How often the game saves itself when the line names no interval: every minute
+    /// (work/m7-idle-game/progress.md, T4).
+    /// </summary>
+    public const int DefaultAutosaveSeconds = 60;
+
+    /// <summary>
+    /// The longest interval a line may ask the game to save itself at: a day, past which an interval is
+    /// almost certainly a mistyped number rather than a game meant to save once.
+    /// </summary>
+    public const int LongestAutosaveSeconds = 24 * 60 * 60;
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
@@ -85,7 +104,16 @@ internal sealed record IdleGameArguments(
     }
 
     // What was wrong with one option and its value, or null when it was read into arguments.
-    private static string? Read(string option, string value, ref IdleGameArguments arguments)
+    private static string? Read(string option, string value, ref IdleGameArguments arguments) => option switch
+    {
+        "--ticks" or "--seed" or "--size" => ReadWhatIsPlayed(option, value, ref arguments),
+        "--report" or "--saves" or "--autosave-seconds" or "--save-slot" =>
+            ReadWhereItsFilesGo(option, value, ref arguments),
+        _ => $"The option '{option}' is not one a run takes.",
+    };
+
+    // The options that say what game is played and how big a window it is drawn into.
+    private static string? ReadWhatIsPlayed(string option, string value, ref IdleGameArguments arguments)
     {
         switch (option)
         {
@@ -102,13 +130,33 @@ internal sealed record IdleGameArguments(
             case "--size" when TryReadSize(value, out var width, out var height):
                 arguments = arguments with { Width = width, Height = height };
                 return null;
-            case "--size":
+            default:
                 return $"--size needs <width>x<height>, each from {SmallestSide} to {LargestSide} pixels. Got: '{value}'.";
+        }
+    }
+
+    // The options that say where the run's own files go and how often it saves itself.
+    private static string? ReadWhereItsFilesGo(string option, string value, ref IdleGameArguments arguments)
+    {
+        switch (option)
+        {
             case "--report":
                 arguments = arguments with { Report = value };
                 return null;
+            case "--saves":
+                arguments = arguments with { Saves = value };
+                return null;
+            case "--autosave-seconds" when TryReadWholeNumber(value, out var seconds, 0)
+                && seconds <= LongestAutosaveSeconds:
+                arguments = arguments with { AutosaveSeconds = seconds };
+                return null;
+            case "--autosave-seconds":
+                return $"--autosave-seconds needs a whole number from 0 to {LongestAutosaveSeconds}. Got: '{value}'.";
+            case "--save-slot" when TryReadWholeNumber(value, out var slot, 0) && slot < SaveSlots.SlotCount:
+                arguments = arguments with { SaveSlot = slot };
+                return null;
             default:
-                return $"The option '{option}' is not one a run takes.";
+                return $"--save-slot needs a whole number from 0 to {SaveSlots.SlotCount - 1}. Got: '{value}'.";
         }
     }
 

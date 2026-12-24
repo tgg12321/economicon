@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Persistence;
 using Economicon.Sim;
+using IdleGame.Presentation;
 
 namespace IdleGame.Run;
 
@@ -43,14 +45,12 @@ internal sealed class SaveSlots
     private const string GameFolder = "IdleGame";
     private const string SavesFolder = "saves";
 
-    private readonly string _folder;
-
     /// <summary>The slots in <paramref name="folder"/>, which is made when the first save is written.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="folder"/> is null.</exception>
     public SaveSlots(string folder)
     {
         ArgumentNullException.ThrowIfNull(folder);
-        _folder = folder;
+        Folder = folder;
     }
 
     /// <summary>
@@ -81,14 +81,14 @@ internal sealed class SaveSlots
     }
 
     /// <summary>The folder these slots live in.</summary>
-    public string Folder => _folder;
+    public string Folder { get; }
 
     /// <summary>The file slot <paramref name="slot"/> is kept in.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There is no such slot.</exception>
     public string FileOf(int slot)
     {
         ThrowIfNoSuchSlot(slot);
-        return Path.Combine(_folder, FormattableString.Invariant($"slot-{slot}.esav"));
+        return Path.Combine(Folder, string.Create(CultureInfo.InvariantCulture, $"slot-{slot}.esav"));
     }
 
     /// <summary>
@@ -107,7 +107,7 @@ internal sealed class SaveSlots
     {
         ArgumentNullException.ThrowIfNull(writeTheSave);
         ThrowIfNoSuchSlot(slot);
-        Directory.CreateDirectory(_folder);
+        Directory.CreateDirectory(Folder);
         var file = FileOf(slot);
         var writing = file + WhileItIsWritten;
         try
@@ -168,7 +168,7 @@ internal sealed class SaveSlots
         var file = FileOf(slot);
         if (!File.Exists(file))
         {
-            return $"Slot {slot} holds no save.";
+            return string.Create(CultureInfo.InvariantCulture, $"Slot {slot} holds no save.");
         }
 
         try
@@ -179,7 +179,7 @@ internal sealed class SaveSlots
         }
         catch (ByteFormatException notASave)
         {
-            return $"Slot {slot} is not a save of this game: {notASave.Message}";
+            return string.Create(CultureInfo.InvariantCulture, $"Slot {slot} is not a save of this game: {notASave.Message}");
         }
         catch (InvalidOperationException notThisWorld)
         {

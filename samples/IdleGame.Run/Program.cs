@@ -104,15 +104,32 @@ internal static class Program
     {
         using var game = IdleGameRun.Open(arguments, content);
         var waited = Stopwatch.StartNew();
+        var savesWanted = arguments.SaveSlot is null ? 0 : 1;
+        var askedForTheSave = false;
         while (!game.StopRequested)
         {
             game.Frame();
-            if (game.HasPlayed(arguments.Ticks) || waited.Elapsed >= longestPlay)
+            var played = game.HasPlayed(arguments.Ticks);
+            if (played && !askedForTheSave && savesWanted > 0)
+            {
+                // Once, and only once the game has played what it was asked for, so the save holds a game
+                // that was really played rather than a world that had not started.
+                game.AskForASave(arguments.SaveSlot!.Value);
+                askedForTheSave = true;
+            }
+
+            // The save as well as the ticks: it is taken at a tick boundary and written on a thread of its
+            // own, so a run that stopped the moment it asked for one would stop before the world's thread
+            // had taken it. The wait below bounds a game whose save never arrives.
+            if ((played && game.SavesWritten >= savesWanted) || waited.Elapsed >= longestPlay)
             {
                 game.RequestStop();
             }
         }
 
+        // Before the report, so a run that stopped while a save was in flight does not report fewer saves
+        // than it wrote. Nothing is asked for after this.
+        game.WaitForTheSavesAskedFor();
         return game.Report();
     }
 

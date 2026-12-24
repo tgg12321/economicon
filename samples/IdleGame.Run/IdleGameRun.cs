@@ -56,6 +56,8 @@ internal sealed class IdleGameRun : IDisposable
     private readonly WorkshopsView _workshops;
     private readonly GameReadings _readings;
     private readonly PriceHistory _prices;
+    private readonly SaveSlots _slots;
+    private readonly SavedGames _saves;
     private readonly string _contentRoot;
 
     // The last frame's counts, copied out of the report the renderer refills every frame.
@@ -66,7 +68,8 @@ internal sealed class IdleGameRun : IDisposable
 
     private IdleGameRun(
         JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, WorkshopsView workshops,
-        GameReadings readings, PriceHistory prices, string contentRoot, IdleGameArguments arguments)
+        GameReadings readings, PriceHistory prices, SaveSlots slots, SavedGames saves, string contentRoot,
+        IdleGameArguments arguments)
     {
         _log = log;
         _metrics = metrics;
@@ -75,6 +78,8 @@ internal sealed class IdleGameRun : IDisposable
         _workshops = workshops;
         _readings = readings;
         _prices = prices;
+        _slots = slots;
+        _saves = saves;
         _contentRoot = contentRoot;
         this.Arguments = arguments;
     }
@@ -143,7 +148,7 @@ internal sealed class IdleGameRun : IDisposable
         var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(capacity: 8);
         var packs = OpenThePacks(contentRoot);
-        var (defs, rules, materials) = TheContent(packs);
+        var (defs, rules, materials, fingerprint) = TheContent(packs);
 
         // The look is read here, on the thread that opened the packs, and the view is handed the table it
         // resolves a material from: reading packs is heavy one-off work and never belongs on the thread that
@@ -151,31 +156,23 @@ internal sealed class IdleGameRun : IDisposable
         var workshops = new WorkshopsView(
             MostWorkshops, PublicationHandover<long>.MinimumBufferCount, materials);
 
-        // What a screen shows and what a price chart plots, sized from the content that was just read: a
-        // pack that brings a good, a kind of workshop or an upgrade of its own is shown like any other.
-        var readings = new GameReadings(
-            PublicationHandover<long>.MinimumBufferCount,
-            defs.AllOf<GoodDef>().Length,
-            defs.AllOf<WorkshopKindDef>().Length,
-            [.. defs.AllOf<UpgradeDef>().Select(upgrade => upgrade.Def.Cost)]);
+        var readings = TheReadings(defs);
         var prices = new PriceHistory();
         prices.Follow(readings);
-        var host = new GameHost(
-            log,
-            // Room for every workshop a game stands, which is the most sprites one frame of it draws.
-            new RendererSettings(
-                FramesInFlight: 2, MostWorkshops, RendererSettings.DefaultUploadBytesPerFrame),
-            arguments.Width,
-            arguments.Height,
-            windowTitle: null,
-            visible: false,
-            focusable: false,
-            art: new PackArt(packs.Lookup).Open);
+        var host = TheHost(log, packs, arguments);
+
+        // The saving is made inside the build below, on the thread that owns the world, because the first
+        // copy of the world is taken there, between two ticks. StartSimulation has run that build by the
+        // time it returns, so what it made is here to keep.
+        var slots = new SaveSlots(arguments.Saves ?? SaveSlots.DefaultFolder);
+        SavedGames? saves = null;
         host.StartSimulation(
             Workers,
             OrderCapacity,
             OrderPayloadBytes,
-            jobs => TheGame(log, metrics, defs, rules, arguments.Seed, jobs, host, workshops, readings));
+            jobs => TheGame(
+                log, metrics, defs, rules, arguments.Seed, jobs, host, workshops, readings, slots,
+                fingerprint, TimeSpan.FromSeconds(arguments.AutosaveSeconds), out saves));
 
         // After the simulation has started, because that is where the host's map of actions to commands is
         // made: from here a click on a bound button, and a key bound to the same action, queue one order.
@@ -185,8 +182,8 @@ internal sealed class IdleGameRun : IDisposable
         host.OpenView(PriceChart, frame => frame.ReportBinding(
             prices.Record(readings.ShownTick) ? 1 : 0, rowsCompared: 0, rowsRebuilt: 0));
         return new IdleGameRun(
-            log, metrics, packs, host, workshops, readings, prices, TheContentRootUnder(contentRoot),
-            arguments);
+            log, metrics, packs, host, workshops, readings, prices, slots, saves!,
+            TheContentRootUnder(contentRoot), arguments);
     }
 
     /// <summary>
@@ -195,6 +192,10 @@ internal sealed class IdleGameRun : IDisposable
     /// </summary>
     public FrameReport Frame()
     {
+        // Before the frame and on this thread: the wall clock is read here and never inside the simulation,
+        // so what the world runs stays the same on every machine. The ask costs a clock reading and the
+        // copying happens on the world's own thread at the next tick boundary.
+        _saves.AskIfItIsTime();
         var drawn = _host.NextFrame(Background);
         this.Frames++;
 
@@ -209,6 +210,30 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>Asks the run to stop. The frame loop leaves at the frame it is on.</summary>
     public void RequestStop() => _host.RequestStop();
+
+    /// <summary>
+    /// Asks for a save of <paramref name="slot"/>, taken at the next tick boundary and written on the
+    /// saving thread. Called from the thread that draws; it waits for nothing.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such slot.</exception>
+    public void AskForASave(int slot) => _saves.AskForASave(slot);
+
+    /// <summary>How many saves the run has written in full.</summary>
+    public long SavesWritten => _saves.Written;
+
+    /// <summary>
+    /// Waits for the saves already asked for to be written, which a program does before it reports: a run
+    /// that stopped while a save was in flight would otherwise report fewer saves than it wrote.
+    /// </summary>
+    public void WaitForTheSavesAskedFor() => _saves.WaitForTheSavesAskedFor();
+
+    /// <summary>What the slots hold, read off the head of each file with nothing restored.</summary>
+    public SavesShown Saves() =>
+        new(_slots.Folder,
+            this.Arguments.AutosaveSeconds,
+            _saves.Written,
+            _saves.Failure?.Message,
+            _slots.List());
 
     /// <summary>What the run has drawn and how far the game got, as a report an agent reads.</summary>
     public IdleGameReport Report() =>
@@ -242,15 +267,45 @@ internal sealed class IdleGameRun : IDisposable
                 _readings.BoughtUpgrades,
                 _readings.ChosenGood,
                 (double)_readings.ShownPrice,
-                _prices.PointsHeld));
+                _prices.PointsHeld),
+            Saves());
 
     public void Dispose()
     {
-        // The host first: it stops the simulation that reads the packs' content and writes to the log.
+        // The saving first: its thread holds a copy of the world and writes to a disk, and the host below
+        // stops the simulation whose tick boundaries hand that copy over.
+        _saves.Dispose();
+
+        // The host next: it stops the simulation that reads the packs' content and writes to the log.
         _host.Dispose();
         _packs.Dispose();
         _metrics.Dispose();
         _log.Dispose();
+    }
+
+    // What a screen shows and what a price chart plots, sized from the content that was just read: a pack
+    // that brings a good, a kind of workshop or an upgrade of its own is shown like any other.
+    private static GameReadings TheReadings(DefDatabase defs) =>
+        new(PublicationHandover<long>.MinimumBufferCount,
+            defs.AllOf<GoodDef>().Length,
+            defs.AllOf<WorkshopKindDef>().Length,
+            [.. defs.AllOf<UpgradeDef>().Select(upgrade => upgrade.Def.Cost)]);
+
+    // The window the frames are drawn into, hidden and taking the keyboard from nothing.
+    private static GameHost TheHost(JsonLinesLog log, PackSet packs, IdleGameArguments arguments)
+    {
+        // Room for every workshop a game stands, which is the most sprites one frame of it draws.
+        var renderer = new RendererSettings(
+            FramesInFlight: 2, MostWorkshops, RendererSettings.DefaultUploadBytesPerFrame);
+        return new GameHost(
+            log,
+            renderer,
+            arguments.Width,
+            arguments.Height,
+            windowTitle: null,
+            visible: false,
+            focusable: false,
+            art: new PackArt(packs.Lookup).Open);
     }
 
     /// <summary>Where the game's own pack sits under a content folder.</summary>
@@ -280,13 +335,15 @@ internal sealed class IdleGameRun : IDisposable
     }
 
     // Everything the packs say, read once on the thread that opened them: the defs and rules the world is
-    // built from, and the material defs a frame draws the yard with.
-    private static (DefDatabase Defs, CompiledRules Rules, PackMaterials Materials) TheContent(PackSet packs)
+    // built from, the material defs a frame draws the yard with, and the fingerprint of the lot, which is
+    // what a save of this game records so a load can say what it was saved with and what it needs.
+    private static (DefDatabase Defs, CompiledRules Rules, PackMaterials Materials, ContentFingerprint Fingerprint)
+        TheContent(PackSet packs)
     {
         IModule[] modules = [new IdleModule(), new IdleLookModule()];
+        var defTypes = ModuleDefTypes.Of(modules);
         var materials = new PackMaterials();
-        var content = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load);
+        var content = ContentLoad.Of(packs, defTypes, ModuleRuleValues.Of(modules), materials.Load);
         if (!content.Ok)
         {
             throw new InvalidOperationException(
@@ -294,7 +351,16 @@ internal sealed class IdleGameRun : IDisposable
                 + string.Join("; ", content.Errors.Select(error => error.Message)));
         }
 
-        return (content.Database!, content.Rules, materials);
+        // Taken here, while the pack set is still open: the fingerprint is of the load and the packs
+        // together, and the packs bring no code of their own, so a save of this game names its packs and
+        // their versions (docs/formats/save-file.md, *A save says what it needs*).
+        var fingerprint = ContentFingerprint.Of(
+            content,
+            packs,
+            defTypes,
+            [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))],
+            []);
+        return (content.Database!, content.Rules, materials, fingerprint);
     }
 
     // The world and the session behind it, built on the thread that owns the world, which is where a
@@ -308,7 +374,11 @@ internal sealed class IdleGameRun : IDisposable
         JobScheduler jobs,
         GameHost host,
         WorkshopsView workshops,
-        GameReadings readings)
+        GameReadings readings,
+        SaveSlots slots,
+        ContentFingerprint fingerprint,
+        TimeSpan autosave,
+        out SavedGames saves)
     {
         var world = new WorldBuilder([new IdleModule()])
         {
@@ -345,6 +415,19 @@ internal sealed class IdleGameRun : IDisposable
                 IdleModule.Restart,
             ],
         }.Build();
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+        // Here too, and not above: the first copy of the world is taken on the thread that owns it, between
+        // two ticks, which is the only place a snapshot may be taken at all.
+        saves = new SavedGames(world, session, slots, fingerprint, TimeProvider.System, autosave);
+
+        // The save is taken through the hook the host runs on the simulation thread after every tick that
+        // closed, which is the tick boundary a snapshot belongs at. The tick itself is not wanted: the copy
+        // carries the tick it was taken at.
+        var takeASaveIfOneWasAskedFor = saves.TakeWhatWasAskedFor;
+        return new SessionPort(
+            session.TryAdvance,
+            session.Submit,
+            () => session.Tick,
+            world.StateHashNow,
+            _ => takeASaveIfOneWasAskedFor());
     }
 }
