@@ -12,7 +12,7 @@ namespace SampleScene.Presentation;
 /// its content ID and played out of whatever pack the load order resolves that ID to. Nothing here reads a
 /// file or names a sample rate: the scene names sounds, their volume and their bus are a def's business, and
 /// the engine's public audio API plays them - which is the path a mod takes too
-/// (<c>samples/SampleSceneModPack</c> replaces the chime and turns its bus down without this file changing).
+/// (<c>samples/SampleSoundModPack</c> replaces the chime and turns its bus down without this file changing).
 /// </summary>
 /// <remarks>
 /// The simulation knows nothing of this. The chime is played from the frame that saw the press, the track
@@ -41,10 +41,10 @@ public sealed class SceneSounds : IDisposable
     }
 
     /// <summary>The chime a press of the scene's recolour plays, which a pack later in the load order may ship its own file for.</summary>
-    public static NamespacedId Chime => new("sample.scene:chime");
+    public static NamespacedId Chime => new("sample.sound:chime");
 
     /// <summary>The track that runs under the scene, streamed from its pack and looping.</summary>
-    public static NamespacedId Theme => new("sample.scene:theme");
+    public static NamespacedId Theme => new("sample.sound:theme");
 
     /// <summary>The mixer the scene plays into, which a host hands its sound device.</summary>
     public Mixer Mixer => _mixer;

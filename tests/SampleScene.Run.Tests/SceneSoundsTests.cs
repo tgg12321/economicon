@@ -12,7 +12,7 @@ namespace SampleScene.Run.Tests;
 
 /// <summary>
 /// The sample's sounds coming out of its packs, and a data-only mod reaching them (goal.md of engine-audio,
-/// *Mods*): the scene pack ships the chime and the track, the mod pack ships a chime of its own at the same
+/// *Mods*): the sound pack ships the chime and the track, the mod pack ships a chime of its own at the same
 /// path, adds a sound under its own name and patches the volume of the bus they play on. Every test renders
 /// the mix to memory and reads the samples, so sound is checked here with no device and nobody listening.
 /// </summary>
@@ -26,7 +26,7 @@ internal sealed class SceneSoundsTests
     // inside both files, which are 0.15 seconds each.
     private const int Frames = 64;
 
-    // What the scene pack's chime def asks for, and what the mod pack patches the effects bus to. A sound's
+    // What the sound pack's chime def asks for, and what the mod pack patches the effects bus to. A sound's
     // own volume and its bus's multiply, so the modded gain is the two together.
     private const float ChimeVolume = 0.5f;
     private const float ModdedEffectsVolume = 0.25f;
@@ -34,10 +34,10 @@ internal sealed class SceneSoundsTests
     // What the mod pack's added bell def asks for: full volume, so the bus's own is all that is left in it.
     private const float BellVolume = 1;
 
-    private static readonly NamespacedId Bell = new("sample.scene.mod:bell");
+    private static readonly NamespacedId Bell = new("sample.sound.mod:bell");
 
     [Test]
-    public void PlayTheChime_WithTheScenesOwnPacksAlone_PlaysTheScenePacksFileAtTheVolumeItsDefAsksFor()
+    public void PlayTheChime_WithTheScenesOwnPacksAlone_PlaysTheSoundPacksFileAtTheVolumeItsDefAsksFor()
     {
         using var packs = SampleSceneRun.OpenPacks(modded: false, Content);
         using var sounds = new SceneSounds(packs.Lookup);
@@ -50,7 +50,7 @@ internal sealed class SceneSoundsTests
             Assert.That(load.Ok, Is.True, Faults(load));
             Assert.That(
                 Mixed(sounds),
-                Is.EqualTo(Expected("SampleScenePack", "sample.scene", "chime.wav", ChimeVolume)).Within(1e-5f).AsCollection);
+                Is.EqualTo(Expected("SampleSoundPack", "sample.sound", "chime.wav", ChimeVolume)).Within(1e-5f).AsCollection);
         });
     }
 
@@ -70,7 +70,7 @@ internal sealed class SceneSoundsTests
             Assert.That(
                 mixed,
                 Is.EqualTo(Expected(
-                    "SampleSceneModPack", "sample.scene", "chime.wav", ChimeVolume * ModdedEffectsVolume))
+                    "SampleSoundModPack", "sample.sound", "chime.wav", ChimeVolume * ModdedEffectsVolume))
                     .Within(1e-5f).AsCollection);
 
             // The same ID, so a load that read the scene pack's file instead would pass the test above and
@@ -78,7 +78,7 @@ internal sealed class SceneSoundsTests
             Assert.That(
                 mixed,
                 Is.Not.EqualTo(Expected(
-                    "SampleScenePack", "sample.scene", "chime.wav", ChimeVolume * ModdedEffectsVolume))
+                    "SampleSoundPack", "sample.sound", "chime.wav", ChimeVolume * ModdedEffectsVolume))
                     .Within(1e-5f).AsCollection);
         });
     }
@@ -104,7 +104,7 @@ internal sealed class SceneSoundsTests
             Assert.That(
                 block,
                 Is.EqualTo(Expected(
-                    "SampleSceneModPack", "sample.scene.mod", "bell.wav", BellVolume * ModdedEffectsVolume))
+                    "SampleSoundModPack", "sample.sound.mod", "bell.wav", BellVolume * ModdedEffectsVolume))
                     .Within(1e-5f).AsCollection);
             Assert.That(refused.Exists, Is.False, "a load without the mod knows the mod's own sound");
             Assert.That(withoutIt.RefusalAt(0).Cause, Is.EqualTo(SoundRefused.UnknownSound));

@@ -36,21 +36,22 @@
          whatever opens the sample finds it next to itself exactly as it finds the base pack. -->
     <Content Include="../SampleScenePack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleScenePack/%(RecursiveDir)%(Filename)%(Extension)" />
-    <!-- The sound files those defs name, on the paths the sound loader derives from their IDs, and the note
-         beside them saying how each was made and under what licence. -->
-    <Content Include="../SampleScenePack/**/*.wav;../SampleScenePack/**/*.ogg;../SampleScenePack/audio/README.md"
+    <!-- The pack that holds what the scene sounds like, and the mod pack that changes it: the def files, the
+         sound files on the paths the sound loader derives from their IDs, and the note beside them saying how
+         each was made and under what licence. -->
+    <Content Include="../SampleSoundPack/**/*.json;../SampleSoundPack/**/*.wav;../SampleSoundPack/**/*.ogg;../SampleSoundPack/audio/README.md"
              CopyToOutputDirectory="PreserveNewest"
-             Link="samples/SampleScenePack/%(RecursiveDir)%(Filename)%(Extension)" />
-    <!-- The two halves of the data mod a modded run loads over those packs. They carry no code, so no project
+             Link="samples/SampleSoundPack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../SampleSoundModPack/**/*.json;../SampleSoundModPack/**/*.wav;../SampleSoundModPack/audio/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleSoundModPack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The halves of the data mod a modded run loads over those packs. They carry no code, so no project
          builds them and nothing else would put them beside the program. They ship from here, with the code that
          draws the scene, because everything that draws it needs them: the program and the pixel tests alike. -->
     <Content Include="../SampleDataMod/pack/**/*.json;../SampleDataMod/pack/**/*.png"
              CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleDataMod/pack/%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="../SampleSceneModPack/**/*.json" CopyToOutputDirectory="PreserveNewest"
-             Link="samples/SampleSceneModPack/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Content Include="../SampleSceneModPack/**/*.wav;../SampleSceneModPack/audio/README.md"
-             CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleSceneModPack/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The engine's own audio pack, which holds the volume buses the scene's sounds name, where a game puts
          it in its load order: beside its own content, read off disk exactly as a mod's pack is. -->

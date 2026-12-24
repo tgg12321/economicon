@@ -5,7 +5,7 @@
 [
   {
     "type": "engine:sound",
-    "id": "sample.scene:chime",
+    "id": "sample.sound:chime",
     "file": "chime.wav",
     "bus": "economicon.audio:effects",
     "volume": 0.5,
@@ -14,7 +14,7 @@
   },
   {
     "type": "engine:music",
-    "id": "sample.scene:theme",
+    "id": "sample.sound:theme",
     "file": "theme.ogg",
     "bus": "economicon.audio:music",
     "volume": 0.5,
