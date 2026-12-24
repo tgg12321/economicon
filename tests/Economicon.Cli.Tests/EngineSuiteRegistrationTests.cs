@@ -71,6 +71,7 @@ public class EngineSuiteRegistrationTests
             "engine:core-load-invariants",
             "engine:core-load-invariants-off",
             "engine:table-load",
+            "engine:screen-open-under-load",
         "engine:snapshot-diff",
         ];
 

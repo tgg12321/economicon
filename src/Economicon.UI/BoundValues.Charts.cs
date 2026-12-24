@@ -60,14 +60,17 @@ public sealed partial class BoundValues<TView>
     /// <param name="chart">The chart the rows are shown as bars in.</param>
     /// <param name="name">The name of the view model's list property.</param>
     /// <param name="column">Which column of a row holds the value a bar stands for.</param>
-    /// <param name="colour">The colour the bars are drawn in, alpha premultiplied, as a sprite's tint is.</param>
+    /// <param name="colour">
+    /// The colour the bars are drawn in, alpha premultiplied, as a sprite's tint is, or nothing to leave it
+    /// to the theme, which draws them in the accent of the chart's own style.
+    /// </param>
     /// <param name="rows">The view model's own reader of its list properties.</param>
     /// <exception cref="ArgumentException">
     /// The view model has no list property of that name, or that column holds text, which no bar can stand
     /// for.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The list's rows have no column of that number.</exception>
-    public void Charts(BarChartWidget chart, string name, int column, Rgba colour, BoundRows rows)
+    public void Charts(BarChartWidget chart, string name, int column, Rgba? colour, BoundRows rows)
     {
         ArgumentNullException.ThrowIfNull(chart);
         ArgumentNullException.ThrowIfNull(rows);
@@ -187,11 +190,11 @@ public sealed partial class BoundValues<TView>
     }
 
     private struct ShownBarChart(
-        BarChartWidget chart, RowSource rows, Rgba colour, int column, bool wholeColumn)
+        BarChartWidget chart, RowSource rows, Rgba? colour, int column, bool wholeColumn)
     {
         internal readonly BarChartWidget Chart = chart;
         internal readonly RowSource Rows = rows;
-        internal readonly Rgba Colour = colour;
+        internal readonly Rgba? Colour = colour;
         internal readonly int Column = column;
         internal readonly bool WholeColumn = wholeColumn;
         internal double[] Values = [];

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 
 namespace Economicon.UI;
 
@@ -11,6 +12,13 @@ namespace Economicon.UI;
 /// </summary>
 internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
 {
+    // The fields a fault about the strip points at, as a layout file writes them.
+    private const string HeadersField = "headers";
+
+    private const string HeaderHeightField = "headerHeight";
+
+    private const string HeaderPaddingField = "headerPadding";
+
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var tabs = tree.StateOf<TabsWidget>(widget);
@@ -49,6 +57,43 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     // A click on the header strip chooses a tab, so the tabs widget answers the pointer rather than letting
     // the click fall through. The chosen tab's own content is drawn over it and is found first where the two
     // overlap, so a button inside a tab still takes its own clicks.
+    protected internal override void ReportWhatItCannotUse(WrittenWidget written)
+    {
+        var strip = written.Written;
+        if (strip.Headers is not { Count: > 0 })
+        {
+            written.Report(
+                HeadersField,
+                ContentErrorKind.MissingField,
+                "A tabs widget shows one tab under each of its headers, so it is written with at least one "
+                    + "header and holds one widget per header.");
+        }
+
+        written.ReportASizeItCannotUse(
+            HeaderHeightField,
+            strip.HeaderHeight,
+            1,
+            "A tabs widget's headers stand in a strip along its top, so it is written with how high that "
+                + "strip is.");
+        written.ReportASizeItCannotUse(
+            HeaderPaddingField,
+            strip.HeaderPadding,
+            0,
+            "A tabs widget keeps each header's label this far from the sides of its own header.");
+    }
+
+    protected internal override object StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        return new TabsWidget(
+            [.. written.Headers!],
+            (int)written.HeaderHeight!.Pixels,
+            (int)(written.HeaderPadding?.Pixels ?? 0),
+            face,
+            pixelSize);
+    }
+
     /// <summary>Reports which tab is chosen and how many there are to choose from.</summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {

@@ -45,9 +45,15 @@ public class PresentationArchitectureTests
         "samples/IdleGame.Run",
     ];
 
-    // The two small programs that read settings out of a pack themselves and so carry a generated reader;
-    // and below them this assembly, read by the test that proves what that exemption is.
-    private static readonly string[] TheProgramsThatReadLookSettings = ["SampleScene.Run", "IdleGame.Run"];
+    // The presentation assemblies that read a def type of their own out of a pack and so carry a reader a
+    // source generator wrote: the samples' small programs, which read the look settings of what they
+    // draw, and the stand-in mod, which declares the def type carrying the properties of the widget kind it
+    // registers (work/m5-layout-files/progress.md, T7) - a def type a mod declares can be read only with
+    // metadata the mod's own assembly carries, or the engine would have to name it. And this assembly, read
+    // by the test that proves what that exemption is.
+    private static readonly string[] AssembliesThatReadADefTypeOfTheirOwn =
+        ["SampleScene.Run", "IdleGame.Run", "TestMod.Presentation"];
+
     private const string ThisAssembly = "Economicon.Quality.Tests";
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
@@ -248,12 +254,11 @@ public class PresentationArchitectureTests
     [TestCaseSource(nameof(PresentationAssemblies))]
     public void PresentationAssembly_HasNoStaticFieldOfItsOwn(string assembly)
     {
-        // A program reads the look settings of what it draws, and a def type can only be read with a reader a
-        // source generator writes, which keeps its options and the field names it reads in statics of its own
-        // (work/m4-sample/questions.md, A1). Those are the generator's and hold nothing the program decides;
-        // every other static field there is still the program's own and still fails here. Only a program is
-        // exempt: a presentation library that drew its look from a pack would have to be added here.
-        var generated = TheProgramsThatReadLookSettings.Contains(assembly, StringComparer.Ordinal)
+        // A def type can only be read with a reader a source generator writes, which keeps its options and
+        // the field names it reads in statics of its own (work/m4-sample/questions.md, A1). Those are the
+        // generator's and hold nothing the assembly decides; every other static field there is still the
+        // assembly's own and still fails here.
+        var generated = AssembliesThatReadADefTypeOfTheirOwn.Contains(assembly, StringComparer.Ordinal)
             ? PresentationAssembly.StaticFieldsOfAGeneratedJsonReader(assembly)
             : [];
 

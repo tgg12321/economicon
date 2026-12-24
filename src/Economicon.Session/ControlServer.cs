@@ -35,6 +35,11 @@ public sealed class ControlServer : IDisposable
     private static readonly TimeSpan AnswerPatience = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan EndPatience = TimeSpan.FromSeconds(2);
 
+    // As the serve ends: how long the clients still being answered are given, together, to read their last
+    // answers. A client reads late because its machine is short of memory or busy, and one cut off gets half
+    // an answer; one that never reads holds the end up by this long and no longer.
+    private static readonly TimeSpan LastAnswersPatience = TimeSpan.FromSeconds(10);
+
     private readonly string _runFolder;
     private readonly string _runId;
     private readonly TextWriter _error;
@@ -221,12 +226,13 @@ public sealed class ControlServer : IDisposable
             _connected.Clear();
         }
 
+        // A request the world ran is answered on the client's own thread, which a busy machine can leave
+        // waiting its turn: closing the stream before the answer is written would cut it off.
+        _ = SpinWait.SpinUntil(
+            () => !Array.Exists(connections, client => client.IsBeingAnswered), LastAnswersPatience);
+
         foreach (var client in connections)
         {
-            // A request the world ran is answered on the client's own thread, which a busy machine can leave
-            // waiting its turn: closing the stream before the answer is written would cut it off.
-            _ = SpinWait.SpinUntil(() => !client.IsBeingAnswered, EndPatience);
-
             // A client that has had its answer and gone closes the connection itself; one that stayed is
             // waiting for a request it will never send, and closing the stream is what ends that wait.
             if (!client.Thread.Join(AnswerPatience))
