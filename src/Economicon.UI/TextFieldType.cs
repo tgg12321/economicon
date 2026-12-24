@@ -9,8 +9,10 @@ namespace Economicon.UI;
 
 /// <summary>
 /// The <c>engine:text-field</c> kind: one line of text inside a face of its own, with the selection behind
-/// the characters it covers and the caret where it stands while the field holds the keyboard. The pointer
-/// places the caret and drags a selection out; Escape leaves the field.
+/// the characters it covers, a line under whatever an input method is still composing, and the caret where it
+/// stands while the field holds the keyboard. The pointer places the caret and drags a selection out; Escape
+/// leaves the field. Every colour and thickness of it is the resolved style of its kind
+/// (<see cref="WidgetTree.StyleOf"/>), falling back on the engine's neutral look.
 /// </summary>
 /// <remarks>
 /// Registered under <c>engine:number-field</c> as well, because a number field is typed in, pointed at and
@@ -27,46 +29,48 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
         return 1;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var field = tree.StateOf<TextFieldWidget>(widget);
         var glyphs = field.Glyphs;
-        var focused = tree.IsFocused(widget);
-        var looksLikeThis = looks.TextField;
-        var quads = 1 + (field.Editable.HasSelection ? 1 : 0) + (ACaretIsDrawn(focused, looksLikeThis) ? 1 : 0);
+        ref readonly var style = ref tree.StyleOf(widget);
+        var thickness = style.Thickness ?? NeutralLook.FieldLineThickness;
+        var caret = tree.IsFocused(widget) && thickness > 0;
+        var composing = field.Editable.IsComposing && thickness > 0;
+        var quads = 1 + (field.Editable.HasSelection ? 1 : 0) + (caret ? 1 : 0) + (composing ? 1 : 0);
         ThrowIfThereIsNoRoom(list, quads, glyphs.Length);
 
         // Text wider than the field hangs out of its box, so the field cuts it at its own edges rather than
         // at the clip of whatever container it sits in.
         var box = tree.ContentBoxOf(widget);
         list.ClipTo(tree.ClipOf(widget).IntersectedWith(tree.RectangleOf(widget)));
-        list.AddQuad(tree.RectangleOf(widget), TheFaceOf(field, looksLikeThis));
+        list.AddQuad(tree.RectangleOf(widget), TheFaceOf(field, style));
         if (field.Editable.HasSelection)
         {
-            list.AddQuad(TheSelectionIn(field, box), looksLikeThis.Selection);
+            list.AddQuad(TheSelectionIn(field, box), style.Accent ?? NeutralLook.SelectedRow);
         }
 
         if (glyphs.Length > 0)
         {
-            // The run's own area is what the clip is judged against, so it covers the whole text: a field
-            // scrolled on by a few characters starts its run left of its box and must not be dropped for it.
-            list.AddGlyphRun(
-                new LaidOutRect(
-                    box.X - field.Editable.ScrollInPixels, box.Y, field.TextWidth, box.Height),
-                field.PixelSize,
-                field.Enabled ? looksLikeThis.Text : looksLikeThis.DisabledText,
-                glyphs);
+            WriteTheText(field, box, style, list);
         }
 
-        if (ACaretIsDrawn(focused, looksLikeThis))
+        if (composing)
         {
-            list.AddQuad(TheCaretIn(field, box, looksLikeThis.CaretThickness), looksLikeThis.Caret);
+            list.AddQuad(
+                TheCompositionIn(field, box, thickness), style.Composition ?? NeutralLook.Composition);
+        }
+
+        if (caret)
+        {
+            list.AddQuad(TheCaretIn(field, box, thickness), style.Caret ?? NeutralLook.Caret);
         }
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Enabled;
+
+    protected internal override bool BlocksPointer(WidgetTree tree, int widget) => true;
 
     protected internal override bool TakesFocus(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Enabled;
@@ -180,8 +184,7 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
     /// caret where it landed, or selects a word when it is a second press inside the double-click time, each
     /// after it drags the selection out to where the pointer is now, and the release ends the drag.
     /// </summary>
-    protected internal override void TakeThePointer(
-        WidgetTree tree, int widget, PointerFrame frame, WidgetLooks looks)
+    protected internal override void TakeThePointer(WidgetTree tree, int widget, PointerFrame frame)
     {
         ArgumentNullException.ThrowIfNull(tree);
         var field = tree.StateOf<TextFieldWidget>(widget);
@@ -199,7 +202,7 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
         {
             field.Editable.PlaceTheCaretAt(at, field.Face, field.PixelSize, extendingTheSelection: true);
         }
-        else if (ASecondPressInTime(field, frame, looks.TextField))
+        else if (ASecondPressInTime(field, frame, tree.StyleOf(widget).Delay ?? NeutralLook.DoubleClickDelay))
         {
             field.Editable.SelectTheWordAt(at, field.Face, field.PixelSize);
             field.StartSelecting(frame.AtMilliseconds);
@@ -260,18 +263,29 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
     // Which face the field is painted in: a field that cannot be typed in is drawn as disabled whatever it
     // holds, and a field holding a number its range refuses is marked by a face of its own, so the player
     // sees which field he has to put right without a message anywhere near it.
-    private static Rgba TheFaceOf(TextFieldWidget field, TextFieldLooks looks)
+    // The run's own area is what the clip is judged against, so it covers the whole text: a field scrolled on
+    // by a few characters starts its run left of its box and must not be dropped for it.
+    private static void WriteTheText(
+        TextFieldWidget field, LaidOutRect box, in ResolvedStyle style, UiDrawList list) =>
+        list.AddGlyphRun(
+            new LaidOutRect(box.X - field.Editable.ScrollInPixels, box.Y, field.TextWidth, box.Height),
+            field.PixelSize,
+            field.Enabled
+                ? style.Foreground ?? NeutralLook.Text
+                : style.DisabledForeground ?? NeutralLook.DisabledText,
+            field.Glyphs);
+
+    private static Rgba TheFaceOf(TextFieldWidget field, in ResolvedStyle style)
     {
         if (!field.Enabled)
         {
-            return looks.DisabledBackground;
+            return style.DisabledSurface ?? NeutralLook.DisabledSurface;
         }
 
-        return field.Refused ? looks.RefusedBackground : looks.Background;
+        return field.Refused
+            ? style.RefusedSurface ?? NeutralLook.RefusedSurface
+            : style.Background ?? NeutralLook.Background;
     }
-
-    private static bool ACaretIsDrawn(bool focused, TextFieldLooks looks) =>
-        focused && looks.CaretThickness > 0;
 
     // Where the pointer is along the whole text, in the logical units the text is laid out in: the pixels
     // from the field's left edge turned back into logical units, and then as far on again as the text is
@@ -285,9 +299,23 @@ internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
 
     // A press close enough behind the last one to be a double click. A field pressed for the first time has
     // no press behind it at all, so the clock starting wherever the host likes is no double click.
-    private static bool ASecondPressInTime(TextFieldWidget field, PointerFrame frame, TextFieldLooks looks) =>
+    private static bool ASecondPressInTime(TextFieldWidget field, PointerFrame frame, int inMilliseconds) =>
         field.PressedAtMilliseconds is { } pressed
-        && frame.AtMilliseconds - pressed <= looks.DoubleClickMilliseconds;
+        && frame.AtMilliseconds - pressed <= inMilliseconds;
+
+    // The line under what an input method is still composing, along the bottom of the field's content box:
+    // the composition is ordinary text in the buffer, so where it sits is read the same way a selection is.
+    private static LaidOutRect TheCompositionIn(TextFieldWidget field, LaidOutRect box, int thickness)
+    {
+        var text = field.Editable.Text;
+        var starts = field.Editable.ComposingFrom;
+        var from = TextLayout.PenAfter(text[..starts], field.Face, field.PixelSize);
+        var to = TextLayout.PenAfter(
+            text[..(starts + field.Editable.Composition.Length)], field.Face, field.PixelSize);
+        var under = Math.Max(0, box.Height - thickness);
+        return new LaidOutRect(
+            box.X + from - field.Editable.ScrollInPixels, box.Y + under, to - from, thickness);
+    }
 
     private static LaidOutRect TheSelectionIn(TextFieldWidget field, LaidOutRect box)
     {

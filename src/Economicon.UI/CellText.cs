@@ -31,7 +31,8 @@ internal sealed class CellText
 
     private readonly RowSource _rows;
     private readonly IFontFace _face;
-    private readonly int _pixelSize;
+    private readonly int _ownPixelSize;
+    private int _pixelSize;
     private readonly int _columns;
 
     /// <summary>Where a cell's value is formatted before it is compared with the text the slot already holds.</summary>
@@ -59,16 +60,34 @@ internal sealed class CellText
     {
         _rows = rows;
         _face = face;
+        _ownPixelSize = pixelSize;
         _pixelSize = pixelSize;
         _columns = rows.ColumnCount;
         Ascent = face.Metrics(pixelSize).Ascent;
     }
 
     /// <summary>How far the face reaches above the baseline, which is how far text hangs below a row's top.</summary>
-    internal int Ascent { get; }
+    internal int Ascent { get; private set; }
 
     /// <summary>The pixel size the glyphs were laid out at, which whoever draws them looks them up by.</summary>
     internal int PixelSize => _pixelSize;
+
+    /// <summary>
+    /// Lays the cells out at that size, or at the table's own where a style sets none, and answers whether
+    /// the size moved, which is when every cell has to be read again.
+    /// </summary>
+    internal bool DrawAt(int? pixelSize)
+    {
+        var size = pixelSize ?? _ownPixelSize;
+        if (size == _pixelSize)
+        {
+            return false;
+        }
+
+        _pixelSize = size;
+        Ascent = _face.Metrics(size).Ascent;
+        return true;
+    }
 
     /// <summary>How many cells' text the layout that is running read and wrote again.</summary>
     internal int Rebuilt { get; private set; }

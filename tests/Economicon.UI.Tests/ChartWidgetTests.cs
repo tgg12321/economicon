@@ -101,7 +101,7 @@ internal sealed class ChartWidgetTests
 
         _tree.LayOut(ScreenWidth, ScreenHeight);
         list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        _tree.WriteDrawList(list, default);
+        _tree.WriteDrawList(list);
 
         var plotInside = _chart.PlotIn(_tree.RectangleOf(chart))
             .IntersectedWith(new LaidOutRect(0, 0, ScreenWidth, ContainerHeight));
@@ -125,7 +125,7 @@ internal sealed class ChartWidgetTests
         var list = NewList();
         list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
 
-        Assert.That(() => _tree.WriteDrawList(list, default), Throws.InvalidOperationException);
+        Assert.That(() => _tree.WriteDrawList(list), Throws.InvalidOperationException);
     }
 
     // A chart twice the height of the container it sits in, with the rest of the screen below the container,

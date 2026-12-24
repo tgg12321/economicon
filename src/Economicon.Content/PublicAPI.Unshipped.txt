@@ -944,3 +944,6 @@ virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.Immu
 ~override Economicon.Content.RulePosition.Equals(object obj) -> bool
 ~override Economicon.Content.RulePosition.ToString() -> string
 Economicon.Content.DefDatabase.AllOf<TDef>() -> System.Collections.Immutable.ImmutableArray<(Economicon.Core.NamespacedId Id, TDef! Def)>
+Economicon.Content.ContentErrorKind.TextWordedTwiceInOneLanguage = 73 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MalformedPlaceholder = 74 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PlaceholderTheFallbackLacks = 75 -> Economicon.Content.ContentErrorKind

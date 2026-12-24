@@ -219,7 +219,7 @@ public sealed class LayoutLoad : IDisposable
     {
         _tree.LayOut(_widthInPixels, _heightInPixels, _scale);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = TableLoad.Tints });
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, _scale);
         _frame++;
         _framesRun++;

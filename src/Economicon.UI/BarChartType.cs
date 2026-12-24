@@ -12,11 +12,12 @@ internal sealed class BarChartType() : WidgetType(WidgetTree.BarChart)
     // glyph run is laid out again until it draws.
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        tree.StateOf<BarChartWidget>(widget).WriteDrawList(
+        var chart = tree.StateOf<BarChartWidget>(widget);
+        chart.ThemedBy(tree.StyleOf(widget));
+        chart.WriteDrawList(
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }
 

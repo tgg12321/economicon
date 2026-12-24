@@ -183,7 +183,7 @@ public sealed class ChartLoad : IDisposable
 
         _tree.LayOut(_widthInPixels, _heightInPixels);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, default);
+        _tree.WriteDrawList(_list);
         _scene.DrawOneFrame(_list, UiScale.One);
         _frame++;
     }

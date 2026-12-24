@@ -148,17 +148,6 @@ public sealed class FloorLedger : IDisposable
     /// <summary>What the picture is cleared to, which is every pixel the ledger's panel does not reach.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
 
-    /// <summary>
-    /// The colours the table draws in, which a mod reads from its own content and hands in per frame. Three
-    /// that no blend of two of them can reach, so a pixel of the picture says which of them drew it.
-    /// </summary>
-    public static TableTints Tints => new(
-        new Rgba(255, 0, 0, 255),
-        new Rgba(0, 0, 255, 255),
-        new Rgba(255, 255, 255, 255),
-        new Rgba(0, 255, 0, 255),
-        new Rgba(255, 255, 0, 255),
-        new Rgba(0, 255, 255, 255));
 
     /// <summary>Where the last drawn frame put the panel, in logical units.</summary>
     public LaidOutRect ContainerRectangle => _tree.RectangleOf(_container);
@@ -215,6 +204,12 @@ public sealed class FloorLedger : IDisposable
     public int RasterizeAndCarryGlyphs() => _text.SendGlyphsToTheGpu();
 
     /// <summary>
+    /// Draws the ledger's widgets in <paramref name="theme"/> from here on: the mod reads a theme from its
+    /// own content and hands it to its screen, the way a game hands its own theme to the screen it owns.
+    /// </summary>
+    public void Restyle(ResolvedTheme theme) => _tree.Restyle(theme);
+
+    /// <summary>
     /// Draws the ledger over <paramref name="floor"/> and reads its pixels back. A glyph whose page has not
     /// reached the GPU yet is left out, which <see cref="Text"/> says, so drawing never waits for one.
     /// </summary>
@@ -230,7 +225,7 @@ public sealed class FloorLedger : IDisposable
         _rows.Take(floor);
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
+        _tree.WriteDrawList(_list);
 
         _text.StartFrame();
         _renderer.BeginFrame(_picture, Background, clears: 1);

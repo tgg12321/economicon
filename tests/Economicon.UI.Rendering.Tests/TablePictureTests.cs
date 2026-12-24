@@ -143,13 +143,27 @@ public class TablePictureTests
 
     // The cell boxes cover their row's background exactly, so a pixel of the background colour anywhere says
     // the boxes were not drawn over it. White text over a box never makes either colour.
-    private static TableTints Tints => new(
-        RowBackground: new Rgba(255, 0, 0, 255),
-        CellBox: new Rgba(0, 0, 255, 255),
-        Text: White,
-        Header: new Rgba(0, 255, 0, 255),
-        SortedHeader: new Rgba(255, 255, 0, 255),
-        SelectedRow: new Rgba(0, 255, 255, 255));
+    private static Rgba RowBackground => new(255, 0, 0, 255);
+
+    private static Rgba CellBox => new(0, 0, 255, 255);
+
+    /// <summary>The theme the table is drawn in: those two colours, the header strip and white text.</summary>
+    private static ResolvedTheme Theme => Themes.Resolved(
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "background": "#ff0000",
+            "surface": "#0000ff",
+            "foreground": "#ffffff",
+            "accent": "#00ffff"
+            """),
+        Themes.Style(
+            WidgetTree.Table,
+            """
+            "surface": "#00ff00",
+            "accent": "#ffff00"
+            """,
+            TableWidget.HeaderStyleClass));
 
     /// <summary>The container's clip, which everything the table draws must stay inside.</summary>
     private static PixelBlock Clip => new(0, 0, ContainerWidth, ContainerHeight);
@@ -208,6 +222,7 @@ public class TablePictureTests
         Array.Fill(texts, "A");
         _table = new TableWidget(new WrittenRows([texts, texts]), ColumnWidths, RowHeight, _face, Size);
         _tree = new WidgetTree();
+        _tree.Restyle(Theme);
         var container = _tree.Add(
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.Scroll),
@@ -263,13 +278,13 @@ public class TablePictureTests
                     _pixels,
                     TargetWidth,
                     new PixelBlock(0, (row * RowHeight) + Baseline, ContainerWidth, RowHeight - Baseline),
-                    Tints.CellBox),
+                    CellBox),
                 Is.Zero,
                 FormattableString.Invariant($"the pixel rows under the baseline of row {row}"));
         }
 
         Assert.That(
-            Pixels.CountOtherThan(_pixels, TargetWidth, Clip, Tints.RowBackground),
+            Pixels.CountOtherThan(_pixels, TargetWidth, Clip, RowBackground),
             Is.EqualTo(ContainerWidth * ContainerHeight),
             "the pixels of the clip the cell boxes covered");
     }
@@ -321,7 +336,7 @@ public class TablePictureTests
     {
         _text.StartFrame();
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(TargetWidth, TargetHeight));

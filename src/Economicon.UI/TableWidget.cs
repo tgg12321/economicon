@@ -19,6 +19,7 @@ public sealed partial class TableWidget
 
     private readonly int[] _columnWidths;
     private readonly CellText _cellText;
+    private readonly int _ownRowHeight;
     private readonly RowOrder _order;
 
     /// <summary>How wide a whole row is: what a row's background quad spans.</summary>
@@ -87,6 +88,7 @@ public sealed partial class TableWidget
         ThrowIfTheHeadersAreNotTheColumns(headers, rows.ColumnCount);
 
         Rows = rows;
+        _ownRowHeight = rowHeight;
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
         BuildTheHeaders(headers, face, pixelSize);
@@ -108,7 +110,11 @@ public sealed partial class TableWidget
     public RowSource Rows { get; }
 
     /// <summary>The height of every row in logical units.</summary>
-    public int RowHeight { get; }
+    /// <summary>
+    /// How tall one row is, in logical units: what the style of its widget sets as a height, or the height
+    /// the table was made with where no style sets one.
+    /// </summary>
+    public int RowHeight { get; private set; }
 
     /// <summary>
     /// How far the rows are scrolled up, in logical units, so a table can stop between two rows. Presentation

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Render;
 using Economicon.UI;
 using Economicon.UI.Tests;
 using NUnit.Framework;
@@ -74,6 +75,26 @@ public class WarmthBarTests
     }
 
     [Test]
+    public void WriteDrawList_ABarAThemeStylesByItsTypeId_PaintsItInThatStylesColours()
+    {
+        _tree.Restyle(Themes.Resolved(Themes.Style(
+            WarmthBarType.Kind,
+            """
+            "surface": "#010101",
+            "accent": "#020202",
+            "foreground": "#030303"
+            """)));
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.Quads[0].Tint, Is.EqualTo(new Rgba(1, 1, 1, 255)), "the track");
+            Assert.That(_list.Quads[1].Tint, Is.EqualTo(new Rgba(2, 2, 2, 255)), "the fill");
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(new Rgba(3, 3, 3, 255)), "the number");
+        });
+    }
+
+    [Test]
     public void WriteDrawList_ABarWithNoWarmthAtAll_PaintsItsTrackAlone()
     {
         _bar.Warmth = 0;
@@ -140,6 +161,6 @@ public class WarmthBarTests
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral);
+        _tree.WriteDrawList(_list);
     }
 }

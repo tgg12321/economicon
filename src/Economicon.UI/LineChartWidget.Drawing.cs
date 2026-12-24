@@ -43,7 +43,7 @@ public sealed partial class LineChartWidget
         if (_report.PointsDrawn == 0)
         {
             ThrowIfTheListHasNoRoom(list, 1, 0);
-            list.AddQuad(plot, _plot.Style.PlotBackground);
+            list.AddQuad(plot, _plot.PlotBackground);
             return;
         }
 
@@ -51,7 +51,7 @@ public sealed partial class LineChartWidget
         var labelled = _plot.LabelsKept;
         ThrowIfTheListHasNoRoom(list, 1 + labelled, labelled);
 
-        list.AddQuad(plot, _plot.Style.PlotBackground);
+        list.AddQuad(plot, _plot.PlotBackground);
         _plot.WriteTheGrid(list, scale, plot);
         WriteTheSeries(list, scale, plot, plotInPixels, clip);
         list.ClipTo(clip);

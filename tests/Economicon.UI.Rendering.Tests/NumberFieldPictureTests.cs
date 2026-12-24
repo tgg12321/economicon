@@ -120,8 +120,6 @@ public class NumberFieldPictureTests
             MostQuads + MostGlyphs,
             RendererSettings.DefaultUploadBytesPerFrame);
 
-    private static WidgetLooks Looks => WidgetLooks.Neutral;
-
     /// <summary>What the frame is cleared to, which is what shows between the widgets.</summary>
     private static Rgba ClearColour => new(16, 16, 16, 255);
 
@@ -151,15 +149,15 @@ public class NumberFieldPictureTests
             Assert.That(again, Is.EqualTo(first), "the picture written twice");
             Assert.That(
                 ColourAt(InsideTheFaceOf(_readWidget)),
-                Is.EqualTo(Looks.TextField.Background),
+                Is.EqualTo(NeutralLook.Background),
                 "the face of the field whose number reads");
             Assert.That(
                 ColourAt(InsideTheFaceOf(_lettersWidget)),
-                Is.EqualTo(Looks.TextField.RefusedBackground),
+                Is.EqualTo(NeutralLook.RefusedSurface),
                 "the face of the field holding letters");
             Assert.That(
                 ColourAt(InsideTheFaceOf(_tooMuchWidget)),
-                Is.EqualTo(Looks.TextField.RefusedBackground),
+                Is.EqualTo(NeutralLook.RefusedSurface),
                 "the face of the field holding too large a number");
         });
     }
@@ -220,7 +218,7 @@ public class NumberFieldPictureTests
     private (int X, int Y) InsideTheFaceOf(int widget)
     {
         var box = _tree.PixelRectangleOf(widget);
-        return (box.X + box.Width - Looks.FocusMarkThickness - 3, box.Y + (box.Height / 2));
+        return (box.X + box.Width - NeutralLook.FocusMarkThickness - 3, box.Y + (box.Height / 2));
     }
 
     private Rgba ColourAt((int X, int Y) at)
@@ -272,7 +270,7 @@ public class NumberFieldPictureTests
         _text.StartFrame();
         _tree.LayOut(Width, Height);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, Looks);
+        _tree.WriteDrawList(_list);
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(Width, Height));
         _drawer.Draw(_list, UiScale.One, Font);

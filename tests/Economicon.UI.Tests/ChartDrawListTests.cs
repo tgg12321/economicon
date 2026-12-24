@@ -293,7 +293,7 @@ internal sealed class ChartDrawListTests
 
         tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        tree.WriteDrawList(_list, default);
+        tree.WriteDrawList(_list);
 
         Assert.Multiple(() =>
         {
@@ -363,7 +363,7 @@ internal sealed class ChartDrawListTests
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        _tree.WriteDrawList(_list, default);
+        _tree.WriteDrawList(_list);
     }
 
     private Vector2[] PointsOf(int series)

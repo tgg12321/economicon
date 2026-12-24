@@ -191,8 +191,7 @@ public partial class GameHostTests
                     WentDown = input.WasMouseButtonPressed(MouseButton.Left),
                     WentUp = input.WasMouseButtonReleased(MouseButton.Left),
                     IsDown = input.IsMouseButtonHeld(MouseButton.Left),
-                },
-                WidgetLooks.Neutral);
+                });
             if (_bound.Clicked(_tree, clicked))
             {
                 Clicks++;

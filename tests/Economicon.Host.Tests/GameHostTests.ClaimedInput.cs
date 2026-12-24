@@ -297,7 +297,7 @@ public partial class GameHostTests
             {
                 _host.InputStep = input =>
                 {
-                    _tree.ReportPointer(PointerFrameOf(input), WidgetLooks.Neutral);
+                    _tree.ReportPointer(PointerFrameOf(input));
 
                     // A field being typed in takes the whole keyboard, because every letter is then the
                     // field's; with nothing being typed in, the game gets every key as before.

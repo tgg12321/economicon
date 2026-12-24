@@ -5,9 +5,9 @@ using System.Globalization;
 namespace Economicon.UI;
 
 /// <summary>
-/// The <c>engine:tabs</c> kind: a strip of headers along the top of the widget, the chosen one in its own
-/// colour, and the chosen tab's own child widget filling what the strip leaves. A click on a header chooses
-/// that tab.
+/// The <c>engine:tabs</c> kind: a strip of headers along the top of the widget, in the colours of the style
+/// of its kind and class with the chosen header in that style's accent, and the chosen tab's own child widget
+/// filling what the strip leaves. A click on a header chooses that tab.
 /// </summary>
 internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
 {
@@ -21,17 +21,19 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
         return tabs.TabCount;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var tabs = tree.StateOf<TabsWidget>(widget);
         ThrowIfThereIsNoRoom(list, tabs);
 
-        var tints = looks.Tabs;
-        list.AddQuad(tabs.HeaderStrip, tints.Strip);
+        ref readonly var style = ref tree.StyleOf(widget);
+        var chosen = style.Accent ?? NeutralLook.ChosenHeader;
+        var header = style.Surface ?? NeutralLook.Header;
+        var ink = style.Foreground ?? NeutralLook.Text;
+        list.AddQuad(tabs.HeaderStrip, style.Background ?? NeutralLook.Background);
         for (var tab = 0; tab < tabs.TabCount; tab++)
         {
-            list.AddQuad(tabs.HeaderOf(tab), tab == tabs.Chosen ? tints.ChosenHeader : tints.Header);
+            list.AddQuad(tabs.HeaderOf(tab), tab == tabs.Chosen ? chosen : header);
         }
 
         for (var tab = 0; tab < tabs.TabCount; tab++)
@@ -39,7 +41,7 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
             var glyphs = tabs.GlyphsOf(tab);
             if (glyphs.Length > 0)
             {
-                list.AddGlyphRun(tabs.LabelBoxOf(tab), tabs.PixelSize, tints.Label, glyphs);
+                list.AddGlyphRun(tabs.LabelBoxOf(tab), tabs.PixelSize, ink, glyphs);
             }
         }
     }

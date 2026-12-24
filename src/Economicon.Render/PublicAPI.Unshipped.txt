@@ -179,6 +179,7 @@ Economicon.Render.PackMaterials.Load(System.Collections.Immutable.ImmutableArray
 Economicon.Render.PackMaterials.PackMaterials() -> void
 Economicon.Render.PackMaterials.Prepare(Economicon.Render.IRenderer! renderer) -> void
 Economicon.Render.PackMaterials.TryResolve(Economicon.Core.NamespacedId id, out Economicon.Render.MeshMaterial material) -> bool
+static Economicon.Render.PackArt.PathOf(Economicon.Core.NamespacedId id) -> string!
 Economicon.Render.PassReport
 Economicon.Render.PassReport.Batches.get -> int
 Economicon.Render.PassReport.Batches.init -> void

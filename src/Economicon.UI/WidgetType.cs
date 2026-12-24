@@ -33,19 +33,28 @@ public abstract class WidgetType
     protected internal abstract int LayOut(WidgetTree tree, int widget, LaidOutRect clip);
 
     /// <summary>
-    /// Writes the widget into a frame of a draw list, in the colours and sizes of <paramref name="looks"/>.
-    /// The clip is already set to the area the widget is drawn inside. A type that writes more than the list
-    /// has room for must say so rather than write half of itself: check
+    /// Writes the widget into a frame of a draw list, in the colours and sizes of its own style
+    /// (<see cref="WidgetTree.StyleOf"/>), and in the engine's neutral look where the theme in use sets a
+    /// field nothing. The clip is already set to the area the widget is drawn inside. A type that writes more
+    /// than the list has room for must say so rather than write half of itself: check
     /// <see cref="UiDrawList.RoomForQuads"/> and its neighbours first.
     /// </summary>
-    protected internal abstract void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks);
+    protected internal abstract void WriteDrawList(WidgetTree tree, int widget, UiDrawList list);
 
     /// <summary>
-    /// Whether this widget answers the pointer at all: false leaves the pointer to whatever is behind it, so a
-    /// disabled button shows neither hover nor press.
+    /// Whether this widget answers the pointer at all: false means it is never hovered, pressed or clicked,
+    /// which is what a label and a disabled button both answer. Whether the pointer then goes on to what is
+    /// behind the widget is <see cref="BlocksPointer"/>'s to say.
     /// </summary>
     protected internal abstract bool TakesPointer(WidgetTree tree, int widget);
+
+    /// <summary>
+    /// Whether this widget keeps the pointer from whatever is behind it, a widget under it and the game
+    /// alike. A widget that takes the pointer always should, and does unless its kind says otherwise; a kind
+    /// that can be disabled answers true for a disabled widget too, so a click on a greyed-out button does
+    /// nothing at all rather than landing in the game.
+    /// </summary>
+    protected internal virtual bool BlocksPointer(WidgetTree tree, int widget) => TakesPointer(tree, widget);
 
     /// <summary>
     /// Whether this widget can hold the keyboard: false leaves it out of the order Tab walks and out of
@@ -124,8 +133,7 @@ public abstract class WidgetType
     /// dragging a selection out - sees the whole press; a kind that answers only a finished click leaves
     /// this alone and takes <see cref="Clicked"/> instead.
     /// </summary>
-    protected internal virtual void TakeThePointer(
-        WidgetTree tree, int widget, PointerFrame frame, WidgetLooks looks)
+    protected internal virtual void TakeThePointer(WidgetTree tree, int widget, PointerFrame frame)
     {
     }
 
@@ -165,6 +173,16 @@ public abstract class WidgetType
     /// lays it out again even though its box stood still.
     /// </summary>
     protected internal virtual bool StartLayout(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// Told that the widget's style has been resolved again, because it was added or the screen's theme
+    /// changed. A kind whose parts are styled apart from the whole, as a table's header strip is, looks up
+    /// the style numbers of those classes here and keeps them, so a frame reads them out of an array rather
+    /// than looking one up by text.
+    /// </summary>
+    protected internal virtual void Restyled(WidgetTree tree, int widget)
+    {
+    }
 
     /// <summary>
     /// Throws away whatever the widget cached of the last layout, because something no mark can describe

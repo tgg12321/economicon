@@ -297,7 +297,7 @@ internal sealed class BarChartDrawListTests
 
         tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        tree.WriteDrawList(_list, default);
+        tree.WriteDrawList(_list);
 
         Assert.Multiple(() =>
         {
@@ -325,7 +325,7 @@ internal sealed class BarChartDrawListTests
     {
         _tree.LayOut(ScreenWidth, ScreenHeight);
         _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
-        _tree.WriteDrawList(_list, default);
+        _tree.WriteDrawList(_list);
     }
 
     /// <summary>The quads of the bars themselves, which are the only ones drawn in the caller's colour.</summary>
