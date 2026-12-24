@@ -35,6 +35,18 @@ internal sealed class ContentValidateSoundTests
         {"type":"engine:sound","id":"sounds:twice","file":"garbled.wav","volume":1,"pitch":1,"loops":false}
         """;
 
+    private const string MissingFileTrack = """
+        {"type":"engine:music","id":"sounds:gonemusic","file":"gone.ogg","volume":1,"loops":true}
+        """;
+
+    private const string GarbledFileTrack = """
+        {"type":"engine:music","id":"sounds:garbledmusic","file":"garbled.wav","volume":1,"loops":true}
+        """;
+
+    private const string UnknownBusTrack = """
+        {"type":"engine:music","id":"sounds:nobusmusic","file":"garbled.wav","volume":1,"loops":true,"bus":"sounds:nowhere"}
+        """;
+
     // A .wav file whose bytes are not a WAVE file at all, which is the format fault the engine reads for.
     private const string NotAWaveFile = "this is not a sound";
 
@@ -60,6 +72,26 @@ internal sealed class ContentValidateSoundTests
                 errors.GetProperty("shown").EnumerateArray().Select(fault => fault.GetProperty("pack").GetString()),
                 Has.All.EqualTo("sounds"),
                 "every fault names the pack whose def is wrong");
+        });
+    }
+
+    [Test]
+    public void ContentValidate_OverAPackWhoseMusicIsWrong_ReportsEveryTrackFaultTooWithItsPackAndFile()
+    {
+        using var packs = PackFolder.Create();
+        var pack = SoundsPack(packs, MissingFileTrack, GarbledFileTrack, UnknownBusTrack);
+
+        var (exitCode, report) = Validated(pack);
+
+        var errors = report.GetProperty("errors");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ExitCode.ContentFaults));
+            Assert.That(errors.GetProperty("total").GetInt32(), Is.EqualTo(3), "one run reports every track's fault");
+            Assert.That(Kinds(errors), Is.EquivalentTo(TheThreeSoundFaults));
+            Assert.That(
+                errors.GetProperty("shown").EnumerateArray().Select(fault => fault.GetProperty("pack").GetString()),
+                Has.All.EqualTo("sounds"));
         });
     }
 

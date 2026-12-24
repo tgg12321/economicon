@@ -18,6 +18,20 @@ internal static class AudioDefs
             ? $$"""{"type":"engine:bus","id":"{{id}}","volume":{{volume}}}"""
             : $$"""{"type":"engine:bus","id":"{{id}}","feeds":"{{feeds}}","volume":{{volume}}}""";
 
+    /// <summary>A music def, naming the bus given or leaving the bus out so the music bus plays it.</summary>
+    public static string Music(
+        string id,
+        string file,
+        string volume = "1",
+        string loops = "false",
+        string? bus = null)
+    {
+        var onABus = bus is null ? string.Empty : $$""","bus":"{{bus}}" """.TrimEnd();
+        return $$"""
+            {"type":"engine:music","id":"{{id}}","file":"{{file}}","volume":{{volume}},"loops":{{loops}}{{onABus}}}
+            """.Trim();
+    }
+
     /// <summary>A sound def, naming the bus given or leaving the bus out so the default one plays it.</summary>
     public static string Sound(
         string id,

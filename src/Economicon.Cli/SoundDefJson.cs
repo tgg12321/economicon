@@ -11,4 +11,5 @@ namespace Economicon.Cli;
 // def types declares one, and here that is econ. A game's own program does the same with these two types.
 [JsonSerializable(typeof(SoundDef))]
 [JsonSerializable(typeof(BusDef))]
+[JsonSerializable(typeof(MusicDef))]
 internal sealed partial class SoundDefJson : JsonSerializerContext;

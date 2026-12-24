@@ -27,5 +27,6 @@ internal sealed class SoundModule : IModule
     {
         defTypes.Add<BusDef>(Buses.DefType, SoundJson.Default);
         defTypes.Add<SoundDef>(PackSounds.DefType, SoundJson.Default);
+        defTypes.Add<MusicDef>(PackMusic.DefType, SoundJson.Default);
     }
 }

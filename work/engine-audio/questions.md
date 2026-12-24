@@ -151,3 +151,44 @@ full record, with the sources and the measurements, is in progress.md, T5.
 names, so another library or a decoder of our own is a change to those two files, the package reference, and
 the committed fixtures the tests read. The format a pack ships would change with it, so content already
 written for a game would have to be re-exported - which is the part that gets expensive once a game ships.
+
+## A7 (T6, 2026-12-24): Music is its own kind of pack entry, not a very long sound
+**Question:** Does a music track reuse the sound def, with length deciding whether it streams, or get a def
+type of its own?
+
+**Options:**
+- **Its own def type, `engine:music`** (taken). A pack writes a def with a file, a volume and whether it
+  loops. No pitch field, because nothing in the engine pitches a track; the bus it plays on when it names none
+  is the music bus rather than the effects one. The engine holds its file open from the load and reads it as
+  it plays.
+- **One def type for both, length deciding.** A sound whose file is longer than the engine keeps whole would
+  stream instead. Against it: whether a file is held in memory or read from disk as it plays would depend on
+  how long it happens to be, so a modder who shortened a track would silently change how the engine plays it,
+  and a short file could never be streamed on purpose.
+
+**Chosen:** its own def type. The two are played different ways and a modder should be able to see which one
+they are asking for. Both are found at exactly the same place in a pack - the audio folder, under the pack the
+def's ID names - so overriding a track is overriding a file, the same as a sound.
+
+**To change it later:** `MusicDef` and `PackMusic` would merge into `SoundDef` and `PackSounds`, and every
+pack's music entries would have to be rewritten as sound entries - cheap now, a content migration once a game
+ships music.
+
+## A8 (T6, 2026-12-24): A decoder that cannot keep up is reported where every other sound fault is
+**Question:** A track whose decoder falls behind plays silence. Where is that reported, given the mixer has no
+logger and building a sentence while mixing would cost the frame?
+
+**Options:**
+- **Among the sounds the mixer refused, once per stretch, with counts beside it** (taken). The mixer already
+  remembers the last sounds it would not play, with the reason, and both the audio verb and the JSON view
+  print them. A stretch of silence adds one of those however long it lasts, and two running numbers - how many
+  stretches there were and how many frames of silence they came to - sit beside the voices in the same JSON.
+- **A log line through the engine's logger.** The mixer would have to be given a logger it has no other use
+  for, and the one place a game reads what sound did would become two.
+
+**Chosen:** the refusals. It is where every other reason a sound is not heard already goes, it costs the frame
+nothing (the sentence is written once, at startup), and an agent reads the count and the reason from the same
+line as the voices. The device work (T7) may still want a logger of its own for a device that disappears; this
+decides only where a starved decoder is reported.
+
+**To change it later:** one more call beside the refusal, wherever the mixer gets a logger.

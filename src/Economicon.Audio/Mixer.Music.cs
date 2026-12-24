@@ -73,6 +73,23 @@ public sealed partial class Mixer
         return _music[slot].Voice;
     }
 
+    /// <summary>
+    /// The voice <paramref name="track"/> is playing on, or no voice at all when it is not playing. One
+    /// track plays on one voice, which is what lets a caller ask for a track by name twice over.
+    /// </summary>
+    internal Voice VoiceOf(MusicTrack track)
+    {
+        for (var slot = 0; slot < _playingMusic; slot++)
+        {
+            if (ReferenceEquals(_music[slot].Track, track))
+            {
+                return _music[slot].Voice;
+            }
+        }
+
+        return default;
+    }
+
     /// <summary>The track a music voice is playing, or nothing when that voice has ended.</summary>
     internal MusicTrack? TrackOf(Voice voice)
     {
@@ -105,11 +122,17 @@ public sealed partial class Mixer
             if (playing)
             {
                 voice++;
+                continue;
             }
-            else
+
+            // A track that ended because its file went, rather than because it was played out, says why: an
+            // agent reading the mixer sees the music stop and the reason in the same place.
+            if (_music[voice].Track.Fault is { } why)
             {
-                FreeMusic(voice);
+                Refuse(SoundRefused.Unplayable, _music[voice].Track.Id, why);
             }
+
+            FreeMusic(voice);
         }
     }
 

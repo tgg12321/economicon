@@ -8,4 +8,5 @@ namespace Economicon.Audio.Tests;
 // whoever loads the sound and bus def types declares the context; here that is the test.
 [JsonSerializable(typeof(SoundDef))]
 [JsonSerializable(typeof(BusDef))]
+[JsonSerializable(typeof(MusicDef))]
 internal sealed partial class SoundJson : JsonSerializerContext;

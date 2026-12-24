@@ -18,21 +18,21 @@ namespace Economicon.Audio;
 /// <c>ContentLoad.Of</c> as the one check of the audio content: it builds the bus tree first, because a
 /// sound's bus is looked up in it, and then reads the sounds. <see cref="Load"/> reads and decodes every
 /// sound, so <see cref="Play"/> never touches a file: the frame thread waits on nothing
-/// (goal.md, *Performance*).
+/// (goal.md, *Performance*). Music tracks are loaded after these, by <see cref="PackMusic"/>.
 /// </remarks>
 public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
 {
     /// <summary>The folder a pack's sound files live in, under the pack the sound's ID names.</summary>
-    public const string Folder = "audio/";
+    public const string Folder = AudioFile.Folder;
 
     /// <summary>The uncompressed sound file the engine reads, for short sounds kept whole.</summary>
-    public const string FileSuffix = ".wav";
+    public const string FileSuffix = AudioFile.Suffix;
 
     /// <summary>
     /// The compressed sound file the engine reads, which every sound editor exports
     /// (work/engine-audio/progress.md, T5).
     /// </summary>
-    public const string CompressedFileSuffix = ".ogg";
+    public const string CompressedFileSuffix = AudioFile.CompressedSuffix;
 
     // Said of a play of an ID the content has no sound for. A constant, because a play happens on the frame
     // thread and building a sentence there would allocate; the ID the refusal carries says which sound.
@@ -47,7 +47,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
     /// <summary>
     /// The path a sound's file sits at, which is the path a later pack ships to replace that sound.
     /// </summary>
-    public static string PathOf(NamespacedId id, string file) => $"{Folder}{id.Pack}/{file}";
+    public static string PathOf(NamespacedId id, string file) => AudioFile.PathOf(id, file);
 
     /// <summary>
     /// Builds the load's bus tree (<see cref="Buses.Load"/>), then validates the merged sound defs on the
@@ -94,55 +94,18 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         return default;
     }
 
-    // A file name, not a path: a sound's folder is the one its own ID names, so a def that reached out of
-    // it with a folder or '..' would break the override rule the whole lookup rests on.
-    private static string? ReasonItIsNotAFileName(string file) => file switch
-    {
-        "" => "Expected a sound file name.",
-        _ when file.AsSpan().ContainsAny('/', '\\') => $"'{file}' names a folder; expected a file name alone.",
-        _ when !file.EndsWith(FileSuffix, StringComparison.Ordinal)
-            && !file.EndsWith(CompressedFileSuffix, StringComparison.Ordinal) =>
-            $"'{file}' is not a {FileSuffix} or {CompressedFileSuffix} file, which is all the engine reads.",
-        _ => null,
-    };
-
-    // The fault the lookup gave, with its kind and its place kept; only the sentence grows, to name the
-    // sound that wanted the file and the path its ID asked for.
-    private static ContentError Refused(BoundDef def, string path, ContentError error) =>
-        Refused(def, path, error, error.Stage, error.Where);
-
-    // The same fault moved onto the def's own file field. No pack holds a file that is missing, so the place
-    // to fix is the line that asked for it (.claude/rules/moddability.md: a fault reports the pack, the file
-    // and the line), and the path nothing holds stays in the sentence.
-    private static ContentError RefusedAtTheDef(BoundDef def, string path, ContentError error) =>
-        Refused(def, path, error, ContentStage.Checks, def.WhereOf("file") ?? def.Where);
-
-    private static ContentError Refused(
-        BoundDef def, string path, ContentError error, ContentStage stage, ContentLocation where) =>
-        new(error.Kind, stage, where, $"Could not read the sound '{def.Id}' at {path}: {error.Message}")
-        {
-            Also = error.Also,
-            Ids = error.Ids,
-        };
-
-    private static ContentError Fault(BoundDef def, ContentErrorKind kind, string field, string message) =>
-        new(kind, ContentStage.Checks, def.WhereOf(field) ?? def.Where, $"Sound '{def.Id}', {field}: {message}")
-        {
-            Ids = [def.TypeId.ToString(), def.Id.ToString(), field],
-        };
-
     private void Read(BoundDef def, SoundDef sound, ICollection<ContentError> faults)
     {
-        if (ReasonItIsNotAFileName(sound.File) is { } wrongName)
+        if (AudioFile.ReasonItIsNotAFileName(sound.File) is { } wrongName)
         {
-            Refuse(def, faults, Fault(def, ContentErrorKind.WrongFieldType, "file", wrongName));
+            Refuse(def, faults, AudioFile.Fault(def, ContentErrorKind.WrongFieldType, "file", wrongName));
             return;
         }
 
         var volume = (float)sound.Volume;
         if (volume is < 0f or > 1f)
         {
-            Refuse(def, faults, Fault(
+            Refuse(def, faults, AudioFile.Fault(
                 def, ContentErrorKind.FieldOutOfRange, "volume", "Expected a number from zero to one."));
             return;
         }
@@ -150,7 +113,7 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         var pitch = (float)sound.Pitch;
         if (pitch < Mixer.SlowestPitch || pitch > Mixer.FastestPitch)
         {
-            Refuse(def, faults, Fault(
+            Refuse(def, faults, AudioFile.Fault(
                 def,
                 ContentErrorKind.FieldOutOfRange,
                 "pitch",
@@ -159,8 +122,9 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
             return;
         }
 
-        if (TheBusOf(def, sound.Bus, faults) is not { } bus)
+        if (mixer.Buses.TheBusOf(def, sound.Bus, Buses.DefaultBus, out var wrongBus) is not { } bus)
         {
+            Refuse(def, faults, wrongBus!);
             return;
         }
 
@@ -179,43 +143,15 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         mixer.Refuse(SoundRefused.Unplayable, def.Id, fault.Message);
     }
 
-    // The bus the sound plays under: the one its def names, or the bus a sound that names none plays on
-    // (Buses.DefaultBus). Nothing at all, with the fault reported, when this load holds no such bus - a
-    // sound with no bus would escape every volume a player sets.
-    private Bus? TheBusOf(BoundDef def, string? named, ICollection<ContentError> faults)
-    {
-        if (named is not null && NamespacedId.ReasonItIsNotAnId(named) is { } wrong)
-        {
-            Refuse(def, faults, Fault(def, ContentErrorKind.WrongFieldType, "bus", wrong));
-            return null;
-        }
-
-        var id = named is null ? Buses.DefaultBus : new NamespacedId(named);
-        var bus = mixer.Buses.Find(id);
-        if (bus.Exists)
-        {
-            return bus;
-        }
-
-        Refuse(def, faults, Fault(
-            def,
-            ContentErrorKind.FieldOutOfRange,
-            "bus",
-            named is null
-                ? $"No pack holds a bus '{id}', which is the bus a sound that names none plays on."
-                : $"No pack holds a bus '{id}'."));
-        return null;
-    }
-
     // The sound a def's file holds, or nothing at all with the fault that stopped it reported: the file is
     // found over the load order, read out of whichever pack answered, and decoded.
     private Sound? SamplesOf(BoundDef def, string name, ICollection<ContentError> faults)
     {
-        var path = PathOf(def.Id, name);
+        var path = AudioFile.PathOf(def.Id, name);
         var found = lookup.Find(path);
         if (found.Error is { } missing)
         {
-            Refuse(def, faults, RefusedAtTheDef(def, path, missing));
+            Refuse(def, faults, AudioFile.CouldNotReadAtTheDef(def, path, missing));
             return null;
         }
 
@@ -227,33 +163,19 @@ public sealed class PackSounds(ContentLookup lookup, Mixer mixer)
         using var opened = file.OpenRead();
         if (opened.Error is { } unreadable)
         {
-            Refuse(def, faults, Refused(def, path, unreadable));
+            Refuse(def, faults, AudioFile.CouldNotRead(def, path, unreadable));
             return null;
         }
 
-        return Decoded(def, file, path, faults, name.EndsWith(CompressedFileSuffix, StringComparison.Ordinal)
+        var read = name.EndsWith(CompressedFileSuffix, StringComparison.Ordinal)
             ? OggVorbis.Read(opened.Stream!)
-            : Wav.Read(opened.Stream!));
-    }
-
-    // What a reader gave: the sound, or the fault its refusal becomes, named with the sound that wanted the
-    // file and the pack the file came from.
-    private Sound? Decoded(
-        BoundDef def, PackFile file, string path, ICollection<ContentError> faults, SoundRead read)
-    {
+            : Wav.Read(opened.Stream!);
         if (read.Refusal is not { } refusal)
         {
             return read.Sound;
         }
 
-        Refuse(def, faults, new ContentError(
-            ContentErrorKind.FileUnreadable,
-            ContentStage.Checks,
-            new ContentLocation(file.Pack.Pack, path, 0, 0),
-            $"Could not play the sound '{def.Id}' at {path}: {refusal}.")
-        {
-            Ids = [def.TypeId.ToString(), def.Id.ToString(), "file"],
-        });
+        Refuse(def, faults, AudioFile.CouldNotPlay(def, file, path, refusal));
         return null;
     }
 

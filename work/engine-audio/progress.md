@@ -812,3 +812,163 @@ how the test caught the two fixtures that were misaligned before the lead-in was
 - An archive hands a streamed read the entry's bytes rather than streaming them. If a game ever ships music
   inside a zip and the packed bytes matter, `ZipArchiveEntry.DataOffset` (.NET 9) over the engine's own file
   handle would let a stored entry be read where it lies.
+
+## 2026-12-24 - T6: Stream a long track, loop it without a gap and cross-fade into another
+
+### Decision: how far ahead a track is decoded, and on which thread (T6, 2026-12-24)
+
+**Question:** A music voice reads samples the frame thread must never wait for. How much is decoded ahead of
+it, and who decodes it?
+
+**Options:**
+
+- **A ring of eight blocks (32,768 frames, 256 KB, about 0.68 s at the mixer's rate), filled by one thread
+  per open track** (taken). The block is the 4,096 frames T5 already sized for the readers, so the ring is a
+  whole number of them. One thread per track sleeps whenever the ring is full and wakes when the mixer frees
+  room.
+- **FMOD's default, 400 ms.** Smaller: about 19,200 frames, 150 KB. It is the figure a commercial engine
+  ships, but FMOD's own documentation says a stream still stutters when a codec is expensive, because the
+  decode buffer is what a slow codec starves.
+- **miniaudio's default, two one-second pages (2 s in memory).** Three times the memory per track for a
+  margin nothing here needs: the decoder keeps a whole minute of this project's own track ahead of a test
+  that renders as fast as it can.
+- **A thread-pool work item per refill instead of a thread.** No idle thread per track, but a refill would
+  queue behind the content loading and the sim's jobs that share the pool, and the goal asks for no underrun
+  over ten minutes.
+
+**Sources:** FMOD Core API, `System::setStreamBufferSize`
+(https://www.fmod.com/docs/api/content/generated/FMOD_System_SetStreamBufferSize.html, read 2026-12-24: 400 ms
+default decode buffer, 16,384 raw bytes default file buffer) and the low-level overview
+(https://documentation.help/fmod-studio-api/lowlevel_introduction.html: a stream holds "a very small amount of
+memory" as a ring). miniaudio's programming manual (https://miniaud.io/docs/manual/, read 2026-12-24): "When
+streaming sounds, 2 seconds worth of audio data is stored in memory" and "data will be decoded in 1 second
+pages".
+
+**Measurement (this PC, Debug):** playing the committed 60-second track to its last frame through the mixer
+held 811 KB half way through and 797 KB at the end, where its samples are 23 MB; five minutes of the same
+track looping held no more. Rendering 64 sounds and a real looping track for 500 blocks of 512 frames
+allocated 0 bytes on the mixing thread.
+
+**Chosen:** the eight-block ring with a thread per track. It sits between the two shipped defaults, it is a
+whole number of the decoder's own blocks (no partial-block bookkeeping), and a music track is long-lived and
+few in number, so a thread of its own costs an idle thread and buys a refill that never queues behind the
+loader. A game with dozens of tracks open at once would pay 256 KB and a thread each; that is the follow-up
+below.
+
+### Decision: how a looping track goes back to its first frame (T6, 2026-12-24)
+
+**Question:** A looping track must carry on from its last frame to its first with no gap and no click. How
+does the compressed reader get back to the start?
+
+**Options:**
+
+- **Decode the file again from its first byte** (taken). The reader is thrown away, the stream is rewound and
+  a new one is made. Costs one header page per pass, on the decoding thread.
+- **Seek to sample zero** (`VorbisReader.SeekTo(0)`). One call, no re-read.
+
+**Measurement (experiment, this session):** after `SeekTo(0)` NVorbis 0.10.5 reports its position as 0 but
+gives different samples from a fresh read - the first frame came back as 0.0209 where reading the file from
+the start gives -0.0000025. A fresh reader over the same rewound stream gives exactly the samples of the first
+read, to the bit. Seeking returns the first block without the block it laps with, which at a loop's seam is a
+click.
+
+**Chosen:** decoding again from the first byte. It is the only one of the two that gives the samples the file
+holds, which is what "no gap and no click" means, and the cost lands on the decoding thread once a pass. The
+five-minute test above loops the minute-long track five times and shows no memory growth from it.
+
+### What was built, and the evidence
+
+- `ISoundBlocks`: one sound file open for reading forwards, a block at a time, with `Restart`. Both formats
+  answer it, so a track plays the same way whichever it is. `WavBlocks` is new: the WAVE chunk walk now runs
+  over a stream, and `Wav.Read` is the whole-sound reader on top of it, exactly as `OggVorbis.Read` sits on
+  `OggVorbisBlocks`. That removed the second chunk walk rather than adding one, and brought WAVE files under
+  `MostFramesKeptWhole` too, which closes T5's first follow-up.
+- `MusicTrack`: the file, its decoding thread, the rate conversion and the ring. The ring holds the mixer's
+  own frames, so the rate conversion happens on the decoding thread and the mixing is a gain and an add.
+- `Mixer.PlayMusic`, `Mixer.FadeIn` and the `Streaming` voice; `Fade` is now one struct both kinds of voice
+  share (a fade out ends the voice, a fade in leaves it at its own volume, both on the quarter cosine T2
+  recorded).
+- `MusicDef`, `PackMusic`: music by ID through the same lookup and the same override rules as a sound, with
+  `CrossFadeTo` for the change a game makes when the music changes. `AudioFile` holds what the two loaders
+  share; `Buses.TheBusOf` answers which bus a def names, for both.
+- Starvation: silence, a count of stretches and of frames, one refusal per stretch, all three in the JSON.
+- A file that goes away under a playing track: a read that fails on the decoding thread would otherwise take
+  the process down, so `MusicTrack` catches the one failure that is not a bug there, keeps it as `Fault`,
+  plays out what it decoded and ends; the mixer refuses that voice as unplayable with the reason, so the
+  music stopping and why are in the same place an agent already reads.
+- `econ audio` gained `--music` and `--render`; `econ content validate` now opens every track too.
+
+- **The fast check: GREEN** (build 30.3s, fast tests 119.1s, guard scan 6.1s), with 62% of this PC in use by
+  other programs. No new "Notes for review" lines beyond the ones T1 to T5 already have reasons for.
+- Audio tests, the ones this task added: `WavBlocksTests` (5), `MusicTrackTests` (7), `MixerMusicTests` (11,
+  one of them `[Category("Slow")]`), `PackMusicTests` (13), plus the Ogg restart and refusal-closes-the-stream
+  cases, the music case in `AudioStateJsonTests`, and the music track in the two allocation tests. Each
+  acceptance item and the test that proves it:
+  - *starting an open track waits on nothing*: `PlayMusic_WhileItsDecoderIsHeld_PlaysWhatIsDecodedWithoutWaitingOnIt`
+    holds the file open-ended and shows the play and the mix returning inside two seconds with real samples
+    and no starvation.
+  - *a long track plays to its end, bytes bounded*:
+    `Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers` and the five-minute slow
+    test beside it.
+  - *a loop with no gap and no click*: `Render_AcrossTheLoopPointOf(A|An)(Compressed|Uncompressed)Track_CarriesTheWaveformOn`
+    renders two whole passes and asserts every sample equals the file's own samples repeated - which a gap, a
+    repeated block or a seam that is off by a frame all break. The same assertion at the track level in
+    `MusicTrackTests`.
+  - *a cross-fade*: `FadeIn_OverATrackFadedOutWithIt_HoldsThePowerSteadyAndLeavesOnlyTheNewTrackPlaying`
+    plays one track in the left channel and one in the right, so a single mix reads both gains: full and
+    silent at the start, both at the quarter cosine of a quarter turn half way, silent and full at the end,
+    with only the new voice left. `PackMusicTests` asserts the same through `CrossFadeTo`.
+  - *a starved decoder*: `Render_WhileATracksDecoderIsBehind_PlaysSilenceAndCountsTheStretchOnce` asserts the
+    silence, the frames counted, one stretch however long it lasts and the refusal an agent reads; a second
+    test shows a decoder that catches up and falls behind again counting two.
+- **Looked at, not only tested.** Over a hand-written pack holding the committed 60-second track as
+  `mypack:theme`, the short one as `mypack:battle` and a sound beside them:
+  `econ audio packs/economicon.audio <pack> --music mypack:theme --play mypack:ping --render 48000` printed
+  the track on the music bus, looping, heard at 1, "streaming 32768 frames ahead", with no starved stretch
+  over a second of mixing. With `--music mypack:theme --music mypack:battle --render 12000 --json` both tracks
+  were playing through the fade, each with its own `ahead`, and the JSON carried `streams`, `starving`,
+  `musicVoices` and the `starved` counts. `econ content validate` over the same pack printed no faults and
+  exited 0; over a copy whose track was cut to 3,000 bytes it printed
+  `checks mypack/audio/mypack/theme.ogg: file-unreadable: Could not play the sound 'mypack:theme' at ...: its
+  Ogg stream holds no Vorbis audio that can be decoded, so it is cut short or damaged.` and exited 1.
+- **What the CLI run shows that a game would not.** `--render` mixes as fast as the machine can, so a track
+  started in the same instant as the render shows starvation a real device never would: the cross-fade run
+  above counted one stretch of 12,288 frames because the short track's ring was still filling. At a device's
+  pace those frames are 256 ms of wall time, in which the decoder needs about a millisecond.
+
+### Routine choices (one line each)
+
+- **The rate conversion runs on the decoding thread, not in the mixer**: the ring holds the mixer's own
+  frames, so mixing a track is a gain and an add, and the interpolation is off the frame thread where the
+  performance rule wants it.
+- **A track plays on one voice**: asking for one already playing gives back the voice it is on rather than
+  starting a second reader of the same ring, which would garble both.
+- **Four music voices**: two for a cross-fade and room for a third asked for while one is still fading; past
+  that the track playing longest gives way, as a sound's voice does.
+- **`PackMusic.Load` runs after `PackSounds.Load`**, which builds the bus tree; with no tree at all it reports
+  nothing, because every track would otherwise be faulted for a mistake the bus defs made.
+- **Validating opens each track and closes it at once**: a verb that only reports holds no file open after it.
+- **The refusal ring counts a starvation once per stretch** (questions.md A8), with the frames beside it.
+- **A track measures what it holds by how it grows, not by an absolute figure**: the decoder sizes its own
+  buffers for the file it opened (811 KB over the committed minute-long track, and 1,070 KB when the same
+  track is looped five times over), so the five-minute test asserts that four more minutes add less than one
+  ring (256 KB) to the heap, which is what a reader left behind at a loop would break.
+- **A test that waits for the decoder before each render**: a test that renders as fast as it can empties
+  the ring and starves on purpose, which says nothing about what a device at its own pace would hear.
+- **`Buses` and `Mixer` split into partial files** (`Buses.Load.cs`, `Mixer.Refusals.cs`, `Mixer.Music.cs`):
+  both passed the 400-line file limit as this task grew them.
+
+### Follow-ups noticed
+
+- Every track of a load is opened and decoded ahead from the moment the content loads: a pack with thirty
+  tracks would hold thirty rings (256 KB each) and thirty sleeping threads. A game that ships that much music
+  will want tracks opened on demand, or one decoding thread shared between them.
+- `MusicTrack.Dispose` joins its decoding thread, so a file read that never returns would hang a shutdown.
+  Nothing in the repo reads from anything but a local file; a device or a network pack would want a bounded
+  join.
+- Validating a music track proves its header reads and the decoder accepts it, not that every later block
+  decodes: a file damaged an hour in is found when it plays, not at load.
+- The NativeAOT CI job plays a compressed sound through the published binary but does not stream one. Adding
+  `--music` to that step would prove the decoding thread under AOT as well.
+- A `starving` flag says what the last mix did while `ahead` says what is in the ring right now, so the two
+  can disagree for an instant after a decoder catches up.

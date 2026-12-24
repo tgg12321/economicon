@@ -18,6 +18,8 @@ internal sealed class AudioStateJsonTests
 {
     private const int VoiceLimit = 4;
 
+    private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
+
     private const string Master = "economicon.audio:master";
     private const string Effects = "economicon.audio:effects";
     private const string Music = "economicon.audio:music";
@@ -195,6 +197,41 @@ internal sealed class AudioStateJsonTests
             Assert.That(written.GetProperty("refused").GetProperty("total").GetInt64(), Is.Zero);
             Assert.That(written.GetProperty("voiceLimit").GetInt32(), Is.EqualTo(VoiceLimit));
         });
+    }
+
+    [Test]
+    public void Write_WithAMusicTrackPlaying_SaysItStreamsHowFarAheadAndWhatWasStarved()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var track = LoopingTrack();
+        mixer.PlayMusic(track, mixer.Buses.Find(new NamespacedId(Music)), volume: 0.5f);
+        Assert.That(
+            SpinWait.SpinUntil(() => track.Ahead > 0, DecodingPatience),
+            Is.True,
+            "the decoder gave no frames in time");
+
+        var written = Written(mixer);
+
+        var playing = written.GetProperty("playing")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(playing.GetProperty("streams").GetBoolean(), Is.True);
+            Assert.That(playing.GetProperty("starving").GetBoolean(), Is.False);
+            Assert.That(playing.GetProperty("ahead").GetInt32(), Is.GreaterThan(0));
+            Assert.That(playing.GetProperty("loops").GetBoolean(), Is.True);
+            Assert.That(playing.GetProperty("pitch").GetSingle(), Is.EqualTo(1f), "a track plays at its own rate");
+            Assert.That(written.GetProperty("musicVoices").GetInt32(), Is.EqualTo(Mixer.MusicVoices));
+            Assert.That(written.GetProperty("starved").GetProperty("times").GetInt64(), Is.Zero);
+            Assert.That(written.GetProperty("starved").GetProperty("frames").GetInt64(), Is.Zero);
+        });
+    }
+
+    // The committed sound as a looping track, so what the line says of a music voice can be read.
+    private static MusicTrack LoopingTrack()
+    {
+        var open = OggVorbisBlocks.Open(Fixture.Open("chime.ogg"));
+        Assert.That(open.Refusal, Is.Null, "expected the track to open but it was refused");
+        return MusicTrack.Of(Thunder, open.Blocks!, loops: true);
     }
 
     private static JsonElement Written(Mixer mixer, int from = 0, int limit = Mixer.RefusalsRemembered)

@@ -30,6 +30,11 @@ internal sealed class MixerMusicTests
     // measured at 811 KB over this track (MusicTrackTests), with room for a decoder that buffers differently.
     private const int MostBytesHeld = 4 * MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
 
+    // What four more minutes of a looping track may add to that. Nothing is meant to: the ring and the
+    // decoder's buffers are made when the file opens and the loop makes a new reader over the same file, so
+    // anything here beyond the slack a measured heap carries would be a reader or a buffer left behind.
+    private const int GrowthOverFourMinutes = MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
+
     // Half a second, which fits inside the ring, so a whole cross-fade can be rendered without the decoder
     // having to keep up with a test that renders as fast as it can.
     private const float FadeSeconds = 0.5f;
@@ -106,29 +111,26 @@ internal sealed class MixerMusicTests
     public void Render_OverSeveralMinutesOfALoopingTrack_HoldsOnlyItsBuffersHoweverLongItPlays()
     {
         // Five minutes of a track that is a minute long, so the file is decoded from its first byte again
-        // five times over: a reader that was left behind at each loop would show here as memory that grew.
-        const int Minutes = 5;
-        var atRest = GC.GetTotalMemory(forceFullCollection: true);
+        // five times over: a reader that was left behind at each loop would show here as memory that grew
+        // between the first minute and the fifth. The buffers themselves are what the first minute measures,
+        // and the decoder sizes those for the file it opened, so the growth is what this asserts.
         var mixer = new Mixer(VoiceLimit);
         using var track = TrackOf(Fixture.Open("tone-long.ogg"), loops: true);
         mixer.PlayMusic(track, OnNoBus, FullVolume);
         var mixed = new float[BlockFrames * Mixer.Channels];
 
-        for (var block = 0; block < Minutes * 60 * Mixer.SampleRate / BlockFrames; block++)
-        {
-            Decoded(track, BlockFrames);
-            mixer.Render(mixed);
-        }
-
-        var held = GC.GetTotalMemory(forceFullCollection: true) - atRest;
+        Rendered(mixer, track, mixed, minutes: 1);
+        var afterOne = GC.GetTotalMemory(forceFullCollection: true);
+        Rendered(mixer, track, mixed, minutes: 4);
+        var grew = GC.GetTotalMemory(forceFullCollection: true) - afterOne;
 
         Assert.Multiple(() =>
         {
             Assert.That(mixer.PlayingMusic, Is.EqualTo(1), "the looping track stopped playing");
             Assert.That(
-                held,
-                Is.LessThan(MostBytesHeld),
-                $"after {Minutes} minutes of the track it held {held} bytes");
+                grew,
+                Is.LessThan(GrowthOverFourMinutes),
+                $"four more minutes of the track held {grew} bytes more");
         });
     }
 
@@ -245,6 +247,32 @@ internal sealed class MixerMusicTests
     }
 
     [Test]
+    public void Render_AfterTheFileOfAPlayingTrackGoesAway_PlaysWhatWasDecodedThenEndsTheVoiceSayingWhy()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var held = new HeldStream(Fixture.Open("tone-long.ogg"));
+        using var track = TrackOf(held, loops: false);
+        var voice = mixer.PlayMusic(track, OnNoBus, FullVolume);
+        Decoded(track, BlockFrames);
+
+        held.Break();
+        var playedOn = RenderedToTheEnd(mixer, track, voice);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(playedOn, Is.GreaterThan(0), "nothing of what was decoded was played");
+            Assert.That(
+                playedOn,
+                Is.LessThan(LongTrackFrames),
+                "the whole track played, so the file never went away under it");
+            Assert.That(track.Fault, Is.Not.Null, "the track did not say why it stopped");
+            Assert.That(mixer.Refusals, Is.EqualTo(1), "an agent reading the mixer could not see why");
+            Assert.That(mixer.RefusalAt(0).Cause, Is.EqualTo(SoundRefused.Unplayable));
+            Assert.That(mixer.RefusalAt(0).Sound, Is.EqualTo(Theme));
+        });
+    }
+
+    [Test]
     public void PlayMusic_PastTheMusicVoicesAMixerHas_GivesTheOldestTrackAwayAndSaysSo()
     {
         var mixer = new Mixer(VoiceLimit);
@@ -307,6 +335,17 @@ internal sealed class MixerMusicTests
         }
 
         held.Release();
+    }
+
+    // Renders <paramref name="minutes"/> of a track that is playing, waiting for the decoder as a device
+    // playing in real time would.
+    private static void Rendered(Mixer mixer, MusicTrack track, float[] mixed, int minutes)
+    {
+        for (var block = 0; block < minutes * 60 * Mixer.SampleRate / BlockFrames; block++)
+        {
+            Decoded(track, BlockFrames);
+            mixer.Render(mixed);
+        }
     }
 
     // Renders the whole of a track in blocks, waiting for the decoder as a device playing in real time

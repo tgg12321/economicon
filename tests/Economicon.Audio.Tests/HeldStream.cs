@@ -3,8 +3,9 @@
 namespace Economicon.Audio.Tests;
 
 /// <summary>
-/// A file a test can stop being read, so it can show what the mixer does while a decoder is held up: the
-/// frame thread must never wait on one (goal.md, *Performance*).
+/// A file a test can stop being read, or break: the first shows what the mixer does while a decoder is held
+/// up (the frame thread must never wait on one, goal.md, *Performance*), the second what it does when the
+/// file a track is playing goes away under it.
 /// </summary>
 /// <remarks>
 /// A held read gives up after <see cref="Patience"/> whether the test released it or not, so a test that
@@ -15,6 +16,8 @@ internal sealed class HeldStream(Stream file) : Stream
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     private readonly ManualResetEventSlim _gate = new(initialState: true);
+
+    private volatile bool _broken;
 
     public override bool CanRead => file.CanRead;
 
@@ -36,15 +39,18 @@ internal sealed class HeldStream(Stream file) : Stream
     /// <summary>Lets a held read go on.</summary>
     public void Release() => _gate.Set();
 
+    /// <summary>Makes every read from here on fail as a file on a drive that has gone does.</summary>
+    public void Break() => _broken = true;
+
     public override int Read(byte[] buffer, int offset, int count)
     {
-        _gate.Wait(Patience);
+        Waited();
         return file.Read(buffer, offset, count);
     }
 
     public override int Read(Span<byte> buffer)
     {
-        _gate.Wait(Patience);
+        Waited();
         return file.Read(buffer);
     }
 
@@ -55,6 +61,15 @@ internal sealed class HeldStream(Stream file) : Stream
     public override void SetLength(long value) => throw new NotSupportedException();
 
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    private void Waited()
+    {
+        _gate.Wait(Patience);
+        if (_broken)
+        {
+            throw new IOException("the drive this file lies on has gone");
+        }
+    }
 
     protected override void Dispose(bool disposing)
     {

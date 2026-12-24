@@ -37,7 +37,9 @@
         "Volume and pitch apply to a playing voice, and a looping voice repeats the clip with no gap and no click at the seam; a test renders across the seam and asserts the samples continue the waveform.",
         "Stopping ends a voice at once and fading ends it over a given time in the shape progress.md records; tests assert the fade in the rendered mix and that the voice is gone after it, and neither call allocates."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -51,7 +53,9 @@
         "Muting a bus silences everything under it and unmuting restores it without restarting any voice: a test asserts the samples and that a looping voice's position advanced while it was muted.",
         "A bus's volume and mute are read back from the public API, a volume outside the range the def allows is refused with a message naming the bus, and setting either allocates exactly 0 bytes."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -65,7 +69,9 @@
         "One run over a pack set holding all four faults reports all four, and a test asserts the whole list; the faults are the content loader's own kinds, so `--json` carries them beside every other content fault and the exit code is the one a faulted validate already gives.",
         "A pack with no sound faults adds no fault and no new output to a validate run, proved by the existing shipped-pack validation tests staying green."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -79,7 +85,9 @@
         "A truncated, empty or corrupt file of that format is refused with a message naming the pack and the file and leaves nothing playing; a test covers each of the three.",
         "The decoder runs in the NativeAOT publish the gate already checks and on both ARM64 CI machines; where a package was adopted, `quality/Packages.props` and the shipped-package tests carry it with a one-line reason in progress.md."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -93,8 +101,11 @@
         "Cross-fading into another track runs both for the fade's length in the shape progress.md records and ends with only the new one playing; a test asserts the mix at the start, the middle and the end of the fade.",
         "A starved decoder leaves silence rather than a repeated block, counts the starvation in the JSON view of T4, and logs it once however long the starvation lasts; a test holds the decoder and asserts all three."
       ],
-      "depends": ["T3", "T5"],
-      "passes": false,
+      "depends": [
+        "T3",
+        "T5"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -107,7 +118,9 @@
         "The device's callback allocates nothing and the frame thread never waits on it: an allocation test over the mixing call the callback makes, and a test showing play, stop and bus calls take no lock the callback holds.",
         "CI runs these device tests on all three systems with no sound card, with the driver the tests need set by the test code or the gate rather than by the machine (CI and gate files are the agent's to change, with a one-line reason in progress.md)."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -121,7 +134,10 @@
         "An allocation test proves exactly 0 bytes per warmed frame with 64 sounds and one music track playing, and the JSON view counts voices playing, voices refused and blocks mixed.",
         "A bench scenario measures that same frame, named in progress.md with its budget, so the owner's PC has something to run; its baseline is not recorded in this task."
       ],
-      "depends": ["T6", "T7"],
+      "depends": [
+        "T6",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -135,7 +151,11 @@
         "The visible sample plays a sound effect and a music track, each made by code or under a free licence recorded beside the file with its source; the sample opens a device only when its own switch asks for it, and the sample's capture tests stay silent and unchanged.",
         "The sample's command line and that switch are written down in progress.md for the summary, and `econ content validate` over the sample's and the test mod's packs stays green."
       ],
-      "depends": ["T4", "T6", "T7"],
+      "depends": [
+        "T4",
+        "T6",
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -147,7 +167,9 @@
         "Ten minutes of that same load gives 0 underruns, read from the starvation count in the JSON view; the number and the command go in progress.md.",
         "The scenario's first baseline for this PC is committed and no existing baseline is re-recorded. A miss follows goal.md *Performance*: record it, leave only this task blocked, and the summary lists it as open with its command and its budget."
       ],
-      "depends": ["T8"],
+      "depends": [
+        "T8"
+      ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges"
     }

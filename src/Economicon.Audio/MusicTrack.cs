@@ -88,6 +88,13 @@ internal sealed class MusicTrack : IDisposable
     public int Ahead => (int)(Volatile.Read(ref _written) - _read);
 
     /// <summary>
+    /// Why the file stopped being read early, or nothing at all when it did not: a pack's file can be
+    /// taken away or its drive can go while a track is playing, and a read that fails on the decoding thread
+    /// would otherwise take the process down with it. What was decoded plays out and the track then ends.
+    /// </summary>
+    public string? Fault { get; private set; }
+
+    /// <summary>
     /// Whether the file is decoded to its last frame. What is still in the ring plays on after this; a
     /// looping track never reaches it.
     /// </summary>
@@ -149,9 +156,29 @@ internal sealed class MusicTrack : IDisposable
         _blocks.Dispose();
     }
 
-    // Fills the ring as fast as the frame thread empties it and sleeps the rest of the time. The whole of
-    // the file reading, decoding and rate conversion happens here, on this thread and no other.
+    // The decoding thread itself. The whole of the file reading, decoding and rate conversion happens here,
+    // on this thread and no other; it fills the ring as fast as the frame thread empties it and sleeps the
+    // rest of the time.
     private void Decode()
+    {
+        try
+        {
+            Reading();
+        }
+        catch (IOException cannotRead)
+        {
+            // The one thing a file read fails with that is not a bug here: the file or the drive it lies on
+            // has gone. The track keeps what it decoded, plays it out and ends.
+            Fault = cannotRead.Message;
+        }
+
+        // Written after the last of the samples, so a mixing thread that sees the track ended sees all of
+        // them too.
+        _decoded = true;
+    }
+
+    // Fills the ring until the track is played out or the track is closed.
+    private void Reading()
     {
         while (!_closed)
         {
@@ -169,9 +196,6 @@ internal sealed class MusicTrack : IDisposable
 
             if (!Fill(room))
             {
-                // Written after the last of the samples, so a mixing thread that sees the track ended sees
-                // all of them too.
-                _decoded = true;
                 return;
             }
         }
