@@ -1150,3 +1150,21 @@ what the switch is for.
 - Only the sample's own printed line shows what a start made of the run before it. `econ` can list and read
   the reports, but nothing asks it "did the last run end badly" - a game's crash screen is where that is
   read, and there is no game with one yet.
+
+## 2026-12-24 - Finish: the full check on this PC
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` was run here because the goal changed the host's frame path
+(workflow doc, *Review once per goal*). It came back RED the first time on one case of T9's own test:
+`SampleSceneCrashTests.Run_AskedToFailOnAThread_EndsWithAnEngineErrorAndAReportNamingThatThread("frame")`
+expected the report's tick to be exactly 2 and found 4.
+
+**A test expectation changed, with its reason.** The report's tick is the one the simulation had reached as
+the report was written (`CrashGuard.Install`, `src/Economicon.Reports/CrashGuard.cs:161`). A run that fails
+on the frame thread leaves its simulation advancing until the frame's view sees the tick it watches for
+(`CrashOnPurpose.IfTheFrameWasAskedTo`, `tick >= TickItFailsOn`), so in Release on a busy PC the report
+rightly names a later tick than the one the frame was asked to fail on. The engine promises the tick the
+simulation had reached, not the frame's own; the frame case asserted a tick the code never promised. It now
+asserts the tick is at least the one it fails on, and the exact assertion moved to
+`Run_AskedToFail_LeavesAReportHoldingWhatTheRunWasAndWhatItWasDrawingWith`, where the simulation thread is
+the one that failed and so advances no further - the one case where the tick is exact. The three cases ran
+green in Release afterwards (7 of 7 in `SampleSceneCrashTests`, 20s).

@@ -58,7 +58,12 @@ public class SampleSceneCrashTests
         {
             Assert.That(run.ExitCode, Is.EqualTo(EngineError), run.Output);
             Assert.That(report.GetProperty("thread").GetString(), Is.EqualTo(thread));
-            Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(CrashOnPurpose.TickItFailsOn));
+            // At least, not exactly: the tick is the one the simulation had reached as the report was
+            // written (CrashGuard.Install), and a run failing on the frame thread leaves its simulation
+            // advancing until the frame sees the tick it watches for, which on a busy PC is a later one.
+            Assert.That(
+                report.GetProperty("tick").GetInt64(),
+                Is.GreaterThanOrEqualTo(CrashOnPurpose.TickItFailsOn));
             Assert.That(run.StandardError, Does.Not.Contain("Unhandled exception"));
         });
     }
@@ -94,6 +99,9 @@ public class SampleSceneCrashTests
             Assert.That(
                 ReportedPath.OnThisMachine(report.GetProperty("lastGoodSave").GetString()!),
                 Is.EqualTo(TheWayBackItSaved));
+            // Exactly here, where the simulation thread is the one that failed: it advances no further, so
+            // the tick the report names is the tick the run was on when it broke.
+            Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(CrashOnPurpose.TickItFailsOn));
         });
     }
 
