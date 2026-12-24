@@ -1063,3 +1063,13 @@ baseline. No baseline is re-recorded here (that is the owner's call); it goes to
 **CI.** `ci.yml` runs on a pull request, a push to `main`, the nightly schedule or `workflow_dispatch`, and
 `gh workflow run` is outside the set agents may use, so no run exists on the branch head. The pull request
 the finish opens is what starts it.
+
+## Orchestrator note (2026-12-23): T12, T13, then T14
+`m5-charts` passed its review and reaches `main` first, so by goal.md this goal adapts: T14. If `origin/main` does not
+hold it yet when you get there, merge `goal/m5-charts` instead (the same commits). A trial merge conflicts in five files:
+- `BoundWhole.cs` and `BoundFixedPoint.cs` were added on both sides, and `BoundValues.cs` changed on both: one delegate of
+  each name must serve texts and chart series alike.
+- The public API list and the presentation test project: keep both, then remove repeated lines.
+- Beyond the conflicts: `LineChartType`, `BarChartType` and `WarmthSparkType` still take looks, and six test files build
+  a `TooltipLooks`. `ChartStyle` is the charts' own style record: its colours are what the theme should set.
+The second review round then covers T12 and T13, and reads T14's diff. **Do not wait for online runs in a session.**

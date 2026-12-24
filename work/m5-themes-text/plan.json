@@ -181,6 +181,20 @@
       "depends": ["T11"],
       "passes": false,
       "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Merge the charts in and give the line chart and the bar chart their styles",
+      "acceptance": [
+        "origin/main, which holds m5-charts, is merged in with both sides of every conflict kept, and nothing in src, tests or testmods names WidgetLooks or TooltipLooks.",
+        "The line chart and the bar chart take the colours of their plot, grid and labels from the resolved style of their widget type and class, and a value the screen's code sets on a chart itself still wins; a test shows a theme changing each.",
+        "A test shows a mod's pack changing a chart's look by patching the def, and TestMod.Presentation's own chart kind still draws its lines through public API.",
+        "A theme switch while a chart's note is open changes the chart and the note in the same frame, and keeps the series' points.",
+        "The charts' own tests pass, their committed pictures are unchanged under the neutral theme, and a warmed chart frame still allocates 0 bytes."
+      ],
+      "depends": ["T12", "T13"],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
