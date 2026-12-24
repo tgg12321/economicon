@@ -24,6 +24,9 @@ internal sealed class BarChartTooltipTests
     private const int WarmUpFrames = 20;
     private const int MeasuredFrames = 200;
 
+    /// <summary>What the bars are painted, which nothing else of the chart is painted.</summary>
+    private static readonly Rgba Ink = new(200, 200, 0, 255);
+
     private static readonly ChartStyle Style = ChartStyle.Neutral with
     {
         ValueGutter = 40,
@@ -55,7 +58,7 @@ internal sealed class BarChartTooltipTests
     public void SetUp()
     {
         _chart = new BarChartWidget(new FixedAdvanceFontFace(), PixelSize) { Style = Style };
-        _chart.Show(Values(), new Rgba(200, 200, 0, 255));
+        _chart.Show(Values(), Ink);
         _note = ANote();
         _chart.Note = _note;
 
@@ -109,7 +112,7 @@ internal sealed class BarChartTooltipTests
     {
         Point(PlotLeft, 0);
 
-        _chart.Show([99.5, 1, 2], new Rgba(200, 200, 0, 255));
+        _chart.Show([99.5, 1, 2], Ink);
         Point(PlotLeft, 1);
 
         Assert.That(_note.Text.Text, Is.EqualTo("99.5"));
@@ -126,6 +129,29 @@ internal sealed class BarChartTooltipTests
         {
             Assert.That(NoteDrawnInTheFrame(), Is.True);
             Assert.That(_note.Text.Text, Is.EqualTo("0.5"));
+        });
+    }
+
+    [Test]
+    public void WriteDrawList_TheNoteOpenOverTheChart_SortsItAndItsTextOverTheChartsBars()
+    {
+        Point(PlotLeft, 0);
+        Point(PlotLeft, Delay);
+
+        WriteAFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(NoteDrawnInTheFrame(), Is.True, "the note the pointer rested for");
+            Assert.That(
+                TheNotesBacking().SortKey,
+                Is.EqualTo(UiDrawList.OverTheWholeFrame),
+                "the note's own quad sorts over everything the screen drew");
+            Assert.That(TheNotesText().SortKey, Is.EqualTo(UiDrawList.OverTheWholeFrame));
+            Assert.That(
+                TheBars(),
+                Has.All.Property(nameof(DrawQuad.SortKey)).EqualTo(UiDrawList.TheScreen),
+                "the bars are part of the screen, so the note is drawn over them");
         });
     }
 
@@ -198,6 +224,18 @@ internal sealed class BarChartTooltipTests
         _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
         _tree.WriteDrawList(_list, Looks);
     }
+
+    /// <summary>The note's own quad in the frame last written, which only an open note writes.</summary>
+    private DrawQuad TheNotesBacking() =>
+        _list.Quads.ToArray().Single(quad => quad.Tint == Looks.Tooltip.Background);
+
+    /// <summary>The run of the note's own text in the frame last written.</summary>
+    private DrawGlyphRun TheNotesText() =>
+        _list.GlyphRuns.ToArray().Single(run => run.Tint == Looks.Tooltip.Text);
+
+    /// <summary>The quads of the chart's own bars in the frame last written.</summary>
+    private DrawQuad[] TheBars() =>
+        _list.Quads.ToArray().Where(quad => quad.Tint == Ink).ToArray();
 
     /// <summary>Whether the frame last written holds the note's own quad, which only an open note writes.</summary>
     private bool NoteDrawnInTheFrame()

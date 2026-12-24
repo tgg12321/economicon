@@ -105,7 +105,7 @@ internal sealed class BarChartDrawListTests
         Assert.Multiple(() =>
         {
             Assert.That(_list.Quads[0], Is.EqualTo(
-                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture)));
+                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen)));
             Assert.That(Bars(), Has.Length.EqualTo(4), "one quad per value, after the grid");
             Assert.That(
                 _list.Quads[1..^4].ToArray().Select(quad => quad.Tint),
@@ -241,7 +241,7 @@ internal sealed class BarChartDrawListTests
         {
             Assert.That(_list.Quads.ToArray(), Is.EqualTo(new[]
             {
-                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture),
+                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
             }));
             Assert.That(_list.GlyphRuns.Length, Is.Zero);
             Assert.That(_chart.Report, Is.EqualTo(new ChartReport(0, 0, 0, 0)));

@@ -20,5 +20,12 @@ namespace Economicon.UI;
 /// <param name="Width">How wide the line is drawn, in pixels.</param>
 /// <param name="Tint">The colour it is drawn in, alpha premultiplied, as a sprite's tint is.</param>
 /// <param name="Clip">Which of <see cref="UiDrawList.Clips"/> it is drawn under.</param>
+/// <param name="SortKey">
+/// Which layer of the frame it is drawn in: <see cref="UiDrawList.TheScreen"/>, or
+/// <see cref="UiDrawList.OverTheWholeFrame"/> for what a kind draws over the whole frame. The renderer draws
+/// a pass from the lowest key to the highest, so a layer covers every quad, line and glyph run of the one
+/// below it however the drawer walked them.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct DrawPolyline(int FirstPoint, int PointCount, float Width, Rgba Tint, int Clip);
+public readonly record struct DrawPolyline(
+    int FirstPoint, int PointCount, float Width, Rgba Tint, int Clip, int SortKey);

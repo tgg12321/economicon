@@ -15,7 +15,9 @@ namespace Economicon.UI;
 /// The order is the list's own, and the renderer draws sprites of equal sort keys in the order it was given
 /// them, so the picture is painter's order: a quad written later covers one written earlier, and text covers
 /// every quad. Neighbours in that order that share a texture are one batch, so a screen of quads is one draw
-/// call and the text over it one more per atlas page.
+/// call and the text over it one more per atlas page. Each entry carries its own layer
+/// (<see cref="UiDrawList.TheScreen"/>, <see cref="UiDrawList.OverTheWholeFrame"/>), which the renderer
+/// sorts by first: a note's quad covers the lines under it, however the three layers are walked here.
 /// </para>
 /// <para>
 /// Every quad is drawn in its tint alone and every run from the atlas pages, which is what
@@ -77,7 +79,8 @@ public sealed class UiDrawer
                 RenderPass.Ui,
                 new Vector2(rectangle.X, rectangle.Y),
                 new Vector2(rectangle.Width, rectangle.Height),
-                quad.Tint);
+                quad.Tint,
+                quad.SortKey);
         }
     }
 
@@ -96,7 +99,11 @@ public sealed class UiDrawer
             // A line's points and width are already in pixels: whatever wrote it chose the pixel each point
             // falls on, which for a chart series is the pixel column it was reduced to.
             _renderer.DrawLine(
-                RenderPass.Ui, points.Slice(line.FirstPoint, line.PointCount), line.Width, line.Tint);
+                RenderPass.Ui,
+                points.Slice(line.FirstPoint, line.PointCount),
+                line.Width,
+                line.Tint,
+                line.SortKey);
         }
     }
 
@@ -120,7 +127,8 @@ public sealed class UiDrawer
                 font,
                 run.PixelSize,
                 new Vector2(scale.PixelsOf(run.X), scale.PixelsOf(run.Y)),
-                run.Tint);
+                run.Tint,
+                run.SortKey);
         }
     }
 

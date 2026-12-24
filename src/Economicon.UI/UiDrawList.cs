@@ -25,6 +25,19 @@ public sealed class UiDrawList
     /// </summary>
     public const int GlyphPages = 1;
 
+    /// <summary>
+    /// The layer of everything a screen's own widgets draw, which is where a frame starts. Quads, lines and
+    /// glyph runs of this layer are drawn in the drawer's order: the quads, then the lines, then the text.
+    /// </summary>
+    public const int TheScreen = 0;
+
+    /// <summary>
+    /// The layer of what a widget kind draws over the whole frame
+    /// (<see cref="WidgetType.DrawnOverEverything"/>). The renderer draws a pass from the lowest key to the
+    /// highest, so a note's own quad covers the lines of the chart it opened over and not only its quads.
+    /// </summary>
+    public const int OverTheWholeFrame = 1;
+
     private readonly DrawQuad[] _quads;
     private readonly DrawGlyphRun[] _glyphRuns;
     private readonly LaidOutGlyph[] _glyphs;
@@ -42,6 +55,7 @@ public sealed class UiDrawList
     private int _clipTop;
     private int _clipRight;
     private int _clipBottom;
+    private int _sortKey;
     private int _quadCount;
     private int _glyphRunCount;
     private int _glyphCount;
@@ -130,6 +144,7 @@ public sealed class UiDrawList
         _clips[0] = area;
         _clipCount = 1;
         _clip = 0;
+        _sortKey = TheScreen;
         TakeTheClip(area);
         _quadCount = 0;
         _glyphRunCount = 0;
@@ -160,6 +175,14 @@ public sealed class UiDrawList
     /// <see cref="RoomForQuads"/> is.
     /// </summary>
     public int RoomForLinePoints => _linePoints.Length - _linePointCount;
+
+    /// <summary>
+    /// Makes the entries written next part of the layer drawn over the whole frame
+    /// (<see cref="OverTheWholeFrame"/>). Nothing written before this is moved, and the frame stays in that
+    /// layer until it is started again: the tree calls this once, where it begins the widgets whose kinds
+    /// draw over everything.
+    /// </summary>
+    internal void DrawOverTheWholeFrame() => _sortKey = OverTheWholeFrame;
 
     /// <summary>
     /// Makes this the clip the entries written next are under, and answers nothing: whoever writes them has
@@ -205,7 +228,7 @@ public sealed class UiDrawList
             return;
         }
 
-        _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture);
+        _quads[_quadCount++] = new DrawQuad(rectangle, tint, _clip, NoTexture, _sortKey);
     }
 
     /// <summary>
@@ -224,7 +247,8 @@ public sealed class UiDrawList
     public void AddPolyline(ReadOnlySpan<Vector2> points, float width, Rgba tint)
     {
         points.CopyTo(_linePoints.AsSpan(_linePointCount));
-        _polylines[_polylineCount++] = new DrawPolyline(_linePointCount, points.Length, width, tint, _clip);
+        _polylines[_polylineCount++] =
+            new DrawPolyline(_linePointCount, points.Length, width, tint, _clip, _sortKey);
         _linePointCount += points.Length;
     }
 
@@ -246,7 +270,8 @@ public sealed class UiDrawList
 
         glyphs.CopyTo(_glyphs.AsSpan(_glyphCount));
         _glyphRuns[_glyphRunCount++] =
-            new DrawGlyphRun(area.X, area.Y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages);
+            new DrawGlyphRun(
+                area.X, area.Y, _glyphCount, glyphs.Length, pixelSize, tint, _clip, GlyphPages, _sortKey);
         _glyphCount += glyphs.Length;
     }
 

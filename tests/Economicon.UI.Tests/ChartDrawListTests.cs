@@ -72,7 +72,7 @@ internal sealed class ChartDrawListTests
         Assert.Multiple(() =>
         {
             Assert.That(_list.Quads[0], Is.EqualTo(
-                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture)));
+                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen)));
             Assert.That(
                 _list.Quads[1..].ToArray().Select(quad => quad.Tint),
                 Is.All.EqualTo(Style.Grid),
@@ -188,7 +188,7 @@ internal sealed class ChartDrawListTests
         {
             Assert.That(_list.Quads.ToArray(), Is.EqualTo(new[]
             {
-                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture),
+                new DrawQuad(Plot, Style.PlotBackground, TheFrame, UiDrawList.NoTexture, UiDrawList.TheScreen),
             }));
             Assert.That(_list.Polylines.Length, Is.Zero);
             Assert.That(_list.GlyphRuns.Length, Is.Zero);

@@ -166,6 +166,29 @@ internal sealed class ChartTooltipTests
     }
 
     [Test]
+    public void WriteDrawList_TheNoteOpenOverTheChart_SortsItAndItsTextOverTheChartsSeries()
+    {
+        Point(PlotLeft, 0);
+        Point(PlotLeft, Delay);
+
+        WriteAFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(NoteDrawnInTheFrame(), Is.True, "the note the pointer rested for");
+            Assert.That(
+                TheNotesBacking().SortKey,
+                Is.EqualTo(UiDrawList.OverTheWholeFrame),
+                "the note's own quad sorts over everything the screen drew");
+            Assert.That(TheNotesText().SortKey, Is.EqualTo(UiDrawList.OverTheWholeFrame));
+            Assert.That(
+                _list.Polylines[0].SortKey,
+                Is.EqualTo(UiDrawList.TheScreen),
+                "the series is part of the screen, so the note is drawn over it");
+        });
+    }
+
+    [Test]
     public void WriteDrawList_ThePointerRestingLessThanTheDelay_DrawsNoNoteYet()
     {
         Point(PlotLeft, 0);
@@ -249,6 +272,14 @@ internal sealed class ChartTooltipTests
         _list.StartFrame(new LaidOutRect(0, 0, ScreenWidth, ScreenHeight));
         _tree.WriteDrawList(_list, Looks);
     }
+
+    /// <summary>The note's own quad in the frame last written, which only an open note writes.</summary>
+    private DrawQuad TheNotesBacking() =>
+        _list.Quads.ToArray().Single(quad => quad.Tint == Looks.Tooltip.Background);
+
+    /// <summary>The run of the note's own text in the frame last written.</summary>
+    private DrawGlyphRun TheNotesText() =>
+        _list.GlyphRuns.ToArray().Single(run => run.Tint == Looks.Tooltip.Text);
 
     /// <summary>Whether the frame last written holds the note's own quad, which only an open note writes.</summary>
     private bool NoteDrawnInTheFrame()

@@ -35,7 +35,7 @@ internal sealed class DrawListPolylineTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_list.Polylines.ToArray(), Is.EqualTo(new DrawPolyline[] { new(0, 3, 2.5f, Ink, 0) }));
+            Assert.That(_list.Polylines.ToArray(), Is.EqualTo(new DrawPolyline[] { new(0, 3, 2.5f, Ink, 0, UiDrawList.TheScreen) }));
             Assert.That(
                 _list.LinePoints.ToArray(),
                 Is.EqualTo(new[] { new Vector2(1, 2), new Vector2(3, 4), new Vector2(5, 6) }));
@@ -51,7 +51,7 @@ internal sealed class DrawListPolylineTests
 
         Assert.That(
             _list.Polylines.ToArray(),
-            Is.EqualTo(new DrawPolyline[] { new(0, 2, 1f, Ink, 0), new(2, 3, 4f, OtherInk, 0) }));
+            Is.EqualTo(new DrawPolyline[] { new(0, 2, 1f, Ink, 0, UiDrawList.TheScreen), new(2, 3, 4f, OtherInk, 0, UiDrawList.TheScreen) }));
     }
 
     [Test]

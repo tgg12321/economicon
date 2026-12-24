@@ -45,6 +45,12 @@ public class WrittenChartPictureTests
     private const int SeriesCount = 3;
     private const int PointsAppended = 4_000;
 
+    /// <summary>
+    /// The value the flat series holds at every tick. Above every generated reading, so the chart's value
+    /// axis puts it along the top of the plot, which is the band the note opens in.
+    /// </summary>
+    private const double FlatValue = 400;
+
     /// <summary>The list the bar chart shows: two years of a quantity that swings either side of zero.</summary>
     private const int BarCount = 24;
 
@@ -72,6 +78,12 @@ public class WrittenChartPictureTests
     ];
 
     private static readonly Rgba BarInk = new(241, 196, 15, 255);
+
+    /// <summary>
+    /// The colour of the series laid flat across the band the note opens in, which nothing else in the
+    /// picture is drawn in: a pixel of it inside the note's box is a line drawn over the note.
+    /// </summary>
+    private static readonly Rgba FlatInk = new(255, 0, 255, 255);
 
     /// <summary>The colours the open note is drawn in, which nothing else in the picture is drawn in.</summary>
     private static readonly WidgetLooks NoteLooks = WidgetLooks.Neutral with
@@ -238,6 +250,10 @@ public class WrittenChartPictureTests
             chart.Add(GeneratedHistory(series), SeriesInks[series]);
         }
 
+        // A series laid flat along the top of the plot, which is where the note opens: before the note was
+        // given a layer of its own the series were drawn over it, and this one crosses its box.
+        chart.Add(AFlatHistory(), FlatInk);
+
         var note = new TooltipWidget(
             string.Empty, face, PixelSize, NoteWidestLine, new Padding(8, 5, 8, 5));
         chart.Note = note;
@@ -247,7 +263,7 @@ public class WrittenChartPictureTests
             new WidgetLayout { Width = Width, Height = Height },
             chart);
         _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Tooltip), new WidgetLayout(), note);
-        _list = ADrawListFor(quads: 256, lines: SeriesCount, points: SeriesCount * 2 * Width);
+        _list = ADrawListFor(quads: 256, lines: SeriesCount + 1, points: (SeriesCount + 1) * 2 * Width);
         _tree.LayOut(Width, Height);
 
         // The pointer points at the chart of the frame before it, and then rests the delay out over a column
@@ -264,9 +280,17 @@ public class WrittenChartPictureTests
             Assert.That(note.IsOpen(_tree, NoteLooks), Is.True, "the note the pointer rested for");
             Assert.That(
                 note.Text.Text.Split('\n'),
-                Has.Length.EqualTo(SeriesCount),
+                Has.Length.EqualTo(SeriesCount + 1),
                 "one reading a series: " + note.Text.Text);
             Assert.That(PixelsOf(NoteLooks.Tooltip.Background), Is.GreaterThan(0), "pixels of the note");
+            Assert.That(
+                PixelsOfTheFlatSeries(BesideTheNote(note.Box)),
+                Is.GreaterThan(0),
+                "the flat series runs through the rows the note opened in, so it does cross its box");
+            Assert.That(
+                PixelsOfTheFlatSeries(Inside(note.Box)),
+                Is.Zero,
+                "no pixel of a series inside the open note: the note is drawn over the lines");
             AssertThePictureIsThere(picture);
         });
 
@@ -285,6 +309,18 @@ public class WrittenChartPictureTests
             var slow = Math.Sin((tick / 420.0) + series);
             var fast = Math.Sin(tick / 23.0) / 5;
             points.Append(tick, 100 + (40 * (series + 1) * (slow + fast)));
+        }
+
+        return points;
+    }
+
+    /// <summary>A history that never moves, so its line is drawn flat across the plot.</summary>
+    private static ChartSeries AFlatHistory()
+    {
+        var points = new ChartSeries(PointsAppended, plotColumns: 2);
+        for (var tick = 0L; tick < PointsAppended; tick++)
+        {
+            points.Append(tick, FlatValue);
         }
 
         return points;
@@ -348,6 +384,21 @@ public class WrittenChartPictureTests
         Uploads.Finish(_renderer, _target);
         return face;
     }
+
+    /// <summary>The note's own box, as a block of the picture's pixels.</summary>
+    private static PixelBlock Inside(LaidOutRect box) => new(box.X, box.Y, box.Width, box.Height);
+
+    /// <summary>
+    /// The rows the note opened in, right of it: where the flat series is drawn and nothing covers it, so a
+    /// picture with the series in those rows proves the line really crosses the note's box.
+    /// </summary>
+    private static PixelBlock BesideTheNote(LaidOutRect box) =>
+        new(box.X + box.Width, box.Y, Width - box.X - box.Width, box.Height);
+
+    /// <summary>How many pixels of one block of the picture are the flat series' own colour.</summary>
+    private int PixelsOfTheFlatSeries(PixelBlock block) =>
+        (block.Width * block.Height)
+        - Pixels.CountOtherThan(_pixels, Width, block, FlatInk);
 
     /// <summary>How many pixels of the picture are exactly one colour.</summary>
     private int PixelsOf(Rgba ink) =>
