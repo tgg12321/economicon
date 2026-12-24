@@ -43,16 +43,30 @@ internal static class ControlClients
         return new NetworkStream(socket, ownsSocket: true);
     }
 
-    /// <summary>Sends this method call under this run's token and reads the one response to it, as JSON text.</summary>
-    public static string Asks(this Stream connection, string token, string method, int id = 1)
+    /// <summary>
+    /// Sends this method call under this run's token and reads the one response to it, as JSON text.
+    /// <paramref name="arguments"/> is the JSON object of the call's own arguments, or null for a call that
+    /// takes none.
+    /// </summary>
+    public static string Asks(
+        this Stream connection, string token, string method, string? arguments = null, int id = 1)
     {
-        var request = ControlRequests.Framed(
-            FormattableString.Invariant($$"""{"jsonrpc":"2.0","id":{{id}},"method":"{{method}}"}"""),
-            token);
-        connection.Write(request);
+        var call = arguments is null
+            ? FormattableString.Invariant($$"""{"jsonrpc":"2.0","id":{{id}},"method":"{{method}}"}""")
+            : FormattableString.Invariant(
+                $$"""{"jsonrpc":"2.0","id":{{id}},"method":"{{method}}","params":{{arguments}}}""");
+        connection.Write(Framed(call, token));
         connection.Flush();
         return TheResponseOn(connection);
     }
+
+    // The framing a client puts on the wire, written here rather than taken from the request helper beside
+    // it: this file is linked into the test projects of the programs that serve a game host, and nothing
+    // those reach may be internal to the serve itself.
+    private static byte[] Framed(string json, string token) =>
+        Encoding.UTF8.GetBytes(
+            FormattableString.Invariant(
+                $"Content-Length: {Encoding.UTF8.GetByteCount(json)}\r\nToken: {token}\r\n\r\n{json}"));
 
     private static string TheResponseOn(Stream connection)
     {

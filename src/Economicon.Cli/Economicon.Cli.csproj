@@ -75,6 +75,11 @@
     <InternalsVisibleTo Include="SampleScene.Control.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The fixed-advance face the table scenarios lay their cells out in, compiled in rather than shared as
+         an assembly, as the rest of that folder is (src/DrivenHost/DrivenTicks.cs says why). -->
+    <Compile Include="../DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
     <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
          the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->

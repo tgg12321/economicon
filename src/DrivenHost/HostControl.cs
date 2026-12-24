@@ -236,7 +236,7 @@ internal static class HostControl
     // Leaves the reader on the first name of the request's arguments object, or answers false where there is
     // none: a client that names no arguments at all sends none, and a reader over no bytes throws rather
     // than reading nothing, so the empty case is answered before one is read.
-    private static bool TryOpenTheArguments(in ControlRequest request, out Utf8JsonReader reader)
+    internal static bool TryOpenTheArguments(in ControlRequest request, out Utf8JsonReader reader)
     {
         reader = new Utf8JsonReader(request.Arguments.Span);
         return !request.Arguments.IsEmpty && reader.Read() && reader.TokenType == JsonTokenType.StartObject;

@@ -6,6 +6,11 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The smallest client that reaches a published serve, shared with the serve's own tests so what drives
+         a game host here is what drives one there (work/m5-ui-control/progress.md, T7). -->
+    <Compile Include="../Economicon.Session.Tests/ControlClients.cs" Link="ControlClients.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj" />
   </ItemGroup>
 </Project>
