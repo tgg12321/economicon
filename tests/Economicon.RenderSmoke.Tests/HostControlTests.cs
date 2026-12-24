@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Economicon.Core;
@@ -36,6 +37,8 @@ public sealed class HostControlTests
     // The tick the frame a picture is taken of showed. Any number does; this one is not zero, so a picture
     // answered with nothing at all cannot pass for it.
     private const long Captured = 7;
+
+    private static readonly TimeSpan PatienceForAFrame = TimeSpan.FromSeconds(10);
 
     private string _folder = null!;
 
@@ -261,23 +264,24 @@ public sealed class HostControlTests
         using var run = new HostedRun();
         Directory.CreateDirectory(_folder);
         var publication = new PublicationHandover<long>(PublicationHandover<long>.MinimumBufferCount, 1);
-        // Published by the frames themselves rather than by a thread, so the frame after the captured one has a
-        // newer tick to show however busy the machine is.
         var newest = Captured;
         run.Host.OpenView(Panel, publication, () => { }, () => { }, (_, _) => Publish(publication, ++newest));
         Publish(publication, Captured);
         run.Ticks.Draw(HostedRun.Clear);
 
-        var shot = run.Ticks.Screenshot(Path.Combine(_folder, "shown.png"));
-
-        Assert.Multiple(() =>
+        // Every frame publishes the tick the next one shows. The file is written on a thread of its own, which
+        // on a busy machine can finish before this one draws again, and such a picture proves nothing: take
+        // another until a frame was drawn over one.
+        var waited = Stopwatch.StartNew();
+        long? captured;
+        do
         {
-            Assert.That(
-                run.Host.Report.PublicationTick,
-                Is.GreaterThan(Captured),
-                "the world published on while the file was written, so a later tick was there to be answered with");
-            Assert.That(shot.ShownTick, Is.EqualTo(Captured), "the tick the captured frame showed");
-        });
+            Assert.That(waited.Elapsed, Is.LessThan(PatienceForAFrame), "no frame was drawn while a file was written");
+            captured = run.Host.Report.PublicationTick;
+            var shot = run.Ticks.Screenshot(Path.Combine(_folder, "shown.png"));
+            Assert.That(shot.ShownTick, Is.EqualTo(captured), "the tick the captured frame showed");
+        }
+        while (run.Host.Report.PublicationTick == captured);
     }
 
     // The window's own picture is still the host's, and an answer about it says which view it is of: none.
