@@ -1234,3 +1234,13 @@ unhandled-error event (reasoned in T1); it goes in the summary so the owner sees
   a start with 200 report folders and 50 unreadable markers took 46 ms.
 - `--filter TestCategory=Slow` selected all 317 tests in `Economicon.Quality.Tests`, so the category may not
   be narrowing what several progress entries claim it narrowed; worth checking when the tier is next measured.
+
+**The fast tier under a busy PC (2026-12-24, at finish).** Three runs of `scripts/check.ps1` after round 1:
+RED, RED, GREEN in 224.9s, with other programs using 83%, 77% and 71% of this PC. Each red run failed a
+different timing test that this branch never touched, and each passed on its own afterwards:
+`KeyboardInputTests.PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame` (from
+`main`, `e9f0e444`; 32 ms on its own) and
+`ServeCommandTests.Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` ("econ serve did
+not end"; 984 ms on its own). The review's own worktree saw a third, `GameHostTests.SampleSceneRecolour_...`.
+Nothing of this goal's is among them, so no task here - but the fast tier has several tests from `main` whose
+waits are too tight for a PC the owner is gaming on, which is worth a goal of its own.
