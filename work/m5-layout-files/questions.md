@@ -148,3 +148,26 @@ widget drawn plainly with nothing to say why. The theme is deliberately not chec
 several themes and switch between them, and a class one of them sets is a class a layout may name.
 **To change it later:** one condition in `ScreenLibrary.Look.cs`. Loosening it (dropping the kind) would let
 packs through that are refused now; tightening it to the theme would refuse packs that load today.
+
+## A10 (T12, 2026-12-24): The check that nothing of the window system is started reads one run of the tool on its own
+**Question:** Where should the test read what `econ content validate` loads, now that other fixtures of
+`Economicon.Quality.Tests` have `Economicon.UI` in the default load context long before it runs?
+**Options:**
+- A load context of its own, inside the same test process: the built `econ.dll` beside the tests is loaded
+  into an `AssemblyLoadContext` with an `AssemblyDependencyResolver` over `econ.deps.json`, so every engine
+  assembly the verb reaches is loaded in that context and `Assemblies` names only what this run of the verb
+  loaded. Costs a second copy of the engine's managed assemblies in the process (the test takes 1 s), needs
+  three trimming annotations, and keeps the native-module reading, which is process-wide, exactly as it was.
+- A child `econ` process: the loads would plainly be the verb's own, but nothing could read them. A process
+  cannot be asked what another has loaded once it has exited, and while it runs the runtime lists another
+  process's native modules on Windows and Linux only - on macOS it can name just the executable
+  (dotnet/runtime, `ProcessManager.BSD.cs`, `GetModulesBsd`), which the fixture's own comment already records.
+  Production code cannot report it either: `AppDomain.CurrentDomain` is banned in every engine project but the
+  mod loader (`AssemblyLoadingStaysInTheLoaderTests`).
+- A test project of its own, which would give the fixture a process of its own: it would also add a project to
+  the solution and to all four gate filters, and the repo keeps one test project per source project.
+**Chosen:** The load context. It is the only one of the three that reads the two claims the goal asks for -
+`Economicon.UI` loaded, nothing of SDL - on every system the gate runs on, and it leaves the rest of the
+fixture untouched.
+**To change it later:** `EconOfItsOwn` and the three asserts in `ValidateAPackOfScreens` would be rewritten;
+nothing in `src/` depends on it.

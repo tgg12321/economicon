@@ -1072,3 +1072,79 @@ are the verb's own doing.
 
 No adversary round ran this session: the skill's step 1 wants the gate green before the review, and a review
 session does not do tasks. The next session does T12, then `finish-goal` starts again from step 1.
+
+## T12 (2026-12-24): the screen check's loads are read in a load context of its own
+
+**What changed.** `SdlStaysUnloadedTests` no longer asks whether the default load context had
+`Economicon.UI` before the screen check ran. It runs the verb out of a context of its own - the new
+`tests/Economicon.Quality.Tests/EconOfItsOwn.cs`, an `AssemblyLoadContext` over the `econ.dll` the build
+leaves beside the tests, resolving every engine assembly through an `AssemblyDependencyResolver` over
+`econ.deps.json` - and reads that context's `Assemblies`. Three asserts replace the old pair: the context
+loaded `Economicon.UI`, nothing it loaded names SDL, and nothing in the process names SDL. The native-module
+reading is unchanged, because a native library is loaded per process however many contexts there are, and
+nothing else in the assembly starts SDL (the fixture's first assert still holds in a whole run).
+
+**What was wrong.** Not the engine suite's screen-opening scenario, the task's first suspect. The precondition
+cannot hold in this assembly at all: 567 tests run before this fixture in a whole run and more than one of
+them brings the retained UI into the default context. `InterfaceKeysStayInThePackTests` alone settles it - it
+calls `Enum.GetValues<NavigationAction>()`, which cannot run without `Economicon.UI` loaded - and the suite's
+screen-opening scenario reaches it too whenever a pass runs in process. Which one gets there first does not
+matter and was not pinned down: a reading taken from the default context is not this verb's own doing whoever
+took it there, which is why the fix moves the reading rather than the fixture.
+
+**Evidence.**
+- Red before, in the state the goal was handed over in: `dotnet test tests/Economicon.Quality.Tests
+  --no-build`, 569 tests, 7m08s, **2 failed** -
+  `SdlStaysUnloadedTests.EconInfoEconContentValidateAndEconBenchEngine_LoadNoSdl_WhereTheInputFrameScenarioLoadsIt`
+  at line 91 ("the retained UI was loaded before this"), and `EconProcessTests.InfoJson_ExitsZero_...`, which
+  read 23 job threads in this process and 15 in the one it started, the owner's own game taking cores between
+  the two readings. The second is not this goal's: it is the one fact about the machine in that line, and it
+  passed in the run after it on the same binaries.
+- Green after: the same whole run, 569 tests, 13m58s, **all passed** (the PC was busier, which is why it took
+  twice as long).
+- `pwsh -NoProfile -File scripts/check.ps1`: build ok, fast tests ok, guard scan ok, GREEN in 146.4s.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: build ok, guard scan ok, **RED in 883.1s** on
+  `EconProcessTests.InfoJson_ExitsZero_...` alone, 23 job threads against 15 again. This fixture's test passed
+  in it, which is what T12 is about; the one that failed is the job-thread reading below, now **T13**.
+
+**Each assert was broken to see it fail.**
+- `econ.Loaded` contains `Economicon.UI`: with the verb changed to `help`, a verb that reaches no
+  presentation, the context holds `econ`, `Economicon.Content`, `Economicon.Sim`, `Economicon.Core`,
+  `Economicon.Authority`, `SampleBasePack` and `IdleGame` and the assert fails. So the reading discriminates,
+  and a verb that stopped going through the retained UI would fail it.
+- Nothing names SDL: with a frame of the presentation suite started before the screen check, the assert fails
+  on `SDL3-CS.dll`, `SDL3.DLL` and `SDL3-CS`. So SDL coming in with the verb still fails the test.
+- A pack holding a def of an unknown type fails the exit-code assert (exit 1), so the pack the test writes is
+  read as a pack of screens and not passed over.
+- One break the test does **not** catch, worth knowing: the verb loads `Economicon.UI` for a pack that holds
+  no defs at all, because the presentation def types are registered before any pack is read. The assert
+  proves the verb loads the retained UI, which is what goal.md's *Visible* item claims; that a layout is read
+  and checked through it is what T1 to T9's own tests prove.
+
+**What I looked at, not only the tests.** `econ content validate` over a scratch pack holding the same screen
+the test writes (a column holding a text widget): `1 screen / screens:main at screens defs/screens.json:2`,
+`0 themes`, `0 text tables`, `no faults`, with the two widgets listed with their fields and lines above it.
+
+**Decisions.** The one choice with a real trade-off is recorded as A10 in questions.md: where to read what the
+verb loaded. A child `econ` process, the task's first suggestion, cannot be read on macOS (the runtime can
+name only the executable of another process there) and production code cannot report it either, since
+`AppDomain.CurrentDomain` is banned outside the mod loader; a test project of its own would mean a fifth
+project in all four gate filters. The load context reads both claims on every system the gate runs on.
+
+**Notes for review, with reasons.** One new line:
+- `tests/Economicon.Quality.Tests/EconOfItsOwn.cs:51` suppresses `IL2026` on the context's `Load` override:
+  an override may not carry `[RequiresUnreferencedCode]` when the base member does not
+  (`AssemblyLoadContext.Load` does not), so the annotation sits on the two callers instead - the constructor
+  and `Run` - and on the two test members that reach them. `src/Economicon.Mods/PackAssemblies.cs` suppresses
+  the same rule for the same reason. No test of this project is trimmed.
+- The older `tests : test removed or renamed` line for this fixture's test is T1's rename, with its reason
+  above at the T1 entry; nothing renamed a test here.
+
+**What is left red, and why it is a task.** `EconProcessTests.InfoJson_ExitsZero_...` compares the whole JSON
+line `econ info --json` writes against one built in the test process, and the only fact about the machine in
+that line is the job-thread count - `Environment.ProcessorCount - 1` (`src/Economicon.Cli/JobThreads.cs:16`),
+which on Windows is the processors a job lets the process use. The agent job changes that set while the owner
+plays (`scripts/agent-job.ps1`), so the test process read 24 processors and the `econ` it started read 16: a
+check that holds only while the set stands still, which is the one thing the workflow says a check on this PC
+may not be. It is not of this goal - it fails the same way on the commit the goal started from - but goal.md's
+*Done when* asks for a green full gate, so it earns a task rather than a follow-up: **T13**.

@@ -193,6 +193,21 @@
         "T1",
         "T5"
       ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Make the job-thread reading econ info prints hold while the PC's cores are taken away",
+      "acceptance": [
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch (goal.md, *Done when*, \"The full gate and CI are green\"). It fails today on `EconProcessTests.InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError`, which compares `econ info --json` against a line built in the test process: the test process read 24 logical processors and the econ it started read 16, because the agent job moves the processors a confined process may use while the owner plays (`scripts/agent-job.ps1`), and the count in the line is `Environment.ProcessorCount - 1` (`src/Economicon.Cli/JobThreads.cs:16`).",
+        "The test still asserts the whole line exactly, including the job-thread count, and still proves econ reports the default for the processors its own process may use. Pinning the count the child process reads (the runtime's own `DOTNET_PROCESSOR_COUNT`, checked against its documentation in the session) is a way; asserting a looser line, dropping the count from the comparison or marking the test slow is not (workflow doc, *Stop for the owner*, weakening a check).",
+        "A probe shows the test fails when the fix is reverted and the two readings differ, and still fails when econ reports a count that is not the default for the processors it may use.",
+        "Whatever the fix changes in a test gets its one-line reason in progress.md."
+      ],
+      "depends": [
+        "T12"
+      ],
       "passes": false,
       "blocked_by": null
     }
