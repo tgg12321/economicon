@@ -4,6 +4,7 @@ Economicon.Host.GameHost
 Economicon.Host.GameHost.Bindings.get -> Economicon.Platform.InputBindings!
 Economicon.Host.GameHost.CloseView(Economicon.Core.NamespacedId id) -> bool
 Economicon.Host.GameHost.Commands.get -> Economicon.Platform.ActionCommands!
+Economicon.Host.GameHost.CompletedFrame.get -> long
 Economicon.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
 Economicon.Host.GameHost.Dispose() -> void
 Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?

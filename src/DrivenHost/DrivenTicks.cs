@@ -39,11 +39,6 @@ internal sealed class DrivenTicks
     // so stepping is refused until a pause has named one.
     private long _pausedAt = -1;
 
-    // The last GPU completion the frame thread has been told of, which is what a capture measures its frames
-    // from. Read off each frame's own report rather than from the host: the renderer keeps one report and
-    // writes the next frame into it, so a number wanted later is taken when the frame ends.
-    private long _completedFrame;
-
     /// <summary>Drives the frames of one host, clearing each it draws on its own to one colour.</summary>
     /// <param name="host">The host whose frames this drives.</param>
     /// <param name="clear">What every frame it draws on its own is cleared to.</param>
@@ -74,7 +69,7 @@ internal sealed class DrivenTicks
     /// <summary>Draw one frame and pump the window's events.</summary>
     public void Draw(Rgba colour)
     {
-        _completedFrame = _host.NextFrame(colour).CompletedFrame;
+        _host.NextFrame(colour);
         FramesDrawn++;
         _drewAFrame?.Invoke();
     }
@@ -157,7 +152,7 @@ internal sealed class DrivenTicks
     public Screenshotted Screenshot(string path)
     {
         var capture = new Capture();
-        var frames = new FramesWhileCapturing(_host, _completedFrame);
+        var frames = new FramesWhileCapturing(_host);
         var accepted = Stopwatch.GetTimestamp();
         if (!_host.TryCaptureFrame(path, capture.Took, out var frame))
         {
@@ -178,7 +173,7 @@ internal sealed class DrivenTicks
     public Screenshotted Screenshot(string path, NamespacedId view, int width, int height)
     {
         var capture = new Capture();
-        var frames = new FramesWhileCapturing(_host, _completedFrame);
+        var frames = new FramesWhileCapturing(_host);
         var accepted = Stopwatch.GetTimestamp();
         return !_host.TryCaptureView(view, width, height, _clear, path, capture.Took, out var frame, out var shownTick)
             ? throw StillBeingWritten()
@@ -191,6 +186,10 @@ internal sealed class DrivenTicks
         Capture capture, string path, long accepted, FramesWhileCapturing frames, long frame, long? shownTick)
     {
         var waited = Stopwatch.StartNew();
+
+        // A capture of a view submitted a frame of its own: read before the first of this wait's frames is
+        // drawn, so no completion falls between two reads with a submission of its own.
+        frames.ReadWhatHasCompleted();
         while (!capture.Written)
         {
             if (waited.Elapsed > TimeSpan.FromSeconds(PatienceSeconds))
@@ -200,7 +199,7 @@ internal sealed class DrivenTicks
             }
 
             Draw(_clear);
-            frames.Read(_completedFrame);
+            frames.ReadWhatHasCompleted();
         }
 
         if (capture.Picture.Failure is not null)
@@ -221,14 +220,14 @@ internal sealed class DrivenTicks
     private static InvalidOperationException StillBeingWritten() =>
         new("a screenshot of this run is still being written.");
 
-    // The GPU completion intervals of the frames drawn while one capture was in progress, which is the
-    // evidence that a capture does not stall the drawing. The renderer keeps only its last FramesInFlight
-    // intervals, so they are read after every frame the run draws, which is often enough for all of them: at
-    // most that many retire between two frames. A capture's own submission can push one interval out all the
-    // same, and one pushed out is counted rather than read, so a record with a hole in it says so.
-    private sealed class FramesWhileCapturing(GameHost host, long completedBefore)
+    // The GPU completion intervals of the frames the host finished while one capture was in progress, which
+    // is the evidence that a capture does not stall the drawing. The renderer keeps only its last
+    // FramesInFlight intervals and at most that many retire per submission, so reading after each of them is
+    // enough for all of them. A completion that got past one anyway is counted and not read, so a record with
+    // a hole in it says so rather than passing for a whole one.
+    private sealed class FramesWhileCapturing(GameHost host)
     {
-        private long _read = completedBefore;
+        private long _read = host.CompletedFrame;
 
         internal TimeSpan Longest { get; private set; }
 
@@ -236,8 +235,9 @@ internal sealed class DrivenTicks
 
         internal int Untimed { get; private set; }
 
-        internal void Read(long completed)
+        internal void ReadWhatHasCompleted()
         {
+            var completed = host.CompletedFrame;
             var oldest = completed - host.FramesInFlight;
             if (_read < oldest)
             {

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# CI's controlled run of the sample scene: the sample started with --control behind a hidden window at the
-# specification the reference pictures are taken at, driven over the control API by the client that ships,
-# with every reply, both streams and both pictures kept on disk (work/m4-control-screenshots/goal.md). Nothing
-# here renders, steps or compares anything itself: the run does the drawing and `econ call` does the asking.
+# CI's controlled run of the sample scene: the sample started with --control behind a hidden window, or a shown
+# one with -Visible, at the specification the reference pictures are taken at, driven over the control API by
+# the client that ships, with every reply, both streams and both pictures kept on disk
+# (work/m4-control-screenshots/goal.md). Nothing here renders, steps or compares anything itself: the run does
+# the drawing and `econ call` does the asking.
 #
 # The two runs are one documented pair of commands anybody can run by hand, in this checkout, on any machine:
 #
@@ -47,6 +48,12 @@
 # the size asked for, moved exactly ten ticks over the ten steps, landed exactly where it was sent, pictured a
 # later frame afterwards, and left with code 0 and nothing on its error stream.
 #
+# What each picture cost the run - the accepted request to the file being closed, and the longest GPU frame
+# completed while it was written - is printed for every run and kept with every reply. It is printed and not
+# held to a limit: the owner's PC has a second for a picture and 13.9 ms for a frame
+# (work/m4-control-screenshots/goal.md), and CI's machines draw on software drivers, where a GPU frame time
+# means nothing. The numbers are read where the run was made, not judged here.
+#
 # Exit code 0 = the controlled run holds, 1 = it does not, with every reason named.
 
 [CmdletBinding()]
@@ -81,7 +88,12 @@ param(
     # How long the run is given to serve, and each request to be answered. The run loads packs and makes a
     # device first, which a busy hosted runner can take a minute over; five minutes is the point at which it
     # is not slow but stuck, and a stuck run must be stopped rather than hang the job.
-    [int]$TimeoutSeconds = 300
+    [int]$TimeoutSeconds = 300,
+
+    # Whether the run's window is shown. Hidden for CI, which has no display; shown for the owner's own PC,
+    # where the acceptance is of a visible window (work/m4-control-screenshots/goal.md). The run is the same
+    # either way: a served run has a window of its own, and this says only whether it is seen.
+    [switch]$Visible
 )
 
 $ErrorActionPreference = 'Stop'
@@ -98,6 +110,7 @@ $recolour = 'sample:scene-recolour'
 
 # What the goal asks a client to drive: ten steps between the pause and the tick it reads back.
 $steps = 10
+
 
 # How far past the stepped tick the client sends the run, so landing exactly there means something.
 $runsOn = 5
@@ -227,6 +240,19 @@ function Copy-Picture {
     Copy-Item -LiteralPath $Answered.path -Destination $To -Force
 }
 
+# What one picture cost the run, as the run itself measured it: from the request being accepted to the file
+# being closed, and the longest GPU frame the run completed while it was being written.
+function Measure-Picture {
+    param($Answered, [string]$What)
+
+    if ($null -eq $Answered) { return }
+
+    $untimed = if ($Answered.framesUntimed -gt 0) { ", $($Answered.framesUntimed) untimed" } else { '' }
+    "  $What  took $([math]::Round($Answered.tookMilliseconds, 1)) ms, " +
+    "longest frame $([math]::Round($Answered.longestFrameMilliseconds, 2)) ms " +
+    "over $($Answered.framesTimed) frames$untimed"
+}
+
 $line = @()
 if ($Assembly) { $line += $Assembly }
 $line += @(
@@ -240,6 +266,8 @@ $line += @(
 # The mod's own key, pressed on every modded run, as it is on every modded capture: the rebound key is what
 # the mod changes, so a modded run that did not press it would not hold the scene the reference shows.
 if ($Variant -eq 'modded') { $line += '--press' }
+
+if ($Visible) { $line += '--window' }
 
 $run = Start-Redirected -FileName $Sample -Line $line
 
@@ -278,6 +306,11 @@ else {
     Copy-Picture -Answered $heldViewPicture -To $heldView -What 'picture of the held view'
     Copy-Picture -Answered $onPicture -To $drivenOn -What 'picture of the window frame driven on'
     Copy-Picture -Answered $onViewPicture -To $drivenOnView -What 'picture of the view driven on'
+
+    Measure-Picture -Answered $heldPicture -What 'picture of the held window frame'
+    Measure-Picture -Answered $heldViewPicture -What 'picture of the held view'
+    Measure-Picture -Answered $onPicture -What 'picture of the window frame driven on'
+    Measure-Picture -Answered $onViewPicture -What 'picture of the view driven on'
 
     # At or past, not equal: the modded variant's press is a command the simulation runs a tick later, as it
     # is in a capture of the same line (.github/sample-capture.ps1).

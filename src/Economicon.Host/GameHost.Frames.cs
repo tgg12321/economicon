@@ -122,4 +122,10 @@ public sealed partial class GameHost
     /// that often, and can say which of them have gone rather than asking for one that has.
     /// </summary>
     public int FramesInFlight => _pumpStarts.Length - 1;
+
+    /// <summary>
+    /// The newest GPU completion the renderer has retired, which is the newest frame
+    /// <see cref="CompletedFrameTime"/> can be asked about. Zero before any frame has completed.
+    /// </summary>
+    public long CompletedFrame => Report.Render?.CompletedFrame ?? 0;
 }

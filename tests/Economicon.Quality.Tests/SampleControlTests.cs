@@ -23,6 +23,10 @@ namespace Economicon.Quality.Tests;
 [Category("Slow")]
 public class SampleControlTests
 {
+    // Where the four pictures sit among the replies, in the order the client asked for them: the two of the
+    // held frame, then the two of the frame it drove the run on to (MethodsDriven).
+    private static readonly int[] PicturesTaken = [1, 2, 16, 17];
+
     private const int Held = 0;
     private const int Refused = 1;
 
@@ -99,9 +103,24 @@ public class SampleControlTests
             Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(RunWidth));
             Assert.That(scene.GetProperty("height").GetInt32(), Is.EqualTo(RunHeight));
 
-            // What the log is read for: which backend drew it, and the fingerprint of each compared picture,
-            // so a run of CI can be tied to the pictures it uploaded without having the files to hand.
+            // What the owner's PC timing acceptance is read from (work/m4-control-screenshots/goal.md): each
+            // picture's own reply says how long it took to reach disk and what the longest frame the run
+            // completed while it was written cost, with no frame of it left untimed. The bug this catches is
+            // a run that pictures a frame and says nothing about whether frames kept going while it did.
+            Assert.That(
+                PicturesTaken.Select(index => TookOf(asked, index)),
+                Is.All.GreaterThan(0),
+                "what each picture took");
+            Assert.That(
+                PicturesTaken.Select(index => UntimedFramesOf(asked, index)),
+                Is.All.Zero,
+                "frames left untimed");
+
+            // What the log is read for: which backend drew it, the timing of each picture it took, and the
+            // fingerprint of each compared picture, so a run of CI can be tied to the pictures it uploaded
+            // without having the files to hand.
             Assert.That(held.StandardOutput, Does.Contain(scene.GetProperty("gpuBackend").GetString()!));
+            Assert.That(held.StandardOutput, Does.Contain("longest frame"), "the timing in the log");
             Assert.That(held.StandardOutput, Does.Contain(Sha256Of(folder.PathOf($"{name}.png"))));
             Assert.That(held.StandardOutput, Does.Contain(Sha256Of(folder.PathOf($"{viewName}.png"))));
         });
@@ -177,6 +196,12 @@ public class SampleControlTests
 
     private static long ShownTickOf(JsonElement[] asked, int index) =>
         ResultOf(asked, index).GetProperty("shownTick").GetInt64();
+
+    private static double TookOf(JsonElement[] asked, int index) =>
+        ResultOf(asked, index).GetProperty("tookMilliseconds").GetDouble();
+
+    private static int UntimedFramesOf(JsonElement[] asked, int index) =>
+        ResultOf(asked, index).GetProperty("framesUntimed").GetInt32();
 
     /// <summary>
     /// A stand-in sample: it prints on both streams, serves nothing out of the run folder, and exits with
