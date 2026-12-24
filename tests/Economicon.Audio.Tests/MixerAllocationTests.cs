@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -144,11 +147,62 @@ internal sealed class MixerAllocationTests
         });
     }
 
+    [Test]
+    public void CrossFadingBetweenTwoTracksAndBackAgain_AllocatesNothing()
+    {
+        // A cross-fade runs on the frame thread, from the same game code that asks for a sound, so the
+        // tracks a caller comes back to must cost the heap nothing either (goal.md, *Performance*).
+        using var packs = new AudioPacks();
+        packs.Write(
+            "base",
+            AudioDefs.File(
+                AudioDefs.Music("base:theme", "theme.ogg", loops: "true"),
+                AudioDefs.Music("base:battle", "battle.ogg", loops: "true")),
+            ("audio/base/theme.ogg", Fixture.Bytes("chime.ogg")),
+            ("audio/base/battle.ogg", Fixture.Bytes("chime.ogg")));
+        using var set = packs.OpenBesideTheEnginesOwn("base");
+        var mixer = new Mixer(Voices);
+        using var music = new PackMusic(set.Lookup, mixer);
+        var sounds = new PackSounds(set.Lookup, mixer);
+        var load = ContentLoad.Of(
+            set,
+            ModuleDefTypes.Of(new SoundModule()),
+            new RuleValueCatalogue([]),
+            (defs, faults) =>
+            {
+                sounds.Load(defs, faults);
+                music.Load(defs, faults);
+            });
+        music.Play(Theme);
+
+        // Nothing is rendered between the two, so each round comes back to a track the round before left
+        // fading out: the recovery runs every time rather than once.
+        var allocated = Allocation.Measure(WarmUpBlocks, MeasuredBlocks, _ =>
+        {
+            music.CrossFadeTo(Battle, FadeSeconds);
+            music.CrossFadeTo(Theme, FadeSeconds);
+            music.Play(Theme);
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.True, "the pack of tracks did not load");
+            Assert.That(allocated, Is.Zero);
+            Assert.That(mixer.PlayingMusic, Is.EqualTo(2), "the rounds started tracks rather than coming back to them");
+        });
+    }
+
     private const float FullVolume = 1f;
     private const float OwnPitch = 1f;
 
     // The frame a game on this engine is held to, which is the pace a host pumps its sound device at.
     private const float AFrameAt144Fps = 1f / 144f;
+
+    // Long enough that a round's second cross-fade comes back to a track still fading out.
+    private const float FadeSeconds = 1f;
+
+    private static readonly NamespacedId Theme = new("base:theme");
+    private static readonly NamespacedId Battle = new("base:battle");
 
     // No bus at all: what a bus's own volume and mute cost the heap is measured in BusAllocationTests.
     private static Bus OnNoBus => default;

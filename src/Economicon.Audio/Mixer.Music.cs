@@ -90,6 +90,20 @@ public sealed partial class Mixer
         return default;
     }
 
+    /// <summary>
+    /// Brings a music voice that is fading out back up to its own volume, starting from the gain the fade
+    /// had reached so nothing steps in the samples, over the time it had already fallen through. A voice
+    /// that is not fading out is left where it is, and so is a handle whose voice has ended.
+    /// </summary>
+    internal void BringMusicBackUp(Voice voice)
+    {
+        var slot = MusicSlotOf(voice);
+        if (slot >= 0)
+        {
+            _music[slot].BackUp();
+        }
+    }
+
     /// <summary>The track a music voice is playing, or nothing when that voice has ended.</summary>
     internal MusicTrack? TrackOf(Voice voice)
     {
@@ -197,11 +211,19 @@ public sealed partial class Mixer
         /// <summary>Whether the last mix asked this track for more frames than it had.</summary>
         public readonly bool Starving => _starving;
 
-        public readonly bool Fading => _fade.Fading;
-
         public void FadeOut(int frames) => _fade.Out(frames);
 
         public void FadeIn(int frames) => _fade.In(frames);
+
+        // A track a caller comes back to while it was fading out rises again from the gain it had reached.
+        // One that is not fading out is already at its own volume or on its way there: nothing to bring back.
+        public void BackUp()
+        {
+            if (_fade.FadingOut)
+            {
+                _fade.BackUp();
+            }
+        }
 
         // Adds what the track has ready at the gain its bus is playing at, says how many frames it could not
         // give, and answers whether any of it is still to come.

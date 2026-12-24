@@ -17,34 +17,34 @@ internal struct Fade
     private int _left;
     private bool _rising;
 
-    /// <summary>Whether the voice is partway through a fade at all.</summary>
-    public readonly bool Fading => _frames > 0;
+    /// <summary>Whether the voice is partway through a fade that ends it when it runs out.</summary>
+    public readonly bool FadingOut => _frames > 0 && !_rising;
 
     /// <summary>
     /// What the voice plays at right now against its own volume: one outside a fade, and between one and
     /// nothing inside it.
     /// </summary>
-    public readonly float Gain => _frames == 0
-        ? 1f
-        : (_rising ? MathF.Cos(MathF.PI / 2f * _left / _frames) : MathF.Sin(MathF.PI / 2f * _left / _frames));
+    public readonly float Gain => _frames == 0 ? 1f : MathF.Sin(MathF.PI / 2f * Place);
+
+    // Where the voice stands on the quarter turn, from nothing at zero to its own volume at one. A fade out
+    // counts down to nothing and a fade in counts up from it, so both are read the same way here: that is
+    // what lets a fade starting over another carry its gain on (Start).
+    private readonly float Place => _rising ? 1f - ((float)_left / _frames) : (float)_left / _frames;
 
     /// <summary>Fades the voice out over <paramref name="frames"/> frames, after which it ends.</summary>
-    public void Out(int frames)
-    {
-        _frames = frames;
-        _left = frames;
-        _rising = false;
-    }
+    public void Out(int frames) => Start(frames, rising: false);
 
     /// <summary>
     /// Fades the voice in over <paramref name="frames"/> frames, after which it plays at its own volume.
     /// </summary>
-    public void In(int frames)
-    {
-        _frames = frames;
-        _left = frames;
-        _rising = true;
-    }
+    public void In(int frames) => Start(frames, rising: true);
+
+    /// <summary>
+    /// Turns a fade out around, so the voice rises back to its own volume over the time it has already
+    /// fallen through: what a track a caller comes back to does. Only of a voice that
+    /// <see cref="FadingOut"/> (work/engine-audio/progress.md, T11).
+    /// </summary>
+    public void BackUp() => In((int)MathF.Round(_frames * (1f - Place)));
 
     /// <summary>
     /// Steps the fade on by one frame and answers whether the voice plays on. The last frame of a fade out
@@ -73,5 +73,17 @@ internal struct Fade
 
         _left--;
         return true;
+    }
+
+    // A fade that starts over one already running starts at the gain the voice has reached, so a track a
+    // caller comes back to, and one it turns away from part way up, have no step in their samples. A voice
+    // with no fade running is at its own volume, which is where a fade out starts and what a fade in has the
+    // whole way to climb to.
+    private void Start(int frames, bool rising)
+    {
+        var place = _frames == 0 ? (rising ? 0f : 1f) : Place;
+        _frames = frames;
+        _left = (int)MathF.Round(frames * (rising ? 1f - place : place));
+        _rising = rising;
     }
 }

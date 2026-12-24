@@ -64,8 +64,9 @@ public sealed class PackMusic(ContentLookup lookup, Mixer mixer) : IDisposable
     /// <summary>
     /// Plays the track <paramref name="id"/> names, at the volume and looping its def asked for, and gives
     /// back the voice. A track that is already playing gives back the voice it is already on rather than
-    /// starting again: one track plays on one voice. No voice at all when no pack holds that track or its
-    /// file was refused at load.
+    /// starting again: one track plays on one voice, and one that an earlier cross-fade left fading out
+    /// comes back up instead of dying. No voice at all when no pack holds that track or its file was
+    /// refused at load.
     /// </summary>
     public Voice Play(NamespacedId id)
     {
@@ -76,14 +77,22 @@ public sealed class PackMusic(ContentLookup lookup, Mixer mixer) : IDisposable
         }
 
         var already = mixer.VoiceOf(track.Track);
-        return already.Exists ? already : mixer.PlayMusic(track.Track, track.Bus, track.Volume);
+        if (!already.Exists)
+        {
+            return mixer.PlayMusic(track.Track, track.Bus, track.Volume);
+        }
+
+        mixer.BringMusicBackUp(already);
+        return already;
     }
 
     /// <summary>
     /// Brings the track <paramref name="id"/> names up from silence over <paramref name="seconds"/> while
     /// every other track playing fades out over the same time, and gives back its voice. Both run for the
-    /// fade's whole length and only the new one is left playing. A track that is already playing is left
-    /// where it is rather than being faded in again, so asking for the track already on is nothing.
+    /// fade's whole length and only the new one is left playing. A track that is already playing at its own
+    /// volume is left where it is rather than being faded in again, so asking for the track already on is
+    /// nothing; one an earlier cross-fade left fading out comes back up from the gain it had reached, so a
+    /// caller can come back to a track it is still leaving.
     /// </summary>
     public Voice CrossFadeTo(NamespacedId id, float seconds)
     {
@@ -97,7 +106,13 @@ public sealed class PackMusic(ContentLookup lookup, Mixer mixer) : IDisposable
         var already = mixer.VoiceOf(track.Track);
         var coming = already.Exists ? already : mixer.PlayMusic(track.Track, track.Bus, track.Volume);
         FadeOutEverythingBut(coming, seconds);
-        if (!already.Exists)
+        if (already.Exists)
+        {
+            // The track the caller is coming back to is partway through the fade out an earlier cross-fade
+            // started on it: left alone it would die under the caller who has just asked for it again.
+            mixer.BringMusicBackUp(coming);
+        }
+        else
         {
             mixer.FadeIn(coming, seconds);
         }

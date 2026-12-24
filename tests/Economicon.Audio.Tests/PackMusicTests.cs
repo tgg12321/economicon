@@ -23,8 +23,14 @@ internal sealed class PackMusicTests
     // The committed pair's worst sample is out by 0.015 (OggVorbisTests); the same room is left here.
     private const float CompressedTolerance = 0.03f;
 
+    // Short enough that a test can render a whole cross-fade in one buffer, long enough to come back to a
+    // track part way through one (work/engine-audio/progress.md, T11).
+    private const float FadeSeconds = 0.01f;
+    private const int FadeFrames = (int)(FadeSeconds * Mixer.SampleRate);
+
     private static readonly NamespacedId Theme = new("base:theme");
     private static readonly NamespacedId Battle = new("base:battle");
+    private static readonly NamespacedId Chase = new("base:chase");
     private static readonly TimeSpan DecodingPatience = TimeSpan.FromSeconds(10);
 
     private AudioPacks _packs = null!;
@@ -204,6 +210,79 @@ internal sealed class PackMusicTests
         });
     }
 
+    [Test]
+    public void CrossFadeTo_BackToATrackStillFadingOut_LeavesItTheOnlyOnePlaying()
+    {
+        using var packs = LoopingTracks("theme", "battle");
+        var mixer = new Mixer(VoiceLimit);
+        using var music = new PackMusic(packs.Lookup, mixer);
+        var load = Load(packs, mixer, music);
+        var first = music.Play(Theme);
+        music.CrossFadeTo(Battle, FadeSeconds);
+        Rendered(mixer, FadeFrames / 4);
+
+        var back = music.CrossFadeTo(Theme, FadeSeconds);
+        Rendered(mixer, FadeFrames * 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.True, Faults(load));
+            Assert.That(back, Is.EqualTo(first), "the track came back on a new voice rather than the one it was on");
+            Assert.That(mixer.IsPlaying(first), Is.True, "the track asked for again was left to die");
+            Assert.That(mixer.PlayingMusic, Is.EqualTo(1), "a track other than the one asked for was still playing");
+        });
+    }
+
+    [Test]
+    public void CrossFadeTo_RoundThreeTracksAndBackToTheFirst_LeavesItTheOnlyOnePlaying()
+    {
+        using var packs = LoopingTracks("theme", "battle", "chase");
+        var mixer = new Mixer(VoiceLimit);
+        using var music = new PackMusic(packs.Lookup, mixer);
+        var load = Load(packs, mixer, music);
+        var first = music.Play(Theme);
+        music.CrossFadeTo(Battle, FadeSeconds);
+        Rendered(mixer, FadeFrames / 4);
+        music.CrossFadeTo(Chase, FadeSeconds);
+        Rendered(mixer, FadeFrames / 4);
+
+        var back = music.CrossFadeTo(Theme, FadeSeconds);
+        Rendered(mixer, FadeFrames * 4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.True, Faults(load));
+            Assert.That(back, Is.EqualTo(first), "the track came back on a new voice rather than the one it was on");
+            Assert.That(mixer.IsPlaying(first), Is.True, "the track the round trip came back to was left to die");
+            Assert.That(mixer.PlayingMusic, Is.EqualTo(1), "a track the round trip passed through was still playing");
+        });
+    }
+
+    [Test]
+    public void Play_OfATrackStillFadingOut_LeavesItPlaying()
+    {
+        using var packs = LoopingTracks("theme", "battle");
+        var mixer = new Mixer(VoiceLimit);
+        using var music = new PackMusic(packs.Lookup, mixer);
+        var load = Load(packs, mixer, music);
+        var first = music.Play(Theme);
+        music.CrossFadeTo(Battle, FadeSeconds);
+        Rendered(mixer, FadeFrames / 2);
+
+        var again = music.Play(Theme);
+        Rendered(mixer, FadeFrames * 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Ok, Is.True, Faults(load));
+            Assert.That(again, Is.EqualTo(first), "the track was played on a new voice rather than the one it was on");
+            Assert.That(mixer.IsPlaying(first), Is.True, "the track played again was handed back as a dying voice");
+
+            // Play fades nothing out, so the track the cross-fade brought in is still playing beside it.
+            Assert.That(mixer.PlayingMusic, Is.EqualTo(2));
+        });
+    }
+
     [TestCase("theme.mp3", "is not a .wav or .ogg file", TestName = "Load_OfATrackInAFormatTheEngineDoesNotRead_ReportsTheFile")]
     [TestCase("sub/theme.ogg", "names a folder", TestName = "Load_OfATrackWhoseFileNamesAFolder_ReportsTheFile")]
     public void Load_OfATrackWhoseFileFieldIsWrong_ReportsItAtTheDefsOwnLine(string file, string says)
@@ -311,6 +390,14 @@ internal sealed class PackMusicTests
             $"a decoder gave fewer than {frames} frames in time");
     }
 
+    // Renders <paramref name="frames"/> frames of whatever is playing, waiting for each track's decoder as a
+    // device playing in real time would.
+    private static void Rendered(Mixer mixer, int frames)
+    {
+        Decoded(mixer, frames);
+        mixer.Render(new float[frames * Mixer.Channels]);
+    }
+
     private static float[] FirstFramesOf(string file)
     {
         using var blocks = OggVorbisBlocks.Open(Fixture.Open(file)).Blocks!;
@@ -335,6 +422,17 @@ internal sealed class PackMusicTests
                 sounds.Load(defs, faults);
                 music.Load(defs, faults);
             });
+    }
+
+    // One pack of looping tracks, one per name, every one the committed chime: a looping track never plays
+    // out, so a test can render as far past a cross-fade as it likes.
+    private PackSet LoopingTracks(params string[] names)
+    {
+        _packs.Write(
+            "base",
+            DefsOf([.. names.Select(name => AudioDefs.Music($"base:{name}", $"{name}.ogg", loops: "true"))]),
+            [.. names.Select(name => ($"audio/base/{name}.ogg", Fixture.Bytes("chime.ogg")))]);
+        return _packs.OpenBesideTheEnginesOwn("base");
     }
 
     private ContentError OneFault()

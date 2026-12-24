@@ -193,6 +193,66 @@ internal sealed class MixerMusicTests
     }
 
     [Test]
+    public void BringMusicBackUp_OnATrackPartWayThroughAFadeOut_CarriesItsGainOnAndEndsAtItsOwnVolume()
+    {
+        // One track sounding at full scale in the left channel, so one mix reads as the gain the voice is
+        // playing at: what the fade leaves it on falls out of the samples themselves.
+        var mixer = new Mixer(VoiceLimit);
+        using var track = TrackOf(new MemoryStream(OnOneSide(left: true)), loops: true, Theme);
+        var voice = mixer.PlayMusic(track, OnNoBus, FullVolume);
+        Decoded(track, FadeFrames);
+        mixer.FadeOut(voice, FadeSeconds);
+        var falling = new float[FadeFrames / 2 * Mixer.Channels];
+        mixer.Render(falling);
+
+        mixer.BringMusicBackUp(voice);
+        Decoded(track, FadeFrames / 2);
+        var rising = new float[FadeFrames / 2 * Mixer.Channels];
+        mixer.Render(rising);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(falling[^2], Is.EqualTo(HalfWayGain).Within(Tolerance), "the fade out never reached half way");
+            Assert.That(
+                rising[0],
+                Is.EqualTo(HalfWayGain).Within(Tolerance),
+                "the track came back from silence or from full scale rather than the gain it had reached");
+            Assert.That(
+                rising[^2],
+                Is.EqualTo(FullVolume).Within(Tolerance),
+                "the track did not come back to its own volume");
+            Assert.That(mixer.IsPlaying(voice), Is.True, "the track was left to die after being asked for again");
+        });
+    }
+
+    [Test]
+    public void FadeOut_OverATrackPartWayThroughAFadeIn_FallsFromTheGainItHadReached()
+    {
+        var mixer = new Mixer(VoiceLimit);
+        using var track = TrackOf(new MemoryStream(OnOneSide(left: true)), loops: true, Theme);
+        var voice = mixer.PlayMusic(track, OnNoBus, FullVolume);
+        Decoded(track, FadeFrames);
+        mixer.FadeIn(voice, FadeSeconds);
+        var rising = new float[FadeFrames / 2 * Mixer.Channels];
+        mixer.Render(rising);
+
+        mixer.FadeOut(voice, FadeSeconds);
+        Decoded(track, FadeFrames / 2);
+        var falling = new float[FadeFrames / 2 * Mixer.Channels];
+        mixer.Render(falling);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rising[^2], Is.EqualTo(HalfWayGain).Within(Tolerance), "the fade in never reached half way");
+            Assert.That(
+                falling[0],
+                Is.EqualTo(HalfWayGain).Within(Tolerance),
+                "the fade out jumped to full scale rather than falling from the gain the track had reached");
+            Assert.That(falling[^2], Is.EqualTo(0f).Within(Tolerance), "the track was still sounding at the fade's end");
+        });
+    }
+
+    [Test]
     public void Render_WhileATracksDecoderIsBehind_PlaysSilenceAndCountsTheStretchOnce()
     {
         var mixer = new Mixer(VoiceLimit);
