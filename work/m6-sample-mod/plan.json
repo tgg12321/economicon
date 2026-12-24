@@ -72,7 +72,7 @@
         "A save made with the mod loaded loads back and the run carries on from it"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

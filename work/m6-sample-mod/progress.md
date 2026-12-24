@@ -430,3 +430,63 @@ folder beside it, built it there by hand and ran `econ` on the three packs:
   `economicon-t4-feed` (a packed copy of this checkout) and `economicon-t4-look` (the mod built from it), and
   cannot be deleted from here: writes outside the repo are refused. They hold nothing but what this session
   put there.
+
+## 2026-12-24: T5 - one state hash over thread counts, a replay and a save
+
+`SampleCodeModDeterminismTests` runs the built mod's scenario (the base pack and the mod's own pack, twelve
+ticks, a checkpoint every tick) seven times through `econ` and compares the results:
+
+- **Thread counts.** The same scenario at 1, 2, 8 and 32 threads, compared by the hash trail its report
+  carries: the hash of every tick it ran, tick for tick. All four trails are identical and twelve entries
+  long (`RunOfTheModsScenario_OnOneTwoEightAndThirtyTwoThreads_HashesEveryTickTheSame`).
+- **Replay.** The recording the single-threaded run left, played back from the file alone against the two
+  packs: `pass`, 12 of 12 checkpoints compared, no differing tick, and `finalHash` equal to the last hash of
+  the run's own trail (`ReplayOfTheRecordingThatRunLeft_ComparesEveryCheckpointAndEndsOnTheSameHash`).
+- **Save.** Five ticks with `--save`, then seven more with `--load`: the loaded run reports "Save made with 2
+  packs: sample 1.0.0, sample.code 1.0.0", its tally ends where the twelve-tick run's ended (36), and its
+  hash trail is exactly the twelve-tick run's ticks 5 to 11. A seven-tick run from nothing is the control and
+  reads 21 (`RunLoadingASaveMadeWithTheModHalfwayThrough_CarriesTheModsStoreOnFromIt`).
+
+**Chose a fixture of its own over four more tests in `SampleCodeModRunTests`:** that fixture measures the
+bytes of one tick and must run with nothing beside it, and this one deals the tick out to thirty-two threads;
+they also prove different things. The cost is one more build of the mod, which shares the one packed feed
+(about 10s). Everything else is reused: `SampleCodeModBuild`, `ScratchFolder`, `Command`.
+
+**Chose to compare the runs with each other rather than against the mod's numbers:** nothing in the new
+fixture says what a part starts at or grows by, so the mod's own def file stays the one place those numbers
+are written, and a change to them cannot make this fixture pass for the wrong reason.
+
+**The scenario is written once, by `SampleCodeModScenario`** (new), which both fixtures now use; it gained
+`"checkpointInterval": 1`, because a trail is what two runs of one scenario are compared by. No test
+expectation changed with it: the run fixture reads store values, not hashes.
+
+**The tests have teeth.** Each was run red by a change to what the runs do, and the change reverted:
+- one thread count's run given a tick less: the trail comparison failed, printing all four trails and where
+  they part;
+- the replay pointed at the five-tick run's recording: failed on 5 checkpoints against 12 and on a final hash
+  of `09ad35bba6eeb8d4` against `1e792d3fd0b60dfb`;
+- the carried-on run with `--load` dropped: failed on all four of its claims - no "Save made with" line,
+  21 against 36, 21 equal to the control, and its trail starting at tick 0 instead of tick 5.
+
+**Evidence.** `check.ps1` GREEN in 141.1s (build 26.3s, fast tests 108.1s, guard scan 6.7s) with no new note,
+while other programs used 44% of this PC. `dotnet test --filter FullyQualifiedName~SampleCodeMod`: 21 of 21
+pass, the three new ones among them.
+
+**What I looked at.** The runs above are `econ` itself, in child processes, and I read their own output: the
+twelve-tick hash trail out of `report.json`, `econ replay --json` (`checkpoints`, `checkpointsCompared`,
+`finalHash`), `econ inspect --json` on each snapshot, and the text `econ run` printed about the save it
+loaded. The red runs printed the trails and hashes above, which is where those numbers come from. Earlier in
+the session I ran `econ run`, `econ replay --json` and `econ run --save/--load` by hand over the committed
+`scenarios/pack-mod-load.json` to learn what a run folder holds and what the replay summary says.
+
+**Follow-ups noticed (not tasks):**
+- **A run over content packs whose claim fails crashes `econ run`.** Reproduced by hand on this branch with no
+  mod in sight: copy `scenarios/pack-mod-load.json`, change one `expected` so the claim fails, run it. The
+  run bundles its first failure, and the bundling replays the recording in a world built with no packs at
+  all, so `ReplayRecordedElsewhereException` comes out as an unhandled exception and a stack trace instead of
+  the report saying which claim failed (`src/Economicon.Cli/ScenarioRun.Bundle.cs:91` hands the replay host
+  no packs). The same thing happens to a `--load` run whose claims fail. Nothing of this goal reaches it (the
+  mod's scenario carries no claims), and that file, `RunCommand.cs` and all of `Economicon.Persistence` are
+  identical to `main` on this branch, so it is not this goal's and is recorded here rather than fixed.
+- The scratch folders the fixtures build in lie outside the repository, under the user folder as
+  `economicon-quality-tests/<id>`, and are removed by the fixtures themselves.

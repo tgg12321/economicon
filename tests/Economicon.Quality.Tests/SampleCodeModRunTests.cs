@@ -111,7 +111,7 @@ public class SampleCodeModRunTests
             return;
         }
 
-        string[] thePackAndTheMod = [TheBasePack, TheModsPack];
+        string[] thePackAndTheMod = [SampleCodeModScenario.TheBasePack, TheModsPack];
         string[] andThePatch = [.. thePackAndTheMod, ThePatchPack()];
 
         _shortRun = await RunAsync(Few, FewTicks, thePackAndTheMod);
@@ -283,12 +283,7 @@ public class SampleCodeModRunTests
         return answer.RootElement.GetProperty("value").GetInt64();
     }
 
-    /// <summary>
-    /// The sample base pack as it sits in the checkout, and the pack the mod's build laid out, both as paths
-    /// a scenario file written anywhere can name.
-    /// </summary>
-    private static string TheBasePack => Path.Combine(Worktree.Root, "samples/SampleBasePack/pack");
-
+    /// <summary>The pack the mod's build laid out, as a path a scenario file written anywhere can name.</summary>
     private string TheModsPack => SampleCodeModBuild.PackIn(_folder);
 
     /// <summary>
@@ -319,38 +314,15 @@ public class SampleCodeModRunTests
 
     private string RunsFolderFor(string run) => _folder.PathOf("runs-" + run);
 
-    // A scenario naming the engine's def types, the base pack's module and the mod's own, over the packs it
-    // is given. The paths are rooted, which a scenario file leaves as it is, and written with forward
-    // slashes, which Windows reads as well as JSON does.
-    private string WriteTheScenario(string run, int ticks, IReadOnlyList<string> packs) =>
-        _folder.Write(
-            "tally-" + run + ".json",
-            FormattableString.Invariant($$"""
-                {
-                  "formatVersion": 3,
-                  "name": "sample:code-mod",
-                  "modules": [
-                    { "id": "engine:defs", "version": "1.0.0" },
-                    { "id": "sample:base", "version": "1.0.0" },
-                    { "id": "sample.code:tally", "version": "1.0.0" }
-                  ],
-                  "packs": [{{Quoted(packs)}}],
-                  "seed": 1,
-                  "ticks": {{ticks}}
-                }
-                """));
-
-    private static string Quoted(IReadOnlyList<string> packs) =>
-        string.Join(", ", packs.Select(pack => '"' + Slashed(pack) + '"'));
-
-    private static string Slashed(string path) => path.Replace('\\', '/');
-
     private async Task<CommandResult> RunAsync(string run, int ticks, IReadOnlyList<string> packs) =>
         await Command.RunAsync(
             Worktree.Root,
             RunTimeout,
             "dotnet",
-            [Econ, "run", WriteTheScenario(run, ticks, packs), "--snapshot", "--runs", RunsFolderFor(run)]);
+            [
+                Econ, "run", SampleCodeModScenario.WrittenIn(_folder, run, ticks, packs),
+                "--snapshot", "--runs", RunsFolderFor(run),
+            ]);
 
     // The snapshot the run kept, answered on with that run's own packs named: the store belongs to the mod's
     // module, so inspect needs the pack's code to build a world that holds it - and the patch pack as well,
