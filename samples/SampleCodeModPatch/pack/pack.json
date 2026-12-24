@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A mod of the sample code mod: the one file that makes this folder a pack, carrying no code at all.
+// Everything it does to the code mod's content is written in its def files. Naming that mod as a dependency
+// is what puts this pack after it, whatever order a game hands the two in - and what makes a load without
+// the code mod say outright that this pack needs it, rather than quietly patching nothing.
+{
+  "id": "sample.code.mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["sample.code"],
+  "carriesCode": false
+}

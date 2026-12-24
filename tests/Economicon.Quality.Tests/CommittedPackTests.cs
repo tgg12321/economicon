@@ -155,9 +155,7 @@ public class CommittedPackTests
         .. PackFolders()
             .Where(static folder => RepoPathOf(folder).StartsWith("samples/", StringComparison.Ordinal)
                 && !Directory.EnumerateFiles(Path.GetDirectoryName(folder)!, "*.csproj").Any())
-            .Select(static folder => PackManifest
-                .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
-                .Manifest!)
+            .Select(static folder => ManifestIn(folder))
             .OrderBy(static manifest => manifest.Id, StringComparer.Ordinal),
     ];
 
@@ -165,12 +163,30 @@ public class CommittedPackTests
     /// Each committed pack as the loading call takes it: the folder its manifest sits in. A mod built from the
     /// SDK package is left out - the folder committed beside its project is what the build reads, and the pack
     /// it lays out beside the assembly is the one a game loads, so the committed folder names an assembly that
-    /// is not in it by design (docs/modding/code-mods.md). Its manifest is still read above with every other.
+    /// is not in it by design (docs/modding/code-mods.md). A pack that depends on such a mod is left out with
+    /// it: the mod it needs is not among the folders this sweep can hand the loader, so loading it here would
+    /// say only that its dependency is missing. Both are still read above with every other manifest, and the
+    /// pack that mods the sample mod loads over it in SampleCodeModRunTests, where that mod has been built.
     /// </summary>
-    private static string[] PackFolders() =>
-        [.. Manifests()
-            .Select(manifest => Path.GetDirectoryName(manifest)!)
-            .Where(folder => !IsLaidOutByItsOwnBuild(folder))];
+    private static string[] PackFolders()
+    {
+        var folders = Manifests().Select(manifest => Path.GetDirectoryName(manifest)!).ToArray();
+        var builtByAMod = folders
+            .Where(IsLaidOutByItsOwnBuild)
+            .Select(folder => ManifestIn(folder).Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. folders.Where(folder => !IsLaidOutByItsOwnBuild(folder)
+                && !ManifestIn(folder).Dependencies.Any(dependency => builtByAMod.Contains(dependency.Id))),
+        ];
+    }
+
+    private static PackManifest ManifestIn(string folder) =>
+        PackManifest
+            .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
+            .Manifest!;
 
     // Derived from the project beside the pack rather than named here, so a mod committed later is left out
     // the day it is written.

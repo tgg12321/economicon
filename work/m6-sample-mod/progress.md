@@ -351,3 +351,82 @@ built it there by hand and ran `econ` on what the build laid out:
 - The scratch folder this session built the mod in lies outside the repository, under the user folder as
   `economicon-t3-look`, and could not be deleted from here: writes outside the repo are refused. It holds
   nothing but what this session put there (a copy of the mod and its restored packages).
+
+## 2026-12-24: T4 - a data-only pack mods the mod, and nothing of the engine's names it
+
+`samples/SampleCodeModPatch/pack` is a pack of two files and no code at all: a manifest declaring
+`sample.code.mod` and a dependency on `sample.code`, and `defs/changes.json` patching one field of one of the
+mod's own defs (`sample.code:part-001`, `step` 3 to 7). The def type that def is read against is the one the
+mod's own code registers, so a load that applies this patch is a load that read the mod's code first: a mod is
+modded exactly the way the base game is.
+
+**Chose to patch `step` over `start`:** the module puts each part's step in a column of its store, so one
+patched field shows up twice in `econ inspect` - as the number in the store and as the growth it drove over
+the run - and a module that read the def once at build and then ignored it would be caught by the second.
+
+**Chose a pack of its own over an entry in `samples/SampleDataMod`:** that pack depends on `sample` alone and
+is loaded without the code mod by seven fixtures, two shipped scenarios and both CI sample scripts; a
+dependency on `sample.code` there would have broken all of them.
+
+**Two existing tests had to follow the new pack, neither of them weakened:**
+
+- `CommittedPackTests.PackFolders` leaves out a pack that depends on a mod laid out by its own build, the way
+  it already leaves out that mod. The committed `samples/SampleCodeMod/pack` names an assembly only a build
+  puts there, so it is not among the folders that sweep can hand the loader; loading a pack that needs it
+  there said only `missing-dependency`, and took the two sweeps with it (one of them on
+  `packs.Errors.Single()`). The patch pack's own loading is proved where that mod has been built, in
+  `SampleCodeModRunTests`, whose run report shows it placed `follows-dependency sample.code`.
+- `SampleCodeModRunTests` finds the patch pack by the dependency its manifest declares instead of naming it,
+  because no test but a sample data pack's own may name one (`SamplePackNamesTests`). `PackRulesTrail` and
+  `CommittedPackTests` already find sample data packs that way, and it costs nothing: the alternative was a
+  fixture of its own, named for the pack, building the sample a fourth time.
+
+**Nothing of the engine's or of the base pack's names the mod** (`EngineSourcesNameNoModTests`, which already
+held this for the stand-in mod). The names searched for are not listed: a sample folder is taken as a modder's
+mod when its project names `Economicon.ModSdk` - the same rule `CommittedPackTests` uses - and then its folder
+name and its manifest's ID are the two names scanned for, so a sample mod added or renamed later is scanned
+the day it is written and this file names none of them either. Its control is the same search over `samples`,
+which must find them. The scan reads each file once for every name at a time, because a pass per name over
+`src/` would cost the fast-test limit on a busy PC.
+
+**Evidence.** `check.ps1` GREEN in 182.2s (build 36.5s, fast tests 117.6s, guard scan 27.9s) with no new
+note, while other programs used 41% of this PC. New tests:
+`SampleCodeModRunTests.RunOfThePackTheModAndThePatch_ShowsThePatchedValueInTheModsStore` (slow, 6 of 6 in that
+fixture pass), and in `EngineSourcesNameNoModTests` (9 of 9)
+`EngineSources_NameASampleModBuiltFromThePackage_Nowhere`,
+`TheSampleBasePack_NamesASampleModBuiltFromThePackage_Nowhere` and
+`TheSamplesFolder_IsWhereThatSameSearchFindsThem`.
+
+**The tests have teeth.** The run test was red before the pack existed, with the patched run exiting non-zero.
+Both new scans were run red by appending the mod's folder name to `src/Economicon.Mods/PackCode.cs` and its
+pack ID to `samples/SampleBasePack/SampleModule.cs`: each failed naming that file and that line, and the
+appended lines were reverted. The run test's own controls are the mod's second part, which keeps its own step
+under the patch, and the unpatched run of the same length, whose tally differs.
+
+**What I looked at.** I packed this checkout into a feed outside the repository, copied the committed mod to a
+folder beside it, built it there by hand and ran `econ` on the three packs:
+
+- `econ content validate` over the mod's pack and the patch: `2 packs in load order`, the patch
+  `follows-dependency sample.code`, `code:no`, `needs:sample.code`, and `no faults`.
+- `econ content def --id sample.code:part-001` over both: `start whole 0 at sample.code defs/parts.json:6` and
+  `step whole 7 at sample.code.mod defs/changes.json:11` - the patch names where it came from. `part-002` is
+  untouched (`step whole 5 at sample.code defs/parts.json:7`), and the same def over the mod's pack alone
+  still reads `step whole 3`.
+- `econ run` of a scenario over base pack, mod and patch, 7 ticks:
+  `World built from 3 packs: sample 1.0.0, sample.code 1.0.0, sample.code.mod 1.0.0`. Pass.
+- `econ inspect` of its snapshot on `sample.code:tallies`: `2 rows / 0 49 7 / 1 45 5`. Row 0 is 0 plus the
+  patched 7 seven times and holds the patched step; row 1 is its own 10 plus its own 5 seven times.
+- The store's hash moved with it: `sample.code:tallies 56 bytes 0x3D340E064A8058D3` against T3's
+  `0x35574E02F18D7EA8` over the same two packs without the patch, so a patch is part of the world's state and
+  not a thing read beside it.
+
+**Follow-ups noticed (not tasks):**
+- `econ run` given a scenario that names a pack folder which does not exist printed no word about that folder:
+  it failed later, saying the scenario's module is one `this program does not have`. That is how the red step
+  of this task read, and it would read the same to a modder who mistyped a path. The new test asserts
+  `World built from 3 packs` so this task's own run cannot pass that way, but the message itself is still
+  misleading. Not reached by a *Done when* item of this goal.
+- The scratch folders this session used lie outside the repository, under the user folder as
+  `economicon-t4-feed` (a packed copy of this checkout) and `economicon-t4-look` (the mod built from it), and
+  cannot be deleted from here: writes outside the repo are refused. They hold nothing but what this session
+  put there.

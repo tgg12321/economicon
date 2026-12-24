@@ -59,7 +59,7 @@
         "No file under `src/` and no file of `samples/SampleBasePack` names the sample code mod, in a test that also proves the same search finds what it is pointed at"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

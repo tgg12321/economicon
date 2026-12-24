@@ -31,6 +31,11 @@ public class SampleCodeModRunTests
     /// <summary>The ticks the longer run takes; the difference is what the store's growth is read over.</summary>
     private const int MoreTicks = 7;
 
+    // The runs of this fixture, each with a scenario, a run folder and a snapshot of its own.
+    private const string Few = "few";
+    private const string More = "more";
+    private const string Patched = "patched";
+
     /// <summary>
     /// What each of the mod's defs says its row starts at and what one tick adds to it, as the mod's own def
     /// file writes them. Held here as numbers of their own: a run whose tallies grew by anything else did not
@@ -38,6 +43,12 @@ public class SampleCodeModRunTests
     /// single one.
     /// </summary>
     private static readonly (long Start, long Step)[] TheParts = [(0, 3), (10, 5)];
+
+    /// <summary>
+    /// What the data-only pack patches the first part's step to, as that pack's own def file writes it. It
+    /// is none of the steps the mod ships, so a run growing by it is a run that grew by the patch.
+    /// </summary>
+    private const long ThePatchedStep = 7;
 
     // Enough ticks that a single byte per tick shows on the count, and few enough that a store of one row
     // runs them in well under a second.
@@ -50,11 +61,20 @@ public class SampleCodeModRunTests
 
     private const string TheSecondTally = "sample.code:tallies/1/0";
 
+    // The step column of each row: what the part's def says one tick adds, as the module read it while the
+    // world was built. A patch of that field of that def is read back here.
+    private const string TheFirstStep = "sample.code:tallies/0/1";
+
+    private const string TheSecondStep = "sample.code:tallies/1/1";
+
     /// <summary>The def of the mod's own def type whose numbers the first row of the store starts from.</summary>
     private const string TheFirstPart = "sample.code:part-001";
 
     /// <summary>The def type the mod's own code registers, as its def file names it.</summary>
     private const string ThePartType = "sample.code:part";
+
+    /// <summary>The ID of the mod's own pack, which everything it brings is named inside.</summary>
+    private const string ThePacksOwnId = "sample.code";
 
     /// <summary>The file of the mod's pack its defs are written in, as the pack holds it.</summary>
     private const string ThePartsFile = "defs/parts.json";
@@ -76,6 +96,10 @@ public class SampleCodeModRunTests
     private CommandResult _longTally = null!;
     private CommandResult _secondTally = null!;
     private CommandResult _thePartsDef = null!;
+    private CommandResult _patchedRun = null!;
+    private CommandResult _patchedTally = null!;
+    private CommandResult _patchedStep = null!;
+    private CommandResult _unpatchedStep = null!;
 
     [OneTimeSetUp]
     public async Task RunTheBuiltModAndReadItsStoreAsync()
@@ -87,12 +111,26 @@ public class SampleCodeModRunTests
             return;
         }
 
-        _shortRun = await RunAsync(FewTicks);
-        _longRun = await RunAsync(MoreTicks);
-        _shortTally = await InspectAsync(FewTicks, TheFirstTally);
-        _longTally = await InspectAsync(MoreTicks, TheFirstTally);
-        _secondTally = await InspectAsync(MoreTicks, TheSecondTally);
+        string[] thePackAndTheMod = [TheBasePack, TheModsPack];
+        string[] andThePatch = [.. thePackAndTheMod, ThePatchPack()];
+
+        _shortRun = await RunAsync(Few, FewTicks, thePackAndTheMod);
+        _longRun = await RunAsync(More, MoreTicks, thePackAndTheMod);
+        _shortTally = await InspectAsync(Few, TheFirstTally, thePackAndTheMod);
+        _longTally = await InspectAsync(More, TheFirstTally, thePackAndTheMod);
+        _secondTally = await InspectAsync(More, TheSecondTally, thePackAndTheMod);
         _thePartsDef = await ContentDefAsync(TheFirstPart);
+
+        // A run that did not finish left no snapshot to inspect; the test says what it printed instead.
+        _patchedRun = await RunAsync(Patched, MoreTicks, andThePatch);
+        if (_patchedRun.ExitCode != 0)
+        {
+            return;
+        }
+
+        _patchedTally = await InspectAsync(Patched, TheFirstTally, andThePatch);
+        _patchedStep = await InspectAsync(Patched, TheFirstStep, andThePatch);
+        _unpatchedStep = await InspectAsync(Patched, TheSecondStep, andThePatch);
     }
 
     [OneTimeTearDown]
@@ -112,7 +150,7 @@ public class SampleCodeModRunTests
             // The run's own report says which packs' code it was played with, hashed at load: a run that
             // named the module but found it in no pack would not be in this list.
             Assert.That(
-                File.ReadAllText(TheReportOf(FewTicks)),
+                File.ReadAllText(TheReportOf(Few)),
                 Does.Contain("\"pack\":\"sample.code\""),
                 _shortRun.Output);
         });
@@ -128,8 +166,8 @@ public class SampleCodeModRunTests
         {
             Assert.That(_shortTally.ExitCode, Is.Zero, _shortTally.Output);
             Assert.That(_longTally.ExitCode, Is.Zero, _longTally.Output);
-            Assert.That(TalliedIn(_shortTally), Is.EqualTo(TalliedAfter(FewTicks, 0)), _shortTally.Output);
-            Assert.That(TalliedIn(_longTally), Is.EqualTo(TalliedAfter(MoreTicks, 0)), _longTally.Output);
+            Assert.That(ValueIn(_shortTally), Is.EqualTo(TalliedAfter(FewTicks, 0)), _shortTally.Output);
+            Assert.That(ValueIn(_longTally), Is.EqualTo(TalliedAfter(MoreTicks, 0)), _longTally.Output);
         });
     }
 
@@ -143,8 +181,40 @@ public class SampleCodeModRunTests
         Assert.Multiple(() =>
         {
             Assert.That(_secondTally.ExitCode, Is.Zero, _secondTally.Output);
-            Assert.That(TalliedIn(_secondTally), Is.EqualTo(TalliedAfter(MoreTicks, 1)), _secondTally.Output);
+            Assert.That(ValueIn(_secondTally), Is.EqualTo(TalliedAfter(MoreTicks, 1)), _secondTally.Output);
             Assert.That(TalliedAfter(MoreTicks, 1), Is.Not.EqualTo(TalliedAfter(MoreTicks, 0)));
+        });
+    }
+
+    [Test]
+    public void RunOfThePackTheModAndThePatch_ShowsThePatchedValueInTheModsStore()
+    {
+        // A mod can be modded: a pack carrying no code at all patches a def of the code mod's own def type,
+        // and the mod's store holds the patched number instead of the one the mod shipped - the step column
+        // as its def wrote it, and the tally that step drove over the run (goal.md, *Done when*).
+        // The second row is the control: the patch names one def, so the other part keeps its own step, and
+        // a patch that reached every def of the type would be caught here.
+        Assert.That(_build.ExitCode, Is.Zero, _build.Output);
+        Assert.That(_patchedRun.ExitCode, Is.Zero, _patchedRun.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_patchedStep.ExitCode, Is.Zero, _patchedStep.Output);
+            Assert.That(ValueIn(_patchedStep), Is.EqualTo(ThePatchedStep), _patchedStep.Output);
+            Assert.That(ValueIn(_unpatchedStep), Is.EqualTo(TheParts[1].Step), _unpatchedStep.Output);
+
+            // The patched step is what every tick of the run added, not only what the store recorded.
+            Assert.That(
+                ValueIn(_patchedTally),
+                Is.EqualTo(TheParts[0].Start + (MoreTicks * ThePatchedStep)),
+                _patchedTally.Output);
+
+            // And the same run without the patch pack came out different, so the numbers above are the
+            // patch's doing and not the mod's.
+            Assert.That(ValueIn(_patchedTally), Is.Not.EqualTo(ValueIn(_longTally)));
+
+            // Three packs went into the world, not two: a pack folder a run cannot make anything of is a
+            // run played without it, and this run's numbers alone would not say which happened.
+            Assert.That(_patchedRun.StandardOutput, Does.Contain("World built from 3 packs"), _patchedRun.Output);
         });
     }
 
@@ -207,7 +277,7 @@ public class SampleCodeModRunTests
         [.. TheParts.Select((_, part) => TalliedAfter(WarmUpTicks + MeasuredTicks, part))];
 
     /// <summary>The value <c>econ inspect</c> answered a query of one field with.</summary>
-    private static long TalliedIn(CommandResult inspect)
+    private static long ValueIn(CommandResult inspect)
     {
         using var answer = JsonDocument.Parse(inspect.StandardOutput);
         return answer.RootElement.GetProperty("value").GetInt64();
@@ -221,15 +291,40 @@ public class SampleCodeModRunTests
 
     private string TheModsPack => SampleCodeModBuild.PackIn(_folder);
 
-    private string RunsFolderFor(int ticks) =>
-        _folder.PathOf(FormattableString.Invariant($"runs-{ticks}"));
+    /// <summary>
+    /// The data-only sample pack that mods this one, found by the dependency its own manifest declares
+    /// rather than named: no test but that pack's own may name a sample data pack
+    /// (<see cref="SamplePackNamesTests"/>), and a game finds it the same way - one folder of packs among
+    /// the others, with nothing of the engine's or of this fixture's knowing which one it is.
+    /// </summary>
+    private static string ThePatchPack()
+    {
+        var packs = Directory
+            .EnumerateDirectories(Path.Combine(Worktree.Root, "samples"))
+            .Select(sample => Path.Combine(sample, "pack"))
+            .Where(pack => File.Exists(Path.Combine(pack, PackManifest.FileName))
+                && DependenciesOf(pack).Contains(ThePacksOwnId, StringComparer.Ordinal))
+            .ToArray();
 
-    // A scenario naming the engine's def types, the base pack's module and the mod's own, over both packs.
-    // The paths are rooted, which a scenario file leaves as it is, and written with forward slashes, which
-    // Windows reads as well as JSON does.
-    private string WriteTheScenario(int ticks) =>
+        Assert.That(packs, Has.Length.EqualTo(1), "one sample pack depends on the mod's pack");
+        return packs[0];
+    }
+
+    private static string[] DependenciesOf(string pack) =>
+        [.. PackManifest
+            .Read(pack, File.ReadAllBytes(Path.Combine(pack, PackManifest.FileName)))
+            .Manifest!
+            .Dependencies
+            .Select(dependency => dependency.Id)];
+
+    private string RunsFolderFor(string run) => _folder.PathOf("runs-" + run);
+
+    // A scenario naming the engine's def types, the base pack's module and the mod's own, over the packs it
+    // is given. The paths are rooted, which a scenario file leaves as it is, and written with forward
+    // slashes, which Windows reads as well as JSON does.
+    private string WriteTheScenario(string run, int ticks, IReadOnlyList<string> packs) =>
         _folder.Write(
-            FormattableString.Invariant($"tally-{ticks}.json"),
+            "tally-" + run + ".json",
             FormattableString.Invariant($$"""
                 {
                   "formatVersion": 3,
@@ -239,31 +334,35 @@ public class SampleCodeModRunTests
                     { "id": "sample:base", "version": "1.0.0" },
                     { "id": "sample.code:tally", "version": "1.0.0" }
                   ],
-                  "packs": ["{{Slashed(TheBasePack)}}", "{{Slashed(TheModsPack)}}"],
+                  "packs": [{{Quoted(packs)}}],
                   "seed": 1,
                   "ticks": {{ticks}}
                 }
                 """));
 
+    private static string Quoted(IReadOnlyList<string> packs) =>
+        string.Join(", ", packs.Select(pack => '"' + Slashed(pack) + '"'));
+
     private static string Slashed(string path) => path.Replace('\\', '/');
 
-    private async Task<CommandResult> RunAsync(int ticks) =>
+    private async Task<CommandResult> RunAsync(string run, int ticks, IReadOnlyList<string> packs) =>
         await Command.RunAsync(
             Worktree.Root,
             RunTimeout,
             "dotnet",
-            [Econ, "run", WriteTheScenario(ticks), "--snapshot", "--runs", RunsFolderFor(ticks)]);
+            [Econ, "run", WriteTheScenario(run, ticks, packs), "--snapshot", "--runs", RunsFolderFor(run)]);
 
-    // The snapshot the run kept, answered on with the mod's pack named: the store belongs to the mod's
-    // module, so inspect needs the pack's code to build a world that holds it.
-    private async Task<CommandResult> InspectAsync(int ticks, string query) =>
+    // The snapshot the run kept, answered on with that run's own packs named: the store belongs to the mod's
+    // module, so inspect needs the pack's code to build a world that holds it - and the patch pack as well,
+    // because the content a snapshot is read against is the content the run was played with.
+    private async Task<CommandResult> InspectAsync(string run, string query, IReadOnlyList<string> packs) =>
         await Command.RunAsync(
             Worktree.Root,
             RunTimeout,
             "dotnet",
             [
-                Econ, "inspect", TheSnapshotOf(ticks), query, "--json",
-                "--pack", TheBasePack, "--pack", TheModsPack,
+                Econ, "inspect", TheSnapshotOf(run), query, "--json",
+                .. packs.SelectMany(pack => new[] { "--pack", pack }),
             ]);
 
     // The mod's pack alone: the def type its defs are read against is the one its own code brings, so naming
@@ -275,14 +374,14 @@ public class SampleCodeModRunTests
             "dotnet",
             [Econ, "content", "def", "--id", id, TheModsPack, "--json"]);
 
-    private string TheSnapshotOf(int ticks) => TheRunFile(ticks, "world.snapshot");
+    private string TheSnapshotOf(string run) => TheRunFile(run, "world.snapshot");
 
-    private string TheReportOf(int ticks) => TheRunFile(ticks, "report.json");
+    private string TheReportOf(string run) => TheRunFile(run, "report.json");
 
     // A run makes a folder named after the run inside the one it was given, so the file is found rather than
     // spelled out: which run folder it is belongs to the run, not to this test.
-    private string TheRunFile(int ticks, string name) =>
-        Directory.EnumerateFiles(RunsFolderFor(ticks), name, SearchOption.AllDirectories).Single();
+    private string TheRunFile(string run, string name) =>
+        Directory.EnumerateFiles(RunsFolderFor(run), name, SearchOption.AllDirectories).Single();
 
     /// <summary>
     /// What a host hands the world the tick is counted on. Economicon.Sim.Tests has a fuller one of these,
