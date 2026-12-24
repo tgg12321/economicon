@@ -756,3 +756,13 @@ gather every frame, because a frame of this game allocates nothing.
   them or the ring fills and `QueueSpeed` throws.
 - Nothing yet lets a player choose a slot to load from inside the window: `--load` is the line's. The screens
   task is where a slot becomes something to click.
+- **Two more fast tests of other goals' work failed on this task's gate runs while the owner's PC was busy**,
+  both in `Economicon.Host.Tests` and both waiting a fixed two seconds for the simulation's own thread:
+  `GameHostTests.PublishedViewsSubscribeOnOwnerWhileSecondTickIsHeld` (a 1,000 ms wait for a thread to enter)
+  at 81% load, and `GameHostTests.Clock.Settle`, reached from `MappedOrder(10,True)` (a 2,000 ms spin for four
+  clock reads), at 87% load. Both pass on their own - the second's eight cases ran green immediately after -
+  and the same gate was green at 64% and 65% load before and after them, so neither is this goal's code and
+  neither is a real failure. They belong on the list T4 opened for the owner: a fast test that only holds on
+  an idle PC is against the rule he set for agents working while he plays (`docs/agents/workflow.md`), and a
+  wait measured in a fixed number of milliseconds is what makes these three fail. Loosening or rewriting them
+  is his to decide, not mine.
