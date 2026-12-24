@@ -40,6 +40,10 @@ public sealed partial class PresentationSwitch
 
     private int _state;
     private int _framesTaken;
+
+    // The frame thread's own count, and the one the bound is compared against: it starts at the first frame
+    // that warms, so a load slower than the bound does not spend it before a single glyph has been asked for.
+    private int _warmingFramesTaken;
     private int _glyphsToWarm;
     private int _glyphsWarmed;
     private int _refillsBefore;
@@ -61,6 +65,8 @@ public sealed partial class PresentationSwitch
     /// How many frames a warming may take before the switch goes ahead without the glyphs that are left. A
     /// set the atlas cannot hold would otherwise keep the old look on screen for good; past this bound the
     /// new look arrives with some of its text missing for a few frames, which the frames after it fill in.
+    /// Only the frames that warm count against it: the frames drawn while the load still runs warm nothing,
+    /// so counting them would spend the bound on a slow load and publish a set with no glyph of it warmed.
     /// </param>
     /// <param name="logger">Where each switch, and each load that was refused, is recorded.</param>
     /// <param name="inTheBackground">
@@ -148,6 +154,7 @@ public sealed partial class PresentationSwitch
         Volatile.Write(ref _glyphsToWarm, 0);
         Volatile.Write(ref _glyphsWarmed, 0);
         Volatile.Write(ref _framesTaken, 0);
+        _warmingFramesTaken = 0;
         Volatile.Write(ref _refills, 0);
         Volatile.Write(ref _refillsBefore, _glyphs.Statistics.Refills);
         Volatile.Write(ref _state, (int)SwitchState.Loading);
@@ -179,8 +186,9 @@ public sealed partial class PresentationSwitch
             return false;
         }
 
+        _warmingFramesTaken++;
         var ready = WarmThisFramesShare();
-        if (!ready && _framesTaken < _mostFramesAWarmingTakes)
+        if (!ready && _warmingFramesTaken < _mostFramesAWarmingTakes)
         {
             return false;
         }

@@ -184,6 +184,43 @@ public class PresentationSwitchWarmingTests
         });
     }
 
+    [Test]
+    public void Advance_FramesDrawnWhileTheLoadStillRuns_DoNotCountAgainstTheFramesAWarmingIsAllowed()
+    {
+        // The bound is the warming's, not the whole switch's: a load slower than it would otherwise reach the
+        // first warming frame with the budget spent and publish a set with none of its glyphs warmed.
+        using var scene = Scene(RoomyPage, mostFramesAWarmingTakes: 5);
+        FirstSwitch(scene, SwitchScene.Plain, "en");
+        var load = scene.Content.Switching(new NamespacedId(SwitchScene.Dark), "xx");
+        using var held = new ManualResetEventSlim(initialState: false);
+        scene.Switching.Begin(
+            faults =>
+            {
+                held.Wait();
+                return load(faults);
+            },
+            UiScale.One);
+        var duringTheLoad = scene.FramesUntilItSwitches(5);
+
+        held.Set();
+        scene.WaitForTheLoad();
+        var warming = scene.FramesUntilItSwitches(MostFrames);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(duringTheLoad, Is.Zero, "no frame of the load put a set in use");
+            Assert.That(warming, Is.GreaterThan(0), "the switch still finished");
+            Assert.That(
+                scene.Switching.GlyphsWarmed,
+                Is.EqualTo(scene.Switching.GlyphsToWarm),
+                "every glyph of the new set was warmed before it came into use");
+            Assert.That(
+                scene.Switching.FramesTaken,
+                Is.EqualTo(5 + warming),
+                "the frames the whole switch took are counted and reported as before");
+        });
+    }
+
     private static SwitchScene Scene(int pageSize, Stream? lines = null, int mostFramesAWarmingTakes = MostFrames) =>
         new(
             SwitchDefs.Themes,
