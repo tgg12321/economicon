@@ -1,3 +1,3 @@
-**Now:** Charts follow published values by name; only the held timings are left
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-23T23:59:02Z
+**Updated:** 2026-12-24T01:40:00Z
