@@ -1,0 +1,9 @@
+// A mod that changes nothing but which key navigates: it depends on the pack the engine's navigation keys
+// arrive in, so it loads after it whatever order the sources come in.
+{
+  "id": "testpack.ui-rebind",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.ui"],
+  "carriesCode": false
+}

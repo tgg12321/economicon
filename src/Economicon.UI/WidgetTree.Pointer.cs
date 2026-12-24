@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -15,6 +15,27 @@ public sealed partial class WidgetTree
     /// its own.
     /// </summary>
     public bool PointerIsTaken { get; private set; }
+
+    /// <summary>Whether the pointer is over this widget, as the last report of where it is left things.</summary>
+    public bool IsHovered(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return WidgetOf(_hovered) == widget;
+    }
+
+    /// <summary>Whether this widget is being pressed, as the last report of the pointer's button left things.</summary>
+    public bool IsPressed(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return WidgetOf(_pressed) == widget;
+    }
+
+    /// <summary>Whether a widget's kind answers the pointer at all. A container does not; a button does.</summary>
+    public bool TakesPointer(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
+    }
 
     /// <summary>
     /// How long the pointer has rested on the widget it is over, in milliseconds of the clock the frames
@@ -39,8 +60,16 @@ public sealed partial class WidgetTree
         ThrowIfThereAreNoPixelsYet();
         StartCountingHitTests();
         var hoveredBefore = _hovered;
+        _pressing = NoWidget;
         var clicked = PressAndHover(frame);
         TimeTheHover(hoveredBefore, frame.AtMilliseconds);
+        if (_pressing != NoWidget)
+        {
+            // A widget only takes a press when its kind said it answers the pointer, so it has a kind of its
+            // own here too.
+            _types.TypeOf(_widgets[_pressing].Kind)!.TakeThePointer(this, _pressing, frame);
+        }
+
         if (clicked != NoWidget)
         {
             // A widget only takes a press when its kind said it answers the pointer, so a clicked widget has
@@ -99,6 +128,7 @@ public sealed partial class WidgetTree
         PointerIsTaken = holding != NoWidget || under != NoWidget;
         if (holding != NoWidget)
         {
+            _pressing = holding;
             return ReleaseOrDrag(frame, holding, under);
         }
 
@@ -111,6 +141,8 @@ public sealed partial class WidgetTree
         }
 
         _pressed = HandleOf(under);
+        _pressing = under;
+        TakeTheFocus(under);
         if (!frame.WentUp)
         {
             _holdingThePointer = HandleOf(under);
@@ -146,6 +178,10 @@ public sealed partial class WidgetTree
         // this one still answer to the screen instead of handing a press still being made to the game.
         _holdingThePointer = frame.WentDown && frame.IsDown ? HandleOrNone(under) : WidgetHandle.None;
         _pressed = _holdingThePointer;
+        if (frame.WentDown && frame.IsDown)
+        {
+            TakeTheFocus(under);
+        }
 
         // A frame that reports the button no longer down without reporting it coming up ends the press, but
         // nothing says the release happened over this widget, so it is no click.
@@ -194,6 +230,17 @@ public sealed partial class WidgetTree
     // The root is held by nothing, and a walk up from any widget ends there.
     private int TheWidgetAbove(int widget) =>
         _widgets[widget].Parent == NoParent ? NoWidget : _widgets[widget].Parent;
+
+    // A press gives the keyboard to the widget it begins on, as every desktop does. A press on a widget the
+    // keyboard cannot be given to - a label, a disabled button, or the screen behind them - leaves the focus
+    // where it was rather than taking it away: clicking a chart must not silence the field being typed in.
+    private void TakeTheFocus(int widget)
+    {
+        if (widget != NoWidget && TakesFocus(widget))
+        {
+            Focus(widget);
+        }
+    }
 
     private WidgetHandle HandleOrNone(int widget) =>
         widget == NoWidget ? WidgetHandle.None : HandleOf(widget);

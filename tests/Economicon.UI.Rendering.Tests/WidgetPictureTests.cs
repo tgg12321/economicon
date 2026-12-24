@@ -164,21 +164,22 @@ public class WidgetPictureTests
     public void Draw_TheScreenAtRestThenHoveredThenPressed_WritesAPictureOfEachThatIsTheSameBytesTwice()
     {
         var atRest = DrawAndWrite("widgets-at-rest");
-        Assert.That(ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1), Is.EqualTo(NeutralLook.Surface), "at rest");
+        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(NeutralLook.Surface), "at rest");
 
         HoverTheButtonUntilItsTooltipOpens();
         var hovered = DrawAndWrite("widgets-hovered");
+        Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(NeutralLook.HoveredSurface), "hovered");
         Assert.That(
-            ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1), Is.EqualTo(NeutralLook.HoveredSurface), "hovered");
-        Assert.That(_tooltip.IsOpen(_tree, NeutralLook.TooltipDelay), Is.True, "the tooltip the rested pointer opened");
+            _tooltip.IsOpen(_tree, NeutralLook.TooltipDelay),
+            Is.True,
+            "the tooltip the rested pointer opened");
 
         PressTheButton();
         var pressed = DrawAndWrite("widgets-pressed");
 
         Assert.Multiple(() =>
         {
-            Assert.That(
-                ColourAt(ButtonBox.X + 1, ButtonBox.Y + 1), Is.EqualTo(NeutralLook.PressedSurface), "pressed");
+            Assert.That(ColourAtTheFaceOfTheButton(), Is.EqualTo(NeutralLook.PressedSurface), "pressed");
             Assert.That(atRest, Is.Not.EqualTo(hovered), "the picture at rest against the hovered one");
             Assert.That(hovered, Is.Not.EqualTo(pressed), "the hovered picture against the pressed one");
         });
@@ -251,6 +252,15 @@ public class WidgetPictureTests
                 """,
                 TableWidget.HeaderStyleClass));
     }
+
+    /// <summary>
+    /// The button's own face, read a mark's thickness inside its box: a press gives the button the keyboard,
+    /// and the mark that follows lies along the box's edges.
+    /// </summary>
+    private Rgba ColourAtTheFaceOfTheButton() =>
+        ColourAt(
+            ButtonBox.X + NeutralLook.FocusMarkThickness + 1,
+            ButtonBox.Y + NeutralLook.FocusMarkThickness + 1);
 
     /// <summary>
     /// One screen of every widget: a text, a button and a checkbox across the top, tabs holding a table of

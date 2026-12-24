@@ -52,6 +52,18 @@ public sealed partial class WidgetTree
     public static NamespacedId Tabs => new("engine:tabs");
 
     /// <summary>
+    /// A widget showing one <see cref="TextFieldWidget"/>: a line of text the player types in, with a caret
+    /// and a selection of its own.
+    /// </summary>
+    public static NamespacedId TextField => new("engine:text-field");
+
+    /// <summary>
+    /// A widget showing one <see cref="NumberFieldWidget"/>: a text field whose text is read as one of the
+    /// engine's exact numbers, marked while it holds something the field's range does not.
+    /// </summary>
+    public static NamespacedId NumberField => new("engine:number-field");
+
+    /// <summary>
     /// A widget showing one <see cref="TooltipWidget"/>: a note that opens over everything else once the
     /// pointer has rested on the widget it belongs to.
     /// </summary>
@@ -81,6 +93,11 @@ public sealed partial class WidgetTree
     private WidgetHandle _hovered;
     private WidgetHandle _pressed;
     private WidgetHandle _holdingThePointer;
+
+    // The widget whose press this frame belongs to, which its kind is offered the frame for. An index and
+    // not a handle: it is read inside the one report that set it and never outlives it.
+    private int _pressing = NoWidget;
+    private WidgetHandle _focused;
     private long _hoveredSince;
     private readonly FlexibleLayout _layout = new();
 
@@ -202,6 +219,17 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
+    /// How far along a point this many pixels from a widget's own edge stands, in the logical units the
+    /// screen is laid out in: how a widget that answers where inside its own content the pointer landed -
+    /// the caret of a text field - reads a pointer's pixels.
+    /// </summary>
+    public int LogicalAt(int pixels)
+    {
+        ThrowIfThereAreNoPixelsYet();
+        return _scale.LogicalAt(pixels);
+    }
+
+    /// <summary>
     /// A hold on a widget that outlives the screen being rebuilt: the index together with the number this
     /// tree gave that widget, which it never gives out again.
     /// </summary>
@@ -219,27 +247,6 @@ public sealed partial class WidgetTree
         handle.Widget >= 0 && handle.Widget < Count && _widgets[handle.Widget].Serial == handle.Serial
             ? handle.Widget
             : NoWidget;
-
-    /// <summary>Whether the pointer is over this widget, as the last report of where it is left things.</summary>
-    public bool IsHovered(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return WidgetOf(_hovered) == widget;
-    }
-
-    /// <summary>Whether this widget is being pressed, as the last report of the pointer's button left things.</summary>
-    public bool IsPressed(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return WidgetOf(_pressed) == widget;
-    }
-
-    /// <summary>Whether a widget's kind answers the pointer at all. A container does not; a button does.</summary>
-    public bool TakesPointer(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return _types.TypeOf(_widgets[widget].Kind)?.TakesPointer(this, widget) ?? false;
-    }
 
     /// <summary>
     /// Adds a widget of one kind under a parent, holding the state that kind reads. All of a parent's

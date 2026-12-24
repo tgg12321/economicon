@@ -21,16 +21,22 @@ namespace Economicon.UI;
 /// <param name="HitTests">
 /// How many points the frame tested the screen at, which is <see cref="WidgetTree.HitTests"/>.
 /// </param>
+/// <param name="FocusedWidget">
+/// The widget the keyboard belonged to, which is <see cref="WidgetTree.Focused"/>, or
+/// <see cref="WidgetTree.NoWidget"/> when none did. Not a cost but the one thing about a frame of keys that
+/// nothing else shows: an agent reading this sees which widget a typed key would have reached.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct UiFrameReport(
     int WidgetsLaidOut,
     int GlyphRunsRebuilt,
     int UiDrawCalls,
-    int HitTests)
+    int HitTests,
+    int FocusedWidget)
 {
     /// <summary>
-    /// The four numbers of the frame <paramref name="tree"/> just laid out, drew and was pointed at, with the
-    /// draw calls from <paramref name="ui"/>, which is the frame report's own
+    /// What the frame <paramref name="tree"/> just laid out, drew and was pointed at cost, and which widget
+    /// holds its keyboard, with the draw calls from <paramref name="ui"/>, which is the frame report's own
     /// <see cref="RenderPass.Ui"/> entry.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="tree"/> is null.</exception>
@@ -50,6 +56,6 @@ public readonly record struct UiFrameReport(
         }
 
         return new UiFrameReport(
-            tree.WidgetsLaidOutAgain, tree.GlyphRunsRebuilt, ui.DrawCalls, tree.HitTests);
+            tree.WidgetsLaidOutAgain, tree.GlyphRunsRebuilt, ui.DrawCalls, tree.HitTests, tree.Focused);
     }
 }

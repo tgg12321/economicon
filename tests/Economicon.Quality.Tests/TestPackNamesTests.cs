@@ -28,6 +28,7 @@ public class TestPackNamesTests
         "testpack-rebuilt-code",
         "testpack-themes-base",
         "testpack-themes-mod",
+        "testpack-ui-rebinding-mod",
         "testpack.a-mod",
         "testpack.asks-for-a-later-base",
         "testpack.asks-for-any-version",
@@ -39,6 +40,7 @@ public class TestPackNamesTests
         "testpack.rebind",
         "testpack.themes",
         "testpack.themes-mod",
+        "testpack.ui-rebind",
         "testpack.z-mod",
         "testrebuilt",
     ];

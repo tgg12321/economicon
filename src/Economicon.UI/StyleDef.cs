@@ -57,6 +57,20 @@ public sealed record StyleDef
     /// <summary>The colour the glyphs of a widget that answers nothing are drawn in.</summary>
     public string? DisabledForeground { get; init; }
 
+    /// <summary>
+    /// The fill of a widget holding a value that is refused, which is how a number field marks a number its
+    /// range does not take.
+    /// </summary>
+    public string? RefusedSurface { get; init; }
+
+    /// <summary>The caret of a field, drawn only while the field holds the keyboard.</summary>
+    public string? Caret { get; init; }
+
+    /// <summary>
+    /// What marks the text an input method is still composing: the line drawn under it.
+    /// </summary>
+    public string? Composition { get; init; }
+
     /// <summary>The <c>pack:name</c> of the font the widget's text is drawn in.</summary>
     public string? Font { get; init; }
 
@@ -73,6 +87,12 @@ public sealed record StyleDef
     /// <summary>How tall the widget is, in logical pixels: a table's row, a control's box.</summary>
     public PixelsDef? Height { get; init; }
 
+    /// <summary>
+    /// How thick a line the widget draws is, in logical pixels: a field's caret and the line under what is
+    /// being composed, the mark round the widget holding the keyboard. A thickness of zero draws no line.
+    /// </summary>
+    public PixelsDef? Thickness { get; init; }
+
     /// <summary>The space a container leaves between one child and the next, in logical pixels.</summary>
     public PixelsDef? Gap { get; init; }
 
@@ -82,8 +102,9 @@ public sealed record StyleDef
     public PixelsDef? WheelStep { get; init; }
 
     /// <summary>
-    /// How long the widget waits before it shows itself, in milliseconds of the clock a frame's pointer is
-    /// timed by: how long the pointer rests on a widget before its tooltip opens.
+    /// A time the widget is driven by, in milliseconds of the clock a frame's pointer is timed by: how long
+    /// the pointer rests on a widget before its tooltip opens, and how close together two presses on a field
+    /// are one double click.
     /// </summary>
     public MillisecondsDef? Delay { get; init; }
 

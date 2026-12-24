@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using NUnit.Framework;
@@ -36,12 +36,16 @@ public class CommittedPackTests
     /// too (work/m7-idle-rules/progress.md, T4), and lost it again to the pack that mods the idle game,
     /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6), and the pack
     /// of neutral themes that came with styles as pack content (work/m5-themes-text/progress.md, T1), with
-    /// the data mod that restyles and rewords it following it (work/m5-themes-text/progress.md, T9). A pack
+    /// the data mod that restyles and rewords it following it (work/m5-themes-text/progress.md, T9).
+    /// The engine's own navigation pack sorts ahead of every other committed pack and so opens the order,
+    /// and the mod that rebinds it sits where its ID puts it rather than after it
+    /// (work/m5-keyboard-text-entry/progress.md, T3). A pack
     /// committed later belongs in this list, unless it is a sample data mod
     /// (<see cref="TheOrderWithTheSamplesDataMods"/>).
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
+        "economicon.ui IdTieBreak -",
         "idle IdTieBreak -",
         "idlegame.added-upgrade IdTieBreak -",
         "idlegame.crowd IdTieBreak -",
@@ -63,6 +67,7 @@ public class CommittedPackTests
         "testpack.rebind IdTieBreak -",
         "testpack.themes IdTieBreak -",
         "testpack.themes-mod FollowsDependency testpack.themes",
+        "testpack.ui-rebind IdTieBreak -",
         "testpack.z-mod IdTieBreak -",
 
         // The one committed pack that carries code, which this sweep reads like any other: the loader places

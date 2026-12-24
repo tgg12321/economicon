@@ -40,6 +40,21 @@ public readonly record struct ResolvedStyle
     /// <summary>The colour the glyphs of a widget that answers nothing are drawn in.</summary>
     public Rgba? DisabledForeground { get; init; }
 
+    /// <summary>
+    /// The fill of a widget holding a value that is refused, which is how a number field marks a number its
+    /// range does not take (<see cref="NumberRefusal"/>).
+    /// </summary>
+    public Rgba? RefusedSurface { get; init; }
+
+    /// <summary>The caret of a field, drawn only while the field holds the keyboard.</summary>
+    public Rgba? Caret { get; init; }
+
+    /// <summary>
+    /// What marks the text an input method is still composing: the line drawn under it, so a player sees
+    /// which characters are not typed yet.
+    /// </summary>
+    public Rgba? Composition { get; init; }
+
     /// <summary>The font the widget's text is drawn in, by ID.</summary>
     public NamespacedId? Font { get; init; }
 
@@ -55,6 +70,12 @@ public readonly record struct ResolvedStyle
     /// <summary>How tall the widget is, in logical pixels.</summary>
     public int? Height { get; init; }
 
+    /// <summary>
+    /// How thick a line the widget draws is, in logical pixels: a field's caret and the line under what is
+    /// being composed, the mark round the widget holding the keyboard. Nothing draws no line at all.
+    /// </summary>
+    public int? Thickness { get; init; }
+
     /// <summary>The space a container leaves between one child and the next, in logical pixels.</summary>
     public int? Gap { get; init; }
 
@@ -64,8 +85,9 @@ public readonly record struct ResolvedStyle
     public int? WheelStep { get; init; }
 
     /// <summary>
-    /// How long the widget waits before it shows itself, in milliseconds of the clock a frame's pointer is
-    /// timed by: how long the pointer rests on a widget before its tooltip opens.
+    /// A time the widget is driven by, in milliseconds of the clock a frame's pointer is timed by: how long
+    /// the pointer rests on a widget before its tooltip opens, and how close together two presses on a field
+    /// are one double click.
     /// </summary>
     public int? Delay { get; init; }
 

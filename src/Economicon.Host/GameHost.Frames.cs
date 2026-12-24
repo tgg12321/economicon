@@ -16,7 +16,9 @@ public sealed partial class GameHost
         ForgetTheLastFrame();
         _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
-        Bindings.Resolve(_events.Input, WhatTheInterfaceTook());
+        var taken = WhatTheInterfaceTook();
+        AskTheSystemForText(taken.TextIsBeingTyped);
+        Bindings.Resolve(_events.Input, taken);
         Report.HostFrame = _events.Input.Frame;
         Report.PumpedFrame = _events.Input.HasPress ? Report.HostFrame : null;
         Report.ResponseFrame = null;

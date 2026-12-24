@@ -60,6 +60,18 @@ public enum StyleField
     /// <summary>How far one notch of the wheel moves what the widget holds.</summary>
     WheelStep,
 
-    /// <summary>How long the widget waits before it shows itself.</summary>
+    /// <summary>A time the widget is driven by, in milliseconds.</summary>
     Delay,
+
+    /// <summary>The fill of a widget holding a value that is refused.</summary>
+    RefusedSurface,
+
+    /// <summary>The caret of a field holding the keyboard.</summary>
+    Caret,
+
+    /// <summary>What marks the text an input method is still composing.</summary>
+    Composition,
+
+    /// <summary>How thick a line the widget draws is.</summary>
+    Thickness,
 }

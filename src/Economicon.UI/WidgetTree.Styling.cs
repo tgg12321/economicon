@@ -1,12 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.UI;
 
 // The look a screen is drawn in: the theme the tree carries and the style number each of its widgets reads
 // by. Resolving happens here, when a widget is added and when the theme changes; a frame only reads.
 public sealed partial class WidgetTree
 {
+    /// <summary>
+    /// The slot a theme styles the focus mark by: not a widget kind at all, because the mark belongs to the
+    /// screen and not to the widget it runs round, but a slot a style def names in the same <c>widget</c>
+    /// field, so a theme sets the mark's colour and its thickness exactly as it styles a button.
+    /// </summary>
+    public static NamespacedId FocusMark => new("engine:focus-mark");
+
     private ResolvedTheme _theme = ResolvedTheme.Nothing;
+
+    // The style the focus mark is drawn from, looked up once per theme change as a widget's is: the mark is
+    // written every frame a widget holds the keyboard, and that frame reads an array.
+    private int _focusMarkStyle = ResolvedTheme.NothingStyled;
 
     /// <summary>
     /// The theme this screen is drawn in, which is <see cref="ResolvedTheme.Nothing"/> until a host gives it
@@ -25,6 +38,7 @@ public sealed partial class WidgetTree
     {
         ArgumentNullException.ThrowIfNull(theme);
         _theme = theme;
+        _focusMarkStyle = theme.StyleOf(FocusMark, null);
         for (var widget = 0; widget < Count; widget++)
         {
             _widgets[widget].Style = StyleFor(_widgets[widget].Kind, _widgets[widget].StyleClass);

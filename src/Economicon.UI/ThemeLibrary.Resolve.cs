@@ -174,10 +174,14 @@ public sealed partial class ThemeLibrary
         Set(style.HoveredSurface, style, from, StyleField.HoveredSurface);
         Set(style.DisabledSurface, style, from, StyleField.DisabledSurface);
         Set(style.DisabledForeground, style, from, StyleField.DisabledForeground);
+        Set(style.RefusedSurface, style, from, StyleField.RefusedSurface);
+        Set(style.Caret, style, from, StyleField.Caret);
+        Set(style.Composition, style, from, StyleField.Composition);
         Set(style.Font, style, from, StyleField.Font);
         Set(style.Icon, style, from, StyleField.Icon);
         Set(style.FontSize, style, from, StyleField.FontSize);
         Set(style.Height, style, from, StyleField.Height);
+        Set(style.Thickness, style, from, StyleField.Thickness);
         Set(style.Gap, style, from, StyleField.Gap);
         Set(style.WheelStep, style, from, StyleField.WheelStep);
         Set(style.Delay, style, from, StyleField.Delay);
@@ -202,6 +206,7 @@ public sealed partial class ThemeLibrary
         Icon = from[(int)StyleField.Icon]?.Icon,
         FontSize = from[(int)StyleField.FontSize]?.FontSize,
         Height = from[(int)StyleField.Height]?.Height,
+        Thickness = from[(int)StyleField.Thickness]?.Thickness,
         Gap = from[(int)StyleField.Gap]?.Gap,
         WheelStep = from[(int)StyleField.WheelStep]?.WheelStep,
         Delay = from[(int)StyleField.Delay]?.Delay,
@@ -219,5 +224,8 @@ public sealed partial class ThemeLibrary
         HoveredSurface = from[(int)StyleField.HoveredSurface]?.HoveredSurface,
         DisabledSurface = from[(int)StyleField.DisabledSurface]?.DisabledSurface,
         DisabledForeground = from[(int)StyleField.DisabledForeground]?.DisabledForeground,
+        RefusedSurface = from[(int)StyleField.RefusedSurface]?.RefusedSurface,
+        Caret = from[(int)StyleField.Caret]?.Caret,
+        Composition = from[(int)StyleField.Composition]?.Composition,
     };
 }

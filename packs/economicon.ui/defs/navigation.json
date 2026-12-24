@@ -1,0 +1,112 @@
+// The keys the interface is navigated by. The choices follow the keyboard interaction the W3C's ARIA
+// Authoring Practices give for a list, a tab strip and a grid, which is what every desktop has settled on:
+// arrows move inside a widget, Home and End reach its ends, the page keys move by a screenful, Enter or
+// Space acts and Escape leaves. Tab moves between widgets rather than inside one, so a list of ten thousand
+// rows is one stop and not ten thousand.
+[
+  // Moving between widgets. Shift+Tab names a modifier Tab does not, so the pair never fires together.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:focus-the-next-on-tab",
+    "action": "economicon.ui:focus-the-next",
+    "device": "keyboard",
+    "input": "Tab"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:focus-the-previous-on-shift-tab",
+    "action": "economicon.ui:focus-the-previous",
+    "device": "keyboard",
+    "input": "Tab",
+    "modifiers": ["shift"]
+  },
+
+  // Moving inside the widget that holds the keyboard.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-up-on-up",
+    "action": "economicon.ui:move-up",
+    "device": "keyboard",
+    "input": "Up"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-down-on-down",
+    "action": "economicon.ui:move-down",
+    "device": "keyboard",
+    "input": "Down"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-left-on-left",
+    "action": "economicon.ui:move-left",
+    "device": "keyboard",
+    "input": "Left"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-right-on-right",
+    "action": "economicon.ui:move-right",
+    "device": "keyboard",
+    "input": "Right"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-to-the-first-on-home",
+    "action": "economicon.ui:move-to-the-first",
+    "device": "keyboard",
+    "input": "Home"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-to-the-last-on-end",
+    "action": "economicon.ui:move-to-the-last",
+    "device": "keyboard",
+    "input": "End"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-up-a-page-on-page-up",
+    "action": "economicon.ui:move-up-a-page",
+    "device": "keyboard",
+    "input": "PageUp"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:move-down-a-page-on-page-down",
+    "action": "economicon.ui:move-down-a-page",
+    "device": "keyboard",
+    "input": "PageDown"
+  },
+
+  // Acting on what holds the keyboard, and leaving it. Three keys act: the two Enter keys are one key to a
+  // player, and Space is what a button and a checkbox have always answered to.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:activate-on-return",
+    "action": "economicon.ui:activate",
+    "device": "keyboard",
+    "input": "Return"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:activate-on-keypad-enter",
+    "action": "economicon.ui:activate",
+    "device": "keyboard",
+    "input": "KeypadEnter"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:activate-on-space",
+    "action": "economicon.ui:activate",
+    "device": "keyboard",
+    "input": "Space"
+  },
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.ui:cancel-on-escape",
+    "action": "economicon.ui:cancel",
+    "device": "keyboard",
+    "input": "Escape"
+  }
+]

@@ -44,8 +44,14 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     // through to the container behind it, whether or not the click lands on a row.
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
+    // One stop of the keyboard's own, not one per row: the arrow keys move through the rows inside it.
+    protected internal override bool TakesFocus(WidgetTree tree, int widget) => true;
+
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<ListWidget>(widget).SelectTheRowAt(tree, frame.XInPixels, frame.YInPixels);
+
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        tree.StateOf<ListWidget>(widget).Navigate(action);
 
     protected internal override bool TakeTheWheel(
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>

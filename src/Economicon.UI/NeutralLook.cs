@@ -73,6 +73,44 @@ public static class NeutralLook
     /// <summary>The fill behind the header of the tab whose content is shown.</summary>
     public static Rgba ChosenHeader => new(58, 58, 58, 255);
 
+    /// <summary>
+    /// The face of a field holding a number its range refuses, which is how a refused number is marked
+    /// (<see cref="NumberRefusal"/>): the one warm tone of the neutral look, as dark as the greys round it.
+    /// </summary>
+    public static Rgba RefusedSurface => new(74, 32, 32, 255);
+
+    /// <summary>The caret in a field holding the keyboard, which is the ink of the text it stands in.</summary>
+    public static Rgba Caret => Text;
+
+    /// <summary>
+    /// The line under what an input method is still composing, which is the ink of the text until a theme
+    /// gives it a colour of its own.
+    /// </summary>
+    public static Rgba Composition => Text;
+
+    /// <summary>
+    /// How thick the lines a field draws are, in logical units: its caret, and the line under a composition.
+    /// </summary>
+    public static int FieldLineThickness => 1;
+
+    /// <summary>
+    /// What the widget holding the keyboard is marked out with, drawn round its edges over everything the
+    /// widget itself drew: a pale blue that reads against every face the engine draws.
+    /// </summary>
+    public static Rgba FocusMark => new(150, 180, 220, 255);
+
+    /// <summary>
+    /// How thick the focus mark is, in logical units. A theme that marks the focus another way - a field
+    /// that shows its caret instead - sets its thickness to nothing and draws no mark.
+    /// </summary>
+    public static int FocusMarkThickness => 2;
+
+    /// <summary>
+    /// How long after a press a second press on the same field still counts as a double click, which selects
+    /// the word under it, in milliseconds: the time desktop toolkits settled on.
+    /// </summary>
+    public static int DoubleClickDelay => 500;
+
     /// <summary>The fill behind a tooltip's text.</summary>
     public static Rgba TooltipBackground => new(44, 44, 44, 255);
 

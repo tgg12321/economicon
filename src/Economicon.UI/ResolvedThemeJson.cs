@@ -73,10 +73,19 @@ public static class ResolvedThemeJson
             "disabledForeground",
             resolved.DisabledForeground,
             theme.SourceOf(style, StyleField.DisabledForeground));
+        WriteColour(
+            writer,
+            "refusedSurface",
+            resolved.RefusedSurface,
+            theme.SourceOf(style, StyleField.RefusedSurface));
+        WriteColour(writer, "caret", resolved.Caret, theme.SourceOf(style, StyleField.Caret));
+        WriteColour(
+            writer, "composition", resolved.Composition, theme.SourceOf(style, StyleField.Composition));
         WriteText(writer, "font", resolved.Font?.ToString(), theme.SourceOf(style, StyleField.Font));
         WriteText(writer, "icon", resolved.Icon?.ToString(), theme.SourceOf(style, StyleField.Icon));
         WriteSize(writer, "fontSize", resolved.FontSize, theme.SourceOf(style, StyleField.FontSize));
         WriteSize(writer, "height", resolved.Height, theme.SourceOf(style, StyleField.Height));
+        WriteSize(writer, "thickness", resolved.Thickness, theme.SourceOf(style, StyleField.Thickness));
         WriteSize(writer, "gap", resolved.Gap, theme.SourceOf(style, StyleField.Gap));
         WriteSize(writer, "wheelStep", resolved.WheelStep, theme.SourceOf(style, StyleField.WheelStep));
         WriteSize(writer, "delay", resolved.Delay, theme.SourceOf(style, StyleField.Delay));

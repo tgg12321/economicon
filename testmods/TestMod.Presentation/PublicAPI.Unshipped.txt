@@ -116,3 +116,17 @@ static TestMod.Presentation.WidgetShopfront.Sign.get -> Economicon.Core.Namespac
 static TestMod.Presentation.WidgetSign.Background.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WidgetSign.GradePixels.get -> System.ReadOnlySpan<byte>
 TestMod.Presentation.FloorLedger.Restyle(Economicon.UI.ResolvedTheme! theme) -> void
+TestMod.Presentation.OrderSlip
+TestMod.Presentation.OrderSlip.Editable.get -> Economicon.UI.EditableText!
+TestMod.Presentation.OrderSlip.Face.get -> Economicon.UI.IFontFace!
+TestMod.Presentation.OrderSlip.Glyphs.get -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
+TestMod.Presentation.OrderSlip.LaidOut.get -> Economicon.UI.LaidOutText
+TestMod.Presentation.OrderSlip.LayOut(int width) -> void
+TestMod.Presentation.OrderSlip.MakeStale() -> void
+TestMod.Presentation.OrderSlip.OrderSlip(Economicon.UI.IFontFace! face, int pixelSize, int mostCharacters) -> void
+TestMod.Presentation.OrderSlip.PixelSize.get -> int
+TestMod.Presentation.OrderSlip.Stale(int width) -> bool
+TestMod.Presentation.OrderSlipType
+TestMod.Presentation.OrderSlipType.OrderSlipType() -> void
+static TestMod.Presentation.OrderSlip.Paper.get -> Economicon.Render.Rgba
+static TestMod.Presentation.OrderSlipType.Kind.get -> Economicon.Core.NamespacedId

@@ -31,6 +31,11 @@ public partial class GameHostTests
 
     private const byte ClickOrder = 1;
     private const byte WheelOrder = 2;
+    private const byte WalkOrder = 3;
+
+    // Where the field sits, which is the lower half of the widget column: a press there gives it the
+    // keyboard, as a player's would.
+    private const int OverTheField = 24;
 
     [Test]
     public void NextFrame_AClickOverAWidgetThatTakesThePointer_GivesNoOrder()
@@ -141,6 +146,33 @@ public partial class GameHostTests
     }
 
     /// <summary>
+    /// A key the game bound a command to gives the game no order while a field is being typed in: the W of
+    /// "wheat" is a letter and not an order to walk (goal.md, <i>Missing on main</i>, "Typing would give game
+    /// orders"). The same key gives its order again the moment the player leaves the field.
+    /// </summary>
+    [Test]
+    public void NextFrame_AKeyBoundToACommandWhileAFieldHoldsTheKeyboard_GivesNoOrderUntilTheFieldIsLeft()
+    {
+        using var game = new ClaimedInputGame();
+
+        // The same key is pressed twice, once with the field being typed in and once with the button holding
+        // the keyboard instead. The orders are read at the end, because the frame's marker is a key too and
+        // a field being typed in holds that back as well.
+        game.Click(at: OverTheWidget, down: OverTheField);
+        Assert.That(game.AFieldHoldsTheKeyboard, Is.True, "the press gave the field the keyboard");
+        game.PressTheKeyBoundToWalking();
+
+        game.Click(at: OverTheWidget, down: OverTheWidget);
+        Assert.That(game.AFieldHoldsTheKeyboard, Is.False, "the player clicked onto the button");
+        game.PressTheKeyBoundToWalking();
+
+        Assert.That(
+            game.OrdersGiven(),
+            Is.EqualTo(new[] { WalkOrder }),
+            "two presses of the key, and only the one made outside the field gave its order");
+    }
+
+    /// <summary>
     /// With no interface step set the host resolves and submits exactly as it did before there was one: a
     /// click anywhere on the screen, over where a widget would be or beside it, gives its order.
     /// </summary>
@@ -200,6 +232,9 @@ public partial class GameHostTests
         /// <summary>The action it binds to the wheel turned away from the player.</summary>
         public static NamespacedId Zoom => new("testpack.bindings:zoom");
 
+        /// <summary>The action it binds to a letter key, which is also a letter a field is typed with.</summary>
+        public static NamespacedId Walk => new("testpack.bindings:walk");
+
         // Bound to a key, so no pointer claim can touch it: its order is the last one queued, and the
         // session submits in the order it was queued, so every order of the test is in once this one is.
         private static NamespacedId Marker => new("testpack.bindings:fire");
@@ -213,6 +248,7 @@ public partial class GameHostTests
         private readonly PackSet _packs;
         private readonly WidgetTree _tree = new();
         private readonly ConcurrentQueue<byte> _given = new();
+        private readonly KeySet _keysTaken = new();
 
         public ClaimedInputGame(bool withAnInterface = true)
         {
@@ -226,11 +262,17 @@ public partial class GameHostTests
                 _packs, ModuleDefTypes.Of(new BindingsAlone()), new RuleValueCatalogue([]), _host.Bindings.Load);
             Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
 
+            var face = new FixedAdvanceFontFace();
             _tree.Add(
                 WidgetTree.Root,
                 _tree.KindFor(WidgetTree.Button),
-                new WidgetLayout { Width = ScreenPixels / 2, Height = ScreenPixels },
-                new ButtonWidget("buy", new FixedAdvanceFontFace(), 2));
+                new WidgetLayout { Width = ScreenPixels / 2, Height = ScreenPixels / 2 },
+                new ButtonWidget("buy", face, 2));
+            _tree.Add(
+                WidgetTree.Root,
+                _tree.KindFor(WidgetTree.TextField),
+                new WidgetLayout { Width = ScreenPixels / 2, Height = ScreenPixels / 2 },
+                new TextFieldWidget(face, 2));
             _tree.LayOut(ScreenPixels, ScreenPixels);
 
             _host.StartSimulation(
@@ -249,12 +291,27 @@ public partial class GameHostTests
             _host.Commands.Add(Select, AnOrder, static payload => payload.WriteByte(ClickOrder));
             _host.Commands.Add(Zoom, AnOrder, static payload => payload.WriteByte(WheelOrder));
             _host.Commands.Add(Marker, AnOrder, static payload => payload.WriteByte(MarkerOrder));
+            _host.Commands.Add(Walk, AnOrder, static payload => payload.WriteByte(WalkOrder));
             if (withAnInterface)
             {
                 _host.InputStep = input =>
                 {
                     _tree.ReportPointer(PointerFrameOf(input));
-                    return new TakenInput { PointerIsTaken = _tree.PointerIsTaken };
+
+                    // A field being typed in takes the whole keyboard, because every letter is then the
+                    // field's; with nothing being typed in, the game gets every key as before.
+                    _keysTaken.Clear();
+                    if (_tree.KeyboardIsTaken)
+                    {
+                        _keysTaken.AddEveryKey();
+                    }
+
+                    return new TakenInput
+                    {
+                        PointerIsTaken = _tree.PointerIsTaken,
+                        KeysTaken = _keysTaken,
+                        TextIsBeingTyped = _tree.KeyboardIsTaken,
+                    };
                 };
             }
 
@@ -282,17 +339,31 @@ public partial class GameHostTests
         /// <summary>Whether a bound action reads as held as of the last frame.</summary>
         public bool Held(NamespacedId action) => _host.Bindings.Action(action).IsHeld;
 
-        /// <summary>A whole click where the pointer is put, pressed in one frame and released in the next.</summary>
-        public void Click(int at)
+        /// <summary>Whether a widget that is typed into holds the keyboard as of the last frame.</summary>
+        public bool AFieldHoldsTheKeyboard => _tree.KeyboardIsTaken;
+
+        /// <summary>
+        /// Presses the letter key the game bound an order to, and pumps the frame that answers it. The key is
+        /// let go again, so a later frame carries no press of its own.
+        /// </summary>
+        public void PressTheKeyBoundToWalking()
         {
-            PressAt(at);
-            ReleaseAt(at);
+            _host.Injection.PressKey(Key.W);
+            Frame();
+            _host.Injection.ReleaseKey(Key.W);
         }
 
-        public void PressAt(int at)
+        /// <summary>A whole click where the pointer is put, pressed in one frame and released in the next.</summary>
+        public void Click(int at, int down = OverTheWidget)
         {
-            _host.Injection.MoveMouse(at, OverTheWidget, 0, 0);
-            _host.Injection.PressMouseButton(MouseButton.Left, at, OverTheWidget);
+            PressAt(at, down);
+            ReleaseAt(at, down);
+        }
+
+        public void PressAt(int at, int down = OverTheWidget)
+        {
+            _host.Injection.MoveMouse(at, down, 0, 0);
+            _host.Injection.PressMouseButton(MouseButton.Left, at, down);
             Frame();
         }
 
@@ -315,9 +386,9 @@ public partial class GameHostTests
             Frame();
         }
 
-        public void ReleaseAt(int at)
+        public void ReleaseAt(int at, int down = OverTheWidget)
         {
-            _host.Injection.ReleaseMouseButton(MouseButton.Left, at, OverTheWidget);
+            _host.Injection.ReleaseMouseButton(MouseButton.Left, at, down);
             Frame();
         }
 
