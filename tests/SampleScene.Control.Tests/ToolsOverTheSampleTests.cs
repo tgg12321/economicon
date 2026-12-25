@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Cli.Tests;
 using NUnit.Framework;
 using SampleScene.Run;
 
@@ -99,6 +100,28 @@ public sealed class ToolsOverTheSampleTests
                 report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
                 Has.Member(TheToolsPack),
                 "a development build reads the tools' screens out of their own pack");
+        });
+    }
+
+    [Test]
+    public void Run_WithAWindowAndTheToolsOpen_DrawsThemOverTheSceneInTheWindowsOwnFrames()
+    {
+        using var run = ControlledRun.StartWithTheToolsOpen(_folder, Width, Height, Tick);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        _ = client.Call("world:step");
+        _ = client.Call("host:stop", id: 2);
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
+        var report = JsonDocument.Parse(run.Reported).RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("toolsQuadsDrawn").GetInt32(), Is.GreaterThan(0));
+            Assert.That(report.GetProperty("toolsGlyphsDrawn").GetInt32(), Is.GreaterThan(0));
+            Assert.That(
+                report.GetProperty("figuresDrawn").GetInt32(),
+                Is.EqualTo(SampleSceneReport.Figures),
+                "with the scene still drawing underneath them");
         });
     }
 
