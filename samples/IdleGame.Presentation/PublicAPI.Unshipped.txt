@@ -381,3 +381,9 @@ IdleGame.Presentation.GameReadings.WindowSizeInForce.set -> void
 IdleGame.Presentation.GameReadings.Text(int property) -> string!
 static IdleGame.Presentation.GameScreens.Settings.get -> Economicon.Core.NamespacedId
 IdleGame.Presentation.GameScreens.TypeInto(string! id, string! text) -> Economicon.UI.InputRefusal
+IdleGame.Presentation.GameReadings.SecondsAway.get -> long
+IdleGame.Presentation.GameReadings.SecondsAway.set -> void
+IdleGame.Presentation.GameReadings.SecondsCaughtUp.get -> long
+IdleGame.Presentation.GameReadings.SecondsCaughtUp.set -> void
+IdleGame.Presentation.GameReadings.StopsTheCatchUpWith(System.Action! stop) -> void
+IdleGame.Presentation.GameReadings.StopCatchingUp() -> void

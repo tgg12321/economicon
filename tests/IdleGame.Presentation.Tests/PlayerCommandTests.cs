@@ -22,13 +22,15 @@ internal sealed class PlayerCommandTests
     private const int Kinds = 3;
     private const int PixelSize = 8;
     private const int Width = 160;
-    private const int Height = 200;
+    // Room for a button per command the screen binds, so the last of them is laid out where a click reaches
+    // it rather than past the screen's own height.
+    private const int Height = 320;
     private const int ButtonHeight = 24;
 
     // Room for the largest payload any of the game's commands carries, which is a session's own limit.
     private const int PayloadBytes = 128;
 
-    /// <summary>The six commands a player of this game gives, by the names the view model binds them under.</summary>
+    /// <summary>The commands a player of this game gives, by the names the view model binds them under.</summary>
     private static readonly string[] PlayerCommands =
     [
         nameof(GameReadings.Sell),
@@ -42,6 +44,7 @@ internal sealed class PlayerCommandTests
         nameof(GameReadings.ShowTheNextAction),
         nameof(GameReadings.UseTheNextKey),
         nameof(GameReadings.PutTheKeyBack),
+        nameof(GameReadings.StopCatchingUp),
     ];
 
     private static readonly long[] UpgradeCosts = [500, 200, 1_000];
@@ -166,6 +169,40 @@ internal sealed class PlayerCommandTests
     }
 
     /// <summary>
+    /// The stop button of the screen the game opens on asks the program to stop carrying the time away on,
+    /// and asks the world for nothing: the ticks a game missed are run by the program that loaded the save
+    /// and no tick of the simulation knows of them (work/m7-idle-game/plan.json, T13).
+    /// </summary>
+    [Test]
+    public void Click_OnTheButtonBoundToStoppingTheCatchUp_AsksTheProgramToStopItAndTheWorldForNothing()
+    {
+        var screen = new Screen();
+        var stops = 0;
+        screen.Readings.StopsTheCatchUpWith(() => stops++);
+
+        screen.Click(nameof(GameReadings.StopCatchingUp));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stops, Is.EqualTo(1));
+            Assert.That(screen.Commands, Is.Empty, "stopping a catch-up queues no order of the world's");
+        });
+    }
+
+    /// <summary>
+    /// A press on the stop button before a program said what stops a catch-up is told so rather than losing
+    /// the press, as a press on the save button is.
+    /// </summary>
+    [Test]
+    public void StopCatchingUp_BeforeAProgramSaysWhatStopsACatchUp_IsRefused()
+    {
+        var readings = new GameReadings(
+            PublicationHandover<long>.MinimumBufferCount, Goods, Kinds, UpgradeCosts);
+
+        Assert.That(readings.StopCatchingUp, Throws.InvalidOperationException);
+    }
+
+    /// <summary>
     /// A press on the save button before a program said where a save goes is told so rather than losing the
     /// press, as a command given before the commands are mapped is.
     /// </summary>
@@ -180,11 +217,11 @@ internal sealed class PlayerCommandTests
 
     /// <summary>
     /// A click on a button bound to nothing of the game gives no command: only these are bound, so a screen
-    /// cannot reach a command the game never declared. Six of them are the game's own and five change what
-    /// the player chose about the program itself.
+    /// cannot reach a command the game never declared. Six of them are the game's own, five change what the
+    /// player chose about the program itself, and one stops the game carrying on the time it was away.
     /// </summary>
     [Test]
-    public void Command_OfTheGame_IsOneOfTheElevenAPlayerGives()
+    public void Command_OfTheGame_IsOneOfTheTwelveAPlayerGives()
     {
         Assert.That(GameReadings.BoundCommandNames, Is.EqualTo(string.Join(", ", PlayerCommands)));
     }
