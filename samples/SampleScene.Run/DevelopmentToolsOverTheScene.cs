@@ -5,7 +5,6 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
-using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 using SampleBasePack;
@@ -158,7 +157,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             throw new InvalidOperationException("The tools' font was registered but never read.");
         }
 
-        var tunables = new SampleTunables();
+        var tunables = new SampleTunables(() => host.Commands);
         var screen = new ToolsScreen(
             screens, themes, new TimeControls(host), TheConsole(host), tunables.Change);
         var tools = new DevelopmentToolsOverTheScene(
@@ -182,12 +181,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// running world.
     /// </summary>
     internal void ReadTheTunablesOf(World world) => _tunables.ReadFrom(world);
-
-    /// <summary>
-    /// Takes the panel's sets as commands of <paramref name="commands"/>, the actions the host hands out
-    /// once its simulation has started. Until this, a set from the panel is refused with a reason.
-    /// </summary>
-    internal void TakeChangesFrom(ActionCommands commands) => _tunables.TakeChangesFrom(commands);
 
     /// <summary>
     /// Draws the tools over whatever <paramref name="host"/> is already showing. Called after the game's own

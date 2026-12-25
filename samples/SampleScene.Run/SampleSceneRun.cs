@@ -228,8 +228,8 @@ internal static class SampleSceneRun
 #if ECONOMICON_DEVELOPMENT_TOOLS
 
     // The simulation started with the tools over it: the panel reads what the world registered while it is
-    // being built, the host's own actions take the panel's sets once the simulation is running, and the
-    // tools' widgets are drawn over the scene's view, which the start is what opens.
+    // being built, and the tools' widgets are drawn over the scene's view, which the start is what opens.
+    // The panel's sets need no wiring here: they ask the host for its actions at the first set.
     private static void StartTheSimulationUnderTheTools(
         GameHost host,
         SceneView view,
@@ -240,7 +240,6 @@ internal static class SampleSceneRun
         DevelopmentToolsOverTheScene tools)
     {
         StartTheSimulation(host, view, log, metrics, seed, clock, tools.ReadTheTunablesOf);
-        tools.TakeChangesFrom(host.Commands);
         tools.DrawOverWhateverIsShowing(host);
     }
 #endif

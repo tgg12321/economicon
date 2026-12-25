@@ -34,7 +34,7 @@ internal sealed class SampleTunablesTests
     public void Listing_ReadFromTheSamplesOwnWorld_NamesItsEastSpanWithItsTypeRangeAndValue()
     {
         using var built = new SampleWorld();
-        var tunables = new SampleTunables();
+        var tunables = new SampleTunables(() => throw new InvalidOperationException("no set was made"));
 
         tunables.ReadFrom(built.World);
 
@@ -133,15 +133,15 @@ internal sealed class SampleTunablesTests
     {
         var recorded = new List<(NamespacedId, SetTunable)>();
         submitted = recorded;
-        var tunables = new SampleTunables();
-        tunables.ReadFrom(built.World);
-        tunables.TakeChangesFrom(new ActionCommands(
+        var commands = new ActionCommands(
             (type, payload) =>
             {
                 var reader = new ByteReader(payload);
                 recorded.Add((type, SetTunable.Read(ref reader)));
             },
-            SetTunable.ByteCount));
+            SetTunable.ByteCount);
+        var tunables = new SampleTunables(() => commands);
+        tunables.ReadFrom(built.World);
         return tunables;
     }
 

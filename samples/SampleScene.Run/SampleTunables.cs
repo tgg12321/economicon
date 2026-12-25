@@ -18,7 +18,7 @@ namespace SampleScene.Run;
 /// are the whole numbers the values are stored as, which is the form the control API gives them in and
 /// <c>world:set-tunable</c> takes one in, so a number read off the panel can be typed back anywhere.
 /// </remarks>
-internal sealed class SampleTunables
+internal sealed class SampleTunables(Func<ActionCommands> commands)
 {
     /// <summary>
     /// The action a set from the panel gives, mapped to the engine's set-tunable command type. One action
@@ -37,9 +37,11 @@ internal sealed class SampleTunables
     // (tests/Economicon.Quality.Tests/PresentationArchitectureTests).
     private readonly NamespacedId _set = new(SetFromThePanel);
 
+    private readonly Func<ActionCommands> _commands = commands;
+
     private TunableSetting[] _settings = [];
     private string _listing = NotReadYet;
-    private ActionCommands? _commands;
+    private bool _mapped;
     private SetTunable _next;
 
     /// <summary>Every tunable of the run with its type, range and value, one to a line, as the panel shows it.</summary>
@@ -59,21 +61,6 @@ internal sealed class SampleTunables
         }
 
         _listing = ListedAgain();
-    }
-
-    /// <summary>
-    /// Maps the one action a set gives onto the engine's set-tunable command type in
-    /// <paramref name="commands"/>, which the host hands out once its simulation has started. A change
-    /// before this is refused with a reason rather than dropped.
-    /// </summary>
-    internal void TakeChangesFrom(ActionCommands commands)
-    {
-        ArgumentNullException.ThrowIfNull(commands);
-        _commands = commands;
-        commands.Add(
-            _set,
-            new NamespacedId(Tunables.CommandType),
-            payload => SetTunable.Write(payload, in _next));
     }
 
     /// <summary>
@@ -102,13 +89,8 @@ internal sealed class SampleTunables
                 answer);
         }
 
-        if (_commands is not { } commands)
-        {
-            return Written($"{setting.Id} cannot be set yet: this run has not started its simulation.", answer);
-        }
-
         _next = new SetTunable(setting.Id.Key, setting.Type, asked);
-        commands.Submit(_set);
+        Submitting().Submit(_set);
 
         // The panel lists what the run was last told to set, not what the world holds this instant: the
         // frame thread may not read a world another thread is advancing, and the value every tick from the
@@ -116,6 +98,24 @@ internal sealed class SampleTunables
         _settings[row] = setting with { Value = asked };
         _listing = ListedAgain();
         return Written($"{setting.Id} will be {asked} from the next tick.", answer);
+    }
+
+    // The host's actions with this run's set mapped onto the engine's set-tunable command type. Asked for at
+    // the first set and not before: the host hands its actions out only once its simulation has started, and
+    // taking them here rather than being handed them leaves a run no wiring step it could be missing.
+    private ActionCommands Submitting()
+    {
+        var actions = _commands();
+        if (!_mapped)
+        {
+            actions.Add(
+                _set,
+                new NamespacedId(Tunables.CommandType),
+                payload => SetTunable.Write(payload, in _next));
+            _mapped = true;
+        }
+
+        return actions;
     }
 
     // Which of the world's tunables the panel named, or -1 for one it holds none of. The IDs are the strings
