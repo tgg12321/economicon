@@ -18,22 +18,35 @@
   {
     "type": "engine:ui-style",
     "id": "samplescreen:plain-button",
-    "patch": { "surface": "#4b6b32", "hoveredSurface": "#5f8440", "foreground": "#f0f4e8" }
+    "patch": {
+      "surface": "#4b6b32",
+      "hoveredSurface": "#5f8440",
+      "foreground": "#f0f4e8"
+    }
   },
   {
     "type": "engine:ui-style",
     "id": "samplescreen:plain-tabs",
-    "patch": { "surface": "#2b3a22", "accent": "#4b6b32" }
+    "patch": {
+      "surface": "#2b3a22",
+      "accent": "#4b6b32"
+    }
   },
   {
     "type": "engine:ui-style",
     "id": "samplescreen:plain-list",
-    "patch": { "background": "#101810", "surface": "#1a241a" }
+    "patch": {
+      "background": "#101810",
+      "surface": "#1a241a"
+    }
   },
   {
     "type": "engine:ui-style",
     "id": "samplescreen:plain-table",
-    "patch": { "background": "#1a241a", "surface": "#2b3a22" }
+    "patch": {
+      "background": "#1a241a",
+      "surface": "#2b3a22"
+    }
   },
   {
     "type": "engine:ui-style",
@@ -43,7 +56,11 @@
   {
     "type": "engine:ui-style",
     "id": "samplescreen:plain-line-chart",
-    "patch": { "background": "#101810", "grid": "#d94f2b", "foreground": "#c8d8b0" }
+    "patch": {
+      "background": "#101810",
+      "grid": "#d94f2b",
+      "foreground": "#c8d8b0"
+    }
   },
 
   // One widget moved to another container, by the one field that says which widget holds it: the button the
