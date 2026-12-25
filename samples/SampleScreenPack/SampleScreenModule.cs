@@ -51,6 +51,15 @@ public sealed class SampleScreenModule : IModule
     public const int EntryGroups = 8;
 
     /// <summary>
+    /// The range store's column holding the highest reading the lines hold on a tick, which is the first
+    /// series of the screen's chart. The publication declares the two columns in this order.
+    /// </summary>
+    public const int RangeHighestColumn = 0;
+
+    /// <summary>The range store's column holding the lowest, which is the chart's second series.</summary>
+    public const int RangeLowestColumn = 1;
+
+    /// <summary>
     /// The one column of the steps store, which holds how far the lines have been stepped on. A table store
     /// of one row and one column: the sample's whole changeable state, so a state query over that one field
     /// says what every command of this run has done.
@@ -106,6 +115,15 @@ public sealed class SampleScreenModule : IModule
     public static NamespacedId Entries => new("samplescreen:entries");
 
     /// <summary>
+    /// The spread of the lines' readings, as a store a state query names a field of: one row of a highest
+    /// and a lowest.
+    /// </summary>
+    public static NamespacedId RangeId => new("samplescreen:range");
+
+    /// <summary>The publication the screen's chart reads: that one row's two columns, every tick.</summary>
+    public static NamespacedId Range => new("samplescreen:range");
+
+    /// <summary>
     /// The command type a click on the screen's own button gives: it carries how many steps to order, and
     /// the action it runs steps the lines on by that many.
     /// </summary>
@@ -132,6 +150,7 @@ public sealed class SampleScreenModule : IModule
         ArgumentNullException.ThrowIfNull(builder);
         var lines = new SampleLines(builder, _lines);
         var entries = new SampleEntries(builder, _entries);
+        var range = new SampleRange(builder);
         builder.AddSystem(
             new SystemDeclaration(new NamespacedId("samplescreen:fill"), SystemPhase.PreUpdate, new FillSystem(lines))
             {
@@ -162,11 +181,33 @@ public sealed class SampleScreenModule : IModule
                 Reads = [StepsId],
                 Writes = [EntriesId],
             });
+        builder.AddSystem(
+            new SystemDeclaration(
+                new NamespacedId("samplescreen:range-the-lines"), SystemPhase.Update, new RangeSystem(lines, range))
+            {
+                Reads = [StepsId],
+                Writes = [RangeId],
+            });
+        Publish(builder);
+    }
+
+    // The three publications the screen reads, one per widget group it feeds: the lines its list shows, the
+    // spread its chart follows, and the entries its table holds.
+    private static void Publish(ModuleBuilder builder)
+    {
         builder.AddPublication(
             new PublicationDeclaration(Lines)
             {
                 Components = [ReadingId],
                 Reads = [ReadingId],
+            });
+        builder.AddPublication(
+            new PublicationDeclaration(
+                Range,
+                new PublishedColumn(RangeId, RangeHighestColumn),
+                new PublishedColumn(RangeId, RangeLowestColumn))
+            {
+                Reads = [RangeId],
             });
         builder.AddPublication(
             new PublicationDeclaration(
@@ -221,5 +262,13 @@ public sealed class SampleScreenModule : IModule
     private sealed class MoveEntriesSystem(SampleLines lines, SampleEntries entries) : ISystem
     {
         public void Run(in SystemContext context) => entries.Move(context.Tick, lines.Steps);
+    }
+
+    // Records the spread of this tick's readings for the screen's chart. It works the spread out from the
+    // steps ordered so far and the tick, as the readings themselves are worked out, so the world's first
+    // tick already has one (SampleLines.RangeOfReadings).
+    private sealed class RangeSystem(SampleLines lines, SampleRange range) : ISystem
+    {
+        public void Run(in SystemContext context) => range.Record(lines.RangeOfReadings(context.Tick));
     }
 }

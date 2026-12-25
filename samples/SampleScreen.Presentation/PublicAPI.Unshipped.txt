@@ -27,3 +27,12 @@ static SampleScreen.Presentation.ScreenView.UnsubscribeFromEntries(Economicon.Si
 static SampleScreen.Presentation.ScreenView.UnsubscribeFromLines(Economicon.Sim.World! world) -> void
 static SampleScreen.Presentation.ScreenView.ViewModels() -> Economicon.UI.ViewModelTypes!
 SampleScreen.Presentation.ScreenView.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+SampleScreen.Presentation.PublishedRange
+SampleScreen.Presentation.PublishedRange.Highest -> Economicon.Core.Fixed64
+SampleScreen.Presentation.PublishedRange.Lowest -> Economicon.Core.Fixed64
+SampleScreen.Presentation.PublishedRange.PublishedRange() -> void
+SampleScreen.Presentation.ScreenView.RangeHandover.get -> Economicon.Sim.PublicationHandover<SampleScreen.Presentation.PublishedRange>!
+SampleScreen.Presentation.ScreenView.ShowTheRange(long tick, System.ReadOnlySpan<SampleScreen.Presentation.PublishedRange> range) -> void
+SampleScreen.Presentation.ScreenView.ShownRangeTick.get -> long?
+SampleScreen.Presentation.ScreenView.SubscribeToTheRange(Economicon.Sim.World! world) -> void
+static SampleScreen.Presentation.ScreenView.UnsubscribeFromTheRange(Economicon.Sim.World! world) -> void

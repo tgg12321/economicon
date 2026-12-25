@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Numerics;
 using System.Text.Json;
 using Economicon.UI;
 using NUnit.Framework;
@@ -16,9 +17,16 @@ internal static class TreeJson
     /// <summary>The frame number a copy is taken at; nothing these tests read depends on which.</summary>
     internal const long Frame = 1;
 
+    /// <summary>The widest a test draws this screen, which sizes the room its chart's series need.</summary>
+    private const int WidestFrame = 1920;
+
     /// <summary>Room for everything one frame of this screen writes, sized as generously as a test needs.</summary>
     internal static UiDrawList ADrawList() =>
-        new(new DrawQuad[256], new DrawGlyphRun[256], new LaidOutGlyph[256 * TableWidget.CharactersPerCell]);
+        new(new DrawQuad[256],
+            new DrawGlyphRun[256],
+            new LaidOutGlyph[256 * TableWidget.CharactersPerCell],
+            new DrawPolyline[4],
+            new Vector2[4 * WidestFrame]);
 
     /// <summary>One copy of <paramref name="tree"/>, as the JSON <c>ui:tree</c> answers with.</summary>
     internal static JsonDocument Of(WidgetTree tree)

@@ -81,6 +81,9 @@ public sealed class ScreenView
     /// <summary>The same for the table's entries, which arrive in a publication of their own.</summary>
     public PublicationHandover<PublishedEntry> EntryHandover => _view.EntryHandover;
 
+    /// <summary>The same for the one row the chart's series follow.</summary>
+    public PublicationHandover<PublishedRange> RangeHandover => _view.RangeHandover;
+
     /// <summary>The screen the tree is showing, which is the one the run was asked for.</summary>
     public NamespacedId? Screen => this.Tree.Screen;
 
@@ -98,6 +101,12 @@ public sealed class ScreenView
     /// is its own, so a run reports what the table shows beside what the list shows.
     /// </summary>
     public long? ShownEntryTick { get; private set; }
+
+    /// <summary>
+    /// The tick whose spread of readings the chart's series last recorded, or null while none has arrived.
+    /// One point a publication, so this is also the tick of the newest point the chart holds.
+    /// </summary>
+    public long? ShownRangeTick { get; private set; }
 
     /// <summary>
     /// The view models the sample's screens bind to, registered the way a game registers its own, for the
@@ -123,6 +132,11 @@ public sealed class ScreenView
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
     /// <exception cref="ArgumentException">No module of the world registered the sample's entries.</exception>
     public void SubscribeToEntries(World world) => _view.SubscribeToEntries(world);
+
+    /// <summary>The same for the spread of readings the chart's series follow.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="ArgumentException">No module of the world registered the sample's range.</exception>
+    public void SubscribeToTheRange(World world) => _view.SubscribeToTheRange(world);
 
     /// <summary>
     /// Clicks the widget <paramref name="id"/> names and gives whatever command the widget the click landed
@@ -159,6 +173,14 @@ public sealed class ScreenView
     {
         ArgumentNullException.ThrowIfNull(world);
         world.Unsubscribe(SampleScreenModule.Entries);
+    }
+
+    /// <summary>Drops the range's subscription, from the thread that owns the world.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    public static void UnsubscribeFromTheRange(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        world.Unsubscribe(SampleScreenModule.Range);
     }
 
     /// <summary>
@@ -203,6 +225,25 @@ public sealed class ScreenView
         _view.Entries.Take(entries);
     }
 
+    /// <summary>
+    /// Takes the one row of a range publication into the values the chart's series follow, and records a
+    /// point in each of them at that publication's tick. Recorded here rather than on the frame, because a
+    /// chart's history is what the screen was published, not one point per frame drawn: a tick already held
+    /// records nothing, so a screen redrawn many times over one publication keeps one point of it.
+    /// </summary>
+    /// <param name="tick">The tick that row was published at, or below zero for no publication yet.</param>
+    /// <param name="range">The row of that publication, or nothing at all before the first.</param>
+    public void ShowTheRange(long tick, ReadOnlySpan<PublishedRange> range)
+    {
+        this.ShownRangeTick = tick < 0 ? null : tick;
+        if (!range.IsEmpty)
+        {
+            _view.ShowTheRange(range[0]);
+        }
+
+        _bound.Refresh(tick);
+    }
+
     /// <summary>Lays the screen out at one size and writes what it draws to <paramref name="list"/>.</summary>
     /// <param name="widthInPixels">How wide the picture being drawn is.</param>
     /// <param name="heightInPixels">How tall it is.</param>
@@ -217,13 +258,14 @@ public sealed class ScreenView
     }
 
     // What the screen's widgets read through: the view model's own readers, of the kinds it holds and no
-    // others. Two lists of rows and one command are all it holds, so a widget bound to text or to a truth
-    // could not be wired up at all.
+    // others. Two lists of rows, two fractional values and one command are all it holds, so a widget bound to
+    // text or to a truth could not be wired up at all.
     private static ScreenBindings TheBindingsOf(
         SampleScreenView view, BoundValues<SampleScreenView> bound) =>
         ScreenBindings.Of(
             ViewModelType.Of<SampleScreenView>(ViewModel),
             bound,
             rows: view.Rows,
-            gives: view.Give);
+            gives: view.Give,
+            point: view.FixedPoint);
 }

@@ -99,6 +99,7 @@ internal sealed class SampleScreenTableTests
         }.Build();
         _view.SubscribeToLines(_world);
         _view.SubscribeToEntries(_world);
+        _view.SubscribeToTheRange(_world);
         DrawTheNextTick();
     }
 

@@ -20,10 +20,11 @@ namespace SampleScreen.Presentation;
 /// </remarks>
 [ViewModel]
 internal sealed partial class SampleScreenView
-    : IPublicationWriter<PublishedLine>, IPublicationWriter<PublishedEntry>
+    : IPublicationWriter<PublishedLine>, IPublicationWriter<PublishedEntry>, IPublicationWriter<PublishedRange>
 {
     private readonly Publication<PublishedLine> _lines;
     private readonly Publication<PublishedEntry> _entries;
+    private readonly Publication<PublishedRange> _range;
     private readonly Action _stepTheLines;
 
     /// <summary>
@@ -44,8 +45,10 @@ internal sealed partial class SampleScreenView
         this.Handover = new PublicationHandover<PublishedLine>(bufferCount, lines, previousValues: false);
         this.EntryHandover =
             new PublicationHandover<PublishedEntry>(bufferCount, entries, previousValues: false);
+        this.RangeHandover = new PublicationHandover<PublishedRange>(bufferCount, 1, previousValues: false);
         _lines = new Publication<PublishedLine>(this.Handover, this);
         _entries = new Publication<PublishedEntry>(this.EntryHandover, this);
+        _range = new Publication<PublishedRange>(this.RangeHandover, this);
     }
 
     /// <summary>The buffers a frame takes the sample's lines from and gives back once it has read them.</summary>
@@ -54,6 +57,9 @@ internal sealed partial class SampleScreenView
     /// <summary>The same for the table's entries, which arrive in a publication of their own.</summary>
     internal PublicationHandover<PublishedEntry> EntryHandover { get; }
 
+    /// <summary>The same for the one row the chart's two series follow.</summary>
+    internal PublicationHandover<PublishedRange> RangeHandover { get; }
+
     /// <summary>The lines as the newest publication left them, which is what the screen's list shows.</summary>
     [Bound]
     public partial RowsOf<PublishedLine> Lines { get; }
@@ -61,6 +67,17 @@ internal sealed partial class SampleScreenView
     /// <summary>The entries as the newest publication left them, which is what the table shows.</summary>
     [Bound]
     public partial RowsOf<PublishedEntry> Entries { get; }
+
+    /// <summary>
+    /// The highest reading the lines held at the newest publication, which the chart's first series records
+    /// a point of per publication. A value and not a row: a chart series follows one published number.
+    /// </summary>
+    [Bound]
+    public partial Fixed64 Highest { get; set; }
+
+    /// <summary>The lowest, which the chart's second series records.</summary>
+    [Bound]
+    public partial Fixed64 Lowest { get; set; }
 
     /// <summary>
     /// Orders the lines one step on, which is what a click on the screen's own button gives. Nothing comes
@@ -89,6 +106,70 @@ internal sealed partial class SampleScreenView
     {
         ArgumentNullException.ThrowIfNull(world);
         world.Subscribe(SampleScreenModule.Entries, _entries);
+    }
+
+    /// <summary>The same for the spread of readings the chart follows.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="ArgumentException">No module of the world registered the sample's range.</exception>
+    internal void SubscribeToTheRange(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        world.Subscribe(SampleScreenModule.Range, _range);
+    }
+
+    /// <summary>
+    /// Takes the one row of a range publication into the bound values the chart's series follow. Called from
+    /// the frame that took that publication, so the values move once a publication and not once a frame.
+    /// </summary>
+    internal void ShowTheRange(PublishedRange range)
+    {
+        this.Highest = range.Highest;
+        this.Lowest = range.Lowest;
+    }
+
+    /// <summary>Copies a tick's highest and lowest reading into the one row, on the simulation thread.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The range carries no fractional column of that number.</exception>
+    public void Write(int column, ReadOnlySpan<Fixed64> values, Span<PublishedRange> rows)
+    {
+        if (column == SampleScreenModule.RangeHighestColumn)
+        {
+            for (var row = 0; row < values.Length; row++)
+            {
+                rows[row].Highest = values[row];
+            }
+
+            return;
+        }
+
+        if (column != SampleScreenModule.RangeLowestColumn)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(column),
+                column,
+                "The sample's range publishes its highest and its lowest reading as fractional columns, and "
+                    + "that is no column of either.");
+        }
+
+        for (var row = 0; row < values.Length; row++)
+        {
+            rows[row].Lowest = values[row];
+        }
+    }
+
+    /// <summary>
+    /// Refused: the sample's range publishes two readings, so no column of it holds whole numbers.
+    /// </summary>
+    /// <exception cref="NotSupportedException">Always.</exception>
+    public void Write(int column, ReadOnlySpan<long> values, Span<PublishedRange> rows) =>
+        throw new NotSupportedException(FormattableString.Invariant(
+            $"The sample's range publishes fractional readings, so column {column} of it is no column of ")
+            + "whole numbers.");
+
+    /// <summary>Takes nothing: the range is a store's own row and carries no entity.</summary>
+    public void Write(ReadOnlySpan<EntityId> ids, Span<PublishedRange> rows)
+    {
+        // Never called for a publication of table store columns (IPublicationWriter), and the row carries no
+        // entity to put one in.
     }
 
     /// <summary>Copies a tick's readings into the rows, on the simulation thread, inside the copy.</summary>

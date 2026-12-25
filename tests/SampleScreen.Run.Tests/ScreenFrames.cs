@@ -18,8 +18,24 @@ internal static class ScreenFrames
     {
         ArgumentNullException.ThrowIfNull(world);
         world.Advance();
-        TakeTheLines(view);
         TakeTheEntries(view);
+        TakeTheRange(view);
+        TakeTheLines(view);
+    }
+
+    /// <summary>Takes the newest publication of the chart's range, or fails if the tick published none.</summary>
+    internal static void TakeTheRange(ScreenView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        Assert.That(view.RangeHandover.TryTake(out var published), Is.True, "the tick published no range");
+        try
+        {
+            view.ShowTheRange(published.Tick, published.Rows);
+        }
+        finally
+        {
+            view.RangeHandover.Release();
+        }
     }
 
     /// <summary>Takes the newest publication of the list's lines, or fails if the tick published none.</summary>

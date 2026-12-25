@@ -12,7 +12,9 @@
     "id": "samplescreen:screen",
     "shows": [
       { "name": "Lines", "holds": "rows", "columns": { "count": 1 } },
-      { "name": "Entries", "holds": "rows", "columns": { "count": 4 } }
+      { "name": "Entries", "holds": "rows", "columns": { "count": 4 } },
+      { "name": "Highest", "holds": "fixedPoint" },
+      { "name": "Lowest", "holds": "fixedPoint" }
     ],
     "gives": ["Step"]
   },
@@ -141,14 +143,44 @@
     "holder": "samplescreen:lines-tab",
     "binding": "Entries",
     "rowHeight": { "pixels": 56 },
-    "width": { "pixels": 1440 },
+    "width": { "pixels": 1040 },
     "height": { "pixels": 896 },
     "columns": [
-      { "header": "Number", "width": 360 },
-      { "header": "Group", "width": 360 },
-      { "header": "Reading", "width": 360 },
-      { "header": "Share", "width": 360 }
+      { "header": "Number", "width": 260 },
+      { "header": "Group", "width": 260 },
+      { "header": "Reading", "width": 260 },
+      { "header": "Share", "width": 260 }
     ]
+  },
+  // The spread of the lines' readings as it moves, one series each, beside the table in the same tab. Both
+  // series are bound by name to a value the simulation publishes every tick, so the chart's history is what
+  // the screen was really published and the chart invents nothing. The colours are written here; a series
+  // written with none is drawn in the colour the theme gives the chart, which T8's mod patches.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:spread",
+    "screen": "samplescreen:main",
+    "kind": "engine:line-chart",
+    "holder": "samplescreen:lines-tab",
+    "pointsHeld": { "points": 256 },
+    "width": { "pixels": 440 },
+    "height": { "pixels": 896 },
+    "series": [
+      { "binding": "Highest", "colour": "#50a0c8" },
+      { "binding": "Lowest", "colour": "#c88050" }
+    ]
+  },
+  // The chart's own note, which it fills with the exact readings under the pointer rather than with a line
+  // the file wrote: a tooltip about a chart is handed to that chart, and the chart writes what it says.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:spread-note",
+    "screen": "samplescreen:main",
+    "kind": "engine:tooltip",
+    "belongsTo": "samplescreen:spread",
+    "text": "",
+    "widestLine": { "pixels": 480 },
+    "padding": { "left": 12, "top": 8, "right": 12, "bottom": 8 }
   },
   {
     "type": "engine:widget",

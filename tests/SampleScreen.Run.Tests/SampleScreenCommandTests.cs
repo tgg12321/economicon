@@ -70,6 +70,7 @@ internal sealed class SampleScreenCommandTests
         _world = AWorld();
         _view.SubscribeToLines(_world);
         _view.SubscribeToEntries(_world);
+        _view.SubscribeToTheRange(_world);
         DrawTheNextTick();
     }
 
@@ -262,6 +263,7 @@ internal sealed class SampleScreenCommandTests
         var world = AWorld(jobs, metrics);
         view.SubscribeToLines(world);
         view.SubscribeToEntries(world);
+        view.SubscribeToTheRange(world);
         DrawTheNextTickOf(world, view);
         DrawTheNextTickOf(world, view);
         var atTheSameTick = RowsOf(view);

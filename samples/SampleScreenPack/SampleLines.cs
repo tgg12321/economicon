@@ -71,6 +71,31 @@ internal sealed class SampleLines
     }
 
     /// <summary>
+    /// The highest and the lowest reading the lines hold on <paramref name="tick"/>, which is what the
+    /// screen's chart follows: one point of each per publication, from the world's first publication on.
+    /// </summary>
+    /// <remarks>
+    /// Worked out from the same rule the readings themselves are (<see cref="SampleReading"/>) rather than
+    /// read back off the entities, because the lines spawned on the world's first tick are not in a query
+    /// until that tick's structural changes are applied, which is after every system has run: a pass over
+    /// the entities would report no spread at all on the one tick the first publication carries.
+    /// </remarks>
+    internal ReadingRange RangeOfReadings(long tick)
+    {
+        var steps = this.Steps;
+        var highest = SampleReading.At(tick + steps, 0);
+        var lowest = highest;
+        for (var number = 1; number < _lines; number++)
+        {
+            var reading = SampleReading.At(tick + steps, number);
+            highest = reading > highest ? reading : highest;
+            lowest = reading < lowest ? reading : lowest;
+        }
+
+        return new ReadingRange(highest, lowest);
+    }
+
+    /// <summary>
     /// Moves every line's reading to where its own number and the steps ordered so far put it on this tick.
     /// A reading is a function of the tick, the steps and the line, not a running sum, so a view that joins
     /// the run late reads the same values as one that watched from the start (<see cref="SampleReading"/>).

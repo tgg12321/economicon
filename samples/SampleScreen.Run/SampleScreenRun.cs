@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Numerics;
 using System.Diagnostics;
 using System.Text;
 using Economicon.Content;
@@ -62,6 +63,10 @@ internal static class SampleScreenRun
     private const int TableColumns = 4;
 
     private const int TableRowHeight = 56;
+
+    // How many series the screen's chart draws, as the layout file writes them: one polyline each, and the
+    // points of each reduced to the pixel columns of its plot.
+    private const int ChartSeriesOnTheScreen = 2;
 
     // How tall the screen is written, in the logical units the layout file uses, which every supported size
     // is a whole scale of.
@@ -126,7 +131,7 @@ internal static class SampleScreenRun
             log.CreateLogger("engine:text"));
         using var host = TheHost(log, arguments);
         var view = TheViewOf(screens, arguments, fonts, font, host);
-        var list = TheDrawList(view);
+        var list = TheDrawList(view, arguments.Width);
 
         // After the host, so its atlas pages go before the renderer whose textures they are, however the
         // frames below end.
@@ -176,7 +181,7 @@ internal static class SampleScreenRun
     // header; a list writes one more quad and one more run per row it lays out, which is never more rows than
     // the publication holds plus the part-row at each end. Counted at the most each can be rather than at what
     // the screen holds now, so a widget a mod adds (T8) needs no new number here.
-    private static UiDrawList TheDrawList(ScreenView view)
+    private static UiDrawList TheDrawList(ScreenView view, int widthInPixels)
     {
         var rows = SampleScreenModule.DefaultLines + 2;
 
@@ -185,12 +190,20 @@ internal static class SampleScreenRun
         var cells = MostTableRowsLaidOut * TableColumns;
         var tableQuads = cells + MostTableRowsLaidOut + TableColumns;
         var tableRuns = cells + TableColumns;
-        var slots = view.Widgets + MostHeadersAStripShows + rows + tableRuns;
-        var quads = (view.Widgets * MostQuadsAWidgetWrites) + MostHeadersAStripShows + rows + tableQuads;
+
+        // The chart writes a quad per grid line and a run per label, on both of its axes, and one polyline
+        // per series. A series is reduced to at most two points for each pixel column of its plot, which is
+        // never wider than the whole picture.
+        var chartQuads = 2 * ChartAxis.LargestTickCount;
+        var slots = view.Widgets + MostHeadersAStripShows + rows + tableRuns + chartQuads;
+        var quads = (view.Widgets * MostQuadsAWidgetWrites)
+            + MostHeadersAStripShows + rows + tableQuads + chartQuads;
         return new UiDrawList(
             new DrawQuad[quads + 1],
             new DrawGlyphRun[slots],
-            new LaidOutGlyph[slots * MostCharactersAWidgetShows]);
+            new LaidOutGlyph[slots * MostCharactersAWidgetShows],
+            new DrawPolyline[ChartSeriesOnTheScreen],
+            new Vector2[2 * ChartSeriesOnTheScreen * widthInPixels]);
     }
 
     // Every quad, line and glyph the interface pass may put on the GPU in one frame. The screen is small and
@@ -328,15 +341,21 @@ internal static class SampleScreenRun
             TimedTickCapacity = 1,
         }.Build();
 
-        // Two publications, so two views, and the table's goes first: views are drawn in the order they were
-        // opened, so the entries of this frame's publication are in the view model before the frame that
-        // lays the screen out reads them. One subscription call covers both, as one unsubscribe does.
+        // Three publications, so three views, and the lines' one goes last: views are drawn in the order they
+        // were opened, so the entries and the spread of this frame's publications are in the view model
+        // before the frame that lays the screen out reads them.
         host.OpenView(
             SampleScreenModule.Entries,
             view.EntryHandover,
             () => view.SubscribeToEntries(world),
             () => ScreenView.UnsubscribeFromEntries(world),
             (_, lease) => view.ShowEntries(lease.Tick, lease.Rows));
+        host.OpenView(
+            SampleScreenModule.Range,
+            view.RangeHandover,
+            () => view.SubscribeToTheRange(world),
+            () => ScreenView.UnsubscribeFromTheRange(world),
+            (_, lease) => view.ShowTheRange(lease.Tick, lease.Rows));
         host.OpenView(
             SampleScreenModule.Lines,
             view.Handover,

@@ -74,6 +74,7 @@ internal sealed class SampleScreenTreeTests
         }.Build();
         _view.SubscribeToLines(_world);
         _view.SubscribeToEntries(_world);
+        _view.SubscribeToTheRange(_world);
     }
 
     [TearDown]
