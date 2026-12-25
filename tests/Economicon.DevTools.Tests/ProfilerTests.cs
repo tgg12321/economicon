@@ -23,10 +23,18 @@ public class ProfilerTests
     private const string Page = "economicon.devtools:profiler-page";
     private const string Listing = "economicon.devtools:profiler-systems";
     private const string FramePasses = "economicon.devtools:profiler-frame-passes";
+    private const string HitchState = "economicon.devtools:profiler-hitch-state";
+    private const string Hitches = "economicon.devtools:profiler-hitches";
 
     // The passes a frame runs, in the order the engine runs them (Economicon.Render.RenderPass), which is the
     // order the panel lists them in.
     private static readonly string[] PassNamesInOrder = ["shadows", "scene", "overlays", "ui"];
+
+    // No frame is this fast, so every frame of a run armed with it is a hitch, whatever PC it runs on.
+    private static readonly TimeSpan NoFrameIsThisFast = TimeSpan.FromTicks(1);
+
+    // No frame is this slow, so a run armed with it captures nothing however busy the PC is.
+    private static readonly TimeSpan NoFrameIsThisSlow = TimeSpan.FromHours(1);
 
     // Frames enough to warm every path the tools' own frame takes, then the frames whose bytes are counted,
     // as the tools' other allocation tests count them (ToolsFrameAllocationTests).
@@ -159,6 +167,62 @@ public class ProfilerTests
     }
 
     [Test]
+    public void Profiler_WithNoHitchCaptureArmed_SaysSoRatherThanShowingAnEmptyList()
+    {
+        using var game = WorldUnderTheTools.Started();
+
+        game.Frames(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.WhatItShows(HitchState), Does.Contain("No"));
+            Assert.That(game.WhatItShows(Hitches), Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void Profiler_AfterFramesOverTheHitchBudget_ListsEachOfThemWithTheZonesItWasIn()
+    {
+        using var game = WorldUnderTheTools.Started();
+        game.CaptureHitchesOver(NoFrameIsThisFast);
+
+        // Three frames for two hitches: the panel reads what the run captured before the frame it is reading
+        // for is drawn, so the newest frame's hitch is on show one frame later.
+        game.Frames(3);
+
+        var shown = game.WhatItShows(Hitches);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                HitchLinesOf(shown),
+                Has.Length.EqualTo(2),
+                $"one line for each frame that went over, and its zones under it: {shown}");
+            Assert.That(ZoneLinesOf(shown), Is.Not.Empty, shown);
+            Assert.That(shown, Does.Contain("frame:pump"), "the stage of the frame the zone was in");
+            Assert.That(game.WhatItShows(HitchState), Does.Contain("2"), "how many frames went over");
+        });
+    }
+
+    [Test]
+    public void Profiler_WithAHitchCaptureArmedAndNoFrameOverIt_AllocatesNothingPerWarmedFrame()
+    {
+        // Nothing is captured until a frame goes over, so the panel rebuilds nothing and the frame that
+        // checks allocates nothing (work/m5-inspector-profiler/goal.md, T8).
+        using var game = WorldUnderTheTools.StartedProfiling();
+        game.CaptureHitchesOver(NoFrameIsThisSlow);
+        game.ClickAndWaitForTheAnswer(Systems);
+        game.Frames(WarmUpFrames);
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => game.Frame());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(game.WhatItShows(HitchState), Does.Contain("0"), "and no frame was a hitch");
+        });
+    }
+
+    [Test]
     public void Profiler_WithTheSystemsOfTwoHundredOnShow_AllocatesNothingPerWarmedFrame()
     {
         using var game = WorldUnderTheTools.StartedProfiling();
@@ -177,6 +241,13 @@ public class ProfilerTests
             Assert.That(game.WhatItShows(FramePasses), Is.Not.Empty, "and the frame's passes stayed on show");
         });
     }
+
+    // The lines of a hitch, which name the frame and carry no leading spaces; its zones are indented under it.
+    private static string[] HitchLinesOf(string shown) =>
+        [.. shown.Split('\n').Where(line => line.StartsWith("frame ", StringComparison.Ordinal))];
+
+    private static string[] ZoneLinesOf(string shown) =>
+        [.. shown.Split('\n').Where(line => line.StartsWith(' '))];
 
     // The lines of a module, which carry its ID and no leading spaces.
     private static string[] ModuleLinesOf(string shown) =>

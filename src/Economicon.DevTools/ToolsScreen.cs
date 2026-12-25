@@ -171,6 +171,9 @@ public sealed class ToolsScreen
     /// </summary>
     public int Refresh(long tick)
     {
+        // Before the answers are read, because reading them is also what writes what the profiler shows into
+        // its values: a frame that captured a hitch shows it on this frame and not the next one.
+        _view.ReadWhatWentOverTheBudget();
         _view.ReadWhatTheRunAnswered();
         _view.ReadWhatTheStateChannelAnswered();
         _view.ReadTheFramesPasses();

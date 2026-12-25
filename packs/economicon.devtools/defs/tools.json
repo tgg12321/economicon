@@ -21,7 +21,9 @@
       { "name": "plots-answer", "holds": "text" },
       { "name": "profiler-state", "holds": "text" },
       { "name": "profiler-page", "holds": "text" },
-      { "name": "profiler-systems", "holds": "text" }
+      { "name": "profiler-systems", "holds": "text" },
+      { "name": "profiler-hitch-state", "holds": "text" },
+      { "name": "profiler-hitches", "holds": "text" }
     ],
     "gives": [
       "pause", "resume", "step",

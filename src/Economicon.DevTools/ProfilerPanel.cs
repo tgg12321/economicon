@@ -26,6 +26,12 @@ internal sealed class ProfilerPanel
     /// <summary>What the profiler says before the run has been asked for its systems.</summary>
     internal const string NothingAskedYet = "Nothing asked yet.";
 
+    /// <summary>What it says where the run is not watching for hitches, a shipped build among them.</summary>
+    internal const string NoCaptureArmed = "No hitch capture armed.";
+
+    /// <summary>What it says where a capture is armed and no frame has gone over the budget yet.</summary>
+    internal const string NothingOverTheBudgetYet = "No frame over the budget yet.";
+
     // The one query the profiler asks. Written here rather than built, so a click costs no string.
     private const string TheSystems = "systems";
 
@@ -45,6 +51,8 @@ internal sealed class ProfilerPanel
     private int _passesLength;
     private int _from;
     private int? _wantedFrom;
+    private int _hitchesShown = -1;
+    private int _overTheBudgetShown = -1;
 
     internal ProfilerPanel(StateQueries queries, Host.HostFrameReport frames)
     {
@@ -72,6 +80,18 @@ internal sealed class ProfilerPanel
     /// the tools' own widget is told to say every frame.
     /// </summary>
     internal ReadOnlySpan<char> FramePasses => _passes.AsSpan(0, _passesLength);
+
+    /// <summary>
+    /// How many frames of the run went over the hitch budget and how many of them the capture kept, or that
+    /// nothing is watching for them.
+    /// </summary>
+    internal string HitchState { get; private set; } = NoCaptureArmed;
+
+    /// <summary>
+    /// The frames that went over the budget, one line each with the zones that frame was in under it, or
+    /// that nothing is watching for them.
+    /// </summary>
+    internal string Hitches { get; private set; } = NoCaptureArmed;
 
     /// <summary>Where the next page of the systems on show starts, or null where it reached the end.</summary>
     internal int? Next { get; private set; }
@@ -182,6 +202,76 @@ internal sealed class ProfilerPanel
 
         _passesLength = written;
     }
+
+    /// <summary>
+    /// Takes whatever hitches the run has captured since this was last called, and answers whether what the
+    /// panel shows moved. A frame where none was captured compares two counts and does nothing else: it
+    /// builds no string and allocates nothing (work/m5-inspector-profiler/goal.md, T8).
+    /// </summary>
+    internal bool ReadWhatWentOverTheBudget()
+    {
+        if (_frames.Hitches is not { } hitches)
+        {
+            return false;
+        }
+
+        if (hitches.Total == _overTheBudgetShown && hitches.Captured == _hitchesShown)
+        {
+            return false;
+        }
+
+        // The total counts on past the hitches kept in full, so the state line is rewritten by itself: a run
+        // past the capture's limit goes on saying how many frames went over even though the listing stands.
+        _overTheBudgetShown = hitches.Total;
+        this.HitchState = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{hitches.Total} over {hitches.Budget.TotalMilliseconds:F1} ms, {hitches.Captured} kept");
+        if (hitches.Captured != _hitchesShown)
+        {
+            _hitchesShown = hitches.Captured;
+            this.Hitches = TheHitchesAndTheirZones(hitches);
+        }
+
+        this.Moved = true;
+        return true;
+    }
+
+    // A frame's own line with the zones it was in indented under it, so which stage of a slow frame took the
+    // time is read off the shape of the listing, as the systems' grouping is.
+    private string TheHitchesAndTheirZones(Host.CapturedHitches hitches)
+    {
+        _lines.Clear();
+        for (var at = 0; at < hitches.Captured; at++)
+        {
+            var hitch = hitches.GetHitch(at);
+            _lines.Append(CultureInfo.InvariantCulture, $"frame {hitch.Frame} {hitch.Duration.TotalMilliseconds:F3} ms");
+            if (hitch.ZonesOmitted > 0)
+            {
+                _lines.Append(CultureInfo.InvariantCulture, $" (+{hitch.ZonesOmitted} zones lost)");
+            }
+
+            _lines.Append('\n');
+            for (var zone = 0; zone < hitch.ZoneCount; zone++)
+            {
+                WriteTheZone(hitches.GetZone(at, zone));
+            }
+        }
+
+        if (_lines.Length > 0 && _lines[^1] == '\n')
+        {
+            _lines.Length--;
+        }
+
+        return _lines.Length == 0 ? NothingOverTheBudgetYet : _lines.ToString();
+    }
+
+    // A zone in the microseconds a frame is read in: where in its frame it fell and what it took.
+    private void WriteTheZone(Host.HitchZone zone) => _lines
+        .Append("  ")
+        .Append(zone.Name)
+        .Append(CultureInfo.InvariantCulture, $" {zone.StartNanoseconds / 1000.0:F1}")
+        .Append(CultureInfo.InvariantCulture, $" {zone.DurationNanoseconds / 1000.0:F1}")
+        .Append('\n');
 
     // The name the engine's own frame report writes a pass under (FrameReport), so the panel and the JSON an
     // agent reads call the same pass the same thing.

@@ -25,6 +25,14 @@ internal sealed partial class ToolsView
     [Bound("profiler-systems")]
     public partial string ProfilerSystems { get; set; }
 
+    /// <summary>How many frames went over the hitch budget and how many of them were kept in full.</summary>
+    [Bound("profiler-hitch-state")]
+    public partial string ProfilerHitchState { get; set; }
+
+    /// <summary>The frames that went over the budget, each with the zones that frame was in under it.</summary>
+    [Bound("profiler-hitches")]
+    public partial string ProfilerHitches { get; set; }
+
     /// <summary>
     /// The passes of the frame last submitted, each with what recording it cost, as characters: what the
     /// profiler's own widget is told to say every frame, as the console's transcript is.
@@ -49,6 +57,12 @@ internal sealed partial class ToolsView
     /// </summary>
     internal void ReadTheFramesPasses() => _profiler.ReadTheFramesPasses();
 
+    /// <summary>
+    /// Takes whatever frames of the run went over the hitch budget since the last frame. A frame where
+    /// none did compares two counts and allocates nothing.
+    /// </summary>
+    internal void ReadWhatWentOverTheBudget() => _profiler.ReadWhatWentOverTheBudget();
+
     // What the profiler's widgets say before the run has been asked anything, so a pack's layout shows why
     // each of them is empty rather than standing blank.
     private void ShowTheProfilerBeforeAnythingIsAsked()
@@ -56,6 +70,8 @@ internal sealed partial class ToolsView
         ProfilerState = _profiler.Showing;
         ProfilerPage = _profiler.Page;
         ProfilerSystems = _profiler.Systems;
+        ProfilerHitchState = _profiler.HitchState;
+        ProfilerHitches = _profiler.Hitches;
     }
 
     // Writes whatever the profiler shows that has moved into its own values. One string per answer, which is
@@ -71,5 +87,7 @@ internal sealed partial class ToolsView
         ProfilerState = _profiler.Showing;
         ProfilerPage = _profiler.Page;
         ProfilerSystems = _profiler.Systems;
+        ProfilerHitchState = _profiler.HitchState;
+        ProfilerHitches = _profiler.Hitches;
     }
 }

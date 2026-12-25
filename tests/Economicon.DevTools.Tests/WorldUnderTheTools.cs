@@ -41,6 +41,10 @@ internal sealed class WorldUnderTheTools : IDisposable
     private readonly JsonLinesLog _log;
     private readonly MetricSampler _metrics;
     private readonly Profiler _profiler;
+
+    // The frame thread's own zones, which are not the world's: a host records the stages of a frame in a
+    // profiler of the thread that owns it (GameHost.Profiler), and a hitch capture reads them back.
+    private readonly Profiler _frameZones = new(TimeProvider.System, CapturedHitches.ZonesAHitch);
     private readonly JobScheduler _jobs;
     private readonly MemoryStream _written = new();
     private readonly HeldClock _clock = new();
@@ -103,6 +107,12 @@ internal sealed class WorldUnderTheTools : IDisposable
 
     /// <summary>How many systems the world's modules brought, which a tick runs and times every one of.</summary>
     internal int SystemCount => _world.SystemCount;
+
+    /// <summary>
+    /// Arms a hitch capture over the run, as a development build does when it composes the tools: frames
+    /// over <paramref name="budget"/> keep the zones they were in and the profiler lists them.
+    /// </summary>
+    internal CapturedHitches CaptureHitchesOver(TimeSpan budget) => _host.CaptureHitchesOver(budget);
 
     /// <summary>
     /// How many systems a module of its own brings to the world the profiler is measured over, which with
@@ -334,7 +344,10 @@ internal sealed class WorldUnderTheTools : IDisposable
             _log,
             new Render.RendererSettings(2, 1, Render.RendererSettings.DefaultUploadBytesPerFrame),
             ToolsOverTheControlApi.PanelWidth,
-            ToolsOverTheControlApi.PanelHeight);
+            ToolsOverTheControlApi.PanelHeight)
+        {
+            Profiler = _frameZones,
+        };
         try
         {
             host.StartSimulation(

@@ -58,5 +58,21 @@
   { "type": "engine:widget", "id": "economicon.devtools:profiler-frame-passes",
     "screen": "economicon.devtools:tools", "kind": "engine:text",
     "holder": "economicon.devtools:profiler", "text": "",
-    "height": { "pixels": 92 } }
+    "height": { "pixels": 92 } },
+
+  // The frames of the run that went over the hitch budget, each with the zones that frame was in under it:
+  // why a frame was slow, read off the run rather than guessed. A shipped game opens no zone and says so
+  // here (work/m5-inspector-profiler/goal.md, Profiler view).
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-hitch-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "text": "Hitches: frame, time, then its zones (microseconds)",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-hitch-state",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "binding": "profiler-hitch-state",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-hitches",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "binding": "profiler-hitches",
+    "height": { "pixels": 180 } }
 ]
