@@ -153,7 +153,7 @@ without it and list it here. It also waits on `m4-frame-bench` reaching `main`.
 
 | What | Command | Budget |
 |------|---------|--------|
-| The switch scene in the presentation bench | `dotnet run --project src/Economicon.Cli -- bench presentation --only presentation:theme-switch` (the scene is not added yet) | no frame over 13.9 ms during the switch; loading and validation off the frame thread; text lookup by ID 0 bytes |
+| The switch scene in the presentation bench | `dotnet run -c Release --project src/Economicon.Cli -- bench presentation --only presentation:theme-switch` (the scene is added on `goal/held-scenes`; not measured yet) | no frame over 13.9 ms during the switch; loading and validation off the frame thread; text lookup by ID 0 bytes |
 
 Everything else the goal measures is tested here: the thread that loads, the count of frames a switch takes,
 the styles resolved and texts rebuilt, 0 allocated bytes on warmed frames, and a functional run of the switch

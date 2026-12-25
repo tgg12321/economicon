@@ -32,8 +32,17 @@ Economicon.Core.BenchmarkScenario.LastTickJson.init -> void
 Economicon.Core.BenchmarkScenario.MayAllocate.get -> bool
 Economicon.Core.BenchmarkScenario.MayAllocate.init -> void
 Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
+Economicon.Core.BenchmarkScenario.JudgedAgainstItsBaseline.get -> bool
+Economicon.Core.BenchmarkScenario.JudgedAgainstItsBaseline.init -> void
+Economicon.Core.BenchmarkScenario.MeasuredAs(string! name, int measuredTicks, Economicon.Core.TickBudget budget, System.Action! before, System.Func<string!>? lastTickJson = null, System.Func<System.Collections.Generic.IReadOnlyList<string!>!>? faults = null, System.Func<string!>? measuredUnder = null, bool judgedAgainstItsBaseline = false) -> Economicon.Core.BenchmarkScenario!
+Economicon.Core.BenchmarkScenario.MeasuredUnder.get -> System.Func<string!>?
+Economicon.Core.BenchmarkScenario.MeasuredUnder.init -> void
 Economicon.Core.BenchmarkScenario.MedianLimit.get -> Economicon.Core.MedianLimit?
 Economicon.Core.BenchmarkScenario.MedianLimit.init -> void
+Economicon.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.get -> System.Func<bool>?
+Economicon.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.init -> void
+Economicon.Core.BenchmarkScenario.MostMeasuredTicks.get -> int
+Economicon.Core.BenchmarkScenario.MostMeasuredTicks.init -> void
 Economicon.Core.BenchmarkScenario.Name.get -> string!
 Economicon.Core.BenchmarkScenario.ParallelWork.get -> Economicon.Core.ParallelWork?
 Economicon.Core.BenchmarkScenario.ParallelWork.init -> void
@@ -50,6 +59,10 @@ Economicon.Core.BenchmarkScenario.StateHashes.get -> System.Func<Economicon.Core
 Economicon.Core.BenchmarkScenario.StateHashes.init -> void
 Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
 Economicon.Core.BenchmarkScenario.Systems.init -> void
+Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.get -> bool
+Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.init -> void
+Economicon.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.get -> bool
+Economicon.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.init -> void
 Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int
 Economicon.Core.BenchmarkScenario.WritePictures.get -> System.Action<string!>?
 Economicon.Core.BenchmarkScenario.WritePictures.init -> void

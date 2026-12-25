@@ -16,6 +16,9 @@ public class PackWatchOverARealFolderTests
 
     private static readonly string[] TheGoodsFile = ["defs/goods.json"];
 
+    // The file whose edit says the watcher is live.
+    private const string TheFirstWrite = "watching.txt";
+
     // Far longer than the file system takes to raise an event for a save, and only ever reached by a watcher
     // that is not watching: a passing test waits out the quiet window and little else.
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(30);
@@ -30,7 +33,7 @@ public class PackWatchOverARealFolderTests
 
         folder.SaveAtomically("defs/goods.json", "{\"price\": 2}");
 
-        var edit = WaitForAnEdit(watch);
+        var edit = WaitForAnEditPastTheFirstWrite(watch);
         Assert.Multiple(() =>
         {
             Assert.That(edit.Pack, Is.EqualTo(Pack));
@@ -46,11 +49,11 @@ public class PackWatchOverARealFolderTests
         using var watch = PackWatch.Over(Pack, folder.Path, TimeProvider.System);
         WaitUntilTheWatcherIsLive(folder, watch);
         watch.LostTrack();
-        Assert.That(WaitForAnEdit(watch).Files, Is.Empty, "losing track reports the whole pack");
+        Assert.That(WaitForAnEditPastTheFirstWrite(watch).Files, Is.Empty, "losing track reports the whole pack");
 
         folder.SaveAtomically("defs/goods.json", "{\"price\": 2}");
 
-        Assert.That(WaitForAnEdit(watch).Files, Is.EqualTo(TheGoodsFile));
+        Assert.That(WaitForAnEditPastTheFirstWrite(watch).Files, Is.EqualTo(TheGoodsFile));
     }
 
     /// <summary>
@@ -58,8 +61,22 @@ public class PackWatchOverARealFolderTests
     /// </summary>
     private static void WaitUntilTheWatcherIsLive(WatchFolder folder, PackWatch watch)
     {
-        folder.Write("watching.txt", string.Empty);
+        folder.Write(TheFirstWrite, string.Empty);
         WaitForAnEdit(watch);
+    }
+
+    // One write can raise two events, and on a slow machine the second comes after the quiet window has already
+    // reported the first: an edit of that file alone is the write that proved the watcher live, reported again.
+    private static PackEdit WaitForAnEditPastTheFirstWrite(PackWatch watch)
+    {
+        while (true)
+        {
+            var edit = WaitForAnEdit(watch);
+            if (edit.Files is not [TheFirstWrite])
+            {
+                return edit;
+            }
+        }
     }
 
     private static PackEdit WaitForAnEdit(PackWatch watch)

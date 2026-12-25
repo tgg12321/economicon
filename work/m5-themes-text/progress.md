@@ -1258,3 +1258,20 @@ read the count the same way in both processes, or read it once.
 
 An earlier attempt at the same gate was stopped at the 90-minute background limit without finishing, while
 the adversary's own gate and test runs had the machine; it produced no verdict and is not counted either way.
+
+## 2026-12-25: the switch scene is in the presentation bench (T10 stays open)
+`presentation:theme-switch` was added on branch `goal/held-scenes`: the drawn table at 2560x1440 with ten
+switches of theme and language started inside the measured frames, from the data pack
+`src/Economicon.Cli/packs/economicon.switch-load`. The row fails itself when a switch does not reach the
+screen or leaves the look or the language as it was, when a load runs on the frame thread, when a frame draws
+with glyphs missing, and when a frame that neither starts nor applies a switch allocates a byte.
+
+**The measurement, on a quiet PC** (`--record` only to store the first baseline):
+`dotnet run -c Release --project src/Economicon.Cli -- bench presentation --only presentation:theme-switch`
+
+**T10 stays open** until the team lead has measured it on the owner's PC: no quiet-PC number and no baseline
+exists yet, and the row exits 1 while its baseline is missing.
+
+**Both looks share one font file**, Syncopate at 8 and at 14 pixels, until the two-font fix (branch
+`goal/theme-font`) is merged: a widget keeps the face it was made with, so a look naming another font file
+would draw the wrong glyphs. The row therefore does not measure a change of font.

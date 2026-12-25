@@ -20,7 +20,7 @@ public class ReloadPreparationTests
     private const string Pack = "base";
 
     // Long enough for a small pack to load on a busy PC, short enough that a wedged load still fails the run.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
     // Where SpinUntil's predicate leaves what it took: a local cannot be assigned from inside a lambda's out.
     private ReloadAttempt? _taken;

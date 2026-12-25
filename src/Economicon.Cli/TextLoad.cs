@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
-using System.Numerics;
-using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.UI;
@@ -27,10 +24,10 @@ namespace Economicon.Cli;
 public sealed partial class TextLoad : IDisposable
 {
     /// <summary>The glyphs on screen every frame (goal.md, <c>Performance</c>).</summary>
-    public const int Glyphs = 20_000;
+    public const int Glyphs = TextScreen.Glyphs;
 
     /// <summary>The glyphs that are a different glyph every frame: the digits of the counts.</summary>
-    public const int ChangingGlyphs = 2_000;
+    public const int ChangingGlyphs = TextScreen.ChangingGlyphs;
 
     /// <summary>How wide the scenario's own offscreen target is, in pixels.</summary>
     public const int SceneWidth = 2_560;
@@ -39,82 +36,31 @@ public sealed partial class TextLoad : IDisposable
     public const int SceneHeight = 1_440;
 
     /// <summary>The body text's size in pixels: at 16, 20,000 glyphs is a 2560 by 1440 screen nearly full.</summary>
-    public const int BodySize = 16;
+    public const int BodySize = TextScreen.BodySize;
 
     /// <summary>The headings' size in pixels.</summary>
-    public const int HeadingSize = 24;
+    public const int HeadingSize = TextScreen.HeadingSize;
 
-    // Rows of a label and a count in the body font, and section headings in the heading font:
-    // Rows * (LabelGlyphs + DigitGlyphs) + Headings * HeadingGlyphs is Glyphs, and Rows * DigitGlyphs is
-    // ChangingGlyphs.
-    private const int Rows = 500;
-    private const int Headings = 25;
-    private const int Runs = Headings + Rows;
-    private const int DigitGlyphs = 4;
-    private const int LabelGlyphs = 34;
-    private const int HeadingGlyphs = 40;
-
-    // The width a run wraps at, and the letters a word is grouped into: a row fits on one line of the body
-    // font and a heading takes two, so a frame walks both the plain path and the one that moves a word down.
-    private const int WrapWidth = 420;
-    private const int LettersAWord = 8;
-
-    // The characters of one run: its letters, a space after every whole word but the last, and for a row a
-    // space and the digits of its count.
-    private const int LabelChars = LabelGlyphs + ((LabelGlyphs - 1) / LettersAWord) + 1;
-    private const int RowChars = LabelChars + DigitGlyphs;
-    private const int HeadingChars = HeadingGlyphs + ((HeadingGlyphs - 1) / LettersAWord);
-
-    // The engine's own per-frame rasterizing budget (work/m4-text/progress.md, T5). A 512 page holds every
-    // glyph the scene uses - the alphabet in both cases and ten digits, at each of two sizes - and a 128 page
-    // cannot, so the refilling run throws its page out and fills it again over and over.
-    private const int PixelBudgetPerFrame = 65_536;
-    private const int CachedPageSize = 512;
+    // A 512 page holds every glyph the scene uses and a 128 page cannot, so the refilling run throws its page
+    // out and fills it again over and over (TextScreen.CachedPageSize).
     private const int RefillingPageSize = 128;
-    private const int Padding = 1;
 
-    private const int BodyFont = 0;
-    private const int HeadingFont = 1;
-
-    // Frames the setup may take to fill the atlas, and the largest font file the library will read. A real
-    // font file is tens of kilobytes; the limit is there so a file that is not one is refused.
+    // Frames the setup may take to fill the atlas.
     private const int MostFramesFillingTheAtlas = 64;
-    private const int LargestFontBytes = 4 * 1024 * 1024;
 
-    // Both cases, so the atlas holds the letters a label is written in whichever case they fall in.
-    private const string Alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-    private static readonly NamespacedId BodyFontId = new("benchpack:body");
-    private static readonly NamespacedId HeadingFontId = new("benchpack:heading");
     private static readonly Rgba ClearColour = new(16, 24, 40, 255);
 
-    // Opaque white: the glyphs carry their own coverage, so premultiplied alpha leaves the tint as it is.
-    private static readonly Rgba TextColour = new(255, 255, 255, 255);
-
+    private readonly TextScreen _screen;
     private readonly TextScene _scene;
     private readonly TextWorkThread _work;
-    private readonly ReadOnlyMemory<byte> _fontFile = ReadTheFontFile();
-
-    // One flat buffer for the rows and one for the headings, each run a fixed-length span in it; only a row's
-    // last DigitGlyphs characters are written again, by the frame that changes its count. One run's glyphs
-    // are laid out into a buffer every run reuses: the longest run is a heading, and a buffer as long as the
-    // text is always enough (TextLayout.Of).
-    private readonly char[] _rowText;
-    private readonly char[] _headingText;
-    private readonly LaidOutGlyph[] _glyphs = new LaidOutGlyph[Math.Max(RowChars, HeadingChars)];
+    private readonly ReadOnlyMemory<byte> _fontFile = TextScreen.ReadTheFontFile();
 
     private readonly int _width;
     private readonly int _height;
     private readonly bool _refilling;
     private readonly int _secondFontAtFrame;
 
-    // Where the runs go: as many columns of runs as the target is wrapping widths wide, so every glyph of the
-    // scene's own target is on it rather than piled past its bottom edge.
-    private readonly int _runsAColumn;
-    private readonly int _rowStep;
-    private readonly int _columns;
-
-    internal Action<long> FrameTick() => FramePass.Bind(RunTick, () => _lastFrame!, _scene.Renderer);
+    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(RunTick, () => _lastFrame!, _scene.Renderer, time);
 
     private FrameReport? _lastFrame;
     private TextFrameReport _lastText;
@@ -124,16 +70,11 @@ public sealed partial class TextLoad : IDisposable
 
     private TextLoad(int width, int height, bool refilling, int secondFontAtFrame)
     {
-        ThrowIfTheSceneCannotBeDrawn(width, height);
+        _screen = new TextScreen(width, height);
         _width = width;
         _height = height;
         _refilling = refilling;
         _secondFontAtFrame = secondFontAtFrame;
-        _columns = Math.Max(1, width / WrapWidth);
-        _runsAColumn = (Runs + _columns - 1) / _columns;
-        _rowStep = Math.Max(1, height / _runsAColumn);
-        _rowText = TextOf(Rows, RowChars, LabelGlyphs);
-        _headingText = TextOf(Headings, HeadingChars, HeadingGlyphs);
         _scene = BuildTheScene(width, height, refilling, _fontFile);
         _work = new TextWorkThread(RunOnePass);
     }
@@ -158,6 +99,9 @@ public sealed partial class TextLoad : IDisposable
     /// <exception cref="PlatformException">SDL could not start, or could not draw this scene.</exception>
     public static TextLoad Refilling(int width, int height, int secondFontAtFrame) =>
         new(width, height, refilling: true, secondFontAtFrame);
+
+    /// <inheritdoc cref="TextScreen.CountFor"/>
+    public static int CountFor(int frame, int row) => TextScreen.CountFor(frame, row);
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>
     public string? GpuBackend => _scene.App.GpuBackend;
@@ -260,9 +204,9 @@ public sealed partial class TextLoad : IDisposable
     {
         if (_refilling
             && Volatile.Read(ref _frame) >= _secondFontAtFrame
-            && _scene.Fonts.Count <= HeadingFont)
+            && _scene.Fonts.Count <= TextScreen.HeadingFont)
         {
-            _scene.Fonts.Register(HeadingFontId, _fontFile);
+            _scene.Fonts.Register(TextScreen.HeadingFontId, _fontFile);
         }
 
         Volatile.Write(ref _fontsRead, _fontsRead + _scene.Fonts.Load());
@@ -309,60 +253,8 @@ public sealed partial class TextLoad : IDisposable
         _scene.Drawer.StartFrame();
         _scene.Renderer.BeginFrame(_scene.Target, ClearColour, clears: 1);
         _scene.Renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(_width, _height));
-        DrawTheHeadings();
-        DrawTheRows(frame);
+        _screen.Draw(_scene.Drawer, _scene.Fonts, frame);
         _lastFrame = _scene.Renderer.EndFrame();
         _lastText = _scene.Drawer.Report;
     }
-
-    private void DrawTheHeadings()
-    {
-        for (var heading = 0; heading < Headings; heading++)
-        {
-            Draw(
-                _headingText.AsSpan(heading * HeadingChars, HeadingChars),
-                HeadingFont,
-                HeadingSize,
-                heading);
-        }
-    }
-
-    private void DrawTheRows(int frame)
-    {
-        for (var row = 0; row < Rows; row++)
-        {
-            var text = _rowText.AsSpan(row * RowChars, RowChars);
-            if (!CountFor(frame, row).TryFormat(
-                    text[LabelChars..], out var digits, provider: CultureInfo.InvariantCulture)
-                || digits != DigitGlyphs)
-            {
-                throw new InvalidOperationException(
-                    FormattableString.Invariant(
-                        $"Row {row}'s count in frame {frame} is not {DigitGlyphs} digits wide."));
-            }
-
-            Draw(text, BodyFont, BodySize, Headings + row);
-        }
-    }
-
-    // One run of the screen. A font the library has not been told about yet would be refused by name, so the
-    // refilling run's headings draw nothing until its second font is registered.
-    private void Draw(ReadOnlySpan<char> text, int font, int pixelSize, int run)
-    {
-        if (font >= _scene.Fonts.Count || !_scene.Fonts.TryFace(font, out var face))
-        {
-            return;
-        }
-
-        var laidOut = TextLayout.Of(text, face, pixelSize, WrapWidth, _glyphs);
-        _scene.Drawer.Draw(RenderPass.Ui, _glyphs.AsSpan(0, laidOut.GlyphCount), font, pixelSize, OriginOf(run), TextColour);
-    }
-
-    private Vector2 OriginOf(int run)
-    {
-        var column = run / _runsAColumn;
-        var within = run % _runsAColumn;
-        return new Vector2(column * WrapWidth, (within + 1) * _rowStep);
-    }
-
 }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
 using System.Diagnostics;
 using Economicon.Content;
 using Economicon.Core;
@@ -62,15 +61,6 @@ internal static class SampleSceneRun
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
 
-    // What the packs call themselves, which is how a load order names them.
-    private const string EngineAudioPackId = "economicon.audio";
-    private const string SoundPackId = "sample.sound";
-    private const string SoundModId = "sample.sound.mod";
-    private const string SamplePackId = "sample";
-    private const string SceneLookPackId = "sample.scene";
-    private const string DataModId = "sample.mod";
-    private const string SceneModId = "sample.scene.mod";
-
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
 
@@ -80,44 +70,8 @@ internal static class SampleSceneRun
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
     public static string WindowTitle => "Economicon sample scene";
 
-    /// <summary>
-    /// Where the program's content sits: beside the program itself, never relative to the folder it was
-    /// started from, so a run from anywhere finds the same packs.
-    /// </summary>
-    public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
-
-    /// <summary>
-    /// The packs a run loads, in load order: the engine's own audio pack, which holds the volume buses the
-    /// scene's sounds play on, the pack holding those sounds, then the sample's own, then the one holding the
-    /// look of the scene, which patches nothing of the first and only says how the ground under a figure is
-    /// drawn. A modded run loads the sample's data mod last, so what it changes lands over all of them. The
-    /// mod comes in three folders because the scene's own content does: each part changes the defs and files
-    /// of the pack beside it.
-    /// </summary>
-    private static ImmutableArray<string> ContentRootsFor(bool modded, string content)
-    {
-        var engineAudio = Path.Combine(content, EngineAudioPackId);
-        var sound = Path.Combine(content, "SampleSoundPack");
-        var sceneLook = Path.Combine(content, "SampleScenePack");
-        return modded
-            ? [
-                engineAudio, sound, ContentRootOf(content), sceneLook,
-                Path.Combine(content, "SampleDataMod", "pack"), Path.Combine(content, "SampleSceneModPack"),
-                Path.Combine(content, "SampleSoundModPack"),
-            ]
-            : [engineAudio, sound, ContentRootOf(content), sceneLook];
-    }
-
-    private static string ContentRootOf(string content) => Path.Combine(content, "SampleBasePack", "pack");
-
-    /// <summary>
-    /// The order a run loads its packs in. Dependencies alone leave the mod and the look of the scene equal,
-    /// and a run that asked for the mod wants what the mod replaces, so the mod is named last of all.
-    /// </summary>
-    private static ImmutableArray<string> LoadOrderFor(bool modded) =>
-        modded
-            ? [EngineAudioPackId, SoundPackId, SamplePackId, SceneLookPackId, DataModId, SceneModId, SoundModId]
-            : [EngineAudioPackId, SoundPackId, SamplePackId, SceneLookPackId];
+    /// <inheritdoc cref="SamplePacks.BesideTheProgram"/>
+    public static string BesideTheProgram => SamplePacks.BesideTheProgram;
 
     /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
@@ -320,8 +274,8 @@ internal static class SampleSceneRun
     // them: nothing else the run does makes sense without its content.
     internal static PackSet OpenPacks(bool modded, string content)
     {
-        var roots = ContentRootsFor(modded, content);
-        var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded));
+        var roots = SamplePacks.RootsFor(modded, content);
+        var packs = PackSet.Open(roots, playerOrder: SamplePacks.LoadOrderFor(modded));
         if (packs.Ok)
         {
             return packs;
@@ -341,7 +295,7 @@ internal static class SampleSceneRun
         FrameReport frame,
         SceneView view,
         GameHost host) =>
-        new(ContentRootOf(content),
+        new(SamplePacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
             arguments.Seed,

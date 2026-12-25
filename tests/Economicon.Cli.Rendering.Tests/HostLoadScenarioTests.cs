@@ -70,6 +70,25 @@ public class HostLoadScenarioTests
         Assert.That(report.GetProperty("maximumLatencyFrame").GetInt64(), Is.Positive);
         Assert.That(report.GetProperty("maximumLatencyMilliseconds").GetDouble(), Is.Positive);
 
+        // Every measured frame's completion was consumed, and the slowest of them is reported as that frame
+        // was submitted: the tick it showed and what it drew, with its CPU frame beside the GPU-inclusive
+        // interval rather than standing in for it (goal.md, *Done when*, timing and allocation accounting).
+        Assert.That(report.GetProperty("measuredCompletions").GetInt32(), Is.EqualTo(HostLoad.Measured));
+        var slowest = report.GetProperty("slowestCompletedFrame");
+        var cpuFrame = slowest.GetProperty("cpuFrameTimeMilliseconds").GetDouble();
+        var toSubmit = slowest.GetProperty("cpuTimeToSubmitMilliseconds").GetDouble();
+        var interval = slowest.GetProperty("frameTimeMilliseconds").GetDouble();
+        Assert.That(slowest.GetProperty("submittedFrame").GetInt64(), Is.Positive);
+        Assert.That(slowest.GetProperty("shownTick").GetInt64(), Is.GreaterThanOrEqualTo(0));
+        Assert.That(slowest.GetProperty("spritesDrawn").GetInt32(), Is.Positive);
+        Assert.That(toSubmit, Is.Positive);
+        // The whole CPU frame holds the pump, the input state and the published rows the view read as well as
+        // the renderer's own span, so it is never the shorter of the two.
+        Assert.That(cpuFrame, Is.GreaterThanOrEqualTo(toSubmit));
+        Assert.That(interval, Is.Positive);
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{name}: slowest completed frame {interval:F4} ms, CPU frame {cpuFrame:F4} ms, to submit {toSubmit:F4} ms"));
+
         // How late the engine's own sighting of each completion was, which a reader of the pass needs to tell
         // an observer's delay from the GPU's time (work/m4-d3d12-frame-budget/goal.md, Performance).
         var observation = render.GetProperty("fenceObservation");

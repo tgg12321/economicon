@@ -33,6 +33,9 @@
     <!-- The mod's own presentation side, whose floor view subscribes to the mod's publication by ID and
          reads it on a thread of its own (TestModPublicationTests). -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- The caller that hands that mod's drawn scene to econ's acceptance inventory, so the command the owner
+         runs is driven from inside as econ's own is (TestModPresentationBenchTests). -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation.Bench/TestMod.Presentation.Bench.csproj" />
     <!-- The mod T9 runs through a pack of both shapes, with the private library it is built on. Neither is
          referenced for its types and neither may land beside the tests: a library the run's own loader could
          find there is one the pack's copy would never be read for. The target below puts both where only a

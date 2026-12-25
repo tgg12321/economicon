@@ -1,5 +1,6 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -36,10 +37,13 @@ public sealed class UiScene : IDisposable
     private const int AtlasPageSize = 512;
     private const int Padding = 1;
 
-    // Frames the fill may take before it gives up, and the largest font file the library will read. A real
-    // font file is tens of kilobytes; the limit is there so a file that is not one is refused.
-    private const int MostFramesFillingTheAtlas = 64;
+    // The largest font file the library will read. A real font file is tens of kilobytes; the limit is there
+    // so a file that is not one is refused.
     private const int LargestFontBytes = 4 * 1024 * 1024;
+
+    // Long enough that only glyphs that never arrive run it out. A span of time and not a count of frames,
+    // because how many frames an upload takes is up to how busy the PC is.
+    private static readonly TimeSpan GiveUpFillingTheAtlasAfter = TimeSpan.FromSeconds(30);
 
     private static readonly NamespacedId FontId = new("benchpack:ui");
     private static readonly Rgba ClearColour = new(16, 24, 40, 255);
@@ -66,7 +70,7 @@ public sealed class UiScene : IDisposable
         _width = width;
         _height = height;
         _app = new App();
-        (_log, _renderer, _target, _text, Drawer, Face) =
+        (_log, _renderer, _target, _text, Drawer, Face, Fonts, Glyphs) =
             BuildTheScene(_app, name, width, height, sprites, lineSegments);
         _work = new TextWorkThread(() => _text.SendGlyphsToTheGpu());
         Keyboard = new EventPump(_app);
@@ -80,7 +84,9 @@ public sealed class UiScene : IDisposable
         OffscreenTarget Target,
         TextDrawer Text,
         UiDrawer Drawer,
-        IFontFace Face);
+        IFontFace Face,
+        FontLibrary Fonts,
+        GlyphSupply Glyphs);
 
     // SDL is process-wide and a half-built scene would hold it for good, so whatever was made before a
     // failure is released here rather than waiting for a caller that has no object to dispose.
@@ -120,7 +126,7 @@ public sealed class UiScene : IDisposable
             var supply = new GlyphSupply(
                 new GlyphAtlas(AtlasPageSize, pageCount: 1, Padding), fonts, PixelBudgetPerFrame, logger);
             text = new TextDrawer(renderer, supply);
-            return new Parts(log, renderer, target, text, new UiDrawer(renderer, text), face);
+            return new Parts(log, renderer, target, text, new UiDrawer(renderer, text), face, fonts, supply);
         }
         catch
         {
@@ -142,6 +148,15 @@ public sealed class UiScene : IDisposable
 
     /// <summary>The face the scene's text is laid out and drawn in.</summary>
     public IFontFace Face { get; }
+
+    /// <summary>The fonts the scene draws in, for a scene whose content brings fonts of its own.</summary>
+    internal FontLibrary Fonts { get; }
+
+    /// <summary>The glyphs the scene draws with, which a switch of the look warms its own into.</summary>
+    internal GlyphSupply Glyphs { get; }
+
+    /// <summary>The log the scene's parts write to.</summary>
+    internal JsonLinesLog Log => _log;
 
     /// <summary>What puts a draw list on the screen.</summary>
     public UiDrawer Drawer { get; }
@@ -179,10 +194,36 @@ public sealed class UiScene : IDisposable
     public long BytesTheOtherThreadsAllocated =>
         _renderer.BytesTheUploadThreadAllocated + _work.BytesAllocated;
 
-    /// <summary>Draws one frame of <paramref name="list"/> at <paramref name="scale"/> and waits for the GPU.</summary>
+    /// <summary>
+    /// What a measured pass of a scene was drawn under: the backend, the target's size and the frames left in
+    /// flight, which the row's baseline is stored under (<see cref="DrawnUnder"/>).
+    /// </summary>
+    internal string MeasuredUnder =>
+        DrawnUnder.Line(GpuBackend, _width, _height, RendererSettings.DefaultFramesInFlight);
+
+    /// <summary>
+    /// The tick a bench row runs: <paramref name="draw"/>, which draws one frame of this scene, timed by the
+    /// intervals between its frames' completions on the GPU (<see cref="FramePass"/>).
+    /// </summary>
+    internal Action<long> FrameTick(Action draw, TimeProvider time) =>
+        FramePass.Bind(draw, () => _lastFrame!, _renderer, time);
+
+    /// <summary>Saves the last frame drawn as a picture at <paramref name="path"/> and answers that path.</summary>
+    internal string SavePicture(string path)
+    {
+        using var pictures = new PictureWrites();
+        pictures.Save(_target, path);
+        pictures.WaitForEveryPicture();
+        return path;
+    }
+
+    /// <summary>
+    /// Draws one frame of <paramref name="list"/> at <paramref name="scale"/>, its text in the font numbered
+    /// <paramref name="font"/>, and waits for the GPU.
+    /// </summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
     /// <exception cref="InvalidOperationException">A pass of the glyph thread failed.</exception>
-    public void DrawOneFrame(UiDrawList list, UiScale scale)
+    public void DrawOneFrame(UiDrawList list, UiScale scale, int font = Font)
     {
         // A pass fails on the thread glyphs are carried to the GPU on, where nothing above it would see the
         // failure: without this a scene whose glyphs stopped arriving would draw fewer and fewer of them and
@@ -196,7 +237,7 @@ public sealed class UiScene : IDisposable
         _text.StartFrame();
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(_width, _height));
-        Drawer.Draw(list, scale, Font);
+        Drawer.Draw(list, scale, font);
         _lastFrame = _renderer.EndFrame();
         _lastText = _text.Report;
         _work.Wake();
@@ -207,11 +248,12 @@ public sealed class UiScene : IDisposable
     /// the GPU. The frames here are drawn and thrown away; a scenario's warm-up absorbs them.
     /// </summary>
     /// <exception cref="InvalidOperationException">The glyphs never all reached the atlas.</exception>
-    public void FillTheAtlas(UiDrawList list, UiScale scale)
+    public void FillTheAtlas(UiDrawList list, UiScale scale, int font = Font)
     {
-        for (var attempt = 0; attempt < MostFramesFillingTheAtlas; attempt++)
+        var started = Stopwatch.GetTimestamp();
+        do
         {
-            DrawOneFrame(list, scale);
+            DrawOneFrame(list, scale, font);
             if (_lastText.GlyphsPending == 0 && _lastText.PagesWaitingForTheGpu == 0)
             {
                 return;
@@ -219,10 +261,11 @@ public sealed class UiScene : IDisposable
 
             _work.WaitForThePassAskedFor();
         }
+        while (Stopwatch.GetElapsedTime(started) < GiveUpFillingTheAtlasAfter);
 
         throw new InvalidOperationException(
             FormattableString.Invariant(
-                $"The interface scene's glyphs never all reached its atlas: {_lastText.GlyphsPending} still pending after {MostFramesFillingTheAtlas} frames."));
+                $"The interface scene's glyphs never all reached its atlas: {_lastText.GlyphsPending} glyphs and {_lastText.PagesWaitingForTheGpu} pages still pending after {GiveUpFillingTheAtlasAfter}."));
     }
 
     /// <summary>
@@ -233,25 +276,19 @@ public sealed class UiScene : IDisposable
     {
         // The work thread writes to the atlas pages' textures, so it stops before anything it writes to goes.
         _work.Dispose();
-        for (var frame = 0;
-            frame < MostFramesFillingTheAtlas && _text.Report.PagesWaitingForTheGpu > 0;
-            frame++)
-        {
-            _renderer.BeginFrame(_target, ClearColour, clears: 1);
-            _renderer.EndFrame();
-        }
-
         Release(_app, _log, _renderer, _target, _text);
     }
 
-    // In the reverse of the order they were made, and tolerant of what a half-built scene left unmade: the
-    // atlas pages and the target belong to the renderer's device, which belongs to the App.
+    // Tolerant of what a half-built scene left unmade. The renderer goes first because it stops the uploads
+    // and waits for its frames, after which a page still being carried is safe to release: a scene closed
+    // by a failure has such pages, and the App has to go whatever state they are in. The pages and the
+    // target belong to the App's device, so the App goes last.
     private static void Release(
         App app, JsonLinesLog? log, Renderer? renderer, OffscreenTarget? target, TextDrawer? text)
     {
+        renderer?.Dispose();
         text?.Dispose();
         target?.Dispose();
-        renderer?.Dispose();
         log?.Dispose();
         app.Dispose();
     }

@@ -52,10 +52,16 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     // The frame between BeginFrame and EndFrame: its command buffer, the target it draws into and when it
     // started. No command buffer means no frame is running.
     private SDL_GPUCommandBuffer* _commands;
+
+    // The thread that opened the running frame. Another thread may create or write a texture while a frame is
+    // open - the thread a scene rasterizes its glyphs on does - and its wait for the handoff is its own and
+    // not a frame's (progress.md, T16).
+    private int _frameThread;
     private OffscreenTarget? _target;
     private WindowTarget? _presentTo;
     private long _started;
     private long _acquired;
+    private TimeSpan _waited;
     private int _spritesSkipped;
 
     internal SDL_GPUCommandBuffer* FrameCommands => _commands;
@@ -92,6 +98,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
 
         _rectangles = CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
         _slots = new Slot[settings.FramesInFlight];
+        _finished = new nint[settings.FramesInFlight];
         _watcher = new Thread(Watch) { IsBackground = true, Name = "GPU fence watcher" };
         _watcher.Start();
         RendererCreated(
@@ -145,7 +152,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
             throw new InvalidOperationException("A frame is already running: end it before beginning another.");
         }
 
-        RetireThrough(_submitted - _slots.Length + 1);
+        // The block that frees a slot is the GPU's time, spent inside the caller's CPU frame, so it is kept
+        // apart: a run that judges the CPU frame takes it out (FrameReport.WaitedForAFrameInFlight).
+        _waited = RetireThrough(_submitted - _slots.Length + 1);
         var started = Stopwatch.GetTimestamp();
         var commands = GpuCommands.Acquire(_app);
         var acquired = Stopwatch.GetTimestamp();
@@ -166,6 +175,7 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _commands = commands;
+        _frameThread = Environment.CurrentManagedThreadId;
         _target = target;
         _presentTo = null;
         _started = started;
@@ -219,28 +229,9 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// <inheritdoc/>
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite)
     {
-        ArgumentNullException.ThrowIfNull(texture);
-        ThrowIfNoFrameIsRunning();
-        ThrowIfThePassDrawsNothing(pass);
-        if (material.Filter is < TextureFilter.Nearest or > TextureFilter.Linear)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(material), material.Filter, "A material's filter is one the engine has a sampler for.");
-        }
-
-        texture.ThrowIfDisposed();
-        if (!texture.Holds(sprite.Source))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(sprite),
-                $"A sprite's part of its texture, {sprite.Source.Left}, {sprite.Source.Top}, {sprite.Source.Width} by {sprite.Source.Height} texels, is not inside a texture of {texture.Width} by {texture.Height}.");
-        }
-
-        if (!_cameras.Has(pass))
-        {
-            throw new InvalidOperationException(
-                $"The {pass} pass was given no camera this frame: a pass is given its camera before the first sprite drawn into it.");
-        }
+        ThrowIfTheDrawingIsRefused(pass, texture, material);
+        ThrowIfTheSourceIsNotInsideTheTexture(texture, sprite);
+        ThrowIfThePassHasNoCamera(pass);
 
         // A texture whose pixels have not all reached the GPU would draw rows of whatever its memory held,
         // and waiting for them would be the frame waiting for an upload (design section 4.2).
@@ -251,6 +242,60 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _sprites.Add(pass, texture, material, sprite);
+    }
+
+    /// <inheritdoc/>
+    public void DrawSprites(RenderPass pass, Texture texture, Material material, ReadOnlySpan<Sprite> sprites)
+    {
+        ThrowIfTheDrawingIsRefused(pass, texture, material);
+        ThrowIfThePassHasNoCamera(pass);
+        if (!texture.IsReady)
+        {
+            _spritesSkipped += sprites.Length;
+            return;
+        }
+
+        // Everything above holds for the whole run, so a frame of a hundred thousand sprites pays it once;
+        // what is left per sprite is the sprite's own part of the texture (progress.md, T16).
+        foreach (ref readonly var sprite in sprites)
+        {
+            ThrowIfTheSourceIsNotInsideTheTexture(texture, sprite);
+            _sprites.Add(pass, texture, material, sprite);
+        }
+    }
+
+    // What has to hold before any sprite of a pass, texture and material is taken, whether one or a run.
+    private void ThrowIfTheDrawingIsRefused(RenderPass pass, Texture texture, Material material)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        ThrowIfNoFrameIsRunning();
+        ThrowIfThePassDrawsNothing(pass);
+        if (material.Filter is < TextureFilter.Nearest or > TextureFilter.Linear)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(material), material.Filter, "A material's filter is one the engine has a sampler for.");
+        }
+
+        texture.ThrowIfDisposed();
+    }
+
+    private void ThrowIfThePassHasNoCamera(RenderPass pass)
+    {
+        if (!_cameras.Has(pass))
+        {
+            throw new InvalidOperationException(
+                $"The {pass} pass was given no camera this frame: a pass is given its camera before the first sprite drawn into it.");
+        }
+    }
+
+    private static void ThrowIfTheSourceIsNotInsideTheTexture(Texture texture, in Sprite sprite)
+    {
+        if (!texture.Holds(sprite.Source))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(sprite),
+                $"A sprite's part of its texture, {sprite.Source.Left}, {sprite.Source.Top}, {sprite.Source.Width} by {sprite.Source.Height} texels, is not inside a texture of {texture.Width} by {texture.Height}.");
+        }
     }
 
     // The whole of the renderer's own texel, which every rectangle is drawn from.
@@ -284,6 +329,10 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
         }
 
         _watcher.Join();
+
+        // No frame follows the drain above, so the fences it retired have no later submission to be released
+        // with (Renderer.Frames.cs, ReleaseFinishedFences).
+        ReleaseFinishedFences();
         _uploads.Dispose();
         UploadsStopped = true;
         _rectangles.Dispose();

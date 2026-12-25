@@ -11,6 +11,7 @@ SampleScene.Presentation.PublishedSceneWriter.PublishedSceneWriter() -> void
 SampleScene.Presentation.PublishedSceneWriter.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
 SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
 SampleScene.Presentation.PublishedSceneWriter.Write(int column, System.ReadOnlySpan<long> values, System.Span<SampleScene.Presentation.PublishedSceneFigure> rows) -> void
+SampleScene.Presentation.SamplePacks
 SampleScene.Presentation.SceneLook
 SampleScene.Presentation.SceneLook.<Clone>$() -> SampleScene.Presentation.SceneLook!
 SampleScene.Presentation.SceneLook.Deconstruct(out Economicon.Render.PackMaterials! Materials, out Economicon.UI.GlyphSupply! Glyphs, out int Font, out Economicon.UI.IFontFace! Face) -> void
@@ -44,11 +45,47 @@ SampleScene.Presentation.SceneView.Handover.get -> Economicon.Sim.PublicationHan
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
 SampleScene.Presentation.SceneView.Readiness.get -> SampleScene.Presentation.SceneReadiness
-SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look, SampleScene.Presentation.SceneSounds? sounds = null) -> void
 SampleScene.Presentation.SceneView.SendGlyphsToTheGpu() -> int
 SampleScene.Presentation.SceneView.ShownTick.get -> long?
 SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.TextReport.get -> Economicon.UI.TextFrameReport
+const SampleScene.Presentation.SamplePacks.BasePackId = "sample" -> string!
+const SampleScene.Presentation.SamplePacks.DataModId = "sample.mod" -> string!
+const SampleScene.Presentation.SamplePacks.EngineAudioPackId = "economicon.audio" -> string!
+const SampleScene.Presentation.SamplePacks.SoundModId = "sample.sound.mod" -> string!
+const SampleScene.Presentation.SamplePacks.SoundPackId = "sample.sound" -> string!
+const SampleScene.Presentation.SamplePacks.SceneLookPackId = "sample.scene" -> string!
+const SampleScene.Presentation.SamplePacks.SceneModId = "sample.scene.mod" -> string!
+override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
+override SampleScene.Presentation.SceneLook.GetHashCode() -> int
+override SampleScene.Presentation.SceneLook.ToString() -> string!
+override SampleScene.Presentation.SceneReadiness.GetHashCode() -> int
+static SampleScene.Presentation.SamplePacks.BasePackIn(string! content) -> string!
+static SampleScene.Presentation.SamplePacks.BesideTheProgram.get -> string!
+static SampleScene.Presentation.SamplePacks.LoadOrderFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
+static SampleScene.Presentation.SamplePacks.RootsFor(bool modded, string! content) -> System.Collections.Immutable.ImmutableArray<string!>
+static SampleScene.Presentation.SceneLook.operator !=(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
+static SampleScene.Presentation.SceneLook.operator ==(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
+static SampleScene.Presentation.SceneReadiness.operator !=(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
+static SampleScene.Presentation.SceneReadiness.operator ==(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
+static SampleScene.Presentation.SceneView.ColourOf(long tint) -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.FigureArt.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.FigurePixels.get -> int
+static SampleScene.Presentation.SceneView.FigureTexels.get -> int
+static SampleScene.Presentation.SceneView.GroundMaterial.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.MapTheRecolour(Economicon.Platform.ActionCommands! commands) -> void
+static SampleScene.Presentation.SceneView.MarkerPixels.get -> int
+static SampleScene.Presentation.SceneView.MostMarkers.get -> int
+static SampleScene.Presentation.SceneView.MostTickCharacters.get -> int
+static SampleScene.Presentation.SceneView.PointAction.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.PointMarkerColour.get -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.PressMarkerColour.get -> Economicon.Render.Rgba
+static SampleScene.Presentation.SceneView.RecolourStep.get -> long
+static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneView.TickPixels.get -> int
+~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
+~override SampleScene.Presentation.SceneReadiness.ToString() -> string
+SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look, SampleScene.Presentation.SceneSounds? sounds = null) -> void
 SampleScene.Presentation.SettingsScreen
 SampleScene.Presentation.SettingsScreen.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
 SampleScene.Presentation.SettingsScreen.NextFrame(int widthInPixels, int heightInPixels, float displayScale) -> void
@@ -72,29 +109,6 @@ SampleScene.Presentation.SettingsScreenView.VersionOf(int property) -> int
 SampleScene.Presentation.SettingsScreenView.WindowModeInForce.get -> string!
 SampleScene.Presentation.SettingsScreenView.WindowModeInForce.set -> void
 const SampleScene.Presentation.SettingsScreen.ScaleField = "sample.settings:interface-scale-field" -> string!
-override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
-override SampleScene.Presentation.SceneLook.GetHashCode() -> int
-override SampleScene.Presentation.SceneLook.ToString() -> string!
-override SampleScene.Presentation.SceneReadiness.GetHashCode() -> int
-static SampleScene.Presentation.SceneLook.operator !=(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
-static SampleScene.Presentation.SceneLook.operator ==(SampleScene.Presentation.SceneLook? left, SampleScene.Presentation.SceneLook? right) -> bool
-static SampleScene.Presentation.SceneReadiness.operator !=(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
-static SampleScene.Presentation.SceneReadiness.operator ==(SampleScene.Presentation.SceneReadiness left, SampleScene.Presentation.SceneReadiness right) -> bool
-static SampleScene.Presentation.SceneView.ColourOf(long tint) -> Economicon.Render.Rgba
-static SampleScene.Presentation.SceneView.FigureArt.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SceneView.FigurePixels.get -> int
-static SampleScene.Presentation.SceneView.FigureTexels.get -> int
-static SampleScene.Presentation.SceneView.GroundMaterial.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SceneView.MapTheRecolour(Economicon.Platform.ActionCommands! commands) -> void
-static SampleScene.Presentation.SceneView.MarkerPixels.get -> int
-static SampleScene.Presentation.SceneView.MostMarkers.get -> int
-static SampleScene.Presentation.SceneView.MostTickCharacters.get -> int
-static SampleScene.Presentation.SceneView.PointAction.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SceneView.PointMarkerColour.get -> Economicon.Render.Rgba
-static SampleScene.Presentation.SceneView.PressMarkerColour.get -> Economicon.Render.Rgba
-static SampleScene.Presentation.SceneView.RecolourStep.get -> long
-static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.NamespacedId
-static SampleScene.Presentation.SceneView.TickPixels.get -> int
 static SampleScene.Presentation.SettingsScreen.Screen.get -> Economicon.Core.NamespacedId
 static SampleScene.Presentation.SettingsScreen.View.get -> Economicon.Core.NamespacedId
 static SampleScene.Presentation.SettingsScreenView.BoundCommandNames.get -> string!
@@ -104,8 +118,6 @@ static SampleScene.Presentation.SettingsScreenView.ColumnsOf(int property) -> in
 static SampleScene.Presentation.SettingsScreenView.KindOf(int property) -> Economicon.UI.BoundKind
 static SampleScene.Presentation.SettingsScreenView.TryCommandNamed(string! name, out int command) -> bool
 static SampleScene.Presentation.SettingsScreenView.TryPropertyNamed(string! name, out int property) -> bool
-~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
-~override SampleScene.Presentation.SceneReadiness.ToString() -> string
 SampleScene.Presentation.SceneSounds
 SampleScene.Presentation.SceneSounds.Dispose() -> void
 SampleScene.Presentation.SceneSounds.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
