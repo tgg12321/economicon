@@ -6,6 +6,7 @@
   "dependencies": ["idle"],
   "carriesCode": true,
   "assemblies": [
-    { "path": "code/IdleGameCodeMod.dll", "runs": "simulation" }
+    { "path": "code/IdleGameCodeMod.dll", "runs": "simulation" },
+    { "path": "code/IdleGameCodeMod.Screens.dll", "runs": "presentation" }
   ]
 }

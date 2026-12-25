@@ -348,8 +348,13 @@ public class PresentationArchitectureTests
                 Path.Combine(Worktree.Root, folder), "*.csproj", SearchOption.AllDirectories))
             .Select(project => Path.GetRelativePath(Worktree.Root, project).Replace('\\', '/'))
             .Where(project => !project.Split('/').Any(folder => folder is "bin" or "obj"))
+            // Tier P is the mod kit's word for presentation: a mod says which of the three tiers it is, and
+            // the sim never ticks that one, so a project naming it is held to the presentation rules above
+            // and not to these. The engine's own presentation projects name no tier at all
+            // (quality/Economicon.props), so this excludes nothing of ours.
             .Where(project => XDocument.Load(Path.Combine(Worktree.Root, project))
-                .Descendants("EconomiconSimTier").Any());
+                .Descendants("EconomiconSimTier")
+                .Any(tier => !string.Equals(tier.Value, "P", StringComparison.Ordinal)));
 
         return simulation
             .Concat(HeadlessProjects.Select(project => $"src/{project}/{project}.csproj"))

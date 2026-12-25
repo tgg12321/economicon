@@ -42,6 +42,9 @@
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <!-- The loader a game reads its packs' code with: a mod's own modules for the world and a mod's own
+         screens for the interface, both brought in through the one public path a mod reaches. -->
+    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
     <ProjectReference Include="../IdleGame/IdleGame.csproj" />
     <ProjectReference Include="../IdleGame.Presentation/IdleGame.Presentation.csproj" />
   </ItemGroup>

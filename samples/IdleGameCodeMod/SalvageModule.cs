@@ -35,6 +35,13 @@ public sealed class SalvageModule : IModule
     /// </summary>
     public const long ScrapEachTick = 3;
 
+    /// <summary>
+    /// The heap as the mod's own screen reads it: how much scrap is on it and how much the run has taken
+    /// off it, copied at every tick boundary. The mod's presentation side subscribes to this ID
+    /// (<c>IdleGameCodeMod.Screens</c>), exactly as the game's own reader subscribes to the game's.
+    /// </summary>
+    public static NamespacedId TheHeapPublished => new("idle.code:the-heap");
+
     /// <summary>The tick's work in the yard.</summary>
     public static NamespacedId Salvaging => new("idle.code:salvaging");
 
@@ -74,6 +81,17 @@ public sealed class SalvageModule : IModule
                 Writes = [Heap],
             });
         builder.AddCommandType(TakeScrap, taking, Haul.Read);
+
+        // The heap as a screen reads it: both counts, in the order a screen shows them, declared as a read
+        // of the mod's own store. No previous values: a count of units does not move between ticks for a
+        // frame to blend along.
+        builder.AddPublication(new PublicationDeclaration(
+            TheHeapPublished,
+            new PublishedColumn(Heap, ScrapInTheHeap),
+            new PublishedColumn(Heap, ScrapTakenOut))
+        {
+            Reads = [Heap],
+        });
         builder.AddConsoleCommand(
             YardReport.Yard,
             YardReport.Means,

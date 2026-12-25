@@ -23,10 +23,27 @@ public partial class IdleGameCodeModBuildTests
     /// <summary>The mod's folder name, which it keeps in the modder's folder it is copied into.</summary>
     private const string ModFolder = "IdleGameCodeMod";
 
-    private const string ModProject = $"{ModFolder}/{ModFolder}.csproj";
+    /// <summary>
+    /// The folder of the mod's other half, the one the simulation never ticks: the screen it adds to the
+    /// game, and the pack both halves are laid into.
+    /// </summary>
+    private const string ScreensFolder = "IdleGameCodeMod.Screens";
+
+    /// <summary>
+    /// The project a modder builds, which is the half that holds the pack: building it builds the other half
+    /// too, so one build lays out a pack carrying both assemblies.
+    /// </summary>
+    private const string ModProject = $"{ScreensFolder}/{ScreensFolder}.csproj";
 
     /// <summary>The pack the mod is for, which a player already has when they install the mod.</summary>
     private static string TheGamesPack => Path.Combine(Worktree.Root, "samples", "IdleGame", "pack");
+
+    /// <summary>
+    /// The pack the game's own screens are declared in, which a player has too: the mod writes a button of
+    /// its own under one of those screens, so a check that read the mod without it would be checking the mod
+    /// against half a game.
+    /// </summary>
+    private static string TheGamesScreens => Path.Combine(Worktree.Root, "samples", "IdleGameScreens");
 
     /// <summary>The econ built beside these tests, which is the content check a player's game would run.</summary>
     private static readonly string Econ = Path.Combine(AppContext.BaseDirectory, "econ.dll");
@@ -40,13 +57,16 @@ public partial class IdleGameCodeModBuildTests
     private static readonly string[] TheManifestTheContentAndTheAssembly =
     [
         Path.Combine("code", $"{ModFolder}.dll"),
+        Path.Combine("code", $"{ScreensFolder}.dll"),
         Path.Combine("defs", "goods.json"),
+        Path.Combine("defs", "screens.json"),
+        Path.Combine("defs", "texts.json"),
         "pack.json",
     ];
 
     // The packs the content check reads, in the load order it puts them in: the mod depends on the game, and
     // the game is the pack loaded right before it, so the mod's place is given as following it.
-    private static readonly string[] TheGameThenTheMod = ["idle", "idle.code"];
+    private static readonly string[] TheGameThenTheMod = ["idle", "idle.screens", "idle.code"];
 
     // What a build of the mod's folder reads or writes as text: the project, the restore settings, the
     // sources, and the props, targets and asset files the restore generates from them.
@@ -142,7 +162,7 @@ public partial class IdleGameCodeModBuildTests
             Assert.That(
                 File.ReadAllBytes(Path.Combine(TheBuiltPack(), "pack.json")),
                 Is.EqualTo(File.ReadAllBytes(
-                    Path.Combine(Worktree.Root, "samples", ModFolder, "pack", "pack.json"))));
+                    Path.Combine(Worktree.Root, "samples", ScreensFolder, "pack", "pack.json"))));
         });
     }
 
@@ -160,6 +180,10 @@ public partial class IdleGameCodeModBuildTests
             Assert.That(report.RootElement.GetProperty("ok").GetBoolean(), Is.True, validate.Output);
             Assert.That(report.RootElement.GetProperty("defsChecked").GetBoolean(), Is.True, validate.Output);
             Assert.That(PackIdsIn(report), Is.EqualTo(TheGameThenTheMod), validate.Output);
+
+            // The mod's own screen among the game's five, read out of the mod's layout file with no game and
+            // no window: a screen a pack brings is checked by the same tool as the game's own.
+            Assert.That(ScreensIn(report), Contains.Item("idle.code:salvage"), validate.Output);
         });
     }
 
@@ -172,15 +196,23 @@ public partial class IdleGameCodeModBuildTests
 
         using var report = JsonDocument.Parse(code.StandardOutput);
         var pack = report.RootElement.GetProperty("code").GetProperty("shown").EnumerateArray().Single();
-        var assembly = pack.GetProperty("assemblies").GetProperty("shown").EnumerateArray().Single();
+        var assemblies = pack.GetProperty("assemblies").GetProperty("shown").EnumerateArray().ToArray();
+        var ticked = assemblies[0];
+        var drawn = assemblies[1];
         Assert.Multiple(() =>
         {
             Assert.That(code.ExitCode, Is.Zero, code.Output);
             Assert.That(pack.GetProperty("id").GetString(), Is.EqualTo("idle.code"), code.Output);
-            Assert.That(assembly.GetProperty("path").GetString(), Is.EqualTo($"code/{ModFolder}.dll"));
-            Assert.That(assembly.GetProperty("runs").GetString(), Is.EqualTo("simulation"));
-            Assert.That(assembly.GetProperty("tier").GetString(), Is.EqualTo("L"));
-            Assert.That(assembly.GetProperty("loaded").GetBoolean(), Is.True, code.Output);
+            Assert.That(ticked.GetProperty("path").GetString(), Is.EqualTo($"code/{ModFolder}.dll"));
+            Assert.That(ticked.GetProperty("runs").GetString(), Is.EqualTo("simulation"));
+            Assert.That(ticked.GetProperty("tier").GetString(), Is.EqualTo("L"));
+            Assert.That(ticked.GetProperty("loaded").GetBoolean(), Is.True, code.Output);
+
+            // The other half is the mod's screen, which a headless run never opens: this verb says so and
+            // leaves it out of the hashed files, so a save made at a window and a save made here agree.
+            Assert.That(drawn.GetProperty("path").GetString(), Is.EqualTo($"code/{ScreensFolder}.dll"));
+            Assert.That(drawn.GetProperty("runs").GetString(), Is.EqualTo("presentation"));
+            Assert.That(drawn.GetProperty("loaded").GetBoolean(), Is.False, code.Output);
             Assert.That(HashesIn(pack), Is.EqualTo(new[] { $"code/{ModFolder}.dll" }), code.Output);
             Assert.That(HashOf(pack, $"code/{ModFolder}.dll"), Does.StartWith("0x"), code.Output);
         });
@@ -191,12 +223,18 @@ public partial class IdleGameCodeModBuildTests
         Worktree.Root,
         BuildTimeout,
         "dotnet",
-        [Econ, "content", verb, TheGamesPack, TheBuiltPack(), "--json"]);
+        [Econ, "content", verb, TheGamesPack, TheGamesScreens, TheBuiltPack(), "--json"]);
 
     private static string[] PackIdsIn(JsonDocument report) =>
     [
         .. report.RootElement.GetProperty("packs").GetProperty("shown").EnumerateArray()
             .Select(pack => pack.GetProperty("id").GetString()!),
+    ];
+
+    private static string[] ScreensIn(JsonDocument report) =>
+    [
+        .. report.RootElement.GetProperty("presentation").GetProperty("screens").GetProperty("shown")
+            .EnumerateArray().Select(screen => screen.GetProperty("id").GetString()!),
     ];
 
     private static string[] HashesIn(JsonElement pack) =>
@@ -231,9 +269,17 @@ public partial class IdleGameCodeModBuildTests
     /// </summary>
     private void CopyTheCommittedMod() => CopyTheCommittedModInto(_folder);
 
+    // Both halves, side by side as they are committed: the half the simulation ticks and the half that
+    // draws, whose project reference reaches the first one by the same relative path there as here.
     private static void CopyTheCommittedModInto(ScratchFolder folder)
     {
-        var committed = Path.Combine(Worktree.Root, "samples", ModFolder);
+        CopyTheCommittedFolderInto(folder, ModFolder);
+        CopyTheCommittedFolderInto(folder, ScreensFolder);
+    }
+
+    private static void CopyTheCommittedFolderInto(ScratchFolder folder, string name)
+    {
+        var committed = Path.Combine(Worktree.Root, "samples", name);
         foreach (var file in Directory.EnumerateFiles(committed, "*", SearchOption.AllDirectories))
         {
             var within = Path.GetRelativePath(committed, file);
@@ -242,7 +288,7 @@ public partial class IdleGameCodeModBuildTests
                 continue;
             }
 
-            var copy = folder.PathOf(Path.Combine(ModFolder, within));
+            var copy = folder.PathOf(Path.Combine(name, within));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             File.Copy(file, copy);
         }

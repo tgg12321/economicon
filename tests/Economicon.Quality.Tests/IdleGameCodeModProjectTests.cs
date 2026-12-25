@@ -18,11 +18,35 @@ public class IdleGameCodeModProjectTests
     /// <summary>The mod as it is committed, which is the folder a modder is handed.</summary>
     private static string Folder => Path.Combine(Worktree.Root, "samples", "IdleGameCodeMod");
 
+    /// <summary>
+    /// The mod's other half, the one the simulation never ticks: the screen it adds to the game, and the
+    /// pack both halves are laid into. A modder is handed the two folders side by side.
+    /// </summary>
+    private static string ScreensFolder =>
+        Path.Combine(Worktree.Root, "samples", "IdleGameCodeMod.Screens");
+
     /// <summary>The mod's project file, as a path from the repository's root with forward slashes.</summary>
     private const string ProjectPath = "samples/IdleGameCodeMod/IdleGameCodeMod.csproj";
 
-    /// <summary>The assembly the build produces, at the place under the pack the mod kit lays it.</summary>
-    private const string AssemblyInThePack = "code/IdleGameCodeMod.dll";
+    /// <summary>The other half's project file, the same way.</summary>
+    private const string ScreensProjectPath =
+        "samples/IdleGameCodeMod.Screens/IdleGameCodeMod.Screens.csproj";
+
+    /// <summary>The projects a modder is handed, which are a mod of two halves and no project of ours.</summary>
+    private static readonly string[] BothHalvesOfTheMod = [ProjectPath, ScreensProjectPath];
+
+    /// <summary>
+    /// The one project reference the mod holds, which is the drawing half naming the ticked half: a mod's
+    /// own sibling, by a relative path that reaches no further than the folder beside it.
+    /// </summary>
+    private const string TheModsOwnOtherHalf = "../IdleGameCodeMod/IdleGameCodeMod.csproj";
+
+    /// <summary>The assemblies the build produces, at the places under the pack the mod kit lays them.</summary>
+    private static readonly string[] AssembliesInThePack =
+    [
+        $"code/IdleGameCodeMod.dll {PackAssemblyRuns.Simulation}",
+        $"code/IdleGameCodeMod.Screens.dll {PackAssemblyRuns.Presentation}",
+    ];
 
     /// <summary>The one package a mod installs: everything a mod is built with arrives in it.</summary>
     private const string TheModKit = "Economicon.ModSdk";
@@ -34,75 +58,95 @@ public class IdleGameCodeModProjectTests
     private static readonly string[] TheRepositorysBuildFiles =
         ["Directory.Build.props", "quality/Economicon.props", "quality/Economicon.Tests.props"];
 
-    [Test]
-    public void TheModsFolder_IsOnDiskWhereTheReadsBelowLookForIt()
+    [TestCaseSource(nameof(BothHalvesOfTheMod))]
+    public void TheModsFolders_AreOnDiskWhereTheReadsBelowLookForThem(string project)
     {
         // Without this the reads could pass by finding nothing to read: a moved or renamed mod folder would
         // leave them reading an empty project and an empty readme.
-        Assert.That(File.Exists(Path.Combine(Worktree.Root, ProjectPath)), Is.True, ProjectPath);
+        Assert.That(File.Exists(Path.Combine(Worktree.Root, project)), Is.True, project);
     }
 
     // The bug this catches: the mod being added to a solution to make it build, after which it is built with
     // the repository's own settings and no longer shows a modder anything about building a mod.
-    [Test]
-    public void ModProject_IsInNoSolution_AndInNoSolutionFilter()
+    [TestCaseSource(nameof(BothHalvesOfTheMod))]
+    public void ModProject_IsInNoSolution_AndInNoSolutionFilter(string project)
     {
         Assert.Multiple(() =>
         {
-            Assert.That(ProjectsOfTheSolution(), Does.Not.Contain(ProjectPath));
+            Assert.That(ProjectsOfTheSolution(), Does.Not.Contain(project));
             foreach (var filter in SolutionFilters())
             {
-                Assert.That(ProjectsOfTheFilter(filter), Does.Not.Contain(ProjectPath), filter);
+                Assert.That(ProjectsOfTheFilter(filter), Does.Not.Contain(project), filter);
             }
         });
     }
 
     // The bug this catches: the mod reaching into the checkout for a project or a file, which builds here and
-    // for nobody else - and which would hide a gap in what the mod kit's package actually ships.
-    [Test]
-    public void ModProject_NamesNoEngineProject_AndNoPathIntoTheRepository()
+    // for nobody else - and which would hide a gap in what the mod kit's package actually ships. The one
+    // reference a mod of two halves does hold is the drawing half naming the ticked half, which is a path
+    // inside the modder's own folder and goes no further.
+    [TestCaseSource(nameof(BothHalvesOfTheMod))]
+    public void ModProject_NamesNoEngineProject_AndNoPathIntoTheRepository(string project)
     {
-        var project = File.ReadAllText(Path.Combine(Worktree.Root, ProjectPath));
+        var loaded = XDocument.Load(Path.Combine(Worktree.Root, project));
+        var references = loaded
+            .Descendants("ProjectReference")
+            .Select(reference => reference.Attribute("Include")!.Value.Replace('\\', '/'));
 
         Assert.Multiple(() =>
         {
-            Assert.That(project, Does.Not.Contain("ProjectReference"));
-            Assert.That(project, Does.Not.Contain("<Reference"));
-            Assert.That(project, Does.Not.Contain(".."));
+            Assert.That(references, Is.SubsetOf(new[] { TheModsOwnOtherHalf }));
+            Assert.That(loaded.Descendants("Reference"), Is.Empty);
+            Assert.That(
+                File.ReadAllText(Path.Combine(Worktree.Root, project))
+                    .Replace(TheModsOwnOtherHalf, "", StringComparison.Ordinal),
+                Does.Not.Contain(".."));
         });
     }
 
     // The bug this catches: the mod naming a setting only this repository defines, so the sample builds here
     // and fails in a modder's folder with a message about a property they have never heard of.
-    [Test]
-    public void ModProject_NamesNoSettingOnlyThisRepositoryDefines()
+    [TestCaseSource(nameof(BothHalvesOfTheMod))]
+    public void ModProject_NamesNoSettingOnlyThisRepositoryDefines(string project)
     {
-        var project = File.ReadAllText(Path.Combine(Worktree.Root, ProjectPath));
+        var loaded = File.ReadAllText(Path.Combine(Worktree.Root, project));
         var named = SettingsOnlyThisRepositoryDefines()
-            .Where(setting => project.Contains(setting, StringComparison.Ordinal));
+            .Where(setting => loaded.Contains(setting, StringComparison.Ordinal));
 
         Assert.That(named, Is.Empty);
     }
 
     // The bug this catches: the readme and the project naming a version of the kit the engine does not ship,
     // which leaves a modder's first restore failing on a package that is not there.
-    [Test]
-    public void ModProject_InstallsTheModKitAlone_AtTheVersionTheEngineShips()
+    [TestCaseSource(nameof(BothHalvesOfTheMod))]
+    public void ModProject_InstallsTheModKitAlone_AtTheVersionTheEngineShips(string project)
     {
         var packages = XDocument
-            .Load(Path.Combine(Worktree.Root, ProjectPath))
+            .Load(Path.Combine(Worktree.Root, project))
             .Descendants("PackageReference")
             .Select(package => $"{package.Attribute("Include")?.Value} {package.Attribute("Version")?.Value}");
 
         Assert.That(packages, Is.EqualTo(new[] { $"{TheModKit} {ShippedPackageSettings.Version}" }));
     }
 
+    // The bug this catches: the two halves naming the same tier, which would either leave the drawing half
+    // under the determinism bans or leave the ticked half with none of them and no stamp to be read at load.
     [Test]
-    public void Manifest_OfTheMod_SaysItCarriesCode_AndNamesTheAssemblyTheBuildLaysInThePack()
+    public void ModProjects_NameTheTierOfEachHalf_TheSimulationTicksOneAndNeverTheOther()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(TierOf(ProjectPath), Is.EqualTo("L"));
+            Assert.That(TierOf(ScreensProjectPath), Is.EqualTo("P"));
+        });
+    }
+
+    [Test]
+    public void Manifest_OfTheMod_SaysItCarriesCode_AndNamesTheAssembliesTheBuildLaysInThePack()
     {
         var read = PackManifest.Read(
-            "samples/IdleGameCodeMod/pack",
-            File.ReadAllBytes(Path.Combine(Folder, "pack", PackManifest.FileName)));
+            "samples/IdleGameCodeMod.Screens/pack",
+            File.ReadAllBytes(Path.Combine(ScreensFolder, "pack", PackManifest.FileName)));
 
         Assert.Multiple(() =>
         {
@@ -110,9 +154,16 @@ public class IdleGameCodeModProjectTests
             Assert.That(read.Manifest!.CarriesCode, Is.True);
             Assert.That(
                 read.Manifest!.Assemblies.Select(assembly => $"{assembly.Path} {assembly.Runs}"),
-                Is.EqualTo(new[] { $"{AssemblyInThePack} {PackAssemblyRuns.Simulation}" }));
+                Is.EqualTo(AssembliesInThePack));
         });
     }
+
+    private static string? TierOf(string project) =>
+        XDocument
+            .Load(Path.Combine(Worktree.Root, project))
+            .Descendants("EconomiconSimTier")
+            .SingleOrDefault()
+            ?.Value;
 
     // The bug this catches: a readme that sends a modder to a file that has since been renamed or moved, which
     // nothing else would notice because nobody runs a readme.
@@ -227,11 +278,16 @@ public class IdleGameCodeModProjectTests
     /// folder, which is where a modder stands while they follow it, with the engine's own paths resolved from
     /// the checkout beside it.
     /// </summary>
-    private static bool Exists(string path)
+    // A path in the readme is read from either half of the mod or from the repository's root: the mod is two
+    // folders a modder is handed side by side, and the readme in one of them names files of the other.
+    private static bool Exists(string path) =>
+        ThereIs(Path.Combine(Folder, path))
+        || ThereIs(Path.Combine(ScreensFolder, path))
+        || ThereIs(Path.Combine(Worktree.Root, path));
+
+    private static bool ThereIs(string path)
     {
-        var inTheMod = Path.GetFullPath(Path.Combine(Folder, path));
-        var inTheCheckout = Path.GetFullPath(Path.Combine(Worktree.Root, path));
-        return File.Exists(inTheMod) || Directory.Exists(inTheMod)
-            || File.Exists(inTheCheckout) || Directory.Exists(inTheCheckout);
+        var full = Path.GetFullPath(path);
+        return File.Exists(full) || Directory.Exists(full);
     }
 }

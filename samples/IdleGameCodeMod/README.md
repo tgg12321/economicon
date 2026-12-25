@@ -12,20 +12,45 @@ What the engine gives instead is knowing in advance - a pack has to say in its m
 and a game can list every pack that does, and every assembly each one brings, before a line of it runs. Only
 install a code mod you trust, and expect players of a game you mod to want the same.
 
+## Two halves, one pack
+
+A mod with a screen in it is two projects, because the engine holds the two apart: the half the simulation
+ticks must reach the same result on every machine, and the half that draws may use the floating point a
+frame needs. They are side by side here:
+
+- `IdleGameCodeMod` - the half the simulation ticks (tier `L`). It knows nothing of screens.
+- `IdleGameCodeMod.Screens` - the half that draws (tier `P`). It names the first one, never the other way
+  round, and it is the project that holds `pack/`: its build is the one that produces every assembly the
+  pack carries, so building it lays out the whole mod.
+
+A mod with no screen is one project and holds its own `pack/`, as the other sample mod's does.
+
 ## What is here
 
 | File | What it is |
 |------|-----------|
-| `IdleGameCodeMod.csproj` | The project: the framework, the determinism tier, and the one package. |
+| `IdleGameCodeMod.csproj` | The ticked half's project: the framework, the determinism tier, and the one package. |
 | `SalvageModule.cs` | The module: what the mod adds to a world of the idle game. |
 | `SalvagingSystem.cs` | The tick's work: what the mod's own system writes every tick. |
 | `TakeScrapAction.cs` | The one order a player may give the mod, and when it is refused. |
 | `YardReport.cs` | The mod's console command: what the yard answers, and the argument it refuses. |
 | `Haul.cs` | What that order carries, in the byte format the engine reads a payload in. |
 | `DeclaredModules.cs` | The one line naming the modules the loader may make from this assembly. |
-| `pack/pack.json` | The manifest: who the pack is, what it needs, and the assembly it carries. |
-| `pack/defs/goods.json` | The mod's own content, in data, read like any other pack's files. |
 | `both-mods.json` | A scenario that runs this mod, the game and the game's data mod in one world. |
+
+And in the folder beside this one, `../IdleGameCodeMod.Screens`:
+
+| File | What it is |
+|------|-----------|
+| `IdleGameCodeMod.Screens.csproj` | The drawing half's project: tier `P`, the kit, and the other half. |
+| `SalvageReadings.cs` | The mod's own view model: the heap as its screen shows it, filled from the publication. |
+| `HeapReading.cs` | One row of that view model, one field a column. |
+| `SalvageScreens.cs` | What the mod hands a game: the view model to register, and the bindings of its screen. |
+| `DeclaredScreens.cs` | The one line naming the screens the loader may make from this assembly. |
+| `../IdleGameCodeMod.Screens/pack/pack.json` | The manifest: who the pack is, what it needs, and the two assemblies it carries. |
+| `../IdleGameCodeMod.Screens/pack/defs/goods.json` | The mod's own content, in data, read like any other pack's files. |
+| `../IdleGameCodeMod.Screens/pack/defs/screens.json` | The mod's own screen, and the button on the game's screen that opens it. |
+| `../IdleGameCodeMod.Screens/pack/defs/texts.json` | Every line that screen says. |
 
 ## What the mod adds
 
@@ -86,20 +111,25 @@ folder as a package source. Keep nuget.org in the list: the engine's own depende
 it, and adds its parts in `Register`. Declare the modules the loader may make in one line, as
 `DeclaredModules.cs` does: nothing is found by reflection, so a type you leave out is never made.
 
-**4. Write the pack.** A `pack/` folder beside the project, with `pack/pack.json` in it. A pack that carries
-code says so and names each assembly, at the path the build puts it at: a `code` folder, then the
-assembly's own file name. Content
-files of your own go under `pack/` at any path you like, as `pack/defs/goods.json` does here.
+**4. Write the pack.** A `pack/` folder beside one of your projects, with `pack/pack.json` in it. A pack that
+carries code says so and names each assembly, at the path the build puts it at: a `code` folder, then the
+assembly's own file name. Content files of your own go under `pack/` at any path you like, as
+`samples/IdleGameCodeMod.Screens/pack/defs/goods.json` does here.
 
-**5. Build.**
+A mod of several projects puts `pack/` in the one at the end of its reference chain, because that build is
+the one whose output holds every assembly: here that is `IdleGameCodeMod.Screens`, which names
+`IdleGameCodeMod`. Only one project of a mod may hold a `pack/` folder; a project without one lays out
+nothing.
+
+**5. Build the project that holds the pack.**
 
 ```
 dotnet build
 ```
 
-The pack is laid out beside the build output, under `bin/Debug/net10.0/pack`: your `pack/` folder copied as
-it stands, with every assembly the build produced added under `code`. That folder is the mod - it is what
-you would hand a player, and nothing else of the build goes with it.
+The pack is laid out beside that project's build output, under `bin/Debug/net10.0/pack`: your `pack/` folder
+copied as it stands, with every assembly the build produced added under `code`. That folder is the mod - it
+is what you would hand a player, and nothing else of the build goes with it.
 
 ## Check it, with the game's own tools
 
@@ -135,9 +165,27 @@ The run plays 2,000 ticks with the game's rules checked every tick, gives the or
 mod's among them) and ends by checking what each of its claims says the world holds. It exits 0 when every
 claim held, and 1 naming the first claim that did not, with a failure bundle beside the report.
 
+## The screen it adds
+
+The mod adds a screen of its own, `idle.code:salvage`, and a button on the game's workshops screen that
+opens it. Neither is built in code: `pack/defs/screens.json` says which widgets the screen holds, what they
+show and where they lead, exactly as the game's own screens are written.
+
+What the code does is the part a file cannot: it registers the view model the screen reads
+(`idle.code:salvage-view`), fills it from the publication the ticked half declared, and hands the game the
+bindings of it. That is `SalvageScreens.cs`, four calls long, and every one of them is a call the game makes
+for its own screens.
+
+The game knows none of the mod's IDs. It loads the packs, asks each one what screens it brings, registers
+what they say, and opens whatever screen a button names - the mod's screens going the way the game's own do.
+
+A screen of a pack is read and driven without a window like any other: `econ content validate` checks its
+layout and its bindings, and a game serves its widget tree and takes a click by widget ID.
+
 ## Make it your own
 
-1. Copy this folder, rename the project and the pack folder's `id`.
-2. Give your module an ID under your pack's own name - the loader refuses one that is not.
-3. Change the assembly path in `pack/pack.json` to match your project's name.
-4. Build, then `econ content validate` your pack beside the game's. Fix what it names.
+1. Copy both folders, rename the projects and the pack folder's `id`.
+2. Give your module and your screens an ID under your pack's own name - the loader refuses one that is not.
+3. Change the assembly paths in `pack/pack.json` to match your projects' names.
+4. Build the project that holds the pack, then `econ content validate` it beside the game's. Fix what it
+   names.

@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The screen this mod adds to the idle game, and the button on the game's own screen that opens it. Nothing
+// here is built in code: the mod's assembly registers the view model the screen reads and hands the game the
+// bindings of it, and this file says which widgets the screen holds, what they show and where they lead.
+//
+// The game knows none of these IDs. The button below is written under the game's own panel, exactly as a
+// pack that patches a screen writes a widget of its own into it, so the player reaches the mod's screen from
+// the screen the game opens on.
+[
+  // What the mod's screen reads, said in data as the game says its own, so the engine's tool checks the
+  // binding below with no game behind it. The mod's assembly registers the same view model in its own code,
+  // and that registration is what a running game's load goes by.
+  {
+    "type": "engine:view", "id": "idle.code:salvage-view",
+    "shows": [
+      { "name": "Heap", "holds": "rows", "columns": { "count": 2 } }
+    ]
+  },
+
+  // The mod's own screen: the heap as a table of one row, and the way back to the game's screens.
+  { "type": "engine:screen", "id": "idle.code:salvage", "view": "idle.code:salvage-view" },
+  { "type": "engine:widget", "id": "idle.code:salvage-panel",
+    "screen": "idle.code:salvage", "kind": "engine:column",
+    "width": { "pixels": 420 }, "height": { "pixels": 620 },
+    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 } },
+  { "type": "engine:widget", "id": "idle.code:salvage-heading",
+    "screen": "idle.code:salvage", "kind": "engine:text", "holder": "idle.code:salvage-panel",
+    "says": "idle.code:salvage-heading", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.code:heap",
+    "screen": "idle.code:salvage", "kind": "engine:table", "holder": "idle.code:salvage-panel",
+    "binding": "Heap", "rowHeight": { "pixels": 24 }, "height": { "pixels": 80 },
+    "columns": [ { "header": "On the heap", "width": 190 }, { "header": "Taken out", "width": 190 } ] },
+  { "type": "engine:widget", "id": "idle.code:salvage-ways",
+    "screen": "idle.code:salvage", "kind": "engine:row", "holder": "idle.code:salvage-panel",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:salvage-to-workshops",
+    "screen": "idle.code:salvage", "kind": "engine:button", "holder": "idle.code:salvage-ways",
+    "says": "idle.code:back-to-workshops", "opens": "idle.screens:workshops",
+    "width": { "pixels": 196 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:salvage-to-market",
+    "screen": "idle.code:salvage", "kind": "engine:button", "holder": "idle.code:salvage-ways",
+    "says": "idle.code:back-to-market", "opens": "idle.screens:market",
+    "width": { "pixels": 196 }, "height": { "pixels": 32 } },
+
+  // The way in, on the game's own workshops screen: a row of the mod's own under the game's panel, so the
+  // buttons the game put in its own row are left exactly as they were.
+  { "type": "engine:widget", "id": "idle.code:workshops-ways",
+    "screen": "idle.screens:workshops", "kind": "engine:row", "holder": "idle.screens:workshops-panel",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.code:workshops-to-salvage",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.code:workshops-ways",
+    "says": "idle.code:to-salvage", "opens": "idle.code:salvage",
+    "width": { "pixels": 396 }, "height": { "pixels": 32 } }
+]
