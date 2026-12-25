@@ -944,6 +944,7 @@ Economicon.UI.ScreenInput.Showing.get -> bool
 Economicon.UI.ScreenInput.Showing.set -> void
 Economicon.UI.ScreenInput.WhatTheScreenTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.UI.ScreenInput.WidgetTheClickLandedOn.get -> int
+Economicon.UI.ScreenInput.WidgetTheKeyboardPressed.get -> int
 Economicon.UI.ScreenLibrary
 Economicon.UI.ScreenLibrary.Build(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize) -> Economicon.UI.BuiltScreen!
 Economicon.UI.ScreenLibrary.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void

@@ -103,6 +103,14 @@ public sealed class ScreenInput
     public int WidgetTheClickLandedOn { get; private set; }
 
     /// <summary>
+    /// The widget a key activated in the last frame, or <see cref="WidgetTree.NoWidget"/> where none did.
+    /// The keyboard's half of <see cref="WidgetTheClickLandedOn"/>: a player using the keyboard alone presses
+    /// a widget by giving it the focus and activating it, so an owner that runs what a widget is bound to
+    /// reads both.
+    /// </summary>
+    public int WidgetTheKeyboardPressed { get; private set; }
+
+    /// <summary>
     /// What the screen took of one frame's input, which is what a host asks its interface for after the pump
     /// and before it resolves its bindings.
     /// </summary>
@@ -112,6 +120,7 @@ public sealed class ScreenInput
         ArgumentNullException.ThrowIfNull(input);
 
         _keysTaken.Clear();
+        WidgetTheKeyboardPressed = WidgetTree.NoWidget;
         if (Showing && _screen.KeyboardIsTaken)
         {
             _keysTaken.AddEveryKey();
@@ -181,9 +190,18 @@ public sealed class ScreenInput
 
         if (NavigationActions.TryOf(action, out var navigation))
         {
-            if (_screen.Navigate(navigation) != WidgetTree.NoWidget)
+            var answered = _screen.Navigate(navigation);
+            if (answered != WidgetTree.NoWidget)
             {
                 _keysTaken.Add(key);
+
+                // Named rather than acted on here: what a widget is bound to opens a screen and reads the
+                // loaded content, which never belongs inside a frame, so the owner runs it between frames
+                // exactly as it does for a click (design section 4.2).
+                if (navigation == NavigationAction.Activate)
+                {
+                    WidgetTheKeyboardPressed = answered;
+                }
             }
         }
         else if (EditActions.TryOf(action, out var edit) && _screen.Edit(edit, _clipboard) != WidgetTree.NoWidget)

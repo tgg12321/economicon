@@ -62,6 +62,39 @@ public partial class GameHostTests
         Assert.That(screen.ColourAt(1, 1), Is.EqualTo(NeutralLook.Surface), "the button at rest again");
     }
 
+    /// <summary>
+    /// The widget a key activated, which is what an owner that runs the command a widget is bound to needs
+    /// of the keyboard exactly as it needs <see cref="ScreenInput.WidgetTheClickLandedOn"/> of the pointer:
+    /// a player at the keyboard alone presses a button by giving it the focus and activating it, and an
+    /// owner told only of clicks would leave that button doing nothing.
+    /// </summary>
+    [Test]
+    public void NextFrame_ActivatingTheFocusedWidgetByKey_NamesTheWidgetTheKeyboardPressed()
+    {
+        using var screen = AButtonTheWholeScreenWide();
+        screen.PressTheKeyBoundTo(NavigationAction.FocusTheNext);
+
+        screen.PressTheKeyBoundTo(NavigationAction.Activate);
+
+        Assert.That(screen.Input.WidgetTheKeyboardPressed, Is.EqualTo(screen.Widget));
+    }
+
+    /// <summary>
+    /// And only in the frame it happened in: what the widget was bound to is run between frames, so a frame
+    /// with no activation in it must leave an owner nothing to run again.
+    /// </summary>
+    [Test]
+    public void NextFrame_AfterTheFrameAKeyActivatedAWidgetIn_NamesNoWidgetTheKeyboardPressed()
+    {
+        using var screen = AButtonTheWholeScreenWide();
+        screen.PressTheKeyBoundTo(NavigationAction.FocusTheNext);
+        screen.PressTheKeyBoundTo(NavigationAction.Activate);
+
+        screen.IdleFrame(0);
+
+        Assert.That(screen.Input.WidgetTheKeyboardPressed, Is.EqualTo(WidgetTree.NoWidget));
+    }
+
     private static WidgetScreen AButtonTheWholeScreenWide() => new(static tree => tree.Add(
         WidgetTree.Root,
         tree.KindFor(WidgetTree.Button),
