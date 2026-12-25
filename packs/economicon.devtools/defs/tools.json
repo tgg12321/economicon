@@ -16,13 +16,16 @@
       { "name": "inspector-def", "holds": "text" },
       { "name": "inspector-metrics", "holds": "text" },
       { "name": "inspector-views", "holds": "text" },
-      { "name": "inspector-view-rows", "holds": "text" }
+      { "name": "inspector-view-rows", "holds": "text" },
+      { "name": "plots", "holds": "text" },
+      { "name": "plots-answer", "holds": "text" }
     ],
     "gives": [
       "pause", "resume", "step",
       "speed-1", "speed-2", "speed-3", "speed-4", "speed-5",
       "run", "set",
-      "inspect", "inspect-ids", "inspect-metrics", "inspect-views", "page-forward", "page-back"
+      "inspect", "inspect-ids", "inspect-metrics", "inspect-views", "page-forward", "page-back",
+      "add-plot", "remove-plot"
     ] },
 
   // One screen for all three tools, so they open as one view over the running screen and close again in one
@@ -37,7 +40,7 @@
   // order they were declared, and the order the tools are read in belongs in one place.
   { "type": "engine:widget", "id": "economicon.devtools:panel",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
-    "width": { "pixels": 1500 }, "height": { "pixels": 712 } },
+    "width": { "pixels": 2120 }, "height": { "pixels": 712 } },
   { "type": "engine:widget", "id": "economicon.devtools:time",
     "screen": "economicon.devtools:tools", "kind": "engine:row",
     "holder": "economicon.devtools:panel", "height": { "pixels": 32 } },
@@ -61,5 +64,9 @@
   { "type": "engine:widget", "id": "economicon.devtools:inspector",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
     "holder": "economicon.devtools:tools-below-the-time",
-    "width": { "pixels": 600 }, "height": { "pixels": 680 } }
+    "width": { "pixels": 600 }, "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "economicon.devtools:plots",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 620 }, "height": { "pixels": 680 } }
 ]

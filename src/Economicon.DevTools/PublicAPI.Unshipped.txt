@@ -50,3 +50,5 @@ Economicon.DevTools.StateQueries.StateQueries(Economicon.Host.GameHost! host) ->
 Economicon.DevTools.StateQueries.Waiting.get -> bool
 const Economicon.DevTools.StateQueries.MostAnswerBytes = 65536 -> int
 const Economicon.DevTools.StateQueries.RowsAPage = 16 -> int
+const Economicon.DevTools.ToolsScreen.MostPlots = 32 -> int
+const Economicon.DevTools.StateQueries.SamplesAPlotReads = 128 -> int

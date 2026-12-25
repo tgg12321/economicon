@@ -36,6 +36,14 @@ public sealed class StateQueries
     public const int RowsAPage = 16;
 
     /// <summary>
+    /// How many samples one plot reads of its series at a time, which is also the most rows any one answer
+    /// the tools ask for may hold. A plot walks the whole history its series holds a page of this many at a
+    /// time and then follows its newest page, so the number is what a plot costs in answer bytes rather than
+    /// what a person reads (work/m5-inspector-profiler/progress.md, T6, the decision record).
+    /// </summary>
+    public const int SamplesAPlotReads = 128;
+
+    /// <summary>
     /// The most bytes of answer the tools hold at once, the same as the host writes into by default
     /// (<see cref="GameHost.DefaultStateAnswerBytes"/>). A larger answer is refused naming the limit, as the
     /// host refuses one past its own buffer, rather than being shown in part.
@@ -44,7 +52,7 @@ public sealed class StateQueries
 
     private readonly GameHost _host;
     private readonly byte[] _answer = new byte[MostAnswerBytes];
-    private readonly StateLimits _limits = StateLimits.Of(RowsAPage, RowsAPage);
+    private readonly StateLimits _limits = StateLimits.Of(RowsAPage, SamplesAPlotReads);
 
     private int _answerLength;
     private bool _asked;
@@ -105,9 +113,29 @@ public sealed class StateQueries
             return false;
         }
 
+        return this.Ask(parsed, query, int.Max(from, 0), RowsAPage);
+    }
+
+    /// <summary>
+    /// The same for a query already read from its text, a page of <paramref name="size"/> rows at a time.
+    /// Allocates nothing, which is what lets a plot ask for its series on frame after frame
+    /// (<see cref="MetricPlots"/>); reading the text of a query splits it and so allocates.
+    /// </summary>
+    /// <param name="query">The query, already read.</param>
+    /// <param name="asText">The text it was read from, which <see cref="Asked"/> is left saying.</param>
+    /// <param name="from">The row, component or sample the page starts at.</param>
+    /// <param name="size">How many of them the answer may hold, up to <see cref="SamplesAPlotReads"/>.</param>
+    internal bool Ask(StateQuery query, string asText, int from, int size)
+    {
+        if (_asked)
+        {
+            Refusal = "The run has not answered the last query yet.";
+            return false;
+        }
+
         try
         {
-            _host.QueueStateQuery(parsed, StatePage.Of(_limits, int.Max(from, 0), RowsAPage));
+            _host.QueueStateQuery(query, StatePage.Of(_limits, int.Max(from, 0), size));
         }
         catch (InvalidOperationException stopped)
         {
@@ -117,7 +145,7 @@ public sealed class StateQueries
             return false;
         }
 
-        Asked = query;
+        Asked = asText;
         From = int.Max(from, 0);
         Refusal = null;
         _asked = true;

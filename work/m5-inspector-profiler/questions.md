@@ -174,3 +174,40 @@ bound stops a runaway loop in a mod rather than letting it fill the host's answe
 past the bound refused naming it, and a warmed frame with a view's rows on show allocates 0 bytes.
 **To change it later:** `InspectorRows.Add` would take spans again and every view would be rewritten; the
 answer's JSON (`label`, `value`) would not change.
+
+## A11 (T6, 2026-12-25): A plot draws a merged point as the least and greatest it kept, not its average
+
+**Question:** How does a plot draw a point of a metric series that covers a span of ticks rather than one,
+when a chart's points are a value at a tick?
+
+**Options:** the least at the first tick of the span and the greatest at the last, two points, which draws the
+range the series still knows over that span; the average alone at one tick inside the span, one point, which
+draws a smooth line and loses the extremes the merging exists to keep; all three, which needs a third tick
+inside the span to put the average at and still invents the order of the two extremes.
+
+**Chosen:** the least and the greatest, at the first and last tick the point covers. The chart's own reduction
+keeps a pixel column's lowest and highest point and drops everything between them, so the two extremes are
+exactly what the chart would have kept of the samples that were merged: feeding it the average as well would
+add a point the reduction discards unless it is itself an extreme. The order of the two inside the span is
+made up either way, since a merged point says nothing about when its least and greatest were sampled; the
+average is still read exactly, by asking the series itself through the inspector or `econ inspect`.
+
+**To change it later:** the two lines that write the points would change, and the plots' own test of a merged
+series; nothing in the engine or in the answer's JSON would.
+
+## A12 (T6, 2026-12-25): A chart series written with no binding is one the game fills itself
+
+**Question:** How does a layout file declare a chart whose history does not come from a view model property?
+
+**Options:** leave the series' binding out, so a series with no binding follows nothing and is the game's own
+to fill; or bind every plot to a whole-number property the tools never move, which satisfies the required
+field and leaves thirty-two dead properties on the view model; or build the plots' widgets in code, which the
+tools' own rule forbids (every widget they show is a def of their pack).
+
+**Chosen:** the binding is optional. A plot's points come from a metric series answer, so they are of ticks no
+publication carried and arrive at the speed the run answers, which no property can stand for; the engine
+already has `ChartSeries.Fill` for exactly that, and a mod's own panel reaches a chart the same way. The load
+still checks every binding a file does write.
+
+**To change it later:** `SeriesDef.Binding` would be required again and the plots would need a view model
+property each; the faults a wrong binding reports are unchanged either way.

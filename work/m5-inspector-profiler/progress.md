@@ -590,3 +590,126 @@ spans would have put a framework assembly into every mod's reference set for no 
   types `view/` before it.
 - The profiler view (T7) and the plots (T6) are their own panels, not inspector views: a view is a listing of
   rows, and neither is.
+
+## 2026-12-25, T6: plots of any metric series, several at once, filling as the run ticks on
+
+**What this is.** The tools gained a plots panel: a field holding a `pack:name`, a Plot button and a Stop
+button, and a grid of thirty-two line charts, each drawing one metric series of the running world. Every point
+in them came out of a `metric/pack:name` state query answered at a tick boundary, so a plot shows exactly what
+`econ inspect` answers for the same series. The inspector gained the listing a reader picks a series out of.
+
+**What went in.**
+
+- `metrics`, a new state query shape: the word on its own, as `views` and `ids` are, answering
+  `{"samples":n,"metrics":[{"series":"pack:name"}]}` - every series the world's modules registered, in the
+  order the instruments were created, with the history length said once because the sampler holds the same
+  ticks for every series. `WorldStateJson.Write`'s switch moved into `WrittenOfNoOneStore` (it was past the
+  50-line limit with a seventh shape in it).
+- A chart series written in a layout file may leave its `binding` out: it then follows no view model property
+  and holds whatever the game filled it with (A12). The load still checks every binding a file does write.
+- `MetricPlots` holds the thirty-two plots and polls them in turn over the one state channel a host answers
+  on: one query is outstanding at a time, so each frame the plots own the channel on asks one plot and the
+  next plot is asked after it. A plot walks the whole history its series holds, a page of 128 samples at a
+  time, then follows the newest page, appending through `ChartSeries.AppendIfNewer` so a page read again over
+  a run that has not ticked appends nothing and no plot ever holds one tick twice.
+- The inspector and the plots take turns in `ToolsView.ReadWhatTheStateChannelAnswered`: the inspector's click
+  is remembered and asked first on the next frame nothing is outstanding, and a plot is asked only when no
+  click is waiting. Before this the inspector asked the moment it was clicked, which with the plots polling
+  would have been refused on nearly every frame ("the run has not answered the last query yet").
+- The tools' panel grew from 1500 to 2120 logical pixels wide for the plots column beside the inspector, and
+  the inspector's own listings were rebalanced to fit its seventh (the metric listing) in the same 680.
+
+**Evidence.** `GREEN` on the fast check (build, fast tests, guard scan). The tests that fail if this breaks:
+
+- `Write_EveryMetricSeriesOfAWorld_ListsThemWithHowLongAHistoryEachHolds` and
+  `Write_ACallersOwnLimitOnTheMetricSeriesListing_WritesThatManyAndTheOneToAskNextFor`
+  (`Economicon.Sim.Tests`): the whole answer against its text, and the paging.
+- `ReasonItIsNotAQuery_*` for `metrics` and the round trip of it (`Economicon.Core.Tests`).
+- `Build_ASeriesWrittenWithNoBinding_FollowsNoPropertyAndHoldsWhatTheGameFilledItWith`
+  (`Economicon.UI.Tests`): a refresh in which every property moved appends nothing to such a series.
+- `Plots_AskedToPlotASeriesTheWorldHolds_GainPointsAsTheRunTicksOn`,
+  `Plots_WithEveryPlotTheScreenHoldsOnASeriesOfItsOwn_AllOfThemGainPoints` (thirty-two plots over one world,
+  every one of them gaining points),
+  `Plots_ReadingTheSamePageOverARunThatHasNotTicked_HoldNoTickTwice`,
+  `Plots_OfASeriesWhoseOlderSamplesHaveMerged_DrawTheLeastAndGreatestOfEveryMergedPoint` (the plot reaches
+  back into the merged point, holds its least and its greatest, and no point it holds is outside the range its
+  value axis is laid out over),
+  `Plots_AskedToStopPlottingASeries_LeaveItsChartEmptyAndFreeThePlotForAnother`,
+  `Plots_AskedToPlotAModsOwnSeries_DrawItAsTheyDrawTheEnginesOwn`,
+  `Plots_OfASeriesTheWorldDoesNotHold_LeaveTheRunAnsweringAndTheOtherPlotsFilling` and the three refusals
+  (`Economicon.DevTools.Tests`): all driven by widget ID with no graphics.
+- `Plots_WithEveryPlotOnShow_AllocatesNothingPerWarmedFrame`: 0 bytes over 200 frames with all thirty-two
+  plots polling the run, after 40 warm-up frames. This is what holds the answer to a `Utf8JsonReader` over the
+  bytes the channel holds and the query to one read once when the plot was added: parsing the answer into a
+  `JsonDocument`, or building `metric/pack:name` from its text per frame, allocates.
+- `Inspector_AskedWhichMetricsTheWorldHolds_NamesEveryRegisteredSeries` and
+  `APlotAddedByWidgetId_ShowsTheSeriesChosenAndIsReadOffTheTreeAsItsOwnWidget`: the listing, and an agent
+  reading a plot off the widget tree as JSON with its series count.
+
+**Looked at, not only tested.** `econ content validate packs/economicon.devtools --json` reads `"ok":true`
+with the thirty-two plot charts, the field and the two buttons declared, and with the new `plots`,
+`plots-answer` and `inspector-metrics` bindings checked against the view model. The widget tree an agent reads
+over the control API carries each plot as `engine:line-chart` with `"series":1` under its own
+`economicon.devtools:plot-<n>` ID, and `economicon.devtools:plots-plotted` names which series each plot draws.
+
+### Decision: how a plot's series is chosen, and how many plots a screen holds (T6, 2026-12-25)
+**Options:** a series is chosen by typing its `pack:name` into one field, as the inspector's one field reaches
+every store, entity and def; or a list widget of every series with a click per row, which the UI has no list
+widget for and which would need a widget per series on a frame (the inspector's own rule is a frame lays out
+its listings and never a widget per row, T4); or a plot per series, opened for all of them at once, which over
+a world of hundreds of series is hundreds of charts.
+**Sources:** the inspector's own entry field and listing widgets
+(`packs/economicon.devtools/defs/inspector.json`), read in this session, and the frame-cost rule those were
+built to (`work/m5-inspector-profiler/progress.md`, T4); the goal's own performance table, which names
+"32 plots" as the shape the budget is written for; `ChartLoad` (`src/Economicon.Cli/ChartLoad.cs:230-246`),
+the engine's own charts bench, which runs sixteen series on one chart.
+**Chosen:** one field and two buttons, and thirty-two plots. The field is the same way in the inspector
+already has, and the metric listing beside it is where the names come from, so nothing has to be clicked that
+cannot be typed; the two together are five widgets whatever the world holds. Thirty-two is the number the
+goal's budget is written for and twice what the engine's own charts bench draws at once; a pack that declares
+fewer plot widgets has fewer, and adding past what it declared is refused saying so.
+
+### Decision: how often a plot reads its series, and how much of it at a time (T6, 2026-12-25)
+**Options:** every plot asks every frame, which a host refuses - it answers one query at a time (A6); each plot
+asks in turn, one query a frame, walking the history a page at a time and then following its newest page; or
+one query that answers every series at once, which would mean a new answer shape and, at thirty-two series
+over a thousand-sample history, far past the 64 KB a host writes an answer into.
+**Sources:** `GameHost.DefaultStateAnswerBytes` (`src/Economicon.Host/GameHost.Simulation.cs:15`), 64 KB, and
+A6, both read in this session; and an experiment run here - a page of 128 merged samples comes to about 13 KB
+of JSON, and thirty-two plots polling in turn over 200 warmed frames allocate 0 bytes
+(`Plots_WithEveryPlotOnShow_AllocatesNothingPerWarmedFrame`).
+**Chosen:** one plot a frame, in turn, 128 samples a page. It needs no new answer shape - a plot reads exactly
+what `econ inspect metric/pack:name` reads - it stays inside the host's own answer buffer by a factor of five,
+and every plot is read again every thirty-two answers however many are open, which at 144 frames a second is
+well under a second. A plot's ring holds 8192 points, which is twice the history of a sampler of a thousand
+samples, so nothing of such a history is dropped before it is drawn.
+
+**Also changed, with reasons.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: `StateQueryShape.Metrics` and `StateQuery.MetricsForm`, the
+  new shape and the text a reader writes it as. The shape was appended to the enum rather than put beside
+  `Views`, so no existing value was renumbered; nothing was removed.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `SeriesDef.Binding` reads `string?` and not `string!` - a
+  series may now be written with none (A12). Nothing was removed.
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt`: `StateQueries.SamplesAPlotReads` and
+  `ToolsScreen.MostPlots`, which are what a game or a test reads to know how much a plot asks for at a time
+  and how many plots the screen holds. Nothing was removed.
+- `docs/formats/state-query.md`: the `metrics` form, its answer and its refusal, beside the ten already there.
+- `tests/Economicon.DevTools.Tests/ToolsOverTheControlApi.cs`: `PanelWidth` is 2140 and not 1520, because the
+  tools' own panel is 2120 wide now that the plots sit beside the inspector.
+- `Inspector` keeps its own last query and page rather than reading them off `StateQueries`: the plots ask the
+  same channel between two clicks, so what the channel last carried is no answer to which page the inspector
+  is showing. `Inspector.Ask` now records what a click wants and `AskWhatWasClicked` asks it on the next frame
+  the channel is free; `ReadWhatTheInspectorWasAnswered` split into the read and `ShowWhatTheInspectorMoved`,
+  so a click refused on the spot still says why on the frame it was clicked.
+
+- `src/Economicon.Core/StateQuery.cs` and `src/Economicon.DevTools/MetricPlots.cs` each grew past the 400-line
+  limit, so the shape readers moved into `StateQuery.Shapes.cs` and the answer reading into
+  `MetricPlots.Answers.cs`, beside the files they were already partial siblings of in spirit.
+
+**Follow-ups (not tasks).**
+- A plot's chart has no label of its own: which series each plot draws is read off the listing beside the
+  grid, by the plot's number. A title per chart would need a text widget per plot in the pack.
+- A series a plot is drawing is still asked for even while the run is held, which costs one answer a frame
+  for nothing. The plots could stand down while the time controls say the run is paused.
+- The plots and the inspector share one channel, so a plot's poll and a developer's click take turns. A host
+  that answered more than one query at a time would let both run without waiting.

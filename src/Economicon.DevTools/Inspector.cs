@@ -33,6 +33,18 @@ internal sealed class Inspector
     private readonly StateQueries _queries;
     private readonly StringBuilder _lines = new();
 
+    // What the inspector itself last asked for and where that page started. Its own and not the channel's:
+    // the plots ask the same channel between two of a developer's clicks (MetricPlots), so what the channel
+    // last carried is no answer to "which page is the inspector showing".
+    private string _asked = string.Empty;
+    private int _from;
+
+    // What a click wants asked, held until the channel is free. One query is outstanding at a time, so a
+    // click that landed while a plot was being answered would be refused rather than answered; the inspector
+    // goes first on the next frame instead (ToolsView.ReadWhatTheStateChannelAnswered).
+    private string? _wanted;
+    private int _wantedFrom;
+
     internal Inspector(StateQueries queries) => _queries = queries;
 
     /// <summary>Which tick boundary the answers on show came from, or that the run has not answered yet.</summary>
@@ -84,22 +96,34 @@ internal sealed class Inspector
     /// </summary>
     internal void Ask(ReadOnlySpan<char> query)
     {
-        if (query.IsEmpty)
+        if (!query.IsEmpty)
         {
-            return;
+            Wants(new string(query), from: 0);
         }
-
-        AskedFor(new string(query), from: 0);
     }
 
     /// <summary>
     /// Asks for the next page of whatever is on show. A page that reached the end of what it is of is asked
     /// again rather than walked past, so clicking on at the end shows the same last page.
     /// </summary>
-    internal void PageForward() => AskedFor(_queries.Asked, Next ?? _queries.From);
+    internal void PageForward() => Wants(_asked, Next ?? _from);
 
     /// <summary>Asks for the page before the one on show, stopping at the first.</summary>
-    internal void PageBack() => AskedFor(_queries.Asked, int.Max(_queries.From - StateQueries.RowsAPage, 0));
+    internal void PageBack() => Wants(_asked, int.Max(_from - StateQueries.RowsAPage, 0));
+
+    /// <summary>Whether a click is waiting for the channel to be free before it is asked.</summary>
+    internal bool WantsAnAnswer => _wanted is not null;
+
+    /// <summary>
+    /// Asks the run for what the last click wanted. Called by whoever owns the channel, on a frame where
+    /// nothing is outstanding, so the inspector never loses a click to a plot being answered.
+    /// </summary>
+    internal void AskWhatWasClicked()
+    {
+        var wanted = _wanted!;
+        _wanted = null;
+        AskedFor(wanted, _wantedFrom);
+    }
 
     /// <summary>
     /// Takes whatever the run has answered, writes it into the listing its shape belongs in, and answers
@@ -130,11 +154,18 @@ internal sealed class Inspector
         return true;
     }
 
+    private void Wants(string query, int from)
+    {
+        _wanted = query;
+        _wantedFrom = from;
+    }
+
     private void AskedFor(string query, int from)
     {
         if (query.Length == 0)
         {
             Page = NothingAskedYet;
+            Moved = true;
             return;
         }
 
@@ -142,7 +173,11 @@ internal sealed class Inspector
         {
             Page = refused;
             Moved = true;
+            return;
         }
+
+        _asked = query;
+        _from = from;
     }
 
     // Where an answer lands is its own shape: a store's rows, an entity's components, a def's fields or the
@@ -194,7 +229,7 @@ internal sealed class Inspector
         var next = Next is { } at ? at.ToString(CultureInfo.InvariantCulture) : "none";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{_queries.Asked}: {from} to {from + shown - 1} of {total}, next {next}");
+            $"{_asked}: {from} to {from + shown - 1} of {total}, next {next}");
     }
 
     // A store's page: the type of each column, then every row of the page behind its own row number. A

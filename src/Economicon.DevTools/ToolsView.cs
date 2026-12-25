@@ -66,8 +66,10 @@ internal sealed partial class ToolsView
         _run = run;
         _change = change;
         _inspector = new Inspector(state);
+        _plots = new MetricPlots(state);
         ShowTheTime(0);
         ShowTheInspectorBeforeAnythingIsAsked();
+        ShowThePlotsBeforeAnyIsAdded();
     }
 
     /// <summary>Where the run stands: the tick it is at, whether it is held, and the speed it goes on at.</summary>

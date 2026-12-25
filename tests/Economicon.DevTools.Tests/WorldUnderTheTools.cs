@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
@@ -31,6 +32,9 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// <summary>What the world's one entity holds in its component, which the inspector shows.</summary>
     internal const long WhatTheEntityHolds = 7;
 
+    // The interval the host's own schedule paces the run at while it goes on at the speed it starts at.
+    private static readonly TimeSpan TheIntervalOfATick = TimeSpan.FromMilliseconds(50);
+
     /// <summary>What the ledger's first row holds in its first column, so a page shows a value of its own.</summary>
     internal const long WhatTheFirstRowHolds = 11;
 
@@ -39,11 +43,14 @@ internal sealed class WorldUnderTheTools : IDisposable
     private readonly Profiler _profiler;
     private readonly JobScheduler _jobs;
     private readonly MemoryStream _written = new();
+    private readonly HeldClock _clock = new();
+    private readonly bool _plotting;
     private readonly GameHost _host;
     private readonly World _world;
 
-    private WorldUnderTheTools(bool answersQueries = true, params string[] mods)
+    private WorldUnderTheTools(bool answersQueries = true, bool plotting = false, params string[] mods)
     {
+        _plotting = plotting;
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8);
         _profiler = new Profiler(TimeProvider.System, capacity: 8);
@@ -94,6 +101,12 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// <summary>The tools with nothing loaded beside their own pack.</summary>
     internal static WorldUnderTheTools Started() => new();
 
+    /// <summary>
+    /// The same over a world that holds a metric series for every plot the tools can open, the stand-in
+    /// mod's own among them, and whose ticks a test runs on with <see cref="RunTicks"/>.
+    /// </summary>
+    internal static WorldUnderTheTools StartedPlotting() => new(plotting: true);
+
     /// <summary>The same, with <paramref name="mods"/> loaded after the tools' own pack.</summary>
     internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods: mods);
 
@@ -137,6 +150,64 @@ internal sealed class WorldUnderTheTools : IDisposable
         Assert.That(this.Queries.Waiting, Is.False, "the run answered nothing in a thousand frames");
     }
 
+    /// <summary>Clicks one of the tools' widgets by its ID, as a developer would, asking nothing of the run.</summary>
+    /// <param name="id">The <c>pack:name</c> of the widget to click.</param>
+    internal void Click(string id) => Assert.That(
+        this.Screen.ClickAndGiveWhatIsBound(id, atMilliseconds: 0), Is.EqualTo(InputRefusal.None), id);
+
+    /// <summary>Draws <paramref name="frames"/> frames of the tools with the run standing where it is.</summary>
+    /// <param name="frames">How many frames.</param>
+    internal void Frames(int frames)
+    {
+        for (var frame = 0; frame < frames; frame++)
+        {
+            this.Frame();
+        }
+    }
+
+    /// <summary>Types <paramref name="series"/> into the plots' own field, as a developer would.</summary>
+    /// <param name="series">The <c>pack:name</c> of a metric series.</param>
+    internal void TypeTheSeries(string series)
+    {
+        var field = this.Screen.Tree.WidgetOf("economicon.devtools:plot-series");
+        Assert.That(field, Is.Not.EqualTo(WidgetTree.NoWidget));
+        _ = this.Screen.Tree.StateOf<TextFieldWidget>(field).Editable.Show(series);
+    }
+
+    /// <summary>How many points plot <paramref name="plot"/> holds, counted from 1.</summary>
+    /// <param name="plot">Which plot, from 1 as the pack declares them.</param>
+    internal int PointsOfPlot(int plot) => ThePlot(plot).PointsHeld;
+
+    /// <summary>The ticks of the points plot <paramref name="plot"/> holds, oldest first.</summary>
+    /// <param name="plot">Which plot, from 1.</param>
+    internal long[] TicksOfPlot(int plot) => Array.ConvertAll(ThePointsOfPlot(plot), point => point.Tick);
+
+    /// <summary>The values of the points plot <paramref name="plot"/> holds, oldest first.</summary>
+    /// <param name="plot">Which plot, from 1.</param>
+    internal double[] ValuesOfPlot(int plot) => Array.ConvertAll(ThePointsOfPlot(plot), point => point.Value);
+
+    /// <summary>
+    /// The lowest and highest value of the points plot <paramref name="plot"/> hands its chart to draw,
+    /// which is the range the chart's value axis is laid out over, so a held point outside it would be drawn
+    /// outside the plot.
+    /// </summary>
+    /// <param name="plot">Which plot, from 1.</param>
+    internal (double Lowest, double Highest) TheRangeDrawnByPlot(int plot)
+    {
+        var series = ThePlot(plot);
+        var reduced = new ChartPoint[2 * series.PlotColumns];
+        var drawn = series.Reduce(reduced);
+        var lowest = double.MaxValue;
+        var highest = double.MinValue;
+        for (var point = 0; point < drawn; point++)
+        {
+            lowest = double.Min(lowest, reduced[point].Value);
+            highest = double.Max(highest, reduced[point].Value);
+        }
+
+        return (lowest, highest);
+    }
+
     /// <summary>Types <paramref name="query"/> into the inspector's own field, as a developer would.</summary>
     internal void TypeTheQuery(string query)
     {
@@ -163,6 +234,26 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// </summary>
     internal (int WidgetsLaidOut, int GlyphRunsRebuilt) TheFrameTheAnswerArrivedOn { get; private set; }
 
+    // The chart series one plot draws into, by the chart widget the tools' pack declared for it.
+    private ChartSeries ThePlot(int plot)
+    {
+        var widget = this.Screen.Tree.WidgetOf(
+            string.Create(CultureInfo.InvariantCulture, $"economicon.devtools:plot-{plot}"));
+        Assert.That(
+            widget,
+            Is.Not.EqualTo(WidgetTree.NoWidget),
+            string.Create(CultureInfo.InvariantCulture, $"plot {plot}"));
+        return this.Screen.Tree.StateOf<LineChartWidget>(widget).SeriesAt(0);
+    }
+
+    private ChartPoint[] ThePointsOfPlot(int plot)
+    {
+        var series = ThePlot(plot);
+        var points = new ChartPoint[series.PointsHeld];
+        _ = series.CopyPointsTo(points);
+        return points;
+    }
+
     // What this frame cost, as a host's own frame report carries it (UiFrameReport). The focused widget and
     // the hit tests are of the click, not of the page, so the two counts that grow with rows are what a test
     // of the paging compares.
@@ -172,6 +263,27 @@ internal sealed class WorldUnderTheTools : IDisposable
             this.Screen.Tree,
             new Render.PassReport(Render.RenderPass.Ui, DrawCalls: 0, Batches: 0, SpritesDrawn: 0));
         return (report.WidgetsLaidOut, report.GlyphRunsRebuilt);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="ticks"/> ticks of the world, drawing a frame of the tools between each pair of
+    /// them, which is what a developer watching a plot fill is doing. The clock is the test's, so no tick
+    /// runs unasked.
+    /// </summary>
+    /// <param name="ticks">How many ticks to run.</param>
+    internal void RunTicks(int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            var ran = _host.Tick;
+            _clock.Add(TheIntervalOfATick);
+            _clock.Settle();
+            Assert.That(
+                SpinWait.SpinUntil(() => _host.Tick > ran, 2000),
+                Is.True,
+                "the run took a tick the clock asked for");
+            this.Frame();
+        }
     }
 
     /// <summary>One frame of the tools: the run's answers read and the screen laid out again.</summary>
@@ -215,7 +327,7 @@ internal sealed class WorldUnderTheTools : IDisposable
                     writeState: answersQueries
                         ? (query, page, output) => WorldStateJson.Write(world, query, page, output)
                         : null),
-                new HeldClock());
+                _clock);
             return host;
         }
         catch
@@ -255,7 +367,11 @@ internal sealed class WorldUnderTheTools : IDisposable
                 });
         });
 
-        return new WorldBuilder([module, new TestMod.CatalogueModule()])
+        IModule[] modules = _plotting
+            ? [module, new TestMod.CatalogueModule(), new TestMod.StockroomModule(), new CountingModule()]
+            : [module, new TestMod.CatalogueModule()];
+
+        return new WorldBuilder(modules)
         {
             Seed = new WorldSeed(20_261_225),
             Time = TimeProvider.System,

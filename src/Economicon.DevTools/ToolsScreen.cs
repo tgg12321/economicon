@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.UI;
 
@@ -28,6 +29,12 @@ public sealed class ToolsScreen
     /// </summary>
     public const int MostCharactersALineHolds = EditableText.MostCharactersAFieldHolds;
 
+    /// <summary>
+    /// How many plots of a metric series the tools hold at once, which is how many line chart widgets their
+    /// pack declares. A pack that declares fewer has fewer.
+    /// </summary>
+    public const int MostPlots = MetricPlots.MostPlots;
+
     /// <summary>The screen the three tools share, which opens and closes as one.</summary>
     public static NamespacedId Screen => new("economicon.devtools:tools");
 
@@ -47,6 +54,12 @@ public sealed class ToolsScreen
     private const string TunableName = "economicon.devtools:tunable-name";
     private const string TunableValue = "economicon.devtools:tunable-value";
     private const string InspectorQuery = "economicon.devtools:inspector-query";
+    private const string PlotSeries = "economicon.devtools:plot-series";
+
+    // What a plot's own chart widget is declared as, the plot's number after it from 1: the tools take each
+    // plot's series off the widget of that name when the screen opens, so a pack that declares fewer plots
+    // has fewer and one that renames a plot renames what the tools draw into (.claude/rules/moddability.md).
+    private const string Plot = "economicon.devtools:plot-";
 
     // Read once, in this instance's own fields: reading an ID from its text splits the text in two and
     // looking a kind up takes an ID, and a frame of the tools pays for neither (progress.md, T7). A
@@ -55,6 +68,7 @@ public sealed class ToolsScreen
     private readonly NamespacedId _screen = Screen;
     private readonly int _textKind;
     private readonly int _fieldKind;
+    private readonly int _chartKind;
 
     private readonly ScreenLibrary _screens;
     private readonly ThemeLibrary _themes;
@@ -92,6 +106,7 @@ public sealed class ToolsScreen
         _bound = new BoundValues<ToolsView>(_view);
         _textKind = this.Tree.KindFor(WidgetTree.Text);
         _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
+        _chartKind = this.Tree.KindFor(WidgetTree.LineChart);
     }
 
     /// <summary>Where the tools' pack travels beside the binary, for a game's load order.</summary>
@@ -130,8 +145,10 @@ public sealed class ToolsScreen
     {
         ArgumentNullException.ThrowIfNull(face);
         _bound = new BoundValues<ToolsView>(_view);
+        _view.ForgetThePlotsCharts();
         _screens.Open(Tree, Screen, face, pixelSize, Bindings());
         Tree.Restyle(_themes.Resolve(Theme));
+        TheChartsThePlotsDrawInto();
     }
 
     /// <summary>
@@ -151,7 +168,7 @@ public sealed class ToolsScreen
     public int Refresh(long tick)
     {
         _view.ReadWhatTheRunAnswered();
-        _view.ReadWhatTheInspectorWasAnswered();
+        _view.ReadWhatTheStateChannelAnswered();
         return _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
     }
 
@@ -210,6 +227,29 @@ public sealed class ToolsScreen
         _view.TypedAsTheTunable(WhatIsStandingIn(TunableName));
         _view.TypedAsTheValue(WhatIsStandingIn(TunableValue));
         _view.TypedAsTheQuery(WhatIsStandingIn(InspectorQuery));
+        _view.TypedAsTheSeries(WhatIsStandingIn(PlotSeries));
+    }
+
+    // Each plot's own chart series, taken off the widget the pack declared for that plot. A pack that
+    // declared no widget for a plot, or made it another kind, leaves that plot with nothing to draw into:
+    // the tools still open and adding a plot then says every plot the screen holds is taken.
+    private void TheChartsThePlotsDrawInto()
+    {
+        for (var plot = 0; plot < MetricPlots.MostPlots; plot++)
+        {
+            var widget = Tree.WidgetOf(
+                string.Create(CultureInfo.InvariantCulture, $"{Plot}{plot + 1}"));
+            if (widget == WidgetTree.NoWidget || Tree.KindOf(widget) != _chartKind)
+            {
+                continue;
+            }
+
+            var chart = Tree.StateOf<LineChartWidget>(widget);
+            if (chart.SeriesCount > 0)
+            {
+                _view.PlotDrawsInto(plot, chart.SeriesAt(0));
+            }
+        }
     }
 
     // A pack that removed one of the three fields, or made it another kind, leaves nothing standing in it

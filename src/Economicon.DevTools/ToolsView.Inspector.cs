@@ -114,12 +114,11 @@ internal sealed partial class ToolsView
     }
 
     /// <summary>
-    /// Takes whatever the run has answered the inspector and writes it into what the inspector shows.
-    /// Nothing is written on a frame the run answered nothing in.
+    /// Writes whatever the inspector shows that has moved into its own values. Nothing is written on a frame
+    /// in which nothing the inspector shows moved.
     /// </summary>
-    internal void ReadWhatTheInspectorWasAnswered()
+    internal void ShowWhatTheInspectorMoved()
     {
-        _ = _inspector.ReadWhatTheRunAnswered();
         if (!_inspector.Moved)
         {
             return;
