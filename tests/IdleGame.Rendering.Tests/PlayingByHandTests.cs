@@ -150,6 +150,26 @@ public class PlayingByHandTests
     }
 
     /// <summary>
+    /// A click picks the row it landed on and not some row of the screen's choosing: the upgrades a player
+    /// buys are told apart by nothing but where on the table the pointer was, so a table that picked the
+    /// first row whatever was clicked would sell the player the wrong upgrade.
+    /// </summary>
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void Click_AtTheRowOfAnUpgrade_PicksTheRowUnderThePointer(int row)
+    {
+        using var game = OpenANewGame();
+        WarmedFrame.Warm(game);
+        Assert.That(PressByPointer(game, "idle.screens:workshops-to-upgrades"), Is.Not.Null);
+
+        ClickAtTheRow(game, "idle.screens:upgrades-table", row);
+        game.Frame();
+
+        Assert.That(RowPicked(game, "idle.screens:upgrades-table"), Is.EqualTo(row));
+    }
+
+    /// <summary>
     /// The whole game by the pointer alone: a new game, a sale by hand, selling on its own switched on from
     /// the screen, workshops bought as the coins come in, the upgrade picked on the upgrades screen bought,
     /// and the run started over - every one of them a click on a widget the pack's layout named.
@@ -321,33 +341,129 @@ public class PlayingByHandTests
         }
     }
 
-    // One click by widget ID, with a frame drawn after it so whatever screen it opened is laid out and can be
-    // pressed in turn.
+    /// <summary>
+    /// Where on screen a player can click a widget: the middle of its own pixels cut down to the pixels of
+    /// every container it sits in, because a widget laid out past its container's edge is drawn and answers
+    /// the pointer only where that container shows it. Read out of the widget tree the run reports, which is
+    /// what an agent sees of the screen (.claude/rules/visibility.md).
+    /// </summary>
+    private static (int X, int Y) WhereAPlayerCanClick(IdleGameRun game, string id)
+    {
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets");
+        var at = TheWidgetCalled(widgets, id);
+        var box = PixelBoxOf(widgets[at]);
+        for (var parent = widgets[at].GetProperty("parent").GetInt32();
+             parent >= 0;
+             parent = widgets[parent].GetProperty("parent").GetInt32())
+        {
+            box = TheOverlapOf(box, PixelBoxOf(widgets[parent]));
+        }
+
+        Assert.That(box.Width, Is.GreaterThan(0), $"no pixel of '{id}' is on screen");
+        Assert.That(box.Height, Is.GreaterThan(0), $"no pixel of '{id}' is on screen");
+        return (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+    }
+
+    private static int TheWidgetCalled(JsonElement widgets, string id)
+    {
+        for (var at = 0; at < widgets.GetArrayLength(); at++)
+        {
+            if (string.Equals(widgets[at].GetProperty("id").GetString(), id, StringComparison.Ordinal))
+            {
+                return at;
+            }
+        }
+
+        Assert.Fail($"the screen holds no widget called '{id}'");
+        return -1;
+    }
+
+    private static (int X, int Y, int Width, int Height) PixelBoxOf(JsonElement widget)
+    {
+        var box = widget.GetProperty("pixelBounds");
+        return (box.GetProperty("x").GetInt32(), box.GetProperty("y").GetInt32(),
+            box.GetProperty("width").GetInt32(), box.GetProperty("height").GetInt32());
+    }
+
+    private static (int X, int Y, int Width, int Height) TheOverlapOf(
+        (int X, int Y, int Width, int Height) box, (int X, int Y, int Width, int Height) clip)
+    {
+        var left = Math.Max(box.X, clip.X);
+        var top = Math.Max(box.Y, clip.Y);
+        return (left,
+            top,
+            Math.Min(box.X + box.Width, clip.X + clip.Width) - left,
+            Math.Min(box.Y + box.Height, clip.Y + clip.Height) - top);
+    }
+
+    // A whole click of the real mouse at those pixels, injected as the system sends one, and the one frame
+    // that reports it to the screen. What the widget under it is bound to is asked for by the frame after,
+    // because opening a screen reads the loaded defs and never happens inside a frame.
+    private static void ClickAt(IdleGameRun game, int x, int y)
+    {
+        game.Host.Injection.MoveMouse(x, y, 0, 0);
+        game.Host.Injection.PressMouseButton(MouseButton.Left, x, y);
+        game.Host.Injection.ReleaseMouseButton(MouseButton.Left, x, y);
+        game.Frame();
+    }
+
+    // Clicks the middle of one row of a table of the screen on view, at the pixels the screen itself says
+    // that row is drawn in: the table reports where its topmost row stands and how tall a row is, and every
+    // row below it is that box moved down by its height. Whether the click really landed on the row asked
+    // for is the caller's to say.
+    private static void ClickAtTheRow(IdleGameRun game, string id, int row)
+    {
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets");
+        var table = widgets[TheWidgetCalled(widgets, id)].GetProperty("state");
+        var first = table.GetProperty("firstRowShown").GetInt32();
+        var height = table.GetProperty("rowHeightInPixels").GetInt32();
+        Assert.That(first, Is.Zero, $"'{id}' does not show its rows from the first");
+        ClickAt(
+            game,
+            table.GetProperty("firstRowXInPixels").GetInt32()
+                + (table.GetProperty("rowWidthInPixels").GetInt32() / 2),
+            table.GetProperty("firstRowYInPixels").GetInt32() + (height * row) + (height / 2));
+    }
+
+    // One press and release of the real key the player's own bindings put that action on, injected as the
+    // system sends one, and the one frame that reports it to the screen. The key is read off the loaded
+    // bindings, so a pack or a player that moved the action onto another key moves this with it.
+    private static void PressTheKeyBoundTo(IdleGameRun game, NavigationAction action)
+    {
+        var id = NavigationActions.IdOf(action);
+        Assert.That(game.Host.Bindings.TryKey(id, out var key), Is.True, $"no key is bound to {id}");
+        game.Host.Injection.PressKey(key);
+        game.Frame();
+        game.Host.Injection.ReleaseKey(key);
+    }
+
+    // One click of the real mouse on the widget of that ID, with a frame drawn after it so whatever screen
+    // it opened is laid out and can be clicked in turn.
     private static string? PressByPointer(IdleGameRun game, string id)
     {
-        Assert.That(
-            game.Screens.Click(id, game.Frames),
-            Is.EqualTo(InputRefusal.None),
-            $"the pointer could not reach '{id}'");
+        var (x, y) = WhereAPlayerCanClick(game, id);
+        ClickAt(game, x, y);
         game.Frame();
         return game.Screens.Screen?.ToString();
     }
 
-    // Walks the screen's focus order with Tab until the widget of that ID holds the keyboard, checking as it
-    // goes that each frame's report names the widget the screen says is focused. Answers what is focused.
+    // Walks the screen's focus order with the real key bound to moving the focus on, until the widget of that
+    // ID holds the keyboard, checking as it goes that each frame's report names the widget the screen says is
+    // focused. Answers what is focused.
     private static string? FocusByTheKeyboard(IdleGameRun game, string id)
     {
         for (var stop = 0; stop < MostTabStopsWalked; stop++)
         {
-            var focused = game.Screens.Navigate(NavigationAction.FocusTheNext);
-            game.Frame();
+            PressTheKeyBoundTo(game, NavigationAction.FocusTheNext);
             Assert.That(
                 ScreenOf(game).Focused,
                 Is.EqualTo(game.Screens.Focused),
                 "the frame's report and the screen disagree about which widget holds the keyboard");
-            if (string.Equals(focused, id, StringComparison.Ordinal))
+            if (string.Equals(game.Screens.Focused, id, StringComparison.Ordinal))
             {
-                return focused;
+                return game.Screens.Focused;
             }
         }
 
@@ -357,35 +473,30 @@ public class PlayingByHandTests
 
     private static string? PressTheFocusedWidget(IdleGameRun game)
     {
-        Assert.That(
-            game.Screens.Navigate(NavigationAction.Activate),
-            Is.Not.Null,
-            "no widget answered the activation");
+        Assert.That(game.Screens.Focused, Is.Not.Null, "nothing holds the keyboard to activate");
+        PressTheKeyBoundTo(game, NavigationAction.Activate);
         game.Frame();
         return game.Screens.Screen?.ToString();
     }
 
-    // The pointer's hand: a press is a click in the middle of the widget, and an upgrade is picked by
-    // clicking the table, which picks whichever upgrade is written where the click lands. A pointer cannot
-    // aim at a row of its own choosing - a click by ID lands in the middle of the widget it names, and the
-    // engine has no driven click on a row - so the playthrough buys the one the click picked.
+    // The pointer's hand: a press is a click of the real mouse in the middle of the widget, and an upgrade is
+    // picked by clicking the pixels of the row it stands in.
     private static Hand ByThePointer(IdleGameRun game) =>
         new(
             id => PressByPointer(game, id),
             () =>
             {
-                Assert.That(
-                    game.Screens.Click("idle.screens:upgrades-table", game.Frames),
-                    Is.EqualTo(InputRefusal.None),
-                    "the pointer could not reach the upgrades");
+                var row = CheapestUpgrade(game);
+                ClickAtTheRow(game, "idle.screens:upgrades-table", row);
                 game.Frame();
                 var picked = RowPicked(game, "idle.screens:upgrades-table");
-                Assert.That(picked, Is.GreaterThanOrEqualTo(0), "the click picked no upgrade");
+                Assert.That(picked, Is.EqualTo(row), "the click picked another row than the one under it");
                 return picked;
             });
 
-    // The keyboard's hand: a press is Tab to the widget and then an activation, and an upgrade is picked by
-    // giving the table the keyboard and walking its rows with the arrows.
+    // The keyboard's hand: a press is the real key bound to moving the focus, pressed until the widget holds
+    // the keyboard, and then the real key bound to activating it; an upgrade is picked by giving the table
+    // the keyboard and walking its rows with the arrow key the bindings name.
     private static Hand ByTheKeyboard(IdleGameRun game) =>
         new(
             id =>
@@ -399,14 +510,12 @@ public class PlayingByHandTests
                 FocusByTheKeyboard(game, "idle.screens:upgrades-table");
                 for (var step = 0; step <= row; step++)
                 {
-                    Assert.That(
-                        game.Screens.Navigate(NavigationAction.MoveDown),
-                        Is.EqualTo("idle.screens:upgrades-table"),
-                        "the arrow moved nothing in the upgrades");
-                    game.Frame();
+                    PressTheKeyBoundTo(game, NavigationAction.MoveDown);
                 }
 
-                return RowPicked(game, "idle.screens:upgrades-table");
+                var picked = RowPicked(game, "idle.screens:upgrades-table");
+                Assert.That(picked, Is.EqualTo(row), "the arrows picked another row than the one walked to");
+                return picked;
             });
 
     // Which row of the upgrades costs the least, which is the one a playthrough earns its way to.
