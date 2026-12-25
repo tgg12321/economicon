@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Cli.Tests</RootNamespace>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
@@ -72,6 +72,11 @@
     <!-- And the ones a game ships as its own content rather than as a mod over it, which sit in the sample
          folder itself instead of a pack folder inside it. -->
     <Content Include="../../samples/*/pack.json;../../samples/*/defs/**/*.json"
+             LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the second pack of a sample mod that changes a game's screens as well as what it plays by: the
+         screens of a pack cannot sit beside its simulation defs, because a load that runs the simulation
+         alone registers no screen def type. This line names no mod either. -->
+    <Content Include="../../samples/*/screens/**/*.json"
              LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
     <!-- The committed look-and-wording packs, copied the same way, so the content verb reads the themes and
          texts a game's own pack and a data mod beside it would ship (work/m5-themes-text, T9). -->

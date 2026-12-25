@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using NUnit.Framework;
@@ -14,7 +14,7 @@ namespace Economicon.Cli.Tests;
 /// packs are swept beside the test packs, because a game's screens are read by this tool exactly as a mod's
 /// are (work/m7-idle-game/progress.md, T6).
 /// </summary>
-public class ContentValidateLayoutPackTests
+public partial class ContentValidateLayoutPackTests
 {
     // Design section 9: 0 no faults, 1 content faults.
     private const int Ok = 0;
@@ -22,10 +22,13 @@ public class ContentValidateLayoutPackTests
     private const int ContentFaults = 1;
 
     /// <summary>
-    /// Every layout pack this repo commits, the packs its run is read with, and what the tool makes of it.
-    /// A mod names the pack it patches in its manifest, so it is read with that pack and not alone.
+    /// Every layout pack this repo commits but a sample game's own mods, the packs its run is read with, and
+    /// what the tool makes of it. A mod names the pack it patches in its manifest, so it is read with that
+    /// pack and not alone. A sample data mod is named by its own tests and by nothing else
+    /// (the rule Economicon.Quality.Tests holds every sample pack to), so its entries are in the file of this
+    /// class named after it.
     /// </summary>
-    private static readonly LayoutPack[] WhatTheToolMakesOfEachLayoutPack =
+    private static readonly LayoutPack[] TheLayoutPacksOfNoSamplesOwnMod =
     [
         // The pack standing in for a game's own screens, which says in data what its screens read.
         new(
@@ -123,12 +126,18 @@ public class ContentValidateLayoutPackTests
             "unknown-widget-kind"),
     ];
 
+    /// <summary>
+    /// Every layout pack the table holds, the sample data mods' entries among them.
+    /// </summary>
+    private static LayoutPack[] WhatTheToolMakesOfEachLayoutPack() =>
+        [.. TheLayoutPacksOfNoSamplesOwnMod, .. TheLayoutPacksOfASamplesOwnMods()];
+
     [Test]
     public void LayoutPacks_OnDisk_AreTheOnesThisTestSaysWhatTheToolMakesOf()
     {
         Assert.That(
             LayoutPackFolders(),
-            Is.EqualTo(WhatTheToolMakesOfEachLayoutPack.Select(pack => pack.Folder).Order(StringComparer.Ordinal)));
+            Is.EqualTo(WhatTheToolMakesOfEachLayoutPack().Select(pack => pack.Folder).Order(StringComparer.Ordinal)));
     }
 
     [TestCaseSource(nameof(WhatTheToolMakesOfEachLayoutPack))]

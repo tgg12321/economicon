@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using NUnit.Framework;
@@ -78,6 +78,23 @@ public class IdleGameModPackTests
             Assert.That(readme, Does.Contain("pack/defs/changes.json"));
             Assert.That(readme, Does.Contain("econ content validate"));
             Assert.That(readme, Does.Contain("econ run"));
+        });
+    }
+
+    // The bug this catches: the mod growing the pack that restyles a screen and adds a language while the
+    // readme still says the mod is two files, leaving a modder with no idea how either was done.
+    [Test]
+    public void Readme_OfTheMod_SaysHowAScreenIsRestyledAndALanguageAdded()
+    {
+        var readme = File.ReadAllText(Path.Combine(Folder, "README.md"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(readme, Does.Contain("screens/pack.json"));
+            Assert.That(readme, Does.Contain("screens/defs/look.json"));
+            Assert.That(readme, Does.Contain("screens/defs/texts.json"));
+            Assert.That(readme, Does.Contain("style class"), "how one screen alone is restyled");
+            Assert.That(readme, Does.Contain("language"), "and how a language is added");
         });
     }
 
