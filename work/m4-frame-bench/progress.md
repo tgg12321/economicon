@@ -2929,3 +2929,19 @@ frames, then 8 measured, 6 of them while the refill's glyphs came back".
   own word, so that family is done; the waits left on a span of the clock elsewhere are the ones that hold a
   thread open deliberately (`MeshUploadTests`, `TextureUploadTests`, `PresentationSwitchTests`,
   `PackMaterialTests`), where the span is a backstop against a hang and not the thing asserted.
+
+## 2026-12-25: the two lightest rows are judged on their limits only (Q17 answered)
+A scene can now say its times are too small to be read against a baseline
+(`BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline`), carried through `MeasuredAs`, so a mod's scene says
+it the way the engine's does. `presentation:heaviest-world` and the test mod's `testmod:floor-frame` say it, and
+the acceptance suite leaves the baseline rule off for them except on a nightly pass. Their budgets, their zero
+bytes, their stored baselines and the reported difference are unchanged, and so are the other seven rows.
+
+**Checked.** `BenchJson_AnAcceptanceRowOverItsBaseline_FailsUnlessItsSceneIsTooLight` drives the suite's own
+rule through `econ bench`: a light row over its baseline passes, the same row over its time budget fails, and
+any other row over its baseline fails. The cases went red with every row judged, with no row judged, and with
+a light row's median budget lifted; the nightly test went red with the light rows left out of a nightly pass.
+
+**Notes for review this adds.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: the one new property. Renamed:
+`Scenarios_OfTheAcceptanceSuite_AreEachJudgedAgainstTheirStoredBaseline` to `...BaselineButTheLightest`,
+because the answer changes what it asserts.

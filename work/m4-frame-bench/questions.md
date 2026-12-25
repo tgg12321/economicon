@@ -407,7 +407,11 @@ how fast the engine is.
    failed, so it does not fix the alarm it is meant to fix.
 3. Leave it: every acceptance run carries a row that fails about one time in seven on a machine the owner also
    uses, which is the state this question is about.
-**Answer:** _(owner)_
+**Answer:** Option 1, on 2026-12-25. The owner's words, passed on by the team lead: "just go with your
+recommendations". The row is judged on its three time limits and its zero bytes, its record is still stored
+and the difference still reported, and a difference no longer fails the run. The mod's equally light row,
+`presentation-acceptance:testmod-floor-frame`, goes under the same answer. The other seven rows still fail on a
+difference, and `--nightly` and `--against` judge every row as before.
 
 ## A16 (T13, 2026-12-24): Owner review: a font keeps its answers at four sizes and 8,192 code points
 **Question:** Reading a font while the frames draw is the point of the refilling text scene, and the tables a
