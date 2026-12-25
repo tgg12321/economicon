@@ -2929,3 +2929,83 @@ frames, then 8 measured, 6 of them while the refill's glyphs came back".
   own word, so that family is done; the waits left on a span of the clock elsewhere are the ones that hold a
   thread open deliberately (`MeshUploadTests`, `TextureUploadTests`, `PresentationSwitchTests`,
   `PackMaterialTests`), where the span is a backstop against a hang and not the thing asserted.
+
+## 2026-12-25: T19 - a waiting control is bounded by what the simulation did, not by how long it took
+
+**What changed.** `DrivenTicks.PumpUntil`, the wait every control of a hosted run goes through (pause, resume,
+step, run-to, state hash), gave up when the run reached no new tick for five seconds. A paused run reaches no
+tick by definition, so for pause, resume and a state hash the only thing holding that wait was a span of clock,
+and on this PC with the owner's own programs on it the acknowledgement missed the span twice in the T16 session.
+The wait is now bounded by the simulation's own work:
+
+- `GameHost.SimulationPasses` (new, public) counts the passes the simulation thread has made of its loop with
+  everything its client had queued answered. One `Volatile.Write` on that thread per pass, written where the
+  pass has just answered the batch it read.
+- `PumpUntil` refuses on **64 passes** with no answer and no new tick - every control is answered on the first
+  pass that reads it, a step on the pass that runs its last tick, so 64 is a wide margin over the one or two a
+  healthy run needs, and a pass that began before the request was queued cannot be held against it.
+- A new tick still counts as progress beside it, so a `run-to` over many ticks is never refused for its length.
+- A **30 second** wall-clock backstop remains for the one thing nothing the client drives can bound: a
+  simulation that makes no pass at all, because the PC never runs the thread or because it is inside a tick
+  that will not end. Each refusal says which of the two it caught.
+
+The decision is A20 in questions.md (what bounds the wait, with the frames-drawn option rejected because the
+frame thread and the simulation thread starve separately).
+
+**A second test of the same fixture, fixed here.** Ten loaded runs found
+`HostControlTests.Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom` red once
+(`Expected: greater than 7, But was: 7`). Its guard - that the world had published a later tick by the time the
+file was written - was read off whichever frames the capture's own wait happened to draw, and a file written
+before the first of them leaves the host's report standing at the tick the picture was taken of. The test now
+draws one frame of its own before reading the report; the behaviour it asserts (`ShownTick` is the tick the
+pixels came from) is untouched. T19's notes called this one fixed in the T16 session: that fix made the
+publishing thread's first publication certain, which is necessary but not sufficient - the report still needed
+a frame of the test's own to be read on.
+
+**Tests.**
+- `DrivenTicksTests.Step_WhenTheWorldCannotAdvance_IsRefusedForWhatTheSimulationDidAndNotForHowLongItTook`:
+  a world whose session never advances, stepped from a pause. **Fails when the bound is reverted** - run
+  against the old code it read "the run never finished the step: it reached no new tick for five seconds" and
+  took 5 s; against the new code the whole fixture of 8 takes 2 s.
+- `DrivenTicksTests.Step_WhenTheSimulationThreadStopsRunningAtAll_IsRefusedAsAThreadThatIsNotRunning`
+  (`[Category("Slow")]`, 30 s): a world whose tick never ends once the test freezes it, so the loop makes no
+  further pass. Proves the backstop is what catches a thread that is not running, and that the message says so.
+- The screenshot fix was probed: with the capture's wait made to draw no frames (`WaitForEveryPicture` before
+  the loop, reverted after), the test passes with the new frame and fails with
+  `Expected: greater than 7, But was: 7` without it - the same failure the loaded run produced.
+
+**The runs (acceptance items 2 and 3).** All inside the agent job (processors 16-31), with 16 to 20 busy
+processes of my own on those same processors and the owner's programs besides; the fast check reported other
+programs using 34 % and then 85 % of the PC.
+
+- `HostControlTests`, **ten runs in a row after the fixes: all 26 green**, 13.8 s to 27.8 s per run.
+- Before the screenshot fix, the same fixture under the same load: 15 runs, **2 red**, both that one test.
+- `pwsh -NoProfile -File scripts/check.ps1` under load, **twice in a row: GREEN in 491.3s and GREEN in 155.6s**
+  (the first with 20 burners beside it). Green again unloaded at 111.6 s, 163.0 s and 168.0 s across the
+  session's commits.
+- `dotnet test ... --filter "DrivenTicksTests|HostControlTests"`: 35 green in 51 s (the 30 s slow test included).
+
+**What I looked at, beyond the tests.** A real hosted run served out of a run folder
+(`Economicon.RenderSmoke --host --control`) and driven through `econ call`: `world:tick` (tick 1100, 4500 frames
+drawn), `world:pause` (1553), `world:step` (1554), `world:state-hash` (`e4f564b215f1ab88`), `world:run-to` to a
+past tick (refused, "a world only runs forward"), `world:resume`, then a pause at 1768 and `world:run-to 2000`,
+which answered exactly 2000 after 232 ticks through the new bound, and `host:stop`. Every one of those answers
+came through `PumpUntil`.
+
+**Decisions and one fix of my own.** The first version of the refusal passed both messages to one helper, which
+built them on every pass of the wait - an allocation per frame on the frame thread. The messages are now built
+inside the throw (commit `9cac4918`). Chose a counter on the host over a counter in the client: the client
+cannot see whether the simulation ran.
+
+**Notes for review this task adds.** `src/Economicon.Host/PublicAPI.Unshipped.txt` gains
+`GameHost.SimulationPasses.get`: a control client in another assembly has to see the simulation's progress to
+bound its wait by it, and the host is where that progress is known.
+
+**Follow-ups noticed.**
+- `WaitForTheFile` (the screenshot wait) is the last five-second span of clock in `DrivenTicks`. It waits on a
+  capture thread writing a file, which the client cannot drive; bounding it by frames completed, or by the
+  host's own count of captures in flight, would make it load-proof the same way. Not reached by T19's tests.
+- CI has run nothing on this branch since 2026-12-23 (its last three runs are two failures at
+  T3-era commits and one cancelled by the hosted queue). The full check has since been green twice
+  locally (T18). `gh workflow list` is outside the allowed set, so whether the workflow is disabled is the
+  owner's to check before the pull request.

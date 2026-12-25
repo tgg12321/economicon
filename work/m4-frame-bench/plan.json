@@ -310,7 +310,7 @@
       "depends": [
         "T18"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T16's session, 2026-12-24, when the fast check went red twice in a row on this PC with the owner's own programs using 37 % and then 70 % of it. Two tests of Economicon.RenderSmoke.Tests.HostControlTests failed, each in a different run, each passing on its own: MethodsFor_Pause_HoldsTheRunAndNamesTheBoundary (DrivenTicks.PumpUntil, src/DrivenHost/DrivenTicks.cs:342, gives up when the run reaches no new tick for five seconds, and a paused run reaches none by definition, so the only thing holding it is the acknowledgement arriving inside that span) and Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom. The second is fixed in that session (61d06bde): its helper thread now waits for its own first publication instead of hoping the scheduler runs it inside the window the test measures. The first is not: it is a wall-clock liveness bound in test-support code, and widening it would be weakening a check. The fast check is the gate every session runs, so this blocks work on a busy PC; it is T18's family and comes after it."
     }

@@ -1,3 +1,3 @@
-**Now:** The whole check passes twice over while the PC is in use; two tasks left
+**Now:** A paused run's answer no longer waits on the clock; the whole check is green on a busy PC
 **Health:** on-track
-**Updated:** 2026-12-25T03:25:59Z
+**Updated:** 2026-12-25T04:30:00Z

@@ -652,3 +652,25 @@ processors and holds the line to four and three. That second one fails whichever
 is on is confined, which is what the old assumption could not do.
 **To change it later:** one field out of `EngineDescription`, and two test expectations back to the host's own
 count. Nothing reads the field by name.
+
+## A20 (T19, 2026-12-25): A waiting control is bounded by the simulation's own loop, not by a span of clock
+**Question:** What bounds a control client's wait for an answer, now that a span of wall clock makes a paused
+run's acknowledgement fail whenever this PC is busy enough to keep the simulation thread off a core for five
+seconds?
+**Options:** (a) Count the frames the waiting client itself draws. Nothing new on the host, and the number is
+the client's own; but the frame thread and the simulation thread are starved separately, so a client drawing
+fast beside a starved simulation refuses a healthy run - the same flake in another shape. (b) Count the passes
+the simulation makes of its own loop (`GameHost.SimulationPasses`, new). Every control is answered on the first
+pass that reads it and a step on the pass that runs its last tick, so a simulation that went round its loop 64
+times without answering and without reaching a tick is a run that is refusing, whatever the PC is doing; a
+simulation that makes no pass at all is not bounded by this at all, which is why a wall-clock backstop stays,
+at 30 seconds, for a thread that is not being run. (c) Keep the clock and widen the span. It would have to be
+widened again for the next busy day, and it never distinguishes a starved thread from a stuck run.
+**Chosen:** (b). `DrivenTicks.PumpUntil` now refuses on 64 passes without an answer, and separately on 30
+seconds with no pass at all, each with a message that says which of the two it caught. The step case keeps its
+old progress signal beside it: a new tick resets the count, so a run-to over many ticks is never refused for
+its length. One cost: a step on a run that cannot advance (a session waiting on a turn that never comes) is now
+refused after those 64 passes, about a quarter of a second, instead of after five seconds. The client is told
+the same thing either way, and the frames go on being drawn while it waits.
+**To change it later:** one constant in `DrivenTicks`, or the two checks back to one span of clock. The host's
+pass count is one `Volatile.Write` on the simulation thread and nothing else reads it.
