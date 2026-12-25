@@ -1,3 +1,3 @@
-**Now:** A mod's screen edited live now holds on every system; 7 of 8 steps done
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-25T19:45:00Z
+**Updated:** 2026-12-25T20:05:00Z
