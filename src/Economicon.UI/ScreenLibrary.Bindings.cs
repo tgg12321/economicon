@@ -56,7 +56,9 @@ public sealed partial class ScreenLibrary
 
     // A series records one number a publication carried, so it binds to a property holding one of the two
     // exact numbers: a property of any other kind, or a name no view model has, would leave a series that
-    // records nothing. Each series on its own, so a file with two wrong hears about both in one run.
+    // records nothing. A series written with no binding records no publication at all and is the game's own
+    // to fill, so there is nothing of it to check. Each series on its own, so a file with two wrong hears
+    // about both in one run.
     private static void ReportTheSeries(
         BoundDef def,
         PackWidget widget,
@@ -67,7 +69,11 @@ public sealed partial class ScreenLibrary
         for (var at = 0; at < series.Count; at++)
         {
             var field = $"{LineChartType.SeriesField}[{at}].{BindingField}";
-            var shown = series[at].Binding;
+            if (series[at].Binding is not { } shown)
+            {
+                continue;
+            }
+
             if (TheViewOf(def, widget, on, field, shown, faults) is not { } view)
             {
                 continue;

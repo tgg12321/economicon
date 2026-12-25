@@ -1718,7 +1718,7 @@ Economicon.UI.ScreenLibrary.ScreenLibrary(Economicon.UI.WidgetTypes! types, Econ
 Economicon.UI.ScreenLibrary.Screens.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackScreen!>
 Economicon.UI.SeriesDef
 Economicon.UI.SeriesDef.<Clone>$() -> Economicon.UI.SeriesDef!
-Economicon.UI.SeriesDef.Binding.get -> string!
+Economicon.UI.SeriesDef.Binding.get -> string?
 Economicon.UI.SeriesDef.Binding.init -> void
 Economicon.UI.SeriesDef.Colour.get -> string?
 Economicon.UI.SeriesDef.Colour.init -> void
