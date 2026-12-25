@@ -85,6 +85,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _meshes = new MeshDraw[meshesPerFrame];
         _sorted = new MeshInstance[meshesPerFrame];
         _lines = new LineInstance[lineSegmentsPerFrame];
+        _lineRuns = new LineRun[lineSegmentsPerFrame];
         ClipNothing();
 
         try
@@ -160,7 +161,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     }
 
     // How many items the frame holds across every kind, which is where the next one's order entry goes.
-    private int Items => _count + _meshCount + _lineCount;
+    private int Items => _count + _meshCount + _lineRunCount;
 
     // What a sprite is ordered by: its pass above its sort key, so one sort puts the frame's passes in the
     // order RenderPass declares them and the sprites of each pass from the lowest key to the highest. The
@@ -217,9 +218,10 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         {
             var index = drawn[position];
             var kind = (DrawnKind)_kinds[index];
-            var place = next[(int)kind]++;
+            var place = next[(int)kind];
             _places[position] = place;
             var slot = _slots[index];
+            var records = 1;
             switch (kind)
             {
                 case DrawnKind.Sprite:
@@ -229,9 +231,13 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
                     _sorted[place] = _meshes[slot].Instance;
                     break;
                 default:
-                    lines[place] = _lines[slot];
+                    var run = _lineRuns[slot];
+                    _lines.AsSpan(run.First, run.Segments).CopyTo(lines[place..]);
+                    records = run.Segments;
                     break;
             }
+
+            next[(int)kind] += records;
         }
 
         if (_lineCount != 0)
@@ -279,6 +285,7 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         _meshes.AsSpan(0, _meshCount).Clear();
         _meshCount = 0;
         _lineCount = 0;
+        _lineRunCount = 0;
         _count = 0;
         _itemsPerPass.AsSpan().Clear();
         ClipNothing();

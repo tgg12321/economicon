@@ -208,6 +208,45 @@ public class LineTests
         });
     }
 
+    // A line is ordered whole: lines given back to front, of different lengths, with one between them the clip
+    // leaves nothing of, each keep every segment of their own and come out by their keys. A line gathered
+    // from another's segments, or a segment short, leaves one of these pixels wrong.
+    [Test]
+    public void DrawLine_LinesOfDifferentLengthsGivenBackToFront_EachComeOutWholeByTheirKeys()
+    {
+        var under = new Rgba(0, 0, 255, 255);
+
+        var report = Draw(frame =>
+        {
+            frame.ClipTo(RenderPass.Ui, new ClipRect(Vector2.Zero, new Vector2(TargetWidth, TargetHeight)));
+            frame.DrawLine(
+                RenderPass.Ui,
+                [new Vector2(8, 40), new Vector2(40, 40), new Vector2(40, 64), new Vector2(72, 64)],
+                width: 4,
+                Ink,
+                sortKey: 3);
+            frame.DrawLine(RenderPass.Ui, [new Vector2(-40, 8), new Vector2(-20, 8)], width: 4, Ink, sortKey: 2);
+            frame.DrawLine(
+                RenderPass.Ui,
+                [new Vector2(24, 8), new Vector2(24, 72), new Vector2(88, 72)],
+                width: 4,
+                under,
+                sortKey: 1);
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.LineSegmentsDrawn, Is.EqualTo(5), "line segments drawn");
+            Assert.That(report.LineDrawCalls, Is.EqualTo(1), "line draw calls");
+            Assert.That(ColourAt(24, 40), Is.EqualTo(Ink), "where the lines cross, the higher key");
+            Assert.That(ColourAt(12, 40), Is.EqualTo(Ink), "the higher line's first segment");
+            Assert.That(ColourAt(40, 52), Is.EqualTo(Ink), "the higher line's second segment");
+            Assert.That(ColourAt(64, 64), Is.EqualTo(Ink), "the higher line's last segment");
+            Assert.That(ColourAt(24, 16), Is.EqualTo(under), "the lower line's first segment");
+            Assert.That(ColourAt(80, 72), Is.EqualTo(under), "the lower line's last segment");
+        });
+    }
+
     // The clip cuts the line itself, not whole segments: a line that leaves the clip on one side changes no
     // pixel outside it, and still draws the part inside.
     [TestCase(-40, 0, TestName = "DrawLine_LeavingTheClipOnTheLeft_ChangesNoPixelOutsideIt")]
