@@ -18,7 +18,7 @@
         "A frame showing backdrops allocates 0 bytes, and the test goes red when the drawing is taken out"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

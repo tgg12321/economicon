@@ -249,6 +249,32 @@ internal sealed class ContainerBackdropTests
     }
 
     /// <summary>
+    /// A panel inside a tab nobody chose paints nothing, as everything else in that tab draws nothing: the
+    /// backdrop is written on the same walk down the tree the rest of the screen is, and that walk never
+    /// reaches the children of a tab that is not shown.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_APanelInsideATabNobodyChose_PaintsNothing()
+    {
+        var tabs = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Tabs),
+            new WidgetLayout { Grow = 1 },
+            new TabsWidget(["trade", "army"], ButtonHeight, 4, new FixedAdvanceFontFace(), PixelSize));
+        var shown = _tree.Add(
+            tabs, _tree.KindFor(WidgetTree.Column), new WidgetLayout { Grow = 1 }, styleClass: Panel);
+        var hidden = _tree.Add(
+            tabs, _tree.KindFor(WidgetTree.Column), new WidgetLayout { Grow = 1 }, styleClass: Panel);
+        LayOutAndWrite();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(TheBackdrops(), Is.EqualTo(new[] { _tree.RectangleOf(shown) }));
+            Assert.That(_tree.IsShown(hidden), Is.False, "the second tab's panel is not on show");
+        });
+    }
+
+    /// <summary>
     /// A mod reaches the backdrop as it reaches every other value of a style: a pack with no code in it
     /// patches the game's own panel style, and the panels the game already draws are painted. Loaded the way
     /// a player's mod folder is, so nothing here is a path only the engine's own packs have.

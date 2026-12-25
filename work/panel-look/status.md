@@ -1,3 +1,3 @@
-**Now:** Starting on a background for panels; 0 of 4 steps done
+**Now:** Panels can have a background now; 1 of 4 steps done
 **Health:** on-track
-**Updated:** 2026-12-25T22:53:51Z
+**Updated:** 2026-12-25T23:20:39Z
