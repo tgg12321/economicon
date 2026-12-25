@@ -1276,3 +1276,110 @@ artifact, already downloaded; the capture times are in the reports and in the ru
   the orchestrator starts the run and records its number here.
 - **The order of the tasks stays as planned.** While only the Mac's picture is missing, set T7's `blocked_by` to say so; the
   orchestrator clears it when the picture is here.
+
+## 2026-12-25 - T7: the Windows and Linux reference pictures are stored and proved
+
+**What changed.** `.github/sample-screen-references/` now holds eight files per machine's worth of evidence:
+the four size cases of `windows-x64` and of `linux-x64`, each picture beside a `.provenance.json` recording
+the system, the architecture, the card and backend that drew it, the 40-character revision, the capture
+helper and its exact arguments, the size, the two scales and the scale they multiply to, the tick and the
+publication tick, the sha256 and the byte count, how the file was obtained and why it is the reference. The
+pictures are run 51755783928's own uploaded artifacts at revision `7360e7b9`, which the orchestrator
+downloaded into `tmp/ci-51755783928/`.
+
+`tests/Economicon.Quality.Tests/SampleScreenReferenceTests.cs` (5 tests, `Slow`) holds that folder to:
+
+- every committed machine has a picture for **all four** cases (a machine with three has a comparison step
+  with nothing to compare against);
+- each picture is the pixel size its case is captured at;
+- each provenance answers for the file beside it - the sha256 and byte count are recomputed, the machine in
+  the file name must be the machine the provenance names, the case must match, and the capture arguments must
+  be exactly what `.github/sample-screen-capture.ps1` passes for that case;
+- the folder holds nothing but those pictures and their provenance;
+- no reference is committed for a machine `ci-machines.ps1` does not capture on.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 97.6s. The new slow tests run on their own:
+`SampleScreenReferenceTests` 5/5 (red first with 5 failures, on a references folder that did not exist).
+
+**What was looked at, not only the tests.** The four Windows captures from the run were put in a folder and
+compared with the committed references through the real helper,
+`.github/sample-screen-comparison.ps1 -Case <case> -Captures tmp/screen-verify`: all four printed `Same`,
+`rule: exact-pixels, tolerance 0 per channel`, `0 of N pixels differ, largest channel difference 0`, exit 0,
+against the reference the script found for this machine by itself - 2,073,600 pixels for `fullhd` and
+`playerscaled`, 3,686,400 for `quadhd`, 8,294,400 for `ultrahd`. The full-HD reference was opened: heading,
+both buttons, both tab headers, the list, the table's four headers and rows, and the chart's two series over
+labelled axes, which is the screen goal.md describes.
+
+**The two hosted machines drew the same bytes on different backends.** `windows-latest` drew on Direct3D 12's
+Microsoft Basic Render Driver (WARP) and `ubuntu-latest` on Vulkan's llvmpipe (LLVM 22.1.2), and the two
+machines' pictures are byte-identical in all four cases (`61d61788` fullhd / 87,291 bytes, `e312d8dd` quadhd /
+105,647, `55e49882` ultrahd / 151,365, `8e51e188` playerscaled / 65,164). Two unrelated software rasterizers
+agreeing to the byte is evidence these pixels are the screen's and not one backend's rounding. They are not
+this PC's pictures: an RTX 3090 on Direct3D 12 draws `0cce79f0` for `fullhd`, confirmed again in this session
+at `cb0e719a`.
+
+### Which size cases are drawn at full resolution in CI, and why (T7, 2026-12-25)
+**All four, at their full pixel size: 1920x1080, 2560x1440, 3840x2160 and 1920x1080 at a player scale of
+1.25. None is reduced.**
+
+The cost of a capture is the simulation's own 120-tick schedule, not the drawing. Measured on the hosted
+runners, which have no graphics card (frame report, run 51755783928):
+
+| case | pixels | frames drawn, WARP / llvmpipe | last frame, WARP / llvmpipe |
+|------|--------|-------------------------------|-----------------------------|
+| `fullhd` | 1920x1080 | 666 / 748 | 9.53 ms / 7.06 ms |
+| `quadhd` | 2560x1440 | 382 / 478 | 24.36 ms / 12.29 ms |
+| `ultrahd` | 3840x2160 | 224 / 241 | 37.16 ms / 27.69 ms |
+| `playerscaled` | 1920x1080 | 533 / 753 | 12.66 ms / 7.34 ms |
+
+A frame costs about four times as much at ultra HD as at full HD under software rendering, and the capture
+draws about four times fewer frames in the same span: every case spends the same few seconds waiting out the
+120 ticks and fills that time with whatever frames the machine manages. That is why the step bound of 15
+minutes and the helper's own 600-second stop are nowhere near reached by the largest case, and why dropping
+ultra HD to a smaller picture would save a capture nothing while losing the only case that proves the screen
+lays out at a 2/1 scale.
+
+**The comparison and its tolerance are the scene sample's, unchanged.** `exact-pixels`, tolerance 0 per
+channel, as every line of output above shows. Nothing in this task widened a rule or raised a tolerance.
+
+### The deliberate move, pushed as its own branch (T7, 2026-12-25)
+`try/m5-sample-screen-moved` (`fbe78f1c`, pushed) is this branch plus one four-pixel move and nothing else:
+`samplescreen:lines` is 436 logical pixels wide instead of 440. The layout golden records what that moves -
+the list's own box, and the table and the chart four pixels left with it (`samplescreen:lines 0,184 436x896`,
+`samplescreen:entries 436,184`, `samplescreen:spread 1476,184`) - so the gate is green on that branch and the
+capture steps actually run. No reference picture and no tolerance is touched. (The branch's commit message
+says the move shifts the list's edge alone; the golden above is the accurate account.)
+
+Proved here before pushing, on this PC at Release: the unmoved capture is `0cce79f0...` of 87,282 bytes and
+the moved one `5f3de8b0d882d44aa48a33802c603a0f6d6ef29ce8606f863bfdf74ddd39f3d6` of 87,507 bytes, and the real
+comparison helper held the second against the first and printed `PixelsDiffer`, `rule: exact-pixels, tolerance
+0 per channel`, `88715 of 2073600 pixels differ, largest channel difference 190`, wrote the difference picture
+and the report beside the capture, and exited 1. A four-pixel move is red by 88,715 pixels; the branch now
+needs the same on the three hosted machines, which is a run the orchestrator starts.
+
+**Routine choices**, one line each:
+- *The provenance carries a `case` field and the helper's argument line.* Chose writing the specification out
+  over referring to the helper, because a reference taken at another size or scale is then a failing test and
+  not a picture nobody can date.
+- *The reference tests are `Slow`.* Chose it because one of the five starts pwsh to read the machines that
+  capture, the same reason `SampleReferenceTests` is slow.
+
+**Notes for review the change added**, with the reason for each:
+- `.github/sample-screen-references/*` (16 files): the reference pictures and provenance this task's third
+  acceptance item asks for. The scan calls anything under `.github` a CI change.
+
+**Blocked, and on what.** Only the Mac. The macOS job of run 51755783928 never started - "The job was not
+acquired by Runner of type hosted even after multiple attempts" - so there is no macOS ARM64 picture to
+commit. What waits on it:
+1. **The four `macos-arm64` references and their provenance.**
+2. **The coverage test**, `every machine that captures has four committed references`, which is the strict
+   form of the first test above and is red until the Mac's four are in. The weaker direction is already
+   tested (no reference for a machine that does not capture), and a machine with no reference at all is a red
+   comparison step in CI, never a quiet pass.
+3. **The deliberate-move run** on `try/m5-sample-screen-moved`, which can only be red on three machines once
+   all three have references.
+
+**Follow-ups noticed** (not tasks):
+- The capture step's wall time is not in the frame report, only the frame count and the last frame's time.
+  A capture that printed its own elapsed time would make the table above a direct measurement rather than one
+  read from two numbers.

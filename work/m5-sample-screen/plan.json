@@ -112,7 +112,7 @@
         "T11"
       ],
       "passes": false,
-      "blocked_by": null
+      "blocked_by": "waits on a macOS runner drawing the four size cases: the Windows and Linux references are committed and proved, the Mac's four and the coverage test over them are all that is left, and the deliberate-move run is pushed as try/m5-sample-screen-moved for the orchestrator to start"
     },
     {
       "id": "T8",
