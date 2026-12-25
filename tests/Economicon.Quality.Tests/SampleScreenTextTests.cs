@@ -169,7 +169,7 @@ public class SampleScreenTextTests
         TheBoxesTheScreenIsLaidOutIn()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
-        using var packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
+        using var packs = SampleScreenRun.OpenPacks(modded: false, SampleScreenRun.BesideTheProgram);
         var (screens, themes) = SampleScreenRun.TheScreensOf(packs);
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, log.CreateLogger("engine:text"));

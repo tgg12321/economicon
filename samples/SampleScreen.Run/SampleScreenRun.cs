@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
 using System.Numerics;
 using System.Diagnostics;
 using System.Text;
@@ -45,9 +44,6 @@ internal static class SampleScreenRun
 
     // The report a capture leaves beside its picture, under the picture's own name.
     private const string ReportExtension = ".json";
-
-    // What the pack calls itself, which is how a load order names it.
-    private const string ScreenPackId = "samplescreen";
 
     // The most characters any one widget of the screen shows, which sizes the glyphs a frame may write. The
     // same stride a table or a list keeps per cell, which is the widest of them.
@@ -121,7 +117,7 @@ internal static class SampleScreenRun
 
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
-        using var packs = OpenPacks(content);
+        using var packs = OpenPacks(arguments.Modded, content);
         var (screens, themes) = TheScreensOf(packs);
         // Before the host: a name no pack publishes is a mistake in the line, and a machine that can make
         // no device would otherwise report rendering as what failed and hide it.
@@ -249,10 +245,10 @@ internal static class SampleScreenRun
 
     // The pack the run draws from, or a failure naming where it was looked for and what was wrong with it:
     // nothing else the run does makes sense without its content.
-    internal static PackSet OpenPacks(string content)
+    internal static PackSet OpenPacks(bool modded, string content)
     {
-        ImmutableArray<string> roots = [ContentRootOf(content)];
-        var packs = PackSet.Open(roots, playerOrder: [ScreenPackId]);
+        var roots = SampleScreenPacks.RootsFor(modded, content);
+        var packs = PackSet.Open(roots, playerOrder: SampleScreenPacks.LoadOrderFor(modded));
         if (packs.Ok)
         {
             return packs;
@@ -264,7 +260,6 @@ internal static class SampleScreenRun
             $"The sample screen's pack under '{string.Join("', '", roots)}' could not be loaded: {errors}");
     }
 
-    internal static string ContentRootOf(string content) => Path.Combine(content, "SampleScreenPack", "pack");
 
     // The host a run draws through: a window of the size that was asked for when one was, and an invisible
     // one of that size when a picture was, so both draw the same frame through the same renderer. A window is
@@ -621,8 +616,9 @@ internal static class SampleScreenRun
         ScreenView view,
         DrawnScreen screen,
         PassReport ui) =>
-        new(ContentRootOf(content),
+        new(SampleScreenPacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
+            arguments.Variant,
             view.Screen?.ToString() ?? arguments.Screen,
             view.Widgets,
             arguments.Capture,

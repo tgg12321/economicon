@@ -65,7 +65,7 @@ internal sealed class SampleScreenFrameAllocationTests
     public void OpenTheScreen()
     {
         _log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
-        _packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
+        _packs = SampleScreenRun.OpenPacks(modded: false, SampleScreenRun.BesideTheProgram);
         var (screens, themes) = SampleScreenRun.TheScreensOf(_packs);
         _fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));

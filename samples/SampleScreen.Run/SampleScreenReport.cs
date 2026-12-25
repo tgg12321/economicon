@@ -16,6 +16,10 @@ namespace SampleScreen.Run;
 /// </summary>
 /// <param name="ContentRoot">The folder the run looked for its packs in.</param>
 /// <param name="Packs">The packs it loaded, in load order.</param>
+/// <param name="Variant">
+/// Which of the two sets of packs it loaded: the base pack alone, or that pack with the data mod over it.
+/// Reported because the two draw different pictures of the same screen, and this is what says which.
+/// </param>
 /// <param name="Screen">The <c>pack:name</c> of the screen it opened.</param>
 /// <param name="Widgets">The widgets the last frame laid out, the tree's own root among them.</param>
 /// <param name="Capture">The picture the run wrote, or null for a run that opened a window instead.</param>
@@ -50,6 +54,7 @@ namespace SampleScreen.Run;
 internal sealed record SampleScreenReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
+    string Variant,
     string Screen,
     int Widgets,
     string? Capture,
@@ -121,6 +126,7 @@ internal sealed record SampleScreenReport(
             }
 
             json.WriteEndArray();
+            json.WriteString("variant", this.Variant);
             json.WriteString("screen", this.Screen);
             json.WriteNumber("widgets", this.Widgets);
             json.WriteString("capture", this.Capture);

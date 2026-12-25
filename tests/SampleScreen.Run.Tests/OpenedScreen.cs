@@ -26,14 +26,14 @@ internal sealed class OpenedScreen : IDisposable
 
     /// <summary>
     /// Opens the screen and the world behind it, with <paramref name="stepTheLines"/> as what a click on the
-    /// screen's bound button orders.
+    /// screen's bound button orders, over the base pack alone or with the sample's data mod over it.
     /// </summary>
-    public OpenedScreen(Action stepTheLines)
+    public OpenedScreen(Action stepTheLines, bool modded = false)
     {
         _log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
-        _packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
+        _packs = SampleScreenRun.OpenPacks(modded, SampleScreenRun.BesideTheProgram);
         var (screens, themes) = SampleScreenRun.TheScreensOf(_packs);
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));

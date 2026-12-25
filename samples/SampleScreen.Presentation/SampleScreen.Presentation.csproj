@@ -29,4 +29,24 @@
          runs this way only: a simulation assembly never reaches presentation (design section 3). -->
     <ProjectReference Include="../SampleScreenPack/SampleScreenPack.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The sample's data mod, which carries no code, so no project builds it and nothing else would put it
+         beside the program. It ships from here, with the code that draws the screen, because everything that
+         draws it needs it: the program and the tests over the modded screen alike. -->
+    <Content Include="../SampleScreenModPack/pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenModPack/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the mod puts at the base pack's font path, so the screen's text is laid out with other
+         metrics while the screen goes on asking for the same font by name. These are the Ultra bytes the
+         font tests and the scene sample's own mod already replace a base font with: linked rather than
+         copied so the bytes exist once, and the Apache-2.0 notice has to travel with them. -->
+    <Content Include="../../testmods/packs/testpack-mod-fonts/fonts/testpack.fonts-base/real.ttf"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenModPack/pack/fonts/samplescreen/syncopate.ttf" />
+    <Content Include="../../testmods/packs/testpack-mod-fonts/fonts/testpack.fonts-base/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenModPack/pack/fonts/samplescreen/syncopate-LICENSE.txt" />
+    <Content Include="../../testmods/packs/testpack-mod-fonts/fonts/testpack.fonts-base/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleScreenModPack/pack/fonts/samplescreen/syncopate-README.md" />
+  </ItemGroup>
 </Project>

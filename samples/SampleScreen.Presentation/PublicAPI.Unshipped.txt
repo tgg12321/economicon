@@ -39,3 +39,12 @@ static SampleScreen.Presentation.ScreenView.UnsubscribeFromTheRange(Economicon.S
 SampleScreen.Presentation.ScreenView.Draw(int widthInPixels, int heightInPixels, Economicon.UI.UiScale scale, Economicon.UI.UiDrawList! list) -> void
 
 SampleScreen.Presentation.ScreenView.Open(Economicon.Core.NamespacedId screen) -> void
+SampleScreen.Presentation.SampleScreenPacks
+const SampleScreen.Presentation.SampleScreenPacks.BasePackId = "samplescreen" -> string!
+const SampleScreen.Presentation.SampleScreenPacks.ModPackId = "samplescreen.mod" -> string!
+const SampleScreen.Presentation.SampleScreenPacks.BaseVariant = "base" -> string!
+const SampleScreen.Presentation.SampleScreenPacks.ModdedVariant = "modded" -> string!
+static SampleScreen.Presentation.SampleScreenPacks.BasePackIn(string! content) -> string!
+static SampleScreen.Presentation.SampleScreenPacks.ModPackIn(string! content) -> string!
+static SampleScreen.Presentation.SampleScreenPacks.RootsFor(bool modded, string! content) -> System.Collections.Immutable.ImmutableArray<string!>
+static SampleScreen.Presentation.SampleScreenPacks.LoadOrderFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>

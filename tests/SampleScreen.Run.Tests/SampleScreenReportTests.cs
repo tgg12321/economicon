@@ -136,6 +136,7 @@ public class SampleScreenReportTests
         new(
             ContentRoot: "beside-the-program",
             Packs: ["samplescreen"],
+            Variant: "base",
             Screen: "samplescreen:main",
             Widgets: widgets,
             Capture: "screen.png",

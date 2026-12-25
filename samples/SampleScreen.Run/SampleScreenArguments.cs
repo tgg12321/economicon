@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Economicon.UI;
+using SampleScreen.Presentation;
 
 namespace SampleScreen.Run;
 
@@ -19,6 +20,7 @@ namespace SampleScreen.Run;
 /// <param name="Frames">The fewest frames the run draws before it reports.</param>
 /// <param name="Window">Whether the run opens a window rather than drawing offscreen.</param>
 /// <param name="Show">Whether that window is shown and the run draws on until it is closed.</param>
+/// <param name="Modded">Whether the sample's data mod is loaded over its base pack.</param>
 /// <param name="Control">
 /// The run folder a control client finds this run through, or null for no control at all: a served run draws
 /// offscreen and goes on drawing and answering until a client stops it.
@@ -30,6 +32,7 @@ internal sealed record SampleScreenArguments(
     int Width,
     int Height,
     int Frames,
+    bool Modded = false,
     bool Window = false,
     bool Show = false,
     string? Control = null)
@@ -49,7 +52,7 @@ internal sealed record SampleScreenArguments(
         "Usage: SampleScreen.Run (--window [--show] | --capture <file.png> | --control <run folder>)"
         + " [--screen <pack:name>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--frames <whole number>] [--display-scale <whole number or numerator/denominator>]"
-        + " [--player-scale <percentage>]";
+        + " [--player-scale <percentage>] [--variant base|modded]";
 
     /// <summary>
     /// What a display of this picture's size reports its own scale as, as an exact ratio. A ratio and not a
@@ -69,6 +72,10 @@ internal sealed record SampleScreenArguments(
     public UiScale Scale => UiScale.OfRatio(
         this.DisplayScale.Numerator * this.PlayerScalePercent,
         this.DisplayScale.Denominator * NoPlayerScaling);
+
+    /// <summary>Which of the two sets of packs this run loaded, for the report and a picture's name.</summary>
+    public string Variant =>
+        this.Modded ? SampleScreenPacks.ModdedVariant : SampleScreenPacks.BaseVariant;
 
     /// <summary>The screen a run opens when the line does not name one: the sample's own.</summary>
     public const string DefaultScreen = "samplescreen:main";
@@ -199,6 +206,15 @@ internal sealed record SampleScreenArguments(
                 return null;
             case "--screen":
                 return $"--screen needs a screen's <pack>:<name>. Got: '{value}'.";
+            case "--variant" when value is SampleScreenPacks.BaseVariant or SampleScreenPacks.ModdedVariant:
+                arguments = arguments with
+                {
+                    Modded = string.Equals(value, SampleScreenPacks.ModdedVariant, StringComparison.Ordinal),
+                };
+                return null;
+            case "--variant":
+                return $"--variant needs '{SampleScreenPacks.BaseVariant}' or "
+                    + $"'{SampleScreenPacks.ModdedVariant}'. Got: '{value}'.";
             default:
                 return ReadTheSpecification(option, value, ref arguments);
         }
