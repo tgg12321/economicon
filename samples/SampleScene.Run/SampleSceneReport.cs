@@ -80,6 +80,14 @@ internal sealed record SampleSceneReport(
     public const int Figures = SampleSceneModule.DefaultFigures;
 
     /// <summary>
+    /// What this program's steady frames allocate, in bytes: nothing, whichever build it is and whether or
+    /// not mod-development mode is on (.claude/rules/performance.md). Both builds hold their own runs to
+    /// this one number, which is how a build that ships the tools is shown to cost no more per frame than
+    /// one that left them out (work/m5-mod-dev-mode/goal.md, *Done when*, "Off means absent").
+    /// </summary>
+    public const long BytesSteadyFramesAllocate = 0;
+
+    /// <summary>
     /// Whether the run drew the scene it was asked for: every figure, the tick over them with no glyph left
     /// to rasterize, and a publication at or past the tick the line asked to see. Only such a run writes a
     /// picture, so nothing that failed to render can be read as a scene that happened to be empty.

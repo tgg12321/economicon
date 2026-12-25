@@ -32,11 +32,11 @@ public class SampleSceneContentTests
     private static readonly string[] TheScenesOwnPacks =
         ["economicon.audio", "sample.sound", "sample", "sample.scene"];
 
-    // The engine's own packs a development build of the sample loads after everything else: the development
-    // tools' screens and theme, and the interface pack whose bindings those screens are navigated with. This
-    // test project builds the sample as a development build, so every variant carries them, and they come
-    // last so that what they say about their own screens is not patched by anything the scene loaded.
-    private static readonly string[] ThePacksTheToolsAdd = ["economicon.devtools", "economicon.ui"];
+    // The engine's own packs the development tools bring with them, which a capture loads none of: they are
+    // composed only in mod-development mode and this helper's line does not ask for it, so a capture of
+    // either variant is the game exactly as it ships (work/m5-mod-dev-mode/plan.json, T1). A run in the mode
+    // loads them last, which ToolsOverTheSampleTests is what shows.
+    private static readonly string[] TheToolsOwnPacks = ["economicon.devtools", "economicon.ui"];
 
     // The tint a figure the simulation has not recoloured carries, which the press moves one step on.
     private const long Untinted = 0;
@@ -120,12 +120,12 @@ public class SampleSceneContentTests
                 Assert.That(
                     packs,
                     Has.Length.EqualTo(
-                        TheScenesOwnPacks.Length + packsOverTheScenesOwn + ThePacksTheToolsAdd.Length),
+                        TheScenesOwnPacks.Length + packsOverTheScenesOwn),
                     "this variant loaded a different number of packs than it is made of");
                 Assert.That(
-                    packs.TakeLast(ThePacksTheToolsAdd.Length),
-                    Is.EqualTo(ThePacksTheToolsAdd),
-                    "a development build of the program did not load the tools' packs last");
+                    packs,
+                    Has.None.AnyOf(TheToolsOwnPacks),
+                    "a capture that did not ask for mod-development mode loaded a pack of the tools");
                 Assert.That(scene.GetProperty("variant").GetString(), Is.EqualTo(variant));
                 Assert.That(scene.GetProperty("seed").GetInt32(), Is.EqualTo(CaptureSeed));
                 Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));

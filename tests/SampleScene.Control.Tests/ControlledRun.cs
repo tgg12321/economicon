@@ -81,7 +81,8 @@ internal sealed class ControlledRun : IDisposable
         Started(
             [
                 "--control", runFolder, "--seed", "1", "--size", $"{width}x{height}",
-                "--tick", tick.ToString(CultureInfo.InvariantCulture), "--open-the-tools",
+                "--tick", tick.ToString(CultureInfo.InvariantCulture),
+                Economicon.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
             ],
             runFolder);
 

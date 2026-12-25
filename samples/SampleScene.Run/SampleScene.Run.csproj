@@ -40,6 +40,9 @@
     <!-- And the tests that start a run asking for control and drive it with the client that ships: those
          need a real device, so they live in a project of their own (work/m4-control-screenshots, T9). -->
     <InternalsVisibleTo Include="SampleScene.Control.Tests" />
+    <!-- And the tests that run this build with mod-development mode off, which need their own process to
+         show that nothing of the tools was ever loaded into it. -->
+    <InternalsVisibleTo Include="SampleScene.Run.WithTheModeOff.Tests" />
     <!-- And the tests that crash a real run of it on purpose and read the report it left: those start the
          program as the owner does and need the words it prints and the thread it was asked to fail on. -->
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />

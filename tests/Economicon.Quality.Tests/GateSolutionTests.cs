@@ -30,6 +30,7 @@ public class GateSolutionTests
         "tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj",
         "tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj",
         "tests/SampleScene.Run.WithoutTheTools.Tests/SampleScene.Run.WithoutTheTools.Tests.csproj",
+        "tests/SampleScene.Run.WithTheModeOff.Tests/SampleScene.Run.WithTheModeOff.Tests.csproj",
     ];
 
     [Test]

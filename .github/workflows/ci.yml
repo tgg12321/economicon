@@ -784,6 +784,23 @@ jobs:
           pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
           -Sample "$RUNNER_TEMP/sample-aot/SampleScene.Run"
           -Variant modded -Build aot -Into "$RUNNER_TEMP/sample-captures"
+      # The switch in the build games ship as: the published binary draws the development tools over the scene
+      # when the launch option turns mod-development mode on, and the captures above show the same binary
+      # drawing the scene alone without it (work/m5-mod-dev-mode/goal.md, *Done when*, "The switch"). Trimming
+      # could leave the tools' screens reachable only from code it dropped, which no managed build would show.
+      - name: The published binary draws the tools in mod-development mode
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: ${{ runner.temp }}/sample-aot
+        run: |
+          mkdir -p "$RUNNER_TEMP/mod-development-capture"
+          "$RUNNER_TEMP/sample-aot/SampleScene.Run" \
+            --capture "$RUNNER_TEMP/mod-development-capture/scene.png" \
+            --size 1024x768 --tick 5 --mod-development --open-the-tools \
+            > "$RUNNER_TEMP/mod-development.json"
+          cat "$RUNNER_TEMP/mod-development.json"
+          jq -e '.developmentTools and .toolsQuadsDrawn > 0 and .toolsGlyphsDrawn > 0 and .steadyFrameBytes == 0' \
+            "$RUNNER_TEMP/mod-development.json"
       # Each native picture against this machine's own committed reference, through the helper the check job
       # uses: the build games ship as is held to the same stored bytes as every other build on this system.
       - name: Compare the native base capture with its reference
