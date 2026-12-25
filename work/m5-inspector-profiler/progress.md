@@ -388,3 +388,93 @@ green twice afterwards (`GREEN in 313.1s`). It belongs to the goal that wrote it
 T4, T6 and T7 no longer wait. The state query's constructor and parameters are declared beside the console's; `AskedState` and
 `DecimalNumberPrinter` are linked into the test project that compiles the sample's sources. The merge took `DrivenTicks.cs` past
 400 lines, so its screenshot half moved unchanged to `DrivenTicks.Screenshots.cs`, linked wherever the first file is.
+
+## T4, 2026-12-25: the tools' inspector browses stores, entities and defs of a running world
+
+The tools' pack gained a fourth panel. It asks the running game for state the one way a game or a mod can
+(`GameHost.QueueStateQuery`, T3), shows what the answer holds, and says which tick boundary that answer came
+from. What it shows: the ID table of everything the world holds, a page of one store's rows behind their own
+row numbers, one entity in every component it is in, and one def's fields each with the pack its value was
+written in. Every one of them is reached by a click on a widget the pack declares, with a state query typed
+into the panel's one field, so the whole inspector is driven by widget ID without graphics.
+
+**What went in.** `src/Economicon.DevTools/StateQueries.cs` is the seam over the host: one query outstanding,
+queued and left, the answer copied out on a later frame, and every way an asking can fail answered rather
+than thrown - a text that names no state, a store the world does not hold, an answer past the bytes the tools
+hold, and a game whose composition code bound no writer. `Inspector.cs` turns an answer into the listings,
+keyed on the answer's own `shape`. `ToolsView.Inspector.cs` holds the bound values and the four commands,
+because a screen is written against one view model and the tools share theirs.
+`packs/economicon.devtools/defs/inspector.json` is the panel.
+
+A def answer now carries the pack each field's value came from (questions.md, A3): `DefDatabase` keeps each
+def's own place and the positions its load bound - two references a slot, no copy - and `PackOfField` reads
+the pack off them, falling back to the def's own pack for a value it took from a parent def, as `econ content
+def` does. `docs/formats/state-query.md` says so.
+
+**Evidence.** `GREEN in 230.9s` (build, fast tests, guard scan). The tests that fail if this breaks:
+
+- `Write_OfADefAModPatched_SaysThePackEachFieldsValueCameFrom` (`Economicon.Sim.Tests`): a def one pack
+  declared and a mod patched answers `count` from the mod's pack and `label` from the pack that declared it.
+- `Inspector_AskedForAStore_ShowsThePagesRowsBehindTheirRowNumbersWithTheTotalAndTheNextPage`: sixteen rows
+  behind the line of column types, the first row's own value, and the page line with the total and the next.
+- `Inspector_PagingAMillionRowStore_LaysOutAndDrawsNoRowOutsideThePage`: the rows widget lays out the page's
+  sixteen lines and no more, forward and back walk the pages, and the frame a page deep in the store arrived
+  on laid out the inspector's own widgets and rebuilt that many glyph runs - not one per row.
+- `Inspector_AskedForAnEntity_ShowsEveryComponentItIsInWithTheirValues` and
+  `Inspector_AskedForADefAModPatched_ShowsEachFieldWithThePackItsValueCameFrom`.
+- `Inspector_OverAGameThatAnswersNoQuery_ShowsNothingAndSaysWhy`: a host whose session bound no state writer
+  leaves the inspector showing nothing. This is the test that fails if anything here ever reads a store
+  itself rather than through a boundary answer.
+- `Inspector_AskedForAStoreTheWorldDoesNotHold_SaysWhatItHoldsAndGoesOnAnswering`,
+  `Inspector_AskedForATextThatNamesNoState_SaysWhyWithoutAskingTheRun`,
+  `Inspector_WhileTheQueryFieldIsEmpty_AsksNothingAndLeavesWhatItShows`.
+- `AFrameOfTheTools_WithThemOpenAndOneConsoleLineRunPerFrame_AllocatesNothing` still passes with the
+  inspector in the screen: a frame it answered nothing in writes nothing.
+
+**Looked at, not only tested.** Served the sample base pack and asked it through `econ call world:query
+--query def/sample:thing-001`: all sixteen fields came back with `"pack":"sample"`. Took a snapshot and ran
+`econ inspect <snapshot> def/sample:thing-001 --pack ... --limit 6`, whose text says
+`0 path count kind whole value 1 pack sample`, so an agent reads the pack in both forms. Then drove the
+inspector itself and printed what its widgets show: the ID table naming the world's three stores and its
+defs, rows 16 to 31 of the million-row store after one click forward, `testinspect:coin long = 7` for the one
+entity, and a def of the tools' own pack whose patched field reads
+`text text Console, restyled by a mod [testpack.devtools-restyle]` beside six fields reading
+`[economicon.devtools]`.
+
+### Decision: how the inspector shows a store's rows (T4, 2026-12-25)
+**Options:** a table widget (`engine:table`) bound to rows, which lays out only the rows its area shows
+(`src/Economicon.UI/TableWidget.cs:9-10`, and `tests/Economicon.UI.Tests/ScrolledTableTests.cs:55-66` holds
+it to that); or a text listing of the page, as the tunables panel and the console transcript already are. A
+table's columns are fixed at compile time by its row struct, whose fields must each be `long` or `Fixed64`
+(`src/Economicon.Analyzers/ViewModelMembers.cs:199-236`), and the inspector must show any store of any
+module or mod: any number of columns, of whole numbers, exact fractions, content references and entity IDs.
+**Sources:** the two files above, read in this session, and the generator's own refusals.
+**Chosen:** the text listing. It fits every store shape, it is the same text an agent reads, and the page is
+the whole of what is laid out, so nothing outside it is laid out or drawn. A table of a fixed shape would
+either fit one store or need a row struct per store.
+
+### Decision: how much of an answer one page of the inspector shows (T4, 2026-12-25)
+**Options:** the host's own default page (`StateLimits`), which a host sizes for a tool reading over a
+socket; or a page the panel shows at a glance. **Chosen:** sixteen rows, fields or components
+(`StateQueries.RowsAPage`), which fills the panel's listing at the size the tools are drawn at and keeps an
+answer a few hundred bytes. Whoever wants more of a store at once reads the same query through `econ inspect`
+or the control API, which take their own limit. Goal.md leaves page sizes to agents.
+
+**Also changed, with reasons.**
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt`: `StateQueries` and its members, and `ToolsScreen`'s
+  constructor takes it. That is how a game's program hands the tools their way into its world; nothing was
+  removed.
+- `tests/Economicon.Cli.Tests/InspectDefJson.verified.txt` and `ServedDefJson.verified.txt`: both record the
+  intended format change, the `pack` on each field of a def answer.
+- The tools' four panels sit side by side under the time strip (`tools.json`), because a column of four
+  outgrew the window a game runs at and left the console's own buttons out of reach. The panel is 1500 by
+  712; the tests' window grew with it.
+- `tests/Economicon.DevTools.Tests` gained copies of `RegisteringModule` and `ContextSystem`, as
+  `Economicon.Persistence.Tests` holds copies: a test project cannot reference another, and the world the
+  inspector looks at is built in the tests that are about it.
+
+**Follow-ups (not tasks).**
+- The inspector shows a metric series in its rows listing, as the text of the answer: T6's plots are what
+  reads a series properly.
+- A def whose value came from a parent def reads as the child's own pack, which is what `econ content def`
+  says too. Saying "from its parent" would need the load's own positions, not the database's.

@@ -60,6 +60,15 @@ internal sealed class Inspector
     internal int? Next { get; private set; }
 
     /// <summary>
+    /// Whether what the inspector shows has moved since the tools last wrote it into their widgets: an
+    /// answer arrived, or an asking was refused before the run was ever told of it.
+    /// </summary>
+    internal bool Moved { get; private set; }
+
+    /// <summary>Takes what moved, so the next frame writes nothing until something moves again.</summary>
+    internal void TakeWhatMoved() => Moved = false;
+
+    /// <summary>
     /// Asks the run for <paramref name="query"/> from its first page. An empty query asks nothing; a query
     /// the run refuses leaves the reason in <see cref="Page"/>.
     /// </summary>
@@ -72,15 +81,6 @@ internal sealed class Inspector
 
         AskedFor(new string(query), from: 0);
     }
-
-    /// <summary>
-    /// Whether what the inspector shows has moved since the tools last wrote it into their widgets: an
-    /// answer arrived, or an asking was refused before the run was ever told of it.
-    /// </summary>
-    internal bool Moved { get; private set; }
-
-    /// <summary>Takes what moved, so the next frame writes nothing until something moves again.</summary>
-    internal void TakeWhatMoved() => Moved = false;
 
     /// <summary>
     /// Asks for the next page of whatever is on show. A page that reached the end of what it is of is asked

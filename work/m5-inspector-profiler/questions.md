@@ -126,3 +126,29 @@ kibibyte, which is what would happen if the host's one buffer started growing pe
 **To change it later:** a writer-taking overload of the engine's query API, and the host passing its own
 writer. Nothing about the queueing, the boundary or the refusals changes.
 
+
+## A8 (T4, 2026-12-25): The inspector shows a page of any store as text, not as a table of fixed columns
+**Question:** The inspector must browse any store of any module or mod. Does it show a store's page in the
+engine's own table widget, which lays out only the rows it shows, or as a text listing of the page?
+**Options:**
+- A text listing of the page. Fits a store of any number of columns of any type, is the same text `econ
+  inspect` prints, and the page is the whole of what exists in the tree, so nothing outside it is laid out or
+  drawn.
+- The table widget (`engine:table`). It virtualizes rows, but its columns are fixed at compile time by a row
+  struct whose every field must be a whole number or an exact fraction
+  (`src/Economicon.Analyzers/ViewModelMembers.cs:199-236`), and a store may hold content references and
+  entity IDs in any number of columns. One table would fit one store's shape.
+**Chosen:** the text listing, with the inspector asking for sixteen rows at a time. A test pages through a
+store of a million rows and shows the rows widget laid out the page's sixteen lines and nothing more.
+**To change it later:** the listing widgets in the pack become tables and the view model gains a row type per
+shape of store, or the table widget would have to take columns a source decides at run time.
+
+## A9 (T4, 2026-12-25): The tools' four panels sit side by side, so a window of a game's height shows them all
+**Question:** The tools' panel was a column of three; the inspector is a fourth, and a column of four is
+taller than the window a game runs at, which leaves the console's own buttons out of reach.
+**Options:** two columns side by side under the time strip (1500 by 712 in all); a taller panel the window
+scrolls, where a widget scrolled out of sight cannot be clicked by ID either; tabs, where only one tool is
+open at a time and the goal asks for a frame with every tool open.
+**Chosen:** side by side. It is a change to the pack's layout file alone, every tool stays open and reachable
+at once, and it fits the window height of any machine this engine targets.
+**To change it later:** the layout file; no code reads the panel's shape.
