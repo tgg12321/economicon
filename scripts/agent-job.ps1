@@ -16,6 +16,8 @@
 # https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_limit_information.
 #
 #   . scripts/agent-job.ps1; Enter-AgentJob            # put this process (and what it starts) in the job
+#   Enter-RunJob                                       # end everything this process starts when it ends itself
+#   Stop-RunLeftovers                                  # end what is still running of it now
 #   pwsh scripts/agent-job.ps1 -Show                   # print the processors agents get, and the job's members
 
 [CmdletBinding()]
@@ -169,11 +171,61 @@ namespace Economicon
             }
         }
 
-        /// The ids of the processes in the job, or none when it does not exist.
+        const int JobObjectExtendedLimitInformation = 9;
+        const uint LimitKillOnJobClose = 0x2000;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct ExtendedLimitInformation
+        {
+            public BasicLimitInformation Basic;
+            public ulong ReadOperations, WriteOperations, OtherOperations, ReadBytes, WriteBytes, OtherBytes;
+            public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemory, PeakJobMemory;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimitInformation info, int length);
+
+        [DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+
+        static IntPtr run;
+
+        /// Puts this process in a job of its own that Windows ends, with everything in it, when this process
+        /// ends for any reason: the only handle to it is this process's, and no child inherits it.
+        public static void EnterRun()
+        {
+            if (run != IntPtr.Zero) return;
+            IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            var limits = new ExtendedLimitInformation();
+            limits.Basic.LimitFlags = LimitKillOnJobClose;
+            if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref limits, Marshal.SizeOf(limits))
+                || !AssignProcessToJobObject(job, GetCurrentProcess()))
+            {
+                int error = Marshal.GetLastWin32Error();
+                CloseHandle(job);
+                throw new Win32Exception(error);
+            }
+            run = job;
+        }
+
+        /// The ids of the processes in this process's own job, itself included; none before EnterRun.
+        public static int[] RunMembers()
+        {
+            return run == IntPtr.Zero ? new int[0] : MembersOf(run);
+        }
+
+        /// The ids of the processes in the shared job, or none when it does not exist.
         public static int[] Members()
         {
             IntPtr job = OpenJobObjectW(JobAllAccess, false, Name);
             if (job == IntPtr.Zero) return new int[0];
+            try { return MembersOf(job); }
+            finally { CloseHandle(job); }
+        }
+
+        static int[] MembersOf(IntPtr job)
+        {
             const int capacity = 4096;
             int bytes = 8 + capacity * IntPtr.Size;
             IntPtr buffer = Marshal.AllocHGlobal(bytes);
@@ -189,7 +241,6 @@ namespace Economicon
             finally
             {
                 Marshal.FreeHGlobal(buffer);
-                CloseHandle(job);
             }
         }
     }
@@ -209,6 +260,30 @@ function Enter-AgentJob([int]$ProcessId = $PID) {
     $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
     if ((Test-Path (Join-Path $installer 'vswhere.exe')) -and -not (($env:Path -split ';') -contains $installer)) {
         $env:Path = $env:Path.TrimEnd(';') + ';' + $installer
+    }
+}
+
+# Everything this process starts from here on ends with it, however it ends: a test host, a build helper or a
+# program a session left behind cannot stay on the PC. Call it after Enter-AgentJob, whose job this one sits in.
+function Enter-RunJob {
+    if ($IsWindows) { [Economicon.AgentJob]::EnterRun() }
+}
+
+# Ends what this process started and has not finished, after giving it a moment to finish by itself (git tidies its
+# store in the background). For a point where nothing should be running. Gives the names of what it ended.
+function Stop-RunLeftovers([int]$GraceSeconds = 30) {
+    if (-not $IsWindows) { return }
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while (@([Economicon.AgentJob]::RunMembers() | Where-Object { $_ -ne $PID }) -and $clock.Elapsed.TotalSeconds -lt $GraceSeconds) {
+        Start-Sleep -Milliseconds 500
+    }
+    # Twice: a process may start another while it is being ended.
+    foreach ($pass in 1..2) {
+        foreach ($id in [Economicon.AgentJob]::RunMembers()) {
+            if ($id -eq $PID) { continue }
+            $left = Get-Process -Id $id -ErrorAction SilentlyContinue
+            if ($left) { $left.ProcessName; Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+        }
     }
 }
 
