@@ -65,7 +65,7 @@ public class MomentReportTests
         File.WriteAllText(report.Picture, "a picture");
         var beforeTheManifest = File.Exists(Path.Combine(report.Folder, MomentReport.FileName));
 
-        report.Finish(AMoment() with { Picture = new PictureOfTheMoment(91, 7, NotWritten: null) });
+        report.Finish(AMoment() with { Picture = new PictureOfTheMoment(91, 7, [], NotWritten: null) });
 
         Assert.Multiple(() =>
         {
@@ -173,7 +173,7 @@ public class MomentReportTests
     {
         var report = AReportOf(AMoment() with
         {
-            Picture = new PictureOfTheMoment(Frame: 0, ShownTick: null, "the window had drawn no frame"),
+            Picture = new PictureOfTheMoment(Frame: 0, ShownTick: null, Views: [], "the window had drawn no frame"),
             Save = null,
         });
 
@@ -188,6 +188,54 @@ public class MomentReportTests
                 Is.EqualTo(JsonValueKind.Null),
                 "a moment nothing was saved of holds no save at all");
             Assert.That(report.GetProperty("recentLog").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
+    /// <summary>
+    /// A frame draws every open view, and two of them may stand at different publications, so the one tick
+    /// they agreed on is not the whole of what the picture shows. The manifest names each view the picture
+    /// drew, and says how far the save's own tick is ahead of what was drawn, which is what stops a reader
+    /// taking the save for the state in the picture (goal.md, "Each completed report contains the evidence").
+    /// </summary>
+    [Test]
+    public void Finish_NamesTheViewsThePictureDrew_AndHowFarTheSaveIsAheadOfWhatWasDrawn()
+    {
+        var report = AReportOf(ACompleteMoment(), AllTheEvidence);
+
+        var views = report.GetProperty("picture").GetProperty("views");
+        Assert.Multiple(() =>
+        {
+            Assert.That(views[0].GetProperty("id").GetString(), Is.EqualTo("sample:world"));
+            Assert.That(views[0].GetProperty("shownTick").GetInt64(), Is.EqualTo(7));
+            Assert.That(views[1].GetProperty("id").GetString(), Is.EqualTo("sample:tools"));
+            Assert.That(
+                views[1].GetProperty("shownTick").ValueKind,
+                Is.EqualTo(JsonValueKind.Null),
+                "a view that drew no publication of its own still drew the picture");
+            Assert.That(
+                report.GetProperty("save").GetProperty("ticksAfterThePicture").GetInt64(),
+                Is.EqualTo(2),
+                "the save stands two ticks past the publication the picture drew");
+        });
+    }
+
+    /// <summary>
+    /// Where the picture drew no publication at all there is no distance to name: a reader is told the save's
+    /// own tick and nothing it could read as the state drawn.
+    /// </summary>
+    [Test]
+    public void Finish_WithAPictureThatDrewNoPublication_NamesNoDistanceBetweenItAndTheSave()
+    {
+        var report = AReportOf(
+            ACompleteMoment() with { Picture = new PictureOfTheMoment(91, ShownTick: null, [], null) },
+            AllTheEvidence);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("save").GetProperty("tick").GetInt64(), Is.EqualTo(9));
+            Assert.That(
+                report.GetProperty("save").GetProperty("ticksAfterThePicture").ValueKind,
+                Is.EqualTo(JsonValueKind.Null));
         });
     }
 
@@ -279,7 +327,12 @@ public class MomentReportTests
     /// <summary>A moment every piece of evidence reached: a picture, a save and the log beside them.</summary>
     private static MomentEvidence ACompleteMoment() => AMoment() with
     {
-        Picture = new PictureOfTheMoment(Frame: 91, ShownTick: 7, NotWritten: null),
+        Picture = new PictureOfTheMoment(
+            Frame: 91,
+            ShownTick: 7,
+            Views: [new ViewInThePicture(new NamespacedId("sample:world"), 7),
+                    new ViewInThePicture(new NamespacedId("sample:tools"), null)],
+            NotWritten: null),
         Save = new SaveOfTheMoment(Tick: 9, NotWritten: null),
         RecentLog = new RecentLogCopy(new RecentLinesKept(912, 4096, LinesNotKept: 5), NotWritten: null),
     };

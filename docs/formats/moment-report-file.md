@@ -47,8 +47,9 @@ reports beyond the twenty that are kept.
     "graphicsDriver": "32.0.12033.1030"
   },
   "note": "the till jammed when I clicked twice and the price went to 0",
-  "picture": { "file": "picture.png", "bytes": 2097152, "notWritten": null, "frame": 91, "shownTick": 7 },
-  "save": { "file": "save.esav", "bytes": 81920, "notWritten": null, "tick": 9 },
+  "picture": { "file": "picture.png", "bytes": 2097152, "notWritten": null, "frame": 91, "shownTick": 7,
+                "views": [ { "id": "sample:world", "shownTick": 7 }, { "id": "sample:tools", "shownTick": null } ] },
+  "save": { "file": "save.esav", "bytes": 81920, "notWritten": null, "tick": 9, "ticksAfterThePicture": 2 },
   "recentLog": { "file": "log.jsonl", "bytes": 65536, "notWritten": null,
                  "firstLine": 912, "lastLine": 4096, "linesNotKept": 5 }
 }
@@ -64,8 +65,8 @@ reports beyond the twenty that are kept.
 | `contentFingerprint` | The fingerprint of the content that was loaded, so a report can be matched against its own save or a replay. |
 | `machine` | The machine the run was on. A fact that could not be read is `null`. |
 | `note` | What the player typed, exactly as it was submitted: every line break and every character outside the basic plane, never trimmed. At most 256 UTF-16 units, which is what the note box holds; a longer note is refused and no report is written. |
-| `picture` | The picture beside the manifest, with `bytes` as a reader will find it. `frame` is the submitted frame it is of and `shownTick` the publication tick that frame drew, or `null` where it drew none. `file` is `null` with `notWritten` saying why where the capture failed; `frame` and `shownTick` are still there, because a request that could not capture still selected a frame. The whole field is `null` where no picture was asked for. |
-| `save` | The save beside the manifest, with its own `tick` - the tick the world had reached when its state was copied, at a boundary of the simulation's own **after** the picture was selected. It is a later state than the picture shows, and a reader must never read one as the other. `file` is `null` with `notWritten` where the save failed, and the whole field is `null` where none was asked for. |
+| `picture` | The picture beside the manifest, with `bytes` as a reader will find it. `frame` is the submitted frame it is of and `shownTick` the publication tick that frame drew, or `null` where it drew none or its views drew different ones. `views` names every view that frame drew, in the order it drew them, each with the publication it showed: that is what explains a frame whose views do not agree, where `shownTick` can say nothing. `file` is `null` with `notWritten` saying why where the capture failed; `frame`, `shownTick` and `views` are still there, because a request that could not capture still selected a frame. The whole field is `null` where no picture was asked for. |
+| `save` | The save beside the manifest, with its own `tick` - the tick the world had reached when its state was copied, at a boundary of the simulation's own **after** the picture was selected. It is a later state than the picture shows, and a reader must never read one as the other: `ticksAfterThePicture` says how far ahead it stands of the publication the picture drew, and is `null` where the picture drew none to measure from. `file` is `null` with `notWritten` where the save failed, and the whole field is `null` where none was asked for. |
 | `recentLog` | The log beside the manifest: `firstLine` and `lastLine` are the line numbers of the run's own log that reached the report, counting from one, and `linesNotKept` is how many fell off the front of the run's ring to make room for them. `file` is `null` with `notWritten` where no log reached the report, and the whole field is `null` where the run kept no ring at all. |
 
 Every file the manifest names is named by that name alone, beside the manifest and never by a path, which is

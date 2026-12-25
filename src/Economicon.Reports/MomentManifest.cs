@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Collections.Immutable;
 using System.Text.Json;
 
 namespace Economicon.Reports;
@@ -63,7 +64,7 @@ internal sealed class MomentManifest : IDisposable
         ReportJson.WriteMachine(_json, evidence.Machine, _private);
         _json.WriteString("note", _private.ReplacedIn(evidence.Note));
         WriteThePicture(evidence.Picture, files.Picture);
-        WriteTheSave(evidence.Save, files.Save);
+        WriteTheSave(evidence.Save, files.Save, evidence.Picture?.ShownTick);
         WriteTheRecentLog(evidence.RecentLog, files.Log);
         _json.WriteEndObject();
         _json.Flush();
@@ -89,10 +90,27 @@ internal sealed class MomentManifest : IDisposable
         // selected a frame.
         _json.WriteNumber("frame", picture.Frame);
         WriteTickOrNull("shownTick", picture.ShownTick);
+        WriteTheViews(picture.Views);
         _json.WriteEndObject();
     }
 
-    private void WriteTheSave(SaveOfTheMoment? written, long bytes)
+    // Each view the frame drew, with the publication it showed. Always an array, empty where the frame drew
+    // no view at all, so a reader never has to test whether the field is there.
+    private void WriteTheViews(ImmutableArray<ViewInThePicture> views)
+    {
+        _json.WriteStartArray("views");
+        foreach (var view in views.IsDefault ? [] : views)
+        {
+            _json.WriteStartObject();
+            _json.WriteString("id", view.Id.ToString());
+            WriteTickOrNull("shownTick", view.ShownTick);
+            _json.WriteEndObject();
+        }
+
+        _json.WriteEndArray();
+    }
+
+    private void WriteTheSave(SaveOfTheMoment? written, long bytes, long? shownTick)
     {
         if (written is not { } save)
         {
@@ -107,6 +125,10 @@ internal sealed class MomentManifest : IDisposable
         // The save's own tick, never the picture's: a state copied at a boundary after the frame was
         // selected is a later state than the one the picture shows (goal.md, "Each completed report").
         _json.WriteNumber("tick", save.Tick);
+
+        // How far the save stands past what the picture drew, which is the whole of what a reader has to
+        // know to tell the two apart. None where the picture drew no publication to measure from.
+        WriteTickOrNull("ticksAfterThePicture", shownTick is { } drawn ? save.Tick - drawn : null);
         _json.WriteEndObject();
     }
 

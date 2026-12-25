@@ -195,14 +195,12 @@ Economicon.Reports.MomentReport.Log.get -> string!
 Economicon.Reports.MomentReport.Picture.get -> string!
 Economicon.Reports.MomentReport.Save.get -> string!
 Economicon.Reports.PictureOfTheMoment
-Economicon.Reports.PictureOfTheMoment.Deconstruct(out long Frame, out long? ShownTick, out string? NotWritten) -> void
 Economicon.Reports.PictureOfTheMoment.Equals(Economicon.Reports.PictureOfTheMoment other) -> bool
 Economicon.Reports.PictureOfTheMoment.Frame.get -> long
 Economicon.Reports.PictureOfTheMoment.Frame.init -> void
 Economicon.Reports.PictureOfTheMoment.NotWritten.get -> string?
 Economicon.Reports.PictureOfTheMoment.NotWritten.init -> void
 Economicon.Reports.PictureOfTheMoment.PictureOfTheMoment() -> void
-Economicon.Reports.PictureOfTheMoment.PictureOfTheMoment(long Frame, long? ShownTick, string? NotWritten) -> void
 Economicon.Reports.PictureOfTheMoment.ShownTick.get -> long?
 Economicon.Reports.PictureOfTheMoment.ShownTick.init -> void
 Economicon.Reports.RecentLogCopy
@@ -258,3 +256,21 @@ static Economicon.Reports.SaveOfTheMoment.operator ==(Economicon.Reports.SaveOfT
 ~override Economicon.Reports.RecentLogCopy.ToString() -> string
 ~override Economicon.Reports.SaveOfTheMoment.Equals(object obj) -> bool
 ~override Economicon.Reports.SaveOfTheMoment.ToString() -> string
+Economicon.Reports.PictureOfTheMoment.Deconstruct(out long Frame, out long? ShownTick, out System.Collections.Immutable.ImmutableArray<Economicon.Reports.ViewInThePicture> Views, out string? NotWritten) -> void
+Economicon.Reports.PictureOfTheMoment.PictureOfTheMoment(long Frame, long? ShownTick, System.Collections.Immutable.ImmutableArray<Economicon.Reports.ViewInThePicture> Views, string? NotWritten) -> void
+Economicon.Reports.PictureOfTheMoment.Views.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.ViewInThePicture>
+Economicon.Reports.PictureOfTheMoment.Views.init -> void
+Economicon.Reports.ViewInThePicture
+Economicon.Reports.ViewInThePicture.Deconstruct(out Economicon.Core.NamespacedId Id, out long? ShownTick) -> void
+Economicon.Reports.ViewInThePicture.Equals(Economicon.Reports.ViewInThePicture other) -> bool
+Economicon.Reports.ViewInThePicture.Id.get -> Economicon.Core.NamespacedId
+Economicon.Reports.ViewInThePicture.Id.init -> void
+Economicon.Reports.ViewInThePicture.ShownTick.get -> long?
+Economicon.Reports.ViewInThePicture.ShownTick.init -> void
+Economicon.Reports.ViewInThePicture.ViewInThePicture() -> void
+Economicon.Reports.ViewInThePicture.ViewInThePicture(Economicon.Core.NamespacedId Id, long? ShownTick) -> void
+override Economicon.Reports.ViewInThePicture.GetHashCode() -> int
+static Economicon.Reports.ViewInThePicture.operator !=(Economicon.Reports.ViewInThePicture left, Economicon.Reports.ViewInThePicture right) -> bool
+static Economicon.Reports.ViewInThePicture.operator ==(Economicon.Reports.ViewInThePicture left, Economicon.Reports.ViewInThePicture right) -> bool
+~override Economicon.Reports.ViewInThePicture.Equals(object obj) -> bool
+~override Economicon.Reports.ViewInThePicture.ToString() -> string
