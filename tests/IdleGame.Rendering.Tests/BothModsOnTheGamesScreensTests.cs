@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
@@ -68,6 +69,7 @@ public sealed partial class BothModsOnTheGamesScreensTests
 
     private ScratchFolder _folder = null!;
     private string _codeMod = null!;
+    private string _codeModScreens = null!;
 
     /// <summary>
     /// Copies both halves of the committed C# mod into a folder of a modder's own and builds the half that
@@ -87,6 +89,11 @@ public sealed partial class BothModsOnTheGamesScreensTests
         Assert.That(build.ExitCode, Is.Zero, build.Output);
         _codeMod = Path.Combine(
             Path.GetDirectoryName(_folder.PathOf(ModProject))!, "bin", "Debug", "net10.0", "pack");
+
+        // The mod's other pack, which no build lays out: the screen it adds, its wording and the button it
+        // puts on the game's own screen. A pack of its own because a load that runs the simulation alone
+        // registers no screen def type.
+        _codeModScreens = _folder.PathOf(Path.Combine(ScreensFolder, "screens"));
     }
 
     [OneTimeTearDown]
@@ -229,12 +236,22 @@ public sealed partial class BothModsOnTheGamesScreensTests
             long.Parse(cells[1], CultureInfo.InvariantCulture));
     }
 
-    // Draws frames until the world has run further than it had, so the heap the mod fills has grown.
+    // Draws frames until the world has run further than it had, so the heap the mod fills has grown. Bounded
+    // the way a warm-up is: a simulation that published nothing more is a failure with a tick count in it,
+    // not a test that never ends.
     private static void PlayOn(IdleGameRun game)
     {
         var from = game.Readings.ShownTick;
+        var waited = Stopwatch.StartNew();
         while (game.Readings.ShownTick <= from + 1)
         {
+            if (waited.Elapsed >= Program.LongestPlay)
+            {
+                Assert.Fail(
+                    $"the world published no tick past {from + 1} in {Program.LongestPlay}: "
+                    + $"tick {game.Tick}, {game.Frames} frames drawn");
+            }
+
             game.Frame();
         }
 

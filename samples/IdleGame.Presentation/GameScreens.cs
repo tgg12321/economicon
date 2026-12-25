@@ -274,7 +274,6 @@ public sealed class GameScreens : IDisposable
     // widget opens in.
     private void ScreenIsNew()
     {
-
         _drawnWith = null;
         _laidOut = false;
     }

@@ -17,13 +17,14 @@ public sealed partial class BothModsOnTheGamesScreensTests
     private const string TheOrderOnIt = "idle.screens:sell";
 
     /// <summary>
-    /// Both mods as a player would install them: the data mod's two folders out of the checkout and the C#
-    /// mod as its own build laid it out.
+    /// Both mods as a player would install them, each in two packs: the data mod's two folders out of the
+    /// checkout, and the C# mod's built pack with the screens pack committed beside it.
     /// </summary>
     private ImmutableArray<string> BothMods() =>
     [
         Path.Combine(Worktree.Root, "samples", "IdleGameMod", "pack"),
         Path.Combine(Worktree.Root, "samples", "IdleGameMod", "screens"),
         _codeMod,
+        _codeModScreens,
     ];
 }

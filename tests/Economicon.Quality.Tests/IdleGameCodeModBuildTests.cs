@@ -53,20 +53,21 @@ public partial class IdleGameCodeModBuildTests
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
 
     // What the pack holds once the build has laid it out, in path order: the modder's manifest and content
-    // file as they are committed, and under code/ the one assembly the build produced.
+    // file as they are committed, and under code/ both assemblies the build produced.
     private static readonly string[] TheManifestTheContentAndTheAssembly =
     [
         Path.Combine("code", $"{ModFolder}.dll"),
         Path.Combine("code", $"{ScreensFolder}.dll"),
         Path.Combine("defs", "goods.json"),
-        Path.Combine("defs", "screens.json"),
-        Path.Combine("defs", "texts.json"),
         "pack.json",
     ];
 
     // The packs the content check reads, in the load order it puts them in: the mod depends on the game, and
-    // the game is the pack loaded right before it, so the mod's place is given as following it.
-    private static readonly string[] TheGameThenTheMod = ["idle", "idle.screens", "idle.code"];
+    // the game is the pack loaded right before it, so the mod's place is given as following it. The mod's
+    // screen comes last, in a pack of its own: a load that runs the simulation alone registers no screen def
+    // type, so the layout of a mod cannot sit in the pack the simulation reads.
+    private static readonly string[] TheGameThenTheMod =
+        ["idle", "idle.screens", "idle.code", "idle.code.screens"];
 
     // What a build of the mod's folder reads or writes as text: the project, the restore settings, the
     // sources, and the props, targets and asset files the restore generates from them.
@@ -223,7 +224,7 @@ public partial class IdleGameCodeModBuildTests
         Worktree.Root,
         BuildTimeout,
         "dotnet",
-        [Econ, "content", verb, TheGamesPack, TheGamesScreens, TheBuiltPack(), "--json"]);
+        [Econ, "content", verb, TheGamesPack, TheGamesScreens, TheBuiltPack(), TheModsScreens(), "--json"]);
 
     private static string[] PackIdsIn(JsonDocument report) =>
     [
@@ -250,6 +251,13 @@ public partial class IdleGameCodeModBuildTests
 
     /// <summary>The pack folder the build laid out beside the mod's build output.</summary>
     private string TheBuiltPack() => ThePackBuiltIn(_folder);
+
+    /// <summary>
+    /// The mod's second pack, as the modder's folder holds it: the screen it adds, its wording and the
+    /// button it puts on the game's own screen. Files alone, so no build lays it out and a player installs it
+    /// beside the built one.
+    /// </summary>
+    private string TheModsScreens() => _folder.PathOf(Path.Combine(ScreensFolder, "screens"));
 
     private static string ThePackBuiltIn(ScratchFolder folder) =>
         Path.Combine(Path.GetDirectoryName(folder.PathOf(ModProject))!, "bin", "Debug", "net10.0", "pack");

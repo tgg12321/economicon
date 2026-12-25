@@ -27,13 +27,17 @@ public partial class ContentValidateLayoutPackTests
             ],
             Fault: null),
 
-        // The C# mod's pack, which carries a screen of its own and the two assemblies the mod's build lays
-        // under it. As committed it holds neither: a pack that names an assembly it has not got is refused
-        // where it is read, before a screen of it is published at all. What the tool makes of the pack the
-        // build laid out, its own screen among them, is in IdleGameCodeModBuildTests, which builds the mod.
+        // The C# mod's screens pack: the screen it adds, bound to the view model its own assembly registers,
+        // and the button it puts on the game's workshops screen. It is read here with the pack that carries
+        // that assembly, which as committed holds no code at all - the build is what lays the assemblies in -
+        // so the run ends in that pack's fault and publishes no screen. What the tool makes of the mod once
+        // it is built, its own screen among the game's, is in IdleGameCodeModBuildTests.
         new(
-            "samplepacks/IdleGameCodeMod.Screens/pack",
-            ["samplepacks/IdleGame/pack", "samplepacks/IdleGameScreens", "samplepacks/IdleGameCodeMod.Screens/pack"],
+            "samplepacks/IdleGameCodeMod.Screens/screens",
+            [
+                "samplepacks/IdleGame/pack", "samplepacks/IdleGameScreens",
+                "samplepacks/IdleGameCodeMod.Screens/pack", "samplepacks/IdleGameCodeMod.Screens/screens",
+            ],
             ContentFaults,
             [],
             "file-not-in-pack"),

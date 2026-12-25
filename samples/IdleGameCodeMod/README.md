@@ -49,8 +49,9 @@ And in the folder beside this one, `../IdleGameCodeMod.Screens`:
 | `DeclaredScreens.cs` | The one line naming the screens the loader may make from this assembly. |
 | `../IdleGameCodeMod.Screens/pack/pack.json` | The manifest: who the pack is, what it needs, and the two assemblies it carries. |
 | `../IdleGameCodeMod.Screens/pack/defs/goods.json` | The mod's own content, in data, read like any other pack's files. |
-| `../IdleGameCodeMod.Screens/pack/defs/screens.json` | The mod's own screen, and the button on the game's screen that opens it. |
-| `../IdleGameCodeMod.Screens/pack/defs/texts.json` | Every line that screen says. |
+| `../IdleGameCodeMod.Screens/screens/pack.json` | The manifest of the mod's second pack, the one that carries no code. |
+| `../IdleGameCodeMod.Screens/screens/defs/screens.json` | The mod's own screen, and the button on the game's screen that opens it. |
+| `../IdleGameCodeMod.Screens/screens/defs/texts.json` | Every line that screen says. |
 
 ## What the mod adds
 
@@ -121,6 +122,12 @@ the one whose output holds every assembly: here that is `IdleGameCodeMod.Screens
 `IdleGameCodeMod`. Only one project of a mod may hold a `pack/` folder; a project without one lays out
 nothing.
 
+A screen, a style or a wording of your own goes in a **second pack**, with no code in it, as
+`../IdleGameCodeMod.Screens/screens` does here: a run that plays the simulation and draws nothing registers
+no screen def type, so a layout def beside your simulation content would be read as a def of an unknown type
+and refuse the whole load. That pack is files alone, so no build lays it out; a player installs it beside the
+one your build does.
+
 **5. Build the project that holds the pack.**
 
 ```
@@ -168,8 +175,8 @@ claim held, and 1 naming the first claim that did not, with a failure bundle bes
 ## The screen it adds
 
 The mod adds a screen of its own, `idle.code:salvage`, and a button on the game's workshops screen that
-opens it. Neither is built in code: `pack/defs/screens.json` says which widgets the screen holds, what they
-show and where they lead, exactly as the game's own screens are written.
+opens it. Neither is built in code: `screens/defs/screens.json` says which widgets the screen holds, what
+they show and where they lead, exactly as the game's own screens are written.
 
 What the code does is the part a file cannot: it registers the view model the screen reads
 (`idle.code:salvage-view`), fills it from the publication the ticked half declared, and hands the game the
@@ -179,8 +186,9 @@ for its own screens.
 The game knows none of the mod's IDs. It loads the packs, asks each one what screens it brings, registers
 what they say, and opens whatever screen a button names - the mod's screens going the way the game's own do.
 
-A screen of a pack is read and driven without a window like any other: `econ content validate` checks its
-layout and its bindings, and a game serves its widget tree and takes a click by widget ID.
+A screen of a pack is read and driven without a window like any other: `econ content validate`, given the
+game's screens pack and this mod's two, checks the layout and its bindings, and a game serves its widget tree
+and takes a click by widget ID.
 
 ## Make it your own
 
