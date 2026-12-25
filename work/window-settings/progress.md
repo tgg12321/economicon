@@ -942,3 +942,57 @@ beside it covers the other half, the run after the mod comes back.
 key each is on, or which of them the player moved - so this run's behaviour is visible to a test but not to an
 agent at the command line. It is the same shape of gap as the window state the round 1 notes list, and the
 cheap fix for both is one listing verb.
+
+---
+
+## 2026-12-25 — Adversary round 2 (commit eb426d1b)
+
+**Verdict: SHIP.** A confirmation round only: it checked round 1's two blocking fixes and swept nothing new,
+as the workflow doc's second round does. The fast check was green on its own clean worktree at `eb426d1b`
+(build 63.3s, fast tests 101.3s, guard scan 11.4s, GREEN in 176.1s); the only notes are the five
+`PublicAPI.Unshipped.txt` changes, each with its reason in the task entries above. Targeted runs:
+`Economicon.Platform.Tests` 35, `PlayerRebindingTests` 9/9, `FloorSettingsTests` 5/5, `LanguageSettingTests`
+5/5.
+
+**Finding 1 (T10) closed.** Round 1's three-run, one-folder, declare-after-read probe was re-run against this
+branch: the mod reads 3 at its declaration, the written file carries `testmod:rows` once, and the next run
+reads back the 7 the player set (round 1 read 3, with the ID twice). Reverting the production half of the fix
+(`PlayerSettings.cs:317`, `WhenOneIsDeclared?.Invoke(slot);` commented out) turns five tests red, among them
+`Save_AfterTheSettingOfAKeptValueWasDeclared_WritesItsIdOnceWithWhatThePlayerSetThisRun` with exactly round 1's
+symptom (`"testmod:colours": 7,\n "testmod:colours": 3` in the file, a fresh registry reading 1 where the
+player set 7), `FloorSettingsTests.Start_WithoutTheMod_...` and `LanguageSettingTests.UseTheLanguageSetting_...`.
+`Save_WithAModsSettingsStillDeclaredNowhere_...` stayed green under the fix, so the third acceptance item
+holds. The two deleted members strand nobody: `ReadWhatIsNowDeclared` has no reference left, and all eight
+call sites of `UseTheLanguageSetting` pass one argument.
+
+**Finding 2 (T11) closed.** The round 1 mutation (`InputBindings.Rebinding.cs:86` to `if (true)`), which had
+left five test projects green, now turns all three assertions of
+`Rebind_OfAnActionNoLoadedPackNames_LeavesThatKeyActingOnNothingUntilThePackIsBack` red. Not vacuous:
+`absent-mod:crouch` is the same ID the sibling test proves does act once a pack names it, and under the
+mutation the key names it.
+
+**Follow-ups from round 2 (not tasks; they go to the owner in the summary).** All three are agreed, and none is
+reached by anything in the repo or in a runnable binary, so by *Keep the goal the size it was approved at* they
+are follow-ups:
+- `PlayerSettings.WhenOneIsDeclared` is one assignable slot, so two `SettingsFile`s over one registry share it:
+  disposing the *later* one nulls the hook and leaves the earlier, still-live file with round 1's bug (the
+  adversary's probe shows `rows 3 → 7` and the ID twice). Nothing opens two files over one registry, and the
+  host, the CLI and the smoke check each open exactly one; `SettingsFile` is public API, though, so a game repo
+  could reach it. The fix is a list of hooks, or refusing a second file over a registry.
+- The `Dispose` un-hook branch (`SettingsFile.cs:174-177`) is right - the probes for both halves held, including
+  two files where the earlier is disposed first - but no committed test covers it: deleting it leaves the fast
+  check green. It becomes testable with the first follow-up.
+- Placing kept values moved from sorted-by-ID (the old `OrderBy`) to declaration order, so the refusal log lines
+  for several wrong-kind kept values can now come out in pack-load order rather than ID order. No state, no
+  listing and no file ordering changes: `List()` and the file writer both still sort.
+
+**On T9.** The adversary noted it is still open. That is what goal.md asks for: the owner's-PC timings "are
+never run early and never counted as passed. The goal can merge without them when everything else is done, and
+its summary lists them as open with command and budget." The summary does. Both check runs of this session also
+left the fast-test time limit unjudged (other programs used 40% and 65-71% of this PC), which is the same
+reason T9 waits for a quiet window.
+
+**The full check at finish.** Run on this PC because the goal changes what the graphics card draws (workflow
+doc, *Review once per goal*; CI draws in software): `GREEN in 1,345.3s` (build 135.6s, all tests 1,176.2s,
+guard scan 33.4s), same five `PublicAPI.Unshipped.txt` notes. No CI run exists on the branch - a push without a
+pull request starts nothing - so nothing has failed there; the pull request runs its own.
