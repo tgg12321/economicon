@@ -1586,3 +1586,87 @@ are the audio library's and are not this goal's.
 - `SampleScreenFailureTests` and `SampleScreenWithoutSdlTests` now both cover the unpublished screen name,
   from the two sides of the same refusal: with a device available and with none. Worth keeping as two; a
   later reader may think one redundant.
+
+## 2026-12-25 - T8: a data-only mod restyles and extends the screen, and CI draws it as a fifth case
+
+**What changed.** The sample screen can now be restyled, moved and extended by a pack that carries no code,
+and the modded screen is captured and compared in CI beside the four base cases.
+
+- *The base pack declares a theme* (`samples/SampleScreenPack/pack/defs/look.json`): `samplescreen:plain`
+  plus one `engine:ui-style` per widget kind on the screen. Every value is the engine's own `NeutralLook`
+  value written out, so the picture is unchanged and the twelve committed references stay valid; before the
+  theme the colours came from code, where a mod cannot reach them. `ScreenView` now takes a `ResolvedTheme`
+  and restyles the tree on every open.
+- *A press opens the screen its widget names* (A8): `engine:widget` gained an `opens` field, the screen load
+  reports a name no pack of the load declares with the pack, file and line, `WidgetTree.ScreenOpenedBy`
+  answers which screen a press on a widget opens, and the sample's `ScreenView.Click` opens it.
+  `ScreenLibrary.Load.cs` passed the 400-line limit, so its two "not there" reporters moved to the new
+  partial `ScreenLibrary.Names.cs`.
+- *The mod* (`samples/SampleScreenModPack`, `id: samplescreen.mod`, `dependencies: ["samplescreen"]`,
+  `carriesCode: false`): patches seven styles one field per line, moves `samplescreen:hold` out of the
+  toolbar into the notes tab, adds a list of its own bound to the published lines and a button that opens
+  `samplescreen.mod:notes`, a screen the mod declares with three widgets of its own, and ships its own `.ttf`
+  at the base pack's font path so the whole screen is laid out in another face (A9).
+- *The run loads it on request*: `--variant base|modded` (`SampleScreenArguments`), the packs and load order
+  from the new `SampleScreenPacks`, and the report says which variant it drew.
+- *CI*: a fifth `modded` case in `.github/sample-screen-capture.ps1` (drawn at the full-HD specification, so
+  the mod is the whole difference between the two pictures), its capture, comparison and upload steps in
+  `ci.yml`, and the helper now refuses a run whose report names another variant.
+
+**Evidence.**
+- `scripts/check.ps1` GREEN after each of the five commits; the last, `GREEN in 161.2s`
+  (`[ok] build`, `[ok] tests (fast)`, `[ok] guard scan`).
+- The theme is pixel-neutral, measured not assumed: the full-HD capture before and after the theme was
+  `sha256 0cce79f0d0a2db3f5dcd4a4967ef6b703b54044fb4287c2b3247153b3c09a64d of 87282 bytes` both times.
+- New tests: `ScreenOpenedByAPressTests` (5, the engine piece, including the load fault with its line),
+  `SampleScreenLookTests` (12, every widget's resolved colour held to the neutral value, so a careless base
+  colour edit that would invalidate the references is red), `SampleScreenModPackTests` (10, the moved
+  widget's new parent, the mod's list showing the published lines, the `opens` field in the tree, a click on
+  the mod's button by ID opening the mod's screen, four patched colours, the font coming from the mod's pack
+  at the base pack's path, and the heading laying out to another width), `SampleScreenModPackValidateTests`
+  (10, the content tool over both packs and over the mod alone).
+- **A change to the mod's colours turns the modded comparison red and leaves the base one green**, measured
+  here with the real comparator. One mod style colour moved by one step (`#4b6b32` to `#4b6b33`) and both
+  cases recaptured with the capture helper: `compare-pictures` on the modded pair is `exact-pixels`,
+  tolerance 0, `50516 of 2073600 pixels differ, largest channel difference 1`, verdict `PixelsDiffer`, exit
+  1; on the base pair, `0 pixels differ`, verdict `Same`, exit 0. The base picture's sha256 was identical
+  across the change (`0cce79f0...`), the modded picture's was not (`31324968...` to `9ddd9667...`).
+
+**What was looked at, not only the tests.** The real program was run as the modded variant
+(`--variant modded --capture --tick 10`): the report says `"packs":["samplescreen","samplescreen.mod"]`,
+`"variant":"modded"`, `"widgets":18`, and the picture shows the mod's green buttons and table, the yellow
+heading, the red chart grid, the heavier face, the moved button gone from the toolbar and the mod's own
+button in its place. `econ content validate` was run by hand over both packs (exit 0, packs in load order)
+and over the mod alone (exit 1, `ordering samplescreen.mod/pack.json:13:20: missing-dependency`), and
+`econ content def` names each patched field against the mod's own file and line
+(`surface text #4b6b32 at samplescreen.mod defs/changes.json:22`).
+
+**The three modded reference pictures wait on a run, as T7's did.** A reference can only be a runner's own
+uploaded artifact, and the capture step that draws it is in this commit, so the pictures cannot exist before
+a run of this branch. The next run draws and uploads `screen-<machine>-modded.png` on all three machines; its
+three modded comparison steps are red until those pictures and their provenance are committed, exactly as the
+first run's four base cases were (Q1). Nothing else is outstanding: the fifth case is wired, tested over the
+workflow, and its red-on-change behaviour is measured above.
+
+**The committed provenance now records the variant.** The helper names the variant on every case, so each of
+the twelve provenance files gained `"variant": "base"` and `--variant base` in its recorded arguments. The
+pictures are untouched and their sha256 and byte counts still answer for them; `--variant base` is the
+default, so the recorded command still draws the same picture.
+
+**Notes for review this change added**, with the reason for each:
+- `.github/sample-screen-capture.ps1`, `.github/sample-screen-comparison.ps1`, `.github/workflows/ci.yml`:
+  the fifth case's capture, comparison and upload steps, and the helper's new variant check.
+- `.github/sample-screen-references/*.provenance.json` (12 files): the variant, as above.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `WidgetDef.Opens`, `ButtonWidget.Opens`,
+  `WidgetType.OpensAScreen`, `WidgetType.ScreenItOpens` and `WidgetTree.ScreenOpenedBy`, the engine piece A8
+  records.
+- `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt`: `ScreenView`'s theme parameter and `Open`,
+  and the `SampleScreenPacks` the run and its tests load packs through.
+
+**Follow-ups noticed** (not tasks):
+- Nothing in the repo draws text from `ThemeArt`, so a theme cannot style a font (A9). If a game wants a font
+  per widget kind, that is an engine capability of its own with its own budget.
+- The mod's list is 700 px tall at 56 px rows, so it shows 13 of the 16 published lines. That is the layout
+  the mod asked for, not a defect; a reader may expect all 16.
+- `SampleScreenPacks` is public so the sample's tests can load the same roots in the same order. If a later
+  sample needs the same, it is the place to put it.

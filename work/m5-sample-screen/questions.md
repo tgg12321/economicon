@@ -187,6 +187,11 @@ comparison steps on each machine must be red. It is never merged.
 The Mac was refused a runner on its first attempt and ran at the second, in the same run: it drew all four cases on
 Metal and uploaded them. Fetching a runner's uploaded files is still outside a session's set of commands, so the
 orchestrator downloads those four the way it downloaded the Windows and Linux ones.
+T8 (2026-12-25) added a fifth case, the modded screen, to the same capture, comparison and upload steps, so the
+same mechanism covers it: the next run of this branch draws and uploads `screen-<machine>-modded.png` on all three
+machines, and its three modded comparison steps are red (`The reference picture ... is not there.`) until those three
+pictures are committed with their provenance, exactly as the first run's four were. The deliberate-red proof for the
+modded case was measured locally instead, with the real comparator (progress.md, T8).
 
 ## A7 (T7, 2026-12-25): Owner review: a captured picture is now of one tick, with the chart's whole history
 **Question:** A capture of the screen gave a different picture nearly every time it was taken, because the
@@ -202,3 +207,47 @@ follows how big the picture is.
 **To change it later:** one clock given to the simulation and one loop in the sample's own program
 (`samples/SampleScreen.Run/SampleScreenRun.cs`); nothing in the engine and nothing in the pack. Every stored
 reference would have to be taken again, because the pictures would change.
+
+## A8 (T8, 2026-12-25): Owner review: a button can name the screen a press on it opens
+**Question:** The goal's data-only mod has to add "a button of its own that opens a second screen the mod
+declares". A mod carrying no code cannot add a view-model command, and a button's `command` field must name
+one (`ScreenLibrary.Load.cs`, the command/view pairing), so before this task nothing in the engine let data
+say "pressing this opens that screen". `WidgetTree.Navigate` is focus movement between widgets, not screens.
+**Options:**
+- *A widget field naming the screen a press opens* (`opens` on `engine:widget`, chosen). The load checks the
+  name against the screens every pack of the load declares and reports the pack, file and line when it names
+  none; `WidgetTree.ScreenOpenedBy` answers which screen a press on a widget opens, and the host opens it.
+  Any widget kind can answer (a mod's own kind included), and the field reaches every pack, not the sample.
+- *A command the sample's view model exposes* ("open this screen", taking the screen's ID). No engine change,
+  but then screen navigation is each game's own code and a data-only mod of another game cannot reach it -
+  a feature a mod cannot reach is unfinished (CLAUDE.md, moddability).
+- *A screen-stack or router type in the engine* (push, pop, back). Much more surface for the one thing this
+  goal needs, and the goal's screen has no history or back behaviour to design against.
+**Chosen:** the widget field. It is the smallest piece that makes the goal's item reachable from data, it is
+checked at load like every other name the content database resolves, and it keeps navigation in the engine
+where every game and every mod gets it (goal.md: fix a missing engine piece in the engine, never in the
+sample). `ScreenOpenedBy` returning null means "this press opens no screen", so nothing else changed.
+**To change it later:** the field is public API on `WidgetDef` and `ButtonWidget` plus one method on
+`WidgetTree`; dropping it would mean removing those, the load check and its five tests, and the mod's button
+would need another way to reach a second screen. A stack or router could be built over the field later
+without changing it, since the field says only which screen a press names.
+
+## A9 (T8, 2026-12-25): Owner review: the mod replaces the screen's font with its own file
+**Question:** The goal asks the mod to patch "the screen's colours and its font". The colours are style
+fields the mod patches through the theme. For the font, the question was whether to make a theme style carry
+a font and wire that through the draw path, or to use pack layering: the mod ships a font file at the same
+path the base pack's font lives at, so the layered pack lookup resolves the mod's copy.
+**Options:**
+- *The mod ships its own file at the base pack's font path* (chosen). This is the mechanism the engine
+  already has and tests (`FontLibrary.RegisterFromPacks` through `packs.Lookup`, proved in
+  `tests/Economicon.UI.Tests/PackFontTests.cs`), and the scene sample's data mod already replaces art this
+  way. No engine change; the mod carries data only.
+- *A font named by a theme style* (`ThemeArt` holds per-style art already, but nothing in the repo draws
+  text from it). That would mean carrying a face per style through layout and the text pipeline - a sizeable
+  engine change, with its own budget and allocation work, for a goal item the layering mechanism already
+  meets.
+**Chosen:** pack layering. The modded capture is drawn with the mod's face, and a test holds the registered
+font's file to the mod's pack at the base pack's path, so the replacement is proved rather than assumed.
+**To change it later:** nothing is in the way. Styling a font per widget would be a new engine capability on
+top of this one; the mod would then name a face instead of shipping a file, and the theme patch would grow a
+field. The mod's own `.ttf` and its licence files would be removed.

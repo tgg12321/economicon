@@ -1,3 +1,3 @@
-**Now:** Pictures proved on all three machines; 2 of 11 steps left, the mod and the shipped build
-**Health:** on-track
-**Updated:** 2026-12-25T10:59:57Z
+**Now:** The mod restyles and extends the screen; its three pictures wait on a check you start
+**Health:** slowed
+**Updated:** 2026-12-25T12:25:26Z
