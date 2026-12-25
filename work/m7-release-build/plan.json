@@ -169,7 +169,7 @@
         "progress.md records the check run and replaces the T8 note that the second game is packed for Windows only"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

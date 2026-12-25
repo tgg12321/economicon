@@ -718,7 +718,8 @@ for the one-line path fix above. No test was removed, renamed or skipped and not
 
 Follow-ups noticed, not done here: `docs/formats/` is where the release build's doc went, and nothing indexes
 that folder, so a reader finds it by name; the second game is packed for Windows only, because this PC can
-start what it packs and the step's own refusals cover the other two systems (T5 packs all three in CI); and
+start what it packs and the step's own refusals cover the other two systems (T5 packs all three in CI)
+- *wrong, and done in T11: on a Linux or macOS runner that start ran nothing at all*; and
 the small game's publish rebuilds the engine for `win-x64` into the worktree's own `bin/`, as the idle pack
 test already does, which is a few seconds of the slow tier a shared published engine would save.
 
@@ -911,3 +912,68 @@ Follow-ups noticed, not done here:
   held against a 262144 bound) while other programs used 77% of this PC, and passed on its own and in the two
   later full runs. An allocation bound that moves with what else the PC is doing is worth a look, in the audio
   goal rather than this one.
+
+## 2026-12-25 - T11: pack the second game for the system the test runs on
+
+The third of the adversary's three findings. `ASecondGameFromItsOwnRepo` packed for `win-x64` on every
+machine and then *started what it packed*, so on the ubuntu-latest Quality job and the macOS nightly check
+the one test that proves a download runs where no SDK is within reach was handing a Windows program to
+`exec`. It never ran the build; it never could.
+
+What the fixture now asks for is the system it is on. `ThisMachine` gained `PackedSystem` (`win-x64`,
+`linux-x64` or `osx-arm64`, mapped from the trail it already builds, and a clear refusal for a machine
+outside the three the release job packs for) and `ProgramNamed`, which adds `.exe` only on Windows. The
+fixture packs with the first and looks for the program, and starts it, under the second.
+`APackedWindowsBuild` still packs `win-x64` everywhere on purpose and starts nothing: what it is read for is
+the files it holds and the names inside them, which any machine can pack. Its comment said "the one this
+machine can also run", which was the thinking behind the bug, and now says why no machine has to run it.
+
+The second half was the environment that start runs in. `WithoutAnSdk.OnThePath` takes every folder holding a
+dotnet off the path, and on Linux and macOS that folder (`/usr/bin`, `/usr/local/bin`) is where pwsh lives
+too, so `ReleaseStartTests` - four tests that run the release script through pwsh in exactly that environment
+- had nothing left on the path to start. Keeping the folder was not an option: it would leave the SDK within
+reach and the whole environment is the only thing those tests prove anything with. They now start
+`WithoutAnSdk.Shell`, pwsh by its full path, read off the real path before it is stripped. Chose the full
+path over putting the folder of the resolved pwsh back on the path: the full path is right whichever way the
+operating system resolves a bare name, where re-adding a folder depends on pwsh being a symlink out of the
+folder it shares with dotnet and silently re-admits a dotnet where it is not.
+
+Tests, all in `tests/Economicon.Quality.Tests`:
+
+- `WithoutAnSdkTests.OnThePath_StartsTheShellAndLeavesNoDotnetWithinReach` (slow): starts the shell in the
+  environment and prints what `Get-Command dotnet` finds there. It printed `no dotnet`; the same command run
+  against this machine's own path prints `C:\Program Files\dotnet\dotnet.exe`, so the test is red if either
+  half breaks - the shell not starting, or a dotnet still being in reach.
+- `WithoutAnSdkTests.FoundOnThePath_AProgramInAFolderOnIt_IsThatFilesFullPath` and
+  `..._AProgramNoFolderOnItHolds_SaysSoByName` (fast): the lookup itself, over a scratch folder, so it works
+  the same on all three systems.
+- `ReleaseBuildStepsTests.TheSystemAMachineRunningTheseTestsPacksFor_IsOneTheReleaseJobPacksFor`: ties
+  `PackedSystem` to the matrix, so a machine the release job does not pack for cannot quietly pack for
+  something else.
+- `ASecondGameFromItsOwnRepo` itself is the acceptance test, and on Linux and macOS it is also the one that
+  was broken: 2 tests, 30 s on this PC, green.
+
+Looked at it rather than only at the tests: packed the idle game by hand for `linux-x64` from this Windows
+PC and read the folder. The program is `IdleGame.Run` with no extension, `libSDL3.so` is beside it, the
+report says `{"system":"linux-x64",...}` and the readme opens with "Open a terminal in this folder and run
+./IdleGame.Run". That is the step agreeing with `ProgramNamed` on the system this machine cannot itself run,
+which is the part no test here can show.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 362.9s (other programs used 77% of this PC), and
+again after the one rewording below. `dotnet test tests/Economicon.Quality.Tests --filter` over
+`ReleaseStartTests` and `ASecondGameFromItsOwnRepo`: `Passed! - Failed: 0, Passed: 6`; over
+`WithoutAnSdkTests` and the matrix test: `Passed! - Failed: 0, Passed: 4`.
+
+No settings, CI, golden or public-API file changed, so this task adds no "Notes for review" line. The first
+run of the check did add one: the guard reads `[`...`Ignore` as a skipped test, and the shell command the new
+test runs said `-ErrorAction Ignore` inside a C# collection expression. Rewritten as
+`try { ... -ErrorAction Stop } catch { ... }`, which is the same probe and no note - a note nobody needs is
+worse than none.
+
+Follow-ups noticed, not done here:
+
+- `ProgramNamed` is used both for the packed program and for finding pwsh on the path. It is the same rule
+  (only Windows programs carry `.exe`), but the second reading is not what its name says.
+- `WithoutAnSdk.Shell` is read once when the type is first used, so a machine with no pwsh fails every test
+  that touches the type with a wrapped `FileNotFoundException` rather than only the ones that start a shell.
+  Nothing in the repo runs without pwsh; the gate itself is a pwsh script.
