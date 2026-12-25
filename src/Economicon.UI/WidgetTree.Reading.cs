@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.UI;
 
 // What a reader of the screen asks every widget, whatever kind it is: what it says, whether it is turned on
@@ -17,6 +19,19 @@ public sealed partial class WidgetTree
         ThrowIfNotAWidget(widget);
         var type = _types.TypeOf(_widgets[widget].Kind);
         return type is null ? default : type.TextOf(this, widget);
+    }
+
+    /// <summary>
+    /// The screen a press on a widget asks to be opened (<see cref="WidgetDef.Opens"/>), or null where its
+    /// file named none and for every kind that opens no screen at all. Whoever owns the screens reads this
+    /// off the widget a click or an activation landed on and opens that screen between frames: building a
+    /// screen reads the loaded defs and allocates, so it is never the tree's own step
+    /// (design section 4.2).
+    /// </summary>
+    public NamespacedId? ScreenOpenedBy(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _types.TypeOf(_widgets[widget].Kind)?.ScreenOpenedBy(this, widget);
     }
 
     /// <summary>

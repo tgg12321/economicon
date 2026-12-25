@@ -1,0 +1,65 @@
+﻿// SPDX-License-Identifier: AGPL-3.0-only
+// Every line the idle game's screens say. A widget names one of these by ID and this file words it, so a
+// mod that patches a wording, or a pack that adds a language, changes what the player reads.
+//
+// A wording with braces in it has that value filled from the game's own numbers: the name inside the braces
+// is the name of the reading it is filled from.
+[
+  { "type": "engine:ui-language", "id": "idle.screens:english", "code": "en", "isDefault": true },
+
+  { "type": "engine:ui-text", "id": "idle.screens:workshops-heading.en",
+    "text": "idle.screens:workshops-heading", "language": "en", "value": "Workshops" },
+  { "type": "engine:ui-text", "id": "idle.screens:upgrades-heading.en",
+    "text": "idle.screens:upgrades-heading", "language": "en", "value": "Upgrades" },
+  { "type": "engine:ui-text", "id": "idle.screens:yard-heading.en",
+    "text": "idle.screens:yard-heading", "language": "en", "value": "The yard" },
+  { "type": "engine:ui-text", "id": "idle.screens:purse.en",
+    "text": "idle.screens:purse", "language": "en", "value": "Coins: {Purse}" },
+  { "type": "engine:ui-text", "id": "idle.screens:buy-workshop.en",
+    "text": "idle.screens:buy-workshop", "language": "en", "value": "Build a workshop" },
+  { "type": "engine:ui-text", "id": "idle.screens:save-game.en",
+    "text": "idle.screens:save-game", "language": "en", "value": "Save the game" },
+  { "type": "engine:ui-text", "id": "idle.screens:carrying-on.en",
+    "text": "idle.screens:carrying-on", "language": "en",
+    "value": "Carrying on from where you left off: {SecondsCaughtUp} of {SecondsAway} seconds" },
+  { "type": "engine:ui-text", "id": "idle.screens:stop-carrying-on.en",
+    "text": "idle.screens:stop-carrying-on", "language": "en", "value": "Stop carrying on" },
+  { "type": "engine:ui-text", "id": "idle.screens:buy-upgrade.en",
+    "text": "idle.screens:buy-upgrade", "language": "en", "value": "Buy the upgrade" },
+  { "type": "engine:ui-text", "id": "idle.screens:restart.en",
+    "text": "idle.screens:restart", "language": "en", "value": "Start over" },
+
+  { "type": "engine:ui-text", "id": "idle.screens:market-heading.en",
+    "text": "idle.screens:market-heading", "language": "en", "value": "Market" },
+  { "type": "engine:ui-text", "id": "idle.screens:price.en",
+    "text": "idle.screens:price", "language": "en", "value": "A unit sells for {ShownPrice}" },
+  { "type": "engine:ui-text", "id": "idle.screens:sell.en",
+    "text": "idle.screens:sell", "language": "en", "value": "Sell a unit" },
+  { "type": "engine:ui-text", "id": "idle.screens:switch-auto-sell.en",
+    "text": "idle.screens:switch-auto-sell", "language": "en", "value": "Switch selling on its own" },
+
+  { "type": "engine:ui-text", "id": "idle.screens:settings-heading.en",
+    "text": "idle.screens:settings-heading", "language": "en", "value": "Settings" },
+  { "type": "engine:ui-text", "id": "idle.screens:interface-scale.en",
+    "text": "idle.screens:interface-scale", "language": "en",
+    "value": "Interface size: {InterfaceScaleInForce} per cent" },
+  { "type": "engine:ui-text", "id": "idle.screens:window-size.en",
+    "text": "idle.screens:window-size", "language": "en", "value": "Window size: {WindowSizeInForce}" },
+  { "type": "engine:ui-text", "id": "idle.screens:next-window-size.en",
+    "text": "idle.screens:next-window-size", "language": "en", "value": "The next window size" },
+  { "type": "engine:ui-text", "id": "idle.screens:window-mode.en",
+    "text": "idle.screens:window-mode", "language": "en", "value": "Window: {WindowModeInForce}" },
+  { "type": "engine:ui-text", "id": "idle.screens:next-window-mode.en",
+    "text": "idle.screens:next-window-mode", "language": "en", "value": "The next way to fill the screen" },
+  { "type": "engine:ui-text", "id": "idle.screens:key.en",
+    "text": "idle.screens:key", "language": "en", "value": "{ActionInForce} answers to {KeyInForce}" },
+  { "type": "engine:ui-text", "id": "idle.screens:next-action.en",
+    "text": "idle.screens:next-action", "language": "en", "value": "Another key" },
+  { "type": "engine:ui-text", "id": "idle.screens:next-key.en",
+    "text": "idle.screens:next-key", "language": "en", "value": "Move it on" },
+  { "type": "engine:ui-text", "id": "idle.screens:put-the-key-back.en",
+    "text": "idle.screens:put-the-key-back", "language": "en", "value": "Put it back" },
+  { "type": "engine:ui-text", "id": "idle.screens:when-the-change-acts.en",
+    "text": "idle.screens:when-the-change-acts", "language": "en",
+    "value": "That change takes effect {WhenTheChangeActs}" }
+]

@@ -69,6 +69,10 @@
     -->
     <Content Include="../../samples/*/pack/**/*.json" Exclude="../../samples/SampleBasePack/pack/**/*.json"
              LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the ones a game ships as its own content rather than as a mod over it, which sit in the sample
+         folder itself instead of a pack folder inside it. -->
+    <Content Include="../../samples/*/pack.json;../../samples/*/defs/**/*.json"
+             LinkBase="samplepacks" CopyToOutputDirectory="PreserveNewest" />
     <!-- The committed look-and-wording packs, copied the same way, so the content verb reads the themes and
          texts a game's own pack and a data mod beside it would ship (work/m5-themes-text, T9). -->
     <Content Include="../../testmods/packs/testpack-themes-base/**/*"

@@ -14,6 +14,9 @@
   <ItemGroup>
     <Content Include="pack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/IdleGame/pack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The pictures the pack's art IDs name, on the path the texture loader derives from an ID. -->
+    <Content Include="pack/**/*.png" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGame/pack/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
