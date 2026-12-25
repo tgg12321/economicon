@@ -959,6 +959,7 @@ Economicon.UI.ScreenReads.WidgetsAnswered.get -> long
 Economicon.UI.ScreenReload
 Economicon.UI.ScreenReload.Begin(Economicon.UI.WidgetTree! showing, Economicon.UI.IFontFace! face, int pixelSize) -> bool
 Economicon.UI.ScreenReload.IsBuilding.get -> bool
+Economicon.UI.ScreenReload.IsWaitingToGoOnView.get -> bool
 Economicon.UI.ScreenReload.PutOnViewWhatWasBuilt(Economicon.UI.ScreenBindings? bindings = null) -> Economicon.UI.WidgetTree?
 Economicon.UI.ScreenReload.Reloads.get -> int
 Economicon.UI.ScreenReload.ScreenReload(Economicon.UI.ScreenLibrary! screens, Economicon.Core.NamespacedId screen, System.Action<System.Action!>? inTheBackground = null) -> void

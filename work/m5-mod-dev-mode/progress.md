@@ -246,3 +246,70 @@ Added: reading the packs again into the libraries a frame draws from, resolving 
 wording off the frame thread, and the one frame that puts both in use. Not reused: `ReloadPreparation`
 itself. It builds a `DefDatabase` candidate and measures it against `ReloadLimits`, which a presentation
 reload needs neither of - no tick boundary and no fingerprint (goal.md, *Decisions already made*).
+
+## 2026-12-25 - T3: Reload a screen's layout while that screen is open
+
+A screen that is open is now built again out of a layout file saved while it ran, off the frame thread, and
+one frame puts the tree built again on view with the focus, the scroll positions and the typed lines of the
+widgets the edit left alone still in it. The tools' own screen goes down the same path, their pack being pack
+content like any other.
+
+**What was built.**
+- `src/Economicon.UI/ScreenReload.cs`: `Begin` takes what the widgets of the tree on view are keeping and
+  hands the build to a thread of its own; `PutOnViewWhatWasBuilt` binds what the build left and answers the
+  tree to draw from then on, or null. `IsWaitingToGoOnView` is what a caller asks before it makes the
+  bindings that frame will bind through, so a frame with nothing waiting allocates nothing. `Reloads` and
+  `IsBuilding` are the counts a game shows beside its others.
+- `src/Economicon.UI/KeptWidgets.cs` (internal): the focus, every scroll offset and every field's line, caret
+  and unread change, each by widget ID. `ScreenLibrary.BuildAgain` carries it and `BuiltScreen.Bind` puts it
+  back as its last step, after the bindings have shown each field the view model's own value.
+- `src/Economicon.UI/ScreenLibrary.Kinds`: the widget kinds a tree of one of its screens must be made with.
+- `src/Economicon.DevTools/ToolsScreen`: `BuildItAgain` and `PutOnViewWhatWasBuiltAgain`, and the tools' tree
+  is now made of the library's kinds rather than of a set of its own.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 137.5s (build 60.7s, fast tests 71.7s, guard
+scan 5.1s). New tests: `ScreenReloadTests` (7), `ScreenReloadAllocationTests` (2), `ToolsScreenReloadTests`
+(3), and `PresentationReloadOverARealFolderTests.SomethingWasSaved_WhenAnEditorSavesALayoutFile_ReachesTheScreenThatIsOpen`
+(slow). The two state tests were watched failing with the carry-over switched off, and pass with it.
+
+**Measurements.** A real editor save of a layout file reached the open screen in **297 ms** on this PC (the
+slow test prints it), of which 250 ms is the watcher's own quiet window; the budget is one second. The frames
+a build runs under allocate **0 bytes** over 2,000 measured frames, and so do the frames with nothing waiting.
+The one frame that binds the tree built again is not held to zero: it makes that screen's bindings and its
+widgets' state, which is what opening a screen costs, and it happens once per reload rather than per frame.
+
+**What was looked at.** `econ content validate packs/economicon.devtools --json` reads the tools' pack clean
+(36 engine defs, every field with its pack, file and line). The same verb over a copy of that pack whose
+console layout names a kind nothing registers answers `1 fault` and
+`economicon.devtools/defs/console.json:21:52: unknown-widget-kind: ...`, which is the stage a reload runs and
+the pack, file and line a saved mistake is reported with.
+
+**Decisions.**
+- Chose a fresh tree per reload over emptying and filling the tree on view: `ScreenLibrary.Build` empties its
+  tree and leaves it refusing to be laid out or drawn until it is bound, so a build off the frame thread into
+  the tree being drawn would throw out of every frame it ran under. Taking the contents over afterwards is no
+  better: `BoundValues` keeps the tree each bound command belongs to, so widgets bound against one tree may
+  not be moved into another. `src/Economicon.Cli/ScreenOpenUnderLoad.cs:308` already builds into a tree of its
+  own, so this is the path the repo had.
+- Chose to put the kept state back at the end of `Bind` over leaving it to the caller: a bound field is shown
+  the view model's value while it binds, so anything put back before that would be written over.
+- The caret and the field's unread change go back with the typed line, beyond the three the goal names
+  (goal.md, *Agents decide*): a player mid-word would otherwise find the caret at the end of the line and the
+  game's view would never read what they had typed.
+- `ToolsScreen` took an `inTheBackground` of its own, as `PresentationSwitch` and `ScreenReload` have: a game
+  with a loading thread hands that in, and a test waits for it rather than sleeping (sleeping is banned).
+
+**Notes for review, and why.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt : changed` - declares `ScreenReload`, its five members and
+  `ScreenLibrary.Kinds`.
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed` - declares the tools' two new methods and the
+  ctor's new optional `inTheBackground`.
+
+**Follow-ups (not tasks).**
+- Nothing yet drives either reload from a frame loop in the sample's program: T4 composes the tools' screen
+  and shows a bad edit in them, and wires the watcher there (the T2 decision said it would wait for whichever
+  of T3 and T4 came to that file first; T3 needed no program change to prove any of its own items).
+- Whoever registers the tools' screen with the control API must make its `ScreenReads` from `ToolsScreen.Tree`
+  per request, not keep one: a reload hands over another tree. Nothing in the repo registers it yet.
+- `ScreenReload` reports nothing when a saved layout renamed or removed the screen on view; it leaves it on
+  view and answers false. T4 is where a fault reaches the tools.

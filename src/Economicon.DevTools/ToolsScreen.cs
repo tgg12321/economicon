@@ -47,18 +47,17 @@ public sealed class ToolsScreen
     private const string TunableName = "economicon.devtools:tunable-name";
     private const string TunableValue = "economicon.devtools:tunable-value";
 
-    // Read once, in this instance's own fields: reading an ID from its text splits the text in two and
-    // looking a kind up takes an ID, and a frame of the tools pays for neither (progress.md, T7). A
-    // presentation assembly keeps no static field of its own (PresentationArchitectureTests), so these are
-    // the instance's.
+    // A presentation assembly keeps no static field of its own (PresentationArchitectureTests), so the
+    // screen's own ID is the instance's.
     private readonly NamespacedId _screen = Screen;
-    private readonly int _textKind;
-    private readonly int _fieldKind;
 
     private readonly ScreenLibrary _screens;
     private readonly ThemeLibrary _themes;
     private readonly ToolsView _view;
+    private readonly ScreenReload _reload;
     private BoundValues<ToolsView> _bound;
+    private int _textKind;
+    private int _fieldKind;
 
     /// <summary>
     /// The tools over <paramref name="time"/>'s host, read from the screens and the theme
@@ -70,8 +69,18 @@ public sealed class ToolsScreen
     /// <param name="time">The time controls the tools' buttons go through.</param>
     /// <param name="run">What a line typed into the console is run by.</param>
     /// <param name="change">What a tunable changed from the panel is submitted through.</param>
+    /// <param name="inTheBackground">
+    /// How a build of the screen again (<see cref="BuildItAgain"/>) is run off the frame thread, or null for a
+    /// thread of the pool. A game with a loading thread of its own hands that in, and so does a test that waits
+    /// for the build.
+    /// </param>
     public ToolsScreen(
-        ScreenLibrary screens, ThemeLibrary themes, TimeControls time, ConsoleRun run, TunableChange change)
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        TimeControls time,
+        ConsoleRun run,
+        TunableChange change,
+        Action<Action>? inTheBackground = null)
     {
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(themes);
@@ -82,8 +91,12 @@ public sealed class ToolsScreen
         _themes = themes;
         _view = new ToolsView(time, run, change);
         _bound = new BoundValues<ToolsView>(_view);
-        _textKind = this.Tree.KindFor(WidgetTree.Text);
-        _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
+        _reload = new ScreenReload(screens, Screen, inTheBackground);
+
+        // Of the library's own kinds, because the kind a layout's widget holds is an index into those and
+        // means nothing in another set: a pack that registered a kind of its own numbers them from there.
+        this.Tree = new WidgetTree(screens.Kinds);
+        this.ReadTheKindsOffTheTree();
     }
 
     /// <summary>Where the tools' pack travels beside the binary, for a game's load order.</summary>
@@ -94,7 +107,12 @@ public sealed class ToolsScreen
     /// The tree the tools are built in, which is theirs alone: a host lays it out and writes its draw list
     /// after the running screen's, so the tools are drawn over the game and the game is drawn as it was.
     /// </summary>
-    public WidgetTree Tree { get; } = new();
+    /// <remarks>
+    /// Another tree from the frame a layout read again goes on view (<see cref="PutOnViewWhatWasBuiltAgain"/>):
+    /// the one before it is left exactly as it was, so a frame half way through drawing it reads no tree being
+    /// emptied. Whoever draws the tools reads this each frame rather than keeping it.
+    /// </remarks>
+    public WidgetTree Tree { get; private set; }
 
     /// <summary>Whether the tools are open over the running screen.</summary>
     public bool IsOpen => Tree.Screen == _screen;
@@ -124,6 +142,44 @@ public sealed class ToolsScreen
         _bound = new BoundValues<ToolsView>(_view);
         _screens.Open(Tree, Screen, face, pixelSize, Bindings());
         Tree.Restyle(_themes.Resolve(Theme));
+    }
+
+    /// <summary>
+    /// Starts building the tools' screen again out of the layout files their pack was read into again, off the
+    /// frame thread, and answers whether it started one. A game in mod-development mode calls this on the frame
+    /// a read of its packs went into use. Nothing is started while the tools are closed, while a build is under
+    /// way, or when the read left no screen of theirs to build - a layout that took it away leaves what is on
+    /// view on view.
+    /// </summary>
+    /// <param name="face">The font the tools are measured and drawn in.</param>
+    /// <param name="pixelSize">That font's size, in logical pixels.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="face"/> is null.</exception>
+    public bool BuildItAgain(IFontFace face, int pixelSize) =>
+        this.IsOpen && _reload.Begin(this.Tree, face, pixelSize);
+
+    /// <summary>
+    /// Puts the tools' screen built again on view and answers whether this frame did. From then on
+    /// <see cref="Tree"/> is the tree built again, in the theme their pack gives them, with the focus, the
+    /// scroll positions and the typed lines of the widgets the edit left alone put back into it. Allocates
+    /// nothing on a frame with nothing waiting.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The layout read again names another view model than the tools', or no pack declares their theme any
+    /// more.
+    /// </exception>
+    public bool PutOnViewWhatWasBuiltAgain()
+    {
+        if (!_reload.IsWaitingToGoOnView)
+        {
+            return false;
+        }
+
+        // A new one for each screen built, because one keeps every widget ever bound through it (BoundValues).
+        _bound = new BoundValues<ToolsView>(_view);
+        this.Tree = _reload.PutOnViewWhatWasBuilt(this.Bindings())!;
+        this.ReadTheKindsOffTheTree();
+        this.Tree.Restyle(_themes.Resolve(Theme));
+        return true;
     }
 
     /// <summary>
@@ -194,6 +250,15 @@ public sealed class ToolsScreen
     /// reads them; the panel only shows them.
     /// </summary>
     public void ListTheTunables(string listing) => _view.Tunables = listing;
+
+    // Read once per tree, in this instance's own fields: reading an ID from its text splits the text in two
+    // and looking a kind up takes an ID, and a frame of the tools pays for neither (progress.md, T7). A tree
+    // built again is another tree, and a kind index means nothing outside the kinds it was numbered in.
+    private void ReadTheKindsOffTheTree()
+    {
+        _textKind = this.Tree.KindFor(WidgetTree.Text);
+        _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
+    }
 
     private void ReadWhatWasTyped()
     {

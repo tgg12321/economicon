@@ -19,6 +19,12 @@ namespace Economicon.UI.Tests;
 public class PresentationReloadOverARealFolderTests
 {
     private const int MostFrames = 60;
+    private const int PixelSize = 6;
+
+    /// <summary>What the layout the pack was written with says, and what the save over it says instead.</summary>
+    private const string TheLabelItWasLoadedWith = "kept";
+
+    private const string TheLabelItWasSavedWith = "saved over";
 
     /// <summary>
     /// Far longer than a save takes to reach the screen, and only ever reached when it never does: a passing
@@ -27,6 +33,7 @@ public class PresentationReloadOverARealFolderTests
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(30);
 
     private static readonly NamespacedId Plain = new(SwitchScene.Plain);
+    private static readonly NamespacedId Panel = new("testpack.themes:panel");
 
     private static Rgba TheColourItWasLoadedWith => new(16, 24, 32, 255);
 
@@ -57,6 +64,86 @@ public class PresentationReloadOverARealFolderTests
             TestContext.Out.WriteLine(
                 FormattableString.Invariant($"the save reached the screen in {saved.ElapsedMilliseconds} ms"));
         });
+    }
+
+    [Test]
+    public void SomethingWasSaved_WhenAnEditorSavesALayoutFile_ReachesTheScreenThatIsOpen()
+    {
+        using var scene = new SwitchScene(
+            ReloadDefs.ThemesColoured(TheColourItWasLoadedWith),
+            SwitchDefs.Texts,
+            SwitchDefs.Fonts(),
+            mostFramesAWarmingTakes: MostFrames,
+            screenDefs: ReloadDefs.ScreensSaying(TheLabelItWasLoadedWith));
+        scene.Switching.Begin(scene.Content.Switching(Plain, "en"), UiScale.One);
+        scene.WaitForTheLoad();
+        Assert.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the first look is in use");
+        var reload = scene.Reloading();
+        var face = new FixedAdvanceFontFace();
+        var tree = new WidgetTree(scene.Screens.Kinds);
+        tree.Restyle(scene.Switching.InUse!.Theme);
+        scene.Screens.Open(tree, Panel, face, PixelSize);
+        tree.LayOut(80, 80);
+        var screen = new ScreenReload(scene.Screens, Panel);
+        using var watch = PackWatch.Over(SwitchScene.Pack, scene.PackFolder, TimeProvider.System);
+
+        var saved = Stopwatch.StartNew();
+        scene.Save("defs/screens.json", ReloadDefs.ScreensSaying(TheLabelItWasSavedWith));
+        var onView = TheScreenTheFramesSettleOn(scene, reload, watch, screen, tree, face);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                onView.TextOf(onView.WidgetOf("testpack.themes:label")).ToString(),
+                Is.EqualTo(TheLabelItWasSavedWith));
+            Assert.That(screen.Reloads, Is.EqualTo(1), "one tree built again went on view");
+            TestContext.Out.WriteLine(
+                FormattableString.Invariant(
+                    $"the saved layout reached the open screen in {saved.ElapsedMilliseconds} ms"));
+        });
+    }
+
+    // The same frame loop with a screen open over it: a frame that takes a new set starts the build of that
+    // screen again, and a later frame binds the tree the build left and draws that from then on.
+    private static WidgetTree TheScreenTheFramesSettleOn(
+        SwitchScene scene,
+        PresentationReload reload,
+        PackWatch watch,
+        ScreenReload screen,
+        WidgetTree onView,
+        IFontFace face)
+    {
+        var showing = onView;
+        if (!SpinWait.SpinUntil(
+            () =>
+            {
+                while (watch.TryTakeEdit(out _))
+                {
+                    reload.SomethingWasSaved();
+                }
+
+                reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+                if (scene.Frame())
+                {
+                    screen.Begin(showing, face, PixelSize);
+                }
+
+                if (screen.PutOnViewWhatWasBuilt() is not { } built)
+                {
+                    return false;
+                }
+
+                built.Restyle(scene.Switching.InUse!.Theme);
+                built.LayOut(80, 80);
+                showing = built;
+                return true;
+            },
+            GiveUpAfter))
+        {
+            throw new TimeoutException("The saved layout never reached the open screen.");
+        }
+
+        return showing;
     }
 
     // The frame loop a game in mod-development mode runs: take whatever the watcher has settled, start the

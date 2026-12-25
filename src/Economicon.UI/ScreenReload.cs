@@ -63,6 +63,13 @@ public sealed class ScreenReload
     public bool IsBuilding => Volatile.Read(ref _building) != 0;
 
     /// <summary>
+    /// Whether a tree built again is waiting for a frame to bind it. A game asks this before it makes the
+    /// bindings that frame will bind through, because making them costs the heap and a frame with nothing
+    /// waiting pays nothing.
+    /// </summary>
+    public bool IsWaitingToGoOnView => Volatile.Read(ref _built) is not null;
+
+    /// <summary>
     /// Takes what the widgets of <paramref name="showing"/> are keeping and starts building the screen again
     /// off the frame thread, and answers whether it started one. The frame thread calls this on the frame a
     /// read of the packs went into use. Nothing is started while a build is under way, or when the last read
@@ -76,7 +83,7 @@ public sealed class ScreenReload
     {
         ArgumentNullException.ThrowIfNull(showing);
         ArgumentNullException.ThrowIfNull(face);
-        if (IsBuilding || Volatile.Read(ref _built) is not null || !PublishesTheScreen())
+        if (IsBuilding || IsWaitingToGoOnView || !PublishesTheScreen())
         {
             return false;
         }
