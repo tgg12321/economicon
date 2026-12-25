@@ -330,3 +330,45 @@ names came from: the shipped client refused `--state`, because its catalogue of 
   for a query path (A7). Making it zero needs a writer-taking overload of the engine's query API.
 - `DrivenTicks.StateAnswer` turns the answer into a string for the control serve, as every other control
   answer does. A tool inside the host reads the span and needs no string.
+
+## T4, 2026-12-25: merged `main`, and the three screen tasks are blocked on the tools pack
+
+T4 is the first task that needs a screen, so this session did what the plan's order asks of it: merged
+`origin/main` into the goal branch first, then looked for `src/Economicon.DevTools`. It is still not there, so
+T4, T6 and T7 - each of which builds a screen in the `economicon.devtools` pack - are blocked with
+"waits on `m5-devtools-console` reaching main". T5, T8 and T9 wait on those three through their `depends`,
+and T10 waits on the owner. No task of this goal is workable until the tools pack reaches `main`.
+
+**What the merge brought in.** `origin/main` at `85c77e04`: the crash reports goal (`Economicon.Reports`,
+`econ report`, the sample's crash guard) and `m5-charts` (the chart widgets `Economicon.UI` now holds, which
+T6's plots will draw with). `m5-charts` reaching main is the one dependency of this goal that is now met; the
+other, `m5-devtools-console`, is still on its own branch, in final review (its status.md on that branch, read
+here without building on it: "Fixing 4 problems the final review found", 2026-12-25T05:00Z).
+
+**Four conflicts, all from two goals adding an optional argument to the same host entry points.**
+- `GameHost.StartSimulation`: main added `Reports.CrashGuard? guard = null`, this branch added
+  `int stateAnswerBytes = DefaultStateAnswerBytes` (T3). Both are kept, main's order first and this goal's
+  argument appended last, so nothing on main has to change: every caller of either passes it by name.
+- `SimulationDriver`'s constructor: both arguments kept, in the same way.
+- `SampleScene.Run`'s `SessionPort`: main wraps `session.TryAdvance` in the crash guard's `Instead`, this
+  branch binds `writeState`. The resolved call passes the guarded `advance` and keeps `writeState`, so the
+  sample both saves the way back from a crash and answers a state query.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: the one `StartSimulation` line, written with both arguments.
+
+**Evidence.** `GREEN in 138.0s` (build, fast tests, guard scan) after the merge, with every T1 to T3 test and
+main's own still passing; `dotnet build Economicon.slnx` has 0 errors. The merge is one commit, `8034a2a4`,
+pushed.
+
+**Notes for review.** Every line under "Notes for review" that this session's check printed and the earlier
+ones did not came in with `origin/main`, not from any edit here: the suppression in
+`src/Economicon.Reports/ModsInTheStack.cs:70`, the explicit struct layout in
+`tests/Economicon.Quality.Tests/ProgramsLeftRunning.cs:124`, `IsAotCompatible` in
+`tests/Economicon.Reports.Tests`, the four `.slnf` files and the `Economicon.Reports`, `Economicon.Session`
+and `Economicon.Sim` public API files. They have their reasons in the `crash-reports` and `m5-charts`
+progress files. This session changed only the four conflicted files, and of those only
+`src/Economicon.Host/PublicAPI.Unshipped.txt` is a notable one: it carries T3's host members as it did
+before, now on one line with main's crash guard argument beside this goal's answer-buffer argument.
+
+**What unblocks this goal.** `m5-devtools-console` merging to `main`. The next session here merges
+`origin/main` again, clears the three `blocked_by` lines if `src/Economicon.DevTools` has arrived, and takes
+T4. Nothing else is needed from the owner.
