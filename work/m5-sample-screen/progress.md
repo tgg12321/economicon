@@ -1498,3 +1498,91 @@ skipping the test. Fix it first. The other reason, `Ready_OverATrackFarLongerTha
 audio library's and the orchestrator takes it: do not touch it.
 
 **Then merge `origin/main`**, which gained the developer tools and the new speed scenes since this branch last did.
+
+## 2026-12-25 - T7: the screen's own red test on the Mac is fixed, and main is merged
+
+**What changed.** Two things, each its own commit.
+
+**1. A screen no pack publishes is refused before a device is made** (`327d1821`). The macOS gate's one
+failure that belongs to this goal: `Run_WithAScreenNameNoPackPublishes_NamesItAndTheOnesTheyDo_AndWritesNoPicture`
+expected exit 1 and got 3 with "SDL could not create a GPU device: No supported SDL_GPU backend found!"
+(run 51765688128, the macOS gate step). A test holds no main thread, and macOS makes a Metal device only
+there, so the run reported rendering as what failed and never reached the mistake in its own command line.
+`SampleScreenRun.Draw` now calls `TheScreenAsked` straight after `TheScreensOf`, before `TheHost`, and
+`TheViewOf` takes the resolved ID rather than resolving it itself. The order is the one
+`RefuseADestinationItCannotWrite` already set: what the run can tell is wrong before it spends a device, a
+world and seconds is refused there.
+
+- Red first, in `SampleScreenWithoutSdlTests`, whose fixture makes SDL unloadable for the whole process:
+  `Run_WithAScreenNameNoPackPublishes_SaysSoWhereNoDeviceCanBeMade` asserted exit 1 and got 3 with the same
+  rendering message the Mac printed. That fixture is the one place in the repo where a machine that can make
+  no device is reproduced, which is exactly the Mac's condition in a test.
+- Green after the move: `SampleScreenWithoutSdlTests` and `SampleScreenFailureTests` 11/11,
+  `SampleScreen.Run.Tests` 97/97 in 628 ms. With the device gone from the screen-name test, **no test in that
+  assembly reaches a GPU at all**, which is what the fixture's own remark has always required of it.
+- `Draw` was already at the analyzer's 50-line limit, so the refusal cost two lines elsewhere:
+  `RefuseADestinationItCannotWrite` now takes the capture path as it is, `string?`, and returns where a run
+  asked for no picture, instead of the caller testing that in a four-line `if`. Same two refusals, one idea.
+
+**Looked at, not only the tests.** The real program, Release, from the command line: `--screen
+samplescreen:nowhere` exits 1, prints `No pack beside the sample publishes a screen of ID
+'samplescreen:nowhere'. Published: samplescreen:main.` on standard error, prints nothing on standard output
+and writes no picture; the ordinary run beside it still exits 0, draws 16 widgets and 689 glyphs on
+direct3d12 and writes its 71 KB picture.
+
+**2. `origin/main` is merged** (`45b4f915`), 162 commits: the development tools, the console, the held scenes
+and the new speed scenes. Six conflicts, each resolved to keep both sides:
+
+- `.github/gate-rest.slnf`, `src/Economicon.UI/PublicAPI.Unshipped.txt`,
+  `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: both sides only added, so both
+  additions are in.
+- `src/Economicon.Cli/ServedScreen.cs`: main renamed `ServedMethod` to `ConsoleEntry` and `ServedArgument` to
+  `ConsoleArgument` while this branch added `ui:navigate` (T9). The navigation method and its `action`
+  argument are now `ConsoleEntry` and `ConsoleArgument`, and `Methods` lists all seven.
+- `src/DrivenHost/ScreenArguments.cs`: main removed `ControlMethod` from `Economicon.Session`; nothing in the
+  file reaches that namespace any more, so the `using` goes with it.
+- `samples/SampleScene.Run/SampleSceneRun.cs`: this branch renamed `SceneLoadingThread` to `GlyphWorkThread`
+  and moved it to `samples/Shared/` (both samples link it); main added uses of the old name inside its new
+  `ECONOMICON_DEVELOPMENT_TOOLS` arms and in `DevelopmentToolsOverTheScene.cs`. Every use is the new name, and
+  that file now has the `Economicon.Samples` using the moved type needs.
+- `tests/SampleScene.Run.WithoutTheTools.Tests` is new on main and compiles the scene sample's sources by
+  glob; `CaptureClock.cs` and `GlyphWorkThread.cs` are no longer in that folder, so the project links them
+  from `samples/Shared/` exactly as `SampleScene.Run.csproj` does. Without that the release build of the
+  scene sample does not compile.
+- The merged `SampleSceneRun.Draw` was one line over the 50-line limit, both sides having added to it. The
+  two-line comment over the crash guard's `WhatThisRunIs` is one line now, saying the same thing.
+
+**The merge moved no pixel of this screen.** A full-HD capture on this PC after the merge is
+`0cce79f0d0a2db3f5dcd4a4967ef6b703b54044fb4287c2b3247153b3c09a64d` of 87,282 bytes: the same picture, byte
+for byte, as the capture recorded here before the merge. Held against the committed windows-x64 reference it
+reads `PixelsDiffer`, `1368 of 2073600 pixels differ, largest channel difference 1` - this PC's RTX 3090
+against the runner's WARP, the same one-channel disagreement already measured between the Mac and the two
+software rasterizers, and the reason a reference is per system. CI holds each machine's capture against its
+own machine's reference, never against this PC's.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 156.9s before the merge and GREEN in 160.2s
+after it. `dotnet build Economicon.slnx` clean.
+
+**T7 is done.** All five acceptance items are met and recorded: the cases and capture times (entry of
+2026-12-25 above), the capture helper and its refusals, twelve references with provenance across three
+machines, CI running every capture and comparison on all three with a test over the workflow, and the
+deliberate move red on all three (run 51765688128, 51,495 to 206,986 pixels per case, exit 1 everywhere).
+
+**What a later session should know.** The fix above has not yet been seen green on the Mac itself: a pull
+request's run has no macOS job (`.github/ci-machines.ps1:45` adds it for `schedule` and `workflow_dispatch`
+only), so confirming it needs a dispatched run, which a session may not start. The test now creates no device
+on any machine, so there is nothing machine-specific left in it. The other macOS failures in run 51765688128
+are the audio library's and are not this goal's.
+
+**Notes for review this change added**, with the reason for each:
+- `.github/gate-rest.slnf`, `.github/gate-cli.slnf`, `.github/gate-values.slnf`, `.github/macos-gate.slnf`,
+  `.github/workflows/nightly.yml`: main's own changes arriving through the merge, plus the one conflict
+  resolution above that keeps both sides' test projects in the rest gate.
+- `src/Economicon.UI/PublicAPI.Unshipped.txt` and the samples' API files: main's additions beside this
+  branch's, kept whole.
+- `benchmarks/baselines.jsonl`: main's, through the merge; nothing here re-recorded a baseline.
+
+**Follow-ups noticed** (not tasks):
+- `SampleScreenFailureTests` and `SampleScreenWithoutSdlTests` now both cover the unpublished screen name,
+  from the two sides of the same refusal: with a device available and with none. Worth keeping as two; a
+  later reader may think one redundant.
