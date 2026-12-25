@@ -684,6 +684,15 @@ ticks in 1 slices to tick 46: b66d1bad2678b1f5 against b66d1bad2678b1f5 played l
 the same save played those ticks at the game's own rate, compared at the same tick because the simulation
 answers a hash with the tick it took it at.
 
+**What the new tests caught.** Two real bugs, both in this task's own work. The script kept a run's streams,
+replies and picture only when the run had served: a game that never served left nothing to read, which is
+exactly the failure the artifacts exist for, and the stand-in that cannot render failed on it. Every run is now
+stopped and read whether it served or not. And the test that drives a click asserted that the test itself
+finished the press, which races with the frame loop it draws: a frame drawn while the client was still being
+served finishes the press first, so it now asks that the driven pointer opens the market rather than which
+thread pressed it (the two halves have their own test). It failed once in five gate runs before the fix and
+has not failed since.
+
 **What I looked at.** The program itself, twice. A real game played 6 ticks and saved to slot 1 at tick 8 (996
 bytes); its file put back half an hour, `--load 1` reported `ticksMissed 36769, ticksRun 36769, ticksLeft 0,
 slices 184` and reached tick 36,777 with 978 frames drawn while it caught up. Put back two hours against the
@@ -1009,3 +1018,124 @@ configuration, all 31 projects and 13,564 tests - was run three more times by ha
 time, and the gate itself then came back `GREEN in 78.2s`. That is eight green runs of this exact filter
 against four reds, with the reds all under another session's load and none of the greens. Nothing of this
 task's code distinguishes them.
+
+## 2026-12-25 - T9: the whole game driven by widget ID, on all three systems
+
+The game can now be started with `--control <run folder>` and played from outside by the client that ships.
+A run that serves hands its frames to the client instead of stopping after the ticks a line named: it draws
+its own frame every pass and answers whatever arrived between two of them, so nothing reads live simulation
+state and no second loop advances the world. What it serves is the engine's own wiring, compiled in as every
+other program that serves a game host compiles it: the ticks, pause, step, run-to, state hash, pictures and
+stop of a run, and the screen it is showing read as a widget tree and clicked, focused, typed into, scrolled
+and sorted by widget ID. The screens themselves gained the serving half: the screen is handed to a
+`ScreenReads` at the point of each frame where it stands still, and a click is applied there.
+
+A press is now two halves. Reporting the pointer is what a frame serves; what the press asks the game for -
+the command the widget was bound to and the screen its layout entry opens - happens at the start of the next
+frame, before anything of that frame begins, because opening a screen reads the loaded defs and allocates and
+never belongs inside a frame (T7's decision). `GameScreens.Click`, which the playthroughs use, is still both
+halves in one call.
+
+A player can also save by hand from the window now: the pack's workshops screen has a "Save the game" button
+bound to a sixth command of the view model, which the program wires to its own saving (questions.md, A9). The
+game serves no control method of its own, because the shipped client holds a closed list of method names and
+would refuse one (A10).
+
+**What CI runs.** `.github/idle-control.ps1` plays three runs of the game, one after another, each a program
+of its own behind a hidden window: *played* takes a new game by clicks alone - to the market, selling on its
+own, back, a workshop bought, an upgrade picked and bought, and the game saved - then stops; *carried on*
+loads that slot, runs the ticks it missed, is held still, hashes its state and is played on by another click;
+*live* loads the same slot carrying no time away on at all, is sent to the tick the carried-on run was held
+at, and is hashed there. The two hashes must be equal, which is the equality the whole feature rests on,
+proved here across three processes rather than inside one. The world is held still for all of it and the
+coins a purchase needs are earned by sending the run on to a tick, so the game plays the same number of ticks
+on every machine and the test takes seconds of simulation rather than minutes of waiting.
+
+The step runs on the three machines the check job draws on - Windows x64, Linux x64 and macOS ARM64 - and
+uploads a picture, a report, every request with its reply and both streams of each of the three runs, after a
+failed run too. A test of the suite cannot stand in for the Mac: macOS creates a GPU device only on a
+program's own main thread, where no test runs, and here the game owns that thread.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 124.4s` (build 8.4s, fast tests 105.0s, guard scan 10.8s). New tests: 8 in
+`Economicon.Quality.Tests/IdleControlStepsTests` (the step runs wherever a machine draws and names no system
+itself, runs whatever failed before it, is bounded, pipes nothing, drives the game it built with the client
+that ships, gives the runs their own saves and run folders, uploads everything after a failure too, and plays
+before it uploads), 3 in `IdleControlTests` (the whole driven game as CI drives it; a game that serves
+nothing exits red keeping both streams; a game that serves and answers nothing exits red naming each reason:
+the refused request, the save that never reached its slot and the report that cannot be read), 4 in
+`IdleGame.Rendering.Tests/ScreenServedToAClientTests` (the pointer reported without the press, a press with
+no click reported, a read of the tree off the frame thread, and a click driven through the serve), 2 in
+`IdleGame.Presentation.Tests/PlayerCommandTests` (the save button asks the program and the world for
+nothing; a save before a program says where one goes is refused) and 1 in `PlayingByHandTests` (a press on
+the save button writes the slot a player plays into). `IdleGameArgumentsTests` gained `--control`.
+
+**What I looked at.** A run started by hand with `--control`, driven with `econ call`: `ui:tree` on the
+workshops screen (11 widgets, the purse saying "Coins: 0", the kinds table reading `[1,17] [1,172]
+[1,1725]`), the market and upgrades screens reached by clicks, the upgrades table answering
+`selectedRow: 1`, the upgrade of that row bought (purse 608 to 108, its bought column 1), a workshop bought
+(purse 108 to 91, the first kind standing 2), the save button writing `slot-1.esav` of 1,625 bytes at tick
+1603, and the run's printed report saying one save written and one upgrade bought. Then the script itself,
+end to end against the Debug build: the carried-on game hashed `3b1826490d750523` at tick 2642 and the same
+game played live to that tick hashed `3b1826490d750523`. The picture it kept of the played run shows the
+workshops screen with two workshops standing, 537 coins, the save button under the pointer and the yard's
+three workshops drawn behind.
+
+### Decision: how a driven game proves it carried a saved game on (T9, 2026-12-25)
+**Question:** "The loaded run's state hash equals the hash the save was written at once the time away is
+counted in" has to be checked between two programs, where no hash of a past tick can be asked for again.
+**Options:** *The save's own hash with no time away carried on* - load with the cap at zero and hash at once -
+which is exact but proves nothing about the catch-up, the thing the item is about. *Two loaded runs compared
+at one tick*: one carries the time away on, the other carries none and is sent to the tick the first was held
+at. Each reaches that tick a different way - caught-up ticks against played ticks - so an equal hash is the
+equality the feature rests on and an unequal one is a real failure.
+**Sources:** the same equality proved inside one process in
+`IdleGame.Rendering.Tests/CarryingOnFromASaveTests.CarryOn_ForTheTicksItMissed_ReachesTheHashOfTheSameGamePlayedLive`
+(T5), read this session; the run-to and state-hash methods of `src/DrivenHost/DrivenTicks.cs`; the two hashes
+measured here, equal at tick 2642 and again at 2649 on a second run of the script.
+**Chosen:** two loaded runs compared at one tick. The carried-on run is sent a minute of ticks past where its
+pause left it, so the live run has room to be held at the same tick however many of its own it played while
+it was starting.
+
+### Decision: where the driven game's test lives (T9, 2026-12-25)
+**Question:** The task asks for a test that starts the program with `--control` and plays it, and for the same
+steps to run in CI on Windows x64, Linux x64 and macOS ARM64.
+**Options:** *A test project of its own* that starts the program in-process on a thread, as
+`SampleScene.Control.Tests` does. It reads well, but it cannot run on the Mac: macOS creates a GPU device only
+on a program's own main thread, where no test runs, which is why that project is left out of the Mac's gate
+solution (`.github/macos-gate.slnf`). *A script CI runs as a step, driven by a test of the quality suite*,
+which is how the sample's controlled run is already proved: the program owns its own main thread, so the same
+script runs on every system, and the test holds the script to what it must do.
+**Sources:** `.github/ci-machines.ps1` (why the Mac runs a solution filter of its own), `.github/macos-gate.slnf`
+(no device test projects), `.github/sample-control.ps1` and `tests/Economicon.Quality.Tests/SampleControlTests.cs`,
+all read this session.
+**Chosen:** the script with its own tests, named for the idle game. One sequence is written once and both CI
+and the gate run it.
+
+**Routine choices.** `DrivenTicks` took an optional frame of the program's own, because the idle game's frame
+does more than ask the host for the next one (it asks for a save, carries a catch-up on, wakes its loading
+thread and counts what it drew) and every frame of a driven run has to be one of those; the other three
+programs that compile that file hand in none and are unchanged. The serve retires the speed acknowledgement
+the run queues when its simulation starts, and any a catch-up queues, so a client's pause reads its own: this
+was found by hand, where the first pause of a run answered tick 0 and the world ran on. A save by hand with no
+slot named goes to the first slot a player chooses rather than the timer's own, which the game overwrites
+whenever it saves itself.
+
+**Notes for review.** `.github/workflows/ci.yml`: three steps added to the check job (build the game, play it
+over the control API, upload what the three runs left), which this task's acceptance names as its own to
+change. `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt` and `samples/IdleGame.Run/PublicAPI.*.txt`:
+the declared public API, which gained the screens' `Reads`, the two halves of a press, and the view model's
+`SaveGame` and `SavesWith`. `PlayerCommandTests.Command_OfTheGame_IsOneOfTheFiveAPlayerGives` was renamed to
+`...OneOfTheSixAPlayerGives` and its list grew by the save command, because this task adds that command.
+
+**The test host crashed on two of five gate runs, at 78% and 83% foreign load.** Both carried no project and
+no assertion, the signature of the crash this goal already pinned on other worktrees of this repository
+building and testing on the same PC (T7's entry, "The test host crash is another worktree on this PC"). Once
+the machine was quiet the identical gate came back green. Nothing was changed for it.
+
+**Follow-ups.**
+- The shipped client cannot reach a control method a game serves: `econ call` holds a closed list of method
+  names, so a game that wants to publish something of its own (what it has played, saved or caught up on)
+  has no way an agent can call. The engine would need `econ call` to pass an unknown method through
+  (questions.md, A10).
+- A client that drives a game has to retire the acknowledgements the game's own queued controls leave, or read
+  somebody else's. The engine could answer a control's acknowledgement to whoever queued it instead.

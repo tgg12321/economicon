@@ -43,7 +43,7 @@ internal static class Program
         try
         {
             var played = Play(
-                arguments, content ?? IdleGameRun.BesideTheProgram, longestPlay ?? LongestPlay);
+                arguments, content ?? IdleGameRun.BesideTheProgram, longestPlay ?? LongestPlay, error);
             return Written(played, arguments, output, error);
         }
         catch (DllNotFoundException unavailable)
@@ -94,15 +94,30 @@ internal static class Program
         return ExitCode.CheckFailed;
     }
 
+    // The game one command line plays: a run a client drives, or a run that plays what the line named and
+    // stops on its own.
+    private static IdleGameReport Play(
+        IdleGameArguments arguments, string content, TimeSpan longestPlay, TextWriter error)
+    {
+        using var game = IdleGameRun.Open(arguments, content);
+
+        // A run a client drives plays what the client asks for and stops when it says so, so none of the
+        // waiting below is its own: the ticks, the save and the longest play are the line's way of saying
+        // what an unattended run does.
+        return arguments.Control is { } runFolder
+            ? ControlledPlay.Serve(game, runFolder, error)
+            : PlayedUnattended(game, arguments, longestPlay);
+    }
+
     // Draws frame after frame until the run is asked to stop, which this loop asks for itself once the world
     // has reached the tick the line named and a frame has drawn the game it reached. The world runs at its
     // own rate on its own thread, so the frames here are what a player would see while it does; a window
     // closed from outside asks for the stop first, and the loop leaves on that frame. The wait bounds a world
     // that cannot tick at all, and a picture whose resources never arrive, either of which would otherwise
     // leave a run of a script or a gate hanging for ever.
-    private static IdleGameReport Play(IdleGameArguments arguments, string content, TimeSpan longestPlay)
+    private static IdleGameReport PlayedUnattended(
+        IdleGameRun game, IdleGameArguments arguments, TimeSpan longestPlay)
     {
-        using var game = IdleGameRun.Open(arguments, content);
         var waited = Stopwatch.StartNew();
         var savesWanted = arguments.SaveSlot is null ? 0 : 1;
         var askedForTheSave = false;

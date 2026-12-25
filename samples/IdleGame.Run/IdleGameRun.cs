@@ -150,6 +150,12 @@ internal sealed class IdleGameRun : IDisposable
     /// <summary>The tick the world would run next, which says how far the game has got.</summary>
     public long Tick => _host.Tick;
 
+    /// <summary>
+    /// The host whose window, frames and simulation this run owns, which is what a control serve drives
+    /// (<see cref="ControlledPlay"/>). Nothing else reaches past the run for it.
+    /// </summary>
+    public GameHost Host => _host;
+
     /// <summary>Whether the run has been asked to stop, by its own frame count or by its window closing.</summary>
     public bool StopRequested => _host.StopRequested;
 
@@ -238,6 +244,12 @@ internal sealed class IdleGameRun : IDisposable
     /// </summary>
     public FrameReport Frame()
     {
+        // First, which is between frames: a click reported at the last frame's serve point asks the game for
+        // the command it was bound to and the screen it opens, and opening one reads the loaded defs and
+        // allocates, which never belongs inside a frame (design section 4.2). Nothing was clicked in a run
+        // nobody drives, where this reads one field and leaves.
+        _ = _screens.PressWhatWasClicked();
+
         // Before the frame and on this thread: the wall clock is read here and never inside the simulation,
         // so what the world runs stays the same on every machine. The ask costs a clock reading and the
         // copying happens on the world's own thread at the next tick boundary.

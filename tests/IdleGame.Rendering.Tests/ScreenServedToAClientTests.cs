@@ -121,12 +121,14 @@ public class ScreenServedToAClientTests
         var driven = Task.Run(() => game.Screens.Reads.Drive(
             _ => game.Screens.ReportAClickOn(ToTheMarket, game.Frames)));
         DrawUntil(game, () => driven.IsCompleted, "the screen served no click");
-        var pressed = game.Screens.PressWhatWasClicked();
+
+        // Any frame drawn while the client was still being served finishes the press itself, so what this
+        // asks of the game is that the driven pointer opens the market, not which thread pressed it.
+        DrawUntil(game, () => game.Screens.Screen == GameScreens.Market, "the driven click opened no screen");
 
         Assert.Multiple(() =>
         {
             Assert.That(driven.GetAwaiter().GetResult().Refusal, Is.EqualTo(InputRefusal.None));
-            Assert.That(pressed, Is.True);
             Assert.That(game.Screens.Screen, Is.EqualTo(GameScreens.Market));
         });
     }

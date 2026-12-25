@@ -21,6 +21,18 @@
     <InternalsVisibleTo Include="IdleGame.Rendering.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The control wiring every program serving a game host compiles in rather than sharing as an assembly
+         (src/DrivenHost/DrivenTicks.cs says why): the ticks, pictures and stop of a run, and the screen it
+         shows read and driven by widget ID. -->
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
          sim is advanced through, the packs its content comes out of, the renderer's own settings, and the
          game's two sides. -->
@@ -29,6 +41,7 @@
     <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
     <ProjectReference Include="../IdleGame/IdleGame.csproj" />
     <ProjectReference Include="../IdleGame.Presentation/IdleGame.Presentation.csproj" />
   </ItemGroup>

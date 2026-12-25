@@ -35,6 +35,7 @@ internal sealed class DrivenTicks
     private readonly Rgba _clear;
     private readonly Action? _drewAFrame;
     private readonly Action? _letTimeRunOn;
+    private readonly Func<FrameReport>? _drawsTheFrame;
 
     // The boundary the run is held at, or -1 while it runs on its schedule. A step counts from a boundary,
     // so stepping is refused until a pause has named one.
@@ -53,13 +54,26 @@ internal sealed class DrivenTicks
     /// than by its speed: without it a resumed run would keep its speed and still never reach a tick. It
     /// hands that run back to real time, so the speed queued below is the speed it goes on at.
     /// </param>
-    public DrivenTicks(GameHost host, Rgba clear, Action? drewAFrame = null, Action? letTimeRunOn = null)
+    /// <param name="drawsTheFrame">
+    /// The program's own frame, for a program whose frame does more than ask the host for the next one: the
+    /// idle game asks for a save, carries a catch-up on, wakes its loading thread and counts what it drew,
+    /// and every frame of a driven run has to be one of those (work/m7-idle-game/progress.md, T9). The host's
+    /// own next frame, cleared to <paramref name="clear"/>, where a program hands in none; a program that
+    /// hands one in clears its frames itself.
+    /// </param>
+    public DrivenTicks(
+        GameHost host,
+        Rgba clear,
+        Action? drewAFrame = null,
+        Action? letTimeRunOn = null,
+        Func<FrameReport>? drawsTheFrame = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         _host = host;
         _clear = clear;
         _drewAFrame = drewAFrame;
         _letTimeRunOn = letTimeRunOn;
+        _drawsTheFrame = drawsTheFrame;
         _frames = new FrameIntervals(host);
     }
 
@@ -88,7 +102,7 @@ internal sealed class DrivenTicks
     /// </summary>
     public FrameReport Draw(Rgba colour)
     {
-        var drawn = _host.NextFrame(colour);
+        var drawn = _drawsTheFrame is null ? _host.NextFrame(colour) : _drawsTheFrame();
         FramesDrawn++;
         _frames.ReadWhatHasCompleted();
         _drewAFrame?.Invoke();

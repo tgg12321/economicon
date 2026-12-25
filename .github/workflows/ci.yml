@@ -318,6 +318,42 @@ jobs:
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-modded.*
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-modded.*
           if-no-files-found: error
+      # The idle game played from a new game to a saved game carried on, by widget ID alone, behind a hidden
+      # window and over the control API with the client that ships (.github/idle-control.ps1), on the three
+      # machines a GPU is asked of here: Windows x64, Linux x64 and macOS ARM64, which are the `captures`
+      # ones. A test of the suite cannot stand in for this step on the Mac: macOS creates a GPU device only
+      # on a program's own main thread, where no test runs (work/m4-gpu-spike/questions.md, Q3), and here the
+      # game owns that thread (work/m7-idle-game/goal.md, *Agents can play it*).
+      - name: Build the idle game
+        if: ${{ matrix.captures && !cancelled() }}
+        shell: pwsh
+        run: dotnet build samples/IdleGame.Run -c Release --nologo
+      # Three runs of the game, each a program of its own: the game played and saved, the same slot carried
+      # on, and the same slot played live to the tick the carried-on run was held at. The helper stops a run
+      # that hangs after five minutes; the step bound ends a job that never got that far. The saves and the
+      # run folders are the runs' own, outside the folder the artifacts are uploaded from, so nothing of the
+      # machine's own player folder is read or written.
+      - name: Play the idle game over the control API
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 25
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/idle-control.ps1
+          -Game dotnet -Assembly samples/IdleGame.Run/bin/Release/net10.0/IdleGame.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Into "$env:RUNNER_TEMP/idle-control"
+          -RunFolder "$env:RUNNER_TEMP/idle-control-runs"
+          -Saves "$env:RUNNER_TEMP/idle-control-saves"
+      # Everything the three runs left: a picture of the frame each was holding, the report each printed,
+      # every request with the reply it got, and both streams. One artifact for the machine, uploaded after a
+      # failed run too, which is where a failure on a system the owner has no copy of is read.
+      - name: Upload the driven idle game
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: idle-${{ matrix.trail }}
+          path: ${{ runner.temp }}/idle-control/idle-${{ matrix.trail }}-*
+          if-no-files-found: error
 
   # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
   check-part:

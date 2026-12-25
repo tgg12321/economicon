@@ -152,3 +152,39 @@ choice round, so the first press starts the standing order and the next stops it
 outside the window is needed either way. The unit test of that command was rewritten for it, and a second was
 added for the press that turns it off again.
 **To change it later:** two lines in the game's view model, plus the two tests.
+
+## A9 (T9, 2026-12-25): A button of the pack saves the game, through the program and not the world
+**Question:** The driven game has to save to a slot by widget ID, and a player at the window had no way to
+save at all: the four screens of the pack reach the five commands of the simulation, and saving is none of
+them. What does a press on a save button reach?
+**Options:**
+- *A command of the world like the other five*, which the view model already maps. But a save is not something
+  a tick does: a world that knew it had been saved would hash differently for having been saved, and the save
+  is taken by the thread that owns the world and written by a thread of its own, neither of which a command
+  reaches.
+- *A control method of the run*, asked for from outside the window. It saves nothing for a player at the
+  window, which is what *Saves* under *Done when* asks for.
+- *A command of the view model that the program wires to its own saving*, bound to a widget exactly as the
+  other five are, so the pack declares the button and the program says where the save goes.
+**Chosen:** the view model's own command, wired by the program. The pack's workshops screen gained a "Save the
+game" button, the view model a `SaveGame` it refuses until a program says where a save goes, and the program
+points it at the slot the line names or at the first slot a player chooses. A press reaches the program, never
+a tick, so two runs of one world still hash alike whether or not either was saved.
+**To change it later:** the button and its wording in the pack, two methods on the view model and one line in
+the program.
+
+## A10 (T9, 2026-12-25): The game serves the engine's own control methods and none of its own
+**Question:** A served run could answer anything a game wanted to publish - what it has played, saved and
+caught up on - under a name of its own, such as `game:report`. Should it?
+**Options:**
+- *A method of its own.* It was written and it works, but the client that ships refuses it before it ever
+  reaches the run: `econ call` holds a closed list of method names (src/Economicon.Cli/ServedMethods.cs) and
+  answers "no served world answers 'game:report'". An agent could reach it only with a client of its own,
+  which is the opposite of what the visibility rule asks for.
+- *The engine's methods alone*, with everything else read where it already is: the purse and every widget
+  from `ui:tree`, the tick and the state hash from the world's own methods, the saves from the slot files the
+  game writes, and what a run played from the report it prints and from `--report`.
+**Chosen:** the engine's methods alone. Nothing a driven game needs is out of reach, and no part of this game
+is reachable only through a client nobody has.
+**To change it later:** nothing here; the engine's own gap is a follow-up (the shipped client cannot reach a
+method a game serves, so a game that needs one needs a change to `econ call` first).
