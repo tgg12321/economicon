@@ -254,6 +254,23 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its summary line in progress.md."
       ],
       "depends": [
+        "T9",
+        "T16"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Give the engine one ready connection from a window's input to a widget screen",
+      "acceptance": [
+        "The engine has one public, documented type a game sets as `GameHost.InputStep` to give a widget tree the window's real input: pointer moves, presses, releases and wheel, navigation and editing through the player's bindings (`NavigationActions`, `EditActions`), typed text, composition and the clipboard. It answers what it took, so a press or key the interface used does not reach the game's own actions. No game writes this itself.",
+        "The developer tools (`DevelopmentTools.WhatTheToolsTook`) use it for the part they share, with their own tests still green and none loosened, or progress.md says exactly what differs and why the rest cannot be shared.",
+        "Where it lives is this task's to decide, with the dependency rules and architecture tests kept; a game that shows a screen and the developer tools together can compose the two.",
+        "Tests drive it with input injected as the system's events are, at pixel positions and by key: a click presses the button under it, a drag begun on the game stays the game's, Tab moves focus, typed text lands in a field, the wheel scrolls, a rebound key works. Each goes red when the connection is removed.",
+        "It allocates nothing on a warmed frame, idle and while the pointer moves. A mod's widget kind receives input through it like the engine's own, with a test."
+      ],
+      "depends": [
         "T9"
       ],
       "passes": false,

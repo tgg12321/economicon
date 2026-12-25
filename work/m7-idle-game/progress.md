@@ -1835,3 +1835,7 @@ calls `Screens.Click` and `Screens.Navigate`, so it proves the screens answer an
 `samples/SampleScene.Run` (`--window`) and `DevelopmentToolsOverTheScene.cs` show a window and an input step in use.
 `summary.md` is removed until T15 is reviewed. PR 100 is open and waits; `goal/speed-scenes` and `goal/theme-font` are merged in here
 and the fast gate was green on that (241 s). The next summary's first command is the one that opens the game for a person.
+
+T16 comes before T15: the engine has the hook (`GameHost.InputStep`) but no shared connection from it to a widget tree. Only the
+developer tools have one, private to them, and the example screen (`m5-sample-screen`) lacks it as this game does. So it is built
+once in the engine, by T16, and this game, the example screen and the starter project all use it.
