@@ -212,6 +212,27 @@ public interface IRenderer
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite);
 
     /// <summary>
+    /// Takes a run of sprites that share a pass, a texture and a material, in the order the span holds them,
+    /// drawn exactly as the same sprites given one at a time to the overload above.
+    /// </summary>
+    /// <remarks>
+    /// The pass, the texture and the material are judged once for the whole run rather than once a sprite,
+    /// which is what a view hands its sprites over in runs for; each sprite's own part of the texture is
+    /// still judged. A run whose texture has not finished reaching the GPU draws nothing and counts every
+    /// sprite it held in <see cref="FrameReport.SpritesSkipped"/>. A sprite the texture does not hold throws,
+    /// and the sprites of the run before it are drawn, as they would have been one at a time.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass takes no sprite, the material's filter is not one of the engine's, or one sprite's part of
+    /// its texture is not inside it.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, this frame gave that pass no camera, or the frame already holds as many sprites
+    /// as <see cref="RendererSettings.SpritesPerFrame"/> allows.
+    /// </exception>
+    public void DrawSprites(RenderPass pass, Texture texture, Material material, ReadOnlySpan<Sprite> sprites);
+
+    /// <summary>
     /// Takes one sprite drawn from a texture asked for by its ID (<see cref="LoadTexture"/>), the same as the
     /// overload above once that texture has loaded.
     /// </summary>

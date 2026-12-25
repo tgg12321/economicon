@@ -23,7 +23,7 @@ namespace Economicon.Samples;
 /// </remarks>
 internal sealed class CaptureClock(long target) : TimeProvider
 {
-    // Longer than the longest interval the driver waits out (its slowest speed is ten ticks a second), so one
+    // As long as the longest interval the driver waits out (its slowest rate is one tick a second), so one
     // read of the clock is always enough for the next tick to be due.
     private const long StepMilliseconds = 1000;
 

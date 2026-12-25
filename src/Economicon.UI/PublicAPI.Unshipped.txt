@@ -373,6 +373,7 @@ Economicon.UI.GlyphSupply
 Economicon.UI.GlyphSupply.GlyphSupply(Economicon.UI.GlyphAtlas! atlas, Economicon.UI.FontLibrary! fonts, int pixelBudgetPerFrame, Economicon.Core.JsonLinesLogger! logger) -> void
 Economicon.UI.GlyphSupply.PixelBudgetPerFrame.get -> int
 Economicon.UI.GlyphSupply.Rasterize() -> int
+Economicon.UI.GlyphSupply.RefillOnTheNextPass() -> void
 Economicon.UI.GlyphSupply.StartFrame() -> void
 Economicon.UI.GlyphSupply.Statistics.get -> Economicon.UI.AtlasStatistics
 Economicon.UI.GlyphSupply.TryGet(int font, int pixelSize, int glyph, out Economicon.UI.AtlasGlyph placed) -> bool
@@ -1966,3 +1967,4 @@ static Economicon.UI.TruthDef.operator !=(Economicon.UI.TruthDef? left, Economic
 static Economicon.UI.TruthDef.operator ==(Economicon.UI.TruthDef? left, Economicon.UI.TruthDef? right) -> bool
 virtual Economicon.UI.WidgetType.CanBeTurnedOff.get -> bool
 virtual Economicon.UI.WidgetType.ShownNow(Economicon.UI.WidgetTree! tree, int widget) -> bool
+Economicon.UI.TextWidget.Say(System.ReadOnlySpan<char> characters) -> bool

@@ -15,6 +15,7 @@
     <Project Path="src/Economicon.Session/Economicon.Session.csproj" />
     <Project Path="src/Economicon.Host/Economicon.Host.csproj" />
     <Project Path="src/Economicon.UI/Economicon.UI.csproj" />
+    <Project Path="src/Economicon.DevTools/Economicon.DevTools.csproj" />
     <Project Path="src/Economicon.Audio/Economicon.Audio.csproj" />
     <Project Path="src/Economicon.Authority/Economicon.Authority.csproj" />
     <Project Path="src/Economicon.HotReload/Economicon.HotReload.csproj" />
@@ -41,6 +42,7 @@
     <Project Path="testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
     <Project Path="testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
     <Project Path="testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <Project Path="testmods/TestMod.Presentation.Bench/TestMod.Presentation.Bench.csproj" />
     <Project Path="testmods/TestMod.Shelf/TestMod.Shelf.csproj" />
     <Project Path="testmods/TestMod.WideShelf/TestMod.WideShelf.csproj" />
     <Project Path="testmods/TestMod.NeedsLibrary/TestMod.NeedsLibrary.csproj" />
@@ -79,10 +81,12 @@
     <Project Path="tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj" />
     <Project Path="tests/Economicon.Host.Tests/Economicon.Host.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj" />
+    <Project Path="tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj" />
     <Project Path="tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj" />
     <Project Path="tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj" />
     <Project Path="tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj" />
+    <Project Path="tests/SampleScene.Run.WithoutTheTools.Tests/SampleScene.Run.WithoutTheTools.Tests.csproj" />
     <Project Path="tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj" />
     <Project Path="tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj" />
     <Project Path="tests/SampleScreen.Run.Tests/SampleScreen.Run.Tests.csproj" />

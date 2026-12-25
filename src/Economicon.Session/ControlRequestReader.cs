@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Economicon.Core;
 
 namespace Economicon.Session;
 

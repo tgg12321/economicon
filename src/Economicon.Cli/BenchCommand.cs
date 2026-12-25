@@ -78,7 +78,8 @@ internal static partial class BenchCommand
     {
         error.WriteLine(
             $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-            + "[--pictures <folder>] [--only <scenario>] (repeatable). "
+            + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
+            + "[--nightly]. "
             + "Got: econ bench "
             + string.Join(' ', options));
 
@@ -151,73 +152,6 @@ internal static partial class BenchCommand
         return MeasureOnTheHost(options, host, selected, output, error, time);
     }
 
-    // The baselines of this machine, and what recording asks of them, are read before anything is measured:
-    // a file that cannot be read, or a suite with nothing left to record, stops the run before its first tick.
-    private static int MeasureOnTheHost(
-        BenchOptions options, BenchmarkHost host, List<BenchmarkScenario> ofTheSuite, TextWriter output,
-        TextWriter error, TimeProvider time)
-    {
-        BaselineFile baselines;
-        BaselineRecording? recording = null;
-        try
-        {
-            // The path is made absolute here and nowhere else: every message, the report and both files name
-            // the one path, and a path the operating system cannot make sense of is an engine error before
-            // anything is measured.
-            options = options with { BaselineFilePath = BaselineFiles.FullPathOf(options.BaselineFilePath) };
-            baselines = BaselineFile.ReadFrom(options.BaselineFilePath);
-
-            // The same for the pictures' folder, which is made here too: a pass that cannot keep its
-            // pictures is not spent first.
-            if (options.Pictures is { } asked)
-            {
-                options = options with { Pictures = PictureFiles.Folder(asked) };
-            }
-
-            // Recording needs somewhere to record: a suite whose every scenario already has a baseline here
-            // has nothing to ask for, and a stored baseline is never written over (goal.md, *Decisions
-            // already made*).
-            if (options.Record)
-            {
-                if (BaselinesOfEveryScenario(baselines, host.Machine, ofTheSuite) is { } alreadyStored)
-                {
-                    error.WriteLine(
-                        $"Every scenario of '{options.Suite}' already has a baseline for {host.Machine}: "
-                        + $"{alreadyStored}. A stored baseline is never written over: remove the entry from "
-                        + $"'{options.BaselineFilePath}' and record it again. Nothing was measured.");
-                    return ExitCode.UsageError;
-                }
-
-                recording = BaselineRecording.ReadFrom(baselines, options.BaselineFilePath);
-            }
-        }
-        catch (InvalidOperationException cannotRead)
-        {
-            return AnEngineError(error, cannotRead.Message);
-        }
-
-        return MeasureSuite(options, baselines, recording, host, ofTheSuite, output, error, time);
-    }
-
-    // The scenarios of the suite, named in one line, when every one of them has a baseline for this machine;
-    // none when at least one has not.
-    private static string? BaselinesOfEveryScenario(
-        BaselineFile baselines, Machine machine, List<BenchmarkScenario> ofTheSuite)
-    {
-        var stored = new List<string>(ofTheSuite.Count);
-        foreach (var scenario in ofTheSuite)
-        {
-            if (baselines.Of(machine, scenario.Name) is null)
-            {
-                return null;
-            }
-
-            stored.Add(scenario.Name);
-        }
-
-        return string.Join(", ", stored);
-    }
-
     // What could not be read or written, and where, is already the whole of what an engine error has to say:
     // every message handed in here names both (Machine.Of, BaselineFiles, WhatTheScenarioThrew).
     private static int AnEngineError(TextWriter error, string message)
@@ -247,39 +181,24 @@ internal static partial class BenchCommand
         var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
-            if (Measured(scenario, time, error) is not { } measurement
+            if (Measured(scenario, time, error, options.HitchOverMicroseconds, options.Nightly)
+                    is not { } measurement
                 || !ScenarioPictures.Written(scenario, options.Pictures, error))
             {
                 return ExitCode.EngineError;
             }
 
+            // The shape is read after the pass, where every other thing a scenario says about its pass is
+            // read: a scene knows the backend it drew on only once its device exists (T8).
+            var measuredUnder = ShapeOf(scenario, measurement);
             var judgement = JudgementOf(
-                scenario, measurement, baselines.Of(host.Machine, scenario.Name), measured);
-
-            RecordedRun? recorded = null;
-            string? picture;
-            try
+                scenario, measurement, baselines, host.Machine, measuredUnder, measured, options.Nightly);
+            if (Reported(scenario, judgement, measuredUnder, options, recording, host, time, text, error)
+                is not { } reported)
             {
-                // Only a run that is within its own budget and allocated nothing may become a baseline: a
-                // bad run stored as one would make every good run after it look like a regression.
-                recorded = recording is not null && judgement.OnlyTheBaselineIsMissing
-                    ? recording.Store(host.Machine, scenario.Name, judgement.Measurement)
-                    : null;
-
-                // Saved after the pass, as everything else the pass left is read, so nothing it costs is
-                // measured; a scenario that draws nothing saves none.
-                picture = options.Pictures is { } folder ? PictureFiles.SavedBy(scenario, folder) : null;
-            }
-            catch (InvalidOperationException cannotWrite)
-            {
-                // Both files were checked before the first tick, so only something that happened since can
-                // bring us here. What the scenario measured is printed before the error all the same: it cost
-                // the whole pass and nothing is left of it otherwise.
-                PassLeft.Of(scenario, judgement, recorded, time).WriteTo(text, recorded is not null);
-                return AnEngineError(error, cannotWrite.Message);
+                return ExitCode.EngineError;
             }
 
-            var reported = PassLeft.Of(scenario, judgement, recorded, time) with { Picture = picture };
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
@@ -287,34 +206,53 @@ internal static partial class BenchCommand
         return ReportTheSuite(options, host, scenarios, output, text);
     }
 
-    // A scenario that limits its median to a share of another's, or allows it to add a share of another's,
-    // is read against what that one measured earlier in this pass, on this machine and under this load: the
-    // dictionary holds every scenario of the pass so far by name, and this one is added to it.
-    private static ScenarioJudgement JudgementOf(
-        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
-        Dictionary<string, ScenarioMeasurement> measured)
+    // What the pass leaves in the report, with whatever --record stored for it and whatever picture it saved,
+    // or none when a file it had to write could not be written: both were checked before the first tick, so
+    // only something that happened since can bring that about.
+    private static ScenarioReport? Reported(
+        BenchmarkScenario scenario, ScenarioJudgement judgement, string? measuredUnder, BenchOptions options,
+        BaselineRecording? recording, BenchmarkHost host, TimeProvider time, TextWriter text, TextWriter error)
     {
-        var judgement = ScenarioJudgement.Of(
-            scenario,
-            measurement,
-            baseline,
-            scenario.MedianLimit is { } limit ? measured.GetValueOrDefault(limit.OfScenario) : null,
-            scenario.AddedCostLimit is { } allowance ? measured.GetValueOrDefault(allowance.OfScenario) : null);
+        RecordedRun? recorded = null;
+        try
+        {
+            // Only a run that is within its own budget and allocated nothing may become a baseline: a bad
+            // run stored as one would make every good run after it look like a regression.
+            recorded = recording is not null && judgement.OnlyTheBaselineIsMissing
+                ? recording.Store(host.Machine, scenario.Name, judgement.Measurement, measuredUnder)
+                : null;
 
-        // The first of a name, should a suite hold it twice: what a limit is read against is then the one a
-        // reader finds first in the report.
-        measured.TryAdd(scenario.Name, measurement);
-        return judgement;
+            // Saved after the pass, as everything else the pass left is read, so nothing it costs is
+            // measured; a scenario that draws nothing saves none.
+            var picture = options.Pictures is { } folder ? PictureFiles.SavedBy(scenario, folder) : null;
+            return PassLeft.Of(scenario, judgement, recorded, time, host.Machine, measuredUnder) with
+            { Picture = picture };
+        }
+        catch (InvalidOperationException cannotWrite)
+        {
+            // What the scenario measured is printed before the error all the same: it cost the whole pass and
+            // nothing is left of it otherwise.
+            PassLeft.Of(scenario, judgement, recorded, time, host.Machine, measuredUnder)
+                .WriteTo(text, recorded is not null);
+            AnEngineError(error, cannotWrite.Message);
+            return null;
+        }
     }
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
     // (.claude/rules/code-quality.md).
-    private static ScenarioMeasurement? Measured(BenchmarkScenario scenario, TimeProvider time, TextWriter error)
+    private static ScenarioMeasurement? Measured(
+        BenchmarkScenario scenario, TimeProvider time, TextWriter error, int? hitchOverMicroseconds,
+        bool nightly)
     {
         try
         {
-            return ScenarioMeasurement.Of(scenario, time);
+            return ScenarioMeasurement.Of(
+                scenario,
+                time,
+                hitchOverMicroseconds is { } over ? TimeSpan.FromMicroseconds(over) : null,
+                nightly);
         }
         catch (Exception threw)
         {
@@ -330,7 +268,12 @@ internal static partial class BenchCommand
         TextWriter text)
     {
         var report = BenchReport.Of(
-            options.Suite, host.Machine, host.AllowedProcessors, options.BaselineFilePath, scenarios);
+            options.Suite,
+            host.Machine,
+            BenchBuild.OfThisProcess(),
+            host.AllowedProcessors,
+            options.BaselineFilePath,
+            scenarios);
         text.WriteLine();
         var scenarioOrScenarios = scenarios.Count == 1 ? "scenario" : "scenarios";
         text.WriteLine(

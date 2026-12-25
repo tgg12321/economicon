@@ -51,6 +51,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     private readonly ManualResetEventSlim _release = new();
     private readonly PressResponses _responses = new();
     private GameHost _host = null!;
+    private FramePass? _pass;
     private FenceTrace? _fences;
     private FrameReport _render = null!;
     private int _applied;
@@ -66,7 +67,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
     public ModuleVersion Version => new(1, 0, 0);
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
-    internal Action<long> Start()
+    internal Action<long> Start(TimeProvider time)
     {
         OpenTheHost();
         _host.StartSimulation(Workers, 80, 1, jobs =>
@@ -90,23 +91,31 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
         });
         _host.Commands.Add(_jump, Id, writer => writer.WriteByte(1));
-        Until(() => _host.Tick > 0);
+        HostStart.Until(() => _host.Tick > 0);
         _host.QueueSpeed(rate);
-        Until(() => _host.TryReadSpeed(out _applied, out _scheduled));
+        HostStart.Until(() => _host.TryReadSpeed(out _applied, out _scheduled));
         if (rate != 0)
         {
             _armed = true;
-            Until(() => _entered.IsSet);
+            HostStart.Until(() => _entered.IsSet);
         }
 
         _tick = _host.Tick;
-        return new FramePass(Frame, () => _render.SubmittedFrame, () => _render.CompletedFrame,
-            _host.CompletedFrameTime, Drain).Tick;
+        _pass = new FramePass(Frame, Evidence, () => _render.CompletedFrame, _host.CompletedFrameTime, Drain, time);
+
+        // Every stage of the host's own frame is then recorded inside the pass's frame zone, so a captured
+        // hitch says which part of the frame was slow (Economicon.Host.FrameZones).
+        _host.Profiler = _pass.Zones;
+        return _pass.Tick;
     }
 
-    // The renderer's own texel for filled rectangles reaches the GPU over a frame of its own, and a rectangle
-    // drawn before it arrives is skipped, so the run starts once one has been drawn. The frames that takes are
-    // the Startup the trace keeps room for.
+    // Read straight after the frame the pass has just drawn, while the host's report and the renderer's still
+    // hold that frame: the pass keeps this until the GPU reports the frame finished, which is many frames
+    // later (FrameEvidence).
+    private FrameEvidence Evidence() => FrameEvidence.Of(_render, _host.Report.PublicationTick);
+
+    // The frames the texel takes to reach the GPU are the Startup the trace keeps room for
+    // (HostStart.CarryTheRectangleTexelToTheGpu).
     private void OpenTheHost()
     {
         _host = new GameHost(
@@ -121,22 +130,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         InputFrameBindings.LoadInto(_host.Bindings);
-        var upload = new NamespacedId("bench:upload");
-        _host.OpenView(upload, frame =>
-        {
-            frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(Width, Height));
-            frame.Renderer.DrawRectangle(RenderPass.Overlays, Vector2.Zero, Vector2.One, new Rgba(255, 255, 255, 255));
-        });
-        Until(() => _host.NextFrame(default).SpritesDrawn > 0);
-        _host.CloseView(upload);
-    }
-
-    private static void Until(Func<bool> done)
-    {
-        if (!SpinWait.SpinUntil(done, 10000))
-        {
-            throw new TimeoutException("Host setup failed to reach the requested session state.");
-        }
+        HostStart.CarryTheRectangleTexelToTheGpu(_host, Width, Height);
     }
 
     private void Frame()
@@ -296,6 +290,7 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
             json.WriteNumber("responses", _responses.Responses);
             json.WriteNumber("maximumLatencyFrame", _responses.MaximumFrame);
             json.WriteNumber("maximumLatencyMilliseconds", _responses.Maximum.TotalMilliseconds);
+            WriteTheSlowestFrame(json);
             json.WritePropertyName("frame");
             json.WriteRawValue(_host.Report.ToJson());
             if (_fences is { } fences)
@@ -307,6 +302,41 @@ internal sealed class HostLoad(int rate, int framesInFlight, bool traceFences) :
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // The measured frame that took the longest, as it was submitted rather than as the report reads now: its
+    // GPU-inclusive interval, the CPU frame behind it, the renderer's own part of that, the tick it showed and
+    // what it drew (goal.md, *Visibility*). A completion arrives many frames after its submission, so these
+    // are the only numbers that can be read against it.
+    private void WriteTheSlowestFrame(Utf8JsonWriter json)
+    {
+        json.WriteNumber("measuredCompletions", _pass?.Completions ?? 0);
+
+        // What the judged statistics took out of those frames: the nightly judges the CPU frame less the wait
+        // a frame in flight put in it, so a reader can see how much of the window was that wait (goal.md,
+        // nightly CPU statistics, and *Visibility*).
+        json.WriteNumber(
+            "waitedForFramesInFlightMilliseconds",
+            (_pass?.WaitedForFramesInFlight ?? TimeSpan.Zero).TotalMilliseconds);
+        json.WriteStartObject("slowestCompletedFrame");
+        var slowest = _pass?.Slowest ?? default;
+        json.WriteNumber("submittedFrame", slowest.SubmittedFrame);
+        if (slowest.ShownTick is { } tick)
+        {
+            json.WriteNumber("shownTick", tick);
+        }
+        else
+        {
+            json.WriteNull("shownTick");
+        }
+
+        json.WriteNumber("frameTimeMilliseconds", (_pass?.SlowestFrameTime ?? TimeSpan.Zero).TotalMilliseconds);
+        json.WriteNumber("cpuFrameTimeMilliseconds", slowest.CpuFrameTime.TotalMilliseconds);
+        json.WriteNumber("cpuTimeToSubmitMilliseconds", slowest.CpuTimeToSubmit.TotalMilliseconds);
+        json.WriteNumber("drawCalls", slowest.DrawCalls);
+        json.WriteNumber("spritesDrawn", slowest.SpritesDrawn);
+        json.WriteNumber("meshInstancesDrawn", slowest.MeshInstancesDrawn);
+        json.WriteEndObject();
     }
 
     public void Dispose()

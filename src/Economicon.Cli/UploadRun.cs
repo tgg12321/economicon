@@ -8,11 +8,15 @@ namespace Economicon.Cli;
 internal sealed class UploadRun : IDisposable
 {
     internal const int Count = 16;
+
+    /// <summary>The bytes a frame of the mesh-upload scene carries, which is its whole upload budget.</summary>
     internal const int Allowance = 65536;
+
     private readonly Mesh[] _new = new Mesh[Count];
     private readonly ManualResetEventSlim _start = new();
     private readonly Task _worker;
     private readonly int _expected;
+    private readonly int _allowance;
     private int _uploaded;
     private int _peak;
     private int _pendingFrames;
@@ -21,9 +25,12 @@ internal sealed class UploadRun : IDisposable
     private bool _finished;
     private bool _published;
 
-    internal UploadRun(TimeProvider time, Renderer renderer, Mesh original, Vector3[] positions, Vector2[] uv, uint[] indices)
+    internal UploadRun(
+        TimeProvider time, IRenderer renderer, Mesh original, Vector3[] positions, Vector2[] uv, uint[] indices,
+        int allowance)
     {
         _expected = (Count + 1) * (32 * positions.Length + 4 * indices.Length);
+        _allowance = allowance;
         for (var i = 0; i < Count; i++)
         {
             _new[i] = renderer.CreateMesh(positions.Length, indices.Length);
@@ -59,19 +66,59 @@ internal sealed class UploadRun : IDisposable
 
     internal int Drawn { get; private set; }
 
-    /// <summary>Whether every new mesh and the replacement have been carried to the GPU and drawn.</summary>
-    internal bool Finished => _finished;
-
-    internal void Start(long frame)
+    /// <summary>
+    /// Whether the worker is still handing meshes to the renderer or any of them is still being carried to
+    /// the GPU. The renderer refuses to release a mesh it is writing to, so a caller releasing a run that was
+    /// cut short draws frames until this clears, after <see cref="StopTheWorker"/>. False for a run that
+    /// never started: nothing was handed over, so there is nothing to wait for.
+    /// </summary>
+    internal bool Pending
     {
-        if (frame == 100)
+        get
         {
-            _started = true;
-            _start.Set();
+            if (!_started)
+            {
+                return false;
+            }
+
+            if (!_worker.IsCompleted)
+            {
+                return true;
+            }
+
+            foreach (var mesh in _new)
+            {
+                if (!mesh.IsReady)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
-    internal void Draw(Renderer renderer, MeshMaterial material, Vector2 centre)
+    /// <summary>
+    /// Lets a worker that is waiting for its frame go, so a run the caller never started stops waiting and
+    /// can be released. A run already started is unaffected.
+    /// </summary>
+    internal void StopTheWorker() => _start.Set();
+
+    /// <summary>Whether every new mesh and the replacement have been carried to the GPU and drawn.</summary>
+    internal bool Finished => _finished;
+
+    /// <summary>
+    /// Lets the worker begin: it changes the geometry and carries every new mesh and the replacement to the
+    /// GPU over the frames that follow. The caller decides which frame that is, because only the scene knows
+    /// which of its frames are measured. Asking twice starts it once; nothing here reads a file or allocates.
+    /// </summary>
+    internal void Start()
+    {
+        _started = true;
+        _start.Set();
+    }
+
+    internal void Draw(IRenderer renderer, MeshMaterial material, Vector2 centre)
     {
         Drawn = 0;
         for (var i = 0; i < Count; i++)
@@ -90,7 +137,7 @@ internal sealed class UploadRun : IDisposable
     {
         _peak = Math.Max(_peak, frame.UploadedBytes);
         _uploaded += frame.MeshUploadedBytes;
-        if (_peak > Allowance)
+        if (_peak > _allowance)
         {
             throw new InvalidOperationException("Frame exceeded the shared mesh and texture allowance.");
         }
@@ -114,7 +161,7 @@ internal sealed class UploadRun : IDisposable
         }
 
         return FormattableString.Invariant(
-            $", {Drawn} new meshes and 1 replacement, {_uploaded} bytes, peak {_peak}/{Allowance}, {_pendingFrames} pending frames, {_preparation.TotalMilliseconds:F3} ms preparation");
+            $", {Drawn} new meshes and 1 replacement, {_uploaded} bytes, peak {_peak}/{_allowance}, {_pendingFrames} pending frames, {_preparation.TotalMilliseconds:F3} ms preparation");
     }
 
     public void Dispose()

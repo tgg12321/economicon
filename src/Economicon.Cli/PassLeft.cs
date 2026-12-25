@@ -16,7 +16,8 @@ internal static class PassLeft
     // what its world's state came to is measured. A scenario that ran a world hands over its systems' raw
     // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
     public static ScenarioReport Of(
-        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
+        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time,
+        Machine machine, string? measuredUnder) =>
         ScenarioReport.Of(
             judgement,
             recorded,
@@ -25,10 +26,28 @@ internal static class PassLeft
             SystemsOf(scenario, time),
             scenario.StateHashes?.Invoke()) with
         {
+            // The window it was measured over and the policy it was judged by, so a reader can tell two rows
+            // of unlike windows apart and knows which baseline this one would be compared with
+            // (goal.md, *Visibility*). A pass in this process is never the one that judges a build against
+            // another build: that mode measures nothing here (BenchCommand.RunOnTheHost).
+            Judged = ScenarioJudged.Of(
+                scenario,
+                machine,
+                judgedAgainstABuild: false,
+                measuredUnder,
+                judgement.TimeBudgetsJudged,
+
+                // A nightly run holds every row to its own runner baseline, so the row says so whether or
+                // not the scenario itself declares it (ScenarioJudgement).
+                aBaselineDifferenceFailsTheRun: !judgement.TimeBudgetsJudged),
             ParallelWork = scenario.ParallelWork,
             LastTick = LastTickOf(scenario),
             Saves = SavesOf(scenario, time),
             Publications = PublicationsOf(scenario),
+
+            // Built by the pass itself, after both of its byte readings: a drawn scenario's over-budget
+            // frames are the pass's own evidence and no scenario declares them (ScenarioMeasurement).
+            FrameHitches = judgement.Measurement.FrameHitches,
         };
 
     // What the pass's last tick reported about itself, as an object of the report rather than text in it.

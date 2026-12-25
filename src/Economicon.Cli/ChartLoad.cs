@@ -65,6 +65,12 @@ public sealed class ChartLoad : IDisposable
     private long _tick;
     private long _pointsAppended;
 
+    // The frames that were handed values the frame before them did not have, told by the first series and the
+    // first bar: a pass whose frames all drew the same numbers would reduce and label nothing new.
+    private long _framesOfNewValues;
+    private double _lastPoint;
+    private double _lastBar;
+
     private ChartLoad(string name, int pointsPerSeries, int widthInPixels, int heightInPixels)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pointsPerSeries, SmallestSeries, nameof(pointsPerSeries));
@@ -124,6 +130,10 @@ public sealed class ChartLoad : IDisposable
     // Both axes of both charts may keep a label at every tick they have, and each label is one glyph run.
     private static int LabelsPerChart => 2 * ChartAxis.LargestTickCount;
 
+    /// <summary>What a pass leaves behind, in words, for a scenario to report.</summary>
+    public string Produced => FormattableString.Invariant(
+        $"{_frame} frames of {SeriesCount} series and {BarCount} bars, {_pointsAppended} points appended, {_scene.LastText.GlyphsDrawn} glyphs drawn in {_scene.UiDrawCalls} interface draw calls");
+
     /// <summary>
     /// What the last frame held, read and drew, as one JSON object, or the JSON <c>null</c> before the first
     /// frame: the points both charts hold, how many of them the frame read and drew, the busiest series, the
@@ -179,6 +189,13 @@ public sealed class ChartLoad : IDisposable
         }
 
         _bars.Show(_barValues, BarInk);
+        if (!_nextValues[0].Equals(_lastPoint) && !_barValues[0].Equals(_lastBar))
+        {
+            _framesOfNewValues++;
+        }
+
+        _lastPoint = _nextValues[0];
+        _lastBar = _barValues[0];
         _tick++;
 
         _tree.LayOut(_widthInPixels, _heightInPixels);
@@ -187,6 +204,12 @@ public sealed class ChartLoad : IDisposable
         _scene.DrawOneFrame(_list, UiScale.One);
         _frame++;
     }
+
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
 
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();
@@ -270,6 +293,7 @@ public sealed class ChartLoad : IDisposable
 
         _frame = 0;
         _pointsAppended = 0;
+        _framesOfNewValues = 0;
     }
 
     private void WriteTheFrame(Utf8JsonWriter writer)
@@ -278,6 +302,7 @@ public sealed class ChartLoad : IDisposable
         var bars = _bars.Report;
         writer.WriteStartObject();
         writer.WriteNumber("frame", _frame - 1);
+        writer.WriteNumber("framesOfNewValues", _framesOfNewValues);
         writer.WriteNumber("seriesCount", _chart.SeriesCount);
         writer.WriteNumber("bars", bars.PointsHeld);
         writer.WriteNumber("plotColumns", _chart.SeriesAt(0).PlotColumns);

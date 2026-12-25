@@ -107,7 +107,7 @@ public sealed partial class EngineSuite
         _artLoad = load;
         ReadWhereTheGarbageCollectorStands();
 
-        return load.FrameTick();
+        return load.FrameTick(time);
     }
 
     // Kept as the reading to subtract from, the way the autosave scene keeps its own (AutosaveLoad).
@@ -189,7 +189,7 @@ public sealed partial class EngineSuite
 
     // The scene holds an App, and SDL allows one in a process at a time, so whichever of the suite's two
     // rendering scenes is alive goes before the next one starts.
-    private void DisposeEveryRenderScene()
+    internal void DisposeEveryRenderScene()
     {
         DisposeSpritesLoad();
         _artLoad?.Dispose();

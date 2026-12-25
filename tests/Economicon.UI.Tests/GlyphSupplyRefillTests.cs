@@ -164,6 +164,53 @@ public class GlyphSupplyRefillTests
         Assert.That(line, Does.Contain(FormattableString.Invariant($"{PageHolds} glyphs thrown out")));
     }
 
+    // A caller refills a page that still has room when what its glyphs are rasterized from has changed under
+    // it - another face registered for the same font, a different size of the same text - and the benchmark
+    // that measures a refill inside its own measured frames asks for one the same way
+    // (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof"). The frame thread
+    // asks; the atlas is emptied on the rasterizing thread's next pass and not before.
+    [Test]
+    public void RefillOnTheNextPass_AnAtlasWithRoomToSpare_EmptiesItOnTheNextPassAndFillsItAgain()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
+        var face = new BoxFontFace();
+        var supply = new GlyphSupply(
+            atlas, BoxFonts.Ready(log.CreateLogger("engine:text"), WorkingSet, face), Budget,
+            log.CreateLogger("engine:text"));
+        AskUntilEveryGlyphIsThere(supply, WorkingSet);
+
+        supply.RefillOnTheNextPass();
+
+        // Asked for, and nothing emptied until the rasterizing thread runs again.
+        Assert.That(supply.Statistics.Refills, Is.Zero);
+        Assert.That(supply.Statistics.GlyphsCached, Is.EqualTo(WorkingSet));
+
+        var missing = Frame(supply, WorkingSet);
+
+        Assert.That(supply.Statistics.Refills, Is.EqualTo(1));
+        Assert.That(supply.Statistics.Evicted, Is.EqualTo(WorkingSet));
+        Assert.That(missing, Is.Zero, "the frame that asks for the refill still draws from the old places");
+        AskUntilEveryGlyphIsThere(supply, WorkingSet);
+        Assert.That(supply.Statistics.Refills, Is.EqualTo(1), "one ask empties the atlas once");
+        Assert.That(supply.Statistics.GlyphsCached, Is.EqualTo(WorkingSet));
+    }
+
+    [Test]
+    public void RefillOnTheNextPass_AnAtlasWithNothingInIt_LeavesTheRefillCountAlone()
+    {
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var atlas = new GlyphAtlas(PageSize, pageCount: 1, Padding);
+        var supply = new GlyphSupply(
+            atlas, BoxFonts.Ready(log.CreateLogger("engine:text"), WorkingSet, new BoxFontFace()), Budget,
+            log.CreateLogger("engine:text"));
+
+        supply.RefillOnTheNextPass();
+        Frame(supply, WorkingSet);
+
+        Assert.That(supply.Statistics.Refills, Is.Zero);
+    }
+
     private static void FillTheAtlas(GlyphSupply supply)
     {
         AskUntilEveryGlyphIsThere(supply, PageHolds);

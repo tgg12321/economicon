@@ -1,0 +1,12 @@
+// The engine's own in-game development tools, as an ordinary data pack: the console, the tunables panel and
+// the time controls are layout files here and their look is a theme file here, so a game adds this folder to
+// its load order beside its own content and a mod patches, adds and removes their widgets and their styles
+// exactly as it would any other pack's (design principle 3). No file the engine ships builds one of these
+// screens in code.
+{
+  "id": "economicon.devtools",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

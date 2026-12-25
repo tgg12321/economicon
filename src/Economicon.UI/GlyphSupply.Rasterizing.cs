@@ -24,6 +24,16 @@ public sealed partial class GlyphSupply
             _atlas.StartFrame();
         }
 
+        // Asked for by the frame thread rather than forced by a glyph with nowhere to go
+        // (RefillOnTheNextPass): the atlas is emptied here, before this pass rasterizes anything, so the
+        // glyphs this frame asks for come back into an empty atlas instead of being thrown out with it.
+        if (Interlocked.Exchange(ref _refillAsked, 0) == 1
+            && !_refilledThisFrame
+            && _atlas.Statistics.GlyphsCached > 0)
+        {
+            Refill(frame);
+        }
+
         var placed = 0;
         while (_taken != Volatile.Read(ref _asked))
         {

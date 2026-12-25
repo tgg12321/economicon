@@ -1,0 +1,12 @@
+// A data mod and nothing else that restyles the engine's own development tools: one def file patches a style
+// of their theme and one patches a widget of their console, and neither carries a line of code. It depends
+// on the pack the tools arrive in, so it loads after it whatever order the sources come in, and a load
+// without it is the tools' own look and wording again
+// (work/m5-devtools-console/goal.md, *Moddability*).
+{
+  "id": "testpack.devtools-restyle",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.devtools"],
+  "carriesCode": false
+}

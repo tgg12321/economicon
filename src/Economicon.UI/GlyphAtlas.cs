@@ -79,6 +79,14 @@ public sealed class GlyphAtlas
 
         _pageSize = pageSize;
         _padding = padding;
+
+        // A glyph with anything to draw is at least one pixel square, so with its padding it takes at least
+        // this much of a page, and no page can hold more glyphs than its area divided by it. Whoever keeps a
+        // map of where the atlas's glyphs sit sizes it from this, so the map cannot grow while it is filled
+        // (GlyphSupply, the frame thread's own map).
+        var smallestGlyph = (long)(1 + (2 * padding)) * (1 + (2 * padding));
+        var perPage = (long)pageSize * pageSize / smallestGlyph;
+        GlyphsItHasRoomFor = (int)Math.Min(int.MaxValue, perPage * pageCount);
         _pages = new AtlasPage[pageCount];
         _writtenFrom = new int[pageCount];
         _writtenTo = new int[pageCount];
@@ -90,6 +98,14 @@ public sealed class GlyphAtlas
             _pages[page] = new AtlasPage(pageSize);
         }
     }
+
+    /// <summary>
+    /// How many glyphs the atlas's pages have room for before it has to be emptied and filled again. It is
+    /// what the pages could hold if every glyph on them were the smallest a glyph with anything to draw can
+    /// be, so an atlas never holds more than this and usually holds far fewer. A glyph with nothing to draw -
+    /// a space - is cached without taking room on a page and is not counted here.
+    /// </summary>
+    internal int GlyphsItHasRoomFor { get; }
 
     /// <summary>The width and the height of every page, in pixels.</summary>
     public int PageSize => _pageSize;

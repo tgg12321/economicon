@@ -1,0 +1,12 @@
+// A data mod that adds a widget to the development tools' screen under a widget kind nothing registers. It is
+// committed so that the engine's own content tool is held to refusing it with the pack, the file and the line
+// the kind was written on: a mod carrying no code has only the engine's own kinds to name, and a restyle that
+// names one of its own must be told so rather than drawn
+// (work/m5-devtools-console/plan.json, T8).
+{
+  "id": "testpack.devtools-unknown-kind",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.devtools"],
+  "carriesCode": false
+}

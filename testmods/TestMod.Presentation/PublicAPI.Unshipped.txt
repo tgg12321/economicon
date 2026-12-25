@@ -6,6 +6,14 @@ TestMod.Presentation.FencePosts.FencePosts(Economicon.Render.IRenderer! renderer
 TestMod.Presentation.FencePosts.IsPending.get -> bool
 TestMod.Presentation.FencePosts.ResizeAsync(float halfHeight) -> System.Threading.Tasks.Task!
 TestMod.Presentation.FencePosts.Shader.get -> Economicon.Render.ShaderDescription!
+TestMod.Presentation.FloorBenchmark
+TestMod.Presentation.FloorBenchmark.CellsDrawnLastFrame.get -> int
+TestMod.Presentation.FloorBenchmark.Dispose() -> void
+TestMod.Presentation.FloorBenchmark.FloorBenchmark() -> void
+TestMod.Presentation.FloorBenchmark.Frames.get -> int
+TestMod.Presentation.FloorBenchmark.LastShownTick.get -> long
+TestMod.Presentation.FloorBenchmark.ReadTheLastPicture(System.Span<byte> picture) -> void
+TestMod.Presentation.FloorBenchmark.Scenario() -> Economicon.Core.BenchmarkScenario!
 TestMod.Presentation.FloorCell
 TestMod.Presentation.FloorCell.FloorCell() -> void
 TestMod.Presentation.FloorCell.Warmth -> float
@@ -79,6 +87,12 @@ TestMod.Presentation.WidgetSign
 TestMod.Presentation.WidgetSign.Dispose() -> void
 TestMod.Presentation.WidgetSign.Paint(int grade, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
 TestMod.Presentation.WidgetSign.WidgetSign(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log) -> void
+const TestMod.Presentation.FloorBenchmark.Cells = 40 -> int
+const TestMod.Presentation.FloorBenchmark.FrameHeight = 1440 -> int
+const TestMod.Presentation.FloorBenchmark.FrameWidth = 2560 -> int
+const TestMod.Presentation.FloorBenchmark.PictureBytes = 14745600 -> int
+const TestMod.Presentation.FloorBenchmark.ScenarioName = "testmod:floor-frame" -> string!
+const TestMod.Presentation.FloorBenchmark.TicksPerSecond = 40 -> int
 const TestMod.Presentation.FloorLedger.ColumnWidth = 32 -> int
 const TestMod.Presentation.FloorLedger.ContainerHeight = 48 -> int
 const TestMod.Presentation.FloorLedger.ContainerPadding = 4 -> int

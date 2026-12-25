@@ -1,0 +1,18 @@
+// The key the tools open and close on. It is a binding def of this pack like any other, so a player's or a
+// mod's pack moves the tools onto another key by patching this one, and no file the engine ships names a key
+// in code (work/m5-devtools-console/goal.md, *Done when*).
+//
+// F1 rather than the grave key the Quake lineage made the usual console key: a function key is in the same
+// place on every keyboard layout, while the grave key is missing or elsewhere on the German, Japanese and
+// Korean layouts, where Unreal's own default leaves the console unreachable until it is rebound
+// (progress.md, T6, the decision record). It is also not a character key, so it never competes with what the
+// console's own entry field is being typed with.
+[
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.devtools:open-the-tools-on-f1",
+    "action": "economicon.devtools:open-the-tools",
+    "device": "keyboard",
+    "input": "F1"
+  }
+]

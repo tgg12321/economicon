@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -59,6 +60,21 @@ public sealed class DispatchModule : IModule
     /// </summary>
     public static NamespacedId CratesATick { get; } = new("testmod:crates-a-tick");
 
+    /// <summary>
+    /// The ID of the mod's console command: what a developer types into the console, and what a control
+    /// client asks for by the same name, to read how many crates have gone down one lane.
+    /// </summary>
+    public static NamespacedId Crates { get; } = new("testmod:crates");
+
+    /// <summary>What the mod's console command does, as the console and a control client are told it.</summary>
+    public const string CratesMeans = "Answers how many crates have gone down one lane of the dispatch desk.";
+
+    /// <summary>The lane the mod's console command answers for.</summary>
+    public static ConsoleArgument Lane { get; } = new(
+        "lane",
+        ConsoleArgumentKind.WholeNumber,
+        "Which lane of the desk to answer for, numbered from 0 in the order the desk holds them.");
+
     public NamespacedId Id { get; } = new("testmod:dispatch-desk");
 
     public ModuleVersion Version => new(1, 0, 0);
@@ -86,12 +102,35 @@ public sealed class DispatchModule : IModule
             CratesATick, FewestCratesATick, MostCratesATick, CratesATickByDefault);
 
         builder.AddCommandType(Dispatch, dispatch, TestMod.Dispatch.Read);
+        builder.AddConsoleCommand(
+            Crates,
+            CratesMeans,
+            (in ControlRequest request, Utf8JsonWriter answer) => AnswerTheCrates(desk, request, answer),
+            Lane);
         builder.AddSystem(
             new SystemDeclaration(System, SystemPhase.Update, new Dispatcher(dispatch, cratesATick))
             {
                 Reads = [new NamespacedId(Tunables.Store)],
                 Writes = [Desk],
             });
+    }
+
+    // What the mod's own console command answers: the crates that have gone down the lane it was given, read
+    // off the mod's desk between ticks. A lane the desk does not hold is refused with the count it has, which
+    // is what a developer who typed the wrong number needs to see; nothing of the world is touched.
+    private static void AnswerTheCrates(TableStore desk, in ControlRequest request, Utf8JsonWriter answer)
+    {
+        var lane = ControlArguments.WholeNumber(request, Lane);
+        if (lane < 0 || lane >= Lanes)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"lane {lane} is no lane of the dispatch desk, which has {Lanes}, numbered from 0."));
+        }
+
+        answer.WriteStartObject();
+        answer.WriteNumber("lane"u8, lane);
+        answer.WriteNumber("crates"u8, desk.Read<long>(CratesColumn)[(int)lane]);
+        answer.WriteEndObject();
     }
 
     // Sends crates down a lane, and refuses a dispatch the lane has no room left for: the validation reads

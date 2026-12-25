@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -14,18 +13,11 @@ namespace Economicon.Cli;
 public sealed partial class SpritesLoad
 {
     /// <summary>The side of the corner of an art texture each of its sprites draws, in pixels.</summary>
-    public const int ArtSpriteSide = 64;
-
-    // One sprite's worth of space between two art sprites, so each is drawn whole over the scene below it.
-    private const int ArtSpacing = ArtSpriteSide * 2;
-
-    // Opaque white: an art sprite's pixels are then the texture's own, which is what the scene is drawn to
-    // show (progress.md, T3 on premultiplied alpha).
-    private static readonly Rgba ArtTint = new(255, 255, 255, 255);
+    public const int ArtSpriteSide = ArtField.SpriteSide;
 
     // The textures asked for by their pack:name ID, which load while the scene draws; empty in the scene
     // without art.
-    private readonly ArtTexture[] _art;
+    private readonly ArtField _art;
 
     // The slowest frame on each side of the load and how many frames came after it: a measurement counts the
     // hitches of a whole pass, and these say whether they belong to the frames the art was still arriving in
@@ -55,7 +47,7 @@ public sealed partial class SpritesLoad
     /// The textures asked for by their ID, in the order they were asked for, each saying whether it has
     /// loaded, whether it failed, and what its decode and its upload took.
     /// </summary>
-    public IReadOnlyList<ArtTexture> ArtTextures => _art;
+    public IReadOnlyList<ArtTexture> ArtTextures => _art.AskedFor;
 
     /// <summary>
     /// The times a frame of this scene found the handoff of staged texture rows held by another thread, which
@@ -80,39 +72,17 @@ public sealed partial class SpritesLoad
 
     // Every load asked for at once, so they queue on the renderer's loading thread and arrive over the frames
     // that follow rather than all before the first.
-    private static ArtTexture[] AskForTheArt(Renderer renderer, IReadOnlyList<NamespacedId> ids)
+    private static ArtField AskForTheArt(Renderer renderer, IReadOnlyList<NamespacedId> ids)
     {
-        var art = new ArtTexture[ids.Count];
-        for (var texture = 0; texture < art.Length; texture++)
-        {
-            art[texture] = renderer.LoadTexture(ids[texture]);
-        }
-
+        var art = new ArtField(ids);
+        art.AskForThem(renderer);
         return art;
     }
 
-    // One sprite an art texture, a grid of them over the target, each drawing the texture's own corner at one
-    // texel to the pixel: the scene never needs to know how large an art file is. A texture whose pixels have
-    // not arrived is skipped by the renderer and counted in the frame's report.
-    private void DrawTheArt()
-    {
-        var columns = Math.Max(1, _width / ArtSpacing);
-        var slots = columns * Math.Max(1, _height / ArtSpacing);
-        for (var texture = 0; texture < _art.Length; texture++)
-        {
-            var slot = texture % slots;
-            _renderer.DrawSprite(
-                RenderPass.Scene,
-                _art[texture],
-                SpriteMaterial,
-                new Sprite(
-                    new Vector2(slot % columns * ArtSpacing, slot / columns * ArtSpacing),
-                    new Vector2(ArtSpriteSide, ArtSpriteSide),
-                    new TexelRect(0, 0, ArtSpriteSide, ArtSpriteSide),
-                    ArtTint,
-                    Textures + texture));
-        }
-    }
+    // The grid of art sprites over the scene's own, which the field draws and the renderer skips a texture of
+    // whose pixels have not arrived, counting it in the frame's report.
+    private void DrawTheArt() =>
+        _art.Draw(_renderer, RenderPass.Scene, SpriteMaterial, _width, _height, firstSortKey: Textures);
 
     // The pending flag belongs to the submission, even if several completions arrive together.
     private readonly bool[] _pending = new bool[RendererSettings.DefaultFramesInFlight];
@@ -120,7 +90,7 @@ public sealed partial class SpritesLoad
 
     private void NoteWhereTheFrameSatAroundTheLoad(FrameReport frame)
     {
-        if (_art.Length == 0)
+        if (_art.Textures == 0)
         {
             return;
         }

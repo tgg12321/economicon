@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.DevTools.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2), and the tools' frame is measured here. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The tools open over a game host, so the time controls are tested against a real one: offscreen, with
+         no window, which still needs the GPU device every machine the gate runs has
+         (tests/Economicon.Quality.Tests/GateSolutionTests.cs names this project among those). -->
+    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- A def type reaches a content load only through a module, and a module is a simulation-side type, so
+         the test that loads the tools' pack registers its def types the way a game's host does. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- Allocation.Measure, which counts the bytes the tools' own frame costs the frame thread. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The packs the key tests load beside the tools' own: the one a game's own bindings stand in as, and
+         the mod that patches the tools' open binding onto another key. Beside the binary, as a game's load
+         order holds them, so the tests read them from a path no checkout layout decides. -->
+    <Content Include="../../testmods/packs/testpack-bindings-base/**/*" LinkBase="testpacks/testpack-bindings-base" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testmods/packs/testpack-devtools-rebinding-mod/**/*" LinkBase="testpacks/testpack-devtools-rebinding-mod" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the data mod that restyles them, which the restyle tests load beside the tools' own pack. -->
+    <Content Include="../../testmods/packs/testpack-devtools-restyle-mod/**/*" LinkBase="testpacks/testpack-devtools-restyle-mod" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A font that reports metrics and rasterizes nothing: the tools' screens are measured here and no test
+         draws a glyph. Compiled in, as the other programs that need it do (src/DrivenHost/DrivenTicks.cs
+         says why a source project cannot reference a test one). -->
+    <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+    <!-- The UI control methods themselves, compiled in as every program that serves a screen compiles them:
+         the tools are driven here through the very wiring a game's program hands its own screen to, so these
+         tests prove the tools are reachable by widget ID and not that a copy of the wiring is. -->
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
+  </ItemGroup>
+</Project>
