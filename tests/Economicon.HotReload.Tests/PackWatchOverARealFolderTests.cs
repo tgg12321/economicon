@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
+
 using Economicon.Testing;
 
 using NUnit.Framework;
@@ -24,6 +26,9 @@ public class PackWatchOverARealFolderTests
     // Far longer than the file system takes to raise an event for a save, and only ever reached by a watcher
     // that is not watching: a passing test waits out the quiet window and little else.
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(30);
+
+    // Several quiet windows, so a burst that was going to settle has settled by the time nothing is asserted.
+    private static readonly TimeSpan LongerThanTheQuietWindow = PackWatch.QuietWindow * 4;
 
     [Test]
     public void TryTakeEdit_AfterAnEditorSavedAFile_ReportsThePackAndTheFile()
@@ -57,6 +62,52 @@ public class PackWatchOverARealFolderTests
 
         Assert.That(WaitForAnEditPastTheFirstWrite(watch).Files, Is.EqualTo(TheGoodsFile));
     }
+
+    /// <summary>
+    /// An editor that writes a file in pieces, holding it open between them, saved once: no edit goes out
+    /// while the file is still open, and what a reload reads when one does is the whole file rather than the
+    /// first piece.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_WhileAnEditorWritesAFileInPieces_ReportsItOnlyOnceTheWholeFileIsOnDisk()
+    {
+        const string Whole = "{\"price\": 2}";
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        using var watch = PackWatch.Over(Pack, folder.Path, TimeProvider.System);
+        WaitUntilTheWatcherIsLive(folder, watch);
+
+        bool reportedWhileWriting;
+        using (var writing = new FileStream(
+            folder.PathOf("defs/goods.json"), FileMode.Create, FileAccess.Write, FileShare.Read))
+        {
+            WriteAndFlush(writing, Whole[..6]);
+            reportedWhileWriting = SomethingWasReportedWithinAFewQuietWindows(watch);
+            WriteAndFlush(writing, Whole[6..]);
+        }
+
+        var edit = WaitForAnEditPastTheFirstWrite(watch);
+        Assert.Multiple(() =>
+        {
+            Assert.That(reportedWhileWriting, Is.False, "an edit went out while the file was still open");
+            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+            Assert.That(File.ReadAllText(folder.PathOf("defs/goods.json")), Is.EqualTo(Whole));
+        });
+    }
+
+    private static void WriteAndFlush(FileStream writing, string piece)
+    {
+        writing.Write(Encoding.UTF8.GetBytes(piece));
+        writing.Flush(flushToDisk: true);
+    }
+
+    /// <summary>
+    /// Whether an edit comes in the time a settled burst would take. A watch that reports nothing because the
+    /// PC was too busy to settle the burst answers the same as one that held the edit back, so this can only
+    /// fail a watch that really did report half a save.
+    /// </summary>
+    private static bool SomethingWasReportedWithinAFewQuietWindows(PackWatch watch) =>
+        SpinWait.SpinUntil(() => watch.TryTakeEdit(out _), LongerThanTheQuietWindow);
 
     /// <summary>
     /// Writes one file and waits for its edit, so what follows cannot race the file system starting to watch.
