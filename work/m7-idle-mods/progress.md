@@ -1208,3 +1208,10 @@ the tool a player would run, with the pack, file, line and column.
 projects beside the pack folder rather than the pack's own manifest. So `idle.code.screens` has no place in
 `TheOrderTheCommittedPacksLoadIn`. Nothing is wrong today - the pack loads, and the mod's build tests read it
 beside the built pack - but the order sweep covers one committed pack less than it reads as covering.
+
+**Seen while finishing T12, for T13.** The fast check crashed a test host once on a clean tree, between two
+green runs of the same tree minutes either side of it: GREEN in 243.7s at 82% of the PC busy, RED in 496.6s
+with "the active test run was aborted, test host process crashed" at 90% busy, GREEN in 241.0s at 83% busy.
+The build alone took 255.1s in the failing run against 28.8s in the green one after it, so the crash landed
+in the run where the PC was most loaded and everything in it took longest. Nothing was uncommitted in any of
+the three. Which project's host died is not in the check's output, which is the first thing T13 needs.
