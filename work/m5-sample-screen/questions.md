@@ -130,3 +130,25 @@ player scale above 1 the picture is right down the left and top and cut off on t
 **To change it later:** two fields on `WidgetDef`, two lines in `ScreenLibrary.TheBox`, and a share on each
 container of the sample's layout file. Nothing already written would have to change at 1920 by 1080, because
 a share only bites where a container has space left over or is short of it.
+
+## A6 (T9, 2026-12-25): Owner review: keyboard moves are asked for by what they do, never by which key
+**Question:** How does an agent or a check press Tab or an arrow key on a running screen, when the way into a
+screen from outside names a widget and a keyboard move names none?
+
+**Options:**
+- Name the key (`ui:key --key Tab`). Nothing else in the engine knows which key does what: the interface is
+  told what a press *meant*, and which key means it lives in a content pack
+  (`src/Economicon.UI/NavigationAction.cs`, `src/Economicon.Cli/TypingLoad.cs:180-208`). This would make the
+  one way in from outside the exception, and every test driving a key would break the day a pack rebinds it.
+- Name what the key does (`ui:navigate --action economicon.ui:focus-the-next`), which is what a real keyboard
+  reaches the screen as. Twelve such moves exist and the set is closed, as the keyboard's own moves are.
+- Press the key through the host's own input injection, as a run already does for a game action bound to a
+  key. That cannot reach a keyboard move at all: those are the screen's and never go through the host's map
+  of actions to commands, so there is nothing to bind.
+
+**Chosen:** the second. A press reaches the screen as "move to the next widget", not as "Tab", and the way in
+from outside now says the same thing. A pack that puts those moves on other keys changes nothing here.
+
+**To change it later:** the method name and its one argument would change, and with them the two lines of the
+sample screen's own check that drive Tab and an arrow key. Nothing stored anywhere carries it, so the cost is
+a rename.
