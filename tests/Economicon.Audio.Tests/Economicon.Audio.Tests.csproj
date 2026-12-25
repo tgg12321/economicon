@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Audio.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The committed sound files the readers are held to: a test reads them from the test's own folder. -->
+    <Content Include="sounds/*.wav;sounds/*.ogg" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own audio pack, where a game puts it in its load order: a test loads the buses the
+         engine ships off disk, exactly as it loads a mod's. -->
+    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- A sound def is registered and loaded exactly as a game or a mod would register and load it, which
+         goes through a module and the content loader. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+  </ItemGroup>
+</Project>

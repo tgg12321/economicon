@@ -61,6 +61,9 @@ public sealed class ModuleCatalog
             () => new AutosaveLoadModule(),
             () => new TurnOrderModule(),
             () => new EngineDefsModule(),
+            // The sound and bus def types, so every verb that reads content knows the defs the engine's own
+            // audio pack holds and the ones a game writes beside them (work/engine-audio/progress.md, T4).
+            () => new AudioDefsModule(),
             // The engine's presentation def types, which live beside the binary rather than beside the
             // engine's other def types because those are in a simulation assembly: a theme, a style, a
             // language, a text and a screen a pack writes are read by every verb without a game naming them

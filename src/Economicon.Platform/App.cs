@@ -47,6 +47,17 @@ public sealed unsafe class App : IDisposable
     /// but no GPU device is created and nothing can be drawn. A device takes a moment to create and needs a
     /// driver the machine may not have, so work that never draws does without one.
     /// </param>
+    /// <param name="playSound">
+    /// True for an App a <see cref="SystemSoundDevice"/> plays sound through: SDL's audio subsystem starts
+    /// with the rest. It is off by default because starting it finds the machine's devices and loads its
+    /// audio library, which work that makes no sound should not pay for.
+    /// </param>
+    /// <param name="audioDriver">
+    /// SDL's name of the audio backend to use (wasapi, pulseaudio, coreaudio, dummy), or null for the one SDL
+    /// picks. A test names "dummy", SDL's backend that takes samples at a device's pace and plays none, so no
+    /// check on anyone's PC opens a real device (goal.md, *Risks and unknowns*). It is only read when
+    /// <paramref name="playSound"/> is true.
+    /// </param>
     /// <param name="readGamepads">
     /// True for an App that reads gamepads, which a game host wants: with it false the input state carries no
     /// gamepad whatever is plugged in, and no device can be injected. It is off by default because finding
@@ -64,7 +75,9 @@ public sealed unsafe class App : IDisposable
         string? gpuDriver = null,
         bool createGpuDevice = true,
         string? videoDriver = null,
-        bool readGamepads = false)
+        bool readGamepads = false,
+        bool playSound = false,
+        string? audioDriver = null)
     {
         // Dispose shuts all of SDL down, so a second App would lose SDL when the first is disposed.
         if (SDL_WasInit(EverySubsystem) != default)
@@ -73,7 +86,7 @@ public sealed unsafe class App : IDisposable
                 "SDL is already running in this process: only one App may exist at a time. Dispose the other first.");
         }
 
-        StartSdl(videoDriver, readGamepads);
+        StartSdl(videoDriver, readGamepads, playSound, audioDriver);
 
         // SDL's window and event functions belong to the thread that started its video subsystem, which SDL
         // itself calls the main thread (SDL_IsMainThread). A host that called them from another thread would
@@ -126,6 +139,18 @@ public sealed unsafe class App : IDisposable
     // so it is there whenever the device is.
     internal string DeviceBackend => GpuBackend ?? throw NothingToDrawOn();
 
+    /// <summary>
+    /// The displays the system is showing, in the order it lists them, which is the order a window with
+    /// nowhere to go falls back to. A fresh list every call: a player plugs a display in and takes one away
+    /// while the game runs.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not list the displays or describe one of them.</exception>
+    public Display[] ListDisplays()
+    {
+        RequireOwningThread(nameof(ListDisplays));
+        return Displays.OnTheSystem();
+    }
+
     /// <summary>Releases the GPU device and shuts SDL down.</summary>
     public void Dispose()
     {
@@ -169,7 +194,7 @@ public sealed unsafe class App : IDisposable
     // over the environment, the way a named GPU driver does; with no name, a driver in SDL's SDL_VIDEO_DRIVER
     // environment variable still wins over the two below (measured: that variable set to windows puts a
     // window on screen on the owner's PC, where this default would have given the offscreen driver).
-    private void StartSdl(string? videoDriver, bool readGamepads)
+    private void StartSdl(string? videoDriver, bool readGamepads, bool playSound, string? audioDriver)
     {
         if (videoDriver is not null)
         {
@@ -181,6 +206,19 @@ public sealed unsafe class App : IDisposable
         }
 
         var subsystems = SDL_InitFlags.SDL_INIT_VIDEO;
+
+        if (playSound)
+        {
+            // SDL reads the backend from this hint as its audio subsystem starts, and an overriding hint wins
+            // over its own SDL_AUDIO_DRIVER environment variable, the way a named video driver does: that is
+            // what holds a test to the dummy backend whatever the machine it runs on has.
+            if (audioDriver is not null)
+            {
+                SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, audioDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
+            }
+
+            subsystems |= SDL_InitFlags.SDL_INIT_AUDIO;
+        }
 
         if (readGamepads)
         {
@@ -196,10 +234,33 @@ public sealed unsafe class App : IDisposable
 
         if (!SDL_InitSubSystem(subsystems))
         {
-            throw ShutDownAfter(readGamepads
-                ? "SDL could not start its video and gamepad subsystems"
-                : "SDL could not start its video subsystem");
+            throw ShutDownAfter($"SDL could not start its {Named(subsystems)}");
         }
+    }
+
+    // The subsystems asked for, named as a person reads them, so a failure says which one SDL would not
+    // start. Only the failure path builds this, so what it allocates costs a run nothing.
+    private static string Named(SDL_InitFlags subsystems)
+    {
+        var names = new List<string>(3);
+        if (subsystems.HasFlag(SDL_InitFlags.SDL_INIT_VIDEO))
+        {
+            names.Add("video");
+        }
+
+        if (subsystems.HasFlag(SDL_InitFlags.SDL_INIT_AUDIO))
+        {
+            names.Add("audio");
+        }
+
+        if (subsystems.HasFlag(SDL_InitFlags.SDL_INIT_GAMEPAD))
+        {
+            names.Add("gamepad");
+        }
+
+        return names.Count == 1
+            ? $"{names[0]} subsystem"
+            : $"{string.Join(" and ", names)} subsystems";
     }
 
     private (string Backend, string Device) CreateDevice(string? gpuDriver)

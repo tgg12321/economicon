@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Economicon.CrashSmoke</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The guard under test, and the job scheduler whose worker is one of the threads it crashes on. -->
+    <ProjectReference Include="../Economicon.Reports/Economicon.Reports.csproj" />
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+</Project>

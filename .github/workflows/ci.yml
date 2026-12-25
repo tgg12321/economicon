@@ -538,6 +538,22 @@ jobs:
           grep -F '{"name":"Economicon.UI","tier":null,"presentation":true}' "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
+      # The compressed sound format is decoded by an adopted pure-managed library, so the native binary must
+      # be shown to decode a real file of it and not only to carry the code (work/engine-audio/goal.md, "The
+      # decoder must work on ARM64 and under NativeAOT"). The pack is written here from the very file the
+      # audio tests are held to, so nothing extra is committed for CI to read.
+      - name: A pack whose sound is the compressed format
+        run: |
+          mkdir -p "$RUNNER_TEMP/ogg-pack/defs" "$RUNNER_TEMP/ogg-pack/audio/base"
+          cp tests/Economicon.Audio.Tests/sounds/chime.ogg "$RUNNER_TEMP/ogg-pack/audio/base/chime.ogg"
+          echo '{"id":"base","version":"1.0.0","gameVersions":"(,)"}' > "$RUNNER_TEMP/ogg-pack/pack.json"
+          echo '[{"type":"engine:sound","id":"base:chime","file":"chime.ogg","volume":1,"pitch":1,"loops":false}]' > "$RUNNER_TEMP/ogg-pack/defs/audio.json"
+      - name: The native binary decodes the compressed format
+        run: |
+          "$RUNNER_TEMP/econ-aot/econ" content validate packs/economicon.audio "$RUNNER_TEMP/ogg-pack"
+          "$RUNNER_TEMP/econ-aot/econ" audio packs/economicon.audio "$RUNNER_TEMP/ogg-pack" --play base:chime --json > "$RUNNER_TEMP/ogg-aot.json"
+          cat "$RUNNER_TEMP/ogg-aot.json"
+          grep -F '"base:chime"' "$RUNNER_TEMP/ogg-aot.json"
       # Rules must give the same bits in the native binary (work/m3-rules-compile/goal.md, item 6). Each build
       # compiles and evaluates the 10,000 generated sample rules itself and prints one fingerprint of every
       # result and every failure. The constant below is the one RuleSamplesTests holds each row's bits to in

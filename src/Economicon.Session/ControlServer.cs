@@ -108,6 +108,13 @@ public sealed class ControlServer : IDisposable
     /// <summary>Where clients reach this world, as the connection file says it.</summary>
     public string Endpoint => _listener.Endpoint;
 
+    /// <summary>
+    /// The token this serve's clients carry, which is the whole of a caller's authority over the world
+    /// (design section 9). A run that has a crash guard hands it to
+    /// <c>CrashGuard.KeepOutOfReports</c>, so that no report of this run can carry it.
+    /// </summary>
+    public string Token => _tokenText;
+
     /// <summary>How many requests are waiting for the host thread to run them right now.</summary>
     public int RequestsWaiting => _arrived.Count;
 
@@ -371,28 +378,4 @@ public sealed class ControlServer : IDisposable
 
     private static InvalidOperationException TheWorldHasStopped() =>
         new("this world has stopped and takes no more requests");
-
-    /// <summary>One connected client: its stream, and the thread that reads its requests and answers them.</summary>
-    private sealed class ConnectedClient
-    {
-        private volatile ControlConnection? _connection;
-
-        public ConnectedClient(Stream stream, Action<ConnectedClient> serve)
-        {
-            Stream = stream;
-            Thread = new Thread(() => serve(this)) { IsBackground = true, Name = "econ serve client" };
-        }
-
-        public Stream Stream { get; }
-
-        public Thread Thread { get; }
-
-        /// <summary>The connection the thread serves, once it has started.</summary>
-        public ControlConnection Connection
-        {
-            set => _connection = value;
-        }
-
-        public bool IsBeingAnswered => _connection is { IsAnswering: true };
-    }
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Audio;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Platform;
@@ -33,6 +34,10 @@ internal sealed record EngineDescription(
             EngineAssembly.OfPresentationHolding(typeof(Key)),
             EngineAssembly.OfPresentationHolding(typeof(IFontFace)),
             EngineAssembly.OfPresentationHolding(typeof(GameHost)),
+
+            // Anchored on the sound handle, a value with no code of its own, so naming the assembly starts
+            // no mixer and opens no device.
+            EngineAssembly.OfPresentationHolding(typeof(Voice)),
             EngineAssembly.Holding(typeof(Program)),
         ],
         Cli.JobThreads.Default);

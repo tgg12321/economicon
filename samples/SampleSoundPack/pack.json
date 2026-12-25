@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the sample's scene sounds like, as a pack of its own over the engine's own audio pack: the chime a
+// press plays and the track that runs under it are defs like any other, so a mod patches or replaces them by
+// ID. It is a pack of its own, and not part of the pack holding the scene's look, because the def types for
+// sound are ones the engine's command line knows: econ content validate reads this pack whole, down to
+// opening every file it names (work/engine-audio/progress.md, T9).
+//
+// This folder is itself the pack root, with no inner folder named for a pack, as the look pack is.
+{
+  "id": "sample.sound",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.audio"],
+  "carriesCode": false
+}

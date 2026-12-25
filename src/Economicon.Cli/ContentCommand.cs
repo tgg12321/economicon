@@ -109,7 +109,12 @@ internal static partial class ContentCommand
         // registers is not among them yet (work/m5-layout-files/plan.json, T7).
         var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
         return ContentLoad.Of(
-            packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check, screens.Load);
+            packs,
+            defTypes,
+            values ?? new RuleValueCatalogue([]),
+            WorldSettingsDef.Check,
+            TheSoundCheck(packs),
+            screens.Load);
     }
 
     /// <summary>
