@@ -1,0 +1,63 @@
+{
+  "goal": "panel-look",
+  "outcomes": [
+    "A pack can give a container a backdrop.",
+    "A property a widget's kind does not read is reported.",
+    "The idle game's four panel screens use both.",
+    "It costs nothing when unused.",
+    "Gates and handoff."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Draw a container's backdrop where a pack asks for it",
+      "acceptance": [
+        "progress.md records how a pack asks for a backdrop, with at least two options compared against the surfaces opened, and questions.md carries it as an `Owner review:` assumption",
+        "A column, row and scroll view with a backdrop draw it over their whole box, under their children and inside the clip above them; one without draws nothing, and every existing screen's picture is unchanged",
+        "It is set through packs alone, follows a theme switch and a presentation reload, and shows in the tree's JSON",
+        "A frame showing backdrops allocates 0 bytes, and the test goes red when the drawing is taken out"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Report a property the widget's kind does not read",
+      "acceptance": [
+        "`econ content validate` and a normal load report a property written on a widget whose kind does not read it, naming the pack, the screen, the widget and the field, as text and as JSON",
+        "Whether that is a warning or a refusal is decided from what loads already do with a field they cannot use, and recorded as an `Owner review:` assumption",
+        "It holds for the engine's kinds and for a kind a mod registers, which says what it reads the same way the engine's own do",
+        "Every pack in the repo is clean, and a test over all of them goes red when one gains such a property"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Give the idle game's panels a margin and a backdrop",
+      "acceptance": [
+        "The four panel screens take their margin from a style class of the theme and hide the yard behind them; the ignored `padding` is gone from their columns",
+        "`ScreensFitTheirPanelsTests` holds at every size and language it covers",
+        "Each screen's picture was drawn, looked at and described in progress.md, before and after",
+        "The wrong follow-up line of work/m7-idle-game/summary.md ('Panels ignore padding and background') says what is really so"
+      ],
+      "depends": ["T1", "T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Write it down for pack authors and compare the cost with main",
+      "acceptance": [
+        "The pack documentation shows a panel with a margin and a backdrop, and the example in it is loaded by a test",
+        "The interface and layout scenarios run against `main` in pairs on the same machine, with the numbers in progress.md; a machine too busy to judge says so, and the run is left as an open command for the quiet window",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green"
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
