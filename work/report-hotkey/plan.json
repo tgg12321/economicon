@@ -1,0 +1,150 @@
+{
+  "goal": "report-hotkey",
+  "outcomes": [
+    "One ordinary bound action starts a report in a hosted game.",
+    "Each completed report contains the evidence for its moment.",
+    "Reports are portable and completion is unambiguous.",
+    "Agents find, list and read reports through `econ` as JSON.",
+    "The feature works through mods and across games.",
+    "Capture stays off the frame's critical path.",
+    "Gates and handoff."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Settle where a moment report lives and write its bundle and manifest",
+      "acceptance": [
+        "progress.md holds the decision record for where the report coordination and the bundle writer live and how far they reuse crash-reports' folder, ids, privacy filter and clean-up, with the surfaces actually opened (GameHost.TryCaptureFrame/TryCaptureView, WorldSnapshot.Of/WriteTo, SaveWriter.Write, RecentLines, ReportsFolder/ReportFolderName/ReportOnDisk, InputBindings.Action, EditableText/WidgetTree) and at least two options compared; questions.md carries it as an `Owner review:` assumption",
+        "A moment bundle is written into a reports folder from evidence handed in, with its own id distinct from a crash's, relative artifact paths and the manifest written last and whole, so a folder holding the manifest is a finished report and one without it is not listed as completed",
+        "The manifest is a versioned JSON naming the report kind, game/run identity, engine and module versions, ordered packs and content fingerprint, every artifact and its relative path, the screenshot's frame identity and shown publication tick, the save's own tick separately, and the retained log range with truncation and dropped-line counts",
+        "The submitted note is preserved exactly inside a documented character limit, with a refusal naming the limit for anything longer, and the note goes through the same privacy filter as a crash report's text",
+        "A bundle read after being copied to another folder reads the same, and docs/formats documents the moment bundle's layout and manifest"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Collect a moment's picture, state copy and recent log off the frame thread",
+      "acceptance": [
+        "A request started from a frame selects its picture through the existing asynchronous capture boundary and takes no blocking ReadPixels or PictureWrites.Save on the frame thread; PNG encoding, save compression, JSON serialization and file writing all happen off it",
+        "The world's state is copied at a tick boundary on the simulation thread, never read live from the frame thread, and the copy is retained until the background writer has finished with it",
+        "The recent log is copied from the bounded ring without flushing or waiting on JsonLinesLog's writer, and the manifest records the range retained and what was dropped",
+        "Controlled tests hold capture completion, state-copy completion and output writing separately: frames continue while each is held, and each piece of evidence stays with the request it was taken for when two requests are interleaved",
+        "The manifest of a report whose save tick is newer than the shown publication tick says so, naming both and the views the picture drew, and never labels the save as the state drawn"
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Bound outstanding reports and release them on refusal, cancellation, failure and shutdown",
+      "acceptance": [
+        "Outstanding requests, retained capture storage and recent-log bytes are explicit host configuration with documented defaults; a request beyond the bound is refused with a reason that names it, without blocking drawing and without overwriting another request's evidence",
+        "Cancelling releases the picture, the state copy and the retained log, publishes no completed report, and leaves nothing for a listing to find",
+        "A failed capture and a disk failure each end the request with a reported failure naming the stage and the reason, and leave no folder a listing counts as completed",
+        "Shutdown while a request is in flight releases every retained buffer and ends the process without a stranded thread or a half-written manifest",
+        "After any of the above a later request succeeds and writes a complete bundle"
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Start a report from one rebindable action in a hosted game",
+      "acceptance": [
+        "An engine pack declares a namespaced report action and one press of its bound key starts exactly one request while holding the key starts no more",
+        "A game wires the report surface to its host through public APIs only, handing in its own session, logging and content context; no engine assembly names a sample, a game or a test mod, and the architecture test holds that",
+        "A second request while one is in flight is refused with a reason rather than queued, and the behaviour on focus loss is recorded",
+        "The host reports each request's outcome - pending, completed, cancelled or failed - with the stage, the elapsed time and the report's folder, as a diagnostic that does not carry the note's text",
+        "An allocation test proves the warmed idle report path allocates exactly 0 managed bytes per frame, and the existing warmed logging path still allocates nothing with bounded retention installed"
+      ],
+      "depends": ["T3"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Type the note in a plain box that takes the keyboard from the game",
+      "acceptance": [
+        "An engine pack's layout files give a plain note box with submit and cancel controls, opened over whatever is being drawn as its own widget tree, leaving the screen underneath drawing as it was",
+        "The picture is selected before the box appears: a decoded screenshot of a frame whose box was open shows the scene without the box",
+        "Typed text arrives through the platform's text-input events and the field's own editing, not from the physical keys the bindings name, and a bounded Unicode note including characters outside the basic plane is submitted exactly as typed",
+        "While the box is open no key or mouse button the box uses reaches an action the game bound, and ordinary routing resumes once it submits or cancels",
+        "Submitting completes the report and shows its location; cancelling releases the retained evidence and publishes nothing"
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "List and read moment reports through econ as JSON",
+      "acceptance": [
+        "`econ report list` and `econ report read` cover moment reports beside crash reports, with discoverable help naming the default reports folder, how to point at another root, paging and the schemas, and source-generated AOT-compatible JSON",
+        "A listing gives each report a stable id, its creation time, its game and run identity, a note preview and its capture ticks, bounded and pageable; reading one by id or by bundle path returns the manifest, the full note, bounded recent-log records and artifact paths, with the PNG and save given as paths rather than inline bytes",
+        "Process tests parse stdout as JSON over an empty root, several reports, a page of them, a bundle moved elsewhere, an unknown id and a malformed or incomplete bundle, with exit codes and error shapes following the existing CLI conventions",
+        "Listing and reading work after the game has exited, in a process that starts no graphics and opens no control connection",
+        "No control credential or per-run authentication token appears anywhere in a bundle, proved by a test that scans a complete bundle for the run's token"
+      ],
+      "depends": ["T5"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Restore a report's save and continue it against its source session",
+      "acceptance": [
+        "With matching modules and content, a test restores a report's save, compares its state hash against the source session at the same tick and continues both under the same subsequent commands to equal hashes",
+        "A report names the external modules and content a reader needs and how to supply them, and never claims to carry files it does not; restoring without them gives the existing persistence refusal",
+        "The documented `econ` commands read a report's save through the established state-inspection path, exercised end to end in a test from a bundle on disk",
+        "Any presentation-only state that a restore does not bring back is documented in the manifest or the format doc"
+      ],
+      "depends": ["T6"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Rebind, extend and reach the report from mods and a second game",
+      "acceptance": [
+        "A data mod replaces the report binding through ordinary pack ordering: the replacement key starts a report and the old key no longer does",
+        "TestMod.Presentation starts a report through the same public surface and its own rendered contribution appears in the decoded pixels of that report's PNG",
+        "A mod's registered store travels in the report's save and its own diagnostics appear in the retained log; restoring with the mod present succeeds and without it gives the existing refusal",
+        "Two independently configured hosted worlds each produce a complete report through the public APIs, with neither named inside engine implementation"
+      ],
+      "depends": ["T7"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Show the whole flow in the visible sample and on all three systems",
+      "acceptance": [
+        "The visible sample and its modded variant each run the complete flow - press the key, type a note, submit, bundle written, read back through the CLI - and the summary records the exact startup, binding, list, read, inspect and restore commands",
+        "A starting-thread graphics test exercises report creation and CLI reading on Windows, Linux and macOS through the existing infrastructure, decoding the PNG and inspecting the save's contents rather than only checking that files exist",
+        "The sample's own report bundle is kept as the artifact the summary links, with what the agent saw in its picture and in its restored state written down",
+        "`../tradegame-game` builds and passes its full gate against this engine with no file there changed"
+      ],
+      "depends": ["T8"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Measure the active report flow on the quiet PC",
+      "acceptance": [
+        "Release on the owner's PC with the visible 2560x1440 sample and the representative snapshot world: no frame over 13.9 ms through capture, note entry and bundle writing, the existing 6.9 ms p99 held, and the numbers recorded in progress.md with the machine and the scenario",
+        "Request-to-evidence-ready and submit-to-complete are recorded separately, with typing time excluded, alongside background allocations, retained memory and frame times through the final file close",
+        "The screenshot stage still completes inside the upstream one-second bound and the state copy still meets the existing snapshot tick and allocation budgets, with no baseline re-recorded and no budget loosened",
+        "Frames are shown continuing while background completion is held, measured rather than asserted"
+      ],
+      "depends": ["T9"],
+      "passes": false,
+      "blocked_by": "The heavy timing pass waits for the quiet window on the owner's PC that the orchestrator arranges (progress.md, 2026-12-25)."
+    }
+  ]
+}
