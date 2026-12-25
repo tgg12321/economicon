@@ -40,6 +40,13 @@ public sealed class MomentBeingCollected : IDisposable
     private readonly ManualResetEventSlim _pictureDone = new(false);
     private readonly ManualResetEventSlim _stateDone = new(false);
 
+    // Taken to set or release a handle, once a stage and never on a frame: it is what keeps a stage told by
+    // the capture or the simulation after the request was given up from reaching a handle that has gone.
+    private readonly Lock _handles = new();
+    private bool _released;
+
+    private volatile bool _cancelled;
+
     // The frame has to start the capture to learn which frame it got, so the capture may finish before the
     // frame has told what it selected. Both tellings count towards the picture's stage and whichever lands
     // second finishes it, or a report would name no frame for a picture sitting beside its manifest.
@@ -75,6 +82,34 @@ public sealed class MomentBeingCollected : IDisposable
     }
 
     /// <summary>
+    /// The folder this moment is collected into, which is where a frame writes its picture and how the
+    /// player is shown where his report is.
+    /// </summary>
+    public MomentReport Report => _report;
+
+    /// <summary>
+    /// Whether the request was given up. A stage told after that is dropped, and nothing more is written.
+    /// </summary>
+    public bool Cancelled => _cancelled;
+
+    /// <summary>
+    /// Whether the request is still holding the copy of the world the simulation handed it. A copy is a
+    /// whole world's stores, the largest thing a report ever holds, so this is what says a request has let
+    /// go of one - true from the boundary it was copied at until its save is written or the request is
+    /// given up (goal.md, <i>Risks and unknowns</i>).
+    /// </summary>
+    public bool HoldsTheCopyOfTheWorld
+    {
+        get
+        {
+            lock (_handles)
+            {
+                return _state.Write is not null;
+            }
+        }
+    }
+
+    /// <summary>
     /// What the frame selected to take a picture of, told on the frame thread as the request begins. A
     /// selection that already says why there is no picture - no capture was free, no frame had been drawn -
     /// finishes the picture's stage here, because nothing is coming to finish it later.
@@ -104,8 +139,30 @@ public sealed class MomentBeingCollected : IDisposable
     /// </summary>
     public void StateCopied(StateOfTheMoment state)
     {
-        _state = state;
-        _stateDone.Set();
+        lock (_handles)
+        {
+            // A copy handed over after the request was given up is dropped where it arrives: nothing is left
+            // to write it, and a world's stores are the largest thing a report ever holds.
+            if (_cancelled || _released)
+            {
+                return;
+            }
+
+            _state = state;
+            _stateDone.Set();
+        }
+    }
+
+    /// <summary>
+    /// Gives the request up: every stage it is waiting at is let go at once, on whichever thread cancels,
+    /// and nothing more is collected or published for it. The copy of the world it was holding is dropped by
+    /// the report's own thread, which is the only thread that ever reads it.
+    /// </summary>
+    public void Cancel()
+    {
+        _cancelled = true;
+        Let(_pictureDone);
+        Let(_stateDone);
     }
 
     /// <summary>
@@ -122,7 +179,10 @@ public sealed class MomentBeingCollected : IDisposable
         }
 
         var until = Environment.TickCount64 + (long)wait.TotalMilliseconds;
-        if (!_pictureDone.Wait(wait) || !_stateDone.Wait(Left(until)))
+
+        // Cancelling lets both stages go, so a wait that ended may have ended because the request was given
+        // up rather than because its evidence came.
+        if (!_pictureDone.Wait(wait) || !_stateDone.Wait(Left(until)) || _cancelled)
         {
             return false;
         }
@@ -166,25 +226,66 @@ public sealed class MomentBeingCollected : IDisposable
         _report.Finish(evidence with { Note = note });
     }
 
-    /// <summary>Releases the handles the stages were waited on with. The report's folder stays as it is.</summary>
+    /// <summary>
+    /// Releases everything the request was still holding: the copy of the world, the evidence collected for
+    /// a manifest that was never written, and the handles the stages were waited on with. The report's
+    /// folder stays as it is: whoever gave the request up decides whether it is a report or litter.
+    /// </summary>
     public void Dispose()
     {
-        _pictureDone.Dispose();
-        _stateDone.Dispose();
+        lock (_handles)
+        {
+            if (_released)
+            {
+                return;
+            }
+
+            _released = true;
+            _state = default;
+            _collected = null;
+            _pictureDone.Dispose();
+            _stateDone.Dispose();
+        }
     }
 
     // What the frame selected, with what became of its file: the selection's own reason stands where it had
     // one, because a request no capture was free for never started a file to fail.
-    private PictureOfTheMoment? ThePictureCollected() =>
-        _picture is { } selected
-            ? selected with { NotWritten = selected.NotWritten ?? _pictureNotWritten }
-            : null;
+    private PictureOfTheMoment? ThePictureCollected()
+    {
+        if (_picture is not { } selected)
+        {
+            return null;
+        }
+
+        var collected = selected with { NotWritten = selected.NotWritten ?? _pictureNotWritten };
+        if (collected.NotWritten is not null)
+        {
+            // Whatever a capture that failed part way left of the file goes with the request's claim to a
+            // picture: a manifest that names no picture must not name bytes a reader would find none in.
+            _report.RemoveTheFailedPicture();
+        }
+
+        return collected;
+    }
 
     private void TheStageOfThePictureTold(int tellings)
     {
         if (Interlocked.Add(ref _pictureTold, tellings) >= TellingsOfAPicture)
         {
-            _pictureDone.Set();
+            Let(_pictureDone);
+        }
+    }
+
+    // A stage let go, unless the request has already released its handles: the capture tells what became of
+    // its file on its own thread, which may be after the request was given up and ended.
+    private void Let(ManualResetEventSlim stage)
+    {
+        lock (_handles)
+        {
+            if (!_released)
+            {
+                stage.Set();
+            }
         }
     }
 

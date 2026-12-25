@@ -199,6 +199,31 @@ public sealed class MomentReport
             new FilesInTheReport(BytesOf(Picture), BytesOf(Save), BytesOf(Log))));
     }
 
+    // The whole folder of a request that was cancelled or that failed, so that nothing of it is left for a
+    // reader to find. A folder that will not go stays where it is: it holds no manifest, so no reader counts
+    // it as a report, and the next start removes it with the oldest (ReportsInTheFolder).
+    internal void Remove()
+    {
+        try
+        {
+            Directory.Delete(Folder, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A folder somebody is reading, or one on a disk that has stopped answering. Giving a request up
+            // must not fail over the tidying it does on the way.
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+    }
+
+    // Whatever a capture that failed left of the picture file. A failed piece of evidence leaves nothing
+    // behind, as a failed save does (see TheSaveWritten).
+    internal void RemoveTheFailedPicture() => Delete(Picture);
+
     // The seam the tests write a report through: no real file system can be made to refuse every write on
     // every system the engine builds for, and a manifest left half-written is the one failure that would
     // make an unfinished report read as a finished one (see FileName).

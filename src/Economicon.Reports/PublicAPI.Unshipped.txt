@@ -302,3 +302,60 @@ Economicon.Reports.MomentBeingCollected.PictureSelected(Economicon.Reports.Pictu
 Economicon.Reports.MomentBeingCollected.PictureWritten(string? notWritten) -> void
 Economicon.Reports.MomentBeingCollected.Published(string! note) -> void
 Economicon.Reports.MomentBeingCollected.StateCopied(Economicon.Reports.StateOfTheMoment state) -> void
+Economicon.Reports.HowAMomentEnded
+Economicon.Reports.HowAMomentEnded.Cancelled = 1 -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.HowAMomentEnded.Failed = 2 -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.HowAMomentEnded.Published = 0 -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.MomentBeingCollected.Cancel() -> void
+Economicon.Reports.MomentBeingCollected.Cancelled.get -> bool
+Economicon.Reports.MomentBeingCollected.Report.get -> Economicon.Reports.MomentReport!
+Economicon.Reports.MomentReportLimits
+Economicon.Reports.MomentReportLimits.<Clone>$() -> Economicon.Reports.MomentReportLimits!
+Economicon.Reports.MomentReportLimits.Equals(Economicon.Reports.MomentReportLimits? other) -> bool
+Economicon.Reports.MomentReportLimits.EvidenceWait.get -> System.TimeSpan
+Economicon.Reports.MomentReportLimits.EvidenceWait.init -> void
+Economicon.Reports.MomentReportLimits.MomentReportLimits() -> void
+Economicon.Reports.MomentReportLimits.NewRecentLog() -> Economicon.Core.RecentLines!
+Economicon.Reports.MomentReportLimits.Outstanding.get -> int
+Economicon.Reports.MomentReportLimits.Outstanding.init -> void
+Economicon.Reports.MomentReportLimits.PicturesHeldAtOnce.get -> int
+Economicon.Reports.MomentReportLimits.PicturesHeldAtOnce.init -> void
+Economicon.Reports.MomentReportLimits.RecentLogBytes.get -> int
+Economicon.Reports.MomentReportLimits.RecentLogBytes.init -> void
+Economicon.Reports.MomentReportLimits.RecentLogLines.get -> int
+Economicon.Reports.MomentReportLimits.RecentLogLines.init -> void
+Economicon.Reports.MomentRequests
+Economicon.Reports.MomentRequests.Cancel(Economicon.Reports.MomentBeingCollected! request) -> void
+Economicon.Reports.MomentRequests.Dispose() -> void
+Economicon.Reports.MomentRequests.HowManyAreCollecting.get -> int
+Economicon.Reports.MomentRequests.MomentRequests(string! reportsFolder, System.TimeProvider! time, Economicon.Reports.MomentReportLimits! limits, Economicon.Core.RecentLines? recentLog) -> void
+Economicon.Reports.MomentRequests.PicturesHeldAtOnce.get -> int
+Economicon.Reports.MomentRequests.Submit(Economicon.Reports.MomentBeingCollected! request, string! note) -> void
+Economicon.Reports.MomentRequests.TryBegin(Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, out Economicon.Reports.MomentBeingCollected? request, out string? refused) -> bool
+Economicon.Reports.MomentRequests.TryTakeWhatEnded(out Economicon.Reports.MomentThatEnded? ended) -> bool
+Economicon.Reports.MomentThatEnded
+Economicon.Reports.MomentThatEnded.<Clone>$() -> Economicon.Reports.MomentThatEnded!
+Economicon.Reports.MomentThatEnded.Deconstruct(out string! Id, out string! Folder, out Economicon.Reports.HowAMomentEnded How, out string? Stage, out string? Why) -> void
+Economicon.Reports.MomentThatEnded.Equals(Economicon.Reports.MomentThatEnded? other) -> bool
+Economicon.Reports.MomentThatEnded.Folder.get -> string!
+Economicon.Reports.MomentThatEnded.Folder.init -> void
+Economicon.Reports.MomentThatEnded.How.get -> Economicon.Reports.HowAMomentEnded
+Economicon.Reports.MomentThatEnded.How.init -> void
+Economicon.Reports.MomentThatEnded.Id.get -> string!
+Economicon.Reports.MomentThatEnded.Id.init -> void
+Economicon.Reports.MomentThatEnded.MomentThatEnded(string! Id, string! Folder, Economicon.Reports.HowAMomentEnded How, string? Stage, string? Why) -> void
+Economicon.Reports.MomentThatEnded.Stage.get -> string?
+Economicon.Reports.MomentThatEnded.Stage.init -> void
+Economicon.Reports.MomentThatEnded.Why.get -> string?
+Economicon.Reports.MomentThatEnded.Why.init -> void
+override Economicon.Reports.MomentReportLimits.Equals(object? obj) -> bool
+override Economicon.Reports.MomentReportLimits.GetHashCode() -> int
+override Economicon.Reports.MomentReportLimits.ToString() -> string!
+override Economicon.Reports.MomentThatEnded.Equals(object? obj) -> bool
+override Economicon.Reports.MomentThatEnded.GetHashCode() -> int
+override Economicon.Reports.MomentThatEnded.ToString() -> string!
+static Economicon.Reports.MomentReportLimits.operator !=(Economicon.Reports.MomentReportLimits? left, Economicon.Reports.MomentReportLimits? right) -> bool
+static Economicon.Reports.MomentReportLimits.operator ==(Economicon.Reports.MomentReportLimits? left, Economicon.Reports.MomentReportLimits? right) -> bool
+static Economicon.Reports.MomentThatEnded.operator !=(Economicon.Reports.MomentThatEnded? left, Economicon.Reports.MomentThatEnded? right) -> bool
+static Economicon.Reports.MomentThatEnded.operator ==(Economicon.Reports.MomentThatEnded? left, Economicon.Reports.MomentThatEnded? right) -> bool
+Economicon.Reports.MomentBeingCollected.HoldsTheCopyOfTheWorld.get -> bool
