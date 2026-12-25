@@ -17,4 +17,7 @@ sample:autosave-fill-step-default engine:tunable-default-whole slot 0 at sample 
 2 fields
   tunable text engine:autosave-fill-step at sample defs/world.json:23
   value whole 23 at sample.mod defs/changes.json:100
+0 screens
+0 themes
+0 text tables
 no faults

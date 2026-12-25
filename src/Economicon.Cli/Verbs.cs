@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.Cli;
 
@@ -36,6 +36,30 @@ internal static partial class Verbs
 
     private static IReadOnlyList<CommandVerb> TheVerbsThatAnswerAboutTheEngine { get; } =
     [
+        new(
+            "audio",
+            "Loads a set of content packs' sounds, music and buses through the API a game uses, plays the "
+                + "sounds and tracks named, and says what is playing: every voice with its sound, its bus, "
+                + "its volume, its pitch and whether it loops, every bus with its volume and mute, and every "
+                + "sound that was turned away with the reason. No audio device is opened unless --device asks for one.",
+            "<pack>...",
+            [
+                VerbOption.Alone("--json", "Print what is playing as JSON instead of as text."),
+                new("--play", "pack:name", "Start this sound playing; named more than once, each in turn."),
+                new("--music", "pack:name", "Start this music track; a second one cross-fades from the first."),
+                new("--render", "frames", "Mix this many frames before answering, so a decoder's work shows."),
+                new("--voices", "count", "How many sounds the mixer plays at once, 64 by default."),
+                new("--device", "[backend]", "Play the mix on the machine's own device; name \"dummy\" for a silent one."),
+                new("--from", "n", "Which refusal the printed page of them starts at."),
+                new("--limit", "n", "How many refusals to print before the total."),
+            ],
+            [
+                VerbExit.Ok("the packs loaded and what is playing was printed"),
+                new(ExitCode.ContentFaults, "a pack has a fault; nothing was played and nothing was printed"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("a pack could not be read at all"),
+            ],
+            (options, host) => AudioCommand.Run(options, host.Output, host.Error, host.Catalog.DefTypes())),
         new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
@@ -84,6 +108,29 @@ internal static partial class Verbs
                 VerbExit.UsageError(TheCommandLineWasWrong),
             ],
             (options, host) => InfoCommand.Run(options, host.Output, host.Error)),
+        new(
+            "settings",
+            "Lists the player settings this binary declares with everything they were declared with, reads "
+                + "one, changes one and puts one back to its default, over the player's own settings file. "
+                + "It opens no window, so the settings a window is needed for - which screen the game runs "
+                + "on - are not among them, and whatever the file holds for them is left as it stands.",
+            SettingsOptions.TheThingsItDoes,
+            [
+                new("--folder", "path", "The folder the settings file is in: a folder of the caller's own."),
+                new("--game", "name", "The game whose per-user folder on this system holds it, instead of --folder."),
+                new("--id", "pack:name", "The setting 'read', 'set' and 'reset' work on."),
+                new("--value", "value", "What 'set' sets it to: a whole number, or a choice's option."),
+                VerbOption.Alone("--json", "Print the answer as JSON instead of as text."),
+            ],
+            [
+                VerbExit.Ok(NothingWasWrong),
+                VerbExit.UsageError(
+                    TheCommandLineWasWrong + ", or a value the setting cannot take: outside its range, no "
+                    + "option of its choice, or no whole number"),
+                VerbExit.EngineError("the settings file could not be read or written"),
+                new(ExitCode.NothingOfThatName, "nothing this binary declares has the ID that was asked for"),
+            ],
+            (options, host) => SettingsCommand.Run(options, host.Output, host.Error)),
         new(
             "rules",
             "Prints what this build makes of the engine's generated sample rules, compiled and evaluated by "

@@ -38,18 +38,30 @@ public class PresentationArchitectureTests
         "testmods/TestMod.Presentation",
         "src/Economicon.Host",
         "src/Economicon.UI",
+        "src/Economicon.Audio",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
     ];
 
-    // The sample's small program, the one presentation assembly that reads settings out of a pack itself and
-    // so carries a generated reader; and this assembly, read by the test that proves what that exemption is.
-    private const string TheProgramThatReadsLookSettings = "SampleScene.Run";
+    // The presentation assemblies that read a def type of their own out of a pack and so carry a reader a
+    // source generator wrote: the sample's small program, which reads the look settings of the scene it
+    // draws, and the stand-in mod, which declares the def type carrying the properties of the widget kind it
+    // registers (work/m5-layout-files/progress.md, T7) - a def type a mod declares can be read only with
+    // metadata the mod's own assembly carries, or the engine would have to name it. And this assembly, read
+    // by the test that proves what that exemption is.
+    private static readonly string[] AssembliesThatReadADefTypeOfTheirOwn =
+        ["SampleScene.Run", "TestMod.Presentation"];
+
     private const string ThisAssembly = "Economicon.Quality.Tests";
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
     private static readonly string[] HeadlessProjects =
-        ["Economicon.Core", "Economicon.HotReload", "Economicon.Sim", "Economicon.Testing"];
+    [
+        "Economicon.Core", "Economicon.HotReload", "Economicon.Sim", "Economicon.Testing",
+        // A crash report is read without a window (work/crash-reports/goal.md, *Done when*), so neither the
+        // reports themselves nor the program that leaves one on purpose may reach presentation.
+        "Economicon.Reports", "Economicon.CrashSmoke",
+    ];
 
     // The folders the repo's layout keeps projects in (CLAUDE.md, *Layout*).
     private static readonly string[] ProjectFolders =
@@ -79,6 +91,21 @@ public class PresentationArchitectureTests
         Assert.That(reached.Intersect(PresentationAssemblies, StringComparer.Ordinal), Is.Empty);
     }
 
+    /// <summary>
+    /// The player settings live in a presentation assembly, which is what makes the rule above a rule about
+    /// them: no simulation assembly reaches presentation, so none can reach the registry, and a world a sim
+    /// ticks cannot depend on a player's choices (work/window-settings/goal.md, *Never in the simulation*).
+    /// Without this, moving the registry into a headless assembly would leave the test above green while the
+    /// sim gained a way to read a setting.
+    /// </summary>
+    [Test]
+    public void ThePlayerSettingsRegistry_LivesInAPresentationAssembly()
+    {
+        var registry = typeof(PlayerSettings).Assembly.GetName().Name;
+
+        Assert.That(registry, Is.AnyOf(PresentationAssemblies));
+    }
+
     [TestCaseSource(nameof(EnginePresentationAssemblies))]
     public void PresentationMod_HasOnlyPublicAccessToEnginePresentation(string assembly)
     {
@@ -97,9 +124,10 @@ public class PresentationArchitectureTests
             ProjectsHeldApartFromPresentation().Select(project => Path.GetFileNameWithoutExtension(project)),
             Is.EquivalentTo(
             [
-                "Economicon.Authority", "Economicon.Content", "Economicon.Core",
+                "Economicon.Authority", "Economicon.Content", "Economicon.Core", "Economicon.CrashSmoke",
                 "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
-                "Economicon.Session", "Economicon.Sim", "Economicon.Testing", "IdleGame", "SampleBasePack",
+                "Economicon.Reports", "Economicon.Session", "Economicon.Sim", "Economicon.Testing",
+                "IdleGame", "SampleBasePack",
                 "TestMod", "TestMod.Authority", "TestMod.BadDeclaration", "TestMod.LateLibrary",
                 "TestMod.NeedsLibrary", "TestMod.NeedsWithdrawn", "TestMod.NoDeclaration",
                 "TestMod.Rebuilt.One", "TestMod.Rebuilt.Two", "TestMod.Shelf", "TestMod.Throws",
@@ -184,12 +212,15 @@ public class PresentationArchitectureTests
 
         // Economicon.Platform is reached only through Economicon.Render, which draws on its GPU device, and
         // Economicon.Content only through Economicon.Platform, which loads its input bindings through it;
-        // Economicon.Core, whose structured log both write to, through either; the allocation helper
-        // directly. The stand-in presentation mod is reached from its own test project and from nothing else.
+        // Economicon.Audio through Economicon.Platform too, which answers the audio assembly's sound device
+        // seam with SDL's own device (work/engine-audio/progress.md, T7); Economicon.Core, whose structured
+        // log they all write to, through any of them; the allocation helper directly. The stand-in
+        // presentation mod is reached from its own test project and from nothing else.
         Assert.That(reached, Is.EquivalentTo(
         [
             "Economicon.Render",
             "Economicon.Platform",
+            "Economicon.Audio",
             "Economicon.Core",
             "Economicon.Content",
             "Economicon.Testing",
@@ -245,11 +276,11 @@ public class PresentationArchitectureTests
     [TestCaseSource(nameof(PresentationAssemblies))]
     public void PresentationAssembly_HasNoStaticFieldOfItsOwn(string assembly)
     {
-        // The sample program reads the look settings of the scene it draws, and a def type can only be read
-        // with a reader a source generator writes, which keeps its options and the field names it reads in
-        // statics of its own (work/m4-sample/questions.md, A1). Those are the generator's and hold nothing the
-        // program decides; every other static field there is still the program's own and still fails here.
-        var generated = string.Equals(assembly, TheProgramThatReadsLookSettings, StringComparison.Ordinal)
+        // A def type can only be read with a reader a source generator writes, which keeps its options and
+        // the field names it reads in statics of its own (work/m4-sample/questions.md, A1). Those are the
+        // generator's and hold nothing the assembly decides; every other static field there is still the
+        // assembly's own and still fails here.
+        var generated = AssembliesThatReadADefTypeOfTheirOwn.Contains(assembly, StringComparer.Ordinal)
             ? PresentationAssembly.StaticFieldsOfAGeneratedJsonReader(assembly)
             : [];
 

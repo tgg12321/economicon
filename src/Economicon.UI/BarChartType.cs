@@ -6,7 +6,7 @@ namespace Economicon.UI;
 /// The <c>engine:bar-chart</c> kind: one <see cref="BarChartWidget"/>, which works its plot, its axes and one
 /// bar a value out from the box the layout gave it as it is written into the draw list.
 /// </summary>
-internal sealed class BarChartType() : WidgetType(WidgetTree.BarChart)
+internal sealed partial class BarChartType() : WidgetType(WidgetTree.BarChart)
 {
     // A chart is a leaf that takes the box its container gives it: there is nothing of it to lay out, and no
     // glyph run is laid out again until it draws.
@@ -23,6 +23,10 @@ internal sealed class BarChartType() : WidgetType(WidgetTree.BarChart)
 
     // A chart answers the pointer only to fill its note with the value under it: one that was given no note,
     // or has drawn nothing yet, leaves the pointer to whatever is behind it.
+    /// <summary>Reports how many bars the chart holds, one a row of the list it shows.</summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state) =>
+        state.Write("bars", tree.StateOf<BarChartWidget>(widget).BarCount);
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget)
     {
         ArgumentNullException.ThrowIfNull(tree);

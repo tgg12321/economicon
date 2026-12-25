@@ -13,6 +13,9 @@ namespace Economicon.Core.Tests;
 [NonParallelizable]
 public class JsonLinesLogTests
 {
+    // No tick in these tests comes near the limit: the ring, not the limit, is what drops a line here.
+    private const int LinesPerTick = 1_000_000;
+
     private static readonly string[] TheCartThenNoEntity = ["3#5", ""];
     private static readonly string[] TheKegThenTheCart = ["40#1", "3#5"];
 
@@ -455,6 +458,80 @@ public class JsonLinesLogTests
     }
 
     [Test]
+    public void Write_ToALogKeepingItsRecentLines_PutsTheSameLinesInTheRingAsInTheStream()
+    {
+        using var output = new MemoryStream();
+        var recent = new RecentLines(byteCapacity: 4096, lineCapacity: 16);
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information, LinesPerTick, recent)
+        {
+            Tick = 42,
+            System = "market",
+        };
+        var logger = log.CreateLogger("testmod.trade");
+
+        LogMessages.MarketCleared(logger);
+        WriteWidgetsBuilt(logger);
+        log.Flush();
+
+        var kept = CopyOfTheRing(recent, out var text);
+        Assert.That(text, Is.EqualTo(TextOf(output)));
+        Assert.That(kept.FirstLine, Is.EqualTo(1));
+        Assert.That(kept.LastLine, Is.EqualTo(2));
+        Assert.That(kept.LinesNotKept, Is.Zero);
+    }
+
+    [Test]
+    public void Write_ToALogWhoseRingHasRoomForOneLine_KeepsTheLastLineAndCountsTheRest()
+    {
+        using var output = new MemoryStream();
+        var recent = new RecentLines(byteCapacity: MarketClearedLineBytes, lineCapacity: 16);
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information, LinesPerTick, recent)
+        {
+            Tick = 42,
+            System = "market",
+        };
+        var logger = log.CreateLogger("testmod.trade");
+
+        LogMessages.MarketCleared(logger);
+        LogMessages.MarketCleared(logger);
+        LogMessages.MarketCleared(logger);
+        log.Flush();
+
+        var kept = CopyOfTheRing(recent, out var text);
+        Assert.That(text.AsSpan().Count('\n'), Is.EqualTo(1));
+        Assert.That(TextOf(output), Does.EndWith(text));
+        Assert.That(kept.FirstLine, Is.EqualTo(3));
+        Assert.That(kept.LastLine, Is.EqualTo(3));
+        Assert.That(kept.LinesNotKept, Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// The ring is written by every logging thread on the frame and tick path, so keeping the recent lines
+    /// must cost nothing on the heap however many lines a run writes. The ring here holds far fewer bytes
+    /// than the measured runs write, so the measurement covers wrapping round its end as well.
+    /// </summary>
+    [Test]
+    public void Log_ToALogKeepingItsRecentLinesAfterWarmUp_AllocatesNothingPerCall()
+    {
+        using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
+        var recent = new RecentLines(byteCapacity: 8 * 1024, lineCapacity: 64);
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information, LinesPerTick, recent)
+        {
+            Tick = 42,
+            System = "market",
+        };
+        var logger = log.CreateLogger("testmod.trade");
+
+        var allocated = Allocation.Measure(
+            warmUpRuns: 1_000, measuredRuns: 10_000, _ => LogMessages.MarketCleared(logger));
+        log.Flush();
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(output.Position, Is.EqualTo(11_000 * MarketClearedLineBytes));
+        Assert.That(CopyOfTheRing(recent, out _).LastLine, Is.EqualTo(11_000));
+    }
+
+    [Test]
     public void Constructor_NoOutput_ThrowsNamingOutput()
     {
         Assert.That(
@@ -530,6 +607,15 @@ public class JsonLinesLogTests
         }
 
         return entities;
+    }
+
+    private static RecentLinesKept CopyOfTheRing(RecentLines recent, out string text)
+    {
+        using var copy = new MemoryStream();
+        var kept = recent.TryCopyTo(copy, TimeSpan.FromSeconds(5));
+        Assert.That(kept, Is.Not.Null);
+        text = TextOf(copy);
+        return kept.Value;
     }
 
     private static void WriteWidgetsBuilt(JsonLinesLogger logger) =>

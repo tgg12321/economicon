@@ -16,4 +16,11 @@ public sealed class ButtonWidget
 
     /// <summary>Whether the button answers the pointer. A disabled button is drawn in its own colour.</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// The view model command a click on this button gives, or null when nothing bound it. Set by the
+    /// binding itself (<see cref="BoundValues{TView}.Gives"/>), so that a screen read as a tree says what
+    /// each button submits without a screen repeating the name.
+    /// </summary>
+    public string? Submits { get; internal set; }
 }

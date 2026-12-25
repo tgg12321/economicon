@@ -46,6 +46,10 @@
          keys through it exactly as a game's load order does, so no file here names a key (goal.md of
          m5-keyboard-text-entry, *Approach*, "Default keys"). -->
     <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own volume buses, which ship as an ordinary data pack too: econ content validate reads
+         them over a game's load order exactly as a mod's pack is read, so no file here names a bus
+         (work/engine-audio/progress.md, T4). -->
+    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
@@ -75,7 +79,23 @@
     <InternalsVisibleTo Include="SampleScene.Control.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The fixed-advance face the table scenarios lay their cells out in, compiled in rather than shared as
+         an assembly, as the rest of that folder is (src/DrivenHost/DrivenTicks.cs says why). -->
+    <Compile Include="../DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+    <!-- The control methods over a screen, compiled in the same way: econ serve answers the very methods a
+         windowed host answers, so a client reading a serve and a client reading a window get the same
+         answers in the same shapes, from one piece of code rather than two
+         (work/m5-ui-control/progress.md, T8). -->
+    <Compile Include="../DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- What a crash report holds, and the one answer to what this processor is (CpuModel), which the
+         benchmark baselines are kept under. -->
+    <ProjectReference Include="../Economicon.Reports/Economicon.Reports.csproj" />
     <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
          the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
@@ -109,6 +129,11 @@
          code calls nothing, so a verb that does not draw loads no rasterizer. -->
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The sound and bus def types econ content validate checks a pack's audio defs against, and the check
+         that reads every sound file and builds the bus tree: a def type reaches a load through a module of
+         the catalog and nowhere else (AudioDefsModule). The audio assembly names no device and no SDL, so
+         the verbs that make no sound load none (work/engine-audio/progress.md, T4). -->
+    <ProjectReference Include="../Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample base pack's module, so the shipped binary knows the def types its pack declares: a pack's
          def types come from a module in the catalog and nowhere else (m3-world-content T1), and until the mod
          loader reads a pack's own assembly the only catalog the owner's command line has is this one

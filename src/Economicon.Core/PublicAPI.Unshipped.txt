@@ -234,6 +234,7 @@ Economicon.Core.JsonLinesLog.Flush() -> void
 Economicon.Core.JsonLinesLog.ForEntity(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
 Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel) -> void
 Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick) -> void
+Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick, Economicon.Core.RecentLines? recent) -> void
 Economicon.Core.JsonLinesLog.LinesDropped.get -> long
 Economicon.Core.JsonLinesLog.LinesWritten.get -> long
 Economicon.Core.JsonLinesLog.System.get -> string!
@@ -635,6 +636,7 @@ static Economicon.Core.Fixed64.operator ==(Economicon.Core.Fixed64 left, Economi
 static Economicon.Core.Fixed64.operator >(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
 static Economicon.Core.Fixed64.operator >=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
 static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Economicon.Core.HashTrailSection!> sections) -> void
+static Economicon.Core.Jobs.JobScheduler.ThreadOfTheFailingChunk(System.Exception! failure) -> int?
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long number) -> Economicon.Core.LogValue
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
 static Economicon.Core.MedianLimit.operator !=(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
@@ -721,3 +723,22 @@ Economicon.Core.IViewBuffer<T>.RowCapacity.get -> int
 Economicon.Core.IViewBuffer<T>.ClaimReader() -> void
 Economicon.Core.IViewBuffer<T>.TryRead(out long tick, out System.ReadOnlySpan<T> rows, out long previousTick, out System.ReadOnlySpan<T> previous) -> bool
 Economicon.Core.IViewBuffer<T>.Release() -> void
+Economicon.Core.RecentLines
+Economicon.Core.RecentLines.RecentLines(int byteCapacity, int lineCapacity) -> void
+Economicon.Core.RecentLines.TryCopyTo(System.IO.Stream! output, System.TimeSpan wait) -> Economicon.Core.RecentLinesKept?
+Economicon.Core.RecentLinesKept
+Economicon.Core.RecentLinesKept.Deconstruct(out long FirstLine, out long LastLine, out long LinesNotKept) -> void
+Economicon.Core.RecentLinesKept.Equals(Economicon.Core.RecentLinesKept other) -> bool
+Economicon.Core.RecentLinesKept.FirstLine.get -> long
+Economicon.Core.RecentLinesKept.FirstLine.init -> void
+Economicon.Core.RecentLinesKept.LastLine.get -> long
+Economicon.Core.RecentLinesKept.LastLine.init -> void
+Economicon.Core.RecentLinesKept.LinesNotKept.get -> long
+Economicon.Core.RecentLinesKept.LinesNotKept.init -> void
+Economicon.Core.RecentLinesKept.RecentLinesKept() -> void
+Economicon.Core.RecentLinesKept.RecentLinesKept(long FirstLine, long LastLine, long LinesNotKept) -> void
+override Economicon.Core.RecentLinesKept.GetHashCode() -> int
+~override Economicon.Core.RecentLinesKept.Equals(object obj) -> bool
+~override Economicon.Core.RecentLinesKept.ToString() -> string
+static Economicon.Core.RecentLinesKept.operator !=(Economicon.Core.RecentLinesKept left, Economicon.Core.RecentLinesKept right) -> bool
+static Economicon.Core.RecentLinesKept.operator ==(Economicon.Core.RecentLinesKept left, Economicon.Core.RecentLinesKept right) -> bool

@@ -175,8 +175,10 @@ public sealed partial class DefSet
     /// Whether a def or an operation of this pack has already claimed this ID, reporting both places it was
     /// claimed when it has. The repeat is not applied: which of two things of one name was meant is not
     /// knowable (questions.md, A6 of work/m3-defs-binding), so guessing at one is how a pack behaves
-    /// differently from what its author saw. The first of the two stays, which costs nothing - a faulted set
-    /// loads no defs at all (<see cref="ContentLoad"/>) - and spares a second pass over the pack. The def
+    /// differently from what its author saw. The first of the two stays and spares a second pass over the
+    /// pack: no def of a faulted set is ever loaded (<see cref="ContentLoad"/>), but the checks after the
+    /// load do run over it, so each of them reports what the first of the two asked for and nothing of the
+    /// repeat (work/engine-audio/questions.md, A4). The def
     /// type is no part of the claim: one name means one thing in a pack, whatever kind of thing it is, which
     /// is what lets everything else refer to a def by its ID alone. Operations are in the claim with defs,
     /// so a pack neither operates on a def of its own nor on one def twice (questions.md, A10).

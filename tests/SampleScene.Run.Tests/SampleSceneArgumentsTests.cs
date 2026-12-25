@@ -25,7 +25,8 @@ public sealed class SampleSceneArgumentsTests
             SampleSceneArguments.DefaultWidth,
             SampleSceneArguments.DefaultHeight,
             Modded: false,
-            Press: false)));
+            Press: false,
+            Sound: false)));
     }
 
     [Test]
@@ -47,6 +48,24 @@ public sealed class SampleSceneArgumentsTests
     }
 
     [Test]
+    public void Parse_WithTheSoundSwitch_AsksForADevice()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--sound"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Sound, Is.True);
+    }
+
+    [Test]
+    public void Parse_WithNoSoundSwitch_AsksForNoDevice()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Sound, Is.False, "a run opens a device only when its line asks for one");
+    }
+
+    [Test]
     public void Parse_WithEverySetting_ReadsThemAll()
     {
         var arguments = SampleSceneArguments.Parse(
@@ -61,7 +80,8 @@ public sealed class SampleSceneArgumentsTests
             Width: 2560,
             Height: 1440,
             Modded: true,
-            Press: false)));
+            Press: false,
+            Sound: false)));
     }
 
     [Test]
@@ -232,5 +252,56 @@ public sealed class SampleSceneArgumentsTests
         _ = SampleSceneArguments.Parse(["--nonsense"], out var error);
 
         Assert.That(error, Does.Contain(SampleSceneArguments.Usage));
+    }
+
+    [TestCase(CrashOnPurpose.OnTheFrame)]
+    [TestCase(CrashOnPurpose.InTheSimulation)]
+    [TestCase(CrashOnPurpose.OnAJobWorker)]
+    public void Parse_AskedToFailOnAKindOfThread_TakesThatKindAndWhereTheReportGoes(string kind)
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--reports", "crashes", "--crash", kind], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Crash, Is.EqualTo(kind));
+        Assert.That(arguments?.Reports, Is.EqualTo("crashes"));
+    }
+
+    [TestCase("gpu")]
+    [TestCase("Frame")]
+    [TestCase("")]
+    public void Parse_AskedToFailOnSomethingThatIsNoKindOfThread_NamesTheKindsItTakes(string kind)
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--reports", "crashes", "--crash", kind], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain(CrashOnPurpose.OnAJobWorker));
+    }
+
+    /// <summary>
+    /// A run that fails on purpose and has nowhere to leave its report would end with nothing to show for it,
+    /// which is the opposite of what the switch is for.
+    /// </summary>
+    [Test]
+    public void Parse_AskedToFailWithNoReportsFolder_IsRefusedAndSaysWhatIsMissing()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--crash", CrashOnPurpose.OnTheFrame], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--reports"));
+    }
+
+    // A reports folder on its own is a run that plays and would leave a report if it broke: the owner runs
+    // the sample that way to see what the run before it came to.
+    [Test]
+    public void Parse_WithAReportsFolderAndNoCrashAsked_IsARunThatPlays()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--reports", "crashes"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Reports, Is.EqualTo("crashes"));
+        Assert.That(arguments?.Crash, Is.Null);
     }
 }

@@ -93,6 +93,17 @@ public sealed record ContentError
         "text-worded-twice-in-one-language",
         "malformed-placeholder",
         "placeholder-the-fallback-lacks",
+        "unknown-widget-kind",
+        "unknown-view-model",
+        "screen-not-declared",
+        "widget-not-on-the-screen",
+        "widgets-hold-each-other",
+        "widget-nested-too-deep",
+        "unknown-binding",
+        "binding-of-another-kind",
+        "field-the-widget-kind-has-not",
+        "style-class-nothing-styles",
+        "text-nothing-words",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages
@@ -185,6 +196,26 @@ public sealed record ContentError
     }
 
     public override string ToString() => $"{Where}: {NameOf(Kind)}: {Message}";
+
+    /// <summary>
+    /// Whether every one of these faults is a name one pack mentioned twice, which is the one fault a stage
+    /// after it still runs over: the repeat is never applied, so what is left is the set the pack would have
+    /// had without it and every ID it mentioned still answers one whole, resolved def
+    /// (<see cref="ContentLoad"/>, and work/engine-audio/questions.md, A4). Reads the builder, leaving it as
+    /// it was.
+    /// </summary>
+    internal static bool NothingButANameTwice(ImmutableArray<ContentError>.Builder faults)
+    {
+        for (var at = 0; at < faults.Count; at++)
+        {
+            if (faults[at].Kind != ContentErrorKind.DefIdTwiceInPack)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// The faults by pack, then by where in that pack they are, then by kind, so one pack set always reports

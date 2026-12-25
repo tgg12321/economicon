@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What this mod does to the sound of the scene: how loud its effects play, and a sound of its own beside the
+// one it replaces by shipping a file of its own at the same path. The bus it patches and the sound def type
+// it adds under belong to packs below it; the scene's own code names neither the volume nor the new sound.
+[
+  {
+    // How loud every sound on the effects bus plays, as a fraction of what its def asked for. The bus is a
+    // def of the engine's own audio pack, so this is the one change a player's pack makes to turn the game
+    // down, and it reaches a voice that is already playing as well as one started after it.
+    "type": "engine:bus",
+    "id": "economicon.audio:effects",
+    "patch": { "volume": 0.25 }
+  },
+  {
+    // A sound only this mod ships, under this mod's own name, with its file beside it in this pack. The
+    // scene plays the chime and not this one; what this def proves is that a data mod adds a sound at all,
+    // which the engine's own command line then plays by ID.
+    "type": "engine:sound",
+    "id": "sample.sound.mod:bell",
+    "add": {
+      "file": "bell.wav",
+      "bus": "economicon.audio:effects",
+      "volume": 1,
+      "pitch": 1,
+      "loops": false
+    }
+  }
+]

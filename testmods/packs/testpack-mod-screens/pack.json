@@ -1,0 +1,11 @@
+// The pack of a mod that carries C# code of its own: its layout file names, by ID, a widget kind that mod
+// registered in code, and the widget's own properties are written under the def type the mod declares beside
+// that kind. The assembly is testmods/TestMod.Presentation, which a host references as a player's game
+// loads a mod's code, so the folder itself carries data alone.
+{
+  "id": "testmod.floor",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

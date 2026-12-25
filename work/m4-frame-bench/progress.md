@@ -3009,3 +3009,32 @@ bound its wait by it, and the host is where that progress is known.
   T3-era commits and one cancelled by the hosted queue). The full check has since been green twice
   locally (T18). `gh workflow list` is outside the allowed set, so whether the workflow is disabled is the
   owner's to check before the pull request.
+
+## 2026-12-24 - Quiet window 8: the combined scene meets its budget in every pass; T16 passes (orchestrator)
+
+**Conditions.** 22:34 to 22:50, owner away 8.5 hours, no game, every other agent frozen, 1 % of the PC in use, inside
+the agent job (16 logical processors), Release, Direct3D 12, 2560x1440. The whole nine-row acceptance, the build before
+the sprite change (`06120295`) and this branch (`c2c79659`) in turn, three passes each.
+
+| | before | after |
+|---|---|---|
+| `frame-load` median, ms | 4.931 / 4.568 / 4.605 | 3.918 / 3.980 / 3.948 |
+| `frame-load` 99th percentile, ms (limit 6.9) | 6.882 / 6.547 / 6.635 | 5.613 / 5.592 / 5.602 |
+| `sprites-load` median, ms | 3.173 / 2.909 / 2.976 | 2.231 / 2.239 / 2.204 |
+| `art-load` median, ms | 3.322 / 2.947 / 2.971 | 2.323 / 2.228 / 2.238 |
+| exit code | 1 / 0 / 1 | **0 / 0 / 0** |
+
+No other scene is slower beyond its tolerance (the largest change is `text-load`'s 99th percentile, 1.75-1.82 to
+1.78-1.85 ms).
+
+**The same work and the same picture.** Every sprite, mesh, glyph and draw count of the measured frames is equal, bar one
+digit of the tick readout in one of the old build's runs (20,003 UI sprites against 20,002). `sprites-load`, `art-load`,
+`mesh-load` and `mesh-upload` are the same pixels between the builds. `frame-load`'s picture is not, and the reason is when
+it is taken: the new build's setup ends after 12 frames instead of 14, so its picture is host frame 10,765 instead of
+10,767 and every moving sprite stands two steps earlier. The tiles, tints and what lies over what are the same.
+
+This answers Q20. Next is T15's last line, the full check, on this branch with `main` merged in.
+
+**The merge of `main` (same day).** Sound, player settings and crash reports came in. `SamplePacks` now lists the sound
+packs too, so the sample program and `frame-load` go on opening one and the same list; the frame's submission is a method
+of its own because the merged one passed the length limit.

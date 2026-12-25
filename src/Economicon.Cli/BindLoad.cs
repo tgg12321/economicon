@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Render;
 using Economicon.Sim;
@@ -76,7 +77,12 @@ internal sealed class BindLoad : IDisposable
             new FixedAdvanceFace(),
             PixelSize);
         _tree = new WidgetTree();
-        _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _table);
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Grow = 1 },
+            _table,
+            id: "bound-table");
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold. One more row than the

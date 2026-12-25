@@ -29,5 +29,15 @@
     <Compile Include="../Economicon.Cli.Tests/ServeOnTheMainThread.cs" Link="ServeOnTheMainThread.cs" />
     <Compile Include="../Economicon.Cli.Tests/ServeThread.cs" Link="ServeThread.cs" />
     <Compile Include="../Economicon.Cli.Tests/Serving.cs" Link="Serving.cs" />
+    <!-- The stand-in presentation mod, whose own widget kind sits on the screen a serve is handed here: a
+         screen is laid out and read, never drawn, so a mod's widget must answer on a machine with no driver
+         at all (work/m5-ui-control/progress.md, T8). -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- That screen and the one set of steps over the UI methods, linked for the same reason as the serve
+         helpers above: what is driven here is what is driven against a serve that can render. -->
+    <Compile Include="../Economicon.Cli.Tests/ScreenMethodsByWidgetId.cs" Link="ScreenMethodsByWidgetId.cs" />
+    <Compile Include="../Economicon.Cli.Tests/WorkshopRows.cs" Link="WorkshopRows.cs" />
+    <Compile Include="../Economicon.Cli.Tests/WorkshopScreen.cs" Link="WorkshopScreen.cs" />
+    <Compile Include="../Economicon.Cli.Tests/WorkshopScreenView.cs" Link="WorkshopScreenView.cs" />
   </ItemGroup>
 </Project>

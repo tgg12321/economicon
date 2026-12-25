@@ -632,7 +632,9 @@ processors), Release.
    under 6.9 ms at the 99th percentile in **every** pass and no other row beyond its tolerance.
 3. If the combined picture still misses, the window's numbers go in progress.md, the task stays open and
    nothing is loosened or re-recorded (goal.md, *Performance*).
-**Answer:** _(owner)_
+**Answer (orchestrator, 2026-12-24):** the quiet window was held. The combined picture now keeps its speed limit in every
+one of three runs, with room to spare: 5.6 at the worst hundredth of frames against a limit of 6.9, where the old build
+read 6.5 to 6.9.
 
 ## A19 (T18, 2026-12-25): The engine's own description now says how many processors the run may use
 **Question:** How does a test of a started `econ` know the job-thread default that run should print, when the

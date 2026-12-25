@@ -15,10 +15,17 @@ public class TestPackNamesTests
 {
     private static readonly string[] WhatTheTestPacksAreCalled =
     [
+        "testmod.floor",
         "testpack-base-game",
         "testpack-base-game-fonts",
         "testpack-bindings-base",
+        "testpack-layout-base",
+        "testpack-layout-broken-mod",
+        "testpack-layout-clashing-mod",
+        "testpack-layout-later-mod",
+        "testpack-layout-mod",
         "testpack-mod-fonts",
+        "testpack-mod-screens",
         "testpack-mod-sorting-first",
         "testpack-mod-sorting-last",
         "testpack-mod-with-a-range-that-fits",
@@ -35,6 +42,11 @@ public class TestPackNamesTests
         "testpack.asks-for-versions",
         "testpack.base",
         "testpack.bindings",
+        "testpack.floor",
+        "testpack.floor-broken",
+        "testpack.floor-clash",
+        "testpack.floor-later",
+        "testpack.floor-mod",
         "testpack.fonts-base",
         "testpack.fonts-mod",
         "testpack.rebind",
@@ -59,12 +71,12 @@ public class TestPackNamesTests
         var names = TestPackNames();
 
         var found = new List<string>();
-        foreach (var file in EngineFiles())
+        foreach (var file in EngineSource.Files())
         {
             var text = File.ReadAllText(file);
             found.AddRange(names
                 .Where(name => text.Contains(name, StringComparison.OrdinalIgnoreCase))
-                .Select(name => $"{RepoPathOf(file)} names '{name}'"));
+                .Select(name => $"{EngineSource.RepoPathOf(file)} names '{name}'"));
         }
 
         Assert.That(found, Is.Empty);
@@ -94,16 +106,4 @@ public class TestPackNamesTests
         return read.RootElement.GetProperty("id").GetString()!;
     }
 
-    /// <summary>Every file of the engine itself, which is everything under <c>src/</c> but its build output.</summary>
-    private static IEnumerable<string> EngineFiles() =>
-        Directory
-            .EnumerateFiles(Path.Combine(Worktree.Root, "src"), "*", SearchOption.AllDirectories)
-            .Where(static path => !IsBuildOutput(path));
-
-    private static bool IsBuildOutput(string path) =>
-        RepoPathOf(path).Contains("/bin/", StringComparison.Ordinal)
-        || RepoPathOf(path).Contains("/obj/", StringComparison.Ordinal);
-
-    private static string RepoPathOf(string path) =>
-        Path.GetRelativePath(Worktree.Root, path).Replace(Path.DirectorySeparatorChar, '/');
 }

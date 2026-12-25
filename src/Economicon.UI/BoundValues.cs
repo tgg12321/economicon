@@ -45,6 +45,7 @@ public sealed partial class BoundValues<TView>
         var index = PropertyOf(name, BoundKind.Text, "a text widget");
         Room(ref _texts, _textCount);
         _texts[_textCount++] = new ShownText(widget, text, index, _view.VersionOf(index));
+        widget.BoundTo = name;
         widget.Text = text(index);
     }
 
@@ -60,6 +61,7 @@ public sealed partial class BoundValues<TView>
         var index = PropertyOf(name, BoundKind.Truth, "a checkbox");
         Room(ref _truths, _truthCount);
         _truths[_truthCount++] = new ShownTruth(widget, truth, index, _view.VersionOf(index));
+        widget.BoundTo = name;
         widget.Checked = truth(index);
     }
 
@@ -91,6 +93,12 @@ public sealed partial class BoundValues<TView>
 
         Room(ref _commands, _commandCount);
         _commands[_commandCount++] = new GivenCommand(tree.HandleOf(widget), give, index);
+        // Only a button reports what it submits, and a command bound to another kind is left as it was
+        // rather than refused: binding is not what says which kinds a click reaches.
+        if (tree.StateIfItHolds<ButtonWidget>(widget) is { } button)
+        {
+            button.Submits = name;
+        }
     }
 
     /// <summary>

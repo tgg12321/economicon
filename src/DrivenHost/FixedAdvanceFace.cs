@@ -2,19 +2,21 @@
 
 using Economicon.UI;
 
-namespace Economicon.Cli;
+namespace Economicon.DrivenHost;
 
 /// <summary>
 /// A font face whose every metric is a whole multiple of the pixel size: one glyph advances exactly one
 /// pixel size, no pair kerns, and the vertical metrics are two pixel sizes of ascent and one each of descent
-/// and line gap. The <c>table-load</c> scenario lays its cells out in this face so that what its frames cost
-/// is the table's own work and not a real face's metrics (goal.md, <c>Scope</c>).
+/// and line gap. A program lays a screen out in this face where what the screen says does not matter: the
+/// <c>table-load</c> scenario, so that what its frames cost is the table's own work and not a real face's
+/// metrics, and the host check's screen, which loads no font pack of its own.
 /// </summary>
 /// <remarks>
-/// It rasterizes nothing. A table asks a face for metrics alone - the widths it fits text into and the
-/// baseline a cell's glyphs sit on - so a scenario that draws no glyph never asks for a bitmap, and the one
+/// It rasterizes nothing. A layout asks a face for metrics alone - the widths it fits text into and the
+/// baseline a cell's glyphs sit on - so a screen that draws no glyph never asks for a bitmap, and the one
 /// this face could make would be code no pass runs. The UI tests have a face of this shape of their own; a
-/// source project cannot reference a test one.
+/// source project cannot reference a test one. It is compiled into each program that needs it rather than
+/// shared as an assembly, as the rest of this folder is (src/DrivenHost/DrivenTicks.cs says why).
 /// </remarks>
 internal sealed class FixedAdvanceFace : IFontFace
 {

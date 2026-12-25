@@ -20,8 +20,14 @@ internal static class Command
         string workingDirectory, TimeSpan timeout, (string Name, string Value) environmentVariable,
         string program, params string[] arguments)
     {
-        using var running = RunningCommand.StartWith(
-            workingDirectory, environmentVariable, program, arguments);
+        using var running = RunningCommand.Start(
+            workingDirectory,
+            program,
+            arguments,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [environmentVariable.Name] = environmentVariable.Value,
+            });
         return await running.WaitAsync(timeout);
     }
 }
