@@ -839,3 +839,139 @@ and had to be able to fail at all, which is finding 3. The behavior it asserts i
 - `ThePackIdsItAdds`, `TheDefTypesItNeeds` and `MostSpritesAFrame` are reached the same way and have no
   attribute, because their bodies name no type outside the sample today. `TheDefTypesItNeeds` is one line
   away from doing so: it builds a `ToolsDefsModule`.
+
+## 2026-12-25 - T10: Settle a half-written save the same way on Linux and macOS as on Windows
+
+**What the task found, and what it changed.** The watch asked whether a file was still being written by trying
+to open it twice with two different share modes. That question has an answer on Windows and none at all on
+Unix, so the watch would have waited for a writer on Windows and never on Linux or macOS, with four tests
+asserting the Windows answer on all three. The boundary is now declared in one place, the tests say what each
+system does, and a second fault found on the way - a burst that settles where no sweep runs leaving the
+baseline behind - is fixed.
+
+### Decision: what should the watch do where the share mode cannot tell a writer apart? (T10, 2026-12-25)
+**Options:**
+- *Declare the boundary and lean on the quiet window (chosen).* The watch asks nothing where the ask means
+  nothing. Two pieces of a save 250 ms apart or less are already one edit, because each write raises its own
+  event and extends the burst; a piece that lands later is its own edit, whose read is refused by the
+  validation the goal already asks for, with the content in use kept and pack, file and line named.
+- *Wait a fixed time for every save, everywhere.* Nothing on Unix says when a save finished, so the only safe
+  wait is the longest a save can take. chokidar's own default for that is 2 s, against the 1 s this goal gives
+  a save to reach the screen.
+- *Wait until the file stops growing* (chokidar's `awaitWriteFinish`). The same 2 s stability threshold against
+  the same 1 s budget, and a sweep per poll while any save is in flight.
+**Sources:**
+- dotnet/runtime, `src/libraries/System.Private.CoreLib/src/Microsoft/Win32/SafeHandles/SafeFileHandle.Unix.cs`
+  (read 2026-12-25): "Lock the file if requested via FileShare. This is only advisory locking.
+  FileShare.None implies an exclusive lock on the file and all other modes use a shared lock. While this is not
+  as granular as Windows, not mandatory, and not atomic with file opening, it's better than nothing", with
+  `lockOperation = (share == FileShare.None) ? LOCK_EX : LOCK_SH` and `FLock(this, lockOperation | LOCK_NB)`.
+  Both asks of `SomebodyIsStillWriting` pass a share mode other than `None`, so both take the same `LOCK_SH`
+  and the pair can only ever answer "nobody is writing" there.
+- The same file's `CanLockTheFile` and `DisableFileLocking`: locking is off altogether on browser, WASI, iOS
+  and tvOS, and any error but `EWOULDBLOCK` is ignored, so even the exclusive case is best-effort.
+- chokidar's README, for both the 2 s default and "The right threshold depends on the OS and hardware: higher
+  is safer and less responsive".
+- An editor takes no lock at all, so no other ask does better: nothing in the file system says who has a file
+  open. Linux would answer through `/proc`; macOS answers nowhere.
+**Chosen:** declare it. `PackSweep.TheShareModeTellsAWriterApart` is the one place that knows, the two opens
+are not made where they mean nothing, and `questions.md` A10 carries it to the owner as an assumption to
+review.
+
+**The boundary, measured rather than assumed.** `TheShareModeTellsAWriterApart_SaysWhatThisSystemAnswersAboutAFileHeldOpenForWriting`
+holds a file open for writing and asks this system the same question the watch asks, then asserts the watch
+believes what the system answers. It is the anchor that keeps the declaration from drifting from the OS: with
+the property forced to `false` on this Windows PC, that test is the only one of the 23 fast tests in the
+project that fails (`Failed: 1, Passed: 22`), and on Linux and macOS it is the one that would fail if the
+property ever claimed Windows behavior there.
+
+**The four tests the task names now say what each system does.** Each asserts the per-system count beside the
+part that holds everywhere (the save is one edit, naming the file):
+
+| Test | Windows | Linux and macOS |
+|---|---|---|
+| `..._WhileAFileOfTheBurstIsStillOpenForWriting_ReportsTheSaveAsOneEdit` | nothing while the writer has it | the save's one edit at once |
+| `..._ForAWriterThatKeepsWritingPastTheQuietWindow_ReportsOneEditWhereAWriterShows` | one edit | one edit per piece |
+| `..._WhenAFileStaysOpenForWritingPastTheWait_ReportsTheEditAnyway` | the edit past the wait | the same edit at once |
+| `PackWatchOverARealFolderTests..._WhileAnEditorWritesAFileInPieces_...` | no edit while open | an edit while open |
+
+The expectations are two named values (`EditsSettledWhileAWriterHoldsTheFile`,
+`EditsForASaveThatOutlastsTheQuietWindow`), so no test body branches on the system, which is the shape
+`tests/Economicon.Reports.Tests/HeldMarker.cs` uses. With the watch driven down the Unix path on this PC, all
+four pass unchanged - the code path is proven here, the operating system's own answer only on CI.
+
+The real-folder test's patience is per-system for a reason: where a writer shows, no edit ever goes out while
+the file is open, so a few quiet windows are enough and a PC too busy to settle the burst cannot fail the test;
+where it does not, one always goes out, so the wait is the class's full 30 s and a busy PC cannot fail it
+either.
+
+### The second fault: a burst that settles where no sweep runs left the baseline behind
+`OpenOrExtendTheBurst` settles a burst that outlived its quiet window on the watcher's own thread, where no
+sweep runs, and nothing made what it named the baseline. The next sweep therefore found those files changed
+and the next edit named them a second time, so the host read and swapped content that had not changed since it
+last did. `PackWatch` now notes what such an edit covered (`_coveredWithoutASweep`, and
+`_wholePackCoveredWithoutASweep` for a blanket edit) and the next sweep makes it the baseline
+(`MakeWhatWentOutWithoutASweepTheBaseline`), through a new `PackSweep.Remember(IEnumerable<string>)` that keeps
+only those files - and drops one that is gone, so a deletion is not named as gone twice.
+
+Chose the next sweep over reading those files' sizes and times where the edit settles: the second is exact
+where the first can miss a change the file system never reported and that landed in between, but it would put
+file system work on the watcher's own thread, which "should be as short as possible" (FileSystemWatcher
+documentation) because events raised while it runs overflow its buffer. The remark on the method says so.
+
+**The tests, and that they fail when the fix is reverted.**
+- `PackSweepTests` (new, fast): `Besides_ForAFileRememberedOnItsOwn_NoLongerNamesIt` and
+  `Besides_ForADeletedFileRememberedOnItsOwn_NoLongerNamesIt` both fail with the overload's body neutralised
+  (`Failed: 2, Passed: 1`), and `Besides_ForFilesChangedSinceTheLastWholeSweep_NamesThemAll` holds the
+  baseline for everything else.
+- `PackWatchOverARealFolderTests.TryTakeEdit_ForTwoSavesWithNothingAskingTheWatch_NamesEachSavesFileInItsOwnEdit`
+  and `..._ForASaveAfterTheWholePackWentOutUnasked_NamesOnlyWhatWasSavedSince` cover the wiring, and both fail
+  with the two `Remember` calls dropped (`Failed: 2, Passed: 3`).
+
+**Why those two are real-folder tests with a clock of their own.** The first attempt drove them entirely by
+hand with a fake clock, and they were worse than useless: a `PackWatch` always starts a real watcher, so the
+file the test writes raises real events, and an event arriving after the hand-driven burst closed put that
+file in the next edit - the very thing being asserted against. They passed only when the file system was slow
+enough to deliver the event after everything was over. They now drive their own clock, so the burst outlives
+its window with nobody asking, over a real folder, with a second `PackWatch` on the same folder as an observer:
+asking the observer is how the test waits on a real condition for the save having been reported at all, since
+asking the watch under test would settle its burst on the host's thread, which is the other path. No sleep;
+`Thread.Sleep` is banned in this project.
+
+**Evidence.**
+- The fast check: `GREEN in 741.8s`, with the eleven notes already in this file and no new one.
+- The slow real-folder tests, run three times over: `Passed! 5 of 5` each time, 4 s a run.
+- Looked at, not only tested: `.github/sample-reload.ps1` against the Debug sample and CLI, which saves a data
+  mod's layout file over the running scene three times. The run reported `savesSeen: 3`, `reads: 3`,
+  `reloads: 2`, `fault: null`, 10 packs and `tools drawn in 13 quads`, and the script held the live edit: three
+  saves became exactly three reads, with the one carrying a mistake refused and the fix clearing it. The
+  saves reached the screen in 1488 ms, 1001 ms and 1519 ms on a PC 52 per cent busy with other programs; the
+  script holds no limit on that and the one-second budget is T8's, on the owner's PC.
+
+**What this task cannot do: the last acceptance item.** "CI is green on Windows, Linux and macOS on this
+branch" cannot be reached from a task. `.github/workflows/ci.yml` runs on a push to `main`, on a pull request,
+nightly and by hand; a push to a goal branch starts nothing (owner, 2026-12-22), so Windows and Linux first run
+at the pull request `finish-goal` opens. macOS joins only a nightly or a hand-started run, and `gh workflow
+run` is outside the set of `gh` commands an agent may use. The owner has already settled what that means for a
+merge: "macOS joins every night and in a run started by hand: hosted Macs are few... A fault only a Mac shows
+is seen within a day, not before a merge" (`.github/ci-machines.ps1`, owner 2026-12-22 and 2026-12-23). So
+*Done when* item 8's macOS half is met by the nightly after the merge unless the owner starts a run by hand
+before it, and the summary says so.
+
+**Test renames, since the guard scan raised no note for them.** Two tests of
+`PackWatchTests` were renamed because their names stated the Windows answer as if it were every system's:
+`..._ReportsNothingUntilTheWriterIsDone` is now `..._ReportsTheSaveAsOneEdit` (what holds on all three), and
+`..._ReportsOneEditForTheWholeSave` is now `..._ReportsOneEditWhereAWriterShows`. Both assert more than before,
+not less. The test helper `SomethingWasReportedWithinAFewQuietWindows` was removed: the per-system patience it
+hard-coded is now `WaitForAReportWhileTheWriterHoldsIt`, and an unused private member fails the build.
+
+**Follow-ups (not tasks).**
+- A change to a file an edit already named that the file system never reported, and that lands between that
+  edit settling on the watcher's thread and the next sweep, is not noticed. The remark on
+  `MakeWhatWentOutWithoutASweepTheBaseline` says so and says what catching it would cost.
+- `PackWatchTests` drives a watch that always has a real `FileSystemWatcher` behind it. Nothing of what it
+  asserts depends on that watcher today, but any test that writes a file of the pack and then drives the burst
+  by hand races it, as the two first attempts here did.
+- On Linux and macOS a save written in pieces more than a quarter of a second apart is read once per piece.
+  Each read either succeeds or is refused with pack, file and line, so nothing is lost, but a modder there sees
+  a refusal a Windows modder does not. A10 puts the choice to the owner.
