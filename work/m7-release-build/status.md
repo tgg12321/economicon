@@ -1,3 +1,3 @@
-**Now:** The packing step proved on a second game; only the mods folder is left, waiting on the mods
+**Now:** In final review before it comes to you; the mods folder still waits on the mods
 **Health:** slowed
-**Updated:** 2026-12-25T18:42:30Z
+**Updated:** 2026-12-25T21:05:00Z
