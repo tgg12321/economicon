@@ -12,4 +12,12 @@ namespace Economicon.Core;
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct MergedSample(
-    long FirstTick, long LastTick, long Least, long Greatest, long Average);
+    long FirstTick, long LastTick, long Least, long Greatest, long Average)
+{
+    /// <summary>
+    /// Whether the point is one sample of one tick rather than samples merged over a span of ticks, which
+    /// its least, greatest and average therefore say nothing more than its value does. Every level above
+    /// the samples merges ten points of the level below, so only a sample spans the one tick.
+    /// </summary>
+    public bool IsOfOneTick => FirstTick == LastTick;
+}

@@ -267,6 +267,7 @@ Economicon.Core.MergedSample.FirstTick.get -> long
 Economicon.Core.MergedSample.FirstTick.init -> void
 Economicon.Core.MergedSample.Greatest.get -> long
 Economicon.Core.MergedSample.Greatest.init -> void
+Economicon.Core.MergedSample.IsOfOneTick.get -> bool
 Economicon.Core.MergedSample.LastTick.get -> long
 Economicon.Core.MergedSample.LastTick.init -> void
 Economicon.Core.MergedSample.Least.get -> long

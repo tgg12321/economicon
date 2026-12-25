@@ -7,12 +7,14 @@ namespace Economicon.Sim;
 
 public static partial class WorldStateJson
 {
-    // A series is live only: the running world's sampler keeps its last samples and nothing writes them down,
-    // so an answer says which ticks it still has rather than pretending to reach back to tick 0.
+    // A series is live only: the running world's sampler keeps its latest samples and the merged points its
+    // older ones went into, and nothing writes either down, so an answer says which ticks it still has
+    // rather than pretending to reach back to tick 0.
     private static void WriteTheSamplesOf(World world, StateQuery query, StatePage page, Stream output)
     {
+        var sampler = world.Metrics;
         var series = TheSeriesOf(world, query, page.Size);
-        var total = world.Metrics.SampleCount;
+        var total = sampler.HistoryLength;
         var pageEnd = ThePageEndAmong(
             total, page, FormattableString.Invariant($"Metric series '{query.Id}'"), "sample");
 
@@ -25,10 +27,7 @@ public static partial class WorldStateJson
         writer.WriteStartArray("samples");
         for (var sample = page.From; sample < pageEnd; sample++)
         {
-            writer.WriteStartObject();
-            writer.WriteNumber("tick", world.Metrics.GetTick(sample));
-            writer.WriteNumber("value", world.Metrics.GetValue(series, sample));
-            writer.WriteEndObject();
+            WriteTheSample(writer, sampler.GetHistoryAt(series, sample));
         }
 
         writer.WriteEndArray();
@@ -36,6 +35,28 @@ public static partial class WorldStateJson
         writer.WriteEndObject();
     }
 
+    // A sample of one tick carries that tick and the value it was sampled at. A merged one is the samples
+    // over a span of ticks and has no one value of its own, so it carries the span and what those samples
+    // came to instead: a reader tells the two apart by which names the object holds.
+    private static void WriteTheSample(Utf8JsonWriter writer, MergedSample sample)
+    {
+        writer.WriteStartObject();
+        if (sample.IsOfOneTick)
+        {
+            writer.WriteNumber("tick", sample.FirstTick);
+            writer.WriteNumber("value", sample.Average);
+        }
+        else
+        {
+            writer.WriteNumber("firstTick", sample.FirstTick);
+            writer.WriteNumber("lastTick", sample.LastTick);
+            writer.WriteNumber("least", sample.Least);
+            writer.WriteNumber("greatest", sample.Greatest);
+            writer.WriteNumber("average", sample.Average);
+        }
+
+        writer.WriteEndObject();
+    }
 
     private static int TheSeriesOf(World world, StateQuery query, int pageSize)
     {

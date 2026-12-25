@@ -120,6 +120,16 @@ public class WorldStateJsonTests
         {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":2,"from":0,"samples":[{"tick":0,"value":1},{"tick":1,"value":2}],"next":null}
         """;
 
+    // The world's sampler holds eight samples, so after twenty-five ticks the series' oldest ten samples
+    // have merged into one point of the level above and the eight latest are still a sample each. The ticks
+    // between them, 10 to 16, are in no sample of the answer: the point that covers them also covers ticks
+    // the samples do, and a history reads a tick once.
+    private const int TicksPastTheFinestLevel = 25;
+
+    private const string TheHaulsOverMergedLevels = """
+        {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":9,"from":0,"samples":[{"firstTick":0,"lastTick":9,"least":1,"greatest":10,"average":5},{"tick":17,"value":18},{"tick":18,"value":19},{"tick":19,"value":20},{"tick":20,"value":21},{"tick":21,"value":22},{"tick":22,"value":23},{"tick":23,"value":24},{"tick":24,"value":25}],"next":null}
+        """;
+
     private static readonly Fixed64 ThreeAndAHalf = (Fixed64)7 / (Fixed64)2;
 
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 2, largestPageSize: 100);
@@ -437,6 +447,48 @@ public class WorldStateJsonTests
                 """));
     }
 
+    // goal.md, Done when: what the merged levels are for. A sample of one tick keeps the tick and the value
+    // it was sampled at; a merged one says which ticks it spans and what the samples over them came to.
+    [Test]
+    public void Write_AMetricSeriesWhoseOlderSamplesHaveMerged_WritesTheMergedPointsBeforeTheSamples()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        Advanced(world, TicksPastTheFinestLevel - 2);
+
+        Assert.That(
+            JsonOf(world, "metric/" + Hauls, StatePage.Of(Limits, from: 0, limit: 9)),
+            Is.EqualTo(TheHaulsOverMergedLevels));
+    }
+
+    [Test]
+    public void Write_APageOfAMetricSeriesWhoseOlderSamplesHaveMerged_CountsTheMergedPointsInTheTotal()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+        Advanced(world, TicksPastTheFinestLevel - 2);
+
+        Assert.That(
+            JsonOf(world, "metric/" + Hauls, StatePage.Of(Limits, from: 0, limit: 2)),
+            Is.EqualTo("""
+                {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":9,"from":0,"samples":[{"firstTick":0,"lastTick":9,"least":1,"greatest":10,"average":5},{"tick":17,"value":18}],"next":2}
+                """));
+    }
+
+    // A world that has never ticked has sampled nothing, and a page of nothing is as bounded as any other.
+    [Test]
+    public void Write_AMetricSeriesWithNoSamples_WritesAnEmptyPageAndNoNext()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new LedgerModule(new NamespacedId(Ledger), Rows)]);
+
+        Assert.That(
+            JsonOf(world, "metric/" + Hauls, Limits.FirstPage),
+            Is.EqualTo("""
+                {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":0,"from":0,"samples":[],"next":null}
+                """));
+    }
+
     [TestCase(WhileTheCultureIs.Invariant)]
     [TestCase("en-US")]
     [TestCase("tr-TR")]
@@ -498,6 +550,15 @@ public class WorldStateJsonTests
     // The table beside three entities: one that carries goods for nobody, one that carries them for the
     // first, and one that holds a coin and no cargo. An ID can only come from the world's own allocator, so
     // the second is staged after the first is alive and holds the ID that came back.
+    /// <summary>Advances the world the given number of ticks, each sampling its series.</summary>
+    private static void Advanced(World world, int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            world.Advance();
+        }
+    }
+
     private static World ALedgerOf(WorldHost host, int rows)
     {
         var module = new LedgerModule(new NamespacedId(Ledger), rows);
