@@ -119,3 +119,46 @@ one build and one fingerprint.
 **To change it later:** Making two builds of one source agree would mean mapping the source paths out of the
 compilation (`PathMap`) in the mod kit's own settings, which is a change to what the kit ships, not to the
 game or the engine.
+
+## A7 (T7, 2026-12-25): The game is handed a mod's folders on its own line, not a folder it searches
+
+**Question:** How does a pack of a mod reach the game's own program, which until now loaded four folders it
+knew by name?
+
+**Options:** *A repeatable option naming a folder (chosen).* `--mod <folder>`, each folder loaded after the
+game's own in the order the line names them. The game knows no mod, no install place and no naming rule; a
+mod built anywhere is played by naming where it is, which is also how every test and the control API reach
+one. *A folder the game searches for mods at every start.* Closer to how a player with a mod manager installs
+one, and it is what the epic will need the day a mod browser exists - but it decides, now and for every game
+on this engine, where mods live and in what order a folder's contents load, and it is the kind of decision the
+goal puts out of scope ("Out: a mod browser, downloads, publishing").
+
+**Chosen:** The option. It is the smaller claim: the line says which packs load and in what order, nothing is
+searched, and a line naming a folder with no pack in it is refused by the loader with the folder in the
+message (`Run_WithAModFolderThatHoldsNoPack_NamesThatFolderAndWritesNothing`).
+
+**To change it later:** A searched folder can be added beside the option without taking it away: the option
+stays the exact way a test, an agent or a developer names one pack, and the search becomes what a player's
+install writes into that list.
+
+## A8 (T7, 2026-12-25): Owner review: a language is picked in the settings file, not yet on a screen
+
+**Question:** Where does a player choose the language the mod adds?
+
+**Options:** *The engine's own player setting (chosen).* The engine already declares the language a player
+chose as one of their settings, kept beside the window size and the keys, read at the next start and kept even
+in a run whose packs do not hold it. The game now declares it, so a mod that adds a language adds an option to
+a setting the player's own file holds. *A row on the game's settings screen.* A player would pick the language
+without leaving the game, which is what he would expect of a finished game. It needs a reading, a command and
+a widget on a screen the owner approved as it stands, and the goal asks for neither.
+
+**Chosen:** The setting alone. What the goal asks for is that a mod can add a language and that the game is
+read in it, and both hold: a run opens in the language the file names and falls back to English line by line
+where the mod worded nothing. No code of the game names a language any more.
+
+**What this means for the owner:** a player cannot pick the language from inside the game yet - the choice is
+made in the settings file the game keeps beside its saves. Adding the row to the settings screen is listed as
+a follow-up and is a small piece of work; it was left out because it adds to a screen you approved.
+
+**To change it later:** The row reads the same setting this already declares, so nothing here is undone: a
+reading, a command and a widget in the screens pack are added beside it.

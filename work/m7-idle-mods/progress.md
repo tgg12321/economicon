@@ -728,3 +728,90 @@ crash guard.
 on `main` yet: it is getting two more tasks (T16, T15), a shared engine connection from a window's real input to a screen and a visible
 window. Neither changes the screens' files. Do not build either here. The orchestrator merges them in before this goal's final gate,
 so a finished goal still waits on `m7-idle-game` reaching main before it merges.
+
+## 2026-12-25, T7: the data mod restyles a screen and adds a language
+
+**What changed.** The mod grew a second pack, `samples/IdleGameMod/screens`, which carries no code either: it
+patches the thirteen widgets of the game's market screen to carry a style class of its own, declares six
+styles for that class under the game's own theme, declares German beside the game's English, and words four of
+the market screen's lines in it. The game's program grew a repeatable `--mod <folder>` option, whose folders
+are loaded as packs after its own four, and now declares the engine's language setting after its content load,
+so the language a run is worded in is the player's own choice over the languages the packs brought rather than
+a constant in the game's code (`GameScreens.Language` is gone).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 186.4s, with the same "Notes for review"
+lines as before this task and no new one. New tests: `IdleGameModScreensTests` (3, on a GPU device) draws the
+market screen with and without the mod and counts the pixels of each look's own button face and table fill;
+`IdleGameModValidateTests` (3 new) reads the same restyle out of `econ content validate` and `econ content
+def` with no game and no window; `IdleGameModPackTests.Readme_OfTheMod_SaysHowAScreenIsRestyledAndALanguageAdded`;
+`IdleGameArgumentsTests` (2 new) and `IdleGameFailureTests` (1 new) for the option and for a mod folder with no
+pack in it.
+
+**What I looked at, not only the tests.** The game's own program, started by hand with both of the mod's packs:
+
+- `IdleGame.Run --ticks 2 --screen idle.screens:market --mod samples/IdleGameMod/pack --mod
+  samples/IdleGameMod/screens` reports `packs: idle, idle.keys, idle.look, idle.mod, idle.screens,
+  idle.mod.screens` and a market screen of 14 widgets with 184 glyphs drawn.
+- With `economicon:language` set to `de` in the player folder's `settings.json`, the same line reports
+  `language: de` and the screen reads `Markt`, `Münzen: 0`, `Eine Einheit bringt 12.0017567396`, `Eine Einheit
+  verkaufen`, with `Switch selling on its own` and the four buttons that leave the screen still in English:
+  the mod's four wordings in use and every other line fallen back to the game's own language. `glyphsPending`
+  was 0, so the font the theme names has the umlaut.
+- `econ content def --id idle.screens:sell` over the four packs prints `styleClass text market at
+  idle.mod.screens defs/look.json:19`; over the game's packs alone the field is not there at all.
+
+### Decision: how a mod restyles one screen rather than the whole look (T7, 2026-12-25)
+**Options:**
+
+- *A style class on that screen's widgets, with the mod's styles declared for it (chosen).* A theme styles each
+  widget kind once, so the mod patches the market screen's widgets to carry `"styleClass": "market"` and
+  declares styles for that class; the engine lays a class style over the plain style of the kind field by
+  field (`ThemeLibrary.Resolve.cs:102` and `RecordTheSlot`), so each entry names only what it changes. Exactly
+  one screen changes, which is what the goal asks for, and both halves are visible in `econ content def`.
+- *Patching the game's own styles.* One entry per colour and no widget patches at all, which is what the
+  engine's own committed theme mod does (`testmods/packs/testpack-themes-mod/defs/themes.json`). Rejected for
+  this goal: a style belongs to a theme and a widget kind, not to a screen, so patching the table style
+  restyles the workshops and the upgrades screens too - the goal asks for one screen.
+- *A theme of the mod's own.* The cleanest file, and nothing patched at all, but the theme in use is one per
+  run, so it would restyle every screen and need a theme setting the game has not got.
+
+**Sources:** `src/Economicon.UI/StyleDef.cs:33` and `WidgetDef.cs:82` for what a class is;
+`src/Economicon.UI/ThemeLibrary.Resolve.cs:85-165` for a class style being laid over the plain style of its
+kind, read in this session; `tests/Economicon.UI.Rendering.Tests/ThemeModPictureTests.cs` for a mod's colour
+counted in a drawn picture, which is where this task's pixel evidence comes from.
+
+**Chosen:** The style class. One screen, nothing of the game's own look touched, and a run without the mod
+draws the game's own colours on the same screen (`Frame_OfTheMarketScreenWithTheDataMod_...`).
+
+**Decisions.** Chose a repeatable `--mod` option over a folder the game searches (questions.md, A7) and the
+engine's language setting over a row on the settings screen (A8). Chose to assert the restyle on the button
+face rather than on the table's row fill, because a table's header strip is styled by the engine's own `header`
+class whatever class the table carries, so the game's fill is still on the screen behind the headers; the row
+fill is asserted as present with the mod and absent without it. Chose to hold the mod's layout-pack entry in
+`ContentValidateLayoutPackTests.IdleGameMod.cs`, a file of that class named after the mod, because no file but
+a sample pack's own may name it and that table is found on disk, not listed.
+
+**Notes for review.** `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: one line removed, the
+`GameScreens.Language` constant, because the language a run is worded in is the player's setting now and no
+code of the game names one. The other lines the check lists are earlier tasks', with their reasons in those
+entries.
+
+**Test changes, with their reasons.** `CommittedPackTests.TheOrderWithTheSamplesDataMods` modelled a data
+pack's place by its ID alone; a pack whose ID sorts ahead of the pack it depends on (`idle.mod.screens` ahead
+of `idle.screens`) is held back behind it by the loader, so the model now places a pack's dependencies first
+and takes the later of the two places. `ContentValidateLayoutPackTests`'s table was split so a sample mod's
+entry lives in the file named after it. `ScreensFromThePackTests` reads the game's own language off a constant
+of its own now that the game holds none.
+
+**Follow-ups noticed (not tasks).**
+
+- A player cannot pick the language from inside the game: the settings screen has no row for it
+  (questions.md, A8), and `econ settings set` cannot set it either, because that run declares the engine's own
+  settings and loads no game pack - the same gap the game's window size has.
+- A mod cannot restyle the header strip of one screen's table. The strip is styled by the class `header` of
+  the table kind, resolved without the table's own class (`WidgetTree.Styling.cs:126`,
+  `TableWidget.Styling.cs:9`), so a mod that wants it restyles every table in the game. The readme says so
+  plainly. Composing the two classes would be an engine change to how a style is resolved.
+- `Run_WithAModFolderThatHoldsNoPack_NamesThatFolderAndWritesNothing` passed the first time it ran: the pack
+  loader already answered a folder with no pack in it, and the option only adds folders to its list. It is kept
+  as the proof that a player's own typed path is refused before a window is opened.

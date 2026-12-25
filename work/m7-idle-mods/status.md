@@ -1,3 +1,3 @@
-**Now:** Saves now refuse to open without the mods they need; the screens wait on other work
+**Now:** The files-only mod restyles the market screen and adds German; the mod with code is next
 **Health:** on-track
-**Updated:** 2026-12-24T04:46:00Z
+**Updated:** 2026-12-25T14:33:00Z
