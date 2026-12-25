@@ -21,8 +21,9 @@
     "font": "economicon.switch-load:syncopate",
     "fontSize": { "pixels": 8 }
   },
-  // The second look differs in everything a switch has to redo: the colours, and the size of the text, so
-  // every text on the screen is laid out again and every glyph of it is one the atlas does not hold yet.
+  // The second look differs in everything a switch has to redo: the colours, the size of the text and the
+  // font file it is drawn from, whose glyphs have other numbers. So every text on the screen is laid out again
+  // in another face, and every glyph of it is one the atlas does not hold yet.
   {
     "type": "engine:ui-style",
     "id": "economicon.switch-load:second-table",
@@ -31,7 +32,7 @@
     "background": "#1b1b1b",
     "surface": "#303030",
     "foreground": "#e6e6e6",
-    "font": "economicon.switch-load:syncopate",
+    "font": "economicon.switch-load:ultra",
     "fontSize": { "pixels": 14 }
   },
   {
@@ -40,7 +41,7 @@
     "theme": "economicon.switch-load:second",
     "widget": "engine:text",
     "foreground": "#c0c0c0",
-    "font": "economicon.switch-load:syncopate",
+    "font": "economicon.switch-load:ultra",
     "fontSize": { "pixels": 14 }
   }
 ]

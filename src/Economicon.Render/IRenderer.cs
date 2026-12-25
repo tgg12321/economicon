@@ -187,7 +187,7 @@ public interface IRenderer
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// No frame is running, this frame gave that pass no camera, or the frame already holds as many segments
-    /// as <see cref="RendererSettings.LineSegmentsPerFrame"/> allows.
+    /// as <see cref="RendererSettings.LineSegmentsPerFrame"/> allows; a line that does not fit is left out whole.
     /// </exception>
     public void DrawLine(RenderPass pass, ReadOnlySpan<Vector2> points, float width, Rgba tint, int sortKey = 0);
 

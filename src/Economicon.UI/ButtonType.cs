@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.UI;
@@ -15,7 +16,7 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var button = tree.StateOf<ButtonWidget>(widget);
-        button.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        button.Label.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         button.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
@@ -61,8 +62,17 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
-        return new ButtonWidget(written.Text ?? "", face, pixelSize);
+        return new ButtonWidget(written.Text ?? "", face, pixelSize)
+        {
+            // A load that reported nothing is behind this, so a screen named here is one a pack declares.
+            Opens = written.Opens is { } screen ? new NamespacedId(screen) : null,
+        };
     }
+
+    protected internal override bool OpensAScreen => true;
+
+    protected internal override NamespacedId? ScreenOpenedBy(WidgetTree tree, int widget) =>
+        tree.StateOf<ButtonWidget>(widget).Opens;
 
     protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
     {
@@ -70,6 +80,9 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         binding.Gives(tree, widget);
         binding.Says(tree.StateOf<ButtonWidget>(widget).Label);
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<ButtonWidget>(widget).Label.WriteShownText(into, theStyleSizesIt: true);
 
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Label.Text;
@@ -83,10 +96,16 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
+        var button = tree.StateOf<ButtonWidget>(widget);
         state.Write("pressed", tree.IsPressed(widget));
-        if (tree.StateOf<ButtonWidget>(widget).Submits is { } command)
+        if (button.Submits is { } command)
         {
             state.Write("command", command);
+        }
+
+        if (button.Opens is { } screen)
+        {
+            state.Write("opens", screen.ToString());
         }
     }
 

@@ -23,7 +23,7 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     {
         var tabs = tree.StateOf<TabsWidget>(widget);
         ThrowIfTheTabsHaveNoContent(tree, widget, tabs);
-        tabs.LayOut(StripOf(tree, widget, tabs));
+        tabs.LayOut(StripOf(tree, widget, tabs), tree.Face);
 
         // Every header's label is laid out again, so the runs rebuilt are the tabs there are.
         return tabs.TabCount;
@@ -126,6 +126,9 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
 
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>
         tree.StateOf<TabsWidget>(widget).MustLayOutAgain();
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TabsWidget>(widget).WriteShownText(into);
 
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<TabsWidget>(widget).MakeEverythingStale();

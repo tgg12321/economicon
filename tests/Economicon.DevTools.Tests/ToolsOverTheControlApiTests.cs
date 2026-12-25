@@ -77,6 +77,9 @@ public class ToolsOverTheControlApiTests
         var asked = ListedTunables.Highest;
         Drove(tools, "ui:click", Pause);
 
+        // A step is refused until the run has answered the pause, and on this clock no tick would then ever run.
+        tools.DrawFramesUntilTheRunHasAnswered();
+
         Drove(tools, "ui:type", TunableName, TheField(TunableName, ListedTunables.Tunable));
         Drove(tools, "ui:type", TunableValue, TheField(TunableValue, asked.ToString(CultureInfo.InvariantCulture)));
         Drove(tools, "ui:click", Set);

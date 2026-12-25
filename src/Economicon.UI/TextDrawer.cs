@@ -20,8 +20,12 @@ namespace Economicon.UI;
 /// </remarks>
 public sealed class TextDrawer : IDisposable
 {
+    // More than most runs hold; a longer one goes to the renderer in as many parts as it takes.
+    private const int GlyphsHandedOverTogether = 64;
+
     private readonly IRenderer _renderer;
     private readonly GlyphSupply _supply;
+    private readonly Sprite[] _sprites = new Sprite[GlyphsHandedOverTogether];
 
     // Written by the thread that sends pages, read by the frame thread, so both go through Volatile.
     private readonly Texture?[] _pages;
@@ -125,12 +129,18 @@ public sealed class TextDrawer : IDisposable
         Rgba tint,
         int sortKey = 0)
     {
-        // Coverage is sampled one texel to one pixel, so point sampling is exact and never bleeds in a
-        // neighbour's padding.
-        var material = new Material(TextureFilter.Nearest);
+        if (glyphs.IsEmpty)
+        {
+            return;
+        }
+
+        var size = GlyphAtlas.PixelSizeFor(pixelSize);
+        Texture? page = null;
+        var pageNumber = -1;
+        var held = 0;
         foreach (var glyph in glyphs)
         {
-            if (!_supply.TryGet(font, pixelSize, glyph.Glyph, out var placed))
+            if (!_supply.TryGet(new GlyphKey(font, size, glyph.Glyph), out var placed))
             {
                 _glyphsPending++;
                 continue;
@@ -142,25 +152,45 @@ public sealed class TextDrawer : IDisposable
                 continue;
             }
 
-            var texture = Volatile.Read(ref _pages[placed.Page]);
-            if (texture is null || !MayDrawFrom(texture, placed.Page))
+            // Neighbouring glyphs share a page, so the page is judged once for them and they go to the
+            // renderer together, which judges its texture, pass and material once for them too.
+            if (placed.Page != pageNumber || held == _sprites.Length)
+            {
+                DrawTheHeld(pass, page, held);
+                held = 0;
+                pageNumber = placed.Page;
+                page = Volatile.Read(ref _pages[pageNumber]);
+                page = page is not null && MayDrawFrom(page, pageNumber) ? page : null;
+            }
+
+            if (page is null)
             {
                 _glyphsPending++;
                 continue;
             }
 
-            _renderer.DrawSprite(
-                pass,
-                texture,
-                material,
-                new Sprite(
-                    origin + new Vector2(glyph.X + placed.Left, glyph.Y + placed.Top),
-                    new Vector2(placed.Width, placed.Height),
-                    new TexelRect(placed.X, placed.Y, placed.Width, placed.Height),
-                    tint,
-                    sortKey));
-            _glyphsDrawn++;
+            _sprites[held++] = new Sprite(
+                origin + new Vector2(glyph.X + placed.Left, glyph.Y + placed.Top),
+                new Vector2(placed.Width, placed.Height),
+                new TexelRect(placed.X, placed.Y, placed.Width, placed.Height),
+                tint,
+                sortKey);
         }
+
+        DrawTheHeld(pass, page, held);
+    }
+
+    private void DrawTheHeld(RenderPass pass, Texture? page, int held)
+    {
+        if (page is null || held == 0)
+        {
+            return;
+        }
+
+        // Coverage is sampled one texel to one pixel, so point sampling is exact and never bleeds in a
+        // neighbour's padding.
+        _renderer.DrawSprites(pass, page, new Material(TextureFilter.Nearest), _sprites.AsSpan(0, held));
+        _glyphsDrawn += held;
     }
 
     /// <summary>

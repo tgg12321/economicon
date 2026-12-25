@@ -192,16 +192,24 @@ public sealed partial class GlyphSupply
     /// </exception>
     public bool TryGet(int font, int pixelSize, int glyph, out AtlasGlyph placed)
     {
+        var key = new GlyphKey(font, GlyphAtlas.PixelSizeFor(pixelSize), glyph);
+        return _placed.TryGetValue(key, out placed) || AskFor(key);
+    }
+
+    /// <summary>
+    /// The same for a glyph of a run, whose size <see cref="GlyphAtlas.PixelSizeFor"/> has already rounded
+    /// once for all of them.
+    /// </summary>
+    internal bool TryGet(in GlyphKey key, out AtlasGlyph placed) =>
+        _placed.TryGetValue(key, out placed) || AskFor(key);
+
+    // Counts a glyph the atlas does not hold yet and asks for it, and answers false for its caller to give.
+    private bool AskFor(in GlyphKey key)
+    {
         // Asked for first, so a font number nobody registered is refused before anything is counted. A null
         // face is a font still being read or one the rasterizer could not read: the glyph is counted
         // pending, and nothing is asked for, because there is nothing that could rasterize it.
-        _fonts.TryFace(font, out var face);
-
-        var key = new GlyphKey(font, GlyphAtlas.PixelSizeFor(pixelSize), glyph);
-        if (_placed.TryGetValue(key, out placed))
-        {
-            return true;
-        }
+        _fonts.TryFace(key.Font, out var face);
 
         // Counted and asked for only while this frame has room for another: the set is never filled past
         // what it was made with, so the frame thread never resizes it.
@@ -214,7 +222,6 @@ public sealed partial class GlyphSupply
             }
         }
 
-        placed = default;
         return false;
     }
 

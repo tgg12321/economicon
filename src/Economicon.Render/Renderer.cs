@@ -311,6 +311,8 @@ public sealed unsafe partial class Renderer : IRenderer, IDisposable
     /// </summary>
     public void Dispose()
     {
+        WaitForTheMeshesBeingPrepared();
+
         // In this order: no load may hand the uploader a texture after it has stopped, and no texture is
         // released while a staging copy or a submitted frame could still be reading its pixels.
         _loads?.Dispose();

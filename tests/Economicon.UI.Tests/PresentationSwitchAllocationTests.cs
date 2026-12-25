@@ -22,6 +22,10 @@ internal sealed class PresentationSwitchAllocationTests
     /// <summary>More frames than the measurement takes, so the warming never reaches its bound and swaps.</summary>
     private const int FramesAWarmingMayTake = 1_000_000;
 
+    private const int Screen = 400;
+
+    private static readonly object[] Cells = [new[] { "Grain", "Wool" }, new long[] { 42, 7 }];
+
     private SwitchScene _scene = null!;
 
     [SetUp]
@@ -54,6 +58,46 @@ internal sealed class PresentationSwitchAllocationTests
     }
 
     [Test]
+    public void Advance_FrameAfterFrameOfWarmingWhatAScreenShows_AllocatesNothing()
+    {
+        var (tree, _) = AScreen();
+        _scene.Switching.Begin(
+            _scene.Content.Switching(new NamespacedId(SwitchScene.Plain), "en"), UiScale.One, tree);
+        _scene.WaitForTheLoad();
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => WarmOneFrame());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(_scene.Switching.State, Is.EqualTo(SwitchState.Warming), "it warmed all the way");
+            Assert.That(_scene.Switching.GlyphsToWarm, Is.GreaterThan(3), "more than the wording's three");
+        });
+    }
+
+    [Test]
+    public void LayOut_FrameAfterFrameOfAScreenRestyledInAnotherFace_AllocatesNothing()
+    {
+        var (tree, chart) = AScreen();
+        var list = new UiDrawList(new DrawQuad[64], new DrawGlyphRun[32], new LaidOutGlyph[1024]);
+        tree.Restyle(ResolvedTheme.Nothing, new BoxFontFace(narrowestWidthSixths: 4));
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, frame =>
+        {
+            chart.Show([10, 20 + (frame % 7)], colour: null);
+            tree.LayOut(Screen, Screen);
+            list.StartFrame(tree.RectangleOf(WidgetTree.Root));
+            tree.WriteDrawList(list);
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(list.GlyphRuns.Length, Is.GreaterThan(4), "the table's cells and the chart's labels");
+        });
+    }
+
+    [Test]
     public void Advance_FrameAfterFrameWithNoSwitchUnderWay_AllocatesNothing()
     {
         var switched = true;
@@ -65,6 +109,24 @@ internal sealed class PresentationSwitchAllocationTests
             Assert.That(allocated, Is.Zero);
             Assert.That(switched, Is.False);
         });
+    }
+
+    private static (WidgetTree Tree, BarChartWidget Chart) AScreen()
+    {
+        var face = new BoxFontFace();
+        var tree = new WidgetTree();
+        var layout = new WidgetLayout { Width = Screen, Height = Screen / 2 };
+        tree.Add(
+            WidgetTree.Root,
+            tree.KindFor(WidgetTree.Table),
+            layout,
+            new TableWidget(
+                new WrittenRows(Cells), [200, 200], 20, face, 11));
+        var chart = new BarChartWidget(face, pixelSize: 11);
+        chart.Show([10, 20], colour: null);
+        tree.Add(WidgetTree.Root, tree.KindFor(WidgetTree.BarChart), layout, chart);
+        tree.LayOut(Screen, Screen);
+        return (tree, chart);
     }
 
     private void WarmOneFrame()

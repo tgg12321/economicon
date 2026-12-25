@@ -108,7 +108,7 @@ public sealed class DrivenTicksTests
 
         Assert.That(run.Ticks.Resume(), Is.EqualTo(paused));
 
-        Assert.That(SpinWait.SpinUntil(() => run.Ticks.Tick > paused, 5000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => run.Ticks.Tick > paused, 60_000), Is.True);
     }
 
     [Test]

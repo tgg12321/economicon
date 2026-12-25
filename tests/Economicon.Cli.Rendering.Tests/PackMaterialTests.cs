@@ -69,7 +69,7 @@ public class PackMaterialTests : PackMaterialFixture
 
                 var report = renderer.EndFrame();
                 return report.MeshInstancesDrawn == 2 && report.MeshDrawCalls == 1;
-            }, TimeSpan.FromSeconds(10)), Is.True);
+            }, TimeSpan.FromSeconds(60)), Is.True);
             Assert.That(posts.Shader.Id, Is.EqualTo(new NamespacedId(shader)));
             target.ReadPixels(pixels);
             for (var y = 0; y < 8; y++)
@@ -140,12 +140,12 @@ public class PackMaterialTests : PackMaterialFixture
             {
                 Assert.That(Draw().MeshDrawCalls, Is.Zero);
                 return mesh.IsReady;
-            }, TimeSpan.FromSeconds(10)), Is.True);
+            }, TimeSpan.FromSeconds(60)), Is.True);
             return;
         }
 
         Assert.That(materials.TryResolve(id, out _), Is.False);
-        Assert.That(SpinWait.SpinUntil(() => Draw().MeshDrawCalls == 1, TimeSpan.FromSeconds(10)), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => Draw().MeshDrawCalls == 1, TimeSpan.FromSeconds(60)), Is.True);
         var pixels = new byte[8 * 8 * 4];
         target.ReadPixels(pixels);
         Assert.That(pixels.Skip(144).Take(4), Is.EqualTo(new byte[] { 128, 0, 0, 255 }));

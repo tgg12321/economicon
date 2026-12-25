@@ -51,6 +51,12 @@ public sealed class DevelopmentTools
     // Read once, because reading an ID from its text splits the text in two and a frame may allocate nothing.
     private readonly NamespacedId _openAction = OpenAction;
 
+    // The engine's own connection from a window's input to a widget tree, which is the whole of what the
+    // tools share with a game's own screens: the frame's keys through the player's bindings, the characters
+    // the system made of them, an input method's composition and the pointer. What stays the tools' own is
+    // the key they open on and the blanket claim an open panel makes on the keyboard.
+    private readonly ScreenInput _screen;
+
     /// <summary>
     /// The tools of <paramref name="tools"/> over <paramref name="host"/>, on whatever key its bindings bound
     /// <see cref="OpenAction"/> to, measured and drawn in <paramref name="face"/> at
@@ -70,6 +76,11 @@ public sealed class DevelopmentTools
         _host = host;
         _face = face;
         _pixelSize = pixelSize;
+        _screen = new ScreenInput(tools.Tree, host.Bindings, _clipboard, () => _since.ElapsedMilliseconds)
+        {
+            Showing = false,
+            OwnerKeeps = TheOpenKey,
+        };
     }
 
     /// <summary>
@@ -89,25 +100,41 @@ public sealed class DevelopmentTools
     {
         ArgumentNullException.ThrowIfNull(input);
         _keysTaken.Clear();
+        _screen.Showing = _tools.IsOpen;
         if (_tools.IsOpen)
         {
             LayOutOverTheWindow();
         }
 
-        WhatTheKeyboardDid(input);
+        var taken = _screen.WhatTheScreenTook(input);
         if (!_tools.IsOpen)
         {
             return new TakenInput { KeysTaken = _keysTaken };
         }
 
+        _tools.GiveWhatIsBoundTo(_screen.WidgetTheClickLandedOn);
+
+        // Every key, and not only the ones the panel used: the tools hold fields a letter belongs to, so
+        // while they are open no key of the player's reaches an action the game bound.
         _keysTaken.AddEveryKey();
-        _ = _tools.ReportPointerAndGiveWhatIsBound(WhatThePointerDid(input));
-        return new TakenInput
+        return taken with { KeysTaken = _keysTaken };
+    }
+
+    // The one key the tools keep for themselves, answered inside the frame's own walk over its keys, so that
+    // a key that arrived before the press belongs to the game and a key that arrived after it is theirs.
+    // Which key this is stays the pack's business: the connection asks the bindings what the key means, with
+    // the modifiers the frame held, so Shift and a key is not the key on its own.
+    private bool TheOpenKey(NamespacedId action, Key key, bool pressed)
+    {
+        if (action != _openAction || !pressed)
         {
-            KeysTaken = _keysTaken,
-            PointerIsTaken = _tools.Tree.PointerIsTaken,
-            TextIsBeingTyped = _tools.Tree.KeyboardIsTaken,
-        };
+            return false;
+        }
+
+        _keysTaken.Add(key);
+        OpenOrClose();
+        _screen.Showing = _tools.IsOpen;
+        return true;
     }
 
     /// <summary>
@@ -119,66 +146,6 @@ public sealed class DevelopmentTools
     {
         var (width, height) = _host.Size;
         _tools.Tree.LayOut(width, height);
-    }
-
-    // The frame's keys, event by event in the order they happened, because an action's state over a whole
-    // frame cannot tell a press from the repeat of a held key and a key pressed and let go inside one frame
-    // still opened the tools. Which key does what stays the pack's business: the binding is asked what the
-    // key means, with the modifiers the frame held, so Shift and a key is not the key on its own. The walk is
-    // one pass, so a key that arrived before the press that opened the tools belongs to the game and a key
-    // that arrived after it is theirs.
-    private void WhatTheKeyboardDid(InputState input)
-    {
-        for (var at = 0; at < input.EventCount; at++)
-        {
-            var happened = input.EventAt(at);
-            switch (happened.Kind)
-            {
-                case InputEventKind.KeyPress or InputEventKind.KeyRepeat:
-                    WhatAKeyDid(input, happened);
-                    break;
-                case InputEventKind.TypedText when _tools.Tree.KeyboardIsTaken:
-                    _ = _tools.Tree.Type(happened.Text);
-                    break;
-                case InputEventKind.Composition when _tools.Tree.KeyboardIsTaken:
-                    _ = _tools.Tree.Compose(happened.Text, happened.CompositionCaret);
-                    break;
-                default:
-                    break;
-            }
-        }
-    }
-
-    // One key of the frame: the press that opens or closes the tools, and, while they are open, the
-    // navigation move or the edit the bindings say that key is. Nothing else: every other key is taken from
-    // the game anyway (WhatTheToolsTook), because the tools hold fields a letter belongs to.
-    private void WhatAKeyDid(InputState input, in InputEvent happened)
-    {
-        if (!_host.Bindings.TryAction(happened.Key, input, out var action))
-        {
-            return;
-        }
-
-        if (action == _openAction && happened.Kind == InputEventKind.KeyPress)
-        {
-            _keysTaken.Add(happened.Key);
-            OpenOrClose();
-            return;
-        }
-
-        if (!_tools.IsOpen)
-        {
-            return;
-        }
-
-        if (NavigationActions.TryOf(action, out var navigation))
-        {
-            _ = _tools.Tree.Navigate(navigation);
-        }
-        else if (EditActions.TryOf(action, out var edit))
-        {
-            _ = _tools.Tree.Edit(edit, _clipboard);
-        }
     }
 
     private void OpenOrClose()
@@ -195,17 +162,4 @@ public sealed class DevelopmentTools
         // boxes to hit test against and no room to scroll a focused widget into.
         LayOutOverTheWindow();
     }
-
-    // What the pointer did over the frame, in the pixels the window reports it in. Which button this is, is
-    // the engine's own: a screen answers the one the player points with, and a game's own bindings on it are
-    // what the tools take while the pointer is over one of their widgets.
-    private PointerFrame WhatThePointerDid(InputState input) =>
-        new((int)input.MouseX, (int)input.MouseY)
-        {
-            WentDown = input.WasMouseButtonPressed(MouseButton.Left),
-            WentUp = input.WasMouseButtonReleased(MouseButton.Left),
-            IsDown = input.IsMouseButtonHeld(MouseButton.Left),
-            WheelNotches = (int)input.WheelY,
-            AtMilliseconds = _since.ElapsedMilliseconds,
-        };
 }

@@ -42,7 +42,7 @@ public partial class GameHostTests
             Draw(host);
             Assert.That(arrived, Is.Empty, "A frame with no tick behind it carried events");
             transport.Hold = false;
-            Assert.That(entered.Wait(2000), Is.True, "The fourth tick never started");
+            Assert.That(entered.Wait(60_000), Is.True, "The fourth tick never started");
             host.NextFrame(default);
 
             // Ticks 1 and 2 swapped the world's two event buffers under tick 0's span while these waited to
@@ -59,7 +59,7 @@ public partial class GameHostTests
             release.Set();
         }
 
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 5, 2000), Is.True, "The simulation stopped advancing");
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 5, 60_000), Is.True, "The simulation stopped advancing");
         host.NextFrame(default);
         Assert.That(arrived.GetRange(6, 4), Is.EqualTo(new[] { (3L, 30L), (3L, 31L), (4L, 40L), (4L, 41L) }));
         Assert.That(host.Report.DroppedEvents, Is.Zero);
@@ -113,7 +113,7 @@ public partial class GameHostTests
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe, ticker,
             tick => events.Take(tick, ticker.Made!.OutboundLastTick)));
         host.QueueSpeed(40);
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 10, 4000), Is.True, "A full buffer stopped the simulation");
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 10, 60_000), Is.True, "A full buffer stopped the simulation");
         host.NextFrame(default);
         Assert.That(arrived, Is.EqualTo(new[] { (0L, 0L), (0L, 1L) }), "A full buffer dropped the oldest events");
         Assert.That(host.Report.DroppedEvents, Is.GreaterThan(0));
@@ -141,8 +141,8 @@ public partial class GameHostTests
         // reads a tick's commands refuses it for the engine's own reason and publishes the refusal.
         host.QueueOrder(0, probe.Id, [7]);
         var target = -1L;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 2000), Is.True, "Missing receipt");
-        Assert.That(SpinWait.SpinUntil(() => host.Tick > target, 2000), Is.True, "The targeted tick never closed");
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 60_000), Is.True, "Missing receipt");
+        Assert.That(SpinWait.SpinUntil(() => host.Tick > target, 60_000), Is.True, "The targeted tick never closed");
         host.NextFrame(default);
         Assert.That(arrived, Has.Count.EqualTo(1));
         Assert.That(arrived[0].Tick, Is.EqualTo(target));

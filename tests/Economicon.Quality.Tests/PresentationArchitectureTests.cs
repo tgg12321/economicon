@@ -28,9 +28,10 @@ public class PresentationArchitectureTests
     // Each presentation project by its folder from the repo's root, which is where its declared public API
     // files sit and also the name of the assembly it builds. testmods/TestMod.Presentation is the stand-in
     // mod's own presentation side (work/m4-publication/progress.md, T6), held to the engine's own rules: a mod
-    // ships the same way. The sample's two presentation projects (work/m4-sample/progress.md, T2) are held to
-    // them too: the reader's side a game writes and the small program that composes it are the shape a real
-    // game ships in, so what the engine forbids itself is forbidden there as well.
+    // ships the same way. The sample's two presentation projects (work/m4-sample/progress.md, T2) and the idle
+    // game's (work/m7-idle-game/progress.md, T1) are held to them too: the reader's side a game writes and the
+    // program that composes it are the shape a real game ships in, so what the engine forbids itself is
+    // forbidden there as well.
     private static readonly string[] PresentationProjects =
     [
         "src/Economicon.Platform",
@@ -43,16 +44,18 @@ public class PresentationArchitectureTests
         "src/Economicon.Audio",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
+        "samples/IdleGame.Presentation",
+        "samples/IdleGame.Run",
     ];
 
     // The presentation assemblies that read a def type of their own out of a pack and so carry a reader a
-    // source generator wrote: the sample's small program, which reads the look settings of the scene it
-    // draws, and the stand-in mod, which declares the def type carrying the properties of the widget kind it
+    // source generator wrote: the samples' small programs, which read the look settings of what they
+    // draw, and the stand-in mod, which declares the def type carrying the properties of the widget kind it
     // registers (work/m5-layout-files/progress.md, T7) - a def type a mod declares can be read only with
     // metadata the mod's own assembly carries, or the engine would have to name it. And this assembly, read
     // by the test that proves what that exemption is.
     private static readonly string[] AssembliesThatReadADefTypeOfTheirOwn =
-        ["SampleScene.Run", "TestMod.Presentation"];
+        ["SampleScene.Run", "IdleGame.Run", "TestMod.Presentation"];
 
     private const string ThisAssembly = "Economicon.Quality.Tests";
 
