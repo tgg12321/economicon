@@ -65,6 +65,8 @@ public sealed class MomentReporting
     // Read once, because reading an id from its text splits the text in two and a frame may allocate nothing.
     private readonly NamespacedId _reportAction = ReportAction;
 
+    // Read once, because reading an id from its text splits the text in two and a frame may allocate nothing.
+
     private long _pressedAt;
     private bool _theWorldIsBeingCopied;
 

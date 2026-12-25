@@ -27,7 +27,13 @@ internal sealed class GameThatReportsAMoment : IDisposable
     private readonly JsonLinesLog _log;
     private readonly GameHost _host;
     private readonly CountedTicks _ticks = new();
+
+    // Read once, so a measured frame reads no id out of its text: a key's action is a namespaced id, and
+    // making one splits its text in two (MomentReporting holds its own the same way).
+    private readonly Key _theGamesOwnKey;
+
     private InputState? _input;
+
 
     /// <summary>
     /// A started game whose reports go under <paramref name="reportsFolder"/>, within
@@ -63,6 +69,8 @@ internal sealed class GameThatReportsAMoment : IDisposable
                 _input = input;
                 return this.Reporting.WhatTheReportTook(input);
             };
+
+            _theGamesOwnKey = this.TheGamesOwnKey;
 
             // One frame, so the window has a picture to take and no injected press is still waiting.
             this.Frame();
@@ -114,6 +122,21 @@ internal sealed class GameThatReportsAMoment : IDisposable
         this.Frame();
         _host.Injection.ReleaseKey(key);
         this.Frame();
+    }
+
+    /// <summary>
+    /// One whole frame with a key the game's own pack bound pressed in it, which is the frame a player
+    /// walking around pays for: the report's own walk of the frame's keys runs and asks the bindings what
+    /// each one means, and finds nothing of its own.
+    /// </summary>
+    internal void AFrameWithTheGamesOwnKeyPressed()
+    {
+        _host.Injection.PressKey(_theGamesOwnKey);
+
+        // Not through Frame(), whose assertion builds a constraint object: a measured frame may allocate
+        // nothing, and what is being measured is the engine's own path and not the harness's.
+        _host.NextFrame(default);
+        _host.Injection.ReleaseKey(_theGamesOwnKey);
     }
 
     /// <summary>Presses one key and holds it down over <paramref name="frames"/> further frames.</summary>
