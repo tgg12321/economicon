@@ -433,9 +433,6 @@ internal sealed class IdleGameRun : IDisposable
             Away());
 
     // The world the game plays in, built on the thread that owns it.
-    // The screen the run opens on, built out of the pack before the first frame and on the thread that read
-    // the packs: building one reads the loaded defs and never belongs on the thread that draws (design
-    // section 4.2). The look it is drawn in is put on with it, so the first frame styles and words it.
     // The language the player chose, over the languages the packs brought: a pack that adds one adds an
     // option here, and a choice of a language this run's packs do not hold is kept for a run that does hold
     // it (TextLibrary.UseTheLanguageSetting). It is declared after the content load, and so after the
@@ -443,6 +440,9 @@ internal sealed class IdleGameRun : IDisposable
     private static string TheLanguageChosen(ScreenLook look, PlayerChoices choices) =>
         look.Texts.UseTheLanguageSetting(choices.Settings).Chosen;
 
+    // The screen the run opens on, built out of the pack before the first frame and on the thread that read
+    // the packs: building one reads the loaded defs and never belongs on the thread that draws (design
+    // section 4.2). The look it is drawn in is put on with it, so the first frame styles and words it.
     private static GameScreens TheScreensOf(
         ScreenLook look, GameReadings readings, NamespacedId screen, GameHost host, string language)
     {

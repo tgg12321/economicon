@@ -239,10 +239,7 @@ internal sealed record IdleGameArguments(
     // the order they load in, because a pack that patches another has to load after it.
     private static string? ReadAMod(string value, ref IdleGameArguments arguments)
     {
-        arguments = arguments with
-        {
-            Mods = arguments.Mods.Add(value),
-        };
+        arguments = arguments with { Mods = arguments.Mods.Add(value) };
         return null;
     }
 

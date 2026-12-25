@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Cli.Tests</RootNamespace>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
