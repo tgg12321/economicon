@@ -1,3 +1,3 @@
-**Now:** Screens described in mod files is finished; the sample screen and developer tools come next
+**Now:** The in-game console, tuning and speed is finished; a sample screen full of menus is next
 **Health:** on-track
-**Updated:** 2026-12-24T22:10:00Z
+**Updated:** 2026-12-25T10:05:00Z
