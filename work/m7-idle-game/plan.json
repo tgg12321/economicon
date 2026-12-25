@@ -222,6 +222,23 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Let the driven game count the coins the buy tick also earns",
+      "acceptance": [
+        "progress.md records what the full gate found (the purse read 337 after a buy of 17 from 352) and which of the two causes it is, proved rather than assumed: the tick that carries the buy also earns, or the cost the screen shows is not the cost the buy charges. Where it is the second, the game is wrong and the fix is the game's.",
+        "The purse check in `.github/idle-control.ps1` holds the buy to what it charges while allowing exactly what the same tick earns: the earnings of one tick are measured in the run itself (a step with no buy) rather than guessed, and the check still fires when a buy takes nothing from the purse at all.",
+        "A probe proves both halves: with the script as it stands the check fires on a run whose buy tick earns a coin, and with the fix it passes; and a game that charges nothing for a workshop still reddens the fixed check (the probe may stub the purse readings rather than change the game).",
+        "No other check in the script measures a purse or a count across a tick that plays: each one is named in progress.md as held or fixed.",
+        "`IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn` passes three runs in a row on a busy PC, with the ticks the buy landed on in progress.md, so the check no longer turns on where the pause fell.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its summary line in progress.md (`.github/idle-control.ps1` is this task's to change, with its reason in progress.md)."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -1615,3 +1615,34 @@ removed or changed.
 - A number whose digits a frame has never drawn costs that frame the glyph's trip to the GPU, which is why
   both allocation tests warm the digits. Any game whose purse or score climbs past a new digit pays it once
   per character; the engine could warm a font's digits with the rest of a look's switch.
+
+## 2026-12-25 - Finish: the full gate found a red in the driven game (becomes T14)
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `a5e74518`: **`RED in 746.5s`** (build 167.5s, tests (all)
+572.9s, guard scan 6.0s). One case failed, and it is this goal's own:
+`IdleControlTests.IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn`, with the script's own
+message
+
+> the played run reached tick 1423 over 249065 frames on direct3d12 [...] the purse went from 352 to 337 over
+> a workshop costing 17, which is more than it was left with.
+
+Everything else in the run held: the carried-on run reached tick 2764 and the live run tick 2763, and the two
+hash the same (`4c99757827363dd2`), so the goal's headline time-away equality passed on all three runs; only
+the purse guard fired, and its `$problems` entry made the played run exit 1.
+
+**What the guard gets wrong.** `.github/idle-control.ps1:468-472` asks that the purse after a buy be no more
+than `before - cost`. The world is paused and stepped by hand throughout, and `Invoke-Click -Gives` runs
+exactly one tick (`world:step`) to carry the buy out. That tick is also a tick of play: selling was switched
+on two steps earlier, so the workshops' output reaches the market and the purse earns in the same tick it
+pays. 352 - 17 = 335, and the purse read 337, which is the buy plus two coins earned. The guard allows no
+earnings at all in the tick it measures over, so it fires whenever one tick of income crosses a coin.
+
+Why it passed every earlier run: the tick the whole sequence sits on comes from `Wait-ForAStill`, which pauses
+wherever the run had got to by the time the pause landed - a wall-clock quantity. The buy therefore lands on a
+different tick each run, and whether a fractional income has crossed a coin boundary by then changes with it.
+This is the same shape as round 1's finding 1 (a check of this goal's that rides the frame loop), in the test
+CI runs on all three systems, so it would redden the pull request's own run intermittently.
+
+Not fixed in this session: a review session that also builds outgrows its context (`finish-goal`, step 4).
+Added as **T14** and the adversary was not run; progress.md still records one round, so the next finish-goal
+session is round 2.
