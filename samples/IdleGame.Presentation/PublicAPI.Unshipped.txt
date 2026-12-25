@@ -341,3 +341,6 @@ IdleGame.Presentation.ScreenShown.Deconstruct(out string? Screen, out string? Lo
 IdleGame.Presentation.ScreenShown.ScreenShown(string? Screen, string? Look, string? Language, string? Focused, int Widgets, int GlyphsDrawn, int GlyphsPending, int Sprites, int DrawCalls, string? Tree) -> void
 IdleGame.Presentation.ScreenShown.Focused.get -> string?
 IdleGame.Presentation.ScreenShown.Focused.init -> void
+IdleGame.Presentation.GameScreens.Reads.get -> Economicon.UI.ScreenReads!
+IdleGame.Presentation.GameScreens.ReportAClickOn(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+IdleGame.Presentation.GameScreens.PressWhatWasClicked() -> bool

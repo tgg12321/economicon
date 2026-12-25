@@ -20,6 +20,11 @@ namespace IdleGame.Run;
 /// <param name="LoadSlot">The slot the run carries a saved game on from, or null to start a new game.</param>
 /// <param name="AwayCapSeconds">The longest absence the game carries on for, or zero to carry none on.</param>
 /// <param name="Screen">The <c>pack:name</c> of the screen the run shows, as the base pack's layout names it.</param>
+/// <param name="Control">
+/// The folder a control client finds this run through, or null for no control at all: nothing is listened
+/// for, no token is made and no connection file is written. A run serving control plays on until a client
+/// stops it, whatever <paramref name="Ticks"/> says, because what it plays is the client's to drive.
+/// </param>
 internal sealed record IdleGameArguments(
     long Ticks,
     int Seed,
@@ -31,14 +36,16 @@ internal sealed record IdleGameArguments(
     int? SaveSlot = null,
     int? LoadSlot = null,
     int AwayCapSeconds = TimeAway.DefaultCapSeconds,
-    string Screen = IdleGameArguments.DefaultScreen)
+    string Screen = IdleGameArguments.DefaultScreen,
+    string? Control = null)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: IdleGame.Run [--ticks <whole number>] [--seed <whole number>]"
         + " [--size <width>x<height>] [--report <file.json>] [--saves <folder>]"
         + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>] [--load <slot>]"
-        + " [--away-cap-seconds <whole number, 0 for none>] [--screen <pack:name>]";
+        + " [--away-cap-seconds <whole number, 0 for none>] [--screen <pack:name>]"
+        + " [--control <run folder>]";
 
     /// <summary>
     /// The screen a run shows when the line names none: the workshops, which is what a new game opens on.
@@ -126,6 +133,7 @@ internal sealed record IdleGameArguments(
             ReadWhereItsFilesGo(option, value, ref arguments),
         "--load" or "--away-cap-seconds" => ReadWhatIsCarriedOn(option, value, ref arguments),
         "--screen" => ReadTheScreen(value, ref arguments),
+        "--control" => ReadTheControlFolder(value, ref arguments),
         _ => $"The option '{option}' is not one a run takes.",
     };
 
@@ -207,6 +215,14 @@ internal sealed record IdleGameArguments(
         }
 
         arguments = arguments with { Screen = value };
+        return null;
+    }
+
+    // The folder a client finds this run through. Its name is the run ID, so whether it exists and what it
+    // may be written to is the serve's own to say, which is where a refusal names the folder itself.
+    private static string? ReadTheControlFolder(string value, ref IdleGameArguments arguments)
+    {
+        arguments = arguments with { Control = value };
         return null;
     }
 

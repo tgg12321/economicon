@@ -44,6 +44,7 @@ public sealed class GameScreens : IDisposable
 
     private readonly ScreenLook _look;
     private readonly GameReadings _readings;
+    private readonly ScreenReads _reads = new();
     private readonly ViewModelType _view = ViewModelType.Of<GameReadings>(View);
     private readonly WidgetTree _tree = new();
 
@@ -60,6 +61,13 @@ public sealed class GameScreens : IDisposable
     private PresentationSet? _drawnWith;
     private int _font = PackFontResult.NoFont;
     private bool _laidOut;
+    private long _framesDrawn;
+
+    // The widget the pointer last pressed and let go of, waiting for what that press asks the game for, or
+    // NoWidget where nothing is waiting. The two halves are apart because a press opens a screen, which
+    // reads the loaded defs and allocates: the pointer is reported where the screen stands still, inside the
+    // frame, and what the press asks for happens between frames (work/m7-idle-game/questions.md, A7).
+    private int _clicked = WidgetTree.NoWidget;
 
     /// <summary>
     /// Shows the screens of <paramref name="readings"/> out of <paramref name="look"/>. Nothing is on screen
@@ -127,6 +135,13 @@ public sealed class GameScreens : IDisposable
     /// </summary>
     public int PagesWaitingForTheGpu => _text?.Report.PagesWaitingForTheGpu ?? 0;
 
+    /// <summary>
+    /// What a control client reads this screen through and drives it by: the tree as JSON and an input by
+    /// widget ID, each served at the point of a frame where the screen stands still
+    /// (<see cref="ScreenReads"/>), so an agent reaches the game exactly where a real pointer does.
+    /// </summary>
+    public ScreenReads Reads => _reads;
+
     /// <summary>The theme the screen is drawn in, or null before a switch put one on it.</summary>
     public NamespacedId? LookInUse => _drawnWith?.Theme.Theme;
 
@@ -188,16 +203,52 @@ public sealed class GameScreens : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
     public InputRefusal Click(string id, long atMilliseconds)
     {
+        var refusal = this.ReportAClickOn(id, atMilliseconds);
+        _ = this.PressWhatWasClicked();
+        return refusal;
+    }
+
+    /// <summary>
+    /// Reports the pointer pressing and letting go of the widget <paramref name="id"/> names, leaving what
+    /// that press asks the game for to <see cref="PressWhatWasClicked"/>. Nothing here reads the loaded defs
+    /// or allocates, so this half is the half a frame may serve: it is what a client's click by widget ID is
+    /// applied through (<see cref="Reads"/>).
+    /// </summary>
+    /// <param name="id">The ID the layout gave the widget.</param>
+    /// <param name="atMilliseconds">When the click happened, in the clock the screen is driven by.</param>
+    /// <returns>Why the screen refused it, or <see cref="InputRefusal.None"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    public InputRefusal ReportAClickOn(string id, long atMilliseconds)
+    {
         var refusal = _tree.Click(id, atMilliseconds);
         if (refusal == InputRefusal.None)
         {
-            // The tree has reported the pointer; what the widget gives and where it leads is the screen's
-            // own step, the one a frame driven by a real mouse takes next. A screen has been shown by the
-            // time a click reaches a widget, because an unlaid-out tree refuses the pointer outright.
-            this.WhatAPressOnItAsksFor(_tree.WidgetOf(id));
+            // A screen has been shown by the time a click reaches a widget, because an unlaid-out tree
+            // refuses the pointer outright.
+            _clicked = _tree.WidgetOf(id);
         }
 
         return refusal;
+    }
+
+    /// <summary>
+    /// Asks the game for whatever the last reported click asks of it - the command the widget was bound to
+    /// and the screen its layout entry opens - and answers whether there was one to ask for. Called between
+    /// frames, because opening a screen reads the loaded defs and allocates (design section 4.2).
+    /// </summary>
+    public bool PressWhatWasClicked()
+    {
+        if (_clicked == WidgetTree.NoWidget)
+        {
+            return false;
+        }
+
+        // Taken before the press, because opening a screen builds the tree afresh and no widget of the new
+        // screen stands under the number the old one did.
+        var pressed = _clicked;
+        _clicked = WidgetTree.NoWidget;
+        this.WhatAPressOnItAsksFor(pressed);
+        return true;
     }
 
     /// <summary>
@@ -259,11 +310,15 @@ public sealed class GameScreens : IDisposable
     public int SendGlyphsToTheGpu() => _text?.SendGlyphsToTheGpu() ?? 0;
 
     /// <summary>
-    /// Drops the atlas pages the screens' text was drawn from. They are textures of the host's own renderer,
+    /// Drops the atlas pages the screens' text was drawn from and the slot a client's asks are served in. They are textures of the host's own renderer,
     /// so this goes before the host is disposed, and after frames have been drawn until
     /// <see cref="PagesWaitingForTheGpu"/> is zero.
     /// </summary>
-    public void Dispose() => _text?.Dispose();
+    public void Dispose()
+    {
+        _reads.Dispose();
+        _text?.Dispose();
+    }
 
     // What a press on one widget asks the game for: the command it was bound to, and then the screen its
     // layout entry opens. The command goes first, because opening a screen builds the tree afresh and the
@@ -383,6 +438,12 @@ public sealed class GameScreens : IDisposable
         // Last, which is where this frame's own glyphs have already been asked for: the switch warms the
         // glyphs of the look it is bringing without refilling the atlas under the frame.
         _look.Switching.Advance();
+
+        // After the draw list is written, which is the point of the frame where the screen stands still and
+        // nothing this frame draws can change under it: a client waiting for the tree has its copy taken
+        // here and an input it asked for is applied here. Two volatile reads where nobody is waiting, so a
+        // frame nobody drives allocates nothing.
+        _reads.ServeTheFrame(_tree, _framesDrawn++);
         frame.ReportBinding(changed, rowsCompared: 0, rowsRebuilt: 0);
     }
 

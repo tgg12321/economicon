@@ -31,6 +31,7 @@ public class IdleGameArgumentsTests
                 "--ticks", "3", "--seed", "7", "--size", "640x360", "--report", "run.json",
                 "--saves", "slots", "--autosave-seconds", "30", "--save-slot", "2",
                 "--load", "1", "--away-cap-seconds", "600", "--screen", "idle.screens:market",
+                "--control", "runs",
             ],
             out var error);
 
@@ -40,7 +41,7 @@ public class IdleGameArgumentsTests
             Assert.That(
                 arguments,
                 Is.EqualTo(new IdleGameArguments(
-                    3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600, "idle.screens:market")));
+                    3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600, "idle.screens:market", "runs")));
         });
     }
 
