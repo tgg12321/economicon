@@ -82,9 +82,11 @@ public sealed partial class ScreenLibrary
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(face);
 
-        // Refused before the tree is emptied, so a screen opened with the wrong bindings leaves the one on view.
-        PublishedScreen(Volatile.Read(ref _loaded), screen).ThrowIfTheBindingsAreOfAnotherViewModel(bindings);
-        Build(tree, screen, face, pixelSize).Bind(bindings);
+        // Refused before the tree is emptied, so a screen opened with the wrong bindings leaves the one on view,
+        // and read once, so the screen that is checked is the screen that opens though a load publishes meanwhile.
+        var loaded = Volatile.Read(ref _loaded);
+        PublishedScreen(loaded, screen).ThrowIfTheBindingsAreOfAnotherViewModel(bindings);
+        Built(loaded, tree, screen, face, pixelSize).Bind(bindings);
     }
 
     /// <summary>

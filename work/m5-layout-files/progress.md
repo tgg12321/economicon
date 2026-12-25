@@ -1616,3 +1616,55 @@ eight earlier runs that reported it and more in two; it counts towards the 250 m
 `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:screen-open-under-load --json`, three
 times. Read `maximumNanoseconds` against 13,900,000 and `counts.openNanoseconds` against 250,000,000.
 `counts.openingFrameNanoseconds` and `counts.buildNanoseconds` are new: the opening frame alone, and what was moved off it.
+
+## 2026-12-25 - T10: a bound screen is built off the frame too (held-measurements)
+
+Supersedes the entry above where it says a bound screen must open on the frame's thread and the engine needed no code.
+
+**What changed.** `ScreenLibrary.Build` makes every widget on any thread and reads no view model; `BuiltScreen.Bind`, on
+the frame thread, binds them, reads each value as it is then and has the tree show the screen. `Open` is the two in one call.
+A tree built and not yet bound refuses to be laid out or drawn, so no frame can show blanks. A kind says with
+`WidgetType.StateReadsTheViewModel` whether its state needs the view model; true is the default, so a mod's existing kind
+is made on the frame thread as before. Tables, lists and charts stay there too, because they are made over the view
+model's rows or series; a screen of thousands of *those* still makes their states in `Bind`. The methods say which thread
+may call each and that one `IFontFace` may not be used from two threads at once.
+
+**The scene.** 4,760 of its 5,000 widgets (every text widget; the other 240 are its column and rows) show one of five
+live values, and one value moves every frame, so 952 widgets change in a frame. The screen has a font face of its own.
+
+**Is the first binding still the runtime compiling methods?** Yes in a development build, no in the build games ship as.
+Stages of the opening frame, Release, three runs and four, with other agents working:
+
+| ms | development build | of it compiling | NativeAOT |
+|---|---|---|---|
+| bind | 8.4, 19.3, 9.4 | 7.0, 15.0, 8.1 (14 methods) | 1.1, 0.6, 0.5, 0.5 |
+| first refresh, layout and draw list | 4.0, 7.8, 5.9 | 2.8, 3.8, 3.9 (13 methods) | 1.0, 1.2, 0.9, 1.1 |
+| binding the same screen again | 0.3 to 0.8 | 0 | 0.3 to 0.8 |
+
+**Remedy: none in the engine.** The shipped build has the remedy already (design doc, *Shipping compilation*), so both builds are
+measured instead. Chosen over compiling the binding ahead in `Build` (`RuntimeHelpers.PrepareMethod` over a list of methods
+to keep in step, for development runs only) and over opening a small screen first (it hides the cost from the measurement).
+
+**Before and after, not quiet-PC numbers.** The bound scene, `Open` on the frame against the split, ten rounds in alternation
+of all four, inside the agent job, other agents working. The opening frame, table load included:
+
+| ms | `Open` on the frame | built off it |
+|---|---|---|
+| development build | 18.5 to 421.4, median 30.5 | 9.6 to 72.2, median 14.7 |
+| NativeAOT | 2.6 to 152.5, median 7.9 | 1.6 to 4.8, median 2.4 |
+
+So on this busy PC five of ten development passes had an opening frame over 13.9 ms and no NativeAOT one did. The slowest *other*
+frame of a pass reached 195 ms, so a pass's overall maximum says nothing here. The screen opened within 250 ms in 3 of 10
+development passes and 10 of 10 NativeAOT ones. The opening frame allocates 1.1 MB (room for each value's characters and
+glyphs); `RunFrame_TheFrameTheScreenOpensOn_TakesATree...` now allows 2 MB where it allowed 64 KB, because the widgets it
+opens are bound now; building them on the frame would add 5 MB.
+
+**Still to run on the quiet PC** (T10 stays open, no baseline recorded), three times each:
+
+- the development build:
+  `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:screen-open-under-load --json`
+- the build games ship as: `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true -o artifacts/econ-aot`
+  once, then `artifacts/econ-aot/econ.exe bench engine --only engine:screen-open-under-load --json`
+
+Read `maximumNanoseconds` against 13,900,000 and `counts.openNanoseconds` against 250,000,000. `counts.bindNanoseconds` is
+new: the binding alone, inside `counts.openingFrameNanoseconds`.

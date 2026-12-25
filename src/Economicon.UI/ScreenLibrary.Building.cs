@@ -38,7 +38,12 @@ public sealed partial class ScreenLibrary
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(face);
-        var loaded = Volatile.Read(ref _loaded);
+        return Built(Volatile.Read(ref _loaded), tree, screen, face, pixelSize);
+    }
+
+    private BuiltScreen Built(
+        Loaded? loaded, WidgetTree tree, NamespacedId screen, IFontFace face, int pixelSize)
+    {
         var published = PublishedScreen(loaded, screen);
 
         tree.Clear();
