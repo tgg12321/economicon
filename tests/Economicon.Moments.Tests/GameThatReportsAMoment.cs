@@ -23,6 +23,12 @@ internal sealed class GameThatReportsAMoment : IDisposable
     /// <summary>How large the window is where a test does not ask for a size of its own.</summary>
     private const int SmallWindow = 16;
 
+    /// <summary>
+    /// How many sprites a frame may hold where the box is drawn: one for each face of the box and one for
+    /// each glyph of what it says, with room over. A frame that draws nothing is given one.
+    /// </summary>
+    private const int SpritesTheBoxDraws = 4_096;
+
     private readonly MemoryStream _written = new(new byte[1024 * 1024], 0, 1024 * 1024, writable: true, publiclyVisible: true);
     private readonly JsonLinesLog _log;
     private readonly GameHost _host;
@@ -32,20 +38,23 @@ internal sealed class GameThatReportsAMoment : IDisposable
     // making one splits its text in two (MomentReporting holds its own the same way).
     private readonly Key _theGamesOwnKey;
 
+    private readonly TheBoxDrawn? _drawn;
+
     private InputState? _input;
 
 
     /// <summary>
     /// A started game whose reports go under <paramref name="reportsFolder"/>, within
     /// <paramref name="limits"/>, drawn in a window <paramref name="windowSize"/> pixels each way, its note
-    /// box standing by <paramref name="clock"/>, with <paramref name="mods"/> loaded after the report's own
-    /// pack.
+    /// box standing by <paramref name="clock"/> and drawn over its frames where <paramref name="drawTheBox"/>
+    /// says so, with <paramref name="mods"/> loaded after the report's own pack.
     /// </summary>
     internal GameThatReportsAMoment(
         string reportsFolder,
         MomentReportLimits? limits = null,
         int windowSize = SmallWindow,
         MovingClock? clock = null,
+        bool drawTheBox = false,
         params string[] mods)
     {
         var within = limits ?? new MomentReportLimits();
@@ -54,8 +63,13 @@ internal sealed class GameThatReportsAMoment : IDisposable
         try
         {
             _host = new GameHost(
-                _log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame),
-                windowSize, windowSize);
+                _log,
+                new RendererSettings(
+                    2,
+                    drawTheBox ? SpritesTheBoxDraws : 1,
+                    RendererSettings.DefaultUploadBytesPerFrame),
+                windowSize,
+                windowSize);
             _host.StartSimulation(
                 1, 4, 1,
                 _ => new SessionPort(_ticks.Advance, static (_, _, _) => 0, () => _ticks.Tick, static () => 0ul));
@@ -64,7 +78,12 @@ internal sealed class GameThatReportsAMoment : IDisposable
             var load = LoadedReportPack.Into(_host.Bindings, [TestPackFolder.GameBindings, .. mods]);
             Assert.That(load.Load.Errors, Is.Empty, load.Faults());
             this.Clock = clock ?? new MovingClock();
-            this.Box = load.Box(this.Clock);
+
+            // The font the box is measured in is the font it is drawn in, so the drawer is built before the
+            // box: a test that looks at no pixels measures in a face that rasterizes nothing.
+            _drawn = drawTheBox ? new TheBoxDrawn(_log) : null;
+            this.Box = load.Box(
+                this.Clock, _drawn?.Face, _drawn is null ? LoadedReportPack.PixelSize : TheBoxDrawn.PixelSize);
             this.Requests = new MomentRequests(reportsFolder, TimeProvider.System, within, this.RecentLog);
             this.Reporting = new MomentReporting(
                 _host,
@@ -81,6 +100,10 @@ internal sealed class GameThatReportsAMoment : IDisposable
             };
 
             _theGamesOwnKey = this.TheGamesOwnKey;
+            if (_drawn is { } drawn)
+            {
+                _host.OpenView(TheBoxDrawn.View, frame => drawn.Draw(frame, this.Box));
+            }
 
             // One frame, so the window has a picture to take and no injected press is still waiting.
             this.Frame();
@@ -128,6 +151,10 @@ internal sealed class GameThatReportsAMoment : IDisposable
     {
         var before = _host.Report.HostFrame;
         _host.NextFrame(default);
+
+        // Between frames, as a game runs it off the thread that draws: the glyphs the frame just asked for
+        // are rasterized and their atlas pages carried over, so the frame after this one has them.
+        _ = _drawn?.SendGlyphsToTheGpu();
         Assert.That(_host.Report.HostFrame, Is.GreaterThan(before), "the frame pumped");
     }
 
@@ -167,6 +194,15 @@ internal sealed class GameThatReportsAMoment : IDisposable
         this.Frame();
         _host.Injection.ReleaseMouseButton(MouseButton.Left, x, y);
         this.Frame();
+    }
+
+    /// <summary>Pumps <paramref name="frames"/> frames, for whatever a frame carries onward.</summary>
+    internal void Frames(int frames)
+    {
+        for (var more = 0; more < frames; more++)
+        {
+            this.Frame();
+        }
     }
 
     /// <summary>Presses one key, pumps the frame that answers it, and lets the key go again.</summary>
@@ -233,6 +269,8 @@ internal sealed class GameThatReportsAMoment : IDisposable
 
     public void Dispose()
     {
+        // Before the host, whose renderer owns the atlas pages the box's text drew from.
+        _drawn?.Dispose();
         this.Requests?.Dispose();
         _host?.Dispose();
         _log?.Dispose();

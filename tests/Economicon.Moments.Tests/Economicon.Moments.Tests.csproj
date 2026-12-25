@@ -21,6 +21,19 @@
          the picture tests draw a glyph. Compiled in, as the other programs that need it do
          (src/DrivenHost/DrivenTicks.cs says why a source project cannot reference a test one). -->
     <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+    <!-- The committed real font the box is drawn in where a test reads the pixels back, and the reader that
+         takes a written PNG apart the way the specification says it is laid out, without trusting the
+         encoder that wrote it. Both are linked as the render tests link them. -->
+    <Compile Include="../Economicon.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
+    <!-- Glyphs are rasterized on a thread of its own, which the engine insists on: a test runs that work the
+         way a game's loading thread runs it. -->
+    <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- That font, copied beside the tests so a read gets the same bytes on every machine and from a path no
+         checkout layout decides, as Economicon.UI.Tests copies it. -->
+    <Content Include="../../src/Economicon.Cli/fonts/**/*" LinkBase="testfonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- The pack a game's own input bindings stand in as, beside the test binary as a game's load order
