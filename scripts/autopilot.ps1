@@ -27,6 +27,7 @@ $ErrorActionPreference = 'Stop'
 # below its priority (scripts/agent-job.ps1 says why and how).
 . (Join-Path $PSScriptRoot 'agent-job.ps1')
 Enter-AgentJob
+Enter-RunJob
 
 function Write-Status([string]$Message) {
     Write-Host ('[{0:HH:mm:ss}] {1}' -f (Get-Date), $Message)
@@ -70,6 +71,8 @@ function Invoke-Session([string]$Prompt) {
     finally {
         Pop-Location
     }
+    $left = @(Stop-RunLeftovers)
+    if ($left) { Write-Status "ended $($left.Count) processes the session left running: $(($left | Sort-Object -Unique) -join ', ')" }
     Write-SessionSize $Prompt $log $clock.Elapsed.TotalMinutes
 }
 

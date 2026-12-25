@@ -52,7 +52,7 @@ public class EconProcessTests
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.DefaultFor(logicalProcessors)}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"Economicon.Audio","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.DefaultFor(logicalProcessors)}}}
             """;
         // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
         // between the JIT and the native build.

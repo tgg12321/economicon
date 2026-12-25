@@ -45,7 +45,17 @@ internal static class SweepCommand
         ScenarioFile scenario, SweepCommandLine line, TextWriter output, TextWriter error, TimeProvider time,
         ModuleCatalog catalog)
     {
+        // Installed before the first world is built, as econ run installs it: what ends the process from
+        // here on is the guard and not the runtime (TheCrashGuardOfTheRun). A sweep's worlds come and go,
+        // so the tick a report names is the one the world now running has reached.
+        var ticks = new TheTickTheRunReached();
+        using var guard = TheCrashGuardOfTheRun.InstalledFor(line.Options.Reports, time, ticks);
         using var sweep = SweepRun.Opened(scenario, line.Seeds, line.Options, time, catalog);
+        if (line.Options.FailsOnPurpose)
+        {
+            FailOnPurpose.Now();
+        }
+
         var totals = SweepTotals.None;
         var page = new List<SweptWorld>();
         try

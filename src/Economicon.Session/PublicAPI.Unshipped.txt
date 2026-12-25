@@ -165,6 +165,7 @@ Economicon.Session.ControlServer.Failed.get -> string?
 Economicon.Session.ControlServer.OpenTheServe() -> void
 Economicon.Session.ControlServer.Serve() -> void
 Economicon.Session.ControlServer.Stop() -> void
+Economicon.Session.ControlServer.Token.get -> string!
 const Economicon.Session.ConnectionFile.Format = 1 -> int
 const Economicon.Session.ConnectionFile.Name = "control.json" -> string!
 const Economicon.Session.ConnectionFile.SharedSoTheServeCanWithdrawIt = System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete -> System.IO.FileShare

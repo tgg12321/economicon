@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -408,7 +408,10 @@ public class CallCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(Ok), error);
-            Assert.That(TheResultIn(output).TryGetProperty("tick", out _), Is.True, output);
+            Assert.That(
+                TheResultIn(output).TryGetProperty(WhatTheAnswerHolds.GetValueOrDefault(method, "tick"), out _),
+                Is.True,
+                output);
         });
     }
 
@@ -430,6 +433,27 @@ public class CallCommandTests
         [ServedMethods.StateToQuery.Name] = "testmod:desk/0/0",
         [ServedMethods.RowToStartAt.Name] = "0",
         [ServedMethods.RowsInThePage.Name] = "1",
+
+        // A player setting of the engine's own that a run with no screen declares.
+        [ServedMethods.SettingToWorkOn.Name] = "economicon:interface-scale",
+    };
+
+    // Where two methods name an argument the same and no one value answers for both, the value for that one
+    // method: a tunable of this world holds 0 to 3, and the interface scale holds 50 to 300.
+    private static readonly Dictionary<string, string> AValueForTheArgumentOf = new(StringComparer.Ordinal)
+    {
+        [$"{ServedMethods.SetSetting.Name} {ServedMethods.SettingValueToSet.Name}"] = "150",
+    };
+
+    // What the answer to a method must hold for it to count as answered. Most answer where the world now is,
+    // so a method not named here answers the tick; the player settings are not the world's, so theirs answer
+    // the setting or the listing instead (work/window-settings/progress.md, T7).
+    private static readonly Dictionary<string, string> WhatTheAnswerHolds = new(StringComparer.Ordinal)
+    {
+        [ServedMethods.Settings.Name] = "settings",
+        [ServedMethods.ReadSetting.Name] = "setting",
+        [ServedMethods.SetSetting.Name] = "setting",
+        [ServedMethods.ResetSetting.Name] = "setting",
     };
 
     // The world every listed method is asked for over: the stand-in mod's floor, the one scenario here with a
@@ -454,7 +478,13 @@ public class CallCommandTests
         "call",
         method,
         .. ServedMethods.Named(method)!.Takes
-            .SelectMany(argument => new[] { $"--{argument.Name}", AValueFor[argument.Name] }),
+            .SelectMany(argument => new[]
+            {
+                $"--{argument.Name}",
+                AValueForTheArgumentOf.TryGetValue($"{method} {argument.Name}", out var only)
+                    ? only
+                    : AValueFor[argument.Name],
+            }),
     ];
 
     // Far enough on that a call reaching the wrong tick cannot pass for the right one.

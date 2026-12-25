@@ -121,6 +121,18 @@ internal static class ServedMethods
             + "host reads at once.",
         Optional: true);
 
+    /// <summary>The setting <c>host:read-setting</c>, <c>host:set-setting</c> and <c>host:reset-setting</c> work on.</summary>
+    public static readonly ServedArgument SettingToWorkOn = new(
+        "setting",
+        ServedArgumentKind.Text,
+        "The pack:name of the player setting, as host:settings lists it.");
+
+    /// <summary>What <c>host:set-setting</c> sets that setting to.</summary>
+    public static readonly ServedArgument SettingValueToSet = new(
+        "value",
+        ServedArgumentKind.Text,
+        "What to set it to: a whole setting's number, or a choice's option as host:settings names it.");
+
     public static readonly ServedMethod Stop = new(
         "host:stop",
         [],
@@ -246,6 +258,33 @@ internal static class ServedMethods
         "Answers a page of the changes this world's watches have seen, each with the tick and the system that "
             + "made it, what the value was and what it became.");
 
+    public static readonly ServedMethod Settings = new(
+        "host:settings",
+        [],
+        "Answers every player setting this run has declared, sorted by ID, each with what it was declared "
+            + "with and what it stands at now. The settings a window is needed to offer - which screen the "
+            + "game runs on - are not among them: a served run has none.");
+
+    public static readonly ServedMethod ReadSetting = new(
+        "host:read-setting",
+        [SettingToWorkOn],
+        "Answers one player setting as it stands, changing nothing; a setting nothing declared is refused "
+            + "and says what there is.");
+
+    public static readonly ServedMethod SetSetting = new(
+        "host:set-setting",
+        [SettingToWorkOn, SettingValueToSet],
+        "Changes one player setting and answers it as it now stands, with when the change reaches whoever "
+            + "declared it; a setting nothing declared, or a value it cannot take, is refused and changes "
+            + "nothing. The change lasts as long as the serve: a player's own file is what econ settings "
+            + "reads and writes.");
+
+    public static readonly ServedMethod ResetSetting = new(
+        "host:reset-setting",
+        [SettingToWorkOn],
+        "Puts one player setting back to the default it was declared with and answers it as it now stands, "
+            + "with when that reaches whoever declared it.");
+
     public static readonly ServedMethod Tick = new(
         "world:tick",
         [],
@@ -276,6 +315,10 @@ internal static class ServedMethods
     /// <summary>Every method a client may ask for, in that same order.</summary>
     public static readonly IReadOnlyList<ServedMethod> All =
     [
+        ReadSetting,
+        ResetSetting,
+        SetSetting,
+        Settings,
         Stop,
         .. ServedScreen.Methods,
         FieldImage,

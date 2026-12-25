@@ -207,6 +207,34 @@ public class BenchPassTests
             Is.EqualTo(!OperatingSystem.IsWindows()).After(5).Seconds.PollEvery(100).MilliSeconds);
     }
 
+    // A pass is started by econ's own ChildProcess and not by a test's RunningCommand, so on Unix nothing ends
+    // it when the test host is killed under it: one spun for 2.7 hours. The run watches its host itself, and
+    // another run stands in for the host here, because the one this test runs in cannot be killed.
+    [Test]
+    public void ARunThatNeverEnds_WhoseTestHostIsKilled_EndsItself()
+    {
+        var host = _econ.Script("spin");
+        var suite = _econ.Script("spin");
+        var hostRun = Spinning(host);
+        File.Copy(_econ.ProcessIdFile(host), _econ.HostFile(suite), overwrite: true);
+        using var run = Spinning(suite);
+        Assert.That(_econ.IsRunning(suite), Is.True);
+
+        hostRun.Dispose();
+
+        Assert.That(() => _econ.IsRunning(suite), Is.False.After(20).Seconds.PollEvery(100).MilliSeconds);
+    }
+
+    private RunningCommand Spinning(string suite)
+    {
+        var run = RunningCommand.Start(
+            AppContext.BaseDirectory, "dotnet", [_econ.Econ, "bench", suite, "--json", "--baselines", "none"]);
+        Assert.That(
+            () => File.Exists(_econ.ProcessIdFile(suite)),
+            Is.True.After((int)PassTimeout.TotalMilliseconds).MilliSeconds.PollEvery(50).MilliSeconds);
+        return run;
+    }
+
     // What stands between FixtureEcon.Dispose and the owner's own processes: an id a stopped run left behind
     // can have been given to something else by then, and during a gate run most of what starts is dotnet too.
     // This test host is a running dotnet with an id and a start time of its own, so naming it with any other

@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Platform;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -17,6 +18,9 @@ public class EveryExitCodeTests
 {
     private const string OneThread = "1";
     private const string BaselineFileName = "baselines.jsonl";
+
+    // A setting of the engine's own that a screenless binary declares, which the settings rows work on.
+    private const string TheScaleSetting = "economicon:interface-scale";
 
     // The width and height of the pictures the comparison rows are given.
     private const int APictureSide = 4;
@@ -37,6 +41,16 @@ public class EveryExitCodeTests
     private const int ThrowsOnTheFourthTick = 3;
 
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+
+    // The engine's own audio pack, which ships beside the binary: it holds the bus a sound that names none
+    // plays on, so a sound def loads at all.
+    private static string TheEnginesAudioPack =>
+        Path.Combine(AppContext.BaseDirectory, "packs", "economicon.audio");
+
+    // One sound def asking for a file nothing in the load order holds, which is a content fault.
+    private const string AnAudioDefNamingAFileNoPackHolds = """
+        [{"type":"engine:sound","id":"sounds:gone","file":"gone.wav","volume":1,"pitch":1,"loops":false}]
+        """;
 
     /// <summary>Every row of the table whose verb answers in well under a second.</summary>
     public static IEnumerable<TestCaseData> QuickReaches() =>
@@ -101,6 +115,32 @@ public class EveryExitCodeTests
                         TestBench.Budget,
                         static _ => throw new InvalidOperationException("cannot run the scenario")),
                 ]).ExitCode;
+        });
+
+        yield return Reaches("audio", ExitCode.Ok, "a pack set whose sounds all load", static () =>
+        {
+            using var packs = PackFolder.Create();
+            return TheBinary(["audio", packs.Pack("base", PackFolder.Manifest("base")), "--json"]);
+        });
+
+        yield return Reaches("audio", ExitCode.ContentFaults, "a sound whose file no pack holds", static () =>
+        {
+            using var packs = PackFolder.Create();
+            return TheBinary(["audio", TheEnginesAudioPack, packs.Pack(
+                "sounds",
+                PackFolder.Manifest("sounds"),
+                ("defs/audio.json", AnAudioDefNamingAFileNoPackHolds)), "--json"]);
+        });
+
+        yield return Reaches(
+            "audio", ExitCode.UsageError, "no pack whose sounds to load", static () => TheBinary(["audio"]));
+
+        yield return Reaches("audio", ExitCode.EngineError, "an archive another process holds open", static () =>
+        {
+            using var packs = PackFolder.Create();
+            var archive = packs.Zip("mod", PackFolder.Manifest("mod"));
+            using var held = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None);
+            return TheBinary(["audio", archive, "--json"]);
         });
 
         yield return Reaches("bisect", ExitCode.Ok, "two recordings of the same run", static () =>
@@ -350,6 +390,34 @@ public class EveryExitCodeTests
             return TheBinary(["inspect", scenarios.PathOf("gone.snapshot")]);
         });
 
+        yield return Reaches("report", ExitCode.Ok, "a folder no run has crashed in", static () =>
+        {
+            using var reports = CrashReportsFolder.Create();
+            return TheBinary(["report", "list", "--reports", reports.Path, "--json"]);
+        });
+
+        yield return Reaches(
+            "report", ExitCode.UsageError, "neither a listing nor a report to read", static () =>
+                TheBinary(["report"]));
+
+        yield return Reaches(
+            "report", ExitCode.NothingOfThatName, "the id of a report the folder has not", static () =>
+            {
+                using var reports = CrashReportsFolder.Create();
+                return TheBinary(
+                    ["report", "read", "crash-20261201-000000-0a1b2c", "--reports", reports.Path]);
+            });
+
+        // A folder where the manifest should be: a refusal every system gives the same way, as the crash
+        // smoke's own "nowhere to write a report" is (CrashSmokeTests).
+        yield return Reaches("report", ExitCode.EngineError, "a manifest nothing can open", static () =>
+        {
+            using var reports = CrashReportsFolder.Create();
+            var report = reports.Report("crash-20261201-000000-0a1b2c");
+            Directory.CreateDirectory(Path.Combine(report, "crash.json"));
+            return TheBinary(["report", "read", "crash-20261201-000000-0a1b2c", "--reports", reports.Path]);
+        });
+
         yield return Reaches("replay", ExitCode.Ok, "the recording its own run left", static () =>
         {
             using var runs = RunsFolder.Create();
@@ -447,6 +515,45 @@ public class EveryExitCodeTests
             ExitCode.EngineError,
             "a world whose system threw on the tick a client asked for",
             static () => TheServeOf(TheThrowingScenario, new ModuleCatalog(() => new ThrowingModule(0))));
+
+        yield return Reaches("settings", ExitCode.Ok, "a setting of the engine's own set to a value it takes", static () =>
+        {
+            using var folder = SettingsFolder.Create();
+            return TheBinary(
+                ["settings", "set", "--id", TheScaleSetting, "--value", "150", "--folder", folder.Path]);
+        });
+
+        yield return Reaches(
+            "settings",
+            ExitCode.UsageError,
+            "a scale outside the range it was declared with",
+            static () =>
+            {
+                using var folder = SettingsFolder.Create();
+                return TheBinary(
+                    ["settings", "set", "--id", TheScaleSetting, "--value", "9999", "--folder", folder.Path]);
+            });
+
+        // A folder that is really a file: the save cannot create it, which the write thread reports as the
+        // engine's own failure and not as anything wrong with the command line.
+        yield return Reaches("settings", ExitCode.EngineError, "a settings folder that cannot be written", static () =>
+        {
+            using var folder = SettingsFolder.Create();
+            var inTheWay = folder.FilePath(SettingsFile.Name);
+            File.WriteAllText(inTheWay, string.Empty);
+            return TheBinary(
+                ["settings", "set", "--id", TheScaleSetting, "--value", "150", "--folder", inTheWay]);
+        });
+
+        yield return Reaches(
+            "settings",
+            ExitCode.NothingOfThatName,
+            "a setting nothing in this binary declares",
+            static () =>
+            {
+                using var folder = SettingsFolder.Create();
+                return TheBinary(["settings", "read", "--id", "economicon:no-such-setting", "--folder", folder.Path]);
+            });
 
         yield return Reaches("sweep", ExitCode.Ok, "a range of seeds every world of which holds", static () =>
         {

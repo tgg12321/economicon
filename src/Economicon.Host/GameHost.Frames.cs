@@ -13,8 +13,53 @@ public sealed partial class GameHost
     {
         RequireOwner();
         _driver?.CheckFault();
+        PutAnyPlayerSettingChangeIntoForce();
         ForgetTheLastFrame();
         _pumpStart = Stopwatch.GetTimestamp();
+        PumpTheInterface();
+        BeginPicture(clear);
+        _drawing = true;
+        FrameReport report;
+        try
+        {
+            var frame = new ViewFrame(
+                _renderer, _events.Input, Bindings, Report,
+                DisplayScale,
+                InterfaceScalePercent,
+                PixelSize,
+                WindowUnitSize);
+            foreach (var view in _views)
+            {
+                view.Draw(frame);
+            }
+        }
+        finally
+        {
+            _drawing = false;
+            // Finish even a partial picture so a failed draw never strands an open command buffer.
+            report = _renderer.EndFrame();
+            Report.Render = report;
+            RecordSubmission(report);
+            // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
+            // which frame the window itself last showed; the report alone can no longer say.
+            _frameShown = report.SubmittedFrame;
+        }
+
+        // After the views, so a sound a view started in answer to this frame's events is in the samples this
+        // frame mixes, and after the picture was submitted, so the GPU works while the frame thread mixes.
+        if (_sounding)
+        {
+            PumpTheSound();
+        }
+
+        AttributeCompletedResponse(report);
+        return report;
+    }
+
+    // Everything the frame reads before a view draws: the system's events, the input state they make, the
+    // bindings they resolve and the orders a press submits.
+    private void PumpTheInterface()
+    {
         _events.NextFrame();
         var taken = WhatTheInterfaceTook();
         AskTheSystemForText(taken.TextIsBeingTyped);
@@ -33,32 +78,6 @@ public sealed partial class GameHost
         {
             _commands?.SubmitWhatWasPressed(Bindings);
         }
-
-        BeginPicture(clear);
-        _drawing = true;
-        FrameReport report;
-        try
-        {
-            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report, DisplayScale, PixelSize);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
-        }
-        finally
-        {
-            _drawing = false;
-            // Finish even a partial picture so a failed draw never strands an open command buffer.
-            report = _renderer.EndFrame();
-            Report.Render = report;
-            RecordSubmission(report);
-            // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
-            // which frame the window itself last showed; the report alone can no longer say.
-            _frameShown = report.SubmittedFrame;
-        }
-
-        AttributeCompletedResponse(report);
-        return report;
     }
 
     // The per-frame numbers hold only what this frame did, unlike the totals beside them, so each one starts

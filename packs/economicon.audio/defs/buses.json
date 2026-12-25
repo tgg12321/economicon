@@ -1,0 +1,23 @@
+// The buses a sound plays under. Master is the one bus every other feeds, so turning it down turns the whole
+// game down; music and effects split what a player wants to set apart, which is the split every desktop mixer
+// and every engine with buses ships (work/engine-audio/progress.md, T3). A pack that wants more buses adds
+// them under one of these, and a player's pack patches any of their volumes.
+[
+  {
+    "type": "engine:bus",
+    "id": "economicon.audio:master",
+    "volume": 1
+  },
+  {
+    "type": "engine:bus",
+    "id": "economicon.audio:music",
+    "feeds": "economicon.audio:master",
+    "volume": 1
+  },
+  {
+    "type": "engine:bus",
+    "id": "economicon.audio:effects",
+    "feeds": "economicon.audio:master",
+    "volume": 1
+  }
+]

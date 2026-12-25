@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Audio;
+using Economicon.Audio.Tests;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Platform;
@@ -9,10 +11,11 @@ using Economicon.Sim;
 namespace Economicon.Host.Tests;
 
 /// <summary>
-/// Says what fields a material def and an input binding def have, so the pack that holds the sample scene's
-/// look and the keys it answers can be read here. Both def types live outside the simulation assemblies,
-/// which no simulation module may reference, so whoever draws a scene registers them: the program does it
-/// for itself and this does it for the tests (questions.md, A1).
+/// Says what fields a material def, an input binding def and the sound, music and bus defs have, so the pack
+/// that holds the sample scene's look, the keys it answers and the sounds it plays can be read here. Every one
+/// of those def types lives outside the simulation assemblies, which no simulation module may reference, so
+/// whoever draws a scene registers them: the program does it for itself and this does it for the tests
+/// (questions.md, A1).
 /// </summary>
 internal sealed class SampleLookModule : IModule
 {
@@ -30,5 +33,8 @@ internal sealed class SampleLookModule : IModule
     {
         defTypes.Add<MaterialDef>(PackMaterials.DefType, SampleLookJson.Default);
         defTypes.Add<InputBindingDef>(InputBindings.DefType, BindingMetadata.Default);
+        defTypes.Add<SoundDef>(PackSounds.DefType, SoundJson.Default);
+        defTypes.Add<MusicDef>(PackMusic.DefType, SoundJson.Default);
+        defTypes.Add<BusDef>(Buses.DefType, SoundJson.Default);
     }
 }

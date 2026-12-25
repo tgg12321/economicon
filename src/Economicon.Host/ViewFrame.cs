@@ -10,14 +10,17 @@ public readonly ref struct ViewFrame
 {
     internal ViewFrame(
         IRenderer renderer, InputState input, InputBindings bindings, HostFrameReport report,
-        float displayScale, (int Width, int Height) sizeInPixels)
+        float displayScale, int interfaceScalePercent,
+        (int Width, int Height) sizeInPixels, (int Width, int Height) sizeInWindowUnits)
     {
         _report = report;
         Renderer = renderer;
         Input = input;
         Bindings = bindings;
         DisplayScale = displayScale;
+        InterfaceScalePercent = interfaceScalePercent;
         SizeInPixels = sizeInPixels;
+        SizeInWindowUnits = sizeInWindowUnits;
     }
 
     /// <summary>
@@ -62,6 +65,20 @@ public readonly ref struct ViewFrame
     /// </summary>
     public float DisplayScale { get; }
 
+    /// <summary>
+    /// How much larger or smaller the player asked for the interface, as a percentage, which a layout
+    /// multiplies <see cref="DisplayScale"/> by. A host with no player settings reads the percentage of a
+    /// player who asked for no change.
+    /// </summary>
+    public int InterfaceScalePercent { get; }
+
     /// <summary>Width and height in pixels of the picture being drawn.</summary>
     public (int Width, int Height) SizeInPixels { get; }
+
+    /// <summary>
+    /// Width and height of the same picture in the units the window reports a pointer in, which differ from
+    /// its pixels on a scaled display: the two sizes together are what turns a pointer's position into the
+    /// pixel it is over.
+    /// </summary>
+    public (int Width, int Height) SizeInWindowUnits { get; }
 }
