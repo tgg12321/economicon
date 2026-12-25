@@ -64,10 +64,68 @@ public class SwitchedScreenGlyphTests
         Assert.That(GlyphsMissingFromTheFirstFrame(), Is.Zero);
     }
 
-    private void SwitchToTheDarkTheme(Action whileItWarms)
+    [Test]
+    public void Begin_OverATableRestyledSinceItsLastLayout_LeavesNoGlyphOfItMissing()
+    {
+        _tree.Restyle(_scene.Themes.Resolve(new NamespacedId(SwitchScene.Plain)), FaceOf(SwitchDefs.BodyFont));
+
+        SwitchToTheDarkTheme(static () => { });
+
+        Assert.That(GlyphsMissingFromTheFirstFrame(), Is.Zero);
+    }
+
+    [Test]
+    public void Begin_ASecondSwitchOverATableInATabThePlayerLeft_LeavesNoGlyphOfItMissing()
+    {
+        var tabs = LeaveTheTabOf(
+            WidgetTree.Table, new TableWidget(_rows, [200, 200], RowHeight, FaceOf(SwitchDefs.BodyFont), OwnSize));
+        SwitchTo(SwitchScene.Plain, static () => { });
+        _tree.Restyle(_scene.Switching.InUse!.Theme, FaceOf(SwitchDefs.BodyFont));
+        _tree.LayOut(Screen, Screen);
+
+        SwitchToTheDarkTheme(static () => { });
+        tabs.Chosen = 0;
+
+        Assert.That(GlyphsMissingFromTheFirstFrame(), Is.Zero);
+    }
+
+    [Test]
+    public void Begin_OverAListInATabThePlayerLeftRestyledWithNoFace_LeavesNoGlyphOfItMissing()
+    {
+        var tabs = LeaveTheTabOf(
+            WidgetTree.List,
+            new ListWidget(new WrittenRows([_names]), RowHeight, FaceOf(SwitchDefs.BodyFont), OwnSize));
+        _tree.Restyle(_scene.Themes.Resolve(new NamespacedId(SwitchScene.Plain)));
+        _tree.LayOut(Screen, Screen);
+
+        SwitchToTheDarkTheme(static () => { });
+        tabs.Chosen = 0;
+
+        Assert.That(GlyphsMissingFromTheFirstFrame(), Is.Zero);
+    }
+
+    // A screen of two tabs in place of the fixture's own: the widget in the first, which has been laid out
+    // and drawn, and nothing in the second, which the player has gone to since.
+    private TabsWidget LeaveTheTabOf(NamespacedId kind, object state)
+    {
+        _tree = new WidgetTree();
+        var tabs = new TabsWidget(["Stock", "Trade"], RowHeight, 2, FaceOf(SwitchDefs.BodyFont), OwnSize);
+        var strip = _tree.Add(
+            WidgetTree.Root, _tree.KindFor(WidgetTree.Tabs), new WidgetLayout { Width = Screen, Grow = 1 }, tabs);
+        _tree.Add(strip, _tree.KindFor(kind), new WidgetLayout { Grow = 1 }, state);
+        _tree.Add(strip, _tree.KindFor(WidgetTree.Column), new WidgetLayout { Grow = 1 });
+        _tree.LayOut(Screen, Screen);
+        tabs.Chosen = 1;
+        _tree.LayOut(Screen, Screen);
+        return tabs;
+    }
+
+    private void SwitchToTheDarkTheme(Action whileItWarms) => SwitchTo(SwitchScene.Dark, whileItWarms);
+
+    private void SwitchTo(string theme, Action whileItWarms)
     {
         _scene.Switching.Begin(
-            _scene.Content.Switching(new NamespacedId(SwitchScene.Dark), "xx"), UiScale.One, _tree);
+            _scene.Content.Switching(new NamespacedId(theme), "xx"), UiScale.One, _tree);
         _scene.WaitForTheLoad();
         whileItWarms();
         Assert.That(_scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the switch finished");

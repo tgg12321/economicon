@@ -138,9 +138,10 @@ public sealed partial class PresentationSwitch
     /// <param name="screens">
     /// The screens the new look will be drawn on. What their widgets show now and no wording says - a table's
     /// cells, a chart's labels, a field's text - is warmed as well, so the first frame of the new look draws
-    /// it whole. A screen left out draws such text with glyphs missing for its first frames. Rows a table
-    /// shows only after the switch, because it was scrolled or the new look's rows are lower, arrive as they
-    /// do whenever a table is scrolled.
+    /// it whole. Three things are not warmed, and their glyphs arrive over the frames after the switch: such
+    /// text on a screen left out; rows a table shows only after the switch, because it was scrolled or the
+    /// new look's rows are lower; and everything of a theme none of whose styles names a font, because which
+    /// font the host then draws in is not the theme's to say. A theme that sets a size names its font too.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="load"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A switch is under way already.</exception>

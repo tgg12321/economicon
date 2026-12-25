@@ -1279,3 +1279,15 @@ argument, so a caller that names no screen still compiles and warms the wordings
 size, so off a scale of 1 the wordings of a screen not given to `Begin` are warmed at a size nothing draws.
 (2) Rows a table shows only after the switch (a new row height, a scroll meanwhile) and the separators a
 language's own number formatter writes are not known when a switch begins, so they arrive a few frames late.
+(3) A theme that sets sizes and names no font warms nothing, since the switch cannot tell which font the host
+draws in; `Begin` now says so.
+(4) Shown text is warmed in every font a theme names at every size shown, which could overflow the atlas for a
+theme of many fonts; not measured.
+(5) `Begin`'s changed signature needs a mod that calls it to be rebuilt, though not rewritten.
+(6) `Restyle(theme)` on a screen then drawn in another font still draws wrong letters, with no warning at run
+time.
+
+**Review, one crash fixed.** `Begin` threw over a table or list restyled since its last layout (one in a tab
+the player left, or any table before the next layout): staleness was marked by a text length of -1, which
+reading the text then sliced with. It is marked in the slot's width instead, so the old text stays readable
+and is warmed. Three tests in `SwitchedScreenGlyphTests`, each seen red with that exception first.
