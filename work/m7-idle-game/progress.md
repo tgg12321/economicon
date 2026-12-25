@@ -2029,3 +2029,81 @@ thing to try in the manual run.
 - A shown window ran 18 frames in six seconds in the manual start, with 252 ms of frame time of which 251 ms
   waited on a frame in flight. The run was inside the agent job (below normal priority, off the game's cores),
   so this is no measurement; the frame budget on a shown window belongs to T10.
+
+## 2026-12-25 - Adversary round 3
+
+**Verdict: SHIP. No blocking findings.** Reviewed `fc06b125`. Rounds 1 and 2 cleared the goal up to
+`3c3adecb`; the orchestrator then stopped the merge and added T16 and T15, so this round reviewed
+`3c3adecb..fc06b125` with round-1 thoroughness and re-checked the *Done when* items the stop turned on,
+above all **Playable by hand**. It did not re-sweep what rounds 1 and 2 confirmed.
+
+**Its own runs.** `scripts/check.ps1` in a throwaway worktree: `GREEN in 296.0s` (build 145.8s, fast tests
+135.0s, guard scan 15.2s; 51% of the PC in other programs, so the 3 s fast-test limit was not judged).
+`tests/IdleGame.Rendering.Tests -c Release --filter TestCategory=Slow`: 8 of 8 in 1m12s, both playthroughs
+among them. `tests/Economicon.Host.Tests` 184 of 184, `tests/Economicon.DevTools.Tests` 61 of 61.
+
+**Every red proof the T15 and T16 entries claim was re-made by reverting the fix, and all hold.**
+- Neutering `GameScreens.WhatTheScreenTookOfTheWindowsInput` to `default`: `Failed: 11, Passed: 10` over the
+  by-hand and settings suites - the claimed 9 of 10 (only the bindings-reading case survives) plus both
+  pixel/keyboard settings tests.
+- `ScreenInput.WhatTheScreenTook` returning early: 44 of 184 host tests and 12 of 61 development tools tests
+  red (progress.md claimed 41 of 180, before T15 added four). The sharing is real: the diff shows the key
+  walk, key routing and pointer frame deleted from `DevelopmentTools.cs`.
+- Dropping `theFocusWasJustLost`: the two guarding tests give the claimed `Expected: -1, But was: 1` and
+  `Expected: False, But was: True`.
+- Making the keyboard claim unreachable: `PressTheKeyBoundToSelling_WhileAFieldHoldsTheKeyboard_DoesNotSellTheGoods`
+  fails `Expected: 0, But was: 10`, so "a press on the interface does not also reach the yard" is protected.
+
+**The defect that stopped the merge has not come back in a disguise.** `AtTheWindow.cs` drives only
+`Host.Injection.MoveMouse / PressMouseButton / ReleaseMouseButton / PressKey / ReleaseKey / TypeText`, which
+`src/Economicon.Platform/InjectedInput.cs` pushes into the same SDL queue the event pump reads, so above SDL
+injected input cannot be told from a hand. No `Screens.Click`, `Screens.Navigate`, `ReportAClickOn` or
+`TypeInto` is left in either playthrough; widget IDs appear only in `WhereAPlayerCanClick`, to find where on
+screen to aim. The assertions are downstream of the input path (purse, bought upgrades, kinds, the window
+size and mode in force, the interface scale, the panel's pixel width, the screen on view, the selected row),
+not "the step ran".
+
+**Zero bytes holds past what was tested:** at 1920x1080 with `Allocation.Measure(warmUpRuns: 64,
+measuredRuns: 512, MoveThePointerOverAFrame)` it still reads zero, and all ten allocation cases pass.
+**`--window` is honest:** `Parse([])` leaves `Window` false, the host is built `visible: arguments.Window,
+focusable: arguments.Window`, a hidden run reports `"visible": false`, and `--window` appears in tests only
+inside `Parse(...)` calls - no automated test or check on this PC shows or focuses a window
+(`.github/sample-control.ps1`'s `-Visible` belongs to `SampleScene.Run` and predates this work).
+
+**T10 re-checked:** nothing in goal.md, plan.json, progress.md or status.md claims a measured timing it does
+not have, and the one windowed frame figure is labelled "no measurement".
+
+**The `check.ps1` notes all have honest reasons**, each verified: the three `DeclareWhereThereIsNoScreen_*`
+renames and the `.github/*` CI changes are earlier tasks' with reasons at lines 1174, 1278 and 1426; the
+replaced `Run_HasNoWayToShowItsWindow_*` is the swap T15 acceptance 7 asks for, and its replacement still
+asserts hidden by default; `ScreenCopyRowsJson.verified.txt` gained five row-geometry fields and lost
+nothing. `src/Economicon.UI/PublicAPI.Unshipped.txt` reads as 1,716 changed lines only because the file was
+re-sorted: sorted-diff shows 12 additions and no removals.
+
+**Fixed in this session** (a minute each, no further review): status.md's `**Updated:**` had a guessed time
+ahead of the clock, now written from the clock at each rewrite.
+
+**Follow-ups the review raised, none a task** (the goal's own use does not reach them):
+- The four "ways" buttons of the workshops, market, upgrades and yard screens need 520 pixels inside a
+  420-pixel panel, so the fourth (`idle.screens:upgrades-to-yard`, x 396 width 124) is clipped to a
+  24-pixel stub with its label outside the panel. It is clickable and Tab reaches it, so nothing is
+  unreachable, but a player sees a blank sliver where "The yard" should be. This one goes to the owner's
+  summary as well, because he will see it.
+- `ScreenInput.WhatAKeyDid` sets `WidgetTheKeyboardPressed` only for `Activate`; widening it to every
+  non-Cancel navigation leaves all twelve matching host tests green, so only the sample catches it. Worth
+  one host test, since the type is public engine API.
+- In `GameScreens`, the window's input step and the control API's serve point both write the single
+  `_clicked` slot, the serve point later in the frame, so in a `--window --control` run a driven click could
+  replace a real one made that frame. Nothing in the repo drives both at once.
+- `TableWidget.TheTopmostRowShown` returns the first cell's row background, and a table may stop between two
+  rows, so at a fractional scroll the box's midpoint can sit in the header strip. No idle-game table scrolls
+  (three rows each, and the helper asserts `firstRowShown == 0`), so nothing reaches it.
+- `IdleGameReport.Visible` reports the `--window` argument, not a window state, because
+  `Economicon.Platform.Window` exposes no `Visible`. It is the truest value available.
+
+**Risks it recorded.** Only one manual `--window` start stands as evidence that a real visible window plays
+and closes (it deliberately opened none, as the owner games on this PC); everything above that is injected
+but identical SDL events through the same pump. The fast check's 3-second limit was judged on neither of its
+runs (51% and 78% foreign load), so that one claim rests on CI.
+
+**No disagreements.** Every finding is a note or a follow-up and none blocks.
