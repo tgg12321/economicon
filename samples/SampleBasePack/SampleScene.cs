@@ -20,9 +20,16 @@ internal sealed class SampleScene
     // a span divides into it exactly and a tick's step is a whole raw count with nothing rounded away.
     internal const long LapTicks = 64;
 
-    // How wide and how deep the scene is, in whole units: the box every figure's place stays inside.
+    // How wide and how deep the scene is, in whole units: the box every figure's place stays inside. The
+    // east span is a tunable, so a panel over a run can widen or narrow the box while it walks; the north
+    // one is a constant, one tunable being all the sample needs to prove the panel reaches a run's own.
     internal const int EastSpanWhole = 8;
     internal const int NorthSpanWhole = 4;
+
+    // The narrowest and widest box a set may give the scene. One whole unit still holds every figure, and
+    // the widest keeps the raw span well inside what a place is counted in.
+    internal const int NarrowestEastSpan = 1;
+    internal const int WidestEastSpan = 16;
 
     private readonly Component<Fixed64> _east;
     private readonly Component<Fixed64> _north;
@@ -30,6 +37,7 @@ internal sealed class SampleScene
     private readonly Component<long> _tint;
     private readonly Archetype _figure;
     private readonly EntityQuery _every;
+    private readonly Tunable<long> _eastSpan;
 
     private readonly int _figures;
     private readonly long _tints;
@@ -46,6 +54,8 @@ internal sealed class SampleScene
         _tint = builder.AddComponent<long>(SampleSceneModule.TintId);
         _figure = builder.AddArchetype(_east, _north, _kind, _tint);
         _every = builder.AddQuery(_east, _north, _kind, _tint);
+        _eastSpan = builder.AddTunable<long>(
+            SampleSceneModule.EastSpan, NarrowestEastSpan, WidestEastSpan, EastSpanWhole);
         _figures = figures;
         _tints = tints;
     }
@@ -64,10 +74,11 @@ internal sealed class SampleScene
             return;
         }
 
+        var eastSpan = (int)_eastSpan.Value;
         for (var kind = 0; kind < _figures; kind++)
         {
             var spawned = context.Spawn(_figure);
-            spawned.Set(_east, PlaceOf(0, kind, EastSpanWhole));
+            spawned.Set(_east, PlaceOf(0, kind, eastSpan));
             spawned.Set(_north, PlaceOf(0, kind, NorthSpanWhole));
             spawned.Set(_kind, kind);
             spawned.Set(_tint, kind % _tints);
@@ -81,6 +92,9 @@ internal sealed class SampleScene
     /// </summary>
     internal void Walk(long tick)
     {
+        // Read once for the whole walk and not per row: every figure stands in the same box, so a store read
+        // per row would pay for the same answer as many times as the scene holds figures.
+        var eastSpan = (int)_eastSpan.Value;
         foreach (var table in _every)
         {
             var kinds = _kind.Read(table);
@@ -88,7 +102,7 @@ internal sealed class SampleScene
             var north = _north.Write(table);
             for (var row = 0; row < kinds.Length; row++)
             {
-                east[row] = PlaceOf(tick, kinds[row], EastSpanWhole);
+                east[row] = PlaceOf(tick, kinds[row], eastSpan);
                 north[row] = PlaceOf(tick, kinds[row], NorthSpanWhole);
             }
         }

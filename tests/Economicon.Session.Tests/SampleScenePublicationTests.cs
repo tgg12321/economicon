@@ -26,6 +26,10 @@ internal sealed class SampleScenePublicationTests
     private const int EastSpanWhole = 8;
     private const int NorthSpanWhole = 4;
 
+    // A narrower box than the scene is built with, and one the scene's own tunable takes: wide enough that
+    // every figure still starts somewhere different, narrow enough that none of them stands where it did.
+    private const int NarrowEastSpan = 3;
+
     // The reuse count an entity ID carries the first time its slot is handed out. The scene spawns once and
     // never removes, so every figure keeps the slot it was given, in the order it was spawned.
     private const int FirstUseOfASlot = 1;
@@ -34,6 +38,8 @@ internal sealed class SampleScenePublicationTests
     private static readonly long[] StartingTints = [0, 1, 2, 3, 0, 1, 2, 3];
 
     private static NamespacedId RecolourType => SampleSceneModule.Recolour;
+
+    private static NamespacedId SetTunableType { get; } = new(Tunables.CommandType);
 
     [Test]
     public void SampleScene_AdvancedThroughItsSession_PublishesEveryFigureWithItsPreviousValues()
@@ -107,6 +113,37 @@ internal sealed class SampleScenePublicationTests
     }
 
     [Test]
+    public void SampleScene_ItsEastSpanSetByACommand_StandsEveryFigureInTheNarrowerBoxFromThatTick()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new SampleSceneModule()]);
+        var handover = Subscribed(world);
+        var session = SessionOf(world);
+
+        Plays.Run(session, ticks: 1);
+        Assert.That(handover.TryTake(out _), Is.True);
+        handover.Release();
+        var target = session.Submit(
+            playerSlot: 0,
+            SetTunableType,
+            PayloadOf(SetTunable.Of(SampleSceneModule.EastSpan, (long)NarrowEastSpan)));
+        Plays.Run(session, ticks: 1);
+
+        Assert.That(handover.TryTake(out var after), Is.True);
+        var narrowedAt = after.Tick;
+        var easts = EastsOf(after.Rows);
+        Assert.Multiple(() =>
+        {
+            Assert.That(narrowedAt, Is.EqualTo(target));
+            Assert.That(easts, Is.EqualTo(EastsExpectedOn(narrowedAt, NarrowEastSpan)));
+            Assert.That(
+                easts,
+                Is.Not.EqualTo(EastsExpectedOn(narrowedAt, EastSpanWhole)),
+                "the narrower box stands them somewhere the box they were built with does not");
+        });
+    }
+
+    [Test]
     public void SampleScene_WithAndWithoutASubscriber_HasTheSameHashTrail()
     {
         using var alone = new WorldHost();
@@ -153,7 +190,7 @@ internal sealed class SampleScenePublicationTests
     }
 
     private static PlaySession SessionOf(World world) =>
-        Plays.Builder(world, Plays.Network().PeerAt(0), commandTypes: [RecolourType]).Build();
+        Plays.Builder(world, Plays.Network().PeerAt(0), commandTypes: [RecolourType, SetTunableType]).Build();
 
     private static PublicationHandover<PublishedSceneFigure> Subscribed(World world)
     {
@@ -174,6 +211,13 @@ internal sealed class SampleScenePublicationTests
         return writer.Written.ToArray();
     }
 
+    private static byte[] PayloadOf(in SetTunable set)
+    {
+        var writer = new ByteWriter(SetTunable.ByteCount);
+        SetTunable.Write(writer, in set);
+        return writer.Written.ToArray();
+    }
+
     // Every published row as one line: the entity it is of, the figure's number, its colour and its place.
     private static string[] FiguresOf(ReadOnlySpan<PublishedSceneFigure> rows)
     {
@@ -187,6 +231,28 @@ internal sealed class SampleScenePublicationTests
         }
 
         return read;
+    }
+
+    private static float[] EastsOf(ReadOnlySpan<PublishedSceneFigure> rows)
+    {
+        var read = new float[rows.Length];
+        for (var row = 0; row < rows.Length; row++)
+        {
+            read[row] = rows[row].East;
+        }
+
+        return read;
+    }
+
+    private static float[] EastsExpectedOn(long tick, int spanWhole)
+    {
+        var expected = new float[SampleSceneModule.DefaultFigures];
+        for (var kind = 0; kind < expected.Length; kind++)
+        {
+            expected[kind] = PlaceOn(tick, kind, spanWhole);
+        }
+
+        return expected;
     }
 
     private static long[] TintsOf(ReadOnlySpan<PublishedSceneFigure> rows)
