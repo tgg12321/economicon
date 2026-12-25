@@ -22,6 +22,10 @@ public class IdleGameRunTests
     // window's size changes is how much is drawn, and this task draws nothing into it yet.
     private const string SmallWindow = "64x64";
 
+    /// <summary>A window the pack's own panel fits in: it is 420 by 620 pixels (the pack's screens.json).</summary>
+    private const int WindowWidth = 480;
+    private const int WindowHeight = 700;
+
     /// <summary>One workshop of each kind the committed pack holds, which is what a new game founds.</summary>
     private const int TheWorkshopsANewGameStandsWith = 3;
 
@@ -200,6 +204,56 @@ public class IdleGameRunTests
                 "a line asking for a window was refused");
             Assert.That(error, Is.Empty);
         });
+    }
+
+    /// <summary>
+    /// Closing the window ends the game: the system's own close of the window asks the run to stop, and the
+    /// loop a player's run draws in leaves on that frame. Nothing of the program repeats that handling, so
+    /// the bug this catches is a game a player can only end by killing it.
+    /// </summary>
+    [Test]
+    public void Frame_AfterTheWindowWasClosed_AsksTheRunToStop()
+    {
+        using var game = IdleGameRun.Open(ASmallGame(ticks: 1), IdleGameRun.BesideTheProgram);
+        WarmedFrame.Warm(game);
+        Assert.That(game.StopRequested, Is.False, "the run asked to stop before anything closed it");
+
+        game.Host.Injection.RequestClose();
+        game.Frame();
+
+        Assert.That(game.StopRequested, Is.True);
+    }
+
+    /// <summary>
+    /// What the window's input costs a warmed frame while the pointer moves over the screen: nothing. The
+    /// pointer is reported on every frame and the screen hit tests whatever is under it, which is the frame
+    /// the connection does its most work in (.claude/rules/performance.md).
+    /// </summary>
+    [Test]
+    public void Frame_WithThePointerMovingOverTheScreen_AllocatesNoBytesOnTheFrameThread()
+    {
+        using var game = IdleGameRun.Open(
+            ASmallGame(ticks: 1) with { Width = WindowWidth, Height = WindowHeight },
+            IdleGameRun.BesideTheProgram);
+        WarmedFrame.Warm(game);
+
+        var bytes = Allocation.Measure(warmUpRuns: 32, measuredRuns: 32, MoveThePointerOverAFrame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bytes, Is.Zero);
+            Assert.That(
+                game.Report().Screen.Widgets,
+                Is.Positive,
+                "the measured frames had no screen under the pointer");
+        });
+
+        void MoveThePointerOverAFrame(int run)
+        {
+            var along = run % WindowWidth;
+            game.Host.Injection.MoveMouse(along, along, 1, 1);
+            game.Frame();
+        }
     }
 
     /// <summary>
