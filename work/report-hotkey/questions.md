@@ -53,3 +53,24 @@ else, so it can wait until you have seen it.
 
 **Note is at most 256 characters.** That is all the engine's text box holds, which is about three sentences. A
 longer note is refused rather than cut short. Making it longer would mean a bigger kind of text box first.
+
+## A4 (T3, 2026-12-25): A failed picture still leaves you a report of the rest of the moment
+**Question:** Does a stage that fails end the whole request, or only cost its own piece of evidence?
+**Options:**
+- *A failure costs its own piece and the report is still published.* This is what
+  `docs/formats/moment-report-file.md` already describes and what T1 and T2 built: a failed capture or a
+  failed save leaves `picture`/`save` with `file: null` and `notWritten` saying why, beside a manifest that
+  makes the folder a finished report. The moment is still worth the note, the log and whatever else was
+  collected.
+- *Any failure ends the request as failed and removes the folder.* A literal reading of T3's acceptance
+  ("a failed capture ... end the request with a reported failure"). It would throw away a moment's whole
+  evidence over one missing picture, and would contradict the format this goal has already published.
+**Chosen:** both, split by what the failure costs. A failure of one piece of evidence is named in that
+piece's `notWritten` and the report is published (`MomentRequests.Publish`); a failure that costs the report
+itself - the folder, or the manifest that says the report is finished - ends the request as
+`HowAMomentEnded.Failed` with the stage and the system's own reason, and removes the folder so no listing
+counts it. Whatever a half-written picture file left behind is removed with the claim to a picture, so the
+manifest never names bytes a reader would find no picture in.
+**To change it later:** `MomentRequests.Take` would have to treat `PictureOfTheMoment.NotWritten` and
+`SaveOfTheMoment.NotWritten` as failures of the request, and the `picture`/`save` rows of
+`docs/formats/moment-report-file.md` would have to stop describing a published report that names neither.

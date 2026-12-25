@@ -243,3 +243,107 @@ the report path can name either, and the only picture a report gets is the one
   are all T3's, which also owns cancelling and shutdown.
 - `MomentReport.Begun` still makes a directory and reads the machine's facts on whatever thread calls it; T4
   must call it off the frame thread or move those behind the capture.
+
+## 2026-12-25 - T3: bounding a run's reports and releasing what they hold
+
+A run now owns its moment reports through `MomentRequests` (`Economicon.Reports`), with
+`MomentReportLimits` as the host configuration it works within: `Outstanding` (1), `PicturesHeldAtOnce` (1),
+`RecentLogBytes` (256 KiB) and `RecentLogLines` (2,048), and `EvidenceWait` (10 s). `NewRecentLog()` makes
+the ring from the last two, so the bytes a report may hold of the log are set in one place and handed to
+both `JsonLinesLog` and the reports. `Outstanding` and `EvidenceWait` are checked where they are set: a run
+that collects none would refuse every press, and a wait of nothing would fail every request before a stage
+could answer.
+
+`TryBegin` either answers the request a frame tells its stages to or answers false with the reason there is
+none - the bound, with the number in it, or the system's own words where the folder could not be made. A
+refused press counts what is already collecting and does nothing else: no folder, no file, nothing another
+request's evidence could land in. One thread takes the steps of every request in the order they were asked
+for (`MomentRequests.Steps.cs`): it waits for a request's evidence, writes the save and the log, and writes
+the manifest when `Submit` hands over the note. `TryTakeWhatEnded` is how the frame learns what became of
+one (`MomentThatEnded`: the id, the folder, `HowAMomentEnded` and, for a failure, the stage and the reason),
+without ever waiting on a report being written.
+
+A request that reaches no manifest leaves nothing. `Cancel` lets go of every stage it is waiting at on the
+spot - the report thread's wait ends on the telling, not on the step behind it - and the step that follows
+drops the copy of the world, removes the folder and says it was cancelled. A failure does the same and names
+the stage: `the evidence` where the picture and the copy did not both arrive inside the wait, `the manifest`
+where the report itself could not be written. `Dispose` gives up every request still collecting the same
+way and joins the thread. `MomentBeingCollected` gained `Cancel`, `Cancelled`, `Report`,
+`HoldsTheCopyOfTheWorld` and a lock taken once a stage (never on a frame) that keeps a telling arriving
+after the release from reaching a handle that has gone.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 140.9s (build 51.8s, fast tests 84.5s,
+guard scan 4.6s). New tests, `MomentRequestsTests` (13): a press beyond the bound refused with the bound in
+the reason, a refusal making no folder, a reports folder nothing can be made in, cancelling while the
+evidence is still waited for, cancelling after it is collected, the copy of the world released on cancel,
+evidence that never arrives, a disk with no room ending the request at the manifest, a failed capture still
+publishing the rest and leaving no picture file, shutdown with a request in flight, a whole bundle after a
+cancellation, a run that collects none refused where it is set, and the ring the limits describe.
+
+**Looked at, not only tested.** Drove `MomentRequests` into a scratch reports folder - one request published,
+one cancelled, one left collecting at shutdown - and read the folder with the engine's own tools:
+`econ report list --reports <folder> --json` gives `"total":1`, the published one alone, and
+`econ report read <id> --reports <folder> --json` gives its manifest word for word with the note, the
+picture's frame and shown tick and the save's own tick and `ticksAfterThePicture`. A third press while two
+were collecting was refused with the bound in the reason. The scratch folder was removed afterwards.
+
+### Decision: how a run bounds its reports and who releases what they hold (T3, 2026-12-25)
+
+**Surfaces opened this session:** `FrameCaptures` (src/Economicon.Render/FrameCaptures.cs:19 - "a fixed
+number of capture slots, each owning the download buffer its captures read through, bounds both the captures
+in flight and the memory they hold"), and `GameHost.TryCaptureFrame`/`TryCaptureView`
+(src/Economicon.Host/GameHost.Pictures.cs:51, :83 - one slot today, `capacity: 1`, and a second capture
+refused while one is in flight); `RecentLines` (src/Economicon.Core/RecentLines.cs:23 - both bounds taken
+when the ring is made, a line costing nothing on the heap) and the one run that sizes one today
+(src/Economicon.CrashSmoke/Program.cs:61 - 8 KiB over 64 lines); `ReportsInTheFolder.HowManyAreKept`
+(src/Economicon.Reports/ReportsInTheFolder.cs:28 - twenty reports, sized at "up to a quarter of a megabyte
+of the run's log" each); `MomentReport.Finish`/`WriteTheManifest`
+(src/Economicon.Reports/MomentReport.cs:185, :238 - the manifest written last and whole, and removed where
+half of one was written); and `ReportOnDisk.KindOf` (src/Economicon.Reports/ReportOnDisk.cs:109 - a folder
+with no manifest is no report to a reader).
+
+**Options:**
+- *One coordinator owning the bound, the thread and the giving up.* A press counts against the bound and is
+  answered or refused in what it takes to read a list's count; the thread that waits for evidence is the same
+  one that writes the save and the manifest, so a request that stops answering holds nothing else; and the
+  one thread that ends a request is the only one that reads the copy of the world, so the copy is dropped
+  without a handover. Shutdown is then one thing: cancel everything, drain the steps, join.
+- *The bound in the host, the thread in the host, and the release left to whoever cancels.* The host already
+  owns the capture slots and the frame, so the knobs could be read there. But then every game that drives a
+  report has to get cancellation, failure and shutdown right itself, and `Economicon.Host` would have to hold
+  the list, the thread and the outcomes for one feature - the same tangle `SessionPort` was four delegates to
+  avoid (src/Economicon.Host/SessionPort.cs:6).
+- *A thread per request, so no request waits behind another.* `FrameCaptures` keeps one thread for every slot
+  and a report is far rarer than a capture; a thread for a press the player makes once an hour is a thread
+  started and joined for nothing, and shutdown would have to join as many as were in flight.
+
+**Chosen:** the first. The bound a press is counted against (`Outstanding`) is also the bound on the copies
+of the world a run holds, because a request holds exactly one, so there is one number to reason about rather
+than two that can disagree. What it costs: the requests share one thread, so a second request's evidence is
+collected after the first's wait ends - with the default of one outstanding that is unreachable, and with
+more it is bounded by `EvidenceWait`, which is why the wait exists. The retained capture storage stays a
+separate number (`PicturesHeldAtOnce`) because it is the host's capture slots and not a report's own memory;
+T4 hands it to `FrameCaptures` in place of today's hard-coded `capacity: 1`.
+
+**Routine choices, one line each.** `System.Threading.Lock` over `lock` on an object in both new files: the
+analyzer requires it (MA0158) and neither lock is taken on a frame, which is the one reason `RecentLines`
+avoids it. `MomentRequests` is two files (`MomentRequests.Steps.cs` holds the report thread) because one was
+438 lines against the guard's 400. `MomentReport.Remove` is internal, not public: `MomentRequests` is the
+public path to a report now and nothing outside the assembly needs it. The refusal names the bound by
+putting the count in the sentence rather than a second number, because at a refusal they are the same.
+
+**Why `HoldsTheCopyOfTheWorld` is public.** It is the only way a test can show that a request that ended let
+go of the largest thing it held: `GC.Collect` is banned in this repo, so a weak reference proves nothing. It
+is also the fact a diagnostic would want (goal.md, *Risks and unknowns*: "prove lifetime through cancellation
+and shutdown").
+
+**Notes for review.** `src/Economicon.Reports/PublicAPI.Unshipped.txt` changed: the declared public API, which
+had to record `MomentRequests`, `MomentReportLimits`, `MomentThatEnded`, `HowAMomentEnded` and
+`MomentBeingCollected`'s `Cancel`, `Cancelled`, `Report` and `HoldsTheCopyOfTheWorld`.
+
+**Follow-ups noticed (not tasks).**
+- Cancelling and submitting the same request in the same instant is first-come: a cancel that lands while the
+  manifest is being written still publishes it. No interface reaches both at once, so nothing in the repo can
+  do it.
+- `MomentRequests.TryBegin` makes the report's folder on the thread that calls it, which is still one
+  directory on the frame thread if T4 calls it from a press. T4 decides where that call goes.
