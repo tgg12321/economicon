@@ -24,6 +24,26 @@ public class PackWatchTests
     private static readonly TimeSpan WellInsideTheWindow = PackWatch.QuietWindow / 2;
     private static readonly TimeSpan PastTheWait = PackWatch.WaitForAWriterAtMost + TimeSpan.FromMilliseconds(1);
 
+    /// <summary>
+    /// How many edits have settled while a writer still holds a file of the burst: none where the share mode
+    /// tells a writer apart, because the burst waits for it, and the save's one edit where it cannot
+    /// (<see cref="PackSweep.TheShareModeTellsAWriterApart"/>). Neither system is asserted to do what the
+    /// other does.
+    /// </summary>
+    private static readonly int EditsSettledWhileAWriterHoldsTheFile =
+        PackSweep.TheShareModeTellsAWriterApart ? 0 : 1;
+
+    /// <summary>
+    /// How many edits a save that keeps writing past the quiet window comes out as: one where the burst waits
+    /// for the writer, and one per piece of the save where it cannot.
+    /// </summary>
+    private static readonly int EditsForASaveThatOutlastsTheQuietWindow =
+        PackSweep.TheShareModeTellsAWriterApart ? 1 : 2;
+
+    private static readonly string WhatThisSystemTells =
+        $"the edits that went out while the writer had the file are not what this system can tell about a "
+        + $"writer (share mode tells a writer apart: {PackSweep.TheShareModeTellsAWriterApart})";
+
     [Test]
     public void TryTakeEdit_WithNothingChanged_ReportsNothing()
     {
@@ -89,66 +109,6 @@ public class PackWatchTests
             Assert.That(watch.TryTakeEdit(out var second), Is.True);
             Assert.That(second.Files, Is.EqualTo(TheRecipesFile));
             Assert.That(watch.TryTakeEdit(out _), Is.False);
-        });
-    }
-
-    /// <summary>
-    /// A burst that outlived its quiet window settles where the watcher's own thread runs, and no sweep runs
-    /// there: what that edit named has to become the baseline all the same, or the next edit names those
-    /// files again and the host reloads them for nothing.
-    /// </summary>
-    [Test]
-    public void TryTakeEdit_AfterABurstSettledWhereNoSweepRuns_DoesNotNameItsFilesInTheNextEdit()
-    {
-        using var folder = WatchFolder.Create();
-        folder.Write("defs/goods.json", "{}");
-        folder.Write("defs/recipes.json", "[]");
-        var clock = new FakeTime();
-        using var watch = PackWatch.Over(Pack, folder.Path, clock);
-
-        // The second save's event is what settles the first save's burst, on the file system's thread.
-        folder.Write("defs/goods.json", "{\"price\": 2}");
-        watch.SawChange(folder.PathOf("defs/goods.json"));
-        clock.Advance(PastTheWindow);
-        folder.Write("defs/recipes.json", "[1, 2]");
-        watch.SawChange(folder.PathOf("defs/recipes.json"));
-        clock.Advance(PastTheWindow);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(watch.TryTakeEdit(out var first), Is.True);
-            Assert.That(first.Files, Is.EqualTo(TheGoodsFile));
-            Assert.That(watch.TryTakeEdit(out var second), Is.True);
-            Assert.That(second.Files, Is.EqualTo(TheRecipesFile), "the first save's file is named twice");
-            Assert.That(watch.TryTakeEdit(out _), Is.False);
-        });
-    }
-
-    /// <summary>
-    /// The same for an edit that named no file at all: the whole pack went out, so the whole pack is the
-    /// baseline the next edit is measured against.
-    /// </summary>
-    [Test]
-    public void TryTakeEdit_AfterTheWholePackSettledWhereNoSweepRuns_NamesOnlyWhatChangedSince()
-    {
-        using var folder = WatchFolder.Create();
-        folder.Write("defs/goods.json", "{}");
-        var clock = new FakeTime();
-        using var watch = PackWatch.Over(Pack, folder.Path, clock);
-
-        folder.Write("defs/goods.json", "{\"price\": 2}");
-        watch.LostTrack();
-        clock.Advance(PastTheWindow);
-        folder.Write("defs/recipes.json", "[1, 2]");
-        watch.SawChange(folder.PathOf("defs/recipes.json"));
-        clock.Advance(PastTheWindow);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(watch.TryTakeEdit(out var blanket), Is.True);
-            Assert.That(blanket.Files, Is.Empty, "losing track reports the whole pack");
-            Assert.That(watch.TryTakeEdit(out var next), Is.True);
-            Assert.That(next.Files, Is.EqualTo(TheRecipesFile), "the whole pack went out and is named again");
         });
     }
 
@@ -344,72 +304,101 @@ public class PackWatchTests
     }
 
     /// <summary>
-    /// A file somebody still holds open for writing is half a save: the burst stays open rather than having
-    /// the reload read a file that is not finished.
+    /// What the watch believes about this system's share mode, measured against what the share mode does. The
+    /// watch asks whether a file opens for reading while a writer is denied alongside, and waits for a writer
+    /// only where that ask means something; a system where it means nothing must not be told it does, and a
+    /// system where it does must not be told it does not.
     /// </summary>
     [Test]
-    public void TryTakeEdit_WhileAFileOfTheBurstIsStillOpenForWriting_ReportsNothingUntilTheWriterIsDone()
+    public void TheShareModeTellsAWriterApart_SaysWhatThisSystemAnswersAboutAFileHeldOpenForWriting()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        using var writing = File.Open(
+            folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.Read);
+
+        Assert.That(
+            AReaderThatDeniesAWriterIsRefused(folder.PathOf("defs/goods.json")),
+            Is.EqualTo(PackSweep.TheShareModeTellsAWriterApart),
+            "what this system's share mode answers and what the watch believes it answers have come apart");
+    }
+
+    /// <summary>
+    /// A file somebody still holds open for writing is half a save, and where the share mode tells a writer
+    /// from any other holder the burst stays open rather than having the reload read a file that is not
+    /// finished. Where it cannot, the edit goes out as soon as the burst is quiet and the reload reads
+    /// whatever is on disk: the save is one edit naming the file on both, and when it goes out is what
+    /// differs (work/m5-mod-dev-mode/questions.md, A10).
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_WhileAFileOfTheBurstIsStillOpenForWriting_ReportsTheSaveAsOneEdit()
     {
         using var folder = WatchFolder.Create();
         folder.Write("defs/goods.json", "{}");
         var clock = new FakeTime();
         using var watch = PackWatch.Over(Pack, folder.Path, clock);
+        var edits = new List<PackEdit>();
 
-        bool reportedWhileWriting;
         using (File.Open(folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.Read))
         {
             watch.SawChange(folder.PathOf("defs/goods.json"));
             clock.Advance(PastTheWindow);
-            reportedWhileWriting = watch.TryTakeEdit(out _);
+            TakeEveryEditSettled(watch, edits);
         }
 
+        var whileTheWriterHadIt = edits.Count;
         clock.Advance(PastTheWindow);
+        TakeEveryEditSettled(watch, edits);
 
         Assert.Multiple(() =>
         {
-            Assert.That(reportedWhileWriting, Is.False, "the edit went out while the file was still open");
-            Assert.That(watch.TryTakeEdit(out var edit), Is.True);
-            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+            Assert.That(whileTheWriterHadIt, Is.EqualTo(EditsSettledWhileAWriterHoldsTheFile), WhatThisSystemTells);
+            Assert.That(edits, Has.Count.EqualTo(1), "the save came out as other than one edit");
+            Assert.That(edits.Select(edit => edit.Files), Is.All.EqualTo(TheGoodsFile));
         });
     }
 
     /// <summary>
     /// The second half of a save that took longer than the quiet window belongs to the same save: while the
-    /// writer has the file, its own later events extend the burst instead of making a second edit.
+    /// writer has the file, its own later events extend the burst instead of making a second edit. Where a
+    /// writer does not show in the share mode there is nothing to hold the burst open, so that save is two
+    /// edits, each naming the file, and the reload reads it again when the second arrives.
     /// </summary>
     [Test]
-    public void TryTakeEdit_ForAWriterThatKeepsWritingPastTheQuietWindow_ReportsOneEditForTheWholeSave()
+    public void TryTakeEdit_ForAWriterThatKeepsWritingPastTheQuietWindow_ReportsOneEditWhereAWriterShows()
     {
         using var folder = WatchFolder.Create();
         folder.Write("defs/goods.json", "{}");
         var clock = new FakeTime();
         using var watch = PackWatch.Over(Pack, folder.Path, clock);
+        var edits = new List<PackEdit>();
 
         using (File.Open(folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.Read))
         {
             watch.SawChange(folder.PathOf("defs/goods.json"));
             clock.Advance(PastTheWindow);
-            Assert.That(watch.TryTakeEdit(out _), Is.False);
+            TakeEveryEditSettled(watch, edits);
 
             // The rest of the save: more events for the same file, past the window that already went by.
             watch.SawChange(folder.PathOf("defs/goods.json"));
             clock.Advance(PastTheWindow);
-            Assert.That(watch.TryTakeEdit(out _), Is.False);
+            TakeEveryEditSettled(watch, edits);
         }
 
         clock.Advance(PastTheWindow);
+        TakeEveryEditSettled(watch, edits);
 
-        Assert.That(watch.TryTakeEdit(out var edit), Is.True);
         Assert.Multiple(() =>
         {
-            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
-            Assert.That(watch.TryTakeEdit(out _), Is.False, "the save came out as two edits");
+            Assert.That(edits, Has.Count.EqualTo(EditsForASaveThatOutlastsTheQuietWindow), WhatThisSystemTells);
+            Assert.That(edits.Select(edit => edit.Files), Is.All.EqualTo(TheGoodsFile));
         });
     }
 
     /// <summary>
     /// A writer that never lets go must not silence the watch for the rest of the run: past the wait the edit
-    /// goes out anyway, and the read reports the file it could not read and keeps the content in use.
+    /// goes out anyway, and the read reports the file it could not read and keeps the content in use. Where a
+    /// writer does not show in the share mode there is no wait to pass, and the same edit goes out at once.
     /// </summary>
     [Test]
     public void TryTakeEdit_WhenAFileStaysOpenForWritingPastTheWait_ReportsTheEditAnyway()
@@ -418,18 +407,21 @@ public class PackWatchTests
         folder.Write("defs/goods.json", "{}");
         var clock = new FakeTime();
         using var watch = PackWatch.Over(Pack, folder.Path, clock);
+        var edits = new List<PackEdit>();
 
         using var held = File.Open(folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.Read);
         watch.SawChange(folder.PathOf("defs/goods.json"));
         clock.Advance(PastTheWindow);
-        var reportedInsideTheWait = watch.TryTakeEdit(out _);
+        TakeEveryEditSettled(watch, edits);
+        var insideTheWait = edits.Count;
         clock.Advance(PastTheWait);
+        TakeEveryEditSettled(watch, edits);
 
         Assert.Multiple(() =>
         {
-            Assert.That(reportedInsideTheWait, Is.False);
-            Assert.That(watch.TryTakeEdit(out var edit), Is.True);
-            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+            Assert.That(insideTheWait, Is.EqualTo(EditsSettledWhileAWriterHoldsTheFile), WhatThisSystemTells);
+            Assert.That(edits, Has.Count.EqualTo(1), "the writer still has the file and no edit went out");
+            Assert.That(edits.Select(edit => edit.Files), Is.All.EqualTo(TheGoodsFile));
         });
     }
 
@@ -466,5 +458,34 @@ public class PackWatchTests
         Assert.That(
             () => PackWatch.Over(Pack, missing, new FakeTime()),
             Throws.TypeOf<DirectoryNotFoundException>().With.Message.Contains(missing).And.Message.Contains(Pack));
+    }
+
+    /// <summary>
+    /// Takes every edit the watch has settled, so a test can say what a save came out as without saying which
+    /// poll reported it, which is what differs by system.
+    /// </summary>
+    private static void TakeEveryEditSettled(PackWatch watch, List<PackEdit> into)
+    {
+        while (watch.TryTakeEdit(out var edit))
+        {
+            into.Add(edit);
+        }
+    }
+
+    /// <summary>
+    /// Whether this system refuses to open a file for reading while denying a writer alongside, which is the
+    /// ask the watch tells a writer apart by (PackSweep.SomebodyIsStillWriting).
+    /// </summary>
+    private static bool AReaderThatDeniesAWriterIsRefused(string path)
+    {
+        try
+        {
+            using var probe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
     }
 }

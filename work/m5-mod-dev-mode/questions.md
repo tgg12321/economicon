@@ -119,7 +119,7 @@ defs are in different slots. What should a preparation be told?
 **To change it later:** the parameter is positional on the preparation and optional on the driver; removing it
 would mean every host loads in ID order.
 
-## A8 (T6, 2026-12-25): A save waits two seconds for whoever still holds the file open
+## A8 (T6, 2026-12-25): On Windows a save waits two seconds for whoever still holds the file open
 **Question:** A watch must never hand a reload a file that is still being written, but a writer that never
 lets the file go must not leave the watch silent for the rest of the run. How long should one save wait?
 **Options:**
@@ -135,6 +135,8 @@ lets the file go must not leave the watch silent for the rest of the run. How lo
 **Chosen:** two seconds, with the wait reset whenever the burst ends.
 `TryTakeEdit_WhenAFileStaysOpenForWritingPastTheWait_ReportsTheEditAnyway` holds the file for longer and
 proves the edit still goes out.
+**On each system:** Windows waits. Linux and macOS cannot see that anybody still holds the file, so nothing
+is ever waited for there and there is no wait to run out (A10).
 **To change it later:** one constant in the watch, with two tests reading it.
 
 ## A9 (T6, 2026-12-25): A file nobody can open at all is reported rather than waited for
@@ -151,4 +153,51 @@ denies every other reader looks the same to that question as one that is writing
   holds open to read would hold a save for the whole wait, and that existing behavior would change for no gain.
 **Chosen:** two asks. A writer using a handle that also denies readers (which some writers do) is reported
 instead of waited for, and the content in use is kept either way, which is what the goal asks of a mistake.
+**On each system:** Windows tells the two apart with the two asks. Linux and macOS answer both asks the same
+way whoever holds the file, so there every file is reported rather than waited for, which is the same answer
+this one gives for a file nobody can open (A10).
 **To change it later:** one expression in the sweep.
+
+## A10 (T10, 2026-12-25): Owner review: only Windows can tell a save that is still being written
+**Decision:** On Linux and macOS, accept that a save caught mid-write is read and refused rather than waited
+for?
+**Why it matters:** On those two systems a modder who saves slowly can see one save refused before the next
+moment brings it in whole. The game keeps what it had and says why; nothing is lost, it just takes one more
+breath.
+**Choices:**
+- **Say so and leave it** (recommended): Windows waits for a slow save; the other two read what is there,
+  refuse it with a message, and take the save in whole a moment later.
+- **Make every system wait**: every save would wait about two seconds before it shows up, on every machine,
+  to cover a case Windows already covers for free.
+- **Watch for the file to stop growing**: a save would show up about two seconds after it stops changing,
+  which misses the one second the goal gives a save to appear.
+**Recommendation:** Only Windows can be asked who still holds a file. The others cannot be asked at all, and
+the two ways to work around that cost every save, on every machine, far more than the case costs.
+**Question:** The watch tells a save that is still being written from a finished one by opening the file for
+reading while denying a writer alongside. On Linux and macOS that open answers the same whoever holds the
+file. What should the watch do there?
+**Context:** `src/Economicon.HotReload/PackSweep.cs:151` asks twice, and .NET on Unix turns every such open
+into one advisory shared lock: "This is only advisory locking. FileShare.None implies an exclusive lock on the
+file and all other modes use a shared lock. While this is not as granular as Windows, not mandatory, and not
+atomic with file opening, it's better than nothing"
+(dotnet/runtime, src/libraries/System.Private.CoreLib/src/Microsoft/Win32/SafeHandles/SafeFileHandle.Unix.cs,
+read 2026-12-25). Both asks therefore take the same lock and the pair can only ever answer "nobody is
+writing". No other ask does better: an editor takes no lock at all, so nothing in the file system says who has
+the file open. `/proc` would say on Linux and nothing says on macOS.
+**Options:**
+- *Declare the boundary and lean on the quiet window (chosen).* The watch asks nothing where the answer means
+  nothing (`PackSweep.TheShareModeTellsAWriterApart`), and two saved pieces 250 ms apart or less are already
+  one edit because each write raises its own event. A piece that lands later is its own edit: the reload reads
+  what is on disk, the validation refuses it, the content in use is kept and the message says pack, file and
+  line (goal.md, *A mistake is safe*), and the next piece's edit brings the whole file in.
+- *Wait a fixed time for every save.* Nothing says when a save has finished, so the only safe wait is the
+  longest a save could take; chokidar's own default for that is two seconds, against the one second this goal
+  gives a save to show up.
+- *Wait until the file stops growing.* chokidar's `awaitWriteFinish` with its two-second stability threshold.
+  It is the same two seconds against the same one-second budget, and it costs a sweep per poll while any save
+  is in flight.
+**Chosen:** declare the boundary. Windows keeps the wait it has; Linux and macOS lean on the quiet window and
+on the reload refusing an incomplete file, which the goal already asks for and which no system does without.
+**To change it later:** one property in the sweep and the per-system expectations of five tests; a different
+answer means a waiting rule that costs every save on every machine, so it is a budget decision rather than a
+code one.

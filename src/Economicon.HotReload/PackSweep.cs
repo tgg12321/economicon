@@ -143,13 +143,30 @@ internal sealed class PackSweep
     }
 
     /// <summary>
+    /// Whether this system's share mode can tell a file somebody still holds open for writing from any other
+    /// file. Windows refuses to open a file for reading while denying a writer alongside, which is the second
+    /// of the two asks in <see cref="SomebodyIsStillWriting"/>. .NET on Unix answers both asks with the one
+    /// advisory lock -- "This is only advisory locking. FileShare.None implies an exclusive lock on the file
+    /// and all other modes use a shared lock" (dotnet/runtime,
+    /// src/libraries/System.Private.CoreLib/src/Microsoft/Win32/SafeHandles/SafeFileHandle.Unix.cs) -- so
+    /// there both asks take the same shared lock, no pair of opens tells a writer from a reader, and nor does
+    /// anything else a watch can ask: an editor takes no lock at all. On those systems the quiet window, and
+    /// the reload's own read and validation of the whole file, are what keep half a save out of use
+    /// (work/m5-mod-dev-mode/questions.md, A10).
+    /// </summary>
+    internal static bool TheShareModeTellsAWriterApart => OperatingSystem.IsWindows();
+
+    /// <summary>
     /// Whether another handle has <paramref name="path"/> open for writing, which is what a save that has not
     /// finished looks like: a holder that lets a reader in while keeping write access is still writing. A
     /// holder that lets nobody in at all is not necessarily writing, and waiting on it would never end, so
-    /// that file goes out in the edit and the read reports what it could not read.
+    /// that file goes out in the edit and the read reports what it could not read. Where the share mode
+    /// answers no such question, nothing is waited for and neither open is made at all.
     /// </summary>
     private static bool SomebodyIsStillWriting(string path) =>
-        CanBeRead(path, FileShare.ReadWrite) && !CanBeRead(path, FileShare.Read);
+        TheShareModeTellsAWriterApart
+        && CanBeRead(path, FileShare.ReadWrite)
+        && !CanBeRead(path, FileShare.Read);
 
     /// <summary>
     /// Whether the file opens for reading while <paramref name="alongside"/> is allowed of everybody else. A
