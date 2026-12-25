@@ -42,6 +42,8 @@ jobs:
       systems: ${{ steps.choose.outputs.systems }}
       trails: ${{ steps.choose.outputs.trails }}
       codetrails: ${{ steps.choose.outputs.codetrails }}
+      release: ${{ steps.choose.outputs.release }}
+      builds: ${{ steps.choose.outputs.builds }}
     steps:
       - uses: actions/checkout@v4
       - name: Choose the machines
@@ -882,13 +884,14 @@ jobs:
   # workflow runs the game where the SDK that built it is still on the path and the project's own build
   # folders are still beside it, so this is the only one that says anything about what a player gets.
   release:
+    needs: machines
     strategy:
       # One system's failure hides no other's: a build that cannot start is a finding about that system.
       fail-fast: false
       matrix:
-        include: [{ os: windows-latest, system: win-x64, program: IdleGame.Run.exe, client: econ.exe }]
+        include: ${{ fromJSON(needs.machines.outputs.release) }}
     runs-on: ${{ matrix.os }}
-    # Two self-contained publishes, an archive of 90 MB and four runs of the game: about ten minutes. The
+    # Two self-contained publishes, an archive of 90 MB and four runs of the game: about twenty minutes. The
     # limit only stops a job that hangs.
     timeout-minutes: 60
     defaults:
@@ -938,6 +941,24 @@ jobs:
             throw "The folder the build is unpacked into already holds something."
           }
           tar -xzf release.tar.gz -C unpacked
+      # A Linux runner carries no GPU driver and no display server, and the game draws a window into one.
+      # Both belong to the machine a player would already have and not to the download, so they are installed
+      # here rather than packed, as the gate action installs them for the tests that draw. Mesa's Vulkan
+      # driver renders in software; DISPLAY reaches the steps after this one, not this one.
+      - name: Install a GPU driver and start a display (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
+          Xvfb :99 -screen 0 1280x720x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          # Its socket appearing is the X server being ready, and needs no package of its own to look at.
+          for _ in $(seq 1 30); do
+            if [ -e /tmp/.X11-unix/X99 ]; then break; fi
+            sleep 1
+          done
+          ls -l /tmp/.X11-unix/
       # Everything after this step runs the way a player's machine does. The path the runner starts with
       # cannot be filtered in one step's own env:, so the job's environment is what carries it; the folders
       # that go are the ones a dotnet on the path was found in, and the step that starts the build refuses to
@@ -956,7 +977,7 @@ jobs:
         run: >
           pwsh -NoProfile -File .github/release-start.ps1
           -Build "$env:RUNNER_TEMP/unpacked"
-          -Program "${{ matrix.program }}"
+          -Program "IdleGame.Run${{ matrix.extension }}"
           -Into "$env:RUNNER_TEMP/release-run"
           -Saves "$env:RUNNER_TEMP/release-start-saves"
           -PlayerFolder "$env:RUNNER_TEMP/release-start-player"
@@ -968,8 +989,8 @@ jobs:
         timeout-minutes: 30
         run: >
           pwsh -NoProfile -File .github/idle-control.ps1
-          -Game "$env:RUNNER_TEMP/unpacked/${{ matrix.program }}"
-          -Econ "$env:RUNNER_TEMP/release-econ/${{ matrix.client }}"
+          -Game "$env:RUNNER_TEMP/unpacked/IdleGame.Run${{ matrix.extension }}"
+          -Econ "$env:RUNNER_TEMP/release-econ/econ${{ matrix.extension }}"
           -Into "$env:RUNNER_TEMP/release-run"
           -RunFolder "$env:RUNNER_TEMP/release-runs"
           -Saves "$env:RUNNER_TEMP/release-saves"
@@ -1005,6 +1026,36 @@ jobs:
           name: release-${{ matrix.system }}-run
           path: ${{ runner.temp }}/release-run
           if-no-files-found: error
+
+  # How big each download is and how long each took to draw its first frame, for every system of the run in
+  # one place (work/m7-release-build/goal.md, *Performance*). Each packing job prints its own two numbers in a
+  # log of its own, so without this job comparing three systems means reading three logs.
+  release-numbers:
+    needs: [machines, release]
+    # Not a skip, and the step is allowed no failure of its own: a packing job that failed still has numbers
+    # to report, and a system that reported none is what this job is for.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Every packing job's run folder into one folder, by pattern and not by name: a system joining or
+      # leaving the matrix needs no change here.
+      - name: Download what every build reported
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/release-numbers
+          pattern: release-*-run
+          merge-multiple: true
+      # The machines job says how many must arrive, so a system that packed nothing is a red report rather
+      # than a table with a row missing. It runs whatever the download did: a download that brought back
+      # nothing is the case the report has most to say about.
+      - name: The size and the start time of every build
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/release-numbers.ps1
+          -Folder "$env:RUNNER_TEMP/release-numbers" -Expected ${{ needs.machines.outputs.builds }}
 
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json.Nodes;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -14,6 +15,17 @@ namespace Economicon.Quality.Tests;
 public class ReleaseBuildStepsTests
 {
     private const string Job = "release";
+
+    /// <summary>The job that puts every system's two numbers in one place, and the script it runs.</summary>
+    private const string NumbersJob = "release-numbers";
+    private const string NumbersScript = "release-numbers.ps1";
+
+    /// <summary>The systems the matrix comes from, which is the script that chooses every job's machines.</summary>
+    private const string MatrixFromTheMachinesJob = "include: ${{ fromJSON(needs.machines.outputs.release) }}";
+
+    /// <summary>What a run packs always, and what a run packs when it has a Mac (.github/ci-machines.ps1).</summary>
+    private static readonly string[] EveryRunsSystems = ["win-x64", "linux-x64"];
+    private static readonly string[] EverySystem = [.. EveryRunsSystems, "osx-arm64"];
 
     /// <summary>The shared packing step, which is the only way this job may produce a build.</summary>
     private const string PackTargets = "quality/Economicon.Pack.targets";
@@ -132,7 +144,7 @@ public class ReleaseBuildStepsTests
             Assert.That(playing, Does.Not.Contain("-EconAssembly"));
             Assert.That(
                 ValueAfter(playing, "-Game"),
-                Is.EqualTo($"{ValueAfter(StartStep(), "-Build")}/${{{{matrix.program}}}}"),
+                Is.EqualTo($"{ValueAfter(StartStep(), "-Build")}/IdleGame.Run${{{{matrix.extension}}}}"),
                 "the program it plays is the one in the folder it unpacked");
             Assert.That(
                 ValueAfter(playing, "-Econ"),
@@ -214,8 +226,8 @@ public class ReleaseBuildStepsTests
     }
 
     /// <summary>
-    /// The job names no system itself: which systems are built is the matrix's, which is the one line T5 adds
-    /// the other two to.
+    /// The job names no system itself: which systems are built is the matrix's, and the matrix is the script
+    /// that chooses every other job's machines.
     /// </summary>
     [Test]
     public void ReleaseJob_TakesEverySystemItBuildsFromItsMatrix()
@@ -227,7 +239,102 @@ public class ReleaseBuildStepsTests
             Assert.That(job, Does.Contain("runs-on: ${{ matrix.os }}"));
             Assert.That(job, Does.Contain("fail-fast: false"), "one system's failure hides no other's");
             Assert.That(job, Does.Contain("timeout-minutes:"));
+            Assert.That(job, Does.Contain(MatrixFromTheMachinesJob), "the systems come from one script");
+            Assert.That(job, Does.Contain("needs: machines"));
         });
+    }
+
+    /// <summary>
+    /// Which systems a run packs, and on which events: Windows and Linux x64 on every run, and the Mac every
+    /// night and in a run started by hand, which is the Mac this repository's CI gives any job at all
+    /// (<c>.github/ci-machines.ps1</c>). A system that quietly left the matrix would leave every other job of
+    /// the run green with nothing packed for it, and a Mac that joined every push would put the queue the
+    /// owner moved every other Mac job off back in front of each one.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public async Task ReleaseJob_PacksWindowsAndLinuxOnEveryRun_AndTheMacEveryNightAndByHand()
+    {
+        var onAPullRequest = await SystemsPackedAsync("pull_request");
+        var onAPushToMain = await SystemsPackedAsync("push");
+        var everyNight = await SystemsPackedAsync("schedule");
+        var startedByHand = await SystemsPackedAsync("workflow_dispatch");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CiWorkflow.JobNamed(Job), Does.Contain(MatrixFromTheMachinesJob));
+            Assert.That(onAPullRequest, Is.EqualTo(EveryRunsSystems));
+            Assert.That(onAPushToMain, Is.EqualTo(EveryRunsSystems));
+            Assert.That(everyNight, Is.EqualTo(EverySystem));
+            Assert.That(startedByHand, Is.EqualTo(EverySystem));
+        });
+    }
+
+    /// <summary>
+    /// A Linux runner has no display server and no GPU driver of its own, and the game draws a window: both
+    /// belong to the machine rather than to the download, so they are installed before the build is started
+    /// and only where that is true. Without them the build a player could run would be reported as a build
+    /// that cannot start.
+    /// </summary>
+    [Test]
+    public void ReleaseJob_GivesLinuxADisplayAndAGpuDriver_BeforeItStartsTheBuild()
+    {
+        var steps = CiWorkflow.StepsOfTheJob(Job);
+        var display = Array.FindIndex(steps, step => step.Contains("Xvfb", StringComparison.Ordinal));
+        var driver = Array.FindIndex(steps, step => step.Contains("mesa-vulkan-drivers", StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(display, Is.GreaterThanOrEqualTo(0), "a step starts a display for the run to draw into");
+            Assert.That(driver, Is.GreaterThanOrEqualTo(0), "a step installs the driver the run renders through");
+            Assert.That(steps[display], Does.Contain("runner.os == 'Linux'"), "only where that is the machine's");
+            Assert.That(steps[driver], Does.Contain("runner.os == 'Linux'"));
+            Assert.That(
+                Array.FindIndex(steps, step => step.Contains(StartScript, StringComparison.Ordinal)),
+                Is.GreaterThan(Math.Max(display, driver)),
+                "the build is started once the machine can draw at all");
+        });
+    }
+
+    /// <summary>
+    /// The size of each download and the time it took to draw its first frame, for every system of the run in
+    /// one place (work/m7-release-build/goal.md): each packing job prints its own two numbers in a log of its
+    /// own, so without this job the owner would read three logs to compare three builds. It waits for as many
+    /// reports as the script that chose the machines says, so a system that packed nothing is a red report
+    /// rather than a table of two.
+    /// </summary>
+    [Test]
+    public void ReleaseNumbersJob_ReportsTheSizeAndStartTimeOfEveryBuild_AfterAFailureToo()
+    {
+        var job = CiWorkflow.JobNamed(NumbersJob);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(job, Is.Not.Null, $"a workflow job named '{NumbersJob}'");
+            Assert.That(job, Does.Contain($"needs: [machines, {Job}]"));
+
+            // Not a skip: a packing job that failed still has numbers to report, and a system that reported
+            // none is exactly what this job is for.
+            Assert.That(job, Does.Contain("if: ${{ !cancelled() }}"));
+            Assert.That(job, Does.Contain("pattern: release-*-run"), "whatever arrived, by name and not a list");
+            Assert.That(job, Does.Contain(NumbersScript));
+            Assert.That(
+                job,
+                Does.Contain("-Expected ${{ needs.machines.outputs.builds }}"),
+                "as many reports as there are systems, never a number of its own");
+        });
+    }
+
+    /// <summary>The systems the packing job's matrix holds for one event, in the order the script writes them.</summary>
+    private static async Task<string[]> SystemsPackedAsync(string eventName)
+    {
+        var chosen = await CiMachines.ChooseAsync(eventName);
+
+        return
+        [
+            .. JsonNode.Parse(chosen["release"])!.AsArray()
+                .Select(build => build!["system"]!.GetValue<string>()),
+        ];
     }
 
     private static string StartStep() => Only(StepsSaying(StartScript));
