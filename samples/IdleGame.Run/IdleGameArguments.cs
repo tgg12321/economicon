@@ -36,6 +36,12 @@ namespace IdleGame.Run;
 /// one never reaches the real folder, which is what every test and a portable install want
 /// (<see cref="Economicon.Platform.PlayerFolder"/>).
 /// </param>
+/// <param name="Window">
+/// Whether the window is shown and can be typed into, which is how a person sits down and plays. A run that
+/// asks for one plays until the window is closed, whatever <paramref name="Ticks"/> says, and a run that
+/// does not stays hidden and takes the keyboard from nothing. A served run has a window either way, so this
+/// asks only whether it is seen.
+/// </param>
 internal sealed record IdleGameArguments(
     long Ticks,
     int Seed,
@@ -50,7 +56,8 @@ internal sealed record IdleGameArguments(
     string Screen = IdleGameArguments.DefaultScreen,
     string? Control = null,
     string? PlayerFolder = null,
-    ImmutableArray<string> Mods = default)
+    ImmutableArray<string> Mods = default,
+    bool Window = false)
 {
     /// <summary>
     /// The pack folders loaded over the game's own, in load order, empty for the game alone. Held as a
@@ -60,7 +67,7 @@ internal sealed record IdleGameArguments(
 
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
-        "Usage: IdleGame.Run [--ticks <whole number>] [--seed <whole number>]"
+        "Usage: IdleGame.Run [--window] [--ticks <whole number>] [--seed <whole number>]"
         + " [--size <width>x<height>] [--report <file.json>] [--saves <folder>]"
         + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>] [--load <slot>]"
         + " [--away-cap-seconds <whole number, 0 for none>] [--screen <pack:name>]"
@@ -95,6 +102,12 @@ internal sealed record IdleGameArguments(
     /// </summary>
     public const int LongestAutosaveSeconds = 24 * 60 * 60;
 
+    /// <summary>
+    /// What a line names to be given a window it can see, click and type into. The one option a run takes
+    /// with no value of its own.
+    /// </summary>
+    public const string WindowOption = "--window";
+
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
 
@@ -119,6 +132,15 @@ internal sealed record IdleGameArguments(
         var arguments = new IdleGameArguments(DefaultTicks, DefaultSeed);
         while (args.Length > 0)
         {
+            // Before the value check: the window is asked for by naming it and nothing else, so whatever
+            // follows it on the line is the next option and not its value.
+            if (string.Equals(args[0], WindowOption, StringComparison.Ordinal))
+            {
+                arguments = arguments with { Window = true };
+                args = args[1..];
+                continue;
+            }
+
             if (args.Length < 2 || !IsAValue(args[1]))
             {
                 error = $"'{args[0]}' needs a value. {Usage}";

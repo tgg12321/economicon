@@ -36,6 +36,7 @@ internal static class ACrowdedGame
     public static void LaidOutUnder(string root)
     {
         var beside = IdleGameRun.BesideTheProgram;
+        Copy(Path.Combine(beside, "economicon.ui"), Path.Combine(root, "economicon.ui"));
         Copy(Path.Combine(beside, "IdleGame", "pack"), Path.Combine(root, "IdleGame", "pack"));
         Copy(Path.Combine(beside, "IdleGameLook"), Path.Combine(root, "IdleGameLook"));
         Copy(Path.Combine(beside, "IdleGameScreens"), Path.Combine(root, "IdleGameScreens"));

@@ -281,3 +281,55 @@ any content a pack brings, and the check still fires on a workshop stood for not
 in `IdleControlTests` against a stood-in game and client).
 **To change it later:** the two steps and the measuring function come out of `.github/idle-control.ps1`, and
 the two probe tests with them; the check would go back to one purse reading either side of the buy.
+
+## A16 (T16, 2026-12-25): Owner review: the connection from a window's input to a screen lives in the interface
+**Question:** Where does the engine's one ready connection from a window's real input to a widget screen
+live, and what shape does it take, given that the host assembly does not reference the interface assembly
+and the interface assembly does not reference the host?
+
+**Options:**
+- **In the interface assembly (`Economicon.UI`), as a plain class a game assigns to `GameHost.InputStep`.**
+  The interface already references everything the connection needs: the widget tree is its own, and the
+  frame's input, the player's bindings, the key set, the clipboard and the answer the host wants
+  (`InputState`, `InputBindings`, `KeySet`, `Clipboard`, `TakenInput`) are all in `Economicon.Platform`,
+  which it references. `GameHost.InputStep` takes a delegate (`TakeInput`), and a method group converts to
+  it in the game's own assembly, which references both. No new project reference, no change to the
+  architecture tests' list of projects held apart (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:128`).
+- **In the host assembly (`Economicon.Host`).** The delegate it fills lives there, so it would sit beside
+  its own contract; but `Economicon.Host` does not reference `Economicon.UI` (`src/Economicon.Host/Economicon.Host.csproj`),
+  and making it do so would put the whole widget system behind every headless host and would have to be
+  argued past the architecture tests.
+- **In a new assembly of its own.** A third project for one 180-line class, which every game would then
+  have to reference as well; nothing else would go in it.
+
+**Chosen:** the interface assembly, `src/Economicon.UI/ScreenInput.cs`, with one delegate seam
+(`src/Economicon.UI/KeyTheOwnerKeeps.cs`) for a key the screen's owner acts on itself and one `Showing`
+switch for whether the screen is in front of the player. The seam and the switch exist because the
+development tools need them: the tools open and close on a key of their own, read inside the frame's own
+walk over its keys so that a key which arrived before that press still belongs to the game. Both are used
+by a real caller today; neither was added on speculation.
+
+**To change it later:** the type is public and declared in `src/Economicon.UI/PublicAPI.Unshipped.txt`, so
+moving it later is a public API change that every game using it would follow. Nothing outside it knows where
+it lives, so moving the file within the interface assembly costs nothing.
+
+## A17 (T15, 2026-12-25): The game's screens copy and paste within themselves, not to the PC's clipboard
+
+**Question:** What does the idle game hand its screen connection as the clipboard that copying, cutting and
+pasting in a text field go through?
+
+**Options:**
+- **A clipboard of the game's own** (`InMemoryClipboard`, `src/Economicon.Platform/InMemoryClipboard.cs`):
+  cutting and pasting work inside the game's own fields, which is what the settings screen's interface-size
+  field needs; nothing crosses between the game and the rest of the PC. No engine change.
+- **A new seam on the host to the PC's clipboard.** `GameHost` has no clipboard of its own today
+  (`grep -rn "Clipboard" src/Economicon.Host` finds none) and `Economicon.Platform.Clipboard` has only the
+  in-memory implementation in the repo, so this would mean a new SDL-backed clipboard, a new host property,
+  and the public API change on both. T15 asks for the window's input on the screens, not for a new engine
+  capability, and no goal item needs text to travel between the game and other programs.
+
+**Chosen:** the clipboard of the game's own, built in `samples/IdleGame.Run/IdleGameRun.cs` and handed to
+`GameScreens.TakeTheWindowsInput`. The code says so at the field.
+
+**To change it later:** the game would pass the host's clipboard instead of its own - one argument at one
+call site - once the engine has one. Nothing else in the game would change.

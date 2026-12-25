@@ -239,6 +239,42 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Open the game in a window a person can see, click and type into, and play until it is closed",
+      "acceptance": [
+        "`dotnet run --project samples/IdleGame.Run -- --window` opens a visible, focusable window with a title and plays until the window is closed or the game is asked to stop: no tick count, no time limit ends it. Without `--window` every run stays hidden, as now; `--window` with `--control` shows the window of a driven run. The report says truthfully whether the window was shown.",
+        "The window's real input reaches the game: pointer moves, presses, releases and the wheel, Tab, arrows, activation, typed text and the player's rebound keys go from the host's own input through the host's input step to the open screen, over the engine's public API. A press on the interface does not also reach the yard.",
+        "A test plays from a new game to the first restart by input injected as the system's events are (`GameHost.Injection` or the engine's equivalent), at pixel positions and by key, never by widget ID or a direct call on the screens: once by mouse alone, once by keyboard alone. It is proved to go red when the input step is not connected.",
+        "Closing the window, changing its size by hand and changing the window size, window mode and interface size in the settings screen all work in a windowed run, with the layout following; a test or a driven hidden run holds each one the machine allows, and progress.md says which are left for the owner's eye.",
+        "Picking an upgrade by pointer picks the row under the pointer, by a click at that row's pixels.",
+        "The input step allocates nothing on a warmed frame, idle and while the pointer moves.",
+        "The test that says no line can show the window is replaced by one that says only `--window` does, with the reason in progress.md. No automated test or check on the owner's PC shows or focuses a window; one manual start with `--window` is allowed to prove it opens, closed again by the session within a few seconds.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its summary line in progress.md."
+      ],
+      "depends": [
+        "T9",
+        "T16"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Give the engine one ready connection from a window's input to a widget screen",
+      "acceptance": [
+        "The engine has one public, documented type a game sets as `GameHost.InputStep` to give a widget tree the window's real input: pointer moves, presses, releases and wheel, navigation and editing through the player's bindings (`NavigationActions`, `EditActions`), typed text, composition and the clipboard. It answers what it took, so a press or key the interface used does not reach the game's own actions. No game writes this itself.",
+        "The developer tools (`DevelopmentTools.WhatTheToolsTook`) use it for the part they share, with their own tests still green and none loosened, or progress.md says exactly what differs and why the rest cannot be shared.",
+        "Where it lives is this task's to decide, with the dependency rules and architecture tests kept; a game that shows a screen and the developer tools together can compose the two.",
+        "Tests drive it with input injected as the system's events are, at pixel positions and by key: a click presses the button under it, a drag begun on the game stays the game's, Tab moves focus, typed text lands in a field, the wheel scrolls, a rebound key works. Each goes red when the connection is removed.",
+        "It allocates nothing on a warmed frame, idle and while the pointer moves. A mod's widget kind receives input through it like the engine's own, with a test."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
     }
   ]
 }

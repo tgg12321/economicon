@@ -32,10 +32,6 @@ internal static class ControlledPlay
     /// </exception>
     public static IdleGameReport Serve(IdleGameRun game, string runFolder, TextWriter error)
     {
-        // The clock the screen's frames are timed by, which is what a hover rests against: a driven click
-        // lands at the millisecond the serve has been open for, so the pointer never rests at a time no frame
-        // reported. The run's own wall clock is the saving's and is read nowhere near the simulation.
-        var since = Stopwatch.StartNew();
         var ticks = new DrivenTicks(game.Host, IdleGameRun.Background, drawsTheFrame: game.Frame);
 
         // Before a client can reach the serve: every control a program queues leaves an acknowledgement for
@@ -45,7 +41,7 @@ internal static class ControlledPlay
         // after it would be one behind.
         RetireTheSpeedTheRunQueued(game, ticks);
         using var control = HostControl.AskedFor(
-            runFolder, folder => MethodsOf(game, ticks, since, folder), error)
+            runFolder, folder => MethodsOf(game, ticks, folder), error)
             ?? throw new InvalidOperationException($"The game could not serve control from '{runFolder}'.");
         while (!game.StopRequested && control.Failed is null)
         {
@@ -93,17 +89,18 @@ internal static class ControlledPlay
     }
 
     // What a client of a served run may ask it: the ticks, pictures and stop of the run, and the screen it
-    // is showing read and driven by widget ID. Every name here is one the shipped client already knows, and
+    // is showing read and driven by widget ID. A driven click is timed by the run's own clock, the one the
+    // real pointer is timed by, so a client's click and a player's rest against the same milliseconds. Every name here is one the shipped client already knows, and
     // the game adds none of its own: `econ call` holds a closed list of method names, so a method named for
     // this game would be one no agent could reach (work/m7-idle-game/questions.md, A10). What the run played,
     // saved and showed is in the report it prints and in `--report`.
     private static IReadOnlyList<(string Name, ControlMethod Method)> MethodsOf(
-        IdleGameRun game, DrivenTicks ticks, Stopwatch since, string runFolder) =>
+        IdleGameRun game, DrivenTicks ticks, string runFolder) =>
         [
             .. HostControl.MethodsFor(ticks, game.RequestStop, runFolder),
             .. ScreenControl.MethodsFor(
                 () => game.Screens.Reads,
-                () => (long)since.Elapsed.TotalMilliseconds,
+                () => game.Milliseconds,
                 () => ticks.Draw(IdleGameRun.Background),
                 (_, id, at) => game.Screens.ReportAClickOn(id, at)),
         ];

@@ -1,6 +1,7 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -20,8 +21,10 @@ namespace IdleGame.Run;
 /// <summary>
 /// The idle game, composed the way a game's own executable composes one: the pack beside the program, a
 /// world holding the game's module, a session the sim advances through, and a host whose window the frames
-/// are drawn into. The window is hidden and takes the keyboard from nothing, so a run disturbs nothing on
-/// the machine it plays on, and a run is driven a frame at a time by whoever opened it.
+/// are drawn into. A run is driven a frame at a time by whoever opened it. The window is shown, can be typed
+/// into and carries the player's own input only where the line asked for one; every other run draws into a
+/// target no display shows and takes the keyboard from nothing, so it disturbs nothing on the machine it
+/// plays on.
 /// </summary>
 internal sealed class IdleGameRun : IDisposable
 {
@@ -101,6 +104,17 @@ internal sealed class IdleGameRun : IDisposable
     // Null where the run started a new game or the save it carried on had missed no tick at all.
     private readonly CatchingUp? _catchingUp;
 
+    // The clock the screen's pointer is timed by, which is what a hover and a double click rest against.
+    // Monotonic and the run's own, so nothing of the world's time reaches a screen, and one clock for both
+    // hands: a click a client drives and a click of the real pointer are timed the same way.
+    private readonly Stopwatch _since = Stopwatch.StartNew();
+
+    // Where the interface's own copying, cutting and pasting go. A player cutting and pasting inside the
+    // game's one field is cutting and pasting inside the game, as a developer in the engine's tools is
+    // (src/Economicon.DevTools/DevelopmentTools.cs); reaching the PC's clipboard needs a seam the engine does
+    // not have yet (work/m7-idle-game/questions.md, A17).
+    private readonly InMemoryClipboard _clipboard = new();
+
     // The last frame's counts, copied out of the report the renderer refills every frame.
     private int _sprites;
     private int _spriteDrawCalls;
@@ -138,6 +152,12 @@ internal sealed class IdleGameRun : IDisposable
         // whether or not this run carried anything on, because the button is on the screen either way and a
         // press on it in a new game must do nothing rather than fail.
         _readings.StopsTheCatchUpWith(this.StopCatchingUp);
+
+        // Last, and here rather than beside the screens themselves, which are built before a run exists: from
+        // here every pointer move, press, release, wheel turn, navigation key, editing key and typed
+        // character of the window reaches whatever screen is in front of the player, and a press the screen
+        // used never also reaches the yard behind it.
+        _screens.TakeTheWindowsInput(host, _clipboard, () => _since.ElapsedMilliseconds);
     }
 
     /// <summary>
@@ -148,6 +168,9 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>What a frame is painted over where nothing of the game is drawn.</summary>
     public static Rgba Background => new(16, 16, 20, 255);
+
+    /// <summary>What the player sees in the title bar of a run that was asked to show its window.</summary>
+    public static string WindowTitle => "Economicon idle game";
 
     /// <summary>
     /// Where the program's content sits: beside the program itself, never relative to the folder it was
@@ -169,6 +192,12 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>The tick the world would run next, which says how far the game has got.</summary>
     public long Tick => _host.Tick;
+
+    /// <summary>
+    /// How long this run has been open, in milliseconds: the clock its screen's pointer is timed by, which
+    /// is what a hover and a double click rest against. Monotonic and read nowhere near the simulation.
+    /// </summary>
+    public long Milliseconds => _since.ElapsedMilliseconds;
 
     /// <summary>
     /// The host whose window, frames and simulation this run owns, which is what a control serve drives
@@ -392,7 +421,7 @@ internal sealed class IdleGameRun : IDisposable
             this.Arguments.Seed,
             _host.Size.Width,
             _host.Size.Height,
-            Visible: false,
+            this.Arguments.Window,
             this.Frames,
             this.Arguments.Ticks,
             _host.Tick,
@@ -607,9 +636,12 @@ internal sealed class IdleGameRun : IDisposable
             ? PlayerFolder.At(named)
             : PlayerFolder.ForGame(TheGamesOwnFolder);
 
-    // The window the frames are drawn into, hidden and taking the keyboard from nothing. It opens at the
-    // size the line asked for, or at the size the player's settings hold, which is why the settings are read
-    // before the host (work/m7-idle-game/goal.md, *Settings survive a restart*).
+    // The window the frames are drawn into. A line that asked for one gets a real window with a title, shown
+    // and able to take the keyboard, which is how a person sits down and plays; every other line draws into
+    // a target no display shows and takes the keyboard from nothing, so a run disturbs nothing on the
+    // machine it plays on. It opens at the size the line asked for, or at the size the player's settings
+    // hold, which is why the settings are read before the host (work/m7-idle-game/goal.md, *Settings survive
+    // a restart*).
     private static GameHost TheHost(
         JsonLinesLog log, PackSet packs, IdleGameArguments arguments, PlayerChoices choices)
     {
@@ -625,9 +657,9 @@ internal sealed class IdleGameRun : IDisposable
             renderer,
             width,
             height,
-            windowTitle: null,
-            visible: false,
-            focusable: false,
+            windowTitle: arguments.Window ? WindowTitle : null,
+            visible: arguments.Window,
+            focusable: arguments.Window,
             art: new PackArt(packs.Lookup).Open,
             playerSettings: choices.Settings);
     }
@@ -654,15 +686,25 @@ internal sealed class IdleGameRun : IDisposable
     /// <summary>Where the pack that holds the keys the game answers sits under a content folder.</summary>
     private static string TheKeysRootUnder(string contentRoot) => Path.Combine(contentRoot, "IdleGameKeys");
 
+    /// <summary>
+    /// Where the engine's own navigation keys sit under a content folder. They ship as an ordinary data
+    /// pack, so a game that wants its screens walked by the keyboard names the folder in its load order and
+    /// a mod or a player patches those keys like any other pack's (packs/economicon.ui/pack.json).
+    /// </summary>
+    private static string TheNavigationRootUnder(string contentRoot) =>
+        Path.Combine(contentRoot, "economicon.ui");
+
     // The packs the game plays out of, or a failure naming where they were looked for and what was wrong
     // with them: nothing else the run does makes sense without its content. The look and the screens are
     // packs of their own over the game's, because a load that runs the simulation alone registers neither a
     // material nor a screen def type (samples/IdleGameLook/pack.json,
-    // samples/IdleGameScreens/pack.json).
+    // samples/IdleGameScreens/pack.json). The engine's navigation keys come first, under everything, so the
+    // game's own keys and a player's rebinding both land over them.
     private static PackSet OpenThePacks(string contentRoot, ImmutableArray<string> mods)
     {
         ImmutableArray<string> roots =
         [
+            TheNavigationRootUnder(contentRoot),
             TheContentRootUnder(contentRoot),
             TheLookRootUnder(contentRoot),
             TheScreensRootUnder(contentRoot),

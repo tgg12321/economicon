@@ -40,6 +40,9 @@ public class SettingsScreenFromThePackTests
     /// <summary>The key every action is moved onto where a test needs two of them to share one.</summary>
     private const Key OneKeyForThemAll = Key.Z;
 
+    /// <summary>The interface size a test types in, as a percentage of the display's own.</summary>
+    private const int TheScaleTyped = 175;
+
     private readonly SavesOfItsOwn _saves = new();
 
     [OneTimeTearDown]
@@ -158,6 +161,70 @@ public class SettingsScreenFromThePackTests
         Assert.That(
             game.Choices.Engine.InterfaceScalePercent,
             Is.EqualTo(EngineSettings.InterfaceScaleWhenUnchanged));
+    }
+
+    /// <summary>
+    /// The same three choices made from the open window rather than by widget ID: the real mouse on the
+    /// button that steps to the next window size, and then to the next window mode. The bug this catches is
+    /// a settings screen a player at the window cannot reach.
+    /// </summary>
+    [Test]
+    public void Click_AtThePixelsOfTheNextSizeAndMode_ChoosesAnotherOfEach()
+    {
+        using var game = AGameOnTheSettingsScreen();
+        var size = game.Choices.WindowSizeInForce;
+        var mode = game.Choices.WindowModeInForce;
+
+        var afterTheSize = AtTheWindow.PressByPointer(game, "idle.screens:next-window-size");
+        var afterTheMode = AtTheWindow.PressByPointer(game, "idle.screens:next-window-mode");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterTheSize, Is.EqualTo(GameScreens.Settings.ToString()), "the screen was left");
+            Assert.That(afterTheMode, Is.EqualTo(GameScreens.Settings.ToString()), "the screen was left");
+            Assert.That(game.Choices.WindowSizeInForce, Is.Not.EqualTo(size));
+            Assert.That(game.Choices.WindowModeInForce, Is.Not.EqualTo(mode));
+        });
+    }
+
+    /// <summary>
+    /// A new interface size typed at the real keyboard, reached by the key that moves the focus: the setting
+    /// is in force and the screen's own layout follows it, which is what the player asked for. A screen laid
+    /// out at the old size would leave the player with a setting that did nothing.
+    /// </summary>
+    [Test]
+    public void Typed_ANewInterfaceSizeAtTheKeyboard_IsInForceAndTheScreenIsLaidOutLarger()
+    {
+        using var game = AGameOnTheSettingsScreen();
+        var before = TheWidthOfThePanel(game);
+        Assert.That(
+            AtTheWindow.FocusByTheKeyboard(game, "idle.screens:interface-scale-field"),
+            Is.EqualTo("idle.screens:interface-scale-field"));
+
+        game.Host.Injection.TypeText("175");
+        game.Frame();
+        game.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Choices.Engine.InterfaceScalePercent, Is.EqualTo(TheScaleTyped));
+            Assert.That(
+                TheWidthOfThePanel(game),
+                Is.EqualTo((before * TheScaleTyped) / 100).Within(2),
+                "the screen was not laid out at the size the player asked for");
+        });
+    }
+
+    /// <summary>
+    /// How wide the pack's own panel is drawn, in pixels: what a change to the interface size moves, because
+    /// the screen is laid out in whole logical units and drawn at the player's own scale.
+    /// </summary>
+    private static int TheWidthOfThePanel(IdleGameRun game)
+    {
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets");
+        return widgets[AtTheWindow.TheWidgetCalled(widgets, "idle.screens:settings-panel")]
+            .GetProperty("pixelBounds").GetProperty("width").GetInt32();
     }
 
     /// <summary>

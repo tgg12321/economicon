@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
 
@@ -37,7 +37,7 @@ public class IdleGameArgumentsTests
                 "--saves", "slots", "--autosave-seconds", "30", "--save-slot", "2",
                 "--load", "1", "--away-cap-seconds", "600", "--screen", "idle.screens:market",
                 "--control", "runs", "--player-folder", "player", "--mod", "packs/first",
-                "--mod", "packs/second",
+                "--mod", "packs/second", "--window",
             ],
             out var error);
 
@@ -52,7 +52,7 @@ public class IdleGameArgumentsTests
                 arguments with { Mods = [] },
                 Is.EqualTo(new IdleGameArguments(
                     3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600, "idle.screens:market", "runs",
-                    "player")));
+                    "player", Window: true)));
         });
     }
 
@@ -102,6 +102,36 @@ public class IdleGameArgumentsTests
             Assert.That(arguments, Is.Null);
             Assert.That(error, Does.Contain(option));
             Assert.That(error, Does.Contain(IdleGameArguments.Usage));
+        });
+    }
+
+    /// <summary>
+    /// The one option a run takes without a value: whether the window is shown. A player typing it sits down
+    /// to play, so it names no value to go wrong.
+    /// </summary>
+    [Test]
+    public void Parse_OfTheWindowFlag_AsksForAWindowAndTakesNoValue()
+    {
+        var arguments = IdleGameArguments.Parse(["--window", "--ticks", "3"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.Window, Is.True);
+            Assert.That(arguments.Ticks, Is.EqualTo(3), "the option after it was read as its value");
+        });
+    }
+
+    /// <summary>Every run stays hidden unless the line asked for a window, which is what an agent's does.</summary>
+    [Test]
+    public void Parse_OfALineThatDoesNotAskForAWindow_LeavesItHidden()
+    {
+        var arguments = IdleGameArguments.Parse(["--ticks", "3"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.Window, Is.False);
         });
     }
 

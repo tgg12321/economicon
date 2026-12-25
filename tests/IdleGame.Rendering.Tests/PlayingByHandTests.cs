@@ -1,7 +1,7 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
-using System.Text.Json;
+using Economicon.Platform;
 using Economicon.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
@@ -53,10 +53,17 @@ public class PlayingByHandTests
     private const int MostWorkshopsBought = 12;
 
     /// <summary>
-    /// How many widgets of a screen the keyboard walks past before a test gives up looking for one. A screen
-    /// of this game holds a dozen widgets, so anything past this is a focus order that never comes round.
+    /// How many ticks a key the game answers is given to have reached it: an order is taken at a tick
+    /// boundary and acted on in the tick after, so a handful is more than enough and a restart that never
+    /// came is a restart the interface kept.
     /// </summary>
-    private const int MostTabStopsWalked = 64;
+    private const int TicksAKeyIsGiven = 8;
+
+    /// <summary>
+    /// How many sales a test tries by key while a field holds the keyboard. More than one, so a purse still
+    /// empty at the end is the field keeping the key and not a store that happened to be empty.
+    /// </summary>
+    private const int SellsTriedWhileTheFieldHoldsTheKey = 5;
 
     /// <summary>
     /// How long a playthrough may take before the test gives up on it. A run plays at twenty ticks a second
@@ -71,6 +78,31 @@ public class PlayingByHandTests
     public void RemoveTheSaves() => _saves.Dispose();
 
     /// <summary>
+    /// The game answers the keys the engine's own navigation pack binds, because the game loads that pack:
+    /// without it nothing in the game is bound to Tab or to the activation, and a player at the window could
+    /// reach no widget by the keyboard at all.
+    /// </summary>
+    [Test]
+    public void Bindings_OfANewGame_NameAKeyForMovingTheFocusAndForActivating()
+    {
+        using var game = OpenANewGame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                game.Host.Bindings.TryKey(
+                    NavigationActions.IdOf(NavigationAction.FocusTheNext), out var focus),
+                Is.True,
+                "no key moves the focus on");
+            Assert.That(focus, Is.EqualTo(Key.Tab));
+            Assert.That(
+                game.Host.Bindings.TryKey(NavigationActions.IdOf(NavigationAction.Activate), out _),
+                Is.True,
+                "no key activates what holds the keyboard");
+        });
+    }
+
+    /// <summary>
     /// The pointer reaches every screen the pack declares and the yard itself, by the buttons the layout file
     /// put on each of them: nothing but a click by widget ID moves the program between them.
     /// </summary>
@@ -81,10 +113,10 @@ public class PlayingByHandTests
         WarmedFrame.Warm(game);
 
         var opened = game.Screens.Screen?.ToString();
-        var market = PressByPointer(game, "idle.screens:workshops-to-market");
-        var upgrades = PressByPointer(game, "idle.screens:market-to-upgrades");
-        var yard = PressByPointer(game, "idle.screens:upgrades-to-yard");
-        var back = PressByPointer(game, "idle.screens:yard-to-workshops");
+        var market = AtTheWindow.PressByPointer(game, "idle.screens:workshops-to-market");
+        var upgrades = AtTheWindow.PressByPointer(game, "idle.screens:market-to-upgrades");
+        var yard = AtTheWindow.PressByPointer(game, "idle.screens:upgrades-to-yard");
+        var back = AtTheWindow.PressByPointer(game, "idle.screens:yard-to-workshops");
 
         Assert.Multiple(() =>
         {
@@ -107,9 +139,9 @@ public class PlayingByHandTests
         using var game = OpenANewGame();
         WarmedFrame.Warm(game);
 
-        var focused = FocusByTheKeyboard(game, "idle.screens:workshops-to-upgrades");
+        var focused = AtTheWindow.FocusByTheKeyboard(game, "idle.screens:workshops-to-upgrades");
         var reported = ScreenOf(game).Focused;
-        var upgrades = PressTheFocusedWidget(game);
+        var upgrades = AtTheWindow.PressTheFocusedWidget(game);
 
         Assert.Multiple(() =>
         {
@@ -121,6 +153,55 @@ public class PlayingByHandTests
             // pressed again.
             Assert.That(ScreenOf(game).Focused, Is.Null);
         });
+    }
+
+    /// <summary>
+    /// A key the interface is using does not also reach the game behind it, and the same key does once the
+    /// interface has let the keyboard go. While a field is being typed in every letter is the field's, so a
+    /// player setting the interface size must not sell their goods by typing; a connection that passed
+    /// everything through would have the game act on every letter typed into a field.
+    /// </summary>
+    /// <remarks>Slow: the goods this sells are dug over real ticks of the game.</remarks>
+    [Test]
+    [Category("Slow")]
+    public void PressTheKeyBoundToSelling_WhileAFieldHoldsTheKeyboard_DoesNotSellTheGoods()
+    {
+        using var game = OpenANewGame("idle.screens:settings");
+        WarmedFrame.Warm(game);
+        var played = Stopwatch.StartNew();
+        Assert.That(
+            AtTheWindow.FocusByTheKeyboard(game, "idle.screens:interface-scale-field"),
+            Is.EqualTo("idle.screens:interface-scale-field"));
+
+        PressTheSellKeyWhileSomethingIsInStock(game, played, SellsTriedWhileTheFieldHoldsTheKey);
+        var earnedWhileTheFieldHeldIt = game.Readings.Purse;
+
+        // The focus off the field and onto the button after it, where nothing is being typed and the key is
+        // the game's again: without this the test would pass just as well on a key the game never answers.
+        AtTheWindow.PressTheKeyBoundTo(game, NavigationAction.FocusTheNext);
+        SellByKeyUntilItEarns(game, played);
+
+        Assert.That(earnedWhileTheFieldHeldIt, Is.Zero, "the key the field was holding sold the goods");
+    }
+
+    /// <summary>
+    /// A click picks the row it landed on and not some row of the screen's choosing: the upgrades a player
+    /// buys are told apart by nothing but where on the table the pointer was, so a table that picked the
+    /// first row whatever was clicked would sell the player the wrong upgrade.
+    /// </summary>
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    public void Click_AtTheRowOfAnUpgrade_PicksTheRowUnderThePointer(int row)
+    {
+        using var game = OpenANewGame();
+        WarmedFrame.Warm(game);
+        Assert.That(AtTheWindow.PressByPointer(game, "idle.screens:workshops-to-upgrades"), Is.Not.Null);
+
+        AtTheWindow.ClickAtTheRow(game, "idle.screens:upgrades-table", row);
+        game.Frame();
+
+        Assert.That(AtTheWindow.RowPicked(game, "idle.screens:upgrades-table"), Is.EqualTo(row));
     }
 
     /// <summary>
@@ -187,7 +268,7 @@ public class PlayingByHandTests
         using var game = OpenANewGame();
         WarmedFrame.Warm(game);
 
-        _ = PressByPointer(game, "idle.screens:save-game");
+        _ = AtTheWindow.PressByPointer(game, "idle.screens:save-game");
 
         // The press asks for the save and waits for nothing: the world's thread takes it at the next tick
         // boundary and a thread of the saving's own writes it, while the frames here go on being drawn.
@@ -279,6 +360,47 @@ public class PlayingByHandTests
         return game.Readings.BoughtUpgrades < bought && game.Readings.Purse == 0;
     }
 
+    // Presses the key bound to selling at that many moments the workshops had something in stock. More than
+    // one, so a purse still empty at the end cannot be put down to an empty store: the stock of a new game
+    // comes and goes while the workshops work, and the numbers a screen reads are of a publication the world
+    // has already passed, so a single press lands on nothing as often as not.
+    private static void PressTheSellKeyWhileSomethingIsInStock(
+        IdleGameRun game, Stopwatch played, int presses)
+    {
+        for (var press = 0; press < presses; press++)
+        {
+            PlayUntilSomethingIsInStock(game, played);
+            AtTheWindow.PressTheKeyBoundTo(game, IdleModule.Sell);
+            PlayTicks(game, played, TicksAKeyIsGiven);
+        }
+    }
+
+    // The same, until one of those presses earns coins, which is what a key that really reaches the game
+    // does. Bounded by the playthrough's own clock, so a key that never reaches it gives up with a reason.
+    private static void SellByKeyUntilItEarns(IdleGameRun game, Stopwatch played)
+    {
+        while (game.Readings.Purse == 0)
+        {
+            PressTheSellKeyWhileSomethingIsInStock(game, played, presses: 1);
+        }
+    }
+
+    // Draws frames until the workshops have dug something the player can sell.
+    private static void PlayUntilSomethingIsInStock(IdleGameRun game, Stopwatch played) =>
+        PlayUntil(
+            game,
+            played,
+            () => game.Readings.Goods.Whole(TheFirstGood, InStock) > 0,
+            "the workshops dug nothing to sell");
+
+    // Draws frames until the world has run that many more ticks, which is how long a key the game answers is
+    // given to have reached it: an order is taken at a tick boundary and acted on in the tick after.
+    private static void PlayTicks(IdleGameRun game, Stopwatch played, int ticks)
+    {
+        var until = game.Tick + ticks;
+        PlayUntil(game, played, () => game.Tick >= until, "the world stopped ticking");
+    }
+
     // Draws frame after frame while the game plays, until the readings say what the playthrough is waiting
     // for. Bounded by the clock rather than by a frame count, because the frames are drawn far faster than
     // the world ticks and what is waited for is a number of ticks' worth of earnings.
@@ -295,92 +417,43 @@ public class PlayingByHandTests
         }
     }
 
-    // One click by widget ID, with a frame drawn after it so whatever screen it opened is laid out and can be
-    // pressed in turn.
-    private static string? PressByPointer(IdleGameRun game, string id)
-    {
-        Assert.That(
-            game.Screens.Click(id, game.Frames),
-            Is.EqualTo(InputRefusal.None),
-            $"the pointer could not reach '{id}'");
-        game.Frame();
-        return game.Screens.Screen?.ToString();
-    }
-
-    // Walks the screen's focus order with Tab until the widget of that ID holds the keyboard, checking as it
-    // goes that each frame's report names the widget the screen says is focused. Answers what is focused.
-    private static string? FocusByTheKeyboard(IdleGameRun game, string id)
-    {
-        for (var stop = 0; stop < MostTabStopsWalked; stop++)
-        {
-            var focused = game.Screens.Navigate(NavigationAction.FocusTheNext);
-            game.Frame();
-            Assert.That(
-                ScreenOf(game).Focused,
-                Is.EqualTo(game.Screens.Focused),
-                "the frame's report and the screen disagree about which widget holds the keyboard");
-            if (string.Equals(focused, id, StringComparison.Ordinal))
-            {
-                return focused;
-            }
-        }
-
-        Assert.Fail($"the keyboard did not reach '{id}' in {MostTabStopsWalked} stops of the focus order");
-        return null;
-    }
-
-    private static string? PressTheFocusedWidget(IdleGameRun game)
-    {
-        Assert.That(
-            game.Screens.Navigate(NavigationAction.Activate),
-            Is.Not.Null,
-            "no widget answered the activation");
-        game.Frame();
-        return game.Screens.Screen?.ToString();
-    }
-
-    // The pointer's hand: a press is a click in the middle of the widget, and an upgrade is picked by
-    // clicking the table, which picks whichever upgrade is written where the click lands. A pointer cannot
-    // aim at a row of its own choosing - a click by ID lands in the middle of the widget it names, and the
-    // engine has no driven click on a row - so the playthrough buys the one the click picked.
+    // The pointer's hand: a press is a click of the real mouse in the middle of the widget, and an upgrade is
+    // picked by clicking the pixels of the row it stands in.
     private static Hand ByThePointer(IdleGameRun game) =>
         new(
-            id => PressByPointer(game, id),
+            id => AtTheWindow.PressByPointer(game, id),
             () =>
             {
-                Assert.That(
-                    game.Screens.Click("idle.screens:upgrades-table", game.Frames),
-                    Is.EqualTo(InputRefusal.None),
-                    "the pointer could not reach the upgrades");
+                var row = CheapestUpgrade(game);
+                AtTheWindow.ClickAtTheRow(game, "idle.screens:upgrades-table", row);
                 game.Frame();
-                var picked = RowPicked(game, "idle.screens:upgrades-table");
-                Assert.That(picked, Is.GreaterThanOrEqualTo(0), "the click picked no upgrade");
+                var picked = AtTheWindow.RowPicked(game, "idle.screens:upgrades-table");
+                Assert.That(picked, Is.EqualTo(row), "the click picked another row than the one under it");
                 return picked;
             });
 
-    // The keyboard's hand: a press is Tab to the widget and then an activation, and an upgrade is picked by
-    // giving the table the keyboard and walking its rows with the arrows.
+    // The keyboard's hand: a press is the real key bound to moving the focus, pressed until the widget holds
+    // the keyboard, and then the real key bound to activating it; an upgrade is picked by giving the table
+    // the keyboard and walking its rows with the arrow key the bindings name.
     private static Hand ByTheKeyboard(IdleGameRun game) =>
         new(
             id =>
             {
-                Assert.That(FocusByTheKeyboard(game, id), Is.EqualTo(id));
-                return PressTheFocusedWidget(game);
+                Assert.That(AtTheWindow.FocusByTheKeyboard(game, id), Is.EqualTo(id));
+                return AtTheWindow.PressTheFocusedWidget(game);
             },
             () =>
             {
                 var row = CheapestUpgrade(game);
-                FocusByTheKeyboard(game, "idle.screens:upgrades-table");
+                AtTheWindow.FocusByTheKeyboard(game, "idle.screens:upgrades-table");
                 for (var step = 0; step <= row; step++)
                 {
-                    Assert.That(
-                        game.Screens.Navigate(NavigationAction.MoveDown),
-                        Is.EqualTo("idle.screens:upgrades-table"),
-                        "the arrow moved nothing in the upgrades");
-                    game.Frame();
+                    AtTheWindow.PressTheKeyBoundTo(game, NavigationAction.MoveDown);
                 }
 
-                return RowPicked(game, "idle.screens:upgrades-table");
+                var picked = AtTheWindow.RowPicked(game, "idle.screens:upgrades-table");
+                Assert.That(picked, Is.EqualTo(row), "the arrows picked another row than the one walked to");
+                return picked;
             });
 
     // Which row of the upgrades costs the least, which is the one a playthrough earns its way to.
@@ -399,30 +472,12 @@ public class PlayingByHandTests
         return cheapest;
     }
 
-    // The row picked in a table of the screen on view, read out of the widget tree the run reports rather
-    // than out of the widget, because what the test is about is what a player picked on the screen.
-    private static int RowPicked(IdleGameRun game, string id)
-    {
-        using var json = JsonDocument.Parse(game.Report().ToJson());
-        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
-        foreach (var widget in tree.GetProperty("widgets").EnumerateArray())
-        {
-            if (string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
-            {
-                return widget.GetProperty("state").GetProperty("selectedRow").GetInt32();
-            }
-        }
-
-        Assert.Fail($"the screen holds no widget called '{id}'");
-        return -1;
-    }
-
     private static ScreenShown ScreenOf(IdleGameRun game) => game.Report().Screen;
 
     // A new game of the pack beside the program, in its own folder of slots with the game's own timer off, so
     // nothing is saved behind the test's back. The run asks for one tick: the playthrough drives the frames
     // itself and stops when it is done, not when a tick count is reached.
-    private IdleGameRun OpenANewGame() =>
+    private IdleGameRun OpenANewGame(string screen = IdleGameArguments.DefaultScreen) =>
         IdleGameRun.Open(
             new IdleGameArguments(
                 Ticks: 1,
@@ -432,7 +487,7 @@ public class PlayingByHandTests
                 Report: null,
                 _saves.Folder,
                 AutosaveSeconds: 0,
-                Screen: IdleGameArguments.DefaultScreen,
+                Screen: screen,
                 PlayerFolder: _saves.Player),
             IdleGameRun.BesideTheProgram);
 
