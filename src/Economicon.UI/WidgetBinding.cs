@@ -30,6 +30,12 @@ public readonly record struct WidgetBinding
     public required NamespacedId? Said { get; init; }
 
     /// <summary>
+    /// Whether the widget is being built ahead of its bindings (<see cref="ScreenLibrary.Build"/>), where there
+    /// is no view model to read whatever the file named.
+    /// </summary>
+    internal bool BuildingAhead { get; init; }
+
+    /// <summary>
     /// Has <paramref name="widget"/> say the text the file named on it, in the language in use, and say it
     /// again whenever the screen is reworded. A file that named none leaves the widget as it was built.
     /// </summary>
@@ -41,6 +47,7 @@ public readonly record struct WidgetBinding
             return;
         }
 
+        ThrowIfBuildingAhead();
         var screen = Screen
             ?? throw new InvalidOperationException(
                 $"This screen was built with no bindings, and one of its widgets says text '{text}'. A "
@@ -119,9 +126,23 @@ public readonly record struct WidgetBinding
         }
     }
 
-    private ScreenBindings TheScreen(string name) =>
-        Screen
-        ?? throw new InvalidOperationException(
-            $"This screen was built with no bindings, and one of its widgets is bound to '{name}'. "
-            + "A screen whose file names a view model is built with the bindings of that view model.");
+    private ScreenBindings TheScreen(string name)
+    {
+        ThrowIfBuildingAhead();
+        return Screen
+            ?? throw new InvalidOperationException(
+                $"This screen was built with no bindings, and one of its widgets is bound to '{name}'. "
+                + "A screen whose file names a view model is built with the bindings of that view model.");
+    }
+
+    private void ThrowIfBuildingAhead()
+    {
+        if (BuildingAhead)
+        {
+            throw new InvalidOperationException(
+                $"A widget kind read its binding in {nameof(WidgetType.StateFrom)} and answers false to "
+                + $"{nameof(WidgetType.StateReadsTheViewModel)}, so its state is made where there is no view model "
+                + $"to read. Bind the state in {nameof(WidgetType.Bind)} instead, or answer true.");
+        }
+    }
 }

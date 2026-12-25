@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using SDL;
 using static SDL.SDL3;
 
@@ -19,6 +20,12 @@ internal sealed unsafe partial class SpriteQueue
     private const string LineFragmentShader = "Line.frag";
 
     private readonly LineInstance[] _lines;
+
+    // Each line's own run of those segments. A line's segments share a sort key and nothing can come between
+    // them, so the frame orders and gathers a line as one item: the sixteen series of a chart are 16 items to
+    // sort and not 80,000.
+    private readonly LineRun[] _lineRuns;
+    private int _lineRunCount;
     private SDL_GPUGraphicsPipeline* _linePipeline;
     private SDL_GPUGraphicsPipeline* _sceneLines;
     private SDL_GPUTransferBuffer* _lineStaging;
@@ -39,6 +46,9 @@ internal sealed unsafe partial class SpriteQueue
         var right = _clipRight[which];
         var bottom = _clipBottom[which];
 
+        var record = LineInstance.Of(width / 2f, left, top, right, bottom, tint);
+        var taken = _lineCount;
+
         // The quad a segment is drawn as reaches half a width past each end and half a width to each side, so
         // the segment that cannot touch the clip is the one whose ends are that far outside it.
         var reach = width / 2f;
@@ -52,20 +62,32 @@ internal sealed unsafe partial class SpriteQueue
                 continue;
             }
 
-            if (_lineCount == _lines.Length)
+            if (taken == _lines.Length)
             {
                 throw new InvalidOperationException(
                     $"A frame of this renderer draws at most {_lines.Length} line segments, which it already holds.");
             }
 
-            _lines[_lineCount] = LineInstance.Of(from, to, reach, left, top, right, bottom, tint);
-            _kinds[Items] = (byte)DrawnKind.Line;
-            _slots[Items] = _lineCount;
-            _keys[Items] = KeyOf(pass, sortKey);
-            _itemsPerPass[which]++;
-            _lineCount++;
+            _lines[taken++] = record.Between(from, to);
         }
+
+        if (taken == _lineCount)
+        {
+            return;
+        }
+
+        _lineRuns[_lineRunCount] = new LineRun(_lineCount, taken - _lineCount);
+        _kinds[Items] = (byte)DrawnKind.Line;
+        _slots[Items] = _lineRunCount;
+        _keys[Items] = KeyOf(pass, sortKey);
+        _itemsPerPass[which]++;
+        _lineRunCount++;
+        _lineCount = taken;
     }
+
+    // Where a line's segments begin among the frame's, and how many of them the clip left.
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct LineRun(int First, int Segments);
 
     // A submitted copy can still read staging, and earlier draws can still read the records. Cycle both
     // writes, as the sprite records are cycled: each frame replaces the whole prefix its draws will read.

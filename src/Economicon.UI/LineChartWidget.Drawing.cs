@@ -130,15 +130,30 @@ public sealed partial class LineChartWidget
         _report = new ChartReport(held, read, drawn, 0);
     }
 
+    // A reduction is written oldest first, so its ends are its range of ticks. Its values are finite, which a
+    // series sees to, so they are compared plainly and in locals: over a chart's 80,000 points that is a fifth
+    // of what Math.Min and Math.Max into the fields cost (work/m5-charts/progress.md, 2026-12-25).
     private void TakeTheRangeOf(ReadOnlySpan<ChartPoint> reduced)
     {
-        foreach (var point in reduced)
+        if (reduced.IsEmpty)
         {
-            _lowestValue = Math.Min(_lowestValue, point.Value);
-            _highestValue = Math.Max(_highestValue, point.Value);
-            _oldestTick = Math.Min(_oldestTick, point.Tick);
-            _newestTick = Math.Max(_newestTick, point.Tick);
+            return;
         }
+
+        _oldestTick = Math.Min(_oldestTick, reduced[0].Tick);
+        _newestTick = Math.Max(_newestTick, reduced[^1].Tick);
+
+        var lowest = _lowestValue;
+        var highest = _highestValue;
+        foreach (ref readonly var point in reduced)
+        {
+            var value = point.Value;
+            lowest = value < lowest ? value : lowest;
+            highest = value > highest ? value : highest;
+        }
+
+        _lowestValue = lowest;
+        _highestValue = highest;
     }
 
     // Reducing to another width reads every point of every series and may grow the buffers, so it belongs to

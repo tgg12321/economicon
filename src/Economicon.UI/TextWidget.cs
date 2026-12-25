@@ -10,6 +10,7 @@ namespace Economicon.UI;
 public sealed class TextWidget
 {
     private readonly int _ownPixelSize;
+    private readonly IFontFace _ownFace;
     private LaidOutGlyph[] _glyphs;
     private char[] _characters;
     private int _length;
@@ -27,6 +28,7 @@ public sealed class TextWidget
         _asText = text;
         _glyphs = new LaidOutGlyph[text.Length];
         _ownPixelSize = pixelSize;
+        _ownFace = face;
         Face = face;
         PixelSize = pixelSize;
     }
@@ -55,7 +57,7 @@ public sealed class TextWidget
     /// </summary>
     public string? BoundTo { get; internal set; }
 
-    public IFontFace Face { get; }
+    public IFontFace Face { get; private set; }
 
     /// <summary>
     /// The size the text is laid out and drawn at: what the style of its widget asks for, or the size it was
@@ -98,19 +100,25 @@ public sealed class TextWidget
 
     internal void MakeStale() => _stale = true;
 
+    internal void WriteShownText(ShownText into, bool theStyleSizesIt) =>
+        into.Add(_characters.AsSpan(0, _length), _ownPixelSize, theStyleSizesIt);
+
     /// <summary>
-    /// Lays the text out at the size its style asks for, or at its own where the style asks for none. A size
-    /// that moved makes the text stale, so the layout after a theme change lays it out again.
+    /// Lays the text out at the size its style asks for and in the face its screen is drawn in, or at its own
+    /// where there is none. A size or a face that moved makes the text stale, so the layout after a theme
+    /// change lays it out again.
     /// </summary>
-    internal void DrawAt(int? pixelSize)
+    internal void DrawAt(int? pixelSize, IFontFace? face)
     {
         var size = pixelSize ?? _ownPixelSize;
-        if (size == PixelSize)
+        var drawnIn = face ?? _ownFace;
+        if (size == PixelSize && ReferenceEquals(drawnIn, Face))
         {
             return;
         }
 
         PixelSize = size;
+        Face = drawnIn;
         _stale = true;
     }
 

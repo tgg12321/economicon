@@ -24,6 +24,7 @@ public sealed partial class WidgetTree
     public void Clear()
     {
         Screen = null;
+        _waitingToBeBound = null;
         Array.Clear(_states, 0, Count);
         Array.Clear(_ids, 0, Count);
         _named.Clear();
@@ -47,5 +48,42 @@ public sealed partial class WidgetTree
 
     // Set by the library that built the screen's widgets into this tree: a tree emptied afterwards shows no
     // screen again (Clear).
-    internal void NowShowing(NamespacedId screen) => Screen = screen;
+    internal void NowShowing(NamespacedId screen)
+    {
+        _waitingToBeBound = null;
+        Screen = screen;
+    }
+
+    // The screen whose widgets are in this tree and hold no values yet, or null: a frame drawing them would
+    // show blanks, so it is refused until the screen is bound (BuiltScreen.Bind) or the tree is emptied.
+    private BuiltScreen? _waitingToBeBound;
+
+    internal void WaitToBeBound(BuiltScreen built) => _waitingToBeBound = built;
+
+    internal void ThrowIfNotWaitingFor(BuiltScreen built)
+    {
+        if (!ReferenceEquals(_waitingToBeBound, built))
+        {
+            throw new InvalidOperationException(
+                $"Screen '{built.Screen}' cannot be bound in this tree: it was bound already, or the tree was "
+                + "emptied or built into again since. Build the screen again to show it again.");
+        }
+    }
+
+    // The state of a widget added without one because its kind reads the view model to make it.
+    internal void TakeTheState(int widget, object? state)
+    {
+        _states[widget] = state;
+        TellTheKindItWasRestyled(widget);
+    }
+
+    private void ThrowIfWaitingToBeBound()
+    {
+        if (_waitingToBeBound is { } built)
+        {
+            throw new InvalidOperationException(
+                $"Screen '{built.Screen}' is built in this tree and not bound yet, so its widgets hold no values "
+                + $"to draw. Call {nameof(BuiltScreen)}.{nameof(BuiltScreen.Bind)} on the frame thread first.");
+        }
+    }
 }

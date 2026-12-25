@@ -16,6 +16,7 @@ namespace TestMod.Presentation;
 public sealed class OrderSlip
 {
     private readonly LaidOutGlyph[] _glyphs;
+    private readonly IFontFace _ownFace;
 
     private int _laidOutRevision = -1;
     private int _laidOutWidth = -1;
@@ -33,6 +34,7 @@ public sealed class OrderSlip
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(mostCharacters);
 
+        _ownFace = face;
         Face = face;
         PixelSize = pixelSize;
         Editable = new EditableText(mostCharacters);
@@ -46,7 +48,7 @@ public sealed class OrderSlip
     public EditableText Editable { get; }
 
     /// <summary>The face the slip's line is laid out in.</summary>
-    public IFontFace Face { get; }
+    public IFontFace Face { get; private set; }
 
     /// <summary>How tall the slip's line is laid out, in pixels.</summary>
     public int PixelSize { get; }
@@ -63,6 +65,20 @@ public sealed class OrderSlip
     /// to the layout.
     /// </summary>
     public bool Stale(int width) => _laidOutRevision != Editable.Revision || _laidOutWidth != width;
+
+    /// <summary>
+    /// Takes the face the screen is drawn in, or goes back to the slip's own where there is none: a theme may
+    /// have brought another font, and glyphs named by the old one would draw as other letters.
+    /// </summary>
+    internal void DrawIn(IFontFace? face)
+    {
+        var drawnIn = face ?? _ownFace;
+        if (!ReferenceEquals(drawnIn, Face))
+        {
+            Face = drawnIn;
+            MakeStale();
+        }
+    }
 
     /// <summary>
     /// Lays the order out inside <paramref name="width"/>. Nothing is allocated: the glyphs are written into

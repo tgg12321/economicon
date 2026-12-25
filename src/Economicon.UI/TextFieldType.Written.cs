@@ -48,6 +48,8 @@ internal sealed partial class TextFieldType
         }
     }
 
+    protected internal override bool StateReadsTheViewModel => false;
+
     protected internal override object StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {

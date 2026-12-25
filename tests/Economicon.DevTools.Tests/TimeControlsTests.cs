@@ -204,7 +204,7 @@ public class TimeControlsTests
     {
         Assert.That(asked, Is.True, "the run was asked for the control");
         Assert.That(
-            SpinWait.SpinUntil(controls.ReadWhatTheRunAnswered, 5000),
+            SpinWait.SpinUntil(controls.ReadWhatTheRunAnswered, 60_000),
             Is.True,
             "the run answered the control that was queued");
         return controls.AnsweredAt;

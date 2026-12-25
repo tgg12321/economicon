@@ -68,6 +68,21 @@ public sealed partial class WidgetTree
         return type is null ? default : type.RowsOf(this, widget);
     }
 
+    /// <summary>Has every widget that draws text add what it shows to <paramref name="into"/>.</summary>
+    internal void WriteShownText(ShownText into)
+    {
+        for (var drawn = 0; drawn < _drawnCount; drawn++)
+        {
+            var widget = _drawn[drawn];
+            if (_states[widget] is not null)
+            {
+                var kind = _widgets[widget].Kind;
+                into.StartAWidget(_types.IdOfKind(kind), _widgets[widget].StyleClass);
+                _types.TypeOf(kind)!.WriteShownText(this, widget, into);
+            }
+        }
+    }
+
     /// <summary>
     /// Has a widget's kind report the state an agent reads it by into <paramref name="state"/>. A container
     /// the tree lays out itself and no kind serves reports nothing of its own, bar a scroll container, whose

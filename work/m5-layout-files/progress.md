@@ -1564,3 +1564,147 @@ attempts, with a limit for each stage: opening may cost 6 times as much per widg
 PC under six agents: sound, opening 2 to 4 times over 24 runs and reading 0.2 to 0.9; with every holder looking through the
 whole screen again, opening 7.0 to 8.0 (2 of 2 red); with every nesting check doing so, reading 3.3 to 4.6 (2 of 2 red).
 The limits are the test's own, not goal.md's: its frame budgets are T10's and stay as they are.
+
+## 2026-12-24 - T10: measured on the quiet PC; the opening frame is at its limit, so T10 stays open (orchestrator)
+
+**Conditions.** `main` at `cb31560b`, Release, 23:36 to 23:46, owner away nine hours, no game, every agent paused, 3 % of
+the PC in use, inside the agent job (16 logical processors), Direct3D 12.
+
+`econ bench engine --only engine:screen-open-under-load --json`, three passes:
+
+| | 1 | 2 | 3 | limit |
+|---|---|---|---|---|
+| slowest frame, ms | **13.921** | 12.844 | 11.937 | 13.9 |
+| screen open after the request, ms | 204.8 | 202.9 | 201.9 | 250 |
+
+The opening time is met. The slowest frame is one frame, the one the screen opens on (over
+the limit in the first pass only; 6.1 MB allocated over the pass); the 99th percentile is 0.76 to 0.81 ms. One pass in three is over by 0.02 ms, so the budget is not held and no baseline was recorded:
+a first baseline of a scene that fails would be wrong. What is left is making that one frame cheaper.
+
+## 2026-12-25 - T10: the frame a screen opens on no longer builds it (held-measurements)
+
+**What the frame spent its time on.** Timed stage by stage in Release with other agents at work, runs of 18.4 and 18.0 ms
+that no collection landed in: `ScreenLibrary.Open` 12.9 to 13.3 ms, the first layout 2.4 to 2.5, the first draw list
+1.2 to 1.3, a second layout and draw list of the same frame 0.4, the table load 0.2. About 12 ms of it is the runtime
+compiling the opening's 29 methods on their first call, and the frame thread allocates 6.08 MB. In other runs a
+collection landed inside `Open` and added 26 to 326 ms.
+
+**What changed.** The scene's reading thread now also builds the widgets, into a tree no frame uses, and a frame takes the
+finished tree whole. The scene also laid out and drew the screen twice on that frame; it does so once now, as every other
+frame does. `ScreenLibrary.Open` needed no code: it touches only the tree it is given, its summary now says a game may
+call it on the loading thread for a tree no frame uses yet, and
+`ScreenLoadThreadTests.Open_IntoATreeOfItsOwnOnTheLoadingThread_...` holds it to the same picture. A screen bound to a view
+model that a frame is changing is still opened on the frame's thread, because binding reads the view model; nothing here
+makes that case cheaper. `RunFrame_TheFrameTheScreenOpensOn_...` was red at 6,077,944 bytes on the opening frame against
+64 KB.
+
+**Chosen over** building over several frames (the tree adds a parent's children in one go and would need a half-built state
+that is not drawn) and compiling the opening ahead by opening a small screen first (it hides the cost and leaves the
+6 MB on the frame).
+
+**Before and after, not quiet-PC numbers.** Ten pairs in alternation, inside the agent job, other agents working:
+
+| | before | after |
+|---|---|---|
+| the opening frame, ms | 13.3 to 61.4, median 29.0 | 3.2 to 6.1, median 4.1 |
+
+The slowest *other* frame of a run went from 1.7 to 71 ms in both builds with no collection in the slowest, so a pass still
+fails on a busy PC and its overall maximum says nothing there. Building took 11 to 17 ms on the reading thread in six of the
+eight earlier runs that reported it and more in two; it counts towards the 250 ms, which was over in most runs of both builds here.
+
+**Still to run on the quiet PC** (T10 stays open, no baseline recorded):
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:screen-open-under-load --json`, three
+times. Read `maximumNanoseconds` against 13,900,000 and `counts.openNanoseconds` against 250,000,000.
+`counts.openingFrameNanoseconds` and `counts.buildNanoseconds` are new: the opening frame alone, and what was moved off it.
+
+## 2026-12-25 - T10: a bound screen is built off the frame too (held-measurements)
+
+Supersedes the entry above where it says a bound screen must open on the frame's thread and the engine needed no code.
+
+**What changed.** `ScreenLibrary.Build` makes every widget on any thread and reads no view model; `BuiltScreen.Bind`, on
+the frame thread, binds them, reads each value as it is then and has the tree show the screen. `Open` is the two in one call.
+A tree built and not yet bound refuses to be laid out or drawn, so no frame can show blanks. A kind says with
+`WidgetType.StateReadsTheViewModel` whether its state needs the view model; true is the default, so a mod's existing kind
+is made on the frame thread as before. Tables, lists and charts stay there too, because they are made over the view
+model's rows or series; a screen of thousands of *those* still makes their states in `Bind`. The methods say which thread
+may call each and that one `IFontFace` may not be used from two threads at once.
+
+**The scene.** 4,760 of its 5,000 widgets (every text widget; the other 240 are its column and rows) show one of five
+live values, and one value moves every frame, so 952 widgets change in a frame. The screen has a font face of its own.
+
+**Is the first binding still the runtime compiling methods?** Yes in a development build, no in the build games ship as.
+Stages of the opening frame, Release, three runs and four, with other agents working:
+
+| ms | development build | of it compiling | NativeAOT |
+|---|---|---|---|
+| bind | 8.4, 19.3, 9.4 | 7.0, 15.0, 8.1 (14 methods) | 1.1, 0.6, 0.5, 0.5 |
+| first refresh, layout and draw list | 4.0, 7.8, 5.9 | 2.8, 3.8, 3.9 (13 methods) | 1.0, 1.2, 0.9, 1.1 |
+| binding the same screen again | 0.3 to 0.8 | 0 | 0.3 to 0.8 |
+
+**Remedy: none in the engine.** The shipped build has the remedy already (design doc, *Shipping compilation*), so both builds are
+measured instead. Chosen over compiling the binding ahead in `Build` (`RuntimeHelpers.PrepareMethod` over a list of methods
+to keep in step, for development runs only) and over opening a small screen first (it hides the cost from the measurement).
+
+**Before and after, not quiet-PC numbers.** The bound scene, `Open` on the frame against the split, ten rounds in alternation
+of all four, inside the agent job, other agents working. The opening frame, table load included:
+
+| ms | `Open` on the frame | built off it |
+|---|---|---|
+| development build | 18.5 to 421.4, median 30.5 | 9.6 to 72.2, median 14.7 |
+| NativeAOT | 2.6 to 152.5, median 7.9 | 1.6 to 4.8, median 2.4 |
+
+So on this busy PC five of ten development passes had an opening frame over 13.9 ms and no NativeAOT one did. The slowest *other*
+frame of a pass reached 195 ms, so a pass's overall maximum says nothing here. The screen opened within 250 ms in 3 of 10
+development passes and 10 of 10 NativeAOT ones. The opening frame allocates 1.1 MB (room for each value's characters and
+glyphs); `RunFrame_TheFrameTheScreenOpensOn_TakesATree...` now allows 1.4 MB where it allowed 64 KB, because the
+widgets it opens are bound now; building them on the frame too costs 2,045,880 bytes in the same tree and more in a new one.
+
+**Still to run on the quiet PC** (T10 stays open, no baseline recorded), three times each:
+
+- the development build:
+  `dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:screen-open-under-load --json`
+- the build games ship as: `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true -o artifacts/econ-aot`
+  once, then `artifacts/econ-aot/econ.exe bench engine --only engine:screen-open-under-load --json`
+
+Read `maximumNanoseconds` against 13,900,000 and `counts.openNanoseconds` against 250,000,000. `counts.bindNanoseconds` is
+new: the binding alone, inside `counts.openingFrameNanoseconds`.
+
+Declared public API: `ScreenLibrary.Build`, `BuiltScreen` and `WidgetType.StateReadsTheViewModel`, so a game and a mod reach
+the split through the same calls.
+
+## 2026-12-25 - T10: a reloaded screen's button gave the old screen's command (held-measurements)
+
+**The review's bug.** `BoundValues` kept a command by its widget's index and serial, and every tree counts serials from the start.
+A screen built again into a new tree and bound through the same `BoundValues` had the old button's entry match first: the
+button said Cool and a click ran `warm`. An entry now keeps its tree and `Clicked` passes over those of another.
+`Clicked_AButtonOfAReloadedScreenInATreeOfItsOwn_...` was red at warmth 1 against -1.
+
+**Anything else kept that way?** No. Every use of `WidgetHandle` in `src`, `samples` and `testmods` was looked at: what is hovered,
+pressed, held and focused is a field of the tree itself; a tooltip's and a chart note's owner is in the state of a widget of the
+tree it is asked of. Shown texts and truths, `Says`, `Fills` and the charts keep the widget objects, not numbers.
+
+**One `BoundValues` for each building of a screen**, now said on the class and on `BuiltScreen.Bind`: a reused one keeps the old
+widgets alive and refreshes them every frame. Chosen over a call that drops one tree's bindings, because the texts, truths and
+charts do not know their tree and a new object already does it.
+
+**The allocation limit is 1.4 MB**, not 2 MB, which let a rebuild on the frame into the same tree pass: red at 2,045,880 bytes with
+that put in by hand, 1,089,704 as written.
+
+**Follow-up, not done:** about 390 KB of that is the list of bound texts doubling as it fills, of which about 115 KB is needed. Sizing
+it up front needs a count passed through `ScreenBindings`, which hides the view model's type, so it is more than one line.
+
+## 2026-12-25 - T10: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+Three passes a build, a screen whose 4,760 values are bound to a live view model, built off the frame thread and bound on it:
+
+| Build | Slowest frame (at most 13.9 ms) | Screen open after the request (at most 250 ms) |
+|---|---|---|
+| Development | 9.65, 11.67, 9.25 ms | 200, 186, 199 ms |
+| The one games ship as | 1.64, 2.07, 1.59 ms | 50, 51, 50 ms |
+
+First baseline recorded over five quiet runs (`benchmarks/baselines.jsonl`: one new line a scenario, nothing stored before was changed), and the pass after it exited 0.
+The figures hold for a screen built with `ScreenLibrary.Build` off the frame thread. One opened whole on the frame thread with
+`Open` was 13.92, 12.84 and 11.94 ms in the window before (unbound), so a very big screen should use the split.

@@ -227,8 +227,8 @@ public partial class GameHostTests
             round++)
         {
             var (savingAgain, drawingAgain) = DrawByTurns(host, settings, engine, file);
-            saving = Quieter(saving, savingAgain);
-            drawingOnly = Quieter(drawingOnly, drawingAgain);
+            saving = Quieter(saving, savingAgain, 99);
+            drawingOnly = Quieter(drawingOnly, drawingAgain, 99);
         }
 
         var addedToTheMiddlingFrame = Added(saving, drawingOnly, 50);
@@ -253,8 +253,8 @@ public partial class GameHostTests
     private static double Added(FrameTimes saving, FrameTimes drawingOnly, int percent) =>
         saving.AtPercent(percent) - drawingOnly.AtPercent(percent);
 
-    private static FrameTimes Quieter(FrameTimes one, FrameTimes other) =>
-        other.AtPercent(99) < one.AtPercent(99) ? other : one;
+    private static FrameTimes Quieter(FrameTimes one, FrameTimes other, int percent) =>
+        other.AtPercent(percent) < one.AtPercent(percent) ? other : one;
 
     // One round: as many frames that save as frames that do not, a turn of each at a time. The last save of a
     // turn is finished before the next begins, so none of it lands in frames that save nothing.

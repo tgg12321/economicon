@@ -22,7 +22,7 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     {
         var table = tree.StateOf<TableWidget>(widget);
         ref readonly var style = ref tree.StyleOf(widget);
-        table.DrawAt(style.Height, style.FontSize);
+        table.DrawAt(style.Height, style.FontSize, tree.Face);
         table.LayOut(tree.RectangleOf(widget), clip);
         return table.CellTextsRebuilt;
     }
@@ -159,6 +159,9 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
                 $"A table's column is this wide, and this one is column {column} of it.");
         }
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TableWidget>(widget).WriteShownText(into, theStyleSizesIt: true);
 
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<TableWidget>(widget).MakeEverythingStale();

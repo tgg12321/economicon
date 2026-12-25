@@ -1970,3 +1970,11 @@ the whole test process past 10 s ends the wait without looking again. Audio test
 
 **Merging main.** `ContentCommand` now runs the sound check and the screens check in one stage (`TheDefsOf`), with the
 sound half in `ContentCommand.Sound.cs`.
+
+## 2026-12-25 - After the goal: a long track is held to a short one, not to a number of bytes
+The first Mac run with music in it (51765688128) had `Ready_OverATrackFarLongerThanItsRing_...` red: 1.50 MB held against a limit of
+1.05 MB that was measured on Windows alone. A probe on macOS ARM64 read a steady 1.25 to 1.41 MB, four tracks in a row, no more at the
+end than half way through and all given back on dispose; Windows x64 reads 0.79 MB. So the track is not at fault and its fixed cost
+differs by machine. The test now compares it with a short looping track that has given as many frames, and its own end with its own
+half way, each within one ring (256 KB). With every decoded block kept it was red, 5.2 MB over. Green on macOS ARM64 five times, and
+the whole project three times (run 51776690877). **Owner review: this replaces a fixed limit of 1.05 MB; no other limit moved.**

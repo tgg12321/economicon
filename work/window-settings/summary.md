@@ -8,9 +8,11 @@
 
 **Before you merge:**
 - Fullscreen was only tried on Windows; Mac and Linux are untested
-- Three speed numbers still need a quiet PC and are not measured yet
 
 ## Details
+
+**T9 is done (2026-12-25): measured on the quiet PC, inside every budget; the numbers are the last entry of progress.md. What this
+summary says below about T9 being open is from before that.**
 
 ### What was built
 

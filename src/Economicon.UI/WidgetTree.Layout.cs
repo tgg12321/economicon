@@ -83,6 +83,7 @@ public sealed partial class WidgetTree
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(widthInPixels);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(heightInPixels);
+        ThrowIfWaitingToBeBound();
 
         unchecked
         {
@@ -171,8 +172,12 @@ public sealed partial class WidgetTree
 
         for (var drawn = 0; drawn < _drawnCount; drawn++)
         {
+            // A widget still waiting for its state has laid nothing out that could be stale.
             var widget = _drawn[drawn];
-            _types.TypeOf(_widgets[widget].Kind)!.MakeStale(this, widget);
+            if (_waitingToBeBound is null || _states[widget] is not null)
+            {
+                _types.TypeOf(_widgets[widget].Kind)!.MakeStale(this, widget);
+            }
         }
 
         StaleSweeps++;

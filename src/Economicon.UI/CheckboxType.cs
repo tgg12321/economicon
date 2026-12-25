@@ -24,7 +24,7 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var checkbox = tree.StateOf<CheckboxWidget>(widget);
-        checkbox.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        checkbox.Label.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         checkbox.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
@@ -76,6 +76,8 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
 
     protected internal override BoundKind? ShowsBoundValue => BoundKind.Truth;
 
+    protected internal override bool StateReadsTheViewModel => false;
+
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
@@ -90,6 +92,9 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
         binding.Shows(box);
         binding.Says(box.Label);
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<CheckboxWidget>(widget).Label.WriteShownText(into, theStyleSizesIt: true);
 
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<CheckboxWidget>(widget).Label.Text;

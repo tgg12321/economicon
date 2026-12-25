@@ -94,10 +94,16 @@ public sealed partial class ScreenLibrary
             return;
         }
 
-        _loaded = new Loaded(
-            [.. screens.Select(static screen => screen.Screen).OrderBy(static screen => screen.Id)],
-            [.. widgets.Select(static read => read.Widget)]);
+        Publish(screens, widgets);
     }
+
+    // Written whole and at once: a screen may be built on another thread while a load publishes the next set.
+    private void Publish(List<BoundScreen> screens, List<(BoundDef Def, PackWidget Widget)> widgets) =>
+        Volatile.Write(
+            ref _loaded,
+            new Loaded(
+                [.. screens.Select(static screen => screen.Screen).OrderBy(static screen => screen.Id)],
+                [.. widgets.Select(static read => read.Widget)]));
 
     // The stage walks the defs once per thing it checks - what each def wrote, then the screens and holders
     // they name, then their bindings - so what it found comes out grouped by check and not by where it is.

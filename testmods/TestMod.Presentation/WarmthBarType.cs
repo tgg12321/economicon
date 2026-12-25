@@ -90,6 +90,12 @@ public sealed class WarmthBarType : WidgetType
     }
 
     /// <summary>
+    /// A bar reads nothing of the view model, so it is made with the rest of the screen on whatever thread
+    /// builds it and costs the frame that shows the screen nothing.
+    /// </summary>
+    protected override bool StateReadsTheViewModel => false;
+
+    /// <summary>
     /// The bar one widget of this kind keeps, built from the warmth its own def type wrote and from the font
     /// the screen opened with. Called only after a load that reported nothing, so the entry is one of the
     /// mod's own def type and its warmth is one a bar can be full at.
@@ -103,8 +109,23 @@ public sealed class WarmthBarType : WidgetType
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        tree.StateOf<WarmthBar>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        var bar = tree.StateOf<WarmthBar>(widget);
+        bar.DrawIn(tree.Face);
+        bar.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
+    }
+
+    /// <summary>
+    /// Adds the bar's text, so a switch to another look has its glyphs ready as it has those of the engine's
+    /// own kinds.
+    /// </summary>
+    protected override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(into);
+
+        var bar = tree.StateOf<WarmthBar>(widget);
+        into.Add(ShownText.NumberCharacters, bar.PixelSize, theStyleSizesIt: false);
     }
 
     /// <summary>
