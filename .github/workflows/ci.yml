@@ -1002,6 +1002,73 @@ jobs:
             ${{ runner.temp }}/sample-captures/sample-linux-x64-aot-modded.*
             ${{ runner.temp }}/sample-captures/sample-linux-x64-modded.*
           if-no-files-found: error
+      # The sample screen as a game ships it (work/m5-sample-screen/goal.md, *Done when*, "The native build
+      # works"). Publication with NativeAOT holds it to the trimming and ahead-of-time warnings every warning
+      # in this repository is held to, and the capture below runs the published binary itself, so a publish
+      # that builds and cannot draw the screen is a red job and not a surprise in a game. One of the goal's
+      # five cases: the other four are drawn by the check job on every machine, and what this job is for is
+      # the build, not the fifth size.
+      - name: Build the sample screen for the regular runtime
+        run: dotnet build samples/SampleScreen.Run -c Release --nologo
+      - name: Publish the sample screen with NativeAOT
+        run: |
+          dotnet publish samples/SampleScreen.Run -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/sample-screen-aot"
+          ls -l "$RUNNER_TEMP/sample-screen-aot"
+      # Both builds draw the full HD case into one folder, at the helper's own specification - the one that
+      # case's reference picture is taken at - and the published binary's four files carry the word `aot`
+      # before the case, so the two builds' pictures and reports sit side by side for the comparisons and the
+      # upload. Each step runs whatever the one before it did, as in the check job: a build that cannot draw
+      # must be reported even when the other failed first.
+      - name: Capture the full HD sample screen on the regular runtime
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-screen-capture.ps1"
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case fullhd -Into "$RUNNER_TEMP/screen-captures"
+      # Run from the published output, which is also the working directory: the sample looks for its packs,
+      # fonts and notices beside itself, so a file publication did not copy cannot be taken from the checkout
+      # instead, and the native libraries the run loads are the published ones.
+      - name: Capture the full HD sample screen as a native binary
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        working-directory: ${{ runner.temp }}/sample-screen-aot
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-screen-capture.ps1"
+          -Sample "$RUNNER_TEMP/sample-screen-aot/SampleScreen.Run"
+          -Case fullhd -Build aot -Into "$RUNNER_TEMP/screen-captures"
+      # The native picture against this machine's own committed reference, through the helper the check job
+      # uses: the build games ship as is held to the same stored bytes as every other build on this system.
+      - name: Compare the native screen capture with its reference
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case fullhd -Build aot -Captures "$RUNNER_TEMP/screen-captures"
+      # And against what the regular runtime drew in this same run, picture and report: the fields a picture
+      # cannot show - the backend, the screen and packs it opened, the widgets it laid out, the tick shown,
+      # what the frame drew and what its text drawing did - have to agree too, while times, paths, how many
+      # frames the run drew and what its last frame laid out again are allowed to differ.
+      - name: The two builds drew and reported the same screen
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-builds.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case fullhd -Build aot -Captures "$RUNNER_TEMP/screen-captures"
+      # One artifact holding both builds' pictures, both reports, what the runs printed and every comparison
+      # result. The name carries the build, so this download sits beside the check job's capture of this same
+      # system and case rather than over it.
+      - name: Upload the screen captures of both builds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-linux-x64-aot-fullhd
+          path: |
+            ${{ runner.temp }}/screen-captures/screen-linux-x64-aot-fullhd.*
+            ${{ runner.temp }}/screen-captures/screen-linux-x64-fullhd.*
+          if-no-files-found: error
 
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.
