@@ -152,6 +152,34 @@
       ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges"
+    },
+    {
+      "id": "T10",
+      "title": "Write every setting's ID once, whatever order it was declared in",
+      "acceptance": [
+        "A setting declared after the file was read, whose kept value was never placed, appears exactly once in the written file, and the value the player set that run is what a fresh registry reads back.",
+        "A kept value for a setting the registry now declares is placed rather than written back beside it, so a mod's saved value is in force in the run that declares it without the game having to place it at the right moment.",
+        "A setting nothing declares even now is still kept and written back untouched (the existing proof stays green).",
+        "Each of the above fails when the fix is reverted."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Prove a rebound key for an action no loaded pack names does not act",
+      "acceptance": [
+        "A test rebinds an action no pack of the load declares and shows the key does not resolve or fire in that run.",
+        "The test fails when the guard in InputBindings.Rebinding.cs that skips such an action is removed (mutating it to accept every action turns the test red)."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

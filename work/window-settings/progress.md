@@ -457,8 +457,8 @@ into the file under `bindings`, as the action's ID and the key's name, sorted by
 
 **The language as a setting.** `TextLibrary.UseTheLanguageSetting(settings, file)` declares
 `economicon:language` over the languages the loaded packs brought, takes whatever the file was holding for
-it, and puts the chosen language in use. `Economicon.UI` already reached `Economicon.Platform`, so the
-setting is declared where the languages are known.
+it, and puts the chosen language in use. `Economicon.UI` takes a reference on `Economicon.Platform` for this (added
+by this task), so the setting is declared where the languages are known.
 
 **A value for a setting nothing has declared yet is no longer lost.** This was a real gap, not an addition:
 the reader logged such a value and dropped it, so the next save took a missing mod's choices with it, and the
@@ -787,3 +787,60 @@ the engine's own driven screens are: no program draws it in a window yet. A rese
 would need `PlayerSettings.Reset` per setting, which T7 left without a call of its own. The display's text
 shows the option the setting holds (the screen's name and where it sits) rather than the name alone, which is
 what `Display.Name` is documented for.
+
+---
+
+## 2026-12-25 — Adversary round 1 (commit adcb001f)
+
+**Verdict: FIX FIRST.** The full check was green on this PC before the review (`check.ps1 -Full`: build 48.0s,
+all tests 690.3s, guard scan 6.0s, GREEN in 744.4s; the only notes are the five `PublicAPI.Unshipped.txt`
+changes, each with its reason in the task entries). The adversary re-ran the fast check (GREEN in 156.5s) and
+the slow tests of everything the goal changed, all green, and reported two blocking findings and ten notes.
+
+**Blocking finding 1 (bug) → T10.** `SettingsFile.WriteWhateverIsDeclaredNowhere`
+(`src/Economicon.Platform/SettingsFile.cs:330`) writes every ID in `_notDeclaredYet` without asking whether the
+registry declares it now. A setting declared after the file was read, when `ReadWhatIsNowDeclared()` has not
+placed its kept value, is therefore written twice - once from the registry, once from the kept value - and the
+kept value, coming last, wins on the next read. The player's change that run is silently reverted and the file
+breaks its own documented format (`docs/formats/settings-file.md`: one entry per setting). The composition is
+the one a mod reaches: `TextLibrary.UseTheLanguageSetting` is the engine's only caller of
+`ReadWhatIsNowDeclared`, so a game that declares a mod's settings after its text loads never places them. The
+adversary's three-run probe over one folder read the mod's setting back as 3 after the player set it to 7, with
+`"testmod:rows"` twice in the file. That is *A missing mod's settings are kept, and are in force again when the
+mod returns* not met, so it is a task, not a follow-up.
+
+**Blocking finding 2 (untested) → T11.** The guard in `InputBindings.Rebinding.cs:86` - only an action a pack of
+this load bound becomes a live binding - is load-bearing and untested. Mutating it to `if (true)` leaves
+`Economicon.Platform.WindowAndInput.Tests` (294), `Economicon.Host.Tests` (152), `Economicon.UI.Tests` (1679),
+`Economicon.Platform.Tests` (106) and `TestMod.Presentation.Tests` (56) all green, while the behaviour really
+changes: a rebound key for an action no loaded pack names resolves and fires. The existing test only covers the
+run after the mod returns. This is the other half of the same *Done when* item, so it is a task.
+
+**Fixed in this session (a note worth a minute):** the T5 entry said `Economicon.UI` already reached
+`Economicon.Platform`; the project reference is added by this goal. Corrected above.
+
+**Follow-ups from round 1 (not tasks; they go to the owner in the summary):**
+- The window's own state the goal added - `Window.Mode`, `Window.Place`, `Window.Display`,
+  `App.ListDisplays()` - is in no JSON: `econ info --json` has no displays and the served method list has no
+  `host:window`. The *settings* are visible through `econ settings` and `host:settings`, which is what the goal
+  asked for, so this is the cheap gap to close next.
+- A `settings.json` saved with a UTF-8 BOM (a hand edit, which the format doc invites) reads as damaged and
+  every setting falls back: `JsonDocument.Parse` over `File.ReadAllBytes` does not skip a BOM.
+- `Window.Place` is documented as what a run saves so the next opens where the player left it, and nothing
+  persists it; goal.md's saved list does not include it, so this is a doc-versus-code mismatch only.
+- `WhatWasDeclared.TheSetting` calls `PlayerSettings.List()` (sort and allocate) per lookup - nothing on a
+  frame and two settings today, but `List()` of 3000 settings costs 5.5 ms and 543 KB.
+- `SettingsFile.WriteSavesUntilStopped` clears `_failure` on the next successful save, so one refused save's
+  `IOException` can be swallowed before a caller sees it; the host retries the change either way.
+- `econ settings list` over a damaged file prints the defaults without saying the file went unread (T7 already
+  logged this).
+- goal.md's *How the owner will check it* cannot be followed as written: no runnable sample wires
+  `UsePlayerSettings` or the example screen. The nearest is
+  `dotnet run --project src/Economicon.RenderSmoke -- --host`, which does the fullscreen change and the restart
+  by itself; the summary says so.
+
+**Measurements the adversary took (Release, this PC, loaded), for the record:** `SaveAnyChange` on the calling
+thread at 3 / 30 / 300 / 3000 declared settings - median 0.001 / 0.006 / 0.032 / 0.228 ms, 99th 0.004 / 0.027 /
+0.048 / 7.451 ms, bytes per save 1 236 / 7 227 / 36 264 / 434 354. At a hundred times the engine's own three
+settings the 99th is 0.048 ms against a 13.9 ms budget. 10 000 `SaveAnyChange` calls with nothing changed
+allocate 0 bytes. These do not replace T9: they come from a loaded machine inside the test harness.
