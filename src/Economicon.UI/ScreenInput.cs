@@ -48,6 +48,11 @@ public sealed class ScreenInput
     // fills it.
     private readonly KeySet _keysTaken = new();
 
+    // Whether the window held the keyboard focus in the frame before, so that the frame it loses it can be
+    // told apart from the frames after it. A window that never had the focus - an offscreen run, a hidden
+    // one - loses none.
+    private bool _theWindowHadTheFocus;
+
     /// <summary>
     /// The window's input on <paramref name="screen"/>, read through the bindings of
     /// <paramref name="bindings"/>, cutting and pasting through <paramref name="clipboard"/>, and timed by
@@ -121,16 +126,19 @@ public sealed class ScreenInput
 
         _keysTaken.Clear();
         WidgetTheKeyboardPressed = WidgetTree.NoWidget;
+        var theFocusWasJustLost = this.TheWindowJustLostTheFocus(input);
         if (Showing && _screen.KeyboardIsTaken)
         {
             _keysTaken.AddEveryKey();
         }
 
         WhatTheKeyboardDid(input);
-        if (!Showing)
+        if (!Showing || theFocusWasJustLost)
         {
             // A screen taken out of the player's way must not still hold a button looking hovered or
-            // pressed for whenever its owner shows it again.
+            // pressed for whenever its owner shows it again, and neither must one the player has just left
+            // for another window: the system lets go of everything held when a window loses the focus, so a
+            // button still held here would read as released over the widget, which is a whole click.
             _screen.ReportThePointerLeft();
             WidgetTheClickLandedOn = WidgetTree.NoWidget;
             return new TakenInput { KeysTaken = _keysTaken };
@@ -143,6 +151,16 @@ public sealed class ScreenInput
             KeysTaken = _keysTaken,
             TextIsBeingTyped = _screen.KeyboardIsTaken,
         };
+    }
+
+    // The one frame in which the player went from this window to another one. The focus is read as a state
+    // rather than as an event because that is what the pump leaves behind, and only the change matters: a
+    // screen whose window simply never had the focus goes on taking the input injected into it.
+    private bool TheWindowJustLostTheFocus(InputState input)
+    {
+        var lost = _theWindowHadTheFocus && !input.WindowFocused;
+        _theWindowHadTheFocus = input.WindowFocused;
+        return lost;
     }
 
     private void WhatTheKeyboardDid(InputState input)

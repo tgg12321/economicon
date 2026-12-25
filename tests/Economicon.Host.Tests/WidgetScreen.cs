@@ -184,6 +184,26 @@ internal sealed class WidgetScreen : IDisposable
         Frame();
     }
 
+    /// <summary>
+    /// Gives the window the keyboard focus, as the system does when the player brings it to the front, and
+    /// pumps the one frame that answers it.
+    /// </summary>
+    public void GiveTheWindowTheFocus()
+    {
+        _host.Injection.GainFocus();
+        Frame();
+    }
+
+    /// <summary>
+    /// Takes the window's focus away, as the system does when the player goes to another window, and pumps
+    /// the one frame that answers it.
+    /// </summary>
+    public void TakeTheWindowsFocusAway()
+    {
+        _host.Injection.LoseFocus();
+        Frame();
+    }
+
     /// <summary>Holds the pointer down where it is put, and pumps the one frame that answers it.</summary>
     public void PressAt(int x, int y)
     {

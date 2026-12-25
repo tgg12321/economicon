@@ -95,6 +95,40 @@ public partial class GameHostTests
         Assert.That(screen.Input.WidgetTheKeyboardPressed, Is.EqualTo(WidgetTree.NoWidget));
     }
 
+    /// <summary>
+    /// A window the player has left for another one while holding a button down on it: the press ends where
+    /// it was, with no click. The system lets go of everything held when a window loses the focus, so
+    /// without this the release of that held button would read as a whole click over the widget and the
+    /// game would run whatever the widget is bound to while the player is somewhere else entirely.
+    /// </summary>
+    [Test]
+    public void NextFrame_WhenTheWindowLosesTheFocusWhileAWidgetIsHeld_LandsNoClickOnIt()
+    {
+        using var screen = AButtonTheWholeScreenWide();
+        screen.GiveTheWindowTheFocus();
+        screen.PressAt(5, 5);
+
+        screen.TakeTheWindowsFocusAway();
+
+        Assert.That(screen.Input.WidgetTheClickLandedOn, Is.EqualTo(WidgetTree.NoWidget));
+    }
+
+    /// <summary>
+    /// And nothing is left looking hovered or held on the screen the player walked away from.
+    /// </summary>
+    [Test]
+    public void NextFrame_WhenTheWindowLosesTheFocus_LeavesNothingHoveredOnTheScreen()
+    {
+        using var screen = AButtonTheWholeScreenWide();
+        screen.GiveTheWindowTheFocus();
+        screen.MoveTo(5, 5);
+        Assert.That(screen.Tree.IsHovered(screen.Widget), Is.True, "the widget under the pointer");
+
+        screen.TakeTheWindowsFocusAway();
+
+        Assert.That(screen.Tree.IsHovered(screen.Widget), Is.False);
+    }
+
     private static WidgetScreen AButtonTheWholeScreenWide() => new(static tree => tree.Add(
         WidgetTree.Root,
         tree.KindFor(WidgetTree.Button),
