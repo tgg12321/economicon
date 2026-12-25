@@ -6,11 +6,12 @@ using Economicon.UI;
 namespace SampleScreen.Run;
 
 /// <summary>
-/// What a command line asks a run of the sample screen for. There are two ways to run it and exactly one is
-/// asked for: a picture written to <see cref="Capture"/>, or a window. The window is hidden unless the line
-/// asks for it to be shown, because the owner plays on the machine agents work on.
+/// What a command line asks a run of the sample screen for. There are three ways to run it and exactly one
+/// is asked for: a picture written to <see cref="Capture"/>, a window, or a serve a control client drives
+/// from <see cref="Control"/>. The window is hidden unless the line asks for it to be shown, because the
+/// owner plays on the machine agents work on.
 /// </summary>
-/// <param name="Capture">The file the picture is written to, or null for a windowed run.</param>
+/// <param name="Capture">The file the picture is written to, or null where no picture was asked for.</param>
 /// <param name="Screen">The <c>pack:name</c> of the screen the run opens.</param>
 /// <param name="Tick">The tick the run must show, at the earliest.</param>
 /// <param name="Width">How wide the picture or the window is, in pixels.</param>
@@ -18,6 +19,10 @@ namespace SampleScreen.Run;
 /// <param name="Frames">The fewest frames the run draws before it reports.</param>
 /// <param name="Window">Whether the run opens a window rather than drawing offscreen.</param>
 /// <param name="Show">Whether that window is shown and the run draws on until it is closed.</param>
+/// <param name="Control">
+/// The run folder a control client finds this run through, or null for no control at all: a served run draws
+/// offscreen and goes on drawing and answering until a client stops it.
+/// </param>
 internal sealed record SampleScreenArguments(
     string? Capture,
     string Screen,
@@ -26,7 +31,8 @@ internal sealed record SampleScreenArguments(
     int Height,
     int Frames,
     bool Window = false,
-    bool Show = false)
+    bool Show = false,
+    string? Control = null)
 {
     /// <summary>The percentage a player who asked for no change leaves the interface at.</summary>
     public const int NoPlayerScaling = 100;
@@ -40,7 +46,7 @@ internal sealed record SampleScreenArguments(
 
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
-        "Usage: SampleScreen.Run (--window [--show] | --capture <file.png>)"
+        "Usage: SampleScreen.Run (--window [--show] | --capture <file.png> | --control <run folder>)"
         + " [--screen <pack:name>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--frames <whole number>] [--display-scale <whole number or numerator/denominator>]"
         + " [--player-scale <percentage>]";
@@ -149,9 +155,12 @@ internal sealed record SampleScreenArguments(
     // these is about two options at once, so none of them can be judged while the line is still being read.
     private static string? WhatTheOptionsTogetherGotWrong(SampleScreenArguments arguments)
     {
-        if (arguments.Window == (arguments.Capture is not null))
+        var ways = (arguments.Window ? 1 : 0)
+            + (arguments.Capture is null ? 0 : 1)
+            + (arguments.Control is null ? 0 : 1);
+        if (ways != 1)
         {
-            return "A run needs exactly one of --window and --capture <file.png>.";
+            return "A run needs exactly one of --window, --capture <file.png> and --control <run folder>.";
         }
 
         if (arguments.Show && !arguments.Window)
@@ -172,7 +181,9 @@ internal sealed record SampleScreenArguments(
         return null;
     }
 
-    // What was wrong with one option and its value, or null when it was read into arguments.
+    // What was wrong with one option and its value, or null when it was read into arguments. The way a run is
+    // run is read here and the picture it draws below, because one switch over every option of the line is
+    // more than this file is allowed to branch through at once.
     private static string? Read(string option, string value, ref SampleScreenArguments arguments)
     {
         switch (option)
@@ -180,11 +191,26 @@ internal sealed record SampleScreenArguments(
             case "--capture":
                 arguments = arguments with { Capture = value };
                 return null;
+            case "--control":
+                arguments = arguments with { Control = value };
+                return null;
             case "--screen" when NamesAPackAndAName(value):
                 arguments = arguments with { Screen = value };
                 return null;
             case "--screen":
                 return $"--screen needs a screen's <pack>:<name>. Got: '{value}'.";
+            default:
+                return ReadTheSpecification(option, value, ref arguments);
+        }
+    }
+
+    // What the run draws, as against how it is run: the tick it must show, how many frames it draws, how big
+    // the picture is and the two scales it is laid out at.
+    private static string? ReadTheSpecification(
+        string option, string value, ref SampleScreenArguments arguments)
+    {
+        switch (option)
+        {
             case "--tick" when TryReadWholeNumber(value, out var tick):
                 arguments = arguments with { Tick = tick };
                 return null;

@@ -176,6 +176,10 @@ jobs:
         if: ${{ matrix.captures && !cancelled() }}
         shell: pwsh
         run: dotnet build samples/SampleScene.Run -c Release --nologo
+      - name: Build the sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        shell: pwsh
+        run: dotnet build samples/SampleScreen.Run -c Release --nologo
       # One step per variant, each run whatever the step before it did: the two pictures are what the two
       # comparisons need, and a base capture that fails must not take the modded one with it. The helper
       # stops a sample that hangs after five minutes; the step bound ends a run that never got that far.
@@ -243,6 +247,23 @@ jobs:
           -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Into "$env:RUNNER_TEMP/sample-control"
           -RunFolder "$env:RUNNER_TEMP/sample-control-runs/modded"
+      # The sample screen's own program, served the same way and driven by the same client
+      # (.github/sample-screen-control.ps1): a client holds it at a tick, drives the five inputs the goal
+      # names - a click on a button, a click on a table header, Tab, an arrow key and typed text - reading the
+      # tree after each and holding the frame it came from against the frame the input's answer named, then
+      # lets the run go and drives all five again (work/m5-sample-screen/goal.md, "Input on the next frame").
+      # Run whatever the steps before it did, so a platform where injected input is broken is a red step and
+      # never a quiet skip, and out of a run folder of its own.
+      - name: Drive the sample screen's five inputs over the control API
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-control.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Into "$env:RUNNER_TEMP/screen-control"
+          -RunFolder "$env:RUNNER_TEMP/screen-control-runs/inputs"
       # Both pictures a client took of the held frame against this machine's one committed reference for that
       # variant: the window frame and the scene's own view, which are the two capture modes. A reference is
       # never named by a step and never written, so a changed picture is a red step here and a reference
@@ -317,6 +338,16 @@ jobs:
           path: |
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-modded.*
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-modded.*
+          if-no-files-found: error
+      # Everything the driven run of the sample screen left: every tree the client read, every request with
+      # the reply it got, the report the run printed and both streams. Uploaded after a failed run too, which
+      # is when an input that did not land is read out of the trees beside it.
+      - name: Upload the driven sample screen run
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-control
+          path: ${{ runner.temp }}/screen-control/screen-${{ matrix.trail }}-control.*
           if-no-files-found: error
 
   # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).

@@ -79,6 +79,25 @@ public class SampleScreenArgumentsTests
         });
     }
 
+    /// <summary>
+    /// A served run is its own way of running: it draws offscreen, so no window is asked for, and it draws
+    /// on and answers until a client stops it rather than writing a picture of its own.
+    /// </summary>
+    [Test]
+    public void Parse_WithARunFolderToServeFrom_AsksForNoWindowAndNoPicture()
+    {
+        var arguments = SampleScreenArguments.Parse(["--control", "runs/one"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.Control, Is.EqualTo("runs/one"));
+            Assert.That(arguments.Capture, Is.Null);
+            Assert.That(arguments.Window, Is.False);
+            Assert.That(arguments.Show, Is.False);
+        });
+    }
+
     [Test]
     public void Parse_WithNoScaleAsked_LaysTheScreenOutAtTheScaleOfADisplayThatScalesNothing()
     {
@@ -93,6 +112,9 @@ public class SampleScreenArgumentsTests
 
     [TestCase(new string[0], "exactly one")]
     [TestCase(new[] { "--window", "--capture", "screen.png" }, "exactly one")]
+    [TestCase(new[] { "--capture", "screen.png", "--control", "runs" }, "exactly one")]
+    [TestCase(new[] { "--window", "--control", "runs" }, "exactly one")]
+    [TestCase(new[] { "--control" }, "needs a value")]
     [TestCase(new[] { "--capture", "screen.png", "--show" }, "--show")]
     [TestCase(new[] { "--capture" }, "needs a value")]
     [TestCase(new[] { "--window", "--tick", "-1" }, "--tick")]

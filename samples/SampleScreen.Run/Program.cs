@@ -37,7 +37,7 @@ internal static class Program
         try
         {
             var report = SampleScreenRun.Draw(
-                arguments, LongestWait, content ?? SampleScreenRun.BesideTheProgram);
+                arguments, LongestWait, content ?? SampleScreenRun.BesideTheProgram, error);
             output.WriteLine(report.ToJson());
             if (report.Complete)
             {

@@ -7,6 +7,7 @@ using System.Text;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Net;
 using Economicon.Render;
@@ -110,8 +111,10 @@ internal static class SampleScreenRun
     /// The pack in that folder could not be loaded, it publishes no screen of the name asked for, its font
     /// could not be read, or a picture was asked for where one cannot be written; the message names which.
     /// </exception>
-    public static SampleScreenReport Draw(SampleScreenArguments arguments, TimeSpan longestWait, string content)
+    public static SampleScreenReport Draw(
+        SampleScreenArguments arguments, TimeSpan longestWait, string content, TextWriter error)
     {
+        ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Capture is { } destination)
         {
@@ -134,18 +137,17 @@ internal static class SampleScreenRun
         // After the host, so its atlas pages go before the renderer whose textures they are, however the
         // frames below end.
         using var screen = new DrawnScreen(view, list, glyphs, font, arguments.Scale);
+
+        // The point of each frame where the screen stands still, for a run a client drives; a run nobody
+        // drives serves nothing and pays for nothing.
+        using var served = arguments.Control is null ? null : new ServedScreen(view);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs));
 
         // After the simulation has started, which is what gives the host a command map at all: the one action
         // the screen's button gives, carrying the one step a click orders.
         host.Commands.Add(
             StepAction, SampleScreenModule.StepCommand, static payload => payload.WriteInt64(OneStep));
-        var ui = DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
-        if (arguments.Show)
-        {
-            ui = DrawUntilClosed(host);
-        }
-
+        var ui = DrawOnTheWayTheLineAsked(host, view, served, arguments, longestWait, error);
         var report = ReportOf(arguments, content, packs, host, view, ui);
         if (arguments.Capture is { } file && report.Complete)
         {
@@ -399,6 +401,64 @@ internal static class SampleScreenRun
     // The interface pass of one frame, kept as a value: a frame report's passes are a span over the host's
     // own buffer and the next frame writes over it.
     private static PassReport TheInterfacePassOf(FrameReport frame) => frame.Passes[(int)RenderPass.Ui];
+
+    // How a run goes on once the screen is showing the tick its line asked for: a shown window draws until it
+    // is closed, a served run draws and answers until a client stops it, and a capture stops here with the
+    // frame its picture is read off. The last frame of interface is what the report describes either way.
+    private static PassReport DrawOnTheWayTheLineAsked(
+        GameHost host,
+        ScreenView view,
+        ServedScreen? served,
+        SampleScreenArguments arguments,
+        TimeSpan longestWait,
+        TextWriter error)
+    {
+        var ui = DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
+        if (arguments.Show)
+        {
+            return DrawUntilClosed(host);
+        }
+
+        // A served run has a screen to serve: the two are asked for by the same option.
+        return arguments.Control is { } runFolder ? ServeUntilStopped(host, served!, runFolder, error) : ui;
+    }
+
+    // A controlled run hands its frames to a client. The screen is drawn ready before the serve opens, so
+    // the first tree a client reads holds the whole screen; from there every tick, every input and every
+    // picture is the client's to ask for. Each request runs between two frames on this thread, so nothing
+    // reads live simulation state and no second loop advances the world.
+    private static PassReport ServeUntilStopped(
+        GameHost host, ServedScreen served, string runFolder, TextWriter error)
+    {
+        var ui = new PassReport(RenderPass.Ui, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
+
+        // The screen is served after each frame the run draws, which is where it stands still: the frame
+        // itself laid it out (DrawnScreen), so an input applied here reaches the screen that frame drew and
+        // shows in the first frame begun after it.
+        var ticks = new DrivenTicks(host, Background, () => served.Serve(host.Report.HostFrame));
+        using var control = HostControl.AskedFor(
+            runFolder,
+            folder =>
+            [
+                .. HostControl.MethodsFor(ticks, host.RequestStop, folder),
+                .. ScreenControl.MethodsFor(
+                    () => served.Reads,
+                    () => served.AtMilliseconds,
+                    () => ticks.Draw(Background),
+                    new DrivenClick((_, id, at) => served.ClickAndGiveWhatIsBound(id, at))),
+            ],
+            error)
+            ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");
+        while (!host.StopRequested && control.Failed is null)
+        {
+            // Through the run and not the host: a client is told how many frames the run has drawn, and a
+            // loop drawing behind its back would leave its own out of that count.
+            ui = TheInterfacePassOf(ticks.Draw(Background));
+            control.RunWhatArrived();
+        }
+
+        return control.Failed is null ? ui : throw new InvalidOperationException(control.Failed);
+    }
 
     // A shown window draws on until it is closed. NextFrame pumps the events, so closing and resizing are the
     // host's own lifetime handling and nothing this program repeats.
