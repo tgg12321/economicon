@@ -568,6 +568,39 @@ public class WorldStateJsonTests
         return times;
     }
 
+    // A world whose one system costs more on every tick than on the one before: the three numbers then have
+    // to come from three different ticks, so an answer that read the latest tick for all of them, or took the
+    // wrong one for the middle, cannot pass.
+    [Test]
+    public void Write_ASystemWhoseTicksCostDifferentAmounts_SaysTheLatestTheMiddleAndTheLongestOfThem()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([ASystemThatCostsMoreEachTick(host)]);
+        world.Advance();
+        world.Advance();
+        world.Advance();
+
+        using var answer = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 100)));
+
+        Assert.That(
+            TimesIn(answer.RootElement),
+            Has.Member((
+                3 * StepOfTheClock * NanosecondsPerClockUnit,
+                2 * StepOfTheClock * NanosecondsPerClockUnit,
+                3 * StepOfTheClock * NanosecondsPerClockUnit)));
+    }
+
+    // The module of that world: one system which moves the test's clock on by one step more on every tick
+    // than on the tick before, so the ticks it is timed over cost 1, 2 and 3 steps.
+    private static RegisteringModule ASystemThatCostsMoreEachTick(WorldHost host) =>
+        new("test:costly", builder => builder.AddSystem(
+            new SystemDeclaration(
+                new NamespacedId("test:costing"),
+                SystemPhase.Update,
+                new ContextSystem((in SystemContext context) =>
+                    host.Time.Timestamp += (context.Tick + 1) * StepOfTheClock))));
+
     [Test]
     public void Write_ACallersOwnLimitOnTheSystemListing_WritesThatManyAndTheOneToAskNextFor()
     {

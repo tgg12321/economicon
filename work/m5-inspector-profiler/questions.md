@@ -211,3 +211,39 @@ still checks every binding a file does write.
 
 **To change it later:** `SeriesDef.Binding` would be required again and the plots would need a view model
 property each; the faults a wrong binding reports are unchanged either way.
+
+## A13 (T7, 2026-12-25): A system's middle tick is a tick it really took, not two of them averaged
+
+**Question:** What does the systems answer report as a system's middle tick time, over the ticks the world holds?
+
+**Options:** the middle reading of the ticks held, the upper of the two middles when the count is even, which
+is always a time some tick really took; or the mean of the two middles when the count is even, which is the
+textbook median but a number no tick of the run measured; or the mean of every tick held, which hides a
+system whose ticks are mostly cheap and occasionally dear - the very thing a profiler is read for.
+
+**Chosen:** the middle reading, upper of two. Every number the answer carries is then a measurement, so a
+reader comparing the middle against the worst is comparing two ticks and not a tick against an arithmetic
+result; a world holds few ticks (eight in the tools' own tests, one in a scenario run), where averaging two
+middles changes a number by less than the noise between two ticks of the same system anyway.
+
+**To change it later:** one line of the answer writer and the test that pins three differing ticks; no reader
+of the JSON would have to change, since the field keeps its name and its meaning as "the middle tick".
+
+## A14 (T7, 2026-12-25): Owner review: The profiler is refreshed by a click, not polled every frame
+
+**Question:** Does the profiler's systems listing follow the run live, as the plots do, or refresh when asked?
+
+**Options:** refresh on a click, as the inspector's listings do, which leaves the one state channel as busy as
+it was and costs a frame nothing; or poll the run like a plot, one query every so many frames, which shows
+times moving on their own but puts a third tool on a channel that answers one query at a time, so every
+developer's click waits longer; or poll only while the run is held, which shows nothing moving anyway, since
+a held run runs no tick to time.
+
+**Chosen:** a click. The goal asks for plots that update live and says nothing of the kind about the profiler,
+and the three numbers a system shows are of the ticks the world still holds - eight of them in the tools'
+tests - so they move as a block rather than drifting; a developer reading them is comparing systems, not
+watching one. It also keeps the 0-byte frame simple: nothing of the profiler runs on a frame but the frame's
+own passes, which are read off the report the host already fills.
+
+**To change it later:** the panel would gain the poll the plots have and take its turn on the channel beside
+them; the answer, the listing and the pack would not change.

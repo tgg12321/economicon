@@ -713,3 +713,126 @@ samples, so nothing of such a history is dropped before it is drawn.
   for nothing. The plots could stand down while the time controls say the run is paused.
 - The plots and the inspector share one channel, so a plot's poll and a developer's click take turns. A host
   that answered more than one query at a time would let both run without waiting.
+
+## 2026-12-25, T7: the systems by module and the frame's passes, each with its times, in a profiler view
+
+**What this is.** The tools gained a profiler panel: a Systems button with Back and Forward beside it, the
+world's systems under the module that brought each with their latest, middle and worst tick, and under them
+the passes of the frame being drawn with what recording each cost the frame thread. The systems came out of
+`systems`, a new state query answered at a tick boundary, so the panel shows exactly what
+`econ call world:query --query systems` answers; the frame's passes come off the host's own report, which
+carries them on every frame with nothing switched on.
+
+**What went in.**
+
+- `PassReport.CpuTimeToRecord`: what beginning a pass, recording its draws and ending it cost the frame
+  thread, filled by the renderer on every frame and printed in `FrameReport.ToJson` as
+  `cpuTimeToRecordMilliseconds`. The renderer already read the clock three times a pass for the fence trace;
+  the pass loop now carries the reading that ends one pass into the next, so every pass is timed in full for
+  one extra clock reading a frame (the decision record below).
+- `systems`, a new state query shape: the word on its own, as `ids`, `views` and `metrics` are, answering
+  `{"total":n,"from":k,"ticksTimed":t,"modules":[{"module":"pack:name","systems":[{"system","phase","order",
+  "latestNanoseconds","medianNanoseconds","worstNanoseconds"}]}]}`. The modules come in the order their first
+  system runs and each module's systems in run order, worked out by walking the run order and never by
+  grouping through a dictionary, so one world answers in one order on every machine. The times are the ones
+  every world already keeps for every system of every tick (`World.GetSystemTime`): nothing is switched on and
+  no clock is read to answer.
+- `HostFrameReport.Passes`, the frame's passes with their times as a game or the tools read them, and
+  `host:frame`, a control method answering the whole host frame report as JSON, so an agent reads the frame's
+  passes as numbers rather than off a widget's text.
+- `ProfilerPanel` in the tools: the systems listing, built when an answer arrives, and the frame's passes,
+  written into a buffer of its own every frame and told to their widget as characters, exactly as the
+  console's transcript is. It takes its turn on the one state channel after the inspector's click and before a
+  plot's poll, so no tool loses a click to another being answered.
+- The tools' panel grew from 2120 to 2540 logical pixels for the profiler column beside the plots, which
+  leaves it inside the 2560 of a window at the size a game runs at.
+
+**Evidence.** `GREEN` on the fast check (build, fast tests, guard scan), 208.4 s. The tests that fail if this
+breaks:
+
+- `EndFrame_AfterAFrameOfSprites_ReportsWhatEachPassCostTheFrameThreadToRecord` and the pass times in
+  `ToJson_OfAFrameReport_...` (`Economicon.Render.Tests`): every pass timed, the drawing pass over zero, the
+  passes inside the frame's own CPU time, and the JSON carrying each.
+- `Write_EverySystemOfAWorld_GroupsThemUnderTheModuleThatBroughtEach`,
+  `Write_EverySystemOfAWorld_SaysWhatItsLatestMiddleAndWorstTickCost`,
+  `Write_ASystemWhoseTicksCostDifferentAmounts_SaysTheLatestTheMiddleAndTheLongestOfThem` (three ticks of 1,
+  2 and 3 steps, so an answer that read one tick for all three numbers cannot pass - checked by breaking the
+  middle to the first reading, which turns it red) and
+  `Write_ACallersOwnLimitOnTheSystemListing_WritesThatManyAndTheOneToAskNextFor` (`Economicon.Sim.Tests`).
+- `ReasonItIsNotAQuery_*` for `systems` and the round trip of it (`Economicon.Core.Tests`).
+- `MethodsFor_Frame_AnswersEachPassOfTheFrameTheHostLastSubmittedWithWhatItCost` and the method list
+  (`Economicon.RenderSmoke.Tests`): the control method, over a real host that drew a frame.
+- `ProfilerTests` (`Economicon.DevTools.Tests`), all driven by widget ID with no graphics: the grouping, a
+  mod's system under the mod (`testmod:cataloguing` under `testmod:catalogue`), each line's phase and three
+  times, paging forward and back over a world of 203 systems, the frame's four passes in the order the frame
+  runs them, and the panel read off the widget tree.
+- `Profiler_WithTheSystemsOfTwoHundredOnShow_AllocatesNothingPerWarmedFrame`: 0 bytes over 200 frames after
+  40 warm-up frames, with the systems of a 203-system world on show and the frame's passes rewritten every
+  frame.
+
+**Looked at, not only tested.** `econ serve scenarios/idle-mod.json` stepped and then asked
+`econ call world:query --query systems`: the answer carries `engine:commands` with `engine:apply-commands`
+under it and `idle:game` with its six systems, each with its own phase, order and three times (the mod's
+`idle:trading` at 3,531,600 ns on the first tick and `idle:upgrading` at 5,100 ns on the sixth), and
+`--from 1 --limit 2` answers two systems of one module with `next: 3`. `econ content validate
+packs/economicon.devtools --json` reads `"ok":true` with the profiler's eleven new defs among its 118.
+
+### Decision: where a frame pass's time comes from (T7, 2026-12-25)
+**Options:**
+- **The CPU time the pass cost the frame thread**, from the timestamps the renderer's pass loop already takes:
+  always on, no device feature needed, and it answers "where did this frame's CPU go", which is the question a
+  profiler screen beside the systems' tick times is read for. It says nothing about what the GPU then did with
+  those commands.
+- **GPU time per pass, from the backend's timestamp queries.** SDL's GPU API grew `SDL_GPUTimestampInfo` in
+  3.6.0 - a timestamp buffer with a start and an end offset per render pass, with `SDL_GetGPUTimestampFrequency`
+  beside it and the warning that a reader "must be prepared to handle the case where the timestamp queries
+  return 0". The engine pins `ppy.SDL3-CS` 2026.1002.1, whose managed binding holds no such symbol (searched
+  the assembly's strings in this session: no `Timestamp` entry point and no occlusion query either), so this
+  would mean a package bump, a GPU buffer, a readback a frame or more later, and a path that answers 0 on
+  hardware that does not support it. The goal's own scope puts GPU timing beyond what the frame report has
+  out of this goal.
+- **Profiler zones around each pass** (`Economicon.Core.Profiler`, which the host already opens its three
+  frame stages in): no new field on the report, but a zone records nothing until a capture is switched on, so
+  the time would not be "always on" as the task asks, and reading it back means walking a ring of records by
+  name on the frame thread.
+
+**Sources:** https://wiki.libsdl.org/SDL3/CategoryGPU and https://wiki.libsdl.org/SDL3/SDL_GPUTimestampInfo,
+read in this session; the engine's pinned binding `ppy.SDL3-CS` 2026.1002.1 searched for those symbols in this
+session (none); `src/Economicon.Render/Renderer.Frames.cs:272-307`, which already times the beginning and the
+drawing of every pass for the fence trace; `src/Economicon.Host/FrameZones.cs` and
+`src/Economicon.Core/Profiler.cs` for what a zone costs when nothing is capturing; and the measurement below.
+
+**Measured:** one `Stopwatch.GetTimestamp()` costs 21.1 ns at the median on the owner's PC (17.7 ns at best,
+232.5 ns at worst over 200 rounds of 100,000 readings each, Release, while the gate was running beside it;
+the clock's frequency is 10 MHz). The pass loop read the clock 12 times a frame before this change (three a
+pass over four passes) and reads it 13 times now: carrying the reading that ends one pass into the next
+leaves one extra reading a frame, about 21 ns against a 6,900,000 ns frame, which is 0.0003% of the budget.
+A scratch program under `tmp/` ran the measurement and was deleted after it.
+
+**Chosen:** the CPU time the pass cost the frame thread, from the loop's own timestamps. It is the only one of
+the three that is always on without a device feature or a capture switch, it costs the frame one clock reading
+a frame, and it answers the question the screen is for. GPU time per pass stays a follow-up for when the
+engine takes an SDL that has it: the field is named `CpuTimeToRecord`, so a GPU time can be added beside it
+without any reader having to guess which one it was reading.
+
+**Also changed, with reasons.**
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: `PassReport.CpuTimeToRecord`, the pass's own time. Nothing
+  was removed; the record's positional constructor is unchanged, so every existing caller still compiles.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: `StateQueryShape.Systems` and `StateQuery.SystemsForm`,
+  appended to the enum rather than put beside `Views`, so no existing value was renumbered.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `HostFrameReport.Passes`, which is how a game or the tools
+  read the frame's passes without the renderer's report.
+- `tests/Economicon.DevTools.Tests/ToolsOverTheControlApi.cs`: `PanelWidth` is 2560 and not 2140, because the
+  tools' own panel is 2540 wide now that the profiler sits beside the plots.
+- `docs/formats/state-query.md`: the `systems` form, its answer, its refusal and what the three times mean,
+  beside the twelve already there.
+- `StateQueries` gained an internal `Frames`, the host's own frame report, because it is the tools' one handle
+  on the host they are open over: a game composes the tools with these queries and with nothing else of its run.
+
+**Follow-ups (not tasks).**
+- A pass's GPU time is not in the report. SDL 3.6.0 has the per-pass timestamps for it; the engine's pinned
+  binding does not, and the goal puts GPU timing out of scope.
+- The profiler's systems listing refreshes on a click rather than following the run (A14). A poll of its own,
+  taking turns with the plots, would show the times moving.
+- A world's `TimedTickCapacity` is what the three times are over, and a scenario run sets it to 1, where the
+  middle and the worst are the latest. A host that wanted a longer window would raise it at world build.
