@@ -147,7 +147,7 @@ internal sealed class Inspector
             : null;
         Showing = string.Create(
             CultureInfo.InvariantCulture, $"Showing the world at tick {_queries.AnsweredAt}");
-        Page = PageLine(answer, shape);
+        Page = PageLine(answer);
         switch (shape)
         {
             case "ids":
@@ -165,8 +165,9 @@ internal sealed class Inspector
         }
     }
 
-    // What the page is of, where it starts and how far it goes, which is the line a reader pages by.
-    private string PageLine(JsonElement answer, string? shape)
+    // What the page is of, where it starts and how far it goes, which is the line a reader pages by. The
+    // query itself says what it is of, so the shape is not said again.
+    private string PageLine(JsonElement answer)
     {
         var total = Whole(answer, "total");
         var from = Whole(answer, "from");
@@ -174,7 +175,7 @@ internal sealed class Inspector
         var next = Next is { } at ? at.ToString(CultureInfo.InvariantCulture) : "none";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{shape} {_queries.Asked}: {from} to {from + shown - 1} of {total}, next {next}");
+            $"{_queries.Asked}: {from} to {from + shown - 1} of {total}, next {next}");
     }
 
     // A store's page: the type of each column, then every row of the page behind its own row number. A

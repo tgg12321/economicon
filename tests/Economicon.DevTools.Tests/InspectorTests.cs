@@ -25,6 +25,10 @@ public class InspectorTests
     private const string Entity = "economicon.devtools:inspector-entity";
     private const string Def = "economicon.devtools:inspector-def";
 
+    // The widgets the inspector shows its answers in: the tick it is of, which part of the answer it is, and
+    // the four listings. A frame of a page lays out these and never a widget per row.
+    private const int TheInspectorsOwnWidgets = 6;
+
     // The widget def a mod patches the text of in the restyle pack beside the tools' own, which is the def
     // this test opens to see a value a mod set.
     private const string ThePatchedDef = "def/economicon.devtools:console-heading";
@@ -94,8 +98,10 @@ public class InspectorTests
 
         game.ClickAndWaitForTheAnswer(Open);
         var first = game.WhatItLaidOut(Rows);
+        var firstFrame = game.TheFrameTheAnswerArrivedOn;
         game.ClickAndWaitForTheAnswer(Forward);
         var second = game.WhatItLaidOut(Rows);
+        var secondFrame = game.TheFrameTheAnswerArrivedOn;
         var secondPage = game.WhatItShows(Page);
         game.ClickAndWaitForTheAnswer(Back);
         var backAgain = game.WhatItShows(Page);
@@ -114,6 +120,14 @@ public class InspectorTests
                 second.GlyphCount,
                 Is.LessThan(StateQueries.RowsAPage * ToolsScreen.MostCharactersALineHolds),
                 "the glyphs drawn are the page's own, not a store's");
+            Assert.That(
+                secondFrame.WidgetsLaidOut,
+                Is.LessThanOrEqualTo(firstFrame.WidgetsLaidOut).And.LessThan(TheInspectorsOwnWidgets),
+                "the frame a page deep in the store arrived on laid out the inspector's own widgets, no more");
+            Assert.That(
+                secondFrame.GlyphRunsRebuilt,
+                Is.LessThan(TheInspectorsOwnWidgets),
+                "and built that many glyph runs again, not one per row of the store");
             Assert.That(secondPage, Does.Contain("16 to 31").And.Contain("next 32"));
             Assert.That(backAgain, Does.Contain("0 to 15"), "and back again is the page before it");
         });
@@ -154,6 +168,23 @@ public class InspectorTests
                 shown,
                 Does.Contain("[testpack.devtools-restyle]"),
                 "and the field the mod patched, named by the mod's own pack");
+        });
+    }
+
+    // The inspector has one way into a world: the query the host answers between two ticks. A game that
+    // bound no writer leaves it showing nothing, which is what says nothing here reads a store itself.
+    [Test]
+    public void Inspector_OverAGameThatAnswersNoQuery_ShowsNothingAndSaysWhy()
+    {
+        using var game = WorldUnderTheTools.StartedAnsweringNoQuery();
+
+        game.ClickAndWaitForTheAnswer(WhatItHolds);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.WhatItShows(Stores), Does.Contain("Nothing"));
+            Assert.That(game.WhatItShows(Page), Does.Contain("state"));
+            Assert.That(game.WhatItShows(State), Is.EqualTo("Nothing asked yet."));
         });
     }
 

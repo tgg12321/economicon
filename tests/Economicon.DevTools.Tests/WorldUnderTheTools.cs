@@ -41,7 +41,7 @@ internal sealed class WorldUnderTheTools : IDisposable
     private readonly GameHost _host;
     private readonly World _world;
 
-    private WorldUnderTheTools(params string[] mods)
+    private WorldUnderTheTools(bool answersQueries = true, params string[] mods)
     {
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8);
@@ -56,7 +56,7 @@ internal sealed class WorldUnderTheTools : IDisposable
             // One tick, so the entity the world's own system spawns is live and in the component: the
             // inspector reads what a world holds, never what a tick is in the middle of changing.
             _world.Advance();
-            _host = TheHostOver(_world);
+            _host = TheHostOver(_world, answersQueries);
             this.Queries = new StateQueries(_host);
             this.Screen = new ToolsScreen(
                 loaded.Screens,
@@ -94,7 +94,13 @@ internal sealed class WorldUnderTheTools : IDisposable
     internal static WorldUnderTheTools Started() => new();
 
     /// <summary>The same, with <paramref name="mods"/> loaded after the tools' own pack.</summary>
-    internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods);
+    internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods: mods);
+
+    /// <summary>
+    /// The same game with no state writer bound to its session, which is a game whose composition code gave
+    /// the tools no way into its world: the inspector then shows nothing, having no other way in.
+    /// </summary>
+    internal static WorldUnderTheTools StartedAnsweringNoQuery() => new(answersQueries: false);
 
     /// <summary>
     /// Clicks one of the tools' widgets by its ID and draws frames until the run has answered whatever the
@@ -107,15 +113,27 @@ internal sealed class WorldUnderTheTools : IDisposable
             this.Screen.ClickAndGiveWhatIsBound(id, atMilliseconds: 0),
             Is.EqualTo(InputRefusal.None),
             id);
-        for (var frame = 0; frame < 1_000 && this.Queries.Waiting; frame++)
+        // At least one frame, whether or not the run was asked anything: a click the tools refused on the
+        // spot has its reason written into their widgets by the same refresh an answer is.
+        for (var frame = 0; frame < 1_000; frame++)
         {
+            var waiting = this.Queries.Waiting;
             this.Frame();
+
+            // The frame whose refresh read the answer is the one that laid the moved listings out, and so
+            // the one whose cost says what showing a page of a store took.
+            if (waiting && !this.Queries.Waiting)
+            {
+                this.TheFrameTheAnswerArrivedOn = this.WhatTheFrameCost();
+            }
+
+            if (!this.Queries.Waiting)
+            {
+                break;
+            }
         }
 
         Assert.That(this.Queries.Waiting, Is.False, "the run answered nothing in a thousand frames");
-
-        // One more frame, so what the answer moved is in the widgets a test reads.
-        this.Frame();
     }
 
     /// <summary>Types <paramref name="query"/> into the inspector's own field, as a developer would.</summary>
@@ -138,6 +156,23 @@ internal sealed class WorldUnderTheTools : IDisposable
     internal LaidOutText WhatItLaidOut(string id) =>
         this.Screen.Tree.StateOf<TextWidget>(this.Screen.Tree.WidgetOf(id)).LaidOut;
 
+    /// <summary>
+    /// What the frame the last answer arrived on cost the interface: the widgets its layout laid out again
+    /// and the glyph runs it built again, which is what grows with the rows a page shows.
+    /// </summary>
+    internal (int WidgetsLaidOut, int GlyphRunsRebuilt) TheFrameTheAnswerArrivedOn { get; private set; }
+
+    // What this frame cost, as a host's own frame report carries it (UiFrameReport). The focused widget and
+    // the hit tests are of the click, not of the page, so the two counts that grow with rows are what a test
+    // of the paging compares.
+    private (int WidgetsLaidOut, int GlyphRunsRebuilt) WhatTheFrameCost()
+    {
+        var report = UiFrameReport.Of(
+            this.Screen.Tree,
+            new Render.PassReport(Render.RenderPass.Ui, DrawCalls: 0, Batches: 0, SpritesDrawn: 0));
+        return (report.WidgetsLaidOut, report.GlyphRunsRebuilt);
+    }
+
     /// <summary>One frame of the tools: the run's answers read and the screen laid out again.</summary>
     internal void Frame()
     {
@@ -158,7 +193,7 @@ internal sealed class WorldUnderTheTools : IDisposable
     // The host the tools open over, with the world bound to it the way a game's composition code binds it:
     // its own writer answers a query, and the tick it reports is the world's. A held clock, so no tick runs
     // unasked and every answer is of the boundary the world was left at.
-    private GameHost TheHostOver(World world)
+    private GameHost TheHostOver(World world, bool answersQueries)
     {
         var host = new GameHost(
             _log,
@@ -176,7 +211,9 @@ internal sealed class WorldUnderTheTools : IDisposable
                     static (_, _, _) => 0,
                     () => world.Tick,
                     static () => 0ul,
-                    writeState: (query, page, output) => WorldStateJson.Write(world, query, page, output)),
+                    writeState: answersQueries
+                        ? (query, page, output) => WorldStateJson.Write(world, query, page, output)
+                        : null),
                 new HeldClock());
             return host;
         }
