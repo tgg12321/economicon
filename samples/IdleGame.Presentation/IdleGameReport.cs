@@ -17,7 +17,7 @@ namespace IdleGame.Presentation;
 /// <param name="Seed">The world seed the run was given, which is what makes two runs play the same game.</param>
 /// <param name="Width">How wide the window is, in pixels.</param>
 /// <param name="Height">How tall the window is, in pixels.</param>
-/// <param name="Visible">Whether the window was shown. A run on the owner's PC never shows one.</param>
+/// <param name="Visible">Whether the window was shown, which only a run asked for one is.</param>
 /// <param name="Frames">How many frames the run drew, counted as the host counts its own.</param>
 /// <param name="RequestedTicks">How many ticks of the game the line asked the run to play.</param>
 /// <param name="Tick">The tick the world would run next, which says how far the game got.</param>

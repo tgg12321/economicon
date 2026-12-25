@@ -101,12 +101,30 @@ internal static class Program
     {
         using var game = IdleGameRun.Open(arguments, content);
 
-        // A run a client drives plays what the client asks for and stops when it says so, so none of the
-        // waiting below is its own: the ticks, the save and the longest play are the line's way of saying
-        // what an unattended run does.
+        // A run a client drives plays what the client asks for and stops when it says so, and a run at a
+        // window plays until the player closes it, so none of the waiting below is either one's: the ticks,
+        // the save and the longest play are the line's way of saying what an unattended run does.
         return arguments.Control is { } runFolder
             ? ControlledPlay.Serve(game, runFolder, error)
-            : PlayedUnattended(game, arguments, longestPlay);
+            : arguments.Window
+                ? PlayedAtTheWindow(game)
+                : PlayedUnattended(game, arguments, longestPlay);
+    }
+
+    // The game a person plays: frame after frame until the window is closed or the game asks itself to stop,
+    // with nothing of the line's tick count or the longest play bounding it. NextFrame pumps the window's own
+    // events, so closing and resizing are the host's lifetime handling and nothing this program repeats.
+    private static IdleGameReport PlayedAtTheWindow(IdleGameRun game)
+    {
+        while (!game.StopRequested)
+        {
+            game.Frame();
+        }
+
+        // Before the report, so a run closed while its own timer had a save in flight does not report fewer
+        // saves than it wrote. Nothing is asked for after this.
+        game.WaitForTheSavesAskedFor();
+        return game.Report();
     }
 
     // Draws frame after frame until the run is asked to stop, which this loop asks for itself once the world

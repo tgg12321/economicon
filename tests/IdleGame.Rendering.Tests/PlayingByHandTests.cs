@@ -1,7 +1,8 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using System.Text.Json;
+using Economicon.Platform;
 using Economicon.UI;
 using IdleGame.Presentation;
 using IdleGame.Run;
@@ -69,6 +70,31 @@ public class PlayingByHandTests
 
     [OneTimeTearDown]
     public void RemoveTheSaves() => _saves.Dispose();
+
+    /// <summary>
+    /// The game answers the keys the engine's own navigation pack binds, because the game loads that pack:
+    /// without it nothing in the game is bound to Tab or to the activation, and a player at the window could
+    /// reach no widget by the keyboard at all.
+    /// </summary>
+    [Test]
+    public void Bindings_OfANewGame_NameAKeyForMovingTheFocusAndForActivating()
+    {
+        using var game = OpenANewGame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                game.Host.Bindings.TryKey(
+                    NavigationActions.IdOf(NavigationAction.FocusTheNext), out var focus),
+                Is.True,
+                "no key moves the focus on");
+            Assert.That(focus, Is.EqualTo(Key.Tab));
+            Assert.That(
+                game.Host.Bindings.TryKey(NavigationActions.IdOf(NavigationAction.Activate), out _),
+                Is.True,
+                "no key activates what holds the keyboard");
+        });
+    }
 
     /// <summary>
     /// The pointer reaches every screen the pack declares and the yard itself, by the buttons the layout file
