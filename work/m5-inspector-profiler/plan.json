@@ -52,7 +52,7 @@
         "A page larger than the answer buffer holds is refused with the limit, and a second query queued before the first is answered is refused with the reason rather than dropped."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

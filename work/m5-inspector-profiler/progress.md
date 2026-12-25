@@ -249,3 +249,84 @@ both readers write through the one `WorldStateJson.Write`.
 - A merged point whose span ends at the latest tick sampled is left out of the answer until the run moves
   past it (questions.md, A4). With a sampler of ten samples or more it is left out only for the tick the
   point closed on; with one, for the whole tick that closed it.
+
+## T3, 2026-12-25: the game host answers a state query at a tick boundary
+
+A tool can now ask a running game host what state its world holds, and the host answers it where nothing
+else is touching the stores. `SessionPort` takes one more binding from a game's composition code
+(`writeState`): the engine's own `WorldStateJson.Write` bound to that session's world. `GameHost` gained
+`QueueStateQuery(query, page)` and `TryReadStateQuery(out tick, out answer)`, the pair the queued step and
+the state hash already have, and `StartSimulation` gained `stateAnswerBytes` for the one buffer every answer
+is written into. The slot itself is `src/Economicon.Host/SimulationDriver.Queries.cs`: four states, so the
+frame thread never reads a buffer the simulation thread is writing and never overwrites a query whose answer
+it has not read. The driver answers it in the same place it takes the state hash, before it runs a tick, so
+every answer is of one boundary.
+
+`HostFrameReport.StateAnswerTick` says which boundary the answer a tool is showing came from. It is not a
+per-frame number: it stays until another answer is read, because a tool goes on showing one page while the
+simulation runs on.
+
+A controlled run answers `world:query` with the same argument names and the same answer shape a served world
+gives (`src/DrivenHost/HostControl.cs`, `DrivenTicks.StateAnswer`), so the client that ships reaches a
+window with no catalogue of its own, and the sample and the smoke program bind the writer. The engine's
+decimal-number printer moved from `src/Economicon.Cli` to `src/DrivenHost` for that: a host answering a
+query of a Fixed64 column has to print it, and the CLI already compiles that folder, so the three programs
+share one printer rather than three copies. The argument reading went into `src/DrivenHost/AskedState.cs`
+beside it: `HostControl.cs` passed the repo's 400-line limit when it went in, as `MetricSampler` did in T1.
+
+**Evidence.** `GREEN in 157.8s` (build, fast tests, guard scan). The tests that would fail if this broke:
+
+- `StateQueryAnswersTheBoundaryItWasAskedAtWithoutAdvancing` (`Economicon.Host.Tests`): a run stepped to
+  tick 3 answers the ID table at tick 3, running no tick for it, read once.
+- `StateQueryIsAnsweredAtEverySpeedAndWhilePaused(0, 10, 20, 40)`: a query is answered at every speed the
+  host runs at and while paused, and the answer is of the boundary the run reached.
+- `StateIsReadBetweenTicksOnTheSimulationThreadAlone`: the world's state reader ran on the thread that runs
+  the ticks, not the thread that drives frames, and not while a tick was in progress. This is the test that
+  fails if the read ever moves onto the frame path.
+- `FramesGoOnWithTheAnswerTheyHaveWhileATickIsHeld`: with the simulation held inside a tick, four more
+  frames are drawn, the queued query stays unanswered, and the frame report still names the earlier
+  boundary; when the tick closes the answer is of the new one.
+- `SecondStateQueryBeforeTheFirstIsAnsweredIsRefusedWithTheReason`: the second is refused by name, the
+  first is answered once and not dropped, and the slot is free afterwards.
+- `StateAnswerLargerThanTheBufferIsRefusedWithTheLimit`: a host started with a 64-byte answer buffer refuses
+  the answer naming the limit, twice, instead of handing over a part of it.
+- `StateQueryOfWhatTheWorldDoesNotHoldIsRefusedWithoutFaultingTheSimulation`: a client's own bad query is
+  refused in the engine's words and the run is still there to be stepped.
+- `AskingAndReadingAStateQueryEveryFrameAllocatesNothingOnTheFrameThread`: 64 measured rounds of queue,
+  answer, read and frame allocate 0 bytes on the frame thread, and each answer costs the simulation thread
+  451 bytes (under the kibibyte the test allows).
+- `MethodsFor_Query_AnswersAPageOfTheStateAtTheBoundaryTheRunIsHeldAt` and the two refusal cases
+  (`Economicon.RenderSmoke.Tests`): the control methods a hosted run answers now include `world:query`.
+- `ControlledRun_AskedForAPageOfItsState_AnswersItAtTheTickItIsHeldAt` (`SampleScene.Control.Tests`, slow):
+  the sample's own executable, driven by the client that ships, answers the ID table and one Fixed64 value
+  of a figure at the tick it is held at. Run here: `Passed! 1` in 1 s.
+
+**Looked at, not only tested.** Started the sample with `--control` at tick 25 and asked it through
+`econ call`: `world:pause` answered tick 26, then at that boundary `world:query --query ids --limit 4` gave
+four of its five stores with `next` 4, `--query sample:scene-east/0#1/0` gave `3.1250000000` as a Fixed64
+field, `--query 0#1` gave all four components of that figure, and `--query metric/engine:events.published`
+gave nine points - a merged point of ticks 0 to 9 followed by the samples of ticks 18 to 25, which is T1 and
+T2's merging read through a running game host. Asking with the wrong argument name is where the argument
+names came from: the shipped client refused `--state`, because its catalogue of `world:query` already names
+`query`, `from` and `limit` for a served world, so the host answers to those.
+
+**Notes for review.**
+- `src/Economicon.Host/PublicAPI.Unshipped.txt` changed: the two new host methods, `StartSimulation`'s new
+  optional argument, `DefaultStateAnswerBytes`, `HostFrameReport.StateAnswerTick`, the `WriteState` delegate
+  and `SessionPort`'s new optional argument - which is how a game, a tool or a mod's screen asks a running
+  world what it holds. Nothing was removed or renamed.
+- Three project files gained one `Compile` item each
+  (`src/Economicon.Cli`, `src/Economicon.RenderSmoke`, `samples/SampleScene.Run`): the decimal-number printer
+  moved into `src/DrivenHost`, which those three already link file by file, so one printer serves the CLI and
+  both host programs instead of a copy per program.
+- `docs/formats/state-query.md` changed because this task adds a reader the document lists: the *Where it is
+  used* section now says a running game host answers a query through `world:query`, at a boundary, with one
+  query outstanding at a time and the two refusals.
+
+**Follow-ups (not tasks).**
+- A host answers one query at a time (questions.md, A6). A tools panel that wanted an entity and a plot
+  refreshed in one frame asks for them over two frames instead; nothing in this goal needs more.
+- Writing an answer costs the simulation thread a few hundred bytes a query, which the repo already accepts
+  for a query path (A7). Making it zero needs a writer-taking overload of the engine's query API.
+- `DrivenTicks.StateAnswer` turns the answer into a string for the control serve, as every other control
+  answer does. A tool inside the host reads the span and needs no string.

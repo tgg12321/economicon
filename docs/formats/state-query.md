@@ -160,3 +160,9 @@ refused and told the form to use instead.
   one number: a query of a wider shape is refused when the file is read.
 - The verbs that query and watch a world's state take any of the forms, and print what they name bounded,
   with a total and a way to page (`.claude/rules/visibility.md`).
+- A running game host answers one too, through `world:query` on a controlled run, with the same arguments and
+  the same answer a served world gives. The host queues it for the simulation owner, which answers it between
+  two ticks, so the answer is of the world at one boundary and the frames go on being drawn while it is
+  waited for. One query is outstanding at a time: a second queued before the first is read is refused, as is
+  an answer above the bytes the host holds at once, and both say so rather than being dropped. The tick the
+  answer a tool is showing came from is in the host's frame report, as `stateAnswerTick`.

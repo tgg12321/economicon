@@ -301,7 +301,13 @@ internal static class SampleSceneRun
         // thread that reads the clock exists, so the session the clock follows is in place before its first
         // tick and neither thread shares it with the other.
         clock?.Follows(() => session.Tick);
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+        return new SessionPort(
+            session.TryAdvance,
+            session.Submit,
+            () => session.Tick,
+            world.StateHashNow,
+            writeState: (query, page, output) =>
+                WorldStateJson.Write(world, query, page, output, DecimalNumberPrinter.Text));
     }
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and

@@ -24,6 +24,8 @@
     <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
          into each of them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
     <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
     <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />

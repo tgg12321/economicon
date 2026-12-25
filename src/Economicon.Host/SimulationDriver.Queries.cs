@@ -102,17 +102,31 @@ internal sealed partial class SimulationDriver
             {
                 _queryRefused = string.Create(CultureInfo.InvariantCulture,
                     $"The answer to '{_query}' is {_answer.Length} bytes, above the {_answerBytes} this host holds at once. Ask for a smaller page.");
+
+                // Writing it grew the buffer past what this host holds; give the room back, so a client that
+                // asked for too much leaves no larger buffer behind for the rest of the run.
+                _answer.SetLength(0);
+                _answer.Capacity = _answerBytes;
             }
         }
         catch (ArgumentException cannot)
         {
             // A query is a client's own text: a world that cannot answer it refuses the query, as every
             // other reader of this engine's state does, and does not fault the simulation.
-            _queryRefused = cannot.Message;
+            _queryRefused = WithoutTheParameterName(cannot.Message);
         }
 
         _answerLength = (int)_answer.Length;
         _queryTick = Tick;
         Volatile.Write(ref _queryState, AnswerToRead);
+    }
+
+    // The engine names what the world does hold, which is what a client needs; what it does not need is the
+    // name of the engine function's parameter that .NET appends to an ArgumentException's message, so the
+    // sentence before that is what the query is refused with (as ServedWorld.Queries.cs does for a serve).
+    private static string WithoutTheParameterName(string said)
+    {
+        var parameter = said.IndexOf(" (Parameter '", StringComparison.Ordinal);
+        return parameter < 0 ? said : said[..parameter];
     }
 }

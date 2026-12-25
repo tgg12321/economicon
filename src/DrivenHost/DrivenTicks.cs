@@ -7,6 +7,7 @@
 // so the programs that compose both are where it lives (work/m4-control-screenshots/progress.md, T9).
 
 using System.Diagnostics;
+using System.Text;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Render;
@@ -39,6 +40,10 @@ internal sealed class DrivenTicks
     // The boundary the run is held at, or -1 while it runs on its schedule. A step counts from a boundary,
     // so stepping is refused until a pause has named one.
     private long _pausedAt = -1;
+
+    // The last state answer the frame thread read and the boundary it is of (StateAnswer).
+    private string? _answer;
+    private long _answerTick;
 
     /// <summary>Drives the frames of one host, clearing each it draws on its own to one colour.</summary>
     /// <param name="host">The host whose frames this drives.</param>
@@ -145,6 +150,36 @@ internal sealed class DrivenTicks
         ulong hash = 0;
         PumpUntil(() => _host.TryReadStateHash(out tick, out hash), "hashed its state");
         return (tick, hash);
+    }
+
+    /// <summary>
+    /// Answer one state query of the run's world at the next boundary, running no tick for it: the JSON the
+    /// engine's own writer produced, and the boundary it is of. Frames go on while it is waited for, so the
+    /// window stays alive even where a tick is slow.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The world could not answer that query, or the answer was larger than the host holds at once.
+    /// </exception>
+    public (long Tick, string Answer) StateAnswer(StateQuery query, StatePage page)
+    {
+        _host.QueueStateQuery(query, page);
+        _answer = null;
+        PumpUntil(TookTheStateAnswer, "answered the state query");
+        return (_answerTick, _answer!);
+    }
+
+    // The answer is a span over the host's own buffer, which no closure may hold, so it is taken into a
+    // string here and the wait above reads these two fields.
+    private bool TookTheStateAnswer()
+    {
+        if (!_host.TryReadStateQuery(out var tick, out var answer))
+        {
+            return false;
+        }
+
+        _answerTick = tick;
+        _answer = Encoding.UTF8.GetString(answer);
+        return true;
     }
 
     /// <summary>

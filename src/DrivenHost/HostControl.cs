@@ -99,6 +99,7 @@ internal static class HostControl
                 result.WriteString("stateHash", hash.ToString("x16", CultureInfo.InvariantCulture));
                 result.WriteEndObject();
             }),
+            ("world:query", TheStateOf(ticks)),
             ("world:screenshot", ScreenshotsOf(ticks, runFolder)),
             ("host:stop", (in ControlRequest _, Utf8JsonWriter result) =>
             {
@@ -109,6 +110,23 @@ internal static class HostControl
             }),
         ];
     }
+
+    // A page of the run's own state, answered by its simulation owner between two ticks: nothing reads a
+    // store on the frame thread, so the asking waits on that owner while the run goes on drawing.
+    private static ControlMethod TheStateOf(DrivenTicks ticks) =>
+        (in ControlRequest request, Utf8JsonWriter result) =>
+        {
+            var (query, page) = AskedState.In(request);
+            var (tick, answer) = ticks.StateAnswer(query, page);
+            result.WriteStartObject();
+            result.WriteNumber("tick", tick);
+
+            // The engine's own writer wrote it, so a page out of a window and a page out of a served world
+            // are the same bytes (visibility rule, src/Economicon.Cli/ServedWorld.Queries.cs).
+            result.WritePropertyName("state");
+            result.WriteRawValue(answer);
+            result.WriteEndObject();
+        };
 
     // Each screenshot of a run gets a file of its own, as the pictures of a field do, so a client asking
     // twice at one tick overwrites nothing.

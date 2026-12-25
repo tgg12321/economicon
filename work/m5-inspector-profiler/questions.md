@@ -91,3 +91,38 @@ inspect` reads a snapshot, and a snapshot holds no samples. What proves the two 
 out of a served world through `world:query`, and `WorldStateJsonTests.Write_AMetricSeriesWhoseOlderSamples-
 HaveMerged_` fixes the exact bytes the writer gives; the snapshot refusal keeps its own test, unchanged.
 **To change it later:** the save format would have to carry a sampler, and the refusal's test would go.
+
+## A6 (T3, 2026-12-25): A host answers one state query at a time, into a buffer sized when it starts
+**Question:** How many queries may a tool have outstanding, and how is the answer handed to the frame thread?
+**Options:**
+- *One at a time, into one buffer the host holds, handed over as a span read once.* Queueing and reading
+  allocate nothing, so a tool may ask every frame for the whole run; a second query queued before the first
+  is read is refused by name, and an answer longer than the buffer is refused with the byte limit. A tool
+  that wants two pages at once asks for them one after the other.
+- *A ring of queries, as orders and speed controls use.* Several outstanding at once, but every slot costs
+  its own answer buffer for the whole run, and nothing in this goal asks two questions before reading the
+  first: the inspector shows one page, the plots read one series at a time.
+**Chosen:** one at a time. It is the smallest thing the goal's screens need, it is the shape the queued step
+and the state hash already have (both are one outstanding answer, read once), and the refusals say which of
+the two limits was reached instead of dropping a query.
+**To change it later:** the four-state slot in `SimulationDriver.Queries.cs` becomes a ring of them, and the
+buffer becomes one per slot. The host's two methods keep their names and meaning; a caller that read one
+answer at a time still works.
+
+## A7 (T3, 2026-12-25): Writing an answer costs the simulation thread a few hundred bytes, and the frame none
+**Question:** The zero-byte rule - does it cover the JSON the simulation thread writes for a query?
+**Options:**
+- *The frame path is zero and the answer is bounded.* Queueing, reading and the frames around them allocate
+  nothing at all, measured; the answer itself goes through a `Utf8JsonWriter` the engine's public query API
+  makes per call, measured at 451 bytes an answer, on the simulation thread between two ticks. This is the
+  stance the repo already takes for a query (`src/Economicon.Cli/EngineSuite.LiveQuery.cs:27`, measured there
+  at 5,376 bytes a query, and `ServedWorld.Queries.cs`: "a tool path's allocation between two ticks, not a
+  tick's").
+- *Zero everywhere.* It would need the engine's query API to take a writer the caller reuses and to stop
+  turning IDs into strings per answer - a change across every part of `WorldStateJson`, which this task does
+  not touch and no budget in goal.md asks for.
+**Chosen:** the first, with both numbers measured and a test that fails if an answer ever costs more than a
+kibibyte, which is what would happen if the host's one buffer started growing per answer.
+**To change it later:** a writer-taking overload of the engine's query API, and the host passing its own
+writer. Nothing about the queueing, the boundary or the refusals changes.
+

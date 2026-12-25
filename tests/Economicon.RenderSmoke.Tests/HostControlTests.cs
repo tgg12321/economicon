@@ -26,6 +26,7 @@ public sealed class HostControlTests
         "world:step",
         "world:run-to",
         "world:state-hash",
+        "world:query",
         "world:screenshot",
         "host:stop",
     ];
@@ -180,6 +181,48 @@ public sealed class HostControlTests
         Assert.That(
             Answer(run, "world:state-hash"),
             Is.EqualTo($$"""{"tick":{{paused}},"stateHash":"{{hash:x16}}"}"""));
+    }
+
+    [Test]
+    public void MethodsFor_Query_AnswersAPageOfTheStateAtTheBoundaryTheRunIsHeldAt()
+    {
+        using var run = new HostedRun();
+        var paused = run.Ticks.Pause();
+
+        var answer = JsonDocument.Parse(
+            Answer(run, "world:query", """{"query":"ids","limit":1}""")).RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.GetProperty("tick").GetInt64(), Is.EqualTo(paused));
+            var state = answer.GetProperty("state");
+            Assert.That(state.GetProperty("query").GetString(), Is.EqualTo("ids"));
+            Assert.That(state.GetProperty("from").GetInt32(), Is.Zero);
+            Assert.That(state.GetProperty("ids").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(state.GetProperty("next").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void MethodsFor_QueryOfNoState_IsRefusedNamingWhatItNeeds()
+    {
+        using var run = new HostedRun();
+
+        Assert.That(
+            Assert.Throws<InvalidOperationException>(() => Answer(run, "world:query"))!.Message,
+            Does.Contain("'query'"));
+    }
+
+    [Test]
+    public void MethodsFor_QueryOfWhatTheWorldDoesNotHold_IsRefusedNamingIt()
+    {
+        using var run = new HostedRun();
+        run.Ticks.Pause();
+
+        Assert.That(
+            Assert.Throws<InvalidOperationException>(
+                () => Answer(run, "world:query", """{"query":"nosuch:store"}"""))!.Message,
+            Does.Contain("nosuch:store"));
     }
 
     // The screenshot must be the picture of the frame the host was showing when it was asked, not of a frame
