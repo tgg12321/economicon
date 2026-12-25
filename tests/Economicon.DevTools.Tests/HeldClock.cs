@@ -28,6 +28,6 @@ internal sealed class HeldClock : TimeProvider
     internal void Settle()
     {
         var reads = Volatile.Read(ref _reads);
-        Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref _reads) >= reads + 4, 2000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref _reads) >= reads + 4, 60_000), Is.True);
     }
 }

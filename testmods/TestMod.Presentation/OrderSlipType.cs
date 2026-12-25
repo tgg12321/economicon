@@ -37,8 +37,23 @@ public sealed class OrderSlipType : WidgetType
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        tree.StateOf<OrderSlip>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        var slip = tree.StateOf<OrderSlip>(widget);
+        slip.DrawIn(tree.Face);
+        slip.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
+    }
+
+    /// <summary>
+    /// Adds the slip's text, so a switch to another look has its glyphs ready as it has those of the engine's
+    /// own kinds.
+    /// </summary>
+    protected override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(into);
+
+        var slip = tree.StateOf<OrderSlip>(widget);
+        into.Add(slip.Editable.Text, slip.PixelSize, theStyleSizesIt: false);
     }
 
     /// <summary>

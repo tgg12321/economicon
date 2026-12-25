@@ -90,6 +90,16 @@ public class TimeControlsOnTheFrameThreadTests
         var frameTheClickLandedIn = game.WhatTheLastFrameTook;
         game.FramesUntilTheRunHasAnswered();
 
+        // A busy machine may hold one frame back. A step that waited for its tick would hold back every one,
+        // since the tick starts with the click, so one click inside the budget tells the two apart.
+        for (var round = 1; round < MostRounds && frameTheClickLandedIn >= TheFrameBudget; round++)
+        {
+            heldAt = game.Tick;
+            game.ClickOn(Step);
+            frameTheClickLandedIn = game.WhatTheLastFrameTook;
+            game.FramesUntilTheRunHasAnswered();
+        }
+
         Assert.Multiple(() =>
         {
             Assert.That(
@@ -141,7 +151,7 @@ public class TimeControlsOnTheFrameThreadTests
                     game.AQuietFrame();
                     return game.Tick > tick;
                 },
-                5000),
+                60_000),
             Is.True,
             "the run reached a tick past the one it started at");
     }

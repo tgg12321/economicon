@@ -135,9 +135,17 @@ public sealed partial class PresentationSwitch
     /// </summary>
     /// <param name="load">What builds the new set. <see cref="PresentationContent.Switching"/> is the usual one.</param>
     /// <param name="scale">The scale the frames are drawn at, which decides the pixel sizes to warm.</param>
+    /// <param name="screens">
+    /// The screens the new look will be drawn on. What their widgets show now and no wording says - a table's
+    /// cells, a chart's labels, a field's text - is warmed as well, so the first frame of the new look draws
+    /// it whole. Three things are not warmed, and their glyphs arrive over the frames after the switch: such
+    /// text on a screen left out; rows a table shows only after the switch, because it was scrolled or the
+    /// new look's rows are lower; and everything of a theme none of whose styles names a font, because which
+    /// font the host then draws in is not the theme's to say. A theme that sets a size names its font too.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="load"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A switch is under way already.</exception>
-    public void Begin(PresentationLoad load, UiScale scale)
+    public void Begin(PresentationLoad load, UiScale scale, params ReadOnlySpan<WidgetTree> screens)
     {
         ArgumentNullException.ThrowIfNull(load);
         if (State is SwitchState.Loading or SwitchState.Warming)
@@ -145,6 +153,13 @@ public sealed partial class PresentationSwitch
             throw new InvalidOperationException(
                 "A switch of the look and the wording is under way already: one at a time, so the set a "
                 + "frame draws is never built from two of them.");
+        }
+
+        // Read here, on the thread that draws the screens: the load runs on another, which may not touch them.
+        var shown = new ShownText();
+        foreach (var screen in screens)
+        {
+            screen.WriteShownText(shown);
         }
 
         _scale = scale;
@@ -162,7 +177,7 @@ public sealed partial class PresentationSwitch
         Volatile.Write(ref _refills, 0);
         Volatile.Write(ref _refillsBefore, _glyphs.Statistics.Refills);
         Volatile.Write(ref _state, (int)SwitchState.Loading);
-        _inTheBackground(() => LoadAndPlanTheWarming(load));
+        _inTheBackground(() => LoadAndPlanTheWarming(load, shown));
     }
 
     /// <summary>
@@ -230,7 +245,7 @@ public sealed partial class PresentationSwitch
 
     // The background thread's whole job: build the new set, and then list the glyphs it will draw with, so
     // the frame thread has nothing to work out and nothing to allocate when it starts warming.
-    private void LoadAndPlanTheWarming(PresentationLoad load)
+    private void LoadAndPlanTheWarming(PresentationLoad load, ShownText shown)
     {
         try
         {
@@ -251,7 +266,7 @@ public sealed partial class PresentationSwitch
                 return;
             }
 
-            _toWarm = GlyphsOf(loaded, _scale);
+            _toWarm = GlyphsOf(loaded, _scale, shown);
             _loaded = loaded;
             Volatile.Write(ref _glyphsToWarm, _toWarm.Length);
             Volatile.Write(ref _state, (int)SwitchState.Warming);

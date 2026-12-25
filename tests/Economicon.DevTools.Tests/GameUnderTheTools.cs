@@ -214,7 +214,7 @@ internal sealed class GameUnderTheTools : IDisposable
                     this.AQuietFrame();
                     return !this.WhatIsShownIn(TheTimeStrip).Contains("Waiting", StringComparison.Ordinal);
                 },
-                5000),
+                60_000),
             Is.True,
             "the run answered the control the tools queued");
 

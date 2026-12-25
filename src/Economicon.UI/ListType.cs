@@ -20,7 +20,7 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var rows = tree.StateOf<ListWidget>(widget);
-        rows.LayOut(tree.ContentBoxOf(widget), clip);
+        rows.LayOut(tree.ContentBoxOf(widget), clip, tree.Face);
         return rows.RowTextsRebuilt;
     }
 
@@ -116,6 +116,9 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
         rows.StartLayout();
         return rows.MustLayOutAgain();
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<ListWidget>(widget).WriteShownText(into);
 
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<ListWidget>(widget).MakeEverythingStale();

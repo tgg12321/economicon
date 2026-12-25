@@ -15,7 +15,7 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var button = tree.StateOf<ButtonWidget>(widget);
-        button.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        button.Label.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         button.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
@@ -70,6 +70,9 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         binding.Gives(tree, widget);
         binding.Says(tree.StateOf<ButtonWidget>(widget).Label);
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<ButtonWidget>(widget).Label.WriteShownText(into, theStyleSizesIt: true);
 
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Label.Text;
