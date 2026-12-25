@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Runtime.Versioning;
 using System.Text;
 using Economicon.Core;
 using Microsoft.Extensions.Logging;
@@ -431,9 +432,9 @@ internal sealed class SettingsFileTests
         var settings = Declared();
         using (var file = new SettingsFile(_folder, settings, _logger))
         {
-            // Another program holding the file is what a save cannot work around: the rename that publishes
-            // it fails, and the save must leave what is there whole rather than half of the new file.
-            using (File.Open(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            // The rename that publishes a save fails, and the save must leave what is there whole rather
+            // than half of the new file.
+            using (NothingMayReplaceTheFile())
             {
                 settings.SetWhole(Scale, 175);
                 file.SaveAnyChange();
@@ -460,7 +461,7 @@ internal sealed class SettingsFileTests
         var settings = Declared();
         using (var file = new SettingsFile(_folder, settings, _logger))
         {
-            using (File.Open(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            using (NothingMayReplaceTheFile())
             {
                 settings.SetWhole(Scale, 175);
                 file.SaveAnyChange();
@@ -582,6 +583,21 @@ internal sealed class SettingsFileTests
         file.WaitForTheSave();
     }
 
+    // Until it is disposed, a new file can be written beside the live one and can not take its place. On
+    // Windows another program holding the live file does that. Linux and macOS replace a file whoever holds
+    // it, so there it is a folder that lets no name in it change: the new file's name is made beforehand, as
+    // a save that was cut short leaves it, and can still be written to.
+    private IDisposable NothingMayReplaceTheFile()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return File.Open(FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+
+        File.WriteAllText(_folder.File(SettingsFile.NameWhileItIsWritten), string.Empty);
+        return new FolderWhoseNamesAreFixed(_folderPath);
+    }
+
     private void WriteTheFile(string text)
     {
         Directory.CreateDirectory(_folderPath);
@@ -592,5 +608,21 @@ internal sealed class SettingsFileTests
     {
         _log.Flush();
         return Encoding.UTF8.GetString(_lines.ToArray());
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    private sealed class FolderWhoseNamesAreFixed : IDisposable
+    {
+        private readonly string _path;
+        private readonly UnixFileMode _before;
+
+        internal FolderWhoseNamesAreFixed(string path)
+        {
+            _path = path;
+            _before = File.GetUnixFileMode(path);
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        public void Dispose() => File.SetUnixFileMode(_path, _before);
     }
 }

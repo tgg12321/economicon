@@ -996,3 +996,10 @@ reason T9 waits for a quiet window.
 doc, *Review once per goal*; CI draws in software): `GREEN in 1,345.3s` (build 135.6s, all tests 1,176.2s,
 guard scan 33.4s), same five `PublicAPI.Unshipped.txt` notes. No CI run exists on the branch - a push without a
 pull request starts nothing - so nothing has failed there; the pull request runs its own.
+
+**After the pull request's first run.** Two test faults, no change to `src/`. The two refused-save tests held the
+live file open, which stops a rename on Windows only; on Linux and macOS they now make the folder's names fixed.
+The frame-cost test timed all its saving frames and then all its plain ones, so a pause of the hosted Windows
+machine in one half read as the cost of a save (33.7 ms at the 99th percentile, against about 1 ms here); the two
+now take turns of 50 frames, for up to three rounds, against the same 13.9 ms. A 35 ms wait put into
+`SaveAnyChange` still turns it red in every round (56.5 ms at the 99th percentile).
