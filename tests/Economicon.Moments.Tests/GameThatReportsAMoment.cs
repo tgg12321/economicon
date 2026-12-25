@@ -346,7 +346,12 @@ internal sealed class GameThatReportsAMoment : IDisposable
             // Not through Frame(), which asserts: a fixture is disposed after its assertions have been made,
             // and one that failed must not be lost behind a second failure from its own teardown.
             _host.NextFrame(default);
-            if (_drawn.SendGlyphsToTheGpu() == 0)
+            _ = _drawn.SendGlyphsToTheGpu();
+
+            // What the drawer refuses to be given up over, and the only question worth asking here: a carry
+            // that rasterized nothing is the usual first frame of a teardown, because the glyphs were
+            // rasterized while the test ran and what is left is the page landing.
+            if (_drawn.PagesWaitingForTheGpu == 0)
             {
                 return;
             }

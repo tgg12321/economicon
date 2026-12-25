@@ -94,3 +94,39 @@ the reason instead. `read` gives the manifest word for word, the records of the 
 for, and the paths of the picture and the save rather than their bytes. The save in a report is an ordinary save
 (docs/formats/save-file.md), so the state behind the picture is read through the same path as any other
 save, with the content the manifest names loaded.
+
+## Restoring the state behind the picture
+
+The save is read by the commands any other save is read by: a run restores it into the world the same
+content builds, is asked to keep that world, and `econ inspect` answers queries on what it kept.
+
+```
+econ report read <id> --reports <folder> --json
+econ run <scenario> --load <the save the read named> --runs <folder> --snapshot
+econ inspect <folder>/<run>/world.snapshot <query> --json
+```
+
+The read names the save under `artifacts`. The run plays its own ticks on from the tick the save stands at,
+so the world it keeps stands at that tick plus those ticks; a run of no ticks keeps the moment's own state.
+
+**What a reader has to bring.** A report names what the state was made of and carries none of it: `mods` and
+`packs` name every pack in load order with its version, `contentFingerprint` is the fingerprint of the
+content those came to, and `engine` says which build and which simulation version wrote it. A reader fetches
+those packs and loads them - as the scenario's modules, or with `--packs` where a verb takes them - before
+the save means anything. Without them the engine's own refusals answer, from the save's head and before a
+tick of it runs: a module the save names and the world has not, or has at another version, is refused by
+name, and content that a pack no longer loaded is gone with is listed, pack and name, as exactly what is
+missing. Nothing of the save reaches the world when it is refused.
+
+**What a restore does not bring back.** The save holds the simulation and nothing else: every world store,
+the tick, the random root, the commands queued for ticks the world had not run, and the session's own
+commands and sequence numbers where a session was saved. What a restored world knows of itself as a *run*
+starts again from there - the ring of per-system times holds the ticks it runs from now on and none of the
+saved run's.
+
+Presentation is not state and is in no save. A restored world has no window, no size, no views or screens
+open, no theme, no camera and nothing on the graphics card; the frame the picture was taken of is gone with
+the run that drew it. What a report keeps of that is in the manifest and not in the save: `picture` names the
+submitted frame, the publication tick it drew and every view it drew with the publication each one showed,
+which is what explains the moment a restored world cannot show for itself. The note, the log and the picture
+are files beside the manifest, and none of them is restored into anything.

@@ -104,7 +104,7 @@
         "Any presentation-only state that a restore does not bring back is documented in the manifest or the format doc"
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

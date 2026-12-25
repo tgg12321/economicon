@@ -106,6 +106,13 @@ internal sealed class TheBoxDrawn : IDisposable
         return sent;
     }
 
+    /// <summary>
+    /// How many atlas pages still have rows on their way to the GPU. The drawer refuses to be given up while
+    /// any has, so this is what a teardown waits on and not how many glyphs were rasterized: the last glyph
+    /// of a box is rasterized frames before the page carrying it has landed (<c>TextDrawer.Dispose</c>).
+    /// </summary>
+    internal int PagesWaitingForTheGpu => _text?.Report.PagesWaitingForTheGpu ?? 0;
+
     public void Dispose() => _text?.Dispose();
 
     private static NamespacedId TheFont => new("thisgame:the-note-boxs-font");

@@ -645,3 +645,117 @@ from a busy PC and is no budget anything is measured against.
   whichever manifest file is in it. A folder renamed by hand that holds both a crash manifest and a moment
   manifest is read as a crash. Nothing writes such a folder, and a reader given the folder itself is told its
   id either way.
+
+## 2026-12-25 - the gate came up red before T7: a race in the evidence test
+
+**What changed.** `MomentReportingTests.TheReport_OfARequestWhoseEvidenceNeverCame_IsFailedNamingTheStage`
+failed the fast check at its thirty-second hang wait, on a PC 65% of which was another program's. It made its
+premise with a one-millisecond evidence wait, and such a wait fails a request only where the report's own
+thread reaches it before the frame and the capture have handed their evidence over. Under load the report
+thread is late, the evidence is already there, the request is collected and then waits for a note the test
+never submits - and nothing ever ends it. The fixture can now hold the copy of the world back for good
+(`GameThatReportsAMoment.HoldTheWorldCopyBack`), so the stage is one that never answers rather than one that
+was merely slow, and the test pumps sixteen frames before the wait, which is longer than any evidence that
+was coming takes.
+
+**Evidence.** Proven both ways rather than argued: with the hold the test ends in under a second; with the
+hold removed and the same wait it runs the full thirty seconds and fails at "the report ended", which is the
+gate's own failure reproduced on purpose. `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 234.1s, with
+84% of the PC another program's - the condition the red came from.
+
+## 2026-12-25 - T7: restore a report's save and continue it against its source session
+
+**What changed.** Nothing in the engine: the save a moment report carries was already an ordinary save
+written through the persistence path, and this task is the proof of it, the refusals around it and the
+document a reader follows. A world is copied at a tick boundary as `WorldSnapshot.Of`, and the delegate the
+report runs on its own thread writes it with `SaveWriter.Write` - the same two halves `econ run --save` is
+built of, which is what keeps the snapshot on the simulation's thread and the compressing off it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN (see the run below).
+`RestoredMomentTests` (new, 3): a world of the till taken to tick 3, its state hash recorded, its save
+written into a bundle and read back into a fresh world of the same modules - the restored world stands at the
+save's tick with the source's hash, and the same three takings then take both worlds to one hash; a save of a
+world built with a mod's own module, restored without that mod, is refused by the engine naming
+`testthrows:jamming-till` with nothing of the save reaching the world; and the manifest of a moment of a
+modded run names the game, the mod, the pack and the content fingerprint a reader brings, while the bundle
+holds only the two files it names and no mod or pack of its own.
+`EconMomentReportProcessTests.TheSaveInABundle_LoadedByARunAndInspected_AnswersOnTheWorldTheMomentWasTakenFrom`
+(new, slow): the built `econ` over a bundle on disk, in three processes that never saw a game - a read gives
+the save's path, `run --load --snapshot` restores it and keeps the world, and `inspect` answers on that
+world. It stands at the moment's tick plus the run's own ticks, which is what says the save was restored and
+not ignored.
+
+**Looked at, not only tested.** Ran the documented chain by hand over the save bytes a bundle carries:
+`econ run scenarios/diag-load.json --save ...`, then `run --load ... --snapshot`, which says "Save made with
+0 packs" and "World kept as world.snapshot", then `econ inspect ... --json`, which gives
+`{"tick":20,"uncompressedBytes":111,"stores":{"total":1,...,"listed":[{"store":"engine:entity-ids","bytes":16,"hash":"0x26F2A1148CF52011"}]},...}`.
+That is the whole of what an agent sees of the state behind a reported moment, and it needed nothing of the
+report but the path the read gave.
+
+**The document.** `docs/formats/moment-report-file.md` gained "Restoring the state behind the picture": the
+three commands in order, what a reader has to bring (the mods, packs and fingerprint the manifest names, and
+that the bundle carries none of them) with the refusals that answer when he has not, and what a restore does
+not bring back. The save holds the simulation and nothing else - stores, tick, random root, queued commands,
+and a session's commands and sequence numbers where one was saved - and a restored world has no window, no
+size, no views or screens open, no theme, no camera and nothing on the graphics card. What a report keeps of
+the moment's presentation is the manifest's `picture`: the submitted frame, the publication tick it drew and
+every view with the publication each one showed. The ring of per-system times is not restored either, which
+`World.RestoreWhatWasChecked` says in its own words: a loaded world reports the ticks it runs from here on.
+
+**Decisions and routine choices, one line each.** The restore tests live in `Economicon.Reports.Tests` over
+`AWorldToRun` and the till, beside `RecordedRunTests` - the crash report's own replay test - because the two
+ask the same question of the two kinds of report and the project already has the world, the module and the
+persistence reference for it. The module a reader is missing is the mod assembly's
+(`TestMod.Throws.TillThatJams`, loaded into a context of its own as a pack's code reaches a run) rather than
+a second module written for the test: a module this build has only because the mod is there is what an
+external module means, and its system throwing every tick costs the test nothing, because the save of that
+world is taken at tick 0 and the refusal is what is being read. The end-to-end chain uses
+`scenarios/diag-load.json`, as `EconCrashProcessTests` does, and the bundle helper there now takes the state
+a test wants copied instead of always the placeholder string.
+
+**Content that is gone is not tested again here.** Acceptance asks that restoring without the modules and
+content a report names gives the existing persistence refusal. The module half is a report's own bundle and
+is tested above. The content half - a save whose content a pack no longer loaded is gone with - is the same
+code on the same save format and is already held by
+`Economicon.Persistence.Tests.SampleDataModLoadMissingContentTests`, which checks both that the read lists
+the pack and the name and that the restore after it leaves the world untouched. A copy of it in these tests
+would be a near-duplicate of a test that is not about reports at all; what is a report's own is that the
+manifest names the packs and the fingerprint, which the manifest test holds.
+
+**Notes for review.** This task changed no setting, no golden file and no declared public API; the notes the
+check lists are the earlier tasks' and have their reasons in the entries above.
+
+**Follow-ups noticed (not tasks).**
+- The world copy a game hands over should carry `Content = the run's fingerprint` in its `SaveContents`, as
+  `econ run --save` does, so a reader's content is checked by the save's own head and not only by the
+  manifest beside it. The worlds in these tests are built from modules with no packs at all, so they have no
+  fingerprint to carry; T9 wires the sample, and that is where it belongs.
+- `econ inspect` reads a snapshot and not a save, so a report's `save.esav` is read by a run that keeps its
+  world rather than by `inspect` directly. The chain works and is documented, but it is two processes where
+  an agent might expect one; `inspect` reading a save's own snapshot would be a small addition to the
+  persistence surface.
+
+**A second flake under the same load, in a test of the repo's own tooling.** The check came up red again, on
+`ProgramsLeftRunningTests.Start_InATestHostThatIsThenKilled_EndsTheProgramAndWhatItStarted`: reading the file
+a started program names itself in threw, because another process on the machine had it open. The test waited
+for the file to exist and then read it at once; a file that has just appeared can be held for a moment by
+something else on a PC (a scanner opening what was created), and on a busy one that moment is long enough to
+meet. The wait is now for a name that can be read rather than for a file that is there, within the same
+timeout, which is safe here because the program writes its number elsewhere and moves it in whole. Nothing of
+this goal touches that test; it failed because the owner's PC was 71% somebody else's while it ran.
+
+**And the third: the box's glyphs were never really waited for.** The check came up red a third time, on
+`NoteInThePictureTests.Picture_OfAFrameWhoseBoxWasOpen_HoldsTheSceneAndNotTheBox` - "Pixels of this 1024 by
+1024 texture are still being carried to the GPU" - and that one failure took every later host fixture in the
+process with it, because one process holds one SDL app. The teardown added for this in T6 waited on the wrong
+thing: it pumped frames until a carry rasterized no glyph, while what the drawer refuses to be given up over
+is a page that has not landed, which the engine says in so many words
+(`TextDrawer.Dispose`: run frames until `PagesWaitingForTheGpu` is zero). The two differ by exactly the case
+that failed: the glyphs of a box are rasterized while the test runs, so the first frame of a teardown
+rasterizes nothing and the old loop stopped there, with the page still on its way. It now waits on
+`PagesWaitingForTheGpu`, which `TheBoxDrawn` passes on from the drawer's own frame report.
+
+Proven rather than argued, by making the carry slow on purpose: with the fixture's upload budget cut from
+2 MiB a frame to 64 KiB, the teardown needs 13 frames, and the new condition passes while the old one fails
+with the gate's own message, word for word. The budget is back at the default; nothing in the fixture keeps
+it low.
