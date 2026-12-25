@@ -1826,3 +1826,12 @@ does not reach them, and two are the trade-off A15 already records):
 
 The reviewer did not re-run `-Full` (green in 833.4s on `9c42c7dd`, docs only since); CI runs it on the pull
 request.
+
+## 2026-12-25 - Orchestrator: the merge is stopped, the game cannot be played by hand (T15)
+The first *Done when* item is not met, though both review rounds passed it. No option shows the window, every run stops by itself
+within 30 seconds, and nothing sets `GameHost.InputStep`: no mouse or key of the real window reaches a screen. `PlayingByHandTests`
+calls `Screens.Click` and `Screens.Navigate`, so it proves the screens answer and not that a player can reach them. T15 closes that.
+"Hidden by default" stays right for agents; the owner asked for a game to sit down and play, so `--window` is his to type.
+`samples/SampleScene.Run` (`--window`) and `DevelopmentToolsOverTheScene.cs` show a window and an input step in use.
+`summary.md` is removed until T15 is reviewed. PR 100 is open and waits; `goal/speed-scenes` and `goal/theme-font` are merged in here
+and the fast gate was green on that (241 s). The next summary's first command is the one that opens the game for a person.
