@@ -1,3 +1,3 @@
-**Now:** The tools now show what each part of the game costs per tick; 7 of 10 steps done
+**Now:** The tools now catch slow frames and show what the game was doing; 8 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-25T14:08:00Z
+**Updated:** 2026-12-25T15:25:00Z

@@ -86,15 +86,22 @@ public sealed class CapturedHitches
     /// </summary>
     /// <param name="frame">The submission the frame became.</param>
     /// <param name="cpuTime">What the whole host frame cost the thread that owns it.</param>
-    internal void FrameClosed(long frame, TimeSpan cpuTime)
+    /// <param name="waited">
+    /// How long of that the frame blocked at its start waiting for the oldest frame in flight to complete
+    /// (<see cref="Render.FrameReport.WaitedForAFrameInFlight"/>). It is GPU time inside the CPU frame, so it
+    /// is taken out before the frame is judged: a run the display or the driver paces must not read as slow
+    /// CPU work, which is what the zones of a hitch are about.
+    /// </param>
+    internal void FrameClosed(long frame, TimeSpan cpuTime, TimeSpan waited)
     {
         var closed = _zones.ZonesClosedOn(0);
-        if (cpuTime > this.Budget)
+        var worked = cpuTime - waited;
+        if (worked > this.Budget)
         {
             this.Total++;
             if (this.Captured < HitchesHeld)
             {
-                KeepTheHitch(frame, cpuTime, closed - _closedBefore);
+                KeepTheHitch(frame, worked, waited, closed - _closedBefore);
                 this.Captured++;
             }
         }
@@ -127,6 +134,8 @@ public sealed class CapturedHitches
         json.WriteStartObject();
         json.WriteNumber("frame", held.Frame);
         json.WriteNumber("durationMilliseconds", held.Duration.TotalMilliseconds);
+        json.WriteNumber(
+            "waitedForAFrameInFlightMilliseconds", held.WaitedForAFrameInFlight.TotalMilliseconds);
         json.WriteNumber("zonesOmitted", held.ZonesOmitted);
         json.WriteStartArray("zones");
         for (var zone = 0; zone < held.ZoneCount; zone++)
@@ -144,7 +153,7 @@ public sealed class CapturedHitches
         json.WriteEndObject();
     }
 
-    private void KeepTheHitch(long frame, TimeSpan cpuTime, long zonesOfTheFrame)
+    private void KeepTheHitch(long frame, TimeSpan worked, TimeSpan waited, long zonesOfTheFrame)
     {
         var holds = _zones.RecordCountOn(0);
         var kept = (int)long.Min(long.Min(zonesOfTheFrame, holds), ZonesAHitch);
@@ -164,7 +173,7 @@ public sealed class CapturedHitches
                 Nanoseconds(record.Duration, frequency));
         }
 
-        _held[this.Captured] = new Hitch(frame, cpuTime, kept, (int)(zonesOfTheFrame - kept));
+        _held[this.Captured] = new Hitch(frame, worked, waited, kept, (int)(zonesOfTheFrame - kept));
     }
 
     // Timestamp units into nanoseconds, the unit every report of the engine's says a zone's times in.

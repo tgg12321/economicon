@@ -245,6 +245,15 @@ internal sealed class ProfilerPanel
         {
             var hitch = hitches.GetHitch(at);
             _lines.Append(CultureInfo.InvariantCulture, $"frame {hitch.Frame} {hitch.Duration.TotalMilliseconds:F3} ms");
+            // The frame's own work is what it was judged on; what it blocked on the GPU for is said beside
+            // it, because the views zone below still holds that wait (Economicon.Host.Hitch).
+            if (hitch.WaitedForAFrameInFlight > TimeSpan.Zero)
+            {
+                _lines.Append(
+                    CultureInfo.InvariantCulture,
+                    $" (+{hitch.WaitedForAFrameInFlight.TotalMilliseconds:F3} ms waiting for the GPU)");
+            }
+
             if (hitch.ZonesOmitted > 0)
             {
                 _lines.Append(CultureInfo.InvariantCulture, $" (+{hitch.ZonesOmitted} zones lost)");

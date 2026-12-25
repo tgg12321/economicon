@@ -102,6 +102,24 @@ public partial class GameHostTests
         Assert.That(hitches.Captured, Is.Zero, "and no frame was a hitch");
     }
 
+    [TestCase(5, 0, 1, Description = "CPU work alone, over the budget")]
+    [TestCase(12, 9, 0, Description = "over only because it waited for the GPU")]
+    [TestCase(12, 1, 1, Description = "over on its own work even after the wait comes out")]
+    public void FrameClosed_WithAFrameThatBlockedOnAFrameInFlight_JudgesItsOwnWorkAlone(
+        int frameMilliseconds, int waitedMilliseconds, int captured)
+    {
+        // The block at the start of a frame is GPU time inside the CPU frame (FrameReport), so a run a
+        // display or a driver paces must not read as slow CPU work: the sample's own paced run had 93 of its
+        // first 96 frames over a 13.9 ms budget before this came out (progress.md, T8).
+        var zones = new Profiler(TimeProvider.System, CapturedHitches.ZonesAHitch);
+        var hitches = new CapturedHitches(zones, TimeSpan.FromMilliseconds(4));
+
+        hitches.FrameClosed(
+            1, TimeSpan.FromMilliseconds(frameMilliseconds), TimeSpan.FromMilliseconds(waitedMilliseconds));
+
+        Assert.That(hitches.Total, Is.EqualTo(captured));
+    }
+
     [Test]
     public void ToJson_OfAFrameReportWithACapturedHitch_SaysTheHitchWithItsZones()
     {
@@ -124,6 +142,10 @@ public partial class GameHostTests
             Assert.That(captured.GetArrayLength(), Is.EqualTo(1));
             Assert.That(captured[0].GetProperty("frame").GetInt64(), Is.EqualTo(1));
             Assert.That(captured[0].GetProperty("durationMilliseconds").GetDouble(), Is.GreaterThan(0));
+            Assert.That(
+                captured[0].GetProperty("waitedForAFrameInFlightMilliseconds").GetDouble(),
+                Is.GreaterThanOrEqualTo(0),
+                "and what the frame blocked on the GPU for, which is not in its own work");
             Assert.That(captured[0].GetProperty("zonesOmitted").GetInt32(), Is.Zero);
             Assert.That(
                 ZoneNamesIn(captured[0]),

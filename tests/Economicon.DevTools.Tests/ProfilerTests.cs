@@ -152,17 +152,23 @@ public class ProfilerTests
     // visibility.md: what the panel shows, an agent reads off the widget tree by ID with no window, which is
     // how the profiler is driven and checked without a human looking at one.
     [Test]
-    public void TheProfilerReadOffTheTree_CarriesTheSystemsListingAndTheFramesPasses()
+    public void TheProfilerReadOffTheTree_CarriesTheSystemsTheFramesPassesAndTheHitches()
     {
         using var game = WorldUnderTheTools.Started();
+        game.CaptureHitchesOver(NoFrameIsThisFast);
         game.ClickAndWaitForTheAnswer(Systems);
 
-        game.Frames(1);
+        game.Frames(2);
 
         Assert.Multiple(() =>
         {
             Assert.That(game.WhatItLaidOut(Listing).Lines, Is.GreaterThan(1), "the systems, under their modules");
             Assert.That(game.WhatItLaidOut(FramePasses).Lines, Is.EqualTo(PassNamesInOrder.Length));
+            Assert.That(
+                game.WhatItLaidOut(Hitches).Lines,
+                Is.GreaterThan(1),
+                "a captured hitch with the zones it was in under it");
+            Assert.That(game.WhatItLaidOut(HitchState).Lines, Is.EqualTo(1));
         });
     }
 

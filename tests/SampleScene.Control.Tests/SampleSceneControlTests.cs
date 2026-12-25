@@ -67,6 +67,30 @@ public sealed class SampleSceneControlTests
     }
 
     [Test]
+    public void ControlledRun_OfADevelopmentBuild_AnswersTheHitchCaptureItArmedWithTheFrame()
+    {
+        // The program a developer runs watches its own frames for hitches, and what the profiler panel lists
+        // an agent reads as numbers off the same run (.claude/rules/visibility.md).
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        // A frame first, so the report is of a run that has drawn one; the run is left to the fixture to
+        // stop, as it is for a test that fails before it gets there.
+        _ = client.Call("world:step");
+        var hitches = Result(client.Call("host:frame")).GetProperty("hitches");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                hitches.GetProperty("budgetMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "a capture is armed, with the budget a frame has to pass to be a hitch");
+            Assert.That(hitches.GetProperty("total").GetInt32(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(hitches.GetProperty("captured").ValueKind, Is.EqualTo(JsonValueKind.Array));
+        });
+    }
+
+    [Test]
     public void ControlledRun_DrivenByTheClientThatShips_StepsTheWorldAndPicturesBothWays()
     {
         using var run = ControlledRun.Start(_folder, Width, Height);

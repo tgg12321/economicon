@@ -836,3 +836,121 @@ without any reader having to guess which one it was reading.
   taking turns with the plots, would show the times moving.
 - A world's `TimedTickCapacity` is what the three times are over, and a scenario run sets it to 1, where the
   middle and the worst are the latest. A host that wanted a longer window would raise it at world build.
+
+## 2026-12-25, T8: a frame over its budget keeps the zones it was in, and a shipped build keeps none
+
+**What this is.** A development build now watches its own frames. A frame whose own CPU work goes over the
+budget keeps the profiler zones it was in, and the tools' profiler lists them under the frame's passes: the
+frame, what it cost, what it waited for the GPU, and each zone with where in the frame it fell and what it
+took. The same hitches come back as JSON from `econ call host:frame`, so an agent reads what the panel shows.
+A build with zones switched off opens no zone and carries none of the names, and shows system timing alone.
+
+**What went in.**
+
+- `EconomiconZones` in `quality/Economicon.props`, on by default, defining `ECONOMICON_ZONES`. The host's
+  three frame zones and the names it opens them under (`FrameZones`, now internal) live behind that symbol,
+  in `GameHost.Zones.cs`, which is the one place the frame path opens a zone. A game's own zones go out of
+  its shipped build under the same symbol. (A15, A16.)
+- `CapturedHitches`, `Hitch` and `HitchZone` in `Economicon.Host`, armed by
+  `GameHost.CaptureHitchesOver(budget)`: 16 frames held in full, 64 zones each, every array taken once when
+  the capture is armed. A frame under the budget costs one comparison and allocates nothing. The hitch holds
+  the frame's own work with the block on a frame in flight taken out, and reports that block beside it
+  (A17).
+- `HostFrameReport.Hitches` and `"hitches"` in `HostFrameReport.ToJson`, so `host:frame` - the control method
+  the host already answers - carries them with no new method to find.
+- `ProfilerPanel` gained the hitch state line and the listing, built only when a hitch is captured or the
+  count over the budget moves. `ToolsScreen.Refresh` reads them first, before the answers, because reading
+  the answers is also what writes what the profiler shows into its values.
+- The sample arms a capture at 13.9 ms where zones are compiled in, which is the "no frame over" half of the
+  goal's budget: a developer running it gets hitch capture with no switch to find.
+
+**Evidence.** `GREEN` on the fast check (build, fast tests, guard scan), 112.7 s. The slow tests this task
+added, run here: `ZonesCompiledOutTests` (2 cases, 36 s) and `SampleSceneControlTests` (11 tests, 40 s). The
+tests that fail if this breaks:
+
+- `Build_OfTheHost_HoldsTheFramesZoneNamesOnlyWhereZonesAreCompiledIn` (`Economicon.Quality.Tests`, slow):
+  builds `Economicon.Host` twice, once with `EconomiconZones=false`, into an artifacts path of its own, and
+  reads the built assembly's bytes for `frame:pump`, `frame:views` and `frame:submit`. They are in the one
+  build and in neither place of the other.
+- `NextFrame_OverTheHitchBudget_KeepsTheZonesTheFrameWasIn`,
+  `NextFrame_UnderTheHitchBudget_CapturesNothing`,
+  `NextFrame_PastTheHitchesKeptInFull_CountsTheRestAndHoldsNoMoreZones`,
+  `NextFrame_AfterTheHitchBeforeIt_KeepsOnlyItsOwnZones` (which fails if the capture does not move its own
+  zone count on every frame, because the profiler counts from the start of the run),
+  `FrameClosed_WithAFrameThatBlockedOnAFrameInFlight_JudgesItsOwnWorkAlone` (three cases),
+  `ToJson_OfAFrameReportWithACapturedHitch_SaysTheHitchWithItsZones`,
+  `ToJson_OfAFrameReportWithNoCaptureArmed_SaysThereAreNoHitches`,
+  `CaptureHitchesOver_OnAHostWithNoProfiler_SaysWhatIsMissing` (`Economicon.Host.Tests`).
+- `NextFrame_WithACaptureArmedAndNoFrameOverBudget_AllocatesNothing` (`Economicon.Host.Tests`): 0 bytes over
+  128 frames after 16 warm-up frames, with a capture armed.
+- `Profiler_AfterFramesOverTheHitchBudget_ListsEachOfThemWithTheZonesItWasIn`,
+  `Profiler_WithNoHitchCaptureArmed_SaysSoRatherThanShowingAnEmptyList`,
+  `TheProfilerReadOffTheTree_CarriesTheSystemsTheFramesPassesAndTheHitches`,
+  `Profiler_WithAHitchCaptureArmedAndNoFrameOverIt_AllocatesNothingPerWarmedFrame` (0 bytes over 200 frames
+  after 40 warm-up frames, with a capture armed and the systems of a 203-system world on show)
+  (`Economicon.DevTools.Tests`), all driven by widget ID with no graphics.
+- `ControlledRun_OfADevelopmentBuild_AnswersTheHitchCaptureItArmedWithTheFrame`
+  (`SampleScene.Control.Tests`, slow): the sample's own program, served, answers `host:frame` with the
+  capture it armed.
+
+**Looked at, not only tested.** The sample run with `--control` and `--open-the-tools`, read with
+`econ call host:frame`. Before the block on a frame in flight came out of the judgement it reported 93 of its
+first 96 frames over the 13.9 ms budget, nearly all of it that block; after, 4 hitches in 143 frames, the
+cold start-up ones. Frame 1: 102.4 ms of work, zones `frame:pump` 8.8 ms, `frame:views` 26.6 ms,
+`frame:submit` 66.9 ms. Frame 7: 47.7 ms of work and 218.5 ms waited for the GPU, with the views zone at
+234.4 ms, which is the wait sitting inside that zone. A screenshot of the window showed the tools drawing
+over the scene; the profiler column itself is off a 512-pixel window, and what it lays out is read off the
+widget tree by the tests above.
+
+### Decision: what a hitch is judged on, and what it costs a frame to watch (T8, 2026-12-25)
+**Options:**
+- **The whole host frame, wall clock.** Simple and needs nothing of the renderer. Measured on the sample: 93
+  of the first 96 frames over a 13.9 ms budget, because the frame blocks at its start waiting for the oldest
+  frame in flight and that block is hundreds of milliseconds in a paced run. A capture that calls almost
+  every frame a hitch says nothing.
+- **The frame's own CPU work, with that block taken out.** What the engine's own frame report says a run
+  judging CPU work should do (`src/Economicon.Render/FrameReport.cs:44-50`: "A run that judges the CPU frame
+  rather than the GPU-inclusive interval takes this out of it, so a slow driver cannot read as slow CPU
+  work"). Measured on the same sample: 4 hitches in 143 frames, the cold start-up ones.
+- **The GPU-inclusive completed interval**, as the measuring pass's own capture uses
+  (`src/Economicon.Cli/FrameHitches.cs`). It answers "was this frame late", but a completion is observed
+  frames after the CPU moved on, so the zones have to be copied into a slot per frame in flight and held
+  until their own completion arrives. The tools' question is where the frame's CPU time went, and the zones
+  are CPU zones.
+
+**Sources:** `src/Economicon.Render/FrameReport.cs:44-50` and `src/Economicon.Cli/FrameHitches.cs:10-20`,
+both read in this session; the sample's own `host:frame` answers above, before and after.
+
+**Measured (what watching costs a frame).** On the owner's PC, Release, 200 rounds of 100,000 operations
+each, with nothing else of the gate running: one `Stopwatch.GetElapsedTime` 22 ns (21 best, 25 worst), one
+`Profiler.ZonesClosedOn` 2 ns, one zone opened and closed while not capturing 1 ns, one zone opened and
+closed while capturing 42 ns. An armed capture therefore costs a frame about 24 ns for the check itself (the
+frame's elapsed reading and the zone count) and about 123 ns for the three frame zones now recording rather
+than checking: about 147 ns against a 6,900,000 ns frame, which is 0.002 % of the budget. A scratch program
+under `tmp/` ran the measurement and was deleted after it.
+
+**Chosen:** the frame's own CPU work, with the block on a frame in flight taken out and reported beside the
+hitch so nothing is hidden. It is the only one of the three that both answers the tools' question and leaves
+a paced run readable, and the engine already judges CPU work that way everywhere else.
+
+**Also changed, with reasons.**
+- `quality/Economicon.props`: `EconomiconZones`, which defines `ECONOMICON_ZONES`. This is how a shipped
+  build loses its zones, and it has to reach a game's own projects, not only the engine's.
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `CapturedHitches`, `Hitch`, `HitchZone`,
+  `GameHost.Hitches`, `GameHost.CaptureHitchesOver` and `HostFrameReport.Hitches` added; the four
+  `FrameZones` lines removed, because the names are internal now and a shipped build holds none of them
+  (A16). Nothing else was removed.
+- `tests/Economicon.DevTools.Tests/WorldUnderTheTools.cs`: the fixture host gets a profiler of its own. The
+  world's profiler is the simulation's; a host records the stages of a frame in the frame thread's.
+- `src/Economicon.Cli/FrameHitches.cs` and `FrameZoneReport.cs`: two doc references to `FrameZones` are
+  plain text now rather than links, because the type is internal to another assembly.
+- `samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs`: the hitch budget is a constant and not a static
+  field, because a presentation assembly may hold no static field of its own
+  (`PresentationArchitectureTests`).
+
+**Follow-ups (not tasks).**
+- A hitch holds the frame thread's zones alone. A view that opened zones inside a parallel call would have
+  them on other threads, which the capture does not read; the host's profiler is made for one thread today.
+- The capture keeps the first 16 hitches of a run and then only counts. A run that wants the latest ones
+  would need a ring, which moves what a reader is looking at while frames draw.
+- A frame that threw is not judged, so a crashing frame is not a hitch. The run is ending anyway.

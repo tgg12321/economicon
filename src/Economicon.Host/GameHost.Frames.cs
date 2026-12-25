@@ -108,7 +108,10 @@ public sealed partial class GameHost
     private void FinishTheFrame(FrameReport report)
     {
         AttributeCompletedResponse(report);
-        this.Hitches?.FrameClosed(report.SubmittedFrame, Stopwatch.GetElapsedTime(_pumpStart));
+        this.Hitches?.FrameClosed(
+            report.SubmittedFrame,
+            Stopwatch.GetElapsedTime(_pumpStart),
+            report.WaitedForAFrameInFlight);
     }
 
     // Finishes even a partial picture so a failed draw never strands an open command buffer.

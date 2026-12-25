@@ -151,14 +151,16 @@ Economicon.Host.CapturedHitches.Total.get -> int
 Economicon.Host.GameHost.CaptureHitchesOver(System.TimeSpan budget) -> Economicon.Host.CapturedHitches!
 Economicon.Host.GameHost.Hitches.get -> Economicon.Host.CapturedHitches?
 Economicon.Host.Hitch
-Economicon.Host.Hitch.Deconstruct(out long Frame, out System.TimeSpan Duration, out int ZoneCount, out int ZonesOmitted) -> void
+Economicon.Host.Hitch.Deconstruct(out long Frame, out System.TimeSpan Duration, out System.TimeSpan WaitedForAFrameInFlight, out int ZoneCount, out int ZonesOmitted) -> void
 Economicon.Host.Hitch.Duration.get -> System.TimeSpan
 Economicon.Host.Hitch.Duration.init -> void
 Economicon.Host.Hitch.Equals(Economicon.Host.Hitch other) -> bool
 Economicon.Host.Hitch.Frame.get -> long
 Economicon.Host.Hitch.Frame.init -> void
 Economicon.Host.Hitch.Hitch() -> void
-Economicon.Host.Hitch.Hitch(long Frame, System.TimeSpan Duration, int ZoneCount, int ZonesOmitted) -> void
+Economicon.Host.Hitch.Hitch(long Frame, System.TimeSpan Duration, System.TimeSpan WaitedForAFrameInFlight, int ZoneCount, int ZonesOmitted) -> void
+Economicon.Host.Hitch.WaitedForAFrameInFlight.get -> System.TimeSpan
+Economicon.Host.Hitch.WaitedForAFrameInFlight.init -> void
 Economicon.Host.Hitch.ZoneCount.get -> int
 Economicon.Host.Hitch.ZoneCount.init -> void
 Economicon.Host.Hitch.ZonesOmitted.get -> int

@@ -247,3 +247,54 @@ own passes, which are read off the report the host already fills.
 
 **To change it later:** the panel would gain the poll the plots have and take its turn on the channel beside
 them; the answer, the listing and the pack would not change.
+
+## A15 (T8, 2026-12-25): Owner review: A shipped game loses the fine-grained timing, not the system timing
+
+**Question:** How are the profiler zones kept out of a shipped game, when the engine ships as one set of
+assemblies that a development build and a shipped build both use?
+
+**Options:** a switch read at run time, which leaves every zone name in the shipped assembly and costs a
+check wherever a zone is opened; or a build switch that compiles the zones out, which takes the names with
+them and leaves nothing to check at run time. The design doc already asks for the second ("zones are compiled
+out of retail", section 9), and the first cannot meet "no zone name is in the build".
+
+**Chosen:** a build setting, `EconomiconZones`, on by default in the shared settings and defining
+`ECONOMICON_ZONES`. The host's frame zones and the names it opens them under live behind that symbol, so a
+build with it off opens no zone and holds none of the names, which a test proves over a real build of the
+host. A game uses the same symbol for its own zones. System timing stays always on, so a shipped build still
+shows which module is slow.
+
+**To change it later:** the symbol would be removed and the zones made run-time switched again; every caller
+that wraps a zone in it would go back to plain code, and the test over the built assembly would go.
+
+## A16 (T8, 2026-12-25): Owner review: The frame's zone names are no longer part of the engine's public API
+
+**Question:** The three names the host opens its frame zones under were public constants. Compiling them out
+leaves the declared public API naming symbols the shipped assembly no longer has, which fails the build.
+
+**Options:** keep them public and leave the names in every build, which fails the goal's own item; or make
+them internal to the host, so the public API is the same whether zones are compiled in or out. Nothing
+outside the host used the constants in code - reports carry a zone's name as the text the record holds, never
+as one of the constants.
+
+**Chosen:** internal. The four lines came out of the host's unshipped public API file, and the host's own
+tests see them through `InternalsVisibleTo`, as other assemblies' tests do.
+
+**To change it later:** a game that wanted to name a frame stage would read the name off a hitch or a zone
+record, which is where every reader already gets it; making the constants public again would put the names
+back into a shipped build.
+
+## A17 (T8, 2026-12-25): A hitch is judged on the frame's own work, not on what it waited for the GPU
+
+**Question:** Is a frame that blocked waiting for the oldest frame in flight a hitch?
+
+**Options:** judge the whole wall-clock frame, which is simple but makes a paced run read as one long hitch -
+the sample's first 96 frames gave 93 of them over a 13.9 ms budget, nearly all of it the block at the start
+of the frame; or take that block out, as the engine's own frame report says a run judging CPU work should
+(`FrameReport.WaitedForAFrameInFlight`), which left 4 hitches in 143 frames, the cold start-up ones.
+
+**Chosen:** take it out, and report it beside the hitch so a reader sees why the views zone is longer than
+the frame's judged work: the picture is begun inside that zone, so the block is inside it.
+
+**To change it later:** the capture would stop subtracting; the field stays in the answer either way, so no
+reader would have to change.

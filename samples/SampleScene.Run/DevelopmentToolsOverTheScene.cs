@@ -57,6 +57,16 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     // scene's, because a screen of text arrives at once where a tick is a handful of digits.
     private const int GlyphPixelsPerPass = 256 * 1024;
 
+#if ECONOMICON_ZONES
+    /// <summary>
+    /// What a frame of this run has to pass to be a hitch: twice the 6.9 ms a frame has at 144 fps, which is
+    /// the "no frame over" half of the goal's own budget (work/m5-inspector-profiler/goal.md,
+    /// <i>Performance</i>). A development build watches for them; a shipped one compiles the zones out and
+    /// shows system timing alone.
+    /// </summary>
+    private const double TheHitchBudgetMilliseconds = 13.9;
+#endif
+
     private readonly GameHost _host;
     private readonly ToolsScreen _screen;
     private readonly SampleTunables _tunables;
@@ -173,6 +183,13 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             registered.Font,
             face);
         host.InputStep = tools._tools.WhatTheToolsTook;
+#if ECONOMICON_ZONES
+        // A development build watches its own frames: one over the budget keeps the zones it was in and the
+        // profiler panel lists them, with no switch for the developer to find. Compiled out of a shipped
+        // build with the zones themselves (quality/Economicon.props, design section 9).
+        host.Profiler = new Profiler(TimeProvider.System, CapturedHitches.ZonesAHitch);
+        host.CaptureHitchesOver(TimeSpan.FromMilliseconds(TheHitchBudgetMilliseconds));
+#endif
         return tools;
     }
 
