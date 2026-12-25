@@ -72,3 +72,110 @@ missing answers go into the state query rather than a tools-only path (A3). The 
 count, the page sizes, how a series is chosen for a plot and where a frame pass's time comes from are each
 the first acceptance criterion of the task that needs them, to be decided with evidence there (goal.md,
 *Agents decide*).
+
+## 2026-12-25 (T1): A series' older samples merge into three fixed levels
+
+**What changed.** `MetricSampler` now holds four levels of points a series (`src/Economicon.Core/MetricSampler.cs`).
+Level 0 is the samples themselves, exactly as before: one a sample, the latest `capacity` of them, read by
+`SampleCount`, `GetTick` and `GetValue`, which no caller had to change. Each level above merges ten points of the
+level below into one, so a point of level 1 covers ten samples, one of level 2 a hundred and one of level 3 a
+thousand, and every level holds `capacity` points. A point keeps the least, the greatest and the sum of what it
+covers (`MergedValues`) and the ticks of its first and last sample (`MergedTicks`, one a level, shared by every
+series, since all series are sampled at the same ticks). `GetSampleAt(level, series, sample)` answers a point as a
+`MergedSample` (first and last tick, least, greatest, average); `SampleCountAt(level)` says how many a level holds.
+Merging is incremental: each sample folds into the point level 1 is merging, and every tenth sample closes that
+point into the level's ring and folds it into the level above, cascading at every hundredth and thousandth. Nothing
+is read twice and nothing is allocated after construction.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 214.0s` (build, fast tests, guard scan), and
+`Passed! - Failed: 0, Passed: 53` for `FullyQualifiedName~MetricSampler` three runs in a row. The tests that carry
+the acceptance:
+- `EndTick_AThousandSamplesAndAMillion_CostASeriesTheSameBytes`: 13,480 bytes both times (counted with
+  `Allocation.Measure` over the whole life of a sampler of capacity 64 with one series: the sampler, its meter and
+  instrument, and all four levels). The test fails when the two differ, which is what it is for.
+- `EndTick_AsManySamplesAsALevelMerges_MergesThemIntoOnePointOverTheirTicks` and
+  `EndTick_AHundredSamples_MergesTenPointsOfALevelIntoOneOfTheLevelAbove`: the least, greatest, average and tick
+  span of a point of level 1 and of level 2, the second showing an average of 100 samples (50.5 kept as 50) that an
+  average of ten averages would not have given.
+- `EndTick_MoreMergedPointsThanALevelHolds_KeepsTheLatestOfThem`: a merged level is a ring like level 0.
+- `EndTick_AThousandSamplesOfTheGreatestValueALongHolds_MergesThemWithoutOverflowing`.
+- `EndTick_TheSameSamplesInTwoSamplers_GiveTheSameMergedPoints`: the same stream merges the same way twice.
+- `GetValue_OfASamplerHoldingTheLatestTickAlone_GivesEachTicksOwnSampleWhileLevelsMerge`: the sample a run report
+  reads as each tick closes (`Economicon.Cli/RunMetrics.cs`) is untouched by merging.
+- `AddRecordAndSample_AfterWarmUp_AllocateNothing` and
+  `AddRecordAndEndTick_OfASamplerThatPublishesEveryTenTicksAfterWarmUp_AllocateNothing` (both already there): their
+  measured runs include samples that close a point of level 1, of level 2 and of level 3, and both still count 0
+  bytes, so merging allocates nothing per tick.
+- `Run_WithTheScenarioTheModShips_ListsTheModsMetricSeries` (`Economicon.Cli.Tests`) still gets the mod's exact
+  `last`, `least` and `greatest` out of a report, over a run far longer than its one-sample finest level.
+
+**Looked at, not only tested.** `econ diag --json` wrote `metrics.json` with the same 103 series, 10 ticks and the
+same values as before (merged levels are not in that file: it writes the samples, and T2 adds the answer that
+reaches the levels). `econ run scenarios/core-load.json --json` passed over 200 ticks - 20 points of level 1 and 2
+of level 2 closed during it - and its report's `metrics` array still held `engine:commands.applied`,
+`engine:commands.rejected` and `engine:events.published` with `last`, `least` and `greatest` of 0.
+
+### Decision: how old samples are merged - the factor, the levels and what a point keeps (T1, 2026-12-25)
+**Options:**
+- *A level merges a fixed number of the level below, keeping least, greatest and the sum* - what time-series
+  databases do. Netdata's database engine keeps three tiers by default (up to five), each deriving its granularity
+  by multiplying the tier below it by 60, and a higher tier's point holds "the sum of the aggregated original
+  values, the count of them, the minimum, the maximum", so the average is not stored but derived from sum and
+  count at query time. Its own table puts a tier 1 or 2 point at 16 bytes in memory against 4 for tier 0, for 60
+  collections. RRDtool's archives are the same shape declared by hand: `RRA:CF:xff:steps:rows`, where the
+  consolidation function is one of `AVERAGE`, `MIN`, `MAX` or `LAST`, `steps` is how many samples fold into one
+  point and `rows` how many points the archive keeps, and the file is allocated at its final size at creation, so
+  it never grows. Thanos downsamples raw blocks to 5m and then 1h, each chunk holding `count`, `sum`, `min`, `max`
+  and `counter`, and says plainly that "the initial goal of downsampling is not saving disk or object storage
+  space" - it adds blocks rather than replacing them.
+- *Keep an average a point and merge averages upward.* Half the memory of a sum, but a point of level 2 would be an
+  average of ten averages: with whole numbers each average is truncated, so the error compounds a level at a time
+  and a point no longer says what the samples said. Netdata and Thanos both store the sum instead for this reason.
+- *Keep the samples and drop the oldest* (what the ring did before this task). Exact, but the memory of a series is
+  the number of samples it holds, so a million ticks either costs a million samples or sees only the latest few.
+**Sources** (opened in this session): Netdata's database engine and database configuration pages
+(https://learn.netdata.cloud/docs/architecture/database-engine,
+https://learn.netdata.cloud/docs/netdata-agent/configuration/database,
+https://learn.netdata.cloud/docs/netdata-agent/database); RRDtool's `rrdcreate` manual
+(https://man.archlinux.org/man/rrdcreate.1.en, https://manpages.debian.org/jessie/rrdtool/rrdcreate.1.en.html);
+Thanos' compactor page (https://thanos.io/tip/components/compact.md/). Measured here: 13,480 bytes for one series
+and its sampler after 1,000 samples and after 1,000,000.
+**Chosen:** the fixed factor with least, greatest and sum kept, as Netdata and RRDtool do, with a factor of ten and
+three levels above the samples, each level holding as many points as the finest. Ten and not 60: a tick is not a
+second, so nothing here is owed to the calendar, and a factor of ten keeps each step's loss of detail to ten times
+while reaching back more than a thousand times the samples the finest level holds (a sampler of 1,024 samples
+reaches past 1,100,000 ticks), which is what the goal asks a million ticks to fit in. Three levels and not five:
+the fourth and fifth would cost memory for detail past a million ticks that no screen in this goal plots. The
+average is derived from the sum on reading, never stored, so merging a level into the one above is the samples
+merged again and not averages of averages.
+
+### Decision: a merged sum is an Int128, not a long (T1, 2026-12-25)
+**Options:**
+- *A long sum, checked, so an overflow fails rather than wraps.* It is what the goal's acceptance asks for in
+  words, and it costs 8 bytes a point. Built that way first, it turned the repo red:
+  `IdleGame.Tests/WorkshopAllocationTests.Tick_WithEveryUpgradeOwned_AllocatesNothing` sets the game's coins to
+  `long.MaxValue / 2` and publishes them on a gauge, so the second sample of the first point overflowed the sum and
+  the sampler threw. A sample is any long a gauge was recorded at; a series that refuses a value the engine's own
+  idle game reaches is wrong for an input this repo already has.
+- *An Int128 sum* (already how the CLI compares timings exactly, `src/Economicon.Cli/MeasuredPair.cs:26`). 16 bytes
+  a point, and a thousand samples of `long.MaxValue` sum to under 2^73, so no merge of three levels can overflow
+  one. The average of values that each fit in a long fits in a long too, so the answer is still a long.
+**Sources:** the failing test above, and the arithmetic bound (2^63 x 10^3 < 2^127).
+**Chosen:** the Int128 sum, still `checked`. Whole numbers only and no wrapping, as the acceptance asks, and the
+failure it asks for cannot be reached by any stream of longs, which is better than failing on a legal one. It costs
+8 bytes a point more: 13,480 bytes for a series of capacity 64 against 11,920 with a long sum, both fixed for the
+length of the run.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: three members and one type were added
+to the declared API of `Economicon.Core` (`MergedSample`, `MetricSampler.LevelCount`, `SampleCountAt`,
+`GetSampleAt`), which is how a reader - the inspector's plots in T2 and T6, and any game screen - reaches the merged
+levels. Nothing was removed or renamed.
+
+**Follow-ups (not tasks).**
+- A series created after sampling began reads the merged points closed before it existed as zeros, exactly as it
+  already read the samples before it as zeros (`EndTick_SeriesMadeAfterSamplingBegan_HasZeroForTheTicksBeforeIt`).
+  A reader that wanted to tell "no data" from "zero" would need a point to say how many samples it covers.
+- A sampler whose capacity is under ten (every scenario run uses one of a single sample) holds merged levels whose
+  points cover ten samples or more, so between its one sample and its first merged point there is a gap of ticks
+  nothing holds. Nothing reads those levels there, and T2's answer says which ticks each point covers, so a gap is
+  visible rather than wrong.

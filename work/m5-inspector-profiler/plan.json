@@ -22,7 +22,7 @@
         "A run report's metrics - the last, least and greatest of every series - are what the samples themselves give, over a run longer than the finest level holds, so merging changed no report value."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -225,7 +225,8 @@ public class MetricSamplerTests
     [Test]
     public void AddRecordAndSample_AfterWarmUp_AllocateNothing()
     {
-        // A capacity far below the tick count so the ring wraps.
+        // A capacity far below the tick count so the ring wraps, and 1,100 samples so the measured runs
+        // include a sample that closes a point of every merged level at once (the thousandth).
         using var sampler = new MetricSampler(capacity: 64);
         var meter = sampler.CreateMeter("testmod");
         var widgets = meter.CreateCounter<long>("testmod:widgets");
