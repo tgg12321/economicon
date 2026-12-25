@@ -194,18 +194,20 @@ public abstract class WidgetType
     protected internal virtual WidgetRows RowsOf(WidgetTree tree, int widget) => default;
 
     /// <summary>
-    /// How many of this kind's columns show a header a click sorts by, which is none for every kind but a
-    /// table built with a header strip. An agent sorting by widget ID is refused a widget that answers none.
+    /// How many headers this kind shows along its top for a press by index to reach, which is none for every
+    /// kind that shows no strip of them. What such a press means is the kind's own: a table sorts by that
+    /// column, a tabs widget chooses that tab. An agent pressing a header by widget ID is refused a widget
+    /// that answers none.
     /// </summary>
     protected internal virtual int SortableColumns(WidgetTree tree, int widget) => 0;
 
     /// <summary>
-    /// Where the last layout put the header of one column, in logical units, for a kind that answers more
-    /// than none to <see cref="SortableColumns"/>. The point a sort by widget ID presses is the middle of it.
+    /// Where the last layout put one of those headers, in logical units, for a kind that answers more than
+    /// none to <see cref="SortableColumns"/>. The point a press by widget ID lands on is the middle of it.
     /// </summary>
     /// <param name="tree">The screen the widget is on.</param>
     /// <param name="widget">The widget whose header is asked for.</param>
-    /// <param name="column">A column below <see cref="SortableColumns"/>.</param>
+    /// <param name="column">A header below <see cref="SortableColumns"/>.</param>
     protected internal virtual LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) => default;
 
     /// <summary>
