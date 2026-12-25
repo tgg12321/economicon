@@ -63,7 +63,7 @@ null when the page reached the end. What a page may hold comes from the host's l
 | `field` | `field`, its `type` and its one `value`. |
 | `entity` | `entity`, then `components`, a page of them, each with its `store`, its `columns` and its `values`. |
 | `series` | `series`, then `samples`, a page of them: a sample of one tick carries that `tick` and its `value`, a merged one the `firstTick` and `lastTick` it spans with the `least`, `greatest` and `average` sampled over them. |
-| `def` | `def`, its `slot`, then `fields`, a page of them, each a `path`, a `kind` and a `value`. |
+| `def` | `def`, its `slot`, then `fields`, a page of them, each a `path`, a `kind`, a `value` and the `pack` that value was written in. |
 | `ids` | `ids`, a page of entries, each a `section`, the `dense` number inside it and the `name` it stands for. |
 
 A whole entity's answer is paged over the components the entity is in, in the order the world holds its
@@ -78,10 +78,13 @@ built from no pack holds neither. A def's `slot` is the dense ID this run gave i
 reference in a store's column holds, so a reader that found a `3` in a column finds the def it stands for by
 that number. Its fields are every field the def type declares, in declaration order, each with the `path` it
 has inside the def (`measure.weight` for a field of a field, `steps[0]` for an item of a list), a `kind`
-saying what sort of value it is, and the `value` as text. A reference prints as the `pack:name` it points at,
-never as a number, so a def reads the same whatever order the packs happened to load in. Where a def came
-from - its pack, its file and its line - is what `econ content def` says; a query answers what the loaded def
-holds, which is what the world ran with after every patch was applied.
+saying what sort of value it is, the `value` as text, and the `pack` the value was written in. A reference
+prints as the `pack:name` it points at, never as a number, so a def reads the same whatever order the packs
+happened to load in. A query answers what the loaded def holds, which is what the world ran with after every
+patch was applied, and each field's `pack` is the pack of the last write that set it: the def's own pack for a
+value nothing patched, a mod's for a value that mod patched, and the def's own pack for a value it took from a
+parent def rather than writing itself. Which file and line inside that pack a value was written at is what
+`econ content def` says; a query of a running world answers the pack alone.
 
 The ID table lists the stores first and then the defs, each numbered inside its own section
 (`engine:stores`, `engine:content`), so one page walk reads the whole table and no number is given twice.

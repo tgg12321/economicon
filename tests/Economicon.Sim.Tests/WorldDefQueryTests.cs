@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
+using SampleBasePack;
 
 namespace Economicon.Sim.Tests;
 
@@ -29,8 +30,34 @@ public class WorldDefQueryTests
             JsonOf(world, "def/" + Thing, Limits.FirstPage),
             Is.EqualTo(
                 $$"""
-                {"query":"def/{{Thing}}","shape":"def","def":"{{Thing}}","slot":{{slot}},"total":9,"from":0,"fields":[{"path":"count","kind":"whole","value":"2"},{"path":"rate","kind":"step","value":"1.5000000000"},{"path":"enabled","kind":"truth","value":"false"},{"path":"label","kind":"text","value":"thing two"},{"path":"needs","kind":"reference","value":"sample:thing-001"},{"path":"steps","kind":"list","value":"0"},{"path":"measure","kind":"record","value":""},{"path":"measure.weight","kind":"step","value":"0.7500000000"},{"path":"measure.limit","kind":"whole","value":"8"}],"next":null}
+                {"query":"def/{{Thing}}","shape":"def","def":"{{Thing}}","slot":{{slot}},"total":9,"from":0,"fields":[{"path":"count","kind":"whole","value":"2","pack":"sample"},{"path":"rate","kind":"step","value":"1.5000000000","pack":"sample"},{"path":"enabled","kind":"truth","value":"false","pack":"sample"},{"path":"label","kind":"text","value":"thing two","pack":"sample"},{"path":"needs","kind":"reference","value":"sample:thing-001","pack":"sample"},{"path":"steps","kind":"list","value":"0","pack":"sample"},{"path":"measure","kind":"record","value":"","pack":"sample"},{"path":"measure.weight","kind":"step","value":"0.7500000000","pack":"sample"},{"path":"measure.limit","kind":"whole","value":"8","pack":"sample"}],"next":null}
                 """));
+    }
+
+    // The pack each value came from is what tells a reader whether a mod set it: the inspector shows it and
+    // `econ inspect` prints it, so both read one answer (work/m5-inspector-profiler/questions.md, A3).
+    [Test]
+    public void Write_OfADefAModPatched_SaysThePackEachFieldsValueCameFrom()
+    {
+        using var patch = ThingCountPack.Writing(count: 41);
+        using var host = new WorldHost { Defs = SampleContent.Of(BasePack.Folder, patch.Folder) };
+        var world = AWorldOf(host);
+
+        using var answer = JsonDocument.Parse(
+            JsonOf(world, "def/" + BasePack.FirstThing, StatePage.Of(Limits, from: 0, limit: 64)));
+        var fields = answer.RootElement.GetProperty("fields");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                PackOf(fields, "count"),
+                Is.EqualTo("count"),
+                "the field the mod patched came from the mod's own pack");
+            Assert.That(
+                PackOf(fields, "label"),
+                Is.EqualTo("sample"),
+                "and a field the mod left alone still comes from the pack that declared it");
+        });
     }
 
     // A def is read a page of fields at a time, like every other listing: a def type a mod writes may hold
@@ -139,6 +166,19 @@ public class WorldDefQueryTests
             Assert.That(Assert.Throws<ArgumentException>(() => world.Watch(def))!.Message, Does.Contain("no one store of a world"));
             Assert.That(Assert.Throws<ArgumentException>(() => world.Watch(ids))!.Message, Does.Contain("no one store of a world"));
         });
+    }
+
+    private static string? PackOf(JsonElement fields, string path)
+    {
+        foreach (var field in fields.EnumerateArray())
+        {
+            if (string.Equals(field.GetProperty("path").GetString(), path, StringComparison.Ordinal))
+            {
+                return field.GetProperty("pack").GetString();
+            }
+        }
+
+        return null;
     }
 
     private static World AWorldOf(WorldHost host) =>
