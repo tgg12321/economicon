@@ -1,3 +1,3 @@
-**Now:** Pause and speed are proven safe on a real clock; 2 of 4 review fixes left
+**Now:** The console and the tunables panel work with a real mouse and keyboard; one task left
 **Health:** on-track
-**Updated:** 2026-12-25T05:52:57Z
+**Updated:** 2026-12-25T06:15:31Z

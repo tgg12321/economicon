@@ -1162,3 +1162,47 @@ The step path's guard is already covered by a test that can fail: deleting the `
 session. No second test was needed for it.
 
 No production code changed in this task, so no new notes for review and no decision to record.
+
+## 2026-12-25, T13: the console and the tunables panel driven by the real pointer
+
+Adversary finding 3. Every test that ran a line or set a tunable clicked by widget ID, and that path reads the
+three entry fields itself, so deleting `ReadWhatWasTyped()` from the pointer path left the whole suite green
+while a developer clicking RUN with the mouse would run an empty line for ever. New
+`ToolsWithTheRealPointerTests` does the owner's own check: open the tools on their key, click a field with the
+mouse, type with the keyboard, and click the button beside it with the mouse. No production code changed;
+the path was right and untested.
+
+- `Run_ALineTypedAndTheButtonClickedWithTheRealPointer_ShowsTheLineAndItsAnswer`: the transcript widget shows
+  `> wage` and the answer, and the console was asked exactly once.
+- `Set_ATunableAndValueTypedAndTheButtonClickedWithTheRealPointer_ChangesItToWhatWasTyped`: the value the run
+  takes at the tick after the submission is the 8 that was typed, which no other value gives.
+- `Set_AValueOutsideTheRangeTypedAndClickedWithTheRealPointer_IsRefusedNamingThatValue`: the reason names 11,
+  the number typed, so the refusal comes from the field and not from a default, and nothing went in.
+
+**Evidence.** `pwsh scripts/check.ps1` GREEN in 248.6 s (build 110.7 s, fast tests 122.8 s, guard scan 15.1 s)
+with the suite as it now stands. With `ReadWhatWasTyped()` deleted from
+`ToolsScreen.ReportPointerAndGiveWhatIsBound`, all three fail; restored, all three pass. The three in-range,
+out-of-range and console cases are one fixture because they share the open-the-tools arrangement.
+
+Chose a value inside the range that is not the one the stand-in starts at (8, not 5) over asserting only the
+panel's answer: every accepted value gives the same answer line, so only a value the run ends up holding says
+which one went in.
+
+**Red first, and it was a different red.** The fast check at the start of this session was RED on
+`DevelopmentToolsTests.WhatTheToolsTook_AClickOnOneOfTheirButtons_GivesNoOrderToTheGame`, which passed when
+run alone. T11 made the time controls queue their control and read the answer on a later frame, and that test
+still read `Time.Paused` off the single frame the click was pumped in, so on a busy PC the run had not
+answered yet. Fixed by drawing frames for the answer the way a game's loop does:
+`GameUnderTheTools.FramesUntilTheRunHasAnswered` now holds the spin that
+`TimeControlsOnTheFrameThreadTests` had as a private helper, both callers use it, and the pointer-claim half
+of the assertion is taken on the click's own frame, where it belongs. A test change the T11 behaviour change
+needed (tests rule, "a legitimate test change"): the behaviour asserted is unchanged, only when the answer is
+read. Committed separately as `test: draw frames for the run's answer before reading the hold`.
+
+**Notes for review this change added.** None.
+
+**Looked at it, not only at the tests.** A Release `SampleScene.Run --capture --open-the-tools --size 900x700`
+draws the tools over the scene: the time strip reading "Tick 0, running at speed 3 (20 ticks a second)", HOLD,
+GO ON, STEP and the five speeds, the tunables panel, and the console with its RUN button; 13 quads and 111
+glyphs. The entry fields themselves are invisible against the dark scene, which is the already-recorded
+follow-up that container widgets never paint their style's background, not a tools change.
