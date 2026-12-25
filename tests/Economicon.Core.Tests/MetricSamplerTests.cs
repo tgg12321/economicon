@@ -474,6 +474,101 @@ public class MetricSamplerTests
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("level"));
     }
 
+    [Test]
+    public void HistoryLength_OfASamplerThatHasSampledNothing_IsZero()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+
+        Assert.That(sampler.HistoryLength, Is.Zero);
+    }
+
+    [Test]
+    public void HistoryLength_OfASeriesWithNoMergedPointOlderThanItsSamples_IsItsSampleCount()
+    {
+        using var sampler = new MetricSampler(capacity: 16);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, ValuesCountingUpTo(5));
+
+        Assert.That(sampler.HistoryLength, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void GetHistoryAt_OfASeriesOfOneSample_GivesThatSampleAlone()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 7, [3]);
+
+        Assert.That(sampler.HistoryLength, Is.EqualTo(1));
+        Assert.That(
+            sampler.GetHistoryAt(series: 0, sample: 0),
+            Is.EqualTo(new MergedSample(FirstTick: 7, LastTick: 7, Least: 3, Greatest: 3, Average: 3)));
+    }
+
+    // The whole point of the merged levels for a reader: the history runs from the oldest merged point to
+    // the latest sample, each merged point older than every sample the level below it still holds, so a
+    // walk over it reads a tick at most once.
+    [Test]
+    public void GetHistoryAt_OfASeriesWhoseOlderSamplesHaveMerged_WalksTheMergedPointsBeforeTheSamples()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, ValuesCountingUpTo(25));
+
+        Assert.That(HistoryOf(sampler, series: 0), Is.EqualTo(new[]
+        {
+            new MergedSample(FirstTick: 1, LastTick: 10, Least: 1, Greatest: 10, Average: 5),
+            new MergedSample(FirstTick: 11, LastTick: 20, Least: 11, Greatest: 20, Average: 15),
+            new MergedSample(FirstTick: 22, LastTick: 22, Least: 22, Greatest: 22, Average: 22),
+            new MergedSample(FirstTick: 23, LastTick: 23, Least: 23, Greatest: 23, Average: 23),
+            new MergedSample(FirstTick: 24, LastTick: 24, Least: 24, Greatest: 24, Average: 24),
+            new MergedSample(FirstTick: 25, LastTick: 25, Least: 25, Greatest: 25, Average: 25),
+        }));
+    }
+
+    // goal.md, Done when: a series read after a million ticks still says what the run began with. Its oldest
+    // point is of the coarsest level, which covers a thousand samples, so it spans the first thousand ticks.
+    [Test]
+    public void GetHistoryAt_AfterAMillionSamples_ReachesBackToTheFirstTickTheSeriesWasSampledAt()
+    {
+        using var sampler = new MetricSampler(capacity: 1_024);
+        sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+
+        SampleTicks(sampler, firstTick: 1, ticks: 1_000_000);
+
+        Assert.That(
+            sampler.GetHistoryAt(series: 0, sample: 0),
+            Is.EqualTo(new MergedSample(FirstTick: 1, LastTick: 1_000, Least: 0, Greatest: 0, Average: 0)));
+    }
+
+    [Test]
+    public void GetHistoryAt_AfterAMillionSamples_EndsAtTheLatestTickSampled()
+    {
+        using var sampler = new MetricSampler(capacity: 1_024);
+        sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+
+        SampleTicks(sampler, firstTick: 1, ticks: 1_000_000);
+
+        var latest = sampler.GetHistoryAt(series: 0, sample: sampler.HistoryLength - 1);
+        Assert.That((latest.FirstTick, latest.LastTick), Is.EqualTo((1_000_000L, 1_000_000L)));
+    }
+
+    [TestCase(0, -1, "sample")]
+    [TestCase(0, 2, "sample")]
+    [TestCase(1, 0, "series")]
+    public void GetHistoryAt_NoSuchSeriesOrSample_ThrowsNamingIt(int series, int sample, string parameter)
+    {
+        using var sampler = SamplerWithOneSeriesAndTwoSamples();
+
+        Assert.That(
+            () => sampler.GetHistoryAt(series, sample),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo(parameter));
+    }
+
     // What a run report reads of every series as each tick closes: merging the older samples must leave the
     // sample of the tick that just closed where it was (Economicon.Cli, RunMetrics).
     [Test]
@@ -554,6 +649,15 @@ public class MetricSamplerTests
     private static TestCaseData NotSampled(string kind, Func<Meter, Instrument> create) =>
         new TestCaseData(create).SetArgDisplayNames(kind);
 
+    /// <summary>Closes consecutive ticks without recording anything, so every sample of them is zero.</summary>
+    private static void SampleTicks(MetricSampler sampler, long firstTick, int ticks)
+    {
+        for (var tick = firstTick; tick < firstTick + ticks; tick++)
+        {
+            sampler.EndTick(tick);
+        }
+    }
+
     /// <summary>Samples consecutive ticks, adding ten times the tick's number to the counter in each.</summary>
     private static void SampleTicks(MetricSampler sampler, Counter<long> counter, long firstTick, int ticks)
     {
@@ -562,6 +666,18 @@ public class MetricSamplerTests
             counter.Add(10 * tick);
             sampler.EndTick(tick);
         }
+    }
+
+    /// <summary>A series' whole history, oldest point first.</summary>
+    private static MergedSample[] HistoryOf(MetricSampler sampler, int series)
+    {
+        var history = new MergedSample[sampler.HistoryLength];
+        for (var i = 0; i < history.Length; i++)
+        {
+            history[i] = sampler.GetHistoryAt(series, i);
+        }
+
+        return history;
     }
 
     /// <summary>Each sample held for one series, oldest first, as (tick, value).</summary>
