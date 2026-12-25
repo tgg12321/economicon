@@ -5,6 +5,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
+    <!-- The simulation thread tells the crash guard when the world breaks, and the host tells a game on
+         start what the run before it came to (HowTheLastRunEnded). -->
+    <ProjectReference Include="../Economicon.Reports/Economicon.Reports.csproj" />
     <!-- The mixer and the sound device a frame pumps (GameHost.Audio.cs). The frame of a host making no
          sound names no type of it, so a run that plays nothing loads none of it
          (Economicon.Cli.WithoutAudio.Tests). -->

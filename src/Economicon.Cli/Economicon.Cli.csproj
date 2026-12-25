@@ -97,6 +97,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- What a crash report holds, and the one answer to what this processor is (CpuModel), which the
+         benchmark baselines are kept under. -->
+    <ProjectReference Include="../Economicon.Reports/Economicon.Reports.csproj" />
     <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
          the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />

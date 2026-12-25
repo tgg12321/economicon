@@ -22,6 +22,8 @@
       "src/Economicon.HotReload/Economicon.HotReload.csproj",
       "src/Economicon.ModSdk/Economicon.ModSdk.csproj",
       "src/Economicon.Mods/Economicon.Mods.csproj",
+      "src/Economicon.Reports/Economicon.Reports.csproj",
+      "src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
       "samples/IdleGame/IdleGame.csproj",
       "samples/SampleBasePack/SampleBasePack.csproj",

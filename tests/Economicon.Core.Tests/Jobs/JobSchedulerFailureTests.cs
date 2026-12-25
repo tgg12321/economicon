@@ -70,12 +70,35 @@ public class JobSchedulerFailureTests
         });
     }
 
+    // The caller gets the chunk's own exception, thrown again on the caller's thread, so which thread raised
+    // it is in nothing the caller can see. A crash report names the kind of thread an error came from
+    // (Economicon.Reports), so the scheduler keeps it with the exception.
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(8)]
+    public void ThreadOfTheFailingChunk_OfWhatTheCallerGot_IsTheThreadThatRanThatChunk(int threadCount)
+    {
+        using var scheduler = new JobScheduler(threadCount);
+        var job = new FailingJob(threadCount, firstFailingChunk: 0);
+
+        var failure = Assert.Throws<InvalidOperationException>(
+            () => scheduler.Run(job, count: threadCount * ChunksPerThread * ChunkSize, ChunkSize));
+
+        Assert.That(JobScheduler.ThreadOfTheFailingChunk(failure!), Is.EqualTo(job.ThreadThatRan(chunk: 0)));
+    }
+
+    [Test]
+    public void ThreadOfTheFailingChunk_OfAnExceptionNoChunkThrew_IsNothing() =>
+        Assert.That(
+            JobScheduler.ThreadOfTheFailingChunk(new InvalidOperationException("nothing ran it")), Is.Null);
+
     /// <summary>Every chunk from <c>firstFailingChunk</c> on throws an exception of its own.</summary>
     private sealed class FailingJob : ChunkJob
     {
         private readonly Rendezvous _rendezvous;
         private readonly int _threadCount;
         private readonly int _firstFailingChunk;
+        private readonly int[] _ranOnThread;
         private int _higherChunksThatThrew;
 
         public FailingJob(int threadCount, int firstFailingChunk)
@@ -84,16 +107,22 @@ public class JobSchedulerFailureTests
             _threadCount = threadCount;
             _firstFailingChunk = firstFailingChunk;
             Failures = new InvalidOperationException[threadCount * ChunksPerThread];
+            _ranOnThread = new int[Failures.Length];
             for (var chunk = 0; chunk < Failures.Length; chunk++)
             {
                 Failures[chunk] = new InvalidOperationException($"Chunk {chunk} failed.");
+                _ranOnThread[chunk] = -1;
             }
         }
 
         public InvalidOperationException[] Failures { get; }
 
+        /// <summary>Which of the scheduler's threads ran that chunk, or -1 if none did.</summary>
+        public int ThreadThatRan(int chunk) => Volatile.Read(ref _ranOnThread[chunk]);
+
         public override void RunChunk(in Chunk chunk)
         {
+            Volatile.Write(ref _ranOnThread[chunk.Index], chunk.ThreadNumber);
             _rendezvous.Arrive(chunk.ThreadNumber);
             if (chunk.Index < _firstFailingChunk)
             {

@@ -15,13 +15,16 @@ public sealed partial class GameHost
     public const int DefaultStateAnswerBytes = 64 * 1_024;
 
     /// <summary>
-    /// Start a session using the supplied scheduler for the world. <paramref name="stateAnswerBytes"/> sizes
-    /// the one buffer every state answer is written into (<see cref="QueueStateQuery"/>): a host that pages
-    /// over wider stores starts with a larger one, and an answer above it is refused rather than growing the
-    /// buffer a frame reads.
+    /// Start a session using the supplied scheduler for the world. <paramref name="guard"/> is the crash
+    /// guard a run installed, which the simulation thread tells when the world breaks; a host given none
+    /// keeps a fault for the frame exactly as it did before (<see cref="SimulationDriver"/>).
+    /// <paramref name="stateAnswerBytes"/> sizes the one buffer every state answer is written into
+    /// (<see cref="QueueStateQuery"/>): a host that pages over wider stores starts with a larger one, and an
+    /// answer above it is refused rather than growing the buffer a frame reads.
     /// </summary>
     public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build,
-        TimeProvider? clock = null, int playerSlot = 0, int stateAnswerBytes = DefaultStateAnswerBytes)
+        TimeProvider? clock = null, int playerSlot = 0, Reports.CrashGuard? guard = null,
+        int stateAnswerBytes = DefaultStateAnswerBytes)
     {
         RequireOwner();
         ArgumentNullException.ThrowIfNull(build);
@@ -48,7 +51,7 @@ public sealed partial class GameHost
             }
         }, payloadBytes);
         _driver = new SimulationDriver(
-            _logger, workers, capacity, payloadBytes, stateAnswerBytes, build, clock ?? TimeProvider.System);
+            _logger, workers, capacity, payloadBytes, stateAnswerBytes, build, clock ?? TimeProvider.System, guard);
         _commands = commands;
     }
 

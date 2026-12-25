@@ -26,7 +26,8 @@ namespace Economicon.Quality.Tests;
 /// <item><c>exit &lt;code&gt;</c> - a sentence on standard error, and that exit code.</item>
 /// <item><c>print &lt;text&gt;</c> - that text on standard output, exit 0.</item>
 /// <item><c>spin [&lt;script&gt;]</c> - names itself in <c>&lt;script&gt;.pid</c> (its process id and the
-/// ticks it started at), starts itself on the script named after it if there is one, and never ends.</item>
+/// ticks it started at), starts itself on the script named after it if there is one, and never ends while the test host that wrote
+/// the script runs (<see cref="HostFile"/>).</item>
 /// </list>
 /// </remarks>
 internal sealed class FixtureEcon : IDisposable
@@ -88,6 +89,9 @@ internal sealed class FixtureEcon : IDisposable
         _scripts++;
         var suite = $"script{_scripts}";
         File.WriteAllLines(Beside(suite + ".txt"), runs);
+        using var host = Process.GetCurrentProcess();
+        File.WriteAllText(
+            HostFile(suite), FormattableString.Invariant($"{Environment.ProcessId} {host.StartTime.Ticks}"));
         return suite;
     }
 
@@ -99,6 +103,12 @@ internal sealed class FixtureEcon : IDisposable
 
     /// <summary>The file a <c>spin</c> run of <paramref name="suite"/> named itself in.</summary>
     public string ProcessIdFile(string suite) => Beside(suite + ".pid");
+
+    /// <summary>
+    /// The file naming the process a <c>spin</c> run of <paramref name="suite"/> ends with, as the run names
+    /// itself: this test host.
+    /// </summary>
+    public string HostFile(string suite) => Beside(suite + ".host");
 
     /// <summary>Whether the process a <c>spin</c> run of <paramref name="suite"/> named is still running.</summary>
     public bool IsRunning(string suite)
@@ -262,25 +272,57 @@ internal sealed class FixtureEcon : IDisposable
             }
 
             // A run that never ends, with no sleeping (quality/BannedSymbols.txt): whoever started it stops
-            // it. It names itself - its id and the ticks it started at, so an id given to something else
+            // it, and it stops itself once its test host has gone, killed before it could. It names itself - its id and the ticks it started at, so an id given to something else
             // later cannot be mistaken for it - and starts itself on the script named after it first, so a
             // test can see what becomes of what a pass started.
             private static int Spin(string script, string baselines, string[] next)
             {
                 using var self = Process.GetCurrentProcess();
+                // Moved into place whole, so a test never reads half of it.
                 File.WriteAllText(
-                    Beside(script + ".pid"),
+                    Beside(script + ".naming"),
                     FormattableString.Invariant($"{Environment.ProcessId} {self.StartTime.Ticks}"));
+                File.Move(Beside(script + ".naming"), Beside(script + ".pid"), overwrite: true);
                 using var started = next is [var child]
                     ? Process.Start(
                         "dotnet",
                         [Beside("Fixture.dll"), "bench", child, "--json", "--baselines", baselines])
                     : null;
 
-                var spun = 0L;
+                var host = File.ReadAllText(Beside(script + ".host")).Split(' ');
+                var looked = Stopwatch.GetTimestamp();
                 while (true)
                 {
-                    spun++;
+                    if (Stopwatch.GetElapsedTime(looked) < BetweenLooksAtTheHost)
+                    {
+                        continue;
+                    }
+
+                    if (!IsRunning(host))
+                    {
+                        return 0;
+                    }
+
+                    looked = Stopwatch.GetTimestamp();
+                }
+            }
+
+            private static readonly TimeSpan BetweenLooksAtTheHost = TimeSpan.FromSeconds(1);
+
+            // By its start time too, to the second, for the reasons FixtureEcon matches a run that way.
+            private static bool IsRunning(string[] named)
+            {
+                try
+                {
+                    using var process = Process.GetProcessById(int.Parse(named[0], CultureInfo.InvariantCulture));
+                    var startedAt = long.Parse(named[1], CultureInfo.InvariantCulture);
+                    return !process.HasExited
+                        && Math.Abs(process.StartTime.Ticks - startedAt) < TimeSpan.TicksPerSecond;
+                }
+                catch (Exception gone) when (gone is ArgumentException or InvalidOperationException)
+                {
+                    // No process has the id, or it ended between the two looks at it.
+                    return false;
                 }
             }
 

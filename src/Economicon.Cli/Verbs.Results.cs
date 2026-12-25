@@ -4,8 +4,8 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// The verbs that read what a run left behind and say what is in it or how two of them differ: snapshots,
-/// recordings, hash trails and rendered pictures. One of the three groups <see cref="Verbs.All"/> is
-/// assembled from.
+/// recordings, hash trails, rendered pictures and the reports a crash left. One of the three groups
+/// <see cref="Verbs.All"/> is assembled from.
 /// </summary>
 internal static partial class Verbs
 {
@@ -138,6 +138,33 @@ internal static partial class Verbs
                 VerbExit.EngineError("the snapshot could not be read; the message says where reading stopped"),
             ],
             (options, host) => InspectCommand.Run(options, host)),
+        new(
+            "report",
+            "Lists and reads the crash reports on this machine: a listing, newest first, of what each run "
+                + "came to with the mod any error was raised in, and one report whole - its manifest, the "
+                + "whole chain of errors, the records of the run's own log and the paths of the other "
+                + "evidence beside them.",
+            "list|read [<id or folder>]",
+            [
+                VerbOption.Alone("--json", "Print the listing or the report as JSON instead of as text."),
+                new(
+                    "--reports",
+                    "folder",
+                    "Where the reports are, over the folder this system keeps the engine's own in; a game "
+                        + "keeps its reports under its own name."),
+                new("--limit", "count", "How many reports to print before the total."),
+                new("--skip", "count", "How many of them, newest first, to pass over."),
+                new("--log-records", "count", "How many of the report's log records to print, the last first."),
+            ],
+            [
+                VerbExit.Ok("the reports were listed, or the report was read - finished or not"),
+                VerbExit.UsageError(
+                    "a usage error: an unknown option, or a report whose manifest is of a shape this build "
+                        + "cannot read, which means nothing here"),
+                VerbExit.EngineError("the report's manifest could not be opened at all"),
+                new(ExitCode.NothingOfThatName, "'read' was given an id no report has and no folder of one"),
+            ],
+            (options, host) => ReportCommand.Run(options, host.Output, host.Error)),
         new(
             "replay",
             "Plays a recorded run back from its replay file alone and holds it to the state hash of every "
