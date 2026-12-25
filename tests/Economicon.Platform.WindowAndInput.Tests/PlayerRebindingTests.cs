@@ -226,6 +226,32 @@ public class PlayerRebindingTests
     }
 
     [Test]
+    public void Rebind_OfAnActionNoLoadedPackNames_LeavesThatKeyActingOnNothingUntilThePackIsBack()
+    {
+        var settings = new PlayerSettings();
+        using var pack = APackBindingWalkingAndSelecting();
+        var bindings = Loaded(pack, settings);
+
+        bindings.Rebind(AMissingModsAction, ThePlayersKey);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                bindings.TryKey(AMissingModsAction, out _),
+                Is.False,
+                "nothing of this load names the action, so there is no key to show a player");
+            Assert.That(
+                WhatHappensWhile(bindings, ThePlayersKey, AMissingModsAction).IsHeld,
+                Is.False,
+                "the key the player moved it onto does not fire the action this run");
+            Assert.That(
+                WhatTheKeyNames(bindings, ThePlayersKey),
+                Is.Null,
+                "and names no action at all, so nothing else on it is taken either");
+        });
+    }
+
+    [Test]
     public void Rebind_WithNoRegistryToSaveItIn_IsRefusedSayingWhereItWouldGo()
     {
         using var pack = APackBindingWalkingAndSelecting();
@@ -283,6 +309,19 @@ public class PlayerRebindingTests
         }
 
         return Loaded(pack, settings);
+    }
+
+    // Which action one key names while it is down, null where it names none, with the key let go of again.
+    private NamespacedId? WhatTheKeyNames(InputBindings bindings, Key key)
+    {
+        _injected.PressKey(key);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+        var named = bindings.TryAction(key, _pump.Input, out var action) ? action : (NamespacedId?)null;
+        _injected.ReleaseKey(key);
+        _pump.NextFrame();
+        bindings.Resolve(_pump.Input);
+        return named;
     }
 
     // What one key does to walking over a frame, with the key let go of again so the next read starts clean.

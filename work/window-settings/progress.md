@@ -917,3 +917,28 @@ the two renamed tests above are renamed because the task moves that behaviour fr
 and the render smoke check both declare first - so the path a mod uses is driven by tests and by a mod, not by
 `econ`. A scenario that loads a pack and then declares the pack's settings would let an agent see it from the
 CLI.
+
+---
+
+## 2026-12-25 — T11: a rebound key for an action no loaded pack names does not act
+
+**What changed.** A test only; no production code. `PlayerRebindingTests.Rebind_OfAnActionNoLoadedPackNames_LeavesThatKeyActingOnNothingUntilThePackIsBack`
+rebinds `absent-mod:crouch`, which no pack of the load declares, onto the player's key and then shows that in
+that run the key resolves to nothing and fires nothing: `TryKey` has no key to show for the action, the
+action reads off while the key is held, and `TryAction` on that key names no action at all. The existing test
+beside it covers the other half, the run after the mod comes back.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN (summary line in this session's log).
+- The mutation the acceptance asks for: with the guard in `InputBindings.Rebinding.cs:86` replaced by
+  `if (true)`, so every rebound key becomes a live binding, all three assertions of the new test fail (the
+  action resolves to the player's key, reads held, and the key names the action) while the other eight tests
+  of the fixture stay green - which is exactly the hole the adversary found: before this test, mutating that
+  guard left `Economicon.Platform.WindowAndInput.Tests`, `Economicon.Host.Tests`, `Economicon.UI.Tests`,
+  `Economicon.Platform.Tests` and `TestMod.Presentation.Tests` all green. The guard was restored with
+  `git checkout --` and the fixture is green again (9 of 9).
+
+**Follow-ups (not tasks):** the binding table is in no JSON - no `econ` verb lists the actions of a load, the
+key each is on, or which of them the player moved - so this run's behaviour is visible to a test but not to an
+agent at the command line. It is the same shape of gap as the window state the round 1 notes list, and the
+cheap fix for both is one listing verb.
