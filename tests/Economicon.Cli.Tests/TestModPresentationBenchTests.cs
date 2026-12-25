@@ -124,7 +124,10 @@ public class TestModPresentationBenchTests
             Assert.That(FloorBenchmark.FrameHeight, Is.EqualTo(1440));
             Assert.That(row.MeasuredUnder!(), Does.Contain("beside the heaviest world"));
             Assert.That((object?)row.Faults, Is.Not.Null);
-            Assert.That(row.JudgedAgainstItsBaseline, Is.True);
+
+            // Too light to be judged against its baseline, which the mod says itself; its budget still holds.
+            Assert.That(row.JudgedAgainstItsBaseline, Is.False);
+            Assert.That(row.Budget, Is.EqualTo(TheEpicsFrame));
 
             // Baselines apart: the mod's row is no engine row of this suite, and it is not the row the mod's
             // own suite measures the same scene under either.

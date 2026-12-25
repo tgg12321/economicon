@@ -244,6 +244,23 @@ public class BenchmarkScenarioTests
         });
     }
 
+    // A suite that measures an acceptance's row again reads what the scene said of its own times, so the word
+    // travels with it under every name (work/m4-frame-bench/questions.md, Q17).
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MeasuredAs_ASceneThatSaysItsTimesAreTooSmallToJudge_StillSaysSo(bool tooSmall)
+    {
+        var scene = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { })
+        {
+            TimesTooSmallToJudgeAgainstABaseline = tooSmall,
+        };
+
+        var measured = scene.MeasuredAs("acceptance:workshop", measuredTicks: 7, Budget, static () => { });
+
+        Assert.That(measured.TimesTooSmallToJudgeAgainstABaseline, Is.EqualTo(tooSmall));
+    }
+
     // No window at all measures nothing, whatever name it is measured under.
     [Test]
     public void MeasuredAs_NoMeasuredTickAtAll_ThrowsNamingTheWindow()

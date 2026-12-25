@@ -41,6 +41,10 @@ public sealed partial class PresentationSuite
             LastTickJson = () => _heaviestWorld!.Report(),
             Faults = () => _heaviestWorld!.Faults(),
 
+            // An almost empty picture: its median is around 50 microseconds, which moves by a third with how much
+            // of the machine the frame thread gets (work/m4-frame-bench/questions.md, Q17).
+            TimesTooSmallToJudgeAgainstABaseline = true,
+
             // As the combined frame's row: the backend, the frame's size and the queue depth decide what a
             // frame costs and none of them is in the name (progress.md, T8).
             MeasuredUnder = () => _heaviestWorld!.MeasuredUnder(),

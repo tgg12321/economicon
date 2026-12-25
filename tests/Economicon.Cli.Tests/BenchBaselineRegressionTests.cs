@@ -46,6 +46,50 @@ public class BenchBaselineRegressionTests
         Assert.That(exitCode, Is.EqualTo(expected), $"{output}{error}");
     }
 
+    /// <summary>
+    /// The rule as the acceptance suite applies it to a scene handed to it: one that says its times are too
+    /// small for it passes over its baseline, with the difference still reported, and still fails over its own
+    /// time budget; any other scene fails on the difference (work/m4-frame-bench/questions.md, Q17).
+    /// </summary>
+    [TestCase(true, 200, Ok, TestName = "{m}(too light, over its baseline, passes)")]
+    [TestCase(true, 49, ScenarioFailed, TestName = "{m}(too light, over its time budget, fails)")]
+    [TestCase(false, 200, ScenarioFailed, TestName = "{m}(any other, over its baseline, fails)")]
+    public void BenchJson_AnAcceptanceRowOverItsBaseline_FailsUnlessItsSceneIsTooLight(
+        bool tooLight, int medianBudgetMicroseconds, int expected)
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        PresentationAcceptance? acceptance = null;
+
+        var (exitCode, output, error) = TestBench.Run(
+            ["bench", PresentationAcceptance.Name, "--baselines", path, "--json"],
+            clock =>
+            {
+                acceptance = new PresentationAcceptance(
+                    drawnScenesFromTheCaller: [ACallersScene(clock, tooLight, medianBudgetMicroseconds)]);
+                var row = acceptance.Scenarios()[^1];
+                BaselineFile.ReadFrom(path).Record(
+                    TestBench.Machine, row.Name, OverTheMedianLimit, $"{row.MeasuredUnder!()}, {Metric}");
+                return [row];
+            });
+        acceptance!.Dispose();
+
+        using var report = JsonDocument.Parse(output);
+        var measured = report.RootElement.GetProperty("scenarios")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(expected), $"{output}{error}");
+            Assert.That(
+                measured.GetProperty("failures").GetArrayLength(), Is.EqualTo(expected == Ok ? 0 : 1));
+            Assert.That(
+                measured.GetProperty("againstTheBaseline")[0].GetString(),
+                Does.Contain("the median of 50000 ns").And.Contains("tolerance"));
+            Assert.That(
+                measured.GetProperty("judged").GetProperty("aBaselineDifferenceFailsTheRun").GetBoolean(),
+                Is.EqualTo(!tooLight));
+        });
+    }
+
     // The failure is the row's own, so a reader of the JSON report and a nightly job that reads the exit code
     // see the same verdict, and the difference is still reported as information beside it.
     [Test]
@@ -237,6 +281,16 @@ public class BenchBaselineRegressionTests
             _ => _ => clock.Advance(49))
         {
             JudgedAgainstItsBaseline = true,
+        };
+
+    // Named as the scene that plays its own heaviest world, so the acceptance builds none beside it: a
+    // full-size world is seconds of work and nothing this rule reads.
+    private static BenchmarkScenario ACallersScene(FakeClock clock, bool tooLight, int medianBudgetMicroseconds) =>
+        new(PresentationSuite.HeaviestWorldName, TestBench.WarmUpTicks, TestBench.MeasuredTicks,
+            TestBench.Budget with { Median = TimeSpan.FromMicroseconds(medianBudgetMicroseconds) },
+            _ => _ => clock.Advance(49))
+        {
+            TimesTooSmallToJudgeAgainstABaseline = tooLight,
         };
 
     // The same row saying what it drew under, as every drawn scene of this goal does.

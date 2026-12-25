@@ -246,6 +246,14 @@ public sealed class BenchmarkScenario
     public bool JudgedAgainstItsBaseline { get; init; }
 
     /// <summary>
+    /// Whether the scenario's ticks are so short that the rest of the machine moves them by more than a
+    /// baseline difference is read against, so an acceptance suite leaves <see cref="JudgedAgainstItsBaseline"/>
+    /// off for it. Its budget and its bytes still fail it, and its baseline is still stored and the difference
+    /// reported. A nightly run and <c>--against</c> judge it as any other. <see langword="false"/> by default.
+    /// </summary>
+    public bool TimesTooSmallToJudgeAgainstABaseline { get; init; }
+
+    /// <summary>
     /// What the scenario itself found wrong with the latest pass, one line each: a promise about the pass
     /// that only the scenario can check, such as a garbage collection its budget does not allow. Each line
     /// fails the scenario, as a broken time budget does. <c>econ bench</c> reads it once, after the pass, as
@@ -371,6 +379,7 @@ public sealed class BenchmarkScenario
             Faults = faults ?? Faults,
             MeasuredUnder = measuredUnder ?? MeasuredUnder,
             JudgedAgainstItsBaseline = judgedAgainstItsBaseline || JudgedAgainstItsBaseline,
+            TimesTooSmallToJudgeAgainstABaseline = TimesTooSmallToJudgeAgainstABaseline,
             Publications = Publications,
             WritePictures = WritePictures,
             SavePicture = SavePicture,

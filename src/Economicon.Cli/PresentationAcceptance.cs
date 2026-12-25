@@ -240,8 +240,10 @@ public sealed class PresentationAcceptance(
             // The one place this goal's regression rule is switched on: a row of this suite is read against
             // the baseline the owner's PC stored for it, and a median a tenth over or a 99th percentile a
             // quarter over fails the run (goal.md, *Owner-PC baselines*). Every other suite's rows keep the
-            // stored baseline as information (ScenarioJudgement).
-            judgedAgainstItsBaseline: true);
+            // stored baseline as information (ScenarioJudgement). A scene too light to be read that way is
+            // held to its budget and its bytes alone, except on a nightly pass, which judges every row
+            // against its runner's own history (work/m4-frame-bench/questions.md, Q17).
+            judgedAgainstItsBaseline: nightly || !scene.TimesTooSmallToJudgeAgainstABaseline);
     }
 
     // The shape an acceptance row's baseline is stored under: whatever the scene itself says it was measured

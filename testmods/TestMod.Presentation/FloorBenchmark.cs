@@ -125,6 +125,10 @@ public sealed class FloorBenchmark : IDisposable
         // property the engine's own scenes do: a run on another backend, at another size or at another queue
         // depth measured different work and is not read against this one's history.
         MeasuredUnder = MeasuredUnder,
+
+        // A few cells take around 50 microseconds, which the rest of the machine moves by more than a
+        // slowdown would, so an acceptance holds the scene to its budget and not to its baseline.
+        TimesTooSmallToJudgeAgainstABaseline = true,
     };
 
     /// <summary>
