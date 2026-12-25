@@ -1,6 +1,7 @@
 #nullable enable
 Economicon.DevTools.ConsoleRun
 Economicon.DevTools.DevelopmentTools
+Economicon.DevTools.DevelopmentTools.AtMilliseconds.get -> long
 Economicon.DevTools.DevelopmentTools.DevelopmentTools(Economicon.DevTools.ToolsScreen! tools, Economicon.Host.GameHost! host, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.DevTools.DevelopmentTools.WhatTheToolsTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.DevTools.TimeControls

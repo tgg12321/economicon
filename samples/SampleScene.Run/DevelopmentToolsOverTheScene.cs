@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Text;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
 using Economicon.HotReload;
+using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 using SampleBasePack;
@@ -82,6 +84,9 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private readonly UiDrawList _list = new(
         new DrawQuad[MostQuads], new DrawGlyphRun[MostGlyphRuns], new LaidOutGlyph[MostGlyphs]);
 
+    private readonly PresentationReloadOverTheScene _saves;
+    private readonly ScreenReads _reads = new();
+
     private TextDrawer? _text;
     private UiDrawer? _drawer;
     private PackReloads? _reloads;
@@ -96,7 +101,11 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         JsonLinesLog log,
         IReadOnlyList<string> roots,
         IModule[] modules,
-        ImmutableArray<string> loadOrder)
+        ImmutableArray<string> loadOrder,
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        TextLibrary texts,
+        FontLibrary fonts)
     {
         _host = host;
         _screen = screen;
@@ -108,6 +117,8 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         _modules = modules;
         _loadOrder = loadOrder;
         _tools = new DevelopmentTools(screen, host, face, PixelSize);
+        _saves = PresentationReloadOverTheScene.Over(
+            screen, face, PixelSize, roots, loadOrder, modules, screens, themes, texts, fonts, glyphs, log);
     }
 
     /// <summary>
@@ -144,8 +155,29 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// open: nothing at all before the world is built, there being no folder watched until then.
     /// </summary>
     internal ReloadsSeen Reloads => _reloads is { } reloads
-        ? new ReloadsSeen(reloads.Recorded, reloads.WhyTheWorldKeptItsContent)
+        ? new ReloadsSeen(reloads.Recorded, reloads.WhyTheWorldKeptItsContent, TheSavesReport(_saves.Reload))
         : default;
+
+    /// <summary>
+    /// What the saves in those pack folders came to: how many were seen, how many reads they started, how
+    /// many reached the screen and what the last refused read reported. A run reports it, so an agent reads
+    /// a modder's edit arriving without a window being opened (.claude/rules/visibility.md).
+    /// </summary>
+    internal PresentationReload Saves => _saves.Reload;
+
+    /// <summary>
+    /// How a client of this run reads the tools' screen as a widget tree and drives it by widget ID, or
+    /// null while they are closed, there being no screen of theirs to read. The reads are of whatever tree
+    /// is on view at the frame they are served at, so a screen built again out of a saved layout is read as
+    /// it stands.
+    /// </summary>
+    internal ScreenReads? ReadsWhileTheToolsAreOpen => _screen.IsOpen ? _reads : null;
+
+    /// <summary>
+    /// When the frame being served is, on the clock the tools' own frames are timed by, so a click a client
+    /// asks for rests the hover where a real press of the pointer would.
+    /// </summary>
+    internal long AtMilliseconds => _tools.AtMilliseconds;
 
     /// <summary>
     /// What the tunables panel lists: every tunable of the run's own world with its type, range and value,
@@ -181,7 +213,8 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         ImmutableArray<string> loadOrder,
         JsonLinesLog log,
         ScreenLibrary screens,
-        ThemeLibrary themes)
+        ThemeLibrary themes,
+        TextLibrary texts)
     {
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleSceneRun.LargestFontBytes, log.CreateLogger("engine:text"));
@@ -214,8 +247,12 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             log,
             roots,
             modules,
-            loadOrder);
-        host.InputStep = tools._tools.WhatTheToolsTook;
+            loadOrder,
+            screens,
+            themes,
+            texts,
+            fonts);
+        host.InputStep = tools.WhatTheToolsTookOfTheFrame;
         return tools;
     }
 
@@ -239,6 +276,28 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         _reloads = PackReloads.Over(world, _log, _roots, _modules, MostReloadsHeld, _loadOrder);
         return _reloads is { } reloads ? _ => TheReloadOf(reloads, submit) : null;
     }
+
+    /// <summary>
+    /// The one step a game in mod-development mode takes every frame: whatever a modder saved in its pack
+    /// folders is taken, the read it is waiting for started, and the screen a finished read built again put
+    /// on view, before the tools take the frame's own input and lay themselves out. The host runs it after
+    /// the pump and before the bindings resolve (<see cref="GameHost.InputStep"/>), which is the one point
+    /// of a frame on the thread that draws where the tools' tree may be swapped.
+    /// </summary>
+    /// <param name="input">The frame's input, which the tools answer as they always have.</param>
+    internal TakenInput WhatTheToolsTookOfTheFrame(InputState input)
+    {
+        _saves.TakeWhateverWasSaved();
+        return _tools.WhatTheToolsTook(input);
+    }
+
+    /// <summary>
+    /// Clicks one widget of the tools by ID and gives whatever command it was bound to, for a client driving
+    /// them over the control API. The tree a frame served is the tools' own, which they hold themselves, so
+    /// the click goes through their screen and not through the tree handed in.
+    /// </summary>
+    internal InputRefusal ClickAndGiveWhatIsBound(WidgetTree _, string widget, long atMilliseconds) =>
+        _screen.ClickAndGiveWhatIsBound(widget, atMilliseconds);
 
     /// <summary>
     /// Draws the tools over whatever <paramref name="host"/> is already showing. Called after the game's own
@@ -267,7 +326,18 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     public void Dispose()
     {
         _reloads?.Dispose();
+        _saves.Dispose();
+        _reads.Dispose();
         _text?.Dispose();
+    }
+
+    // What the saves came to on the presentation side, as the engine writes that report itself. Asked once,
+    // when the run is over and its report is written, so nothing of this is a frame's work.
+    private static string TheSavesReport(PresentationReload saves)
+    {
+        using var written = new MemoryStream();
+        PresentationReloadJson.Write(saves, written);
+        return Encoding.UTF8.GetString(written.ToArray());
     }
 
     // What an edit to one of the watched folders came to, asked once the tick that closed is behind it: a
@@ -335,5 +405,9 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         _screen.Tree.WriteDrawList(_list);
         _drawer.Draw(_list, UiScale.One, _font);
         this.Drawn = new ToolsDrawn(_list.Quads.Length, _list.Glyphs.Length);
+
+        // Last of all, where the tree stands still for this frame: a client reading or driving the tools is
+        // answered the tree this frame drew, laid out and restyled, and never half of two of them.
+        _reads.ServeTheFrame(_screen.Tree, _host.Report.HostFrame);
     }
 }

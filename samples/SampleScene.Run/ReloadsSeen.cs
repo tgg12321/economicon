@@ -14,4 +14,11 @@ namespace SampleScene.Run;
 /// The engine's own words for what it would not make a reload for, or null where the world is on what was
 /// last saved.
 /// </param>
-internal readonly record struct ReloadsSeen(long Recorded, string? WhyTheWorldKeptItsContent);
+/// <param name="Presentation">
+/// What the saves came to on the presentation side, as the engine's own report writes it: the saves seen, the
+/// reads they started, the reads that reached the screen, the pack, file and line of the last refused one and
+/// the look and wording in use. Written as JSON by the engine and carried whole, or null for a run that
+/// watched no folder.
+/// </param>
+internal readonly record struct ReloadsSeen(
+    long Recorded, string? WhyTheWorldKeptItsContent, string? Presentation);

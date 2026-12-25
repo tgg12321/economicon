@@ -138,6 +138,11 @@ internal sealed record SampleSceneReport(
             json.WriteString("tunablesListed", this.TunablesListed);
             json.WriteNumber("packReloads", this.Reloads.Recorded);
             json.WriteString("contentKept", this.Reloads.WhyTheWorldKeptItsContent);
+
+            // The engine's own report of what the saves came to on the presentation side, written raw: the
+            // run neither reads it nor reshapes it, as it does nothing to the host's report below.
+            json.WritePropertyName("presentationReloads");
+            json.WriteRawValue(this.Reloads.Presentation ?? "null");
             json.WriteNumber("steadyFrames", this.SteadyFrames);
             WriteNumberOrNull(json, "steadyFrameBytes", this.SteadyFrameBytes);
             json.WriteString("gpuBackend", this.GpuBackend);

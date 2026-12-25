@@ -15,4 +15,6 @@ namespace SampleScene.Run;
 [JsonSerializable(typeof(ScreenDef))]
 [JsonSerializable(typeof(WidgetDef))]
 [JsonSerializable(typeof(ViewDef))]
+[JsonSerializable(typeof(LanguageDef))]
+[JsonSerializable(typeof(TextDef))]
 internal sealed partial class ToolsDefs : JsonSerializerContext;

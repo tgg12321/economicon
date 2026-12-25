@@ -87,7 +87,11 @@ internal static class SampleSceneRun
     /// (<see cref="SamplePacks.RootsFor"/>), then whatever this run's development tools bring.
     /// </summary>
     private static ImmutableArray<string> RootsFor(bool modded, string content, bool inModDevelopment) =>
-        [.. SamplePacks.RootsFor(modded, content), .. ThePacksTheToolsAdd(inModDevelopment)];
+    [
+        .. SamplePacks.RootsFor(modded, content),
+        .. ThePacksTheToolsAdd(inModDevelopment),
+        .. modded && inModDevelopment ? new[] { SamplePacks.ToolsModIn(content) } : [],
+    ];
 
     /// <summary>
     /// The modules whose def types and rule values those packs are read with, which is every pack this run
@@ -96,9 +100,17 @@ internal static class SampleSceneRun
     internal static IModule[] TheModulesItsPacksAreReadWith(bool inModDevelopment) =>
         [new EngineDefsModule(), new SampleModule(), new SampleLookModule(), .. TheToolsDefTypes(inModDevelopment)];
 
-    /// <summary>The order those packs are named in, with the sample's own order kept as it is.</summary>
+    /// <summary>
+    /// The order those packs are named in, with the sample's own order kept as it is. The half of the data
+    /// mod that patches the tools is named last of all, after the pack it patches, as the rest of that mod
+    /// is named after the packs it changes.
+    /// </summary>
     private static ImmutableArray<string> LoadOrderFor(bool modded, bool inModDevelopment) =>
-        [.. SamplePacks.LoadOrderFor(modded), .. ThePackIdsTheToolsAdd(inModDevelopment)];
+    [
+        .. SamplePacks.LoadOrderFor(modded),
+        .. ThePackIdsTheToolsAdd(inModDevelopment),
+        .. modded && inModDevelopment ? new[] { SamplePacks.ToolsModId } : [],
+    ];
 
     /// <summary>
     /// The pack folders the development tools bring with them, which is nothing at all in a run that is not
@@ -172,21 +184,21 @@ internal static class SampleSceneRun
         // Read once, here, where the program composes (questions.md, A1). No mode is the game as it ships.
         var inModDevelopment = mode?.IsOn == true;
         using var packs = OpenPacks(arguments.Modded, content, inModDevelopment);
-        log.CreateLogger(RunCategory).Write(
-            LogLevel.Information, ItsPacksAreOpen + "{Variant} scene", arguments.Variant);
+        SayThatThePacksAreOpen(log, arguments.Variant);
 
         // Before the host, so the host goes first and its device stops taking samples before the files the
         // track streams from are closed. Null unless the line asked for sound, and then nothing is loaded,
         // no device is opened and no frame plays anything.
         using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
         using var host = TheHost(log, arguments, packs, windowed: arguments.Capture is null, inModDevelopment);
-        var (screens, themes, view, loaded) = ThePresentationOfTheScene(
-            packs, log, host.Bindings, sounds, inModDevelopment);
+        var (ui, view, loaded) = ThePresentationOfTheScene(packs, log, host.Bindings, sounds, inModDevelopment);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, screens, themes);
+        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui);
+        var served = TheToolsScreenMethodsOf(tools);
         using var loading = new SceneLoadingThread(() => GlyphsToTheGpu(view, tools));
 #else
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? served = null;
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
 #endif
         TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
@@ -207,7 +219,7 @@ internal static class SampleSceneRun
         var (shown, drawn, tunables, reloads) = (ready, default(ToolsDrawn), default(string), NoReloads);
 #endif
         var steady = SteadyFramesDrawn(host, frames);
-        var frame = TheFrameTheRunKeeps(host, view, loading, arguments, clock, shown, longestWait, error);
+        var frame = TheFrameTheRunKeeps(host, view, loading, arguments, clock, shown, longestWait, error, served);
         var report = ReportOf(
             arguments, content, packs, frames, frame, view, host, inModDevelopment, drawn, tunables, reloads(), steady);
         WriteThePictureOfACompleteRun(host, arguments, report);
@@ -230,25 +242,28 @@ internal static class SampleSceneRun
     /// published into, the view the scene's figures are drawn as, and the fingerprint of the content they
     /// were loaded from. Built before the loading thread, whose passes carry their glyphs to the GPU.
     /// </summary>
-    private static (ScreenLibrary Screens, ThemeLibrary Themes, SceneView View, SceneContent Content)
-        ThePresentationOfTheScene(
-            PackSet packs,
-            JsonLinesLog log,
-            InputBindings bindings,
-            SceneSounds? sounds,
-            bool inModDevelopment)
+    private static (SceneInterface Ui, SceneView View, SceneContent Content) ThePresentationOfTheScene(
+        PackSet packs,
+        JsonLinesLog log,
+        InputBindings bindings,
+        SceneSounds? sounds,
+        bool inModDevelopment)
     {
-        var (screens, themes) = TheInterfaceThisRunDraws(inModDevelopment);
-        var (look, content) = TheLookOfTheScene(packs, log, bindings, screens, themes, sounds, inModDevelopment);
-        return (screens, themes, TheViewOf(look, sounds), content);
+        var ui = TheInterfaceThisRunDraws(log, inModDevelopment);
+        var (look, content) = TheLookOfTheScene(packs, log, bindings, ui, sounds, inModDevelopment);
+        return (ui, TheViewOf(look, sounds), content);
     }
 
     /// <summary>
-    /// The screens and the theme of whatever this run draws on the engine's own interface. A run that is not
-    /// in mod-development mode publishes none into them: no pack of its load order declares a screen, there
-    /// being no development tools to draw.
+    /// The screens, the theme and the wording of whatever this run draws on the engine's own interface. A run
+    /// that is not in mod-development mode publishes none into them: no pack of its load order declares a
+    /// screen, there being no development tools to draw, and it reads no wording either.
     /// </summary>
-    private static (ScreenLibrary Screens, ThemeLibrary Themes) TheInterfaceThisRunDraws(bool inModDevelopment)
+    /// <remarks>
+    /// The wording library is the one a reload switches the look and the wording of the running game with,
+    /// so a run that has no tools to reload has no use for one and makes none.
+    /// </remarks>
+    private static SceneInterface TheInterfaceThisRunDraws(JsonLinesLog log, bool inModDevelopment)
     {
         var views = new ViewModelTypes();
 #if ECONOMICON_DEVELOPMENT_TOOLS
@@ -257,8 +272,17 @@ internal static class SampleSceneRun
             DevelopmentToolsOverTheScene.RegisterTheViewModel(views);
         }
 #endif
-        return (new ScreenLibrary(new WidgetTypes(), views), new ThemeLibrary());
+        return new SceneInterface(
+            new ScreenLibrary(new WidgetTypes(), views),
+            new ThemeLibrary(),
+            inModDevelopment ? new TextLibrary(log.CreateLogger("engine:text")) : null);
     }
+
+    // What the run logs once its packs are open, which a crash report's recent lines hold: whoever reads the
+    // report sees that the run got its content before it broke.
+    private static void SayThatThePacksAreOpen(JsonLinesLog log, string variant) =>
+        log.CreateLogger(RunCategory).Write(
+            LogLevel.Information, ItsPacksAreOpen + "{Variant} scene", variant);
 
     // The picture the line asked for, written only for a run that drew the whole scene, so nothing that
     // failed to render is ever read as a scene that happened to be empty.
@@ -287,12 +311,14 @@ internal static class SampleSceneRun
         CaptureClock? clock,
         FrameReport frame,
         TimeSpan longestWait,
-        TextWriter error) =>
+        TextWriter error,
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods = null) =>
         clock is not { } held
             ? DrawUntilClosed(host, loading, frame)
             : arguments.Control is { } runFolder
                 ? ServeUntilStopped(
-                    host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press)
+                    host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press,
+                    screenMethods)
                 : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
 
     // What is wrong with the run itself, before a device or a world is spent on it.
@@ -567,15 +593,16 @@ internal static class SampleSceneRun
         PackSet packs,
         JsonLinesLog log,
         InputBindings bindings,
-        ScreenLibrary screens,
-        ThemeLibrary themes,
+        SceneInterface ui,
         SceneSounds? sounds,
         bool inModDevelopment)
     {
         var modules = TheModulesItsPacksAreReadWith(inModDevelopment);
         var defTypes = ModuleDefTypes.Of(modules);
         var materials = new PackMaterials();
-        ContentCheck[] stages = [materials.Load, bindings.Load, themes.Load, screens.Load];
+        ContentCheck[] stages = ui.Texts is null
+            ? [materials.Load, bindings.Load, ui.Themes.Load, ui.Screens.Load]
+            : [materials.Load, bindings.Load, ui.Themes.Load, ui.Screens.Load, ui.Texts.Load];
         var load = ContentLoad.Of(
             packs,
             defTypes,
@@ -823,7 +850,8 @@ internal static class SampleSceneRun
         FrameReport drawn,
         TimeSpan longestWait,
         CaptureClock clock,
-        bool press)
+        bool press,
+        Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? screenMethods)
     {
         // A controlled run is handed to its client at the same specification a capture is taken at, the
         // press included: the command the bound key asked for has run and the run is held on its own tick
@@ -835,7 +863,11 @@ internal static class SampleSceneRun
 
         var ticks = new DrivenTicks(host, Background, loading.Wake, clock.RunsOnRealTime);
         using var control = HostControl.AskedFor(
-            runFolder, folder => HostControl.MethodsFor(ticks, host.RequestStop, folder), error)
+            runFolder,
+            folder => screenMethods is null
+                ? HostControl.MethodsFor(ticks, host.RequestStop, folder)
+                : [.. HostControl.MethodsFor(ticks, host.RequestStop, folder), .. screenMethods(ticks)],
+            error)
             ?? throw new InvalidOperationException($"The sample could not serve control from '{runFolder}'.");
         while (!host.StopRequested && control.Failed is null)
         {
@@ -881,8 +913,7 @@ internal static class SampleSceneRun
         GameHost host,
         PackSet packs,
         JsonLinesLog log,
-        ScreenLibrary screens,
-        ThemeLibrary themes) =>
+        SceneInterface ui) =>
         inModDevelopment
             ? DevelopmentToolsOverTheScene.Over(
                 host,
@@ -891,14 +922,30 @@ internal static class SampleSceneRun
                 TheModulesItsPacksAreReadWith(inModDevelopment: true),
                 LoadOrderFor(arguments.Modded, inModDevelopment: true),
                 log,
-                screens,
-                themes)
+                ui.Screens,
+                ui.Themes,
+                ui.Texts ?? throw new InvalidOperationException(
+                    "A run in mod-development mode reads its wording, which this one has no library for."))
             : null;
 
     // The glyphs one pass of the loading thread carries to the GPU: the scene's own, and the tools' where
     // the run composed any.
     private static void GlyphsToTheGpu(SceneView view, DevelopmentToolsOverTheScene? tools) =>
         _ = view.SendGlyphsToTheGpu() + (tools?.SendGlyphsToTheGpu() ?? 0);
+
+    // What a client may ask the tools' own screen over the control API, and nothing for a run that composed
+    // no tools: their widget tree read as JSON and driven by widget ID, which is how an agent sees a modder's
+    // saved layout arrive without a window being opened (.claude/rules/visibility.md). The reads are served
+    // by the frame the tools draw, so a request is answered the tree that frame laid out.
+    private static Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>?
+        TheToolsScreenMethodsOf(DevelopmentToolsOverTheScene? tools) =>
+        tools is null
+            ? null
+            : ticks => ScreenControl.MethodsFor(
+                () => tools.ReadsWhileTheToolsAreOpen,
+                () => tools.AtMilliseconds,
+                () => ticks.Draw(Background),
+                tools.ClickAndGiveWhatIsBound);
 
     // What the tools read off the world the run builds, for the panel that lists its tunables, and nothing
     // for a run that composed no tools.
