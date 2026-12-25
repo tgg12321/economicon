@@ -170,6 +170,9 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
     // How many items the frame holds across every kind, which is where the next one's order entry goes.
     private int Items => _count + _meshCount + _lineRunCount;
 
+    /// <summary>Whether the frame holds anything for this pass to draw.</summary>
+    internal bool Draws(RenderPass pass) => _itemsPerPass[(int)pass] != 0;
+
     // What a sprite is ordered by: its pass above its sort key, so one sort puts the frame's passes in the
     // order RenderPass declares them and the sprites of each pass from the lowest key to the highest. The
     // key's sign bit is flipped, so a negative key is drawn before a positive one rather than after it.
