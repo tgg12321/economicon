@@ -8,6 +8,32 @@ Economicon.HotReload.PackEdit.Pack.get -> string!
 Economicon.HotReload.PackEdit.Pack.init -> void
 Economicon.HotReload.PackEdit.PackEdit() -> void
 Economicon.HotReload.PackEdit.PackEdit(string! Pack, System.Collections.Immutable.ImmutableArray<string!> Files) -> void
+Economicon.HotReload.PackReload
+Economicon.HotReload.PackReload.<Clone>$() -> Economicon.HotReload.PackReload!
+Economicon.HotReload.PackReload.Deconstruct(out long Tick, out int Number, out string! Result, out ulong? Fingerprint, out string? Reason, out System.Collections.Immutable.ImmutableArray<Economicon.Sim.ReloadRefusal!> Refusals, out System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!> Errors) -> void
+Economicon.HotReload.PackReload.Equals(Economicon.HotReload.PackReload? other) -> bool
+Economicon.HotReload.PackReload.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.HotReload.PackReload.Errors.init -> void
+Economicon.HotReload.PackReload.Fingerprint.get -> ulong?
+Economicon.HotReload.PackReload.Fingerprint.init -> void
+Economicon.HotReload.PackReload.Number.get -> int
+Economicon.HotReload.PackReload.Number.init -> void
+Economicon.HotReload.PackReload.PackReload(long Tick, int Number, string! Result, ulong? Fingerprint, string? Reason, System.Collections.Immutable.ImmutableArray<Economicon.Sim.ReloadRefusal!> Refusals, System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!> Errors) -> void
+Economicon.HotReload.PackReload.Reason.get -> string?
+Economicon.HotReload.PackReload.Reason.init -> void
+Economicon.HotReload.PackReload.Refusals.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.ReloadRefusal!>
+Economicon.HotReload.PackReload.Refusals.init -> void
+Economicon.HotReload.PackReload.Result.get -> string!
+Economicon.HotReload.PackReload.Result.init -> void
+Economicon.HotReload.PackReload.Tick.get -> long
+Economicon.HotReload.PackReload.Tick.init -> void
+Economicon.HotReload.PackReloads
+Economicon.HotReload.PackReloads.Dispose() -> void
+Economicon.HotReload.PackReloads.OldestHeld.get -> long
+Economicon.HotReload.PackReloads.Page(long from, int limit) -> Economicon.Core.StateListing<Economicon.HotReload.PackReload!>!
+Economicon.HotReload.PackReloads.Recorded.get -> long
+Economicon.HotReload.PackReloads.TickClosed(out System.ReadOnlySpan<byte> reload) -> bool
+Economicon.HotReload.PackReloads.WhyTheWorldKeptItsContent.get -> string?
 Economicon.HotReload.PackWatch
 Economicon.HotReload.PackWatch.Dispose() -> void
 Economicon.HotReload.PackWatch.TryTakeEdit(out Economicon.HotReload.PackEdit edit) -> bool
@@ -50,6 +76,9 @@ Economicon.HotReload.ReloadPreparation
 Economicon.HotReload.ReloadPreparation.Begin(Economicon.HotReload.PackEdit edit, int peers) -> void
 Economicon.HotReload.ReloadPreparation.TryTakeAttempt(out Economicon.HotReload.ReloadAttempt? attempt) -> bool
 override Economicon.HotReload.PackEdit.GetHashCode() -> int
+override Economicon.HotReload.PackReload.Equals(object? obj) -> bool
+override Economicon.HotReload.PackReload.GetHashCode() -> int
+override Economicon.HotReload.PackReload.ToString() -> string!
 override Economicon.HotReload.ReloadAttempt.Equals(object? obj) -> bool
 override Economicon.HotReload.ReloadAttempt.GetHashCode() -> int
 override Economicon.HotReload.ReloadAttempt.ToString() -> string!
@@ -58,6 +87,11 @@ override Economicon.HotReload.ReloadCandidate.GetHashCode() -> int
 override Economicon.HotReload.ReloadCandidate.ToString() -> string!
 static Economicon.HotReload.PackEdit.operator !=(Economicon.HotReload.PackEdit left, Economicon.HotReload.PackEdit right) -> bool
 static Economicon.HotReload.PackEdit.operator ==(Economicon.HotReload.PackEdit left, Economicon.HotReload.PackEdit right) -> bool
+static Economicon.HotReload.PackReload.Applied(int number, in Economicon.Sim.AppliedReload applied) -> Economicon.HotReload.PackReload!
+static Economicon.HotReload.PackReload.Settled(long tick, Economicon.HotReload.ReloadAttempt! attempt) -> Economicon.HotReload.PackReload!
+static Economicon.HotReload.PackReload.operator !=(Economicon.HotReload.PackReload? left, Economicon.HotReload.PackReload? right) -> bool
+static Economicon.HotReload.PackReload.operator ==(Economicon.HotReload.PackReload? left, Economicon.HotReload.PackReload? right) -> bool
+static Economicon.HotReload.PackReloads.Over(Economicon.Sim.World! world, Economicon.Core.JsonLinesLog! log, System.Collections.Generic.IReadOnlyList<string!>! packs, Economicon.Sim.IModule![]! modules, int limit) -> Economicon.HotReload.PackReloads?
 static Economicon.HotReload.PackWatch.Over(string! pack, string! root, System.TimeProvider! time) -> Economicon.HotReload.PackWatch!
 static Economicon.HotReload.ReloadAttempt.operator !=(Economicon.HotReload.ReloadAttempt? left, Economicon.HotReload.ReloadAttempt? right) -> bool
 static Economicon.HotReload.ReloadAttempt.operator ==(Economicon.HotReload.ReloadAttempt? left, Economicon.HotReload.ReloadAttempt? right) -> bool

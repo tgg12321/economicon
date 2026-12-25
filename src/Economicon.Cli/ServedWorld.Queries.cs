@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.HotReload;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -183,7 +184,7 @@ internal sealed partial class ServedWorld
         var limit = TheLimitAsked(request, ServedMethods.ReloadsInThePage);
         var from = TheStartAsked(request, ServedMethods.ReloadToStartAt, reloads?.OldestHeld ?? 0);
         ReloadsJson.Write(
-            result, _run.TicksRun, reloads?.Page(from, limit) ?? new StateListing<RunReload>(0, 0, limit, []));
+            result, _run.TicksRun, reloads?.Page(from, limit) ?? new StateListing<PackReload>(0, 0, limit, []));
     }
 
     private static void WriteTheChange(Utf8JsonWriter result, in WatchedChange change)
