@@ -192,6 +192,9 @@ same mechanism covers it: the next run of this branch draws and uploads `screen-
 machines, and its three modded comparison steps are red (`The reference picture ... is not there.`) until those three
 pictures are committed with their provenance, exactly as the first run's four were. The deliberate-red proof for the
 modded case was measured locally instead, with the real comparator (progress.md, T8).
+Run 51786546928, on af7740f4, drew the modded case on all three machines and uploaded it; those three pictures are
+now committed with their provenance (2026-12-25), so every one of the fifteen comparison steps has a reference and
+the mechanism this question settled has nothing left outstanding.
 
 ## A7 (T7, 2026-12-25): Owner review: a captured picture is now of one tick, with the chart's whole history
 **Question:** A capture of the screen gave a different picture nearly every time it was taken, because the

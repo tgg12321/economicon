@@ -1678,3 +1678,52 @@ default, so the recorded command still draws the same picture.
 - The Mac job also failed `SampleScreenPicture_CapturedThreeTimes...`: that is T13, a real fault. Its other failures are not this goal's: the
   music test (fixed in `goal/theme-font`) and three `TestModPresentationBenchTests` that need a graphics card (being fixed on its own).
 - T12 waits on `m7-idle-game`, which merges before this goal does.
+
+## 2026-12-25 - T8 closed: the modded screen's three reference pictures are committed
+
+**What changed.** The three pictures run 51786546928 drew and uploaded for the fifth case are now the
+committed references, with a provenance file each
+(`.github/sample-screen-references/screen-{windows-x64,linux-x64,macos-arm64}-modded.{png,provenance.json}`).
+Nothing else changed: the capture, comparison and upload steps, the mod itself and all its tests were built
+in the previous session and are untouched. This was the one piece of T8 that could not exist before a run of
+this branch, exactly as T7's four base cases could not (Q1).
+
+**The pictures and where they came from.**
+- Windows (`direct3d12`, WARP) and Linux (`vulkan`, llvmpipe) drew the same bytes:
+  `sha256 2912f1f598c2d4a222661cfe1aa8bcd4e7797fed280352a068ddac920e98bfbf of 93188 bytes`, from jobs
+  160107887744 and 160107887396 of run 51786546928 at revision `af7740f4`.
+- macOS (`metal`, Apple Paravirtual device) drew its own:
+  `sha256 c60fb6a75470f88e0f99de446a33ddc3dd11fe98413eb5b40375cf988c3041e2 of 93754 bytes`, job 160107886084.
+  Measured against the Windows picture with the repo's own comparator: `17908 of 2073600 pixels differ,
+  largest channel difference 2`. A real difference, tiny and everywhere text and lines are antialiased, which
+  is why a reference is per system and not shared.
+- The only failed step of the Windows and Linux capture jobs in that run was `Compare the modded screen
+  capture with its reference`, the step that had nothing to compare against. The Mac job also failed the
+  gate; those failures are T13 and two other branches' (orchestrator note above), not this case.
+
+**Evidence.**
+- `scripts/check.ps1` `GREEN in 501.1s` (`[ok] build`, `[ok] tests (fast)`, `[ok] guard scan`).
+- `SampleScreenReferenceTests` (5 slow tests, run on their own): all green. They are what holds these files
+  honest - every machine that captures has all five cases, each picture is 1920x1080, each provenance names
+  its machine, case, backend, 40-character revision and the exact helper arguments
+  (`--tick 120 --size 1920x1080 --display-scale 1 --player-scale 100 --variant modded`), each sha256 and byte
+  count answers for the file beside it, and nothing else sits in the folder.
+- **The step that was red is green with these files**: the workflow's own comparison helper run here over the
+  runner's uploaded Windows artifact against the committed reference - `screen-windows-x64-modded  Same`,
+  `rule: exact-pixels, tolerance 0 per channel`, `0 of 2073600 pixels differ`, exit 0.
+- The deliberate-red half of the acceptance item (a change to the mod's colours turns the modded comparison
+  red while the base one stays green) was measured in the previous session with the real comparator and is
+  recorded above; it needed no runner.
+
+**What was looked at, not only the tests.** Both committed pictures were opened and read: the yellow heading,
+the mod's two green buttons (`Step the lines` and the mod's own `The mod's own screen`, the moved widget gone
+from the toolbar), the green table with its 4 columns and 16 published lines, the red chart grid with both
+series whole across the full tick range, and the mod's heavier face on every string. The Windows and macOS
+pictures show the same screen; only antialiasing differs.
+
+**Notes for review this change added**, with the reason:
+- `.github/sample-screen-references/screen-*-modded.png` and `.provenance.json` (6 files): the fifth case's
+  reference per system and its provenance, the files T8's third acceptance item asks for. They are new, not
+  changed: no committed picture was replaced.
+
+**Follow-ups noticed:** none new.
