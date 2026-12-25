@@ -1281,3 +1281,12 @@ every gate builds the new projects; `.github/workflows/ci.yml` and `.github/idle
 T8's, the driven game's step and its mandatory `-PlayerFolder`. The seven `PublicAPI.*.txt` files of
 `samples/IdleGame.Presentation`, `samples/IdleGame.Run`, `src/Economicon.Host`, `src/Economicon.Platform`
 and `src/Economicon.UI` are each a declared public member this goal adds, task by task above.
+
+**One more load flake for the owner's list.** Closing this session, the fast check came back red with no test
+named: `test host: The active test run was aborted. Reason: Test host process crashed`, while other programs
+used 84% of the PC. Nothing was uncommitted, so there was nothing to revert; the same commit reran
+`GREEN in 169.0s` (build 12.2s, fast tests 137.2s, guard scan 19.5s). This is the fifth time on this branch
+that a gate run has failed only because the owner's PC was busy, and the third shape of it: T4 saw the test
+host killed outright at 84% load and `CaptureClockTests` miss a 100 ms bound at 65%, T5 saw two fixed
+two-second waits in `Economicon.Host.Tests` time out at 81% and 87%. None is this goal's code and none is
+mine to loosen. It belongs with the rest on his list.
