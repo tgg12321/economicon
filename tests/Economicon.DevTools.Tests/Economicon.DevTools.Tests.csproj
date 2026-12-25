@@ -23,5 +23,12 @@
          draws a glyph. Compiled in, as the other programs that need it do (src/DrivenHost/DrivenTicks.cs
          says why a source project cannot reference a test one). -->
     <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+    <!-- The UI control methods themselves, compiled in as every program that serves a screen compiles them:
+         the tools are driven here through the very wiring a game's program hands its own screen to, so these
+         tests prove the tools are reachable by widget ID and not that a copy of the wiring is. -->
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
   </ItemGroup>
 </Project>
