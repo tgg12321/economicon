@@ -879,3 +879,126 @@ would settle another goal's open design question from inside this one.
 - The setup of `SampleScreenTreeTests`, `SampleScreenChartTests`, `SampleScreenTableTests`,
   `SampleScreenCommandTests` and now `SampleScreenSizeTests` is the same forty lines five times over. Worth
   one fixture base or one helper; nothing in this goal is wrong without it.
+
+## 2026-12-25, T9: every injected input answered in the frame before the one that shows it
+
+**What changed.** The five inputs the goal names - a click on a button, a click on a table header, Tab, an
+arrow key and typed text - are each applied at one named frame of the sample's screen and show their effect in
+the first frame begun after that one, with the simulation running and with it held at a tick. They are
+drivable over the control API on all three systems.
+
+- **`ui:navigate`, a new control method** (`src/DrivenHost/ScreenControl.cs`). Tab and the arrow keys had no
+  way in at all: the API drove a click, a focus move, typed text, a scroll and a sort by widget ID, and a
+  navigation action names no widget. It takes `action` as the navigation action's own ID
+  (`economicon.ui:focus-the-next`, `economicon.ui:move-down`, ten more) and answers the action, the widget
+  that answered it or nothing where none did, and the frame it fired at. A key is never named: which key fires
+  an action is the pack's (`NavigationAction`). An engine fix in the engine with its own tests, as goal.md's
+  *Approach* asks; the serve under `econ serve` and the engine's smoke host answer it too, because all three
+  compile the same wiring.
+- **`ServedScreen`** (`samples/SampleScreen.Run/`): the point of each frame where the screen stands still, the
+  clock a hover and a press are timed by, and the click that gives whatever command the widget was bound to.
+  The frame itself lays the screen out (`DrawnScreen`), so this lays out nothing: an input applied here
+  reaches the screen the frame just drew, which is what puts its effect in the next frame.
+- **`--control <run folder>`**, a third way of running the program beside `--window` and `--capture`. It draws
+  offscreen and answers the host's own methods and its screen's until a client stops it. The run links the
+  control wiring the scene sample and the smoke program link.
+- **`.github/sample-screen-control.ps1`** and a check-job step on the three systems: a client holds the run at
+  a tick, drives the five inputs reading the tree after each, lets the run go and drives all five again. Every
+  tree, every reply, the report and both streams are uploaded, after a failure too.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 155.6s (build 61.7s, fast tests 86.3s, guard
+scan 7.5s). New tests: `SampleScreenInputTests` (eleven), `ScreenControlTests` five more over `ui:navigate`,
+`SampleScreenControlStepsTests` (eight), `SampleScreenControlTests` (two, slow, run here: 6 s and 0.9 s), and
+two more cases plus one test in `SampleScreenArgumentsTests`.
+
+**Each acceptance item against the test that proves it.**
+
+1. *Each input shows in the first frame begun after the one its answer names.* `SampleScreenInputTests` owns
+   the frame loop - it lays the screen out and then serves the still point, as the run's own loop does - so it
+   can say which frame an effect landed in. One test per input: `Click_TheStepButton_...`,
+   `Click_ATableHeader_...`, `Navigate_ToTheNextWidget_...`, `Navigate_DownInsideTheFocusedTable_...` and
+   `Type_IntoTheField_...`. Each lodges the input from a thread of its own, draws frames until the frame
+   thread applies it, then draws one more and reads the tree of that frame: the answer's frame plus one, with
+   the effect in it (pressed, sorted by that column with its rows reordered, the answered widget holding the
+   keyboard, the selected row one down, the text and its caret).
+2. *Running and paused.* Each of the five is a `[TestCase]` pair: with the simulation advancing a tick a frame
+   and with it advancing none. The held case asserts the tick either side of the input is the same, so the
+   effect was the screen's and no tick ran for it; the running case asserts the tick really did move, so the
+   pair is not two names for one thing. Over the control API the same two rounds are driven with `world:pause`
+   and `world:resume`, and the held round's tick is checked either side of all five.
+3. *The probe.* `Click_AnsweredAgainstTheFrameAlreadyInFlight_...` serves the input's own frame as the one
+   already in flight while answering reads truthfully, and shows the effect landing two frames past the one
+   the answer names. Shown by hand as well: numbering every input that way turned all ten of the tests above
+   red, each on the line `the first frame begun after the one the answer names`, and nothing else.
+4. *CI on three systems.* `SampleScreenControlStepsTests` holds the step to the `captures` flag (which is set
+   on windows-x64, linux-x64 and macos-arm64 and nowhere else), to running whatever failed before it, to a
+   bound, to piping nothing (so the step is the script's exit code), to being built before it is driven, to a
+   run folder of its own, and to uploading the trees under a name carrying the system and the architecture.
+   `SampleScreenControlTests` runs the script the way CI runs it and reads back the thirty-one requests in
+   order, every reply's exit code, the fourteen trees by round, that no input of either round was refused, and
+   that a run which serves nothing exits red with both streams kept.
+
+**What was looked at, not only the tests.** The program driven by hand with the shipped client, twice: once at
+640x360 and once at 1920x1080.
+
+| asked | answered |
+|-------|----------|
+| `world:pause` | `{"tick":51,"paused":true}` |
+| `ui:click --widget samplescreen:step` | `{"widget":"samplescreen:step","refusal":"none","frame":9641}` |
+| `ui:sort --widget samplescreen:entries --column 2` | `{"refusal":"none","frame":2982}` at 1920x1080 |
+| `ui:navigate --action economicon.ui:focus-the-next` | `{"action":"...","widget":"samplescreen:note","frame":11306}` |
+| `ui:navigate --action economicon.ui:move-down` | `{"action":"...","widget":"samplescreen:entries","frame":5463}` |
+| `ui:type --widget samplescreen:note --text note` | `{"widget":"samplescreen:note","refusal":"none","frame":11857}` |
+
+The paused world stayed at tick 165 across every input of the small run, and the run left with code 0 and
+nothing on its error stream. The 640x360 run refused the press on the table's header as `covered`, which is
+the screen being bigger than the target: its widgets carry the sizes the layout file is written in, so a
+target the screen does not fit in clips the table's own header out of sight. That is why the driven run is
+specified at 1920x1080 here and in the tests of the script.
+
+### Decision: how an agent asks for a key press over the control API (T9, 2026-12-25)
+
+**Options:** (a) a method naming the *key* (`ui:key --key Tab`); (b) a method naming the *navigation action* a
+pack bound a key to (`ui:navigate --action economicon.ui:focus-the-next`); (c) no method at all, injecting the
+key through the host's own input injection as `DrivenTicks.Press` does for a bound game action.
+
+**Sources:** the engine's own documentation of the boundary, read this session: `src/Economicon.UI/NavigationAction.cs`
+("A host turns the actions a frame's bindings resolved into these and tells the screen, so the interface never
+learns which key was pressed"), `src/Economicon.UI/NavigationActions.cs`, and `src/Economicon.Cli/TypingLoad.cs:180-208`,
+which is the one place in the repo that joins a real keyboard to a screen: it looks each press up in the
+loaded bindings and tells the screen the action, naming no key. `src/DrivenHost/DrivenTicks.cs` `Press` shows
+(c): it needs a pack to have bound a key to the action and draws a frame of its own for the press.
+
+**Chosen:** (b). A key would make the control API the one place in the engine that knows which key does what,
+and the keys are the pack's to move; (c) cannot reach navigation at all, because navigation actions are the
+screen's and never go through the host's command map. The action is also what a mod patching the bindings
+leaves unchanged, so a test driving Tab keeps working when a pack rebinds it.
+
+**Routine choices**, one line each:
+- *The answer carries the widget that answered the action.* Chose to answer it over answering only the frame,
+  because an agent driving a screen it cannot see would otherwise have to diff two trees to learn what
+  happened (.claude/rules/visibility.md).
+- *A navigation answer has no `refusal` field.* Chose to leave it out rather than invent a reason: nothing was
+  named, so nothing was refused by name; an action nothing answered reached the screen and the screen had
+  nothing to do with it.
+- *`--control` is its own way of running, not an addition to `--window`.* Chose exactly one of the three
+  because CI drives it offscreen and the owner watches a window; the scene sample allows `--window --control`
+  and nothing here needs it.
+- *A test-side helper for opening the screen (`OpenedScreen`).* Chose to write the sixth fixture against a
+  helper rather than copy the forty-line setup a sixth time, which is the follow-up T6 noticed; the five
+  existing fixtures are untouched, so that follow-up still stands.
+- *The driven run is specified at 1920x1080.* Chose the size the layout file is written in over a small one,
+  because a smaller target covers the table's header and pressing it is one of the five inputs.
+
+**Notes for review the change added**, with the reason for each:
+- `.github/workflows/ci.yml` and `.github/sample-screen-control.ps1`: the CI step and the script this task's
+  fourth acceptance item asks for - the five inputs driven over the control API on the three systems, with the
+  trees kept as artifacts.
+
+**Follow-ups noticed** (not tasks):
+- The shared steps every host that serves a screen is held to (`tests/Economicon.Cli.Tests/ScreenMethodsByWidgetId.cs`)
+  do not drive `ui:navigate`. Both hosts compile the same wiring, so they cannot differ on it; a step there
+  would still be worth having the day one of them stops compiling it.
+- A controlled run free-runs its frames: the driven run above drew some twenty thousand frames in a few
+  seconds. Nothing is wrong with it, but a served run that waited between frames would cost a hosted runner
+  far less.

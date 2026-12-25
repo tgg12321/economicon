@@ -419,8 +419,11 @@ internal static class SampleScreenRun
             return DrawUntilClosed(host);
         }
 
-        // A served run has a screen to serve: the two are asked for by the same option.
-        return arguments.Control is { } runFolder ? ServeUntilStopped(host, served!, runFolder, error) : ui;
+        // A run folder and a screen to serve are asked for by the same option, so the screen is there
+        // whenever the folder is.
+        return served is { } driven && arguments.Control is { } runFolder
+            ? ServeUntilStopped(host, driven, runFolder, error)
+            : ui;
     }
 
     // A controlled run hands its frames to a client. The screen is drawn ready before the serve opens, so

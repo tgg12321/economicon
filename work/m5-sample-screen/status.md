@@ -1,3 +1,3 @@
-**Now:** The screen looks the same at three sizes; found it shows no words yet, so that is next
+**Now:** Clicks, keys and typing now answer on the very next frame of the screen, on all three systems
 **Health:** slowed
-**Updated:** 2026-12-25T05:12:52Z
+**Updated:** 2026-12-25T06:22:00Z

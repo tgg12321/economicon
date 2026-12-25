@@ -241,14 +241,31 @@ internal sealed class SampleScreenInputTests
     {
         var before = _screen.World.Tick;
         var answer = default(InputAnswer);
-        var agent = new Thread(() => answer = _served.Reads.Drive(input))
+        Exception? threw = null;
+        var agent = new Thread(() =>
+        {
+            // Caught and thrown again on the test's own thread: an exception left on a thread of its own
+            // ends the whole process, which would read as a crashed run rather than a failing test.
+            try
+            {
+                answer = _served.Reads.Drive(input);
+            }
+            catch (Exception problem) when (problem is InvalidOperationException or TimeoutException)
+            {
+                threw = problem;
+            }
+        })
         {
             IsBackground = true,
             Name = "sample screen input",
         };
         agent.Start();
-        DrawFramesUntilTheInputIsApplied(advancing);
+        DrawFramesUntilTheInputIsApplied(advancing, agent);
         agent.Join();
+        if (threw is { } refused)
+        {
+            Assert.Fail($"The screen refused the input on its own thread: {refused}");
+        }
 
         DrawTheNextFrame(advancing);
         return new DrivenOnce(
@@ -263,10 +280,12 @@ internal sealed class SampleScreenInputTests
 
     // Draws frames until the frame thread has applied what the agent lodged. A frame drawn before the agent
     // reached the gate serves nothing and costs one frame; which frame did apply it is what the answer says.
-    private void DrawFramesUntilTheInputIsApplied(bool advancing)
+    // The loop stops at an agent that has left without lodging anything, so a refusal on its own thread fails
+    // the test rather than drawing for ever.
+    private void DrawFramesUntilTheInputIsApplied(bool advancing, Thread agent)
     {
         _applied++;
-        while (_served.Reads.InputsApplied < _applied)
+        while (_served.Reads.InputsApplied < _applied && agent.IsAlive)
         {
             DrawTheNextFrame(advancing, _numbersAnInput);
         }
