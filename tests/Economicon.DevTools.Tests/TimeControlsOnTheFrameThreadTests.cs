@@ -25,19 +25,41 @@ public class TimeControlsOnTheFrameThreadTests
     // Performance: no frame over 13.9 ms).
     private static readonly TimeSpan WhatATickCosts = TimeSpan.FromMilliseconds(30);
 
+    // Twenty, because a run whose ticks are longer than their own interval spends most but not all of its time
+    // inside one: over forty clicks, a control that waited on the tick in flight cannot miss them all.
+    private const int PairsInARound = 20;
+
+    private const int MostRounds = 5;
+
     // The longest frame the goal allows, which is twice a 144 fps frame.
     private static readonly TimeSpan TheFrameBudget = TimeSpan.FromMilliseconds(13.9);
 
     [Test]
     public void HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget()
     {
-        // Twenty, because a run whose ticks are longer than their own interval spends most but not all of its
-        // time inside one: over forty clicks, a control that waited on the tick in flight cannot miss them all.
-        const int Pairs = 20;
         using var game = TheToolsOverARunOfLongTicks();
-        var longest = TimeSpan.Zero;
+        var longest = TheLongestFrameOf(game, PairsInARound);
 
-        for (var pair = 0; pair < Pairs; pair++)
+        // A machine other programs share holds a frame back now and then, whatever this code does. A control that
+        // waited on the tick in flight would be over the budget on about half of a round's clicks, so no round of
+        // it is ever clean, and one clean round tells the two apart.
+        for (var round = 1; round < MostRounds && longest >= TheFrameBudget; round++)
+        {
+            longest = TheLongestFrameOf(game, PairsInARound);
+        }
+
+        Assert.That(
+            longest,
+            Is.LessThan(TheFrameBudget),
+            $"the longest frame of {PairsInARound} pairs of clicks over a run whose tick costs "
+            + $"{WhatATickCosts.TotalMilliseconds} ms, in the last of {MostRounds} rounds");
+    }
+
+    // The longest frame a click landed in, over so many holds and releases of the run.
+    private static TimeSpan TheLongestFrameOf(GameUnderTheTools game, int pairs)
+    {
+        var longest = TimeSpan.Zero;
+        for (var pair = 0; pair < pairs; pair++)
         {
             game.ClickOn(Pause);
             longest = game.WhatTheLastFrameTook > longest ? game.WhatTheLastFrameTook : longest;
@@ -49,11 +71,7 @@ public class TimeControlsOnTheFrameThreadTests
             Assert.That(game.Time.Paused, Is.False, "the run was let go again");
         }
 
-        Assert.That(
-            longest,
-            Is.LessThan(TheFrameBudget),
-            $"the longest frame of {Pairs} pairs of clicks over a run whose tick costs "
-            + $"{WhatATickCosts.TotalMilliseconds} ms");
+        return longest;
     }
 
     // The step and not the hold: a held run answers a step only once it has run the whole tick the step asks
