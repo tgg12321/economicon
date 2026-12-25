@@ -39,10 +39,6 @@
     <!-- And the tests that start a run asking for control and drive it with the client that ships: those
          need a real device, so they live in a project of their own (work/m4-control-screenshots, T9). -->
     <InternalsVisibleTo Include="SampleScene.Control.Tests" />
-    <!-- And the release build of this program, which is the same sources compiled with the tools left out:
-         it drives this composition from inside exactly as the two above do (goal.md of
-         work/m5-devtools-console, T10). -->
-    <InternalsVisibleTo Include="SampleScene.Run.WithoutTheTools.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
