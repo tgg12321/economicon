@@ -122,6 +122,27 @@ internal sealed class PackSweep
     }
 
     /// <summary>
+    /// Keeps only <paramref name="files"/> of the last sweep as their own baseline, for an edit that went out
+    /// naming them where no sweep runs: without this the next sweep finds them changed and the edit it settles
+    /// names them a second time. A file the edit named because it was gone is dropped from the baseline, so
+    /// the next edit does not name it as gone again.
+    /// </summary>
+    internal void Remember(IEnumerable<string> files)
+    {
+        foreach (var file in files)
+        {
+            if (_swept.TryGetValue(file, out var stamp))
+            {
+                _remembered[file] = stamp;
+            }
+            else
+            {
+                _remembered.Remove(file);
+            }
+        }
+    }
+
+    /// <summary>
     /// Whether another handle has <paramref name="path"/> open for writing, which is what a save that has not
     /// finished looks like: a holder that lets a reader in while keeping write access is still writing. A
     /// holder that lets nobody in at all is not necessarily writing, and waiting on it would never end, so

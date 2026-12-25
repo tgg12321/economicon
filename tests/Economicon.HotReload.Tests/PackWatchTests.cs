@@ -93,6 +93,66 @@ public class PackWatchTests
     }
 
     /// <summary>
+    /// A burst that outlived its quiet window settles where the watcher's own thread runs, and no sweep runs
+    /// there: what that edit named has to become the baseline all the same, or the next edit names those
+    /// files again and the host reloads them for nothing.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_AfterABurstSettledWhereNoSweepRuns_DoesNotNameItsFilesInTheNextEdit()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        folder.Write("defs/recipes.json", "[]");
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        // The second save's event is what settles the first save's burst, on the file system's thread.
+        folder.Write("defs/goods.json", "{\"price\": 2}");
+        watch.SawChange(folder.PathOf("defs/goods.json"));
+        clock.Advance(PastTheWindow);
+        folder.Write("defs/recipes.json", "[1, 2]");
+        watch.SawChange(folder.PathOf("defs/recipes.json"));
+        clock.Advance(PastTheWindow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(watch.TryTakeEdit(out var first), Is.True);
+            Assert.That(first.Files, Is.EqualTo(TheGoodsFile));
+            Assert.That(watch.TryTakeEdit(out var second), Is.True);
+            Assert.That(second.Files, Is.EqualTo(TheRecipesFile), "the first save's file is named twice");
+            Assert.That(watch.TryTakeEdit(out _), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// The same for an edit that named no file at all: the whole pack went out, so the whole pack is the
+    /// baseline the next edit is measured against.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_AfterTheWholePackSettledWhereNoSweepRuns_NamesOnlyWhatChangedSince()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        folder.Write("defs/goods.json", "{\"price\": 2}");
+        watch.LostTrack();
+        clock.Advance(PastTheWindow);
+        folder.Write("defs/recipes.json", "[1, 2]");
+        watch.SawChange(folder.PathOf("defs/recipes.json"));
+        clock.Advance(PastTheWindow);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(watch.TryTakeEdit(out var blanket), Is.True);
+            Assert.That(blanket.Files, Is.Empty, "losing track reports the whole pack");
+            Assert.That(watch.TryTakeEdit(out var next), Is.True);
+            Assert.That(next.Files, Is.EqualTo(TheRecipesFile), "the whole pack went out and is named again");
+        });
+    }
+
+    /// <summary>
     /// The six events one such save raised on this machine, in the order the file system gave them: the
     /// temporary file appearing and being written, the folder holding it changing twice, the original being
     /// deleted, and the temporary file taking its place.

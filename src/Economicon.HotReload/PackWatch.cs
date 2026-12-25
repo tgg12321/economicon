@@ -40,6 +40,12 @@ public sealed class PackWatch : IDisposable
     /// <summary>The files of the burst that is open, ordinal so an edit always names them in one order.</summary>
     private readonly SortedSet<string> _changedFiles = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The files of an edit that went out where no sweep runs, waiting for the next sweep to make them its
+    /// baseline. Until it does, the sweep still measures them against what they were before that edit.
+    /// </summary>
+    private readonly SortedSet<string> _coveredWithoutASweep = new(StringComparer.Ordinal);
+
     private readonly Queue<PackEdit> _settled = new();
     private readonly PackSweep _sweep;
     private readonly string _pack;
@@ -50,6 +56,7 @@ public sealed class PackWatch : IDisposable
     private bool _burstIsOpen;
     private bool _wholePack;
     private bool _restartNeeded;
+    private bool _wholePackCoveredWithoutASweep;
     private bool _waitingForAWriter;
     private long _waitingSince;
     private long _lastEventAt;
@@ -230,14 +237,17 @@ public sealed class PackWatch : IDisposable
     /// <summary>
     /// Starts the open burst's quiet window again, settling a burst that already outlived it. Two bursts
     /// further apart than the window therefore stay two edits however rarely the host asks for one. This runs
-    /// on the file system's thread, which reads no files, so the burst it closes names what its events named
-    /// and whatever else changed goes into the next edit.
+    /// on the file system's thread, which reads no files, so the burst it closes names what its events named,
+    /// whatever else changed goes into the next edit, and what it did name is noted for the next sweep to make
+    /// its baseline.
     /// </summary>
     private void OpenOrExtendTheBurst()
     {
         var now = _time.GetTimestamp();
         if (_burstIsOpen && _time.GetElapsedTime(_lastEventAt, now) > QuietWindow)
         {
+            _wholePackCoveredWithoutASweep |= _wholePack;
+            _coveredWithoutASweep.UnionWith(_changedFiles);
             SettleTheBurst(_wholePack ? ImmutableArray<string>.Empty : [.. _changedFiles]);
         }
 
@@ -254,6 +264,7 @@ public sealed class PackWatch : IDisposable
     private void TrySettleTheBurst()
     {
         _sweep.Take();
+        MakeWhatWentOutWithoutASweepTheBaseline();
         var changed = _sweep.Besides(_wholePack ? [] : [.. _changedFiles]);
         if (_sweep.SomebodyIsStillWritingOneOf(changed) && !TheWaitForAWriterIsOver())
         {
@@ -267,6 +278,31 @@ public sealed class PackWatch : IDisposable
         // A burst that named no file still names none: the whole pack has to be read again whatever the
         // stamps say, because what the file system lost is which files it was.
         SettleTheBurst(_wholePack ? ImmutableArray<string>.Empty : changed);
+    }
+
+    /// <summary>
+    /// Makes this sweep the baseline for whatever an edit that settled on the file system's thread already
+    /// named, so the next edit does not name it again. A blanket edit covered every file, and the host reads
+    /// the whole pack again when it takes that edit, which it has not taken yet: this sweep is what those
+    /// files were when it does.
+    /// </summary>
+    /// <remarks>
+    /// A change to one of these files that the file system never reported, and that landed between the edit
+    /// going out and this sweep, goes unnoticed: the sweep is the only thing that would have found it, and it
+    /// is what becomes the baseline. Reading the files' sizes and times where that edit settled would catch it,
+    /// at the cost of file system work on the watcher's own thread, which "should be as short as possible"
+    /// (FileSystemWatcher documentation) because events raised while it runs can overflow its buffer.
+    /// </remarks>
+    private void MakeWhatWentOutWithoutASweepTheBaseline()
+    {
+        if (_wholePackCoveredWithoutASweep)
+        {
+            _wholePackCoveredWithoutASweep = false;
+            _sweep.Remember();
+        }
+
+        _sweep.Remember(_coveredWithoutASweep);
+        _coveredWithoutASweep.Clear();
     }
 
     /// <summary>
