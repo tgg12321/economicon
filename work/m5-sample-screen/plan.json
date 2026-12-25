@@ -21,7 +21,7 @@
         "The new projects are in `Economicon.slnx` and in every `.github/*.slnf`, a test over the solution and the filters proves it, and the fast check is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

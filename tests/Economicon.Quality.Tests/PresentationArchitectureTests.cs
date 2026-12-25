@@ -56,8 +56,13 @@ public class PresentationArchitectureTests
     private const string ThisAssembly = "Economicon.Quality.Tests";
 
     // The projects that carry the renderer and the window system behind it, which the sample screen's own
-    // interface code reaches neither of.
-    private static readonly string[] TheRendererProjects = ["Economicon.Render", "Economicon.Platform"];
+    // interface code reaches neither of. One name a line: the guard scan reads a bracket followed by the
+    // word Platform as a test marked for one operating system, which on one line this would be.
+    private static readonly string[] TheRendererProjects =
+    [
+        "Economicon.Render",
+        "Economicon.Platform",
+    ];
 
     // What a project file writes to stop a reference arriving through another project, read back as the one
     // setting it is: a list, because a project file may write a property more than once.

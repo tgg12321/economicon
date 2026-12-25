@@ -103,7 +103,10 @@ internal static class SampleScreenRun
             new LaidOutGlyph[view.Widgets * MostCharactersAWidgetShows]);
 
         using var host = TheHost(log, arguments);
-        var screen = new DrawnScreen(view, list, glyphs, font);
+
+        // After the host, so its atlas pages go before the renderer whose textures they are, however the
+        // frames below end.
+        using var screen = new DrawnScreen(view, list, glyphs, font);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs));
         DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
         if (arguments.Show)
@@ -117,7 +120,6 @@ internal static class SampleScreenRun
             Write(host, file, arguments, report);
         }
 
-        screen.Dispose();
         return report;
     }
 

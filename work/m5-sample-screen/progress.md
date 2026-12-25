@@ -66,3 +66,81 @@ way the scene sample's are (A2). No question is parked: nothing here is a creati
 **Outcome 8** (the full gate, CI on three systems and `tradegame-game`'s gate) is confirmed once, at the end,
 by `finish-goal`; no task re-runs gates. T1 keeps the solution and its filters whole so the gate stays green
 from the first commit.
+
+## 2026-12-25 - T1: the sample screen's program opens an empty screen from its own pack
+
+**What changed.** Three new projects and one new test project, all in `Economicon.slnx` and in every
+`.github/*.slnf` (the test project in `gate-rest` and `macos-gate` alone, as `GateSolutionTests` requires):
+
+- `samples/SampleScreenPack/` (tier L) - the sample screen's base pack. It holds the screen as layout data
+  (`pack/defs/screens.json`: the screen `samplescreen:main` and the one container `samplescreen:body`, written
+  in 1920x1080 logical units) and the simulation side that publishes what the screen will show: a bounded set
+  of 16 lines, each with its own number and a fixed-point reading that is a function of the tick, published as
+  `samplescreen:lines`. The pack ships the repository's one font at `fonts/samplescreen/syncopate.ttf` with its
+  licence and notice.
+- `samples/SampleScreen.Presentation/` - the reader's side: the published row type, its writer, and `ScreenView`,
+  which opens the screen out of the loaded library, lays it out each frame and writes it to a draw list.
+- `samples/SampleScreen.Run/` - the program: its command line, its report, the composition (pack, world,
+  session, host, view) and `DrawnScreen`, the one frame of interface that gives the view's list to the renderer.
+- `tests/SampleScreen.Run.Tests/` - the command line, the report and every failure the program can reach
+  without a GPU.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 146.5s` (build, fast tests, guard scan).
+The task's own tests: `SampleScreenArgumentsTests` (13), `SampleScreenReportTests` (5),
+`SampleScreenFailureTests` (4), `SampleScreenWithoutSdlTests` (1) - 23 passed in
+`tests/SampleScreen.Run.Tests`; `SampleScreenContentTests` (9) and `SampleScreenRendererBuildTests` (1) in
+`tests/Economicon.Quality.Tests`, with `PresentationArchitectureTests` (71 with the rest of its class) green.
+
+**Looked at, not only tested** (CLAUDE.md, *Agents must be able to see everything*):
+- `dotnet SampleScreen.Run.dll --capture screen.png --size 320x192 --tick 2 --frames 3` exits 0 and writes
+  `{"contentRoot": ".../samples/SampleScreenPack/pack", "packs": ["samplescreen"], "screen":
+  "samplescreen:main", "widgets": 2, "publicationTick": 2, "gpuBackend": "direct3d12", "host": {...}}` with the
+  host's whole frame report nested, including `render.frameTimeMilliseconds` 0.492 on an RTX 3090, and the
+  report written again beside the picture.
+- `econ content validate samples/SampleScreenPack/pack` exits 0 and prints
+  `1 screen / samplescreen:main at samplescreen defs/screens.json:7`, with every field of the widget and its
+  line. With `engine:column` replaced by a kind nothing registers it exits 1 with
+  `checks samplescreen/defs/screens.json:15:13: unknown-widget-kind: ...` naming the registered kinds.
+
+**Decisions.** All routine, one line each:
+- *The sample screen's interface code reaches no renderer at all, rather than merely not calling one.*
+  `Economicon.UI` references `Economicon.Render` (a draw list's quad carries an `Rgba`), so the reference would
+  arrive through it. `samples/SampleScreen.Presentation` sets `DisableTransitiveProjectReferences`, so the
+  renderer is not there to call: the view writes a draw list and `SampleScreen.Run`, which keeps the renderer
+  reference, gives that list to it. Chose this over a banned-API list because it is a property of the one
+  project rather than a rule the whole repository is held to, and because it makes a renderer call a compile
+  error (`SampleScreenRendererBuildTests`) rather than an analyzer finding.
+- *A new pack family (`samplescreen`) rather than more packs under `sample`.* Chose it over extending the scene
+  sample's `sample` pack so a failure in either sample points at exactly one of them (goal.md A1 already split
+  the programs).
+- *The program's own module declares the engine's screen and widget def types* (`ScreenDefsModule`,
+  `ScreenDefs`), as `Economicon.Cli` does for itself: a presentation assembly holds no static field of its own
+  and a serializer context is made of them. `SampleScreen.Run` therefore joins
+  `AssembliesThatReadADefTypeOfTheirOwn` in `PresentationArchitectureTests`.
+- *`--show` and not `--window` is what opens a window a person can see.* A windowed run is hidden and
+  unfocusable unless the line asks for it, because the owner plays on the machine agents work on; that is also
+  what lets the hidden-window case exit 0 on its own while the owner's own run draws until he closes it.
+- *The screen is written in 1920x1080 logical units.* Every size T6 names is a whole scale of it.
+
+**Notes for review the change added**, each with its reason:
+- `.github/gate-cli.slnf`, `.github/gate-rest.slnf`, `.github/gate-values.slnf`, `.github/macos-gate.slnf`:
+  the four new projects, which `GateSolutionTests` requires of every project of the solution.
+- `samples/SampleScreen.Presentation/PublicAPI.*.txt` and `samples/SampleScreen.Run/PublicAPI.*.txt`: the
+  declared public API of two new projects. The program's are empty on purpose: it is a composition, so anything
+  that leaks out of it fails the build.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: the new list of renderer projects is
+  written one name a line because the guard scan reads a bracket followed by the word `Platform` as a test
+  marked for one operating system. The scan's note was a false positive, not a test marked anything.
+
+**Follow-ups noticed** (not tasks: no *Done when* item is unmet without them):
+- A run reaches the tick it was asked for by drawing frames until the simulation gets there on the real clock,
+  so `--tick 2` drew 1190 frames in about half a second and `frames` in the report is the frames drawn rather
+  than the frames asked for. The scene sample stops its simulation on the asked tick with a clock of its own
+  (`samples/SampleScene.Run/CaptureClock.cs`); T7 needs that for a picture to be the same every run, and is
+  where it belongs. `--frames` is documented as the fewest frames a run draws.
+- Nothing rasterizes glyphs off the frame thread yet (the empty screen shows no text).
+  `samples/SampleScene.Run/SceneLoadingThread.cs` is the shape that will be needed from T2 on.
+- The screen is laid out at `UiScale.One` and ignores the display scale the frame carries. T6 is where the
+  scale comes in.
+- A frame of this screen has no allocation test yet; goal.md's zero-allocation item is T4's, where the table
+  gives it something to measure.

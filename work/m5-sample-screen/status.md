@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with the program and an empty screen
+**Now:** The sample screen opens from its own pack and draws; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-24T23:11:51Z
+**Updated:** 2026-12-25T00:15:00Z
