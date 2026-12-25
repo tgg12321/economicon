@@ -19,10 +19,16 @@
     <!-- And the tests that start a run asking for control and drive its screen with the client that ships:
          those need a real device, so they live in a project of their own, as the scene sample's do. -->
     <InternalsVisibleTo Include="SampleScreen.Control.Tests" />
+    <!-- The tests that start this program and read the picture it wrote: they open the same packs and lay
+         the same screen out to learn where each widget's box is, rather than writing those boxes down. -->
+    <InternalsVisibleTo Include="Economicon.Quality.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The control wiring every program serving a game host compiles in rather than sharing as an assembly
          (src/DrivenHost/DrivenTicks.cs says why): the run's own ticks and pictures, and its screen. -->
+    <!-- The thread a sample program carries its glyphs to the GPU on, linked by both samples rather
+         than written twice: the file itself says why it is not an assembly. -->
+    <Compile Include="../Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />

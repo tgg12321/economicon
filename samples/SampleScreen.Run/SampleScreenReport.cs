@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using Economicon.UI;
 
 namespace SampleScreen.Run;
 
@@ -39,6 +40,12 @@ namespace SampleScreen.Run;
 /// host's report beside it, which is where a frame of a ten-thousand-row table is read to have worked on the
 /// rows on show and no others.
 /// </param>
+/// <param name="Text">
+/// What that frame's text drawing did: the glyphs it handed the renderer, the glyphs it asked for and could
+/// not draw yet, the atlas pages still on their way to the GPU and what the atlas behind them holds. The
+/// engine's own report of the text, which is what says a picture with no words in it is a picture of a run
+/// whose glyphs never arrived rather than of a screen that has nothing to say.
+/// </param>
 internal sealed record SampleScreenReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
@@ -53,18 +60,31 @@ internal sealed record SampleScreenReport(
     long? PublicationTick,
     string? GpuBackend,
     string Host,
-    string Ui)
+    string Ui,
+    TextFrameReport Text)
 {
     // The tree's own root and the one widget the smallest screen the packs can declare holds: a screen that
     // opened with nothing of its own is a screen the run did not draw.
     private const int SmallestScreen = 2;
 
     /// <summary>
-    /// Whether the run drew the screen it was asked for: a screen with widgets of its own, showing a
-    /// publication at or past the tick the line asked to see. Only such a run writes a picture, so nothing
-    /// that failed to lay the screen out can be read as a screen that happened to be empty.
+    /// Whether the last frame put every word the screen says on it: it drew glyphs, it is waiting for none it
+    /// asked for, and no page of the atlas is still on its way to the GPU. A frame that drew its boxes and
+    /// none of its labels is a screen quietly missing its words, which this is what tells apart.
     /// </summary>
-    public bool Complete => this.Widgets >= SmallestScreen && this.PublicationTick >= this.RequestedTick;
+    public bool WordsDrawn =>
+        this.Text.GlyphsDrawn > 0
+        && this.Text.GlyphsPending == 0
+        && this.Text.PagesWaitingForTheGpu == 0;
+
+    /// <summary>
+    /// Whether the run drew the screen it was asked for: a screen with widgets of its own, showing a
+    /// publication at or past the tick the line asked to see, with its words on it. Only such a run writes a
+    /// picture, so nothing that failed to lay the screen out or to carry its glyphs can be read as a screen
+    /// that happened to be empty.
+    /// </summary>
+    public bool Complete =>
+        this.Widgets >= SmallestScreen && this.PublicationTick >= this.RequestedTick && this.WordsDrawn;
 
     /// <summary>The report as one line of JSON, written by hand so no reflecting serializer is needed.</summary>
     public string ToJson()
@@ -100,14 +120,27 @@ internal sealed record SampleScreenReport(
 
             json.WriteString("gpuBackend", this.GpuBackend);
 
-            // Both reports are already JSON: written raw, so the run neither reads them nor reshapes them.
+            // The host's and the interface's reports are already JSON: written raw, so the run neither reads
+            // them nor reshapes them. The text's is written here by the engine's own writer for the same
+            // reason: the run adds nothing to it and nothing of it is lost.
             json.WritePropertyName("host");
             json.WriteRawValue(this.Host);
             json.WritePropertyName("ui");
             json.WriteRawValue(this.Ui);
+            json.WritePropertyName("text");
+            json.WriteRawValue(TheTextAs(this.Text));
             json.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // The engine's own writer owns the shape of a text report, and it writes to a stream of its own, so the
+    // bytes it leaves are carried into this report whole rather than written again field by field here.
+    private static string TheTextAs(TextFrameReport text)
+    {
+        using var written = new MemoryStream();
+        TextFrameReportJson.Write(text, written);
+        return Encoding.UTF8.GetString(written.ToArray());
     }
 }

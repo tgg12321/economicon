@@ -11,6 +11,7 @@ using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Net;
 using Economicon.Render;
+using Economicon.Samples;
 using Economicon.Session;
 using Economicon.Sim;
 using Economicon.UI;
@@ -138,6 +139,11 @@ internal static class SampleScreenRun
         // frames below end.
         using var screen = new DrawnScreen(view, list, glyphs, font, arguments.Scale);
 
+        // And after the screen, so the thread that rasterizes for it stops before the drawer it rasterizes
+        // into. A frame wakes it and never waits for it: a frame costs what it draws, never what a glyph
+        // costs (design section 4.2).
+        using var glyphWork = new GlyphWorkThread(() => screen.SendGlyphsToTheGpu());
+
         // The point of each frame where the screen stands still, for a run a client drives; a run nobody
         // drives serves nothing and pays for nothing.
         using var served = arguments.Control is null ? null : new ServedScreen(view);
@@ -147,8 +153,8 @@ internal static class SampleScreenRun
         // the screen's button gives, carrying the one step a click orders.
         host.Commands.Add(
             StepAction, SampleScreenModule.StepCommand, static payload => payload.WriteInt64(OneStep));
-        var ui = DrawOnTheWayTheLineAsked(host, view, served, arguments, longestWait, error);
-        var report = ReportOf(arguments, content, packs, host, view, ui);
+        var ui = DrawOnTheWayTheLineAsked(host, view, screen, glyphWork, served, arguments, longestWait, error);
+        var report = ReportOf(arguments, content, packs, host, view, screen, ui);
         if (arguments.Capture is { } file && report.Complete)
         {
             Write(host, file, arguments, report);
@@ -375,10 +381,16 @@ internal static class SampleScreenRun
     }
 
     // Draws the frames the line asked for and on until a publication at or past the tick asked for has
-    // reached the screen. No frame waits for one: each lays out and draws what has arrived (design section
-    // 4.2), which is the policy a shown window keeps too.
+    // reached the screen and every word of it is on the screen. No frame waits for either: each lays out and
+    // draws what has arrived and asks the glyph thread for the rest (design section 4.2), which is the policy
+    // a shown window keeps too. A glyph pass that failed ends the wait at once rather than after all of it.
     private static PassReport DrawUntilTheScreenShowsTheTickAsked(
-        GameHost host, ScreenView view, SampleScreenArguments arguments, TimeSpan longestWait)
+        GameHost host,
+        ScreenView view,
+        DrawnScreen screen,
+        GlyphWorkThread glyphWork,
+        SampleScreenArguments arguments,
+        TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
         var drawn = 0;
@@ -387,15 +399,44 @@ internal static class SampleScreenRun
         {
             ui = TheInterfacePassOf(host.NextFrame(Background));
             drawn++;
+
+            // The frame asks for the glyphs it could not draw and goes on; a later frame draws them once the
+            // thread that rasterizes them and carries their page to the GPU has caught up.
+            glyphWork.Wake();
         }
-        while ((drawn < arguments.Frames || view.ShownTick is not { } shown || shown < arguments.Tick)
+        while ((drawn < arguments.Frames
+                || view.ShownTick is not { } shown
+                || shown < arguments.Tick
+                || !EveryWordIsOnTheScreen(screen))
+            && glyphWork.Failure is null
             && !host.StopRequested
             && waited.Elapsed < longestWait);
+
+        RefuseAGlyphPassThatFailed(glyphWork);
 
         // The picture is read back off the GPU after the last frame, so a capture waits for that frame to
         // finish and its report describes a finished frame: the same frame the picture came from.
         host.WaitForFrame();
         return ui;
+    }
+
+    // Whether the last frame put every word the screen says on it: it drew glyphs, none it asked for is still
+    // waiting, and no page of the atlas is still on its way to the GPU.
+    private static bool EveryWordIsOnTheScreen(DrawnScreen screen)
+    {
+        var text = screen.Text;
+        return text.GlyphsDrawn > 0 && text.GlyphsPending == 0 && text.PagesWaitingForTheGpu == 0;
+    }
+
+    // A pass fails on the glyph thread and not on the one that asked for it, so without this a run whose
+    // glyphs never reached the GPU would report a screen it never drew the words of.
+    private static void RefuseAGlyphPassThatFailed(GlyphWorkThread glyphWork)
+    {
+        if (glyphWork.Failure is { } failure)
+        {
+            throw new InvalidOperationException(
+                "The sample screen's glyphs could not be carried to the GPU.", failure);
+        }
     }
 
     // The interface pass of one frame, kept as a value: a frame report's passes are a span over the host's
@@ -408,21 +449,23 @@ internal static class SampleScreenRun
     private static PassReport DrawOnTheWayTheLineAsked(
         GameHost host,
         ScreenView view,
+        DrawnScreen screen,
+        GlyphWorkThread glyphWork,
         ServedScreen? served,
         SampleScreenArguments arguments,
         TimeSpan longestWait,
         TextWriter error)
     {
-        var ui = DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
+        var ui = DrawUntilTheScreenShowsTheTickAsked(host, view, screen, glyphWork, arguments, longestWait);
         if (arguments.Show)
         {
-            return DrawUntilClosed(host);
+            return DrawUntilClosed(host, glyphWork);
         }
 
         // A run folder and a screen to serve are asked for by the same option, so the screen is there
         // whenever the folder is.
         return served is { } driven && arguments.Control is { } runFolder
-            ? ServeUntilStopped(host, driven, runFolder, error)
+            ? ServeUntilStopped(host, driven, glyphWork, runFolder, error)
             : ui;
     }
 
@@ -431,14 +474,23 @@ internal static class SampleScreenRun
     // picture is the client's to ask for. Each request runs between two frames on this thread, so nothing
     // reads live simulation state and no second loop advances the world.
     private static PassReport ServeUntilStopped(
-        GameHost host, ServedScreen served, string runFolder, TextWriter error)
+        GameHost host, ServedScreen served, GlyphWorkThread glyphWork, string runFolder, TextWriter error)
     {
         var ui = new PassReport(RenderPass.Ui, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
 
         // The screen is served after each frame the run draws, which is where it stands still: the frame
         // itself laid it out (DrawnScreen), so an input applied here reaches the screen that frame drew and
-        // shows in the first frame begun after it.
-        var ticks = new DrivenTicks(host, Background, () => served.Serve(host.Report.HostFrame));
+        // shows in the first frame begun after it. The glyph thread is woken there too, because a client's
+        // own frames are the only ones a served run draws and an input can put a word on the screen that no
+        // frame before it asked for.
+        var ticks = new DrivenTicks(
+            host,
+            Background,
+            () =>
+            {
+                glyphWork.Wake();
+                served.Serve(host.Report.HostFrame);
+            });
         using var control = HostControl.AskedFor(
             runFolder,
             folder =>
@@ -460,19 +512,22 @@ internal static class SampleScreenRun
             control.RunWhatArrived();
         }
 
+        RefuseAGlyphPassThatFailed(glyphWork);
         return control.Failed is null ? ui : throw new InvalidOperationException(control.Failed);
     }
 
     // A shown window draws on until it is closed. NextFrame pumps the events, so closing and resizing are the
     // host's own lifetime handling and nothing this program repeats.
-    private static PassReport DrawUntilClosed(GameHost host)
+    private static PassReport DrawUntilClosed(GameHost host, GlyphWorkThread glyphWork)
     {
         var ui = new PassReport(RenderPass.Ui, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
         while (!host.StopRequested)
         {
             ui = TheInterfacePassOf(host.NextFrame(Background));
+            glyphWork.Wake();
         }
 
+        RefuseAGlyphPassThatFailed(glyphWork);
         return ui;
     }
 
@@ -482,6 +537,7 @@ internal static class SampleScreenRun
         PackSet packs,
         GameHost host,
         ScreenView view,
+        DrawnScreen screen,
         PassReport ui) =>
         new(ContentRootOf(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
@@ -496,7 +552,8 @@ internal static class SampleScreenRun
             view.ShownTick,
             host.GpuBackend,
             host.Report.ToJson(),
-            TheInterfaceFrameOf(view, ui));
+            TheInterfaceFrameOf(view, ui),
+            screen.Text);
 
     // The scale the run laid the screen out at, as the exact ratio it is: a float would round it and a
     // reference picture is named after the case it was drawn for, which this is what names.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.UI;
 using NUnit.Framework;
 
 namespace SampleScreen.Run.Tests;
@@ -40,6 +41,26 @@ public class SampleScreenReportTests
         });
     }
 
+    /// <summary>
+    /// What the frame's text drawing did, as the engine's own writer puts it: an agent looking at a picture
+    /// with no words in it reads here whether the glyphs were never asked for, never rasterized or never
+    /// carried to the GPU (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void ToJson_OfARunThatDrewTheScreen_CarriesWhatItsTextDrawingDid()
+    {
+        var json = JsonDocument.Parse(Drew(widgets: 2, publicationTick: 3).ToJson()).RootElement;
+
+        var text = json.GetProperty("text");
+        Assert.Multiple(() =>
+        {
+            Assert.That(text.GetProperty("glyphsDrawn").GetInt32(), Is.EqualTo(GlyphsOnTheScreen));
+            Assert.That(text.GetProperty("glyphsPending").GetInt32(), Is.Zero);
+            Assert.That(text.GetProperty("pagesWaitingForTheGpu").GetInt32(), Is.Zero);
+            Assert.That(text.GetProperty("atlas").GetProperty("glyphsCached").GetInt32(), Is.EqualTo(Cached));
+        });
+    }
+
     [Test]
     public void ToJson_OfARunBeforeAnyPublicationArrived_NamesNoTick()
     {
@@ -56,7 +77,45 @@ public class SampleScreenReportTests
         Assert.That(Drew(widgets, tick).Complete, Is.EqualTo(complete));
     }
 
-    private static SampleScreenReport Drew(int widgets, long? publicationTick) =>
+    /// <summary>
+    /// A screen whose words are missing is not the screen that was asked for, whatever its widgets say: a run
+    /// that wrote its picture anyway would leave a wordless reference behind and call it the screen
+    /// (work/m5-sample-screen/goal.md, T11).
+    /// </summary>
+    [TestCase(0, 0, 0, TestName = "Complete_OfAFrameThatDrewNoGlyphAtAll_IsFalse")]
+    [TestCase(GlyphsOnTheScreen, 7, 0, TestName = "Complete_OfAFrameStillWaitingForGlyphsItAskedFor_IsFalse")]
+    [TestCase(GlyphsOnTheScreen, 0, 1, TestName = "Complete_OfAFrameWithAPageStillOnItsWayToTheGpu_IsFalse")]
+    public void Complete_OfARunWhoseGlyphsDidNotAllReachThePicture_IsFalse(int drawn, int pending, int waiting)
+    {
+        var report = Drew(widgets: 2, publicationTick: 0, Text(drawn, pending, waiting));
+
+        Assert.That(report.Complete, Is.False);
+    }
+
+    /// <summary>How many glyphs a settled frame of the screen drew, which the report carries through.</summary>
+    private const int GlyphsOnTheScreen = 123;
+
+    /// <summary>How many glyphs its atlas holds, which the atlas's own numbers carry through beside them.</summary>
+    private const int Cached = 40;
+
+    // What a frame's text drawing did, as the drawer reports it. The atlas's own numbers go through
+    // unchanged, so a case here names only the three the run is judged on.
+    private static TextFrameReport Text(int drawn, int pending, int waiting) =>
+        new(drawn,
+            pending,
+            waiting,
+            new AtlasStatistics(
+                Pages: 1,
+                FractionUsed: 0.25,
+                GlyphsCached: Cached,
+                RasterizedThisFrame: 0,
+                Pending: pending,
+                Evicted: 0,
+                Refills: 0),
+            AtlasPages: default);
+
+    private static SampleScreenReport Drew(
+        int widgets, long? publicationTick, TextFrameReport? text = null) =>
         new(
             ContentRoot: "beside-the-program",
             Packs: ["samplescreen"],
@@ -71,5 +130,6 @@ public class SampleScreenReportTests
             PublicationTick: publicationTick,
             GpuBackend: "direct3d12",
             Host: HostReport,
-            Ui: UiReport);
+            Ui: UiReport,
+            Text: text ?? Text(GlyphsOnTheScreen, pending: 0, waiting: 0));
 }

@@ -25,23 +25,47 @@ namespace SampleScreen.Run;
 internal sealed class DrawnScreen(
     ScreenView view, UiDrawList list, GlyphSupply glyphs, int font, UiScale scale) : IDisposable
 {
+    // Built on the first frame and read by the thread that carries the glyphs, so both go through Volatile.
     private TextDrawer? _text;
     private UiDrawer? _drawer;
+
+    /// <summary>
+    /// What the last frame's text drawing did: the glyphs it handed the renderer, the ones it asked for and
+    /// could not draw yet, and the atlas pages still on their way to the GPU. A run that has drawn no frame
+    /// has no drawer yet and so has drawn no glyph, which is what the empty report says. Read off the frame
+    /// path, after the last frame.
+    /// </summary>
+    public TextFrameReport Text => Volatile.Read(ref _text)?.Report ?? default;
+
+    /// <summary>
+    /// Rasterizes the glyphs the frames have asked for and carries the atlas pages they are on to the GPU,
+    /// answering how many it rasterized. Called by a thread of the run's own and never by the one that draws:
+    /// rasterizing a glyph and expanding a page into colours are heavy one-off work (design section 4.2).
+    /// Nothing to do before the first frame, which is what builds the drawer.
+    /// </summary>
+    public int SendGlyphsToTheGpu() => Volatile.Read(ref _text)?.SendGlyphsToTheGpu() ?? 0;
 
     /// <summary>Draws one frame of the screen. Called by the thread that draws, once a frame.</summary>
     public void Draw(ViewFrame frame, ViewLease<PublishedLine> lease)
     {
         // Built on the first frame, because both need the renderer the frame carries and nothing before the
-        // first frame has one.
-        _text ??= new TextDrawer(frame.Renderer, glyphs);
-        _drawer ??= new UiDrawer(frame.Renderer, _text);
+        // first frame has one. Published only once it is built, so the thread carrying the glyphs never
+        // reaches a half-built drawer.
+        var text = _text;
+        if (text is null)
+        {
+            text = new TextDrawer(frame.Renderer, glyphs);
+            _drawer = new UiDrawer(frame.Renderer, text);
+            Volatile.Write(ref _text, text);
+        }
+
         var (width, height) = frame.SizeInPixels;
         frame.Renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));
-        _text.StartFrame();
+        text.StartFrame();
         view.Frame(lease, width, height, scale, list);
-        _drawer.Draw(list, scale, font);
+        _drawer!.Draw(list, scale, font);
     }
 
     /// <summary>Releases the atlas pages, which are textures of the host's renderer.</summary>
-    public void Dispose() => _text?.Dispose();
+    public void Dispose() => Volatile.Read(ref _text)?.Dispose();
 }

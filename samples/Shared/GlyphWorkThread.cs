@@ -1,29 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace SampleScene.Run;
+namespace Economicon.Samples;
 
 /// <summary>
-/// The thread the sample's heavy one-off work runs on: reading a font file, rasterizing the glyphs a frame
+/// The thread a sample program's heavy one-off work runs on: reading a font file, rasterizing the glyphs a frame
 /// asked for and carrying atlas pages to the GPU, none of which may happen on the thread that draws (design
 /// section 4.2). A frame asks for a pass with <see cref="Wake"/> and never waits for one, so a frame costs
 /// what it draws. A game's own executable owns a thread like this; the engine hands out the work, not the
 /// thread.
 /// </summary>
-internal sealed class SceneLoadingThread : IDisposable
+/// <remarks>
+/// Compiled into each sample program that draws text rather than shared as an assembly, the way the control
+/// wiring under <c>src/DrivenHost</c> is: the two programs are compositions of their own and nothing outside
+/// them consumes this, so one file linked by both is what keeps them from each writing it again.
+/// </remarks>
+internal sealed class GlyphWorkThread : IDisposable
 {
     private readonly Action _pass;
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _asked = new(initialState: false);
     private bool _stopping;
 
-    public SceneLoadingThread(Action pass)
+    public GlyphWorkThread(Action pass)
     {
         _pass = pass;
         _thread = new Thread(this.RunPassesUntilStopped)
         {
             // A run that fails before disposing this must still be able to exit.
             IsBackground = true,
-            Name = "sample scene loading",
+            Name = "sample glyph work",
         };
         _thread.Start();
     }
@@ -40,7 +45,7 @@ internal sealed class SceneLoadingThread : IDisposable
     /// </summary>
     public static void Once(Action work)
     {
-        var thread = new Thread(() => work()) { IsBackground = true, Name = "sample scene loading" };
+        var thread = new Thread(() => work()) { IsBackground = true, Name = "sample glyph work" };
         thread.Start();
         thread.Join();
     }
