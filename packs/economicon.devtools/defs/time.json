@@ -1,0 +1,44 @@
+[
+  // The time controls: where the run stands, then hold it, let it go, step it one tick, and each of the five
+  // speeds. Every button gives a command the tools' view model runs through the game host's own speed and
+  // step controls, so nothing here advances a world of its own.
+  { "type": "engine:widget", "id": "economicon.devtools:time-state",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:time", "binding": "state",
+    "width": { "pixels": 360 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:pause",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "Hold", "command": "pause",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:resume",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "Go on", "command": "resume",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:step",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "Step", "command": "step",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+
+  // One button a speed, so a pack that wants a speed on a key or a button of its own has a command to bind
+  // it to. The five are the ladder the tools' time controls hold.
+  { "type": "engine:widget", "id": "economicon.devtools:speed-1",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "1", "command": "speed-1",
+    "width": { "pixels": 32 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:speed-2",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "2", "command": "speed-2",
+    "width": { "pixels": 32 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:speed-3",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "3", "command": "speed-3",
+    "width": { "pixels": 32 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:speed-4",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "4", "command": "speed-4",
+    "width": { "pixels": 32 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:speed-5",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:time", "text": "5", "command": "speed-5",
+    "width": { "pixels": 32 }, "height": { "pixels": 24 } }
+]

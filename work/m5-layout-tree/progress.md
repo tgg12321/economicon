@@ -1358,3 +1358,17 @@ Fast gate on the branch head `d6b61dba`: GREEN in 115.8s (build 60.8s, fast test
 with the seven known notes. CI run 51185722966 on `d6b61dba` is green end to end, `compare-trails` included.
 No third review round: both are spent and round 2 said SHIP. T10 stays held and open. summary.md written and
 the pull request opened against main.
+
+## 2026-12-25 - T10: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+| Scenario | Median | 99th | Maximum | Budget |
+|---|---|---|---|---|
+| `presentation:layout-load` | 0.022 ms | 0.029 to 0.036 | 0.17 | 0.3 ms median |
+| `presentation:layout-load-frame` | 0.051 | 0.072 to 0.077 | 0.20 | no frame over 13.9 ms |
+| `presentation:drawn-table-load`, 10,000 frames | 0.175 to 0.177 | 0.273 to 0.275 | 0.93 to 1.31 | 2 / 6.9 / 13.9 ms |
+| `engine:table-load` | 0.006 | 0.064 | 0.71 to 0.80 | its own on `main`, exit 0 three times |
+
+First baseline recorded over five quiet runs (`benchmarks/baselines.jsonl`: one new line a scenario, nothing stored before was changed), and the pass after it exited 0.

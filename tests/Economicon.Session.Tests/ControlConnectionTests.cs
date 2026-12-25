@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Sim;
 using NUnit.Framework;
 

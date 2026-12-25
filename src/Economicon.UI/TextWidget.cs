@@ -75,10 +75,11 @@ public sealed class TextWidget
     /// <summary>
     /// Has the widget say these characters, which it copies into a buffer of its own, and answers whether
     /// they differ from what it was saying. A value filled into a caller's buffer reaches a widget this way,
-    /// so a text that changes every frame costs no string. The buffer doubles when it has to grow, so a
-    /// widget whose text grows a character at a time settles at a size rather than taking one per step.
+    /// so a text that changes every frame costs no string: nothing here allocates, and <see cref="Text"/>
+    /// builds the string only if something reads it. The buffer doubles when it has to grow, so a widget
+    /// whose text grows a character at a time settles at a size rather than taking one per step.
     /// </summary>
-    internal bool Say(ReadOnlySpan<char> characters)
+    public bool Say(ReadOnlySpan<char> characters)
     {
         if (characters.SequenceEqual(_characters.AsSpan(0, _length)))
         {

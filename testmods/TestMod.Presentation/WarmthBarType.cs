@@ -90,6 +90,12 @@ public sealed class WarmthBarType : WidgetType
     }
 
     /// <summary>
+    /// A bar reads nothing of the view model, so it is made with the rest of the screen on whatever thread
+    /// builds it and costs the frame that shows the screen nothing.
+    /// </summary>
+    protected override bool StateReadsTheViewModel => false;
+
+    /// <summary>
     /// The bar one widget of this kind keeps, built from the warmth its own def type wrote and from the font
     /// the screen opened with. Called only after a load that reported nothing, so the entry is one of the
     /// mod's own def type and its warmth is one a bar can be full at.

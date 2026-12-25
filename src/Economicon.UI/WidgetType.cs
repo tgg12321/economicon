@@ -335,12 +335,23 @@ public abstract class WidgetType
     protected internal virtual int? ColumnReadOfTheRows(WidgetDef written) => null;
 
     /// <summary>
+    /// Whether <see cref="StateFrom"/> reads the binding it is handed, as a table does, which takes its columns
+    /// off the rows it is made over. The state of such a kind is made on the frame thread as the screen is bound
+    /// (<see cref="BuiltScreen.Bind"/>), because the view model is that thread's. A kind that answers false has
+    /// its state made ahead, on whatever thread builds the screen (<see cref="ScreenLibrary.Build"/>), which
+    /// costs the frame that shows it nothing; it binds that state in <see cref="Bind"/>. True unless a kind says
+    /// otherwise, which is always right and only slower.
+    /// </summary>
+    protected internal virtual bool StateReadsTheViewModel => true;
+
+    /// <summary>
     /// The state one widget of this kind keeps, built from the properties a layout file set on it and from
     /// the rows it was bound to (<see cref="WidgetBinding.Rows"/>), which a kind built over a source reads
     /// here rather than in <see cref="Bind"/>. Called only after a load that reported nothing, so what
     /// <see cref="ReportWhatItCannotUse"/> let through is what arrives here. A kind the tree lays out itself
     /// keeps no state and answers nothing. <paramref name="face"/> is the font the screen's text is measured
-    /// and drawn in, at <paramref name="pixelSize"/> logical pixels.
+    /// and drawn in, at <paramref name="pixelSize"/> logical pixels. A kind that answers false to
+    /// <see cref="StateReadsTheViewModel"/> is called on any thread and touches nothing but what it is handed.
     /// </summary>
     protected internal virtual object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize) => null;

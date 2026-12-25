@@ -62,6 +62,10 @@ public class TextureLoadTests
             SpritesPerFrame,
             RendererSettings.DefaultUploadBytesPerFrame);
 
+    // Long enough that a thread already at the handoff gate is seen waiting there, and short enough to keep
+    // the test in the fast tier. It bounds how long the test looks, never how long the engine may take.
+    private static readonly TimeSpan ABlockedThreadsWait = TimeSpan.FromMilliseconds(100);
+
     private static Rgba ClearColour => new(32, 64, 128, 255);
 
     private static Rgba White => new(255, 255, 255, 255);
@@ -355,6 +359,51 @@ public class TextureLoadTests
         renderer.WaitForEveryTexture();
         Uploads.Finish(renderer, target, art.Loaded!);
 
+        Assert.That(renderer.TimesAFrameBlockedOnTheTextureHandoff, Is.Zero);
+    }
+
+    // Only the frame thread can make a frame wait: a thread of the caller's own that creates a texture while
+    // a frame is open blocks on the handoff gate itself, and counting that as a frame's wait made the
+    // combined scene report "a frame waited for a load" on runs where no frame waited at all
+    // (work/m4-frame-bench/progress.md, T16).
+    [Test]
+    public void TimesAFrameBlockedOnTheTextureHandoff_WhenAnotherThreadCreatesATextureWhileAFrameIsOpen_CountsNone()
+    {
+        using var renderer = new Renderer(_app, Settings, _log);
+        using var target = renderer.CreateOffscreenTarget(FileWidth, FileHeight);
+        var pixels = new byte[FileWidth * FileHeight * OffscreenTarget.BytesPerPixel];
+        using var handoffHeld = new ManualResetEventSlim();
+        using var askingNow = new ManualResetEventSlim();
+        using var letGo = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            lock (renderer.Uploads.WorkerGate)
+            {
+                handoffHeld.Set();
+                letGo.Wait();
+            }
+        });
+        Texture? made = null;
+        var asking = new Thread(() =>
+        {
+            askingNow.Set();
+            made = renderer.CreateTexture(FileWidth, FileHeight, pixels);
+        });
+
+        renderer.BeginFrame(target, ClearColour, clears: 1);
+        holder.Start();
+        handoffHeld.Wait();
+        asking.Start();
+        askingNow.Wait();
+        var blocked = !asking.Join(ABlockedThreadsWait);
+        letGo.Set();
+        asking.Join();
+        holder.Join();
+        renderer.EndFrame();
+        Uploads.Finish(renderer, target, made!);
+        made!.Dispose();
+
+        Assert.That(blocked, Is.True, "the thread never waited for the handoff, so nothing was counted either way.");
         Assert.That(renderer.TimesAFrameBlockedOnTheTextureHandoff, Is.Zero);
     }
 

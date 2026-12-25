@@ -243,6 +243,54 @@ public class BenchParallelScenarioTests
         });
     }
 
+    // A drawn scenario that loads while it draws reports the loading threads' bytes and is judged on its
+    // frame thread's own (BenchmarkScenario.TickThreadMustAllocateNothing): the two flags together are what
+    // the combined frame declares, and a byte raised on the frame thread while the loading runs fails the run
+    // (work/m4-frame-bench/goal.md, "Loading and refill remain inside the measured proof").
+    [Test]
+    public void Bench_AFrameThreadThatAllocatesWhileItsOtherThreadsLoad_FailsOnItsOwnBytes_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path)
+            .Record(TestBench.Machine, OneThread, new ScenarioBaseline(50_000, 50_000, 50_000));
+        object? kept = null;
+        var onTheLoadingThreads = 0L;
+
+        BenchmarkScenario[] LoadingAndAllocatingOnTheFrameThread(FakeClock clock) =>
+        [
+            new(
+                OneThread, TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget,
+                _ =>
+                {
+                    onTheLoadingThreads = 0;
+                    return _ =>
+                    {
+                        onTheLoadingThreads += ChunkBytes;
+                        kept = new byte[ChunkBytes];
+                        clock.Advance(OneThreadMicroseconds - 1);
+                    };
+                })
+            {
+                MayAllocate = true,
+                TickThreadMustAllocateNothing = true,
+                AllocatedOnOtherThreads = () => onTheLoadingThreads,
+            },
+        ];
+
+        var run = TestBench.Run(["bench", "test", "--baselines", path], LoadingAndAllocatingOnTheFrameThread);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(kept, Is.Not.Null);
+            Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+            Assert.That(
+                run.Output,
+                Does.Match(
+                    @"allocated [1-9][0-9]* bytes on the tick's thread alone, where the budget is zero\."));
+        });
+    }
+
     private static string BaselinesOfBoth(BaselinesFolder folder)
     {
         var path = folder.FilePath(FileName);

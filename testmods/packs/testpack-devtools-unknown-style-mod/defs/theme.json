@@ -1,0 +1,9 @@
+[
+  // A patch over the style the tools' panel is laid out by, setting the alignment to a word the engine names
+  // no such value by.
+  {
+    "type": "engine:ui-style",
+    "id": "economicon.devtools:plain-column",
+    "patch": { "mainAlignment": "sideways" }
+  }
+]

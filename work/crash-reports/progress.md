@@ -1543,3 +1543,64 @@ file to keep it from being replaced, which stops nothing on Linux or macOS. `Hel
 (there the folder denies write), and the killed run's saves moved to a folder of their own for it.
 `Serving.Patience`, how long a test waits before it calls `econ serve` stuck, went from 5 to 30 seconds, as its
 start-up wait is: one run timed out while this PC was short of memory, and 12 of 12 passed on their own.
+
+## 2026-12-24 - T10, first half measured on the quiet PC; the guard's own frame cost is still open (orchestrator)
+
+**Conditions.** `main` at `cb31560b`, Release, 23:36 to 23:46, owner away nine hours, no game, every agent paused, 3 % of
+the PC in use, inside the agent job (16 logical processors), Direct3D 12. The crash runs came just after, with the agents working again.
+
+**A report within 5 seconds: met.** `SampleScene.Run --capture <png> --reports <folder> --crash <kind>`, three runs each,
+from the report's folder appearing to its last file written, and the whole process from start to exit:
+
+| Thread | Report made, ms | Whole run, ms |
+|---|---|---|
+| frame | 33 / 25 / 32 | 1785 / 1148 / 1151 |
+| simulation | 26 / 26 / 27 | 1147 / 1152 / 1208 |
+| job worker | 30 / 26 / 28 | 1261 / 1224 / 1275 |
+| `econ run --crash` | 23 / 20 / 19 | 316 / 314 / 334 |
+
+A background task's crash is timed by `CrashSmokeTests` alone: the whole run and its report 164 ms. The step nothing can
+interrupt is given up at the limit (5 s, same tests). Every report was whole and read as JSON.
+
+**Per frame: not shown yet.** `econ bench presentation` ran three times on the commit before the goal (`bffb3ed4`) and
+after it (`cb31560b`), in turn. The medians agree within 0.05 ms in every scene; the 99th percentiles of the four `host-*` scenes move
+both ways by up to 0.92 ms a pair (`host-10` higher each time, `host-40` lower each time). But that command installs no
+guard and writes no marker, so it only shows the goal's other changes cost nothing. What T10 asks, the installed guard's own cost,
+needs the same frames timed with and without `CrashGuard.Install` in one program. T10 stays open on that.
+
+The summary's sample command lacked the run's mode (`--window` or `--capture`), without which the program refuses it.
+
+## 2026-12-25 - T10: the installed guard's own frame cost is timed now (held-measurements)
+
+`GameHostTests.NextFrame_WithACrashGuardItsMarkerAndItsRing_CostsAFrameNothingMeasurable` (slow) draws the same frames of
+one host with and without a guard, 1,000 of each in turns of 50, each kind first in every other pair. A guarded turn has
+`CrashGuard.Install`, its marker on disk and its thread running, the frames run through `OnThread`, a save published once
+a turn, and a log line on every frame kept in the 64 KB ring; a plain turn has none of that and logs the same lines to a
+log without a ring. One host, not two: SDL allows one app at a time. Installing and taking off are not timed.
+
+**A test and not a bench option:** `NextFrame_SavingAChangeOnEveryFrame_...` already times two kinds of frame by turns this
+way, and it needs no new suite, budget or baseline.
+
+**What it judges.** The added median, under 0.069 ms (1 % of a 6.9 ms frame), for up to three rounds. The 99th percentile is
+printed and not judged: a busy PC moves it by more than the guard could. That a frame allocates nothing with a guard is
+`NextFrame_FrameAfterFrameWithAGuardInstalled_AllocatesNothing`. A wait put into `RecentLines.LineEnded` turned it red
+2 of 2 (0.178 and 0.150 ms added). It does not cover the simulation's guard, which is one null check on a failure.
+
+**Not quiet-PC numbers.** Seven Release runs and two Debug runs with other agents working, all passing: added median -0.001 to
+0.023 ms on medians of 0.031 to 0.054 ms without a guard; added 99th percentile -0.36 to 10.6 ms, which is the PC's load.
+
+**To run on the quiet PC** (T10 stays open), three times:
+`dotnet test tests/Economicon.Host.Tests -c Release --filter "FullyQualifiedName~NextFrame_WithACrashGuardItsMarkerAndItsRing" --logger "console;verbosity=detailed"`.
+
+## 2026-12-25 - T10: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+The guard, its marker and its log ring against the same frames without them, 1,000 frames each, three runs: -0.002, -0.002 and
+0.000 ms at the median and 0.057 to 0.076 ms at the 99th percentile (0.14 ms against 0.065 to 0.09 ms). The report itself was
+timed in the window before: 20 to 33 ms for each kind of thread, against 5 seconds. The presentation bench before and after the
+guard is in that entry too; it never installs a guard, which is why this test exists.
+
+**After the settings test changed (2026-12-25):** the guard-cost test compares the quietest round of each kind, over three to ten rounds, for
+the reason in work/m4-frame-bench/progress.md. The 0.069 ms limit is unchanged; a guarded frame held to 0.2 ms is red.

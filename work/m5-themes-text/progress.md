@@ -1291,3 +1291,27 @@ time.
 the player left, or any table before the next layout): staleness was marked by a text length of -1, which
 reading the text then sliced with. It is marked in the slot's width instead, so the old text stays readable
 and is warmed. Three tests in `SwitchedScreenGlyphTests`, each seen red with that exception first.
+
+## 2026-12-25: the switch scene is in the presentation bench (T10 stays open)
+`presentation:theme-switch` was added on branch `goal/held-scenes`: the drawn table at 2560x1440 with ten
+switches of theme and language started inside the measured frames, from the data pack
+`src/Economicon.Cli/packs/economicon.switch-load`. The row fails itself when a switch does not reach the
+screen or leaves the look or the language as it was, when a load runs on the frame thread, when a frame draws
+with glyphs missing, and when a frame that neither starts nor applies a switch allocates a byte.
+
+**The measurement, on a quiet PC** (`--record` only to store the first baseline):
+`dotnet run -c Release --project src/Economicon.Cli -- bench presentation --only presentation:theme-switch`
+
+**T10 stays open** until the team lead has measured it on the owner's PC: no quiet-PC number and no baseline
+exists yet, and the row exits 1 while its baseline is missing.
+
+**Both looks share one font file**, Syncopate at 8 and at 14 pixels, until the two-font fix (branch
+`goal/theme-font`) is merged: a widget keeps the face it was made with, so a look naming another font file
+would draw the wrong glyphs. The row therefore does not measure a change of font.
+
+## 2026-12-25 - T10: measured on the quiet PC, still open
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+`presentation:theme-switch`, ten switches a pass: slowest frame 0.906, 0.925, 0.914 ms against 13.9; median 0.22; 99th 0.29 to 0.30. No baseline yet: the second look gets a font file of its own once the two-font fix is on `main`, which changes the scene.

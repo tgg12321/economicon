@@ -85,6 +85,8 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
         }
     }
 
+    protected internal override bool StateReadsTheViewModel => false;
+
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {

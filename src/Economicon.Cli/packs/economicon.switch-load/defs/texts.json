@@ -1,0 +1,22 @@
+[
+  { "type": "engine:ui-language", "id": "economicon.switch-load:english", "code": "en", "isDefault": true },
+  // Test text, not a translation.
+  { "type": "engine:ui-language", "id": "economicon.switch-load:second-language", "code": "xx", "isDefault": false },
+  // A switch warms the characters its wordings hold and knows nothing of what a table's cells show, so the
+  // line spells out the alphabet and the digits: the table's own characters are among them, and the switch
+  // warms a whole alphabet, as one between two looks of a real screen does.
+  {
+    "type": "engine:ui-text",
+    "id": "economicon.switch-load:line.en",
+    "text": "economicon.switch-load:line",
+    "language": "en",
+    "value": "Test text, frame {Frame}. ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .-"
+  },
+  {
+    "type": "engine:ui-text",
+    "id": "economicon.switch-load:line.xx",
+    "text": "economicon.switch-load:line",
+    "language": "xx",
+    "value": "{Frame}: test text, second language. abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 9876543210 -."
+  }
+]

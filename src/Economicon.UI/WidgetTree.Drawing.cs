@@ -18,6 +18,7 @@ public sealed partial class WidgetTree
     public void WriteDrawList(UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(list);
+        ThrowIfWaitingToBeBound();
         var waiting = 0;
         _descent[waiting] = Root;
         _descentClips[waiting++] = _widgets[Root].Rectangle;

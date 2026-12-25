@@ -60,18 +60,21 @@ internal sealed class BaselineRecording
     }
 
     /// <summary>
-    /// Stores the times of one run of <paramref name="scenario"/> on <paramref name="machine"/> and, when
-    /// they are the last run the baseline needed, records the median of the runs as its baseline.
+    /// Stores the times of one run of <paramref name="scenario"/> on <paramref name="machine"/> under
+    /// <paramref name="measuredUnder"/> and, when they are the last run the baseline needed, records the
+    /// median of the runs as its baseline. Runs are gathered under the whole identity, shape and all: runs
+    /// of unlike work never make one baseline between them.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// A baseline is already stored for them, or a file cannot be written.
+    /// A baseline is already stored for that identity, or a file cannot be written.
     /// </exception>
-    public RecordedRun Store(Machine machine, string scenario, ScenarioMeasurement measurement)
+    public RecordedRun Store(
+        Machine machine, string scenario, ScenarioMeasurement measurement, string? measuredUnder)
     {
         var run = new ScenarioBaseline(
             measurement.MedianNanoseconds, measurement.Percentile99Nanoseconds, measurement.MaximumNanoseconds);
-        _runs.Add(new BaselineEntry(machine, scenario, run));
-        var stored = RunsOf(machine, scenario);
+        _runs.Add(new BaselineEntry(machine, scenario, run, measuredUnder));
+        var stored = RunsOf(machine, scenario, measuredUnder);
         if (stored.Count < RunsOfABaseline)
         {
             Write();
@@ -81,18 +84,18 @@ internal sealed class BaselineRecording
         // The baseline is written before the runs it was taken from are dropped: a run that stops in between
         // leaves the runs to be seen, never a baseline nothing stands behind.
         var baseline = ScenarioBaseline.MedianOf(stored);
-        _baselines.Record(machine, scenario, baseline);
-        _runs.RemoveAll(entry => entry.Is(machine, scenario));
+        _baselines.Record(machine, scenario, baseline, measuredUnder);
+        _runs.RemoveAll(entry => entry.Is(machine, scenario, measuredUnder));
         Write();
         return new RecordedRun(stored.Count, RunsOfABaseline, baseline);
     }
 
-    private List<ScenarioBaseline> RunsOf(Machine machine, string scenario)
+    private List<ScenarioBaseline> RunsOf(Machine machine, string scenario, string? measuredUnder)
     {
         var runs = new List<ScenarioBaseline>();
         foreach (var entry in _runs)
         {
-            if (entry.Is(machine, scenario))
+            if (entry.Is(machine, scenario, measuredUnder))
             {
                 runs.Add(entry.Baseline);
             }

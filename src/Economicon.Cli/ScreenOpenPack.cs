@@ -10,7 +10,8 @@ namespace Economicon.Cli;
 /// <summary>
 /// The bytes of the pack <c>engine:screen-open-under-load</c> opens its screen from: a manifest and one
 /// layout file of a screen, a column, and rows of text widgets under it, as many as the scenario asks for
-/// (goal.md of work/m5-layout-files, <c>Performance</c>). Every widget says how wide and how high it is, so
+/// (goal.md of work/m5-layout-files, <c>Performance</c>). Every text widget is bound to a value of
+/// <see cref="ScreenOpenView"/>, as the readouts of a game's own screen are. Every widget says how wide and how high it is, so
 /// the screen a frame draws is a screen a player would see and not a stack of lines of no height.
 /// </summary>
 /// <remarks>
@@ -84,7 +85,7 @@ internal static class ScreenOpenPack
                     name,
                     WidgetWidth,
                     WidgetHeight,
-                    Count(declared));
+                    ScreenOpenView.Names[cell % ScreenOpenView.Names.Length]);
                 declared++;
             }
 
@@ -93,6 +94,8 @@ internal static class ScreenOpenPack
 
         var file = new StringBuilder("[\n  { \"type\": \"engine:screen\", \"id\": \"")
             .Append(Screen)
+            .Append("\", \"view\": \"")
+            .Append(ScreenOpenView.Id)
             .Append("\" },\n");
         Widget(file, "body", "engine:column", null, WidgetsPerRow * WidgetWidth, row * WidgetHeight, null);
         file.Append(rows);
@@ -103,7 +106,7 @@ internal static class ScreenOpenPack
     }
 
     private static void Widget(
-        StringBuilder file, string name, string kind, string? holder, int width, int height, string? text)
+        StringBuilder file, string name, string kind, string? holder, int width, int height, string? shows)
     {
         file.Append("  { \"type\": \"engine:widget\", \"id\": \"")
             .Append(PackId)
@@ -119,9 +122,9 @@ internal static class ScreenOpenPack
             file.Append(", \"holder\": \"").Append(PackId).Append(':').Append(holder).Append('"');
         }
 
-        if (text is not null)
+        if (shows is not null)
         {
-            file.Append(", \"text\": \"").Append(text).Append('"');
+            file.Append(", \"binding\": \"").Append(shows).Append('"');
         }
 
         file.Append(", \"width\": { \"pixels\": ")
@@ -133,8 +136,6 @@ internal static class ScreenOpenPack
 
     private static string Name(string kind, int at) =>
         string.Create(CultureInfo.InvariantCulture, $"{kind}-{at:00000}");
-
-    private static string Count(int at) => string.Create(CultureInfo.InvariantCulture, $"{at:00000}");
 
     private static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

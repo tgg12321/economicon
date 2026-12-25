@@ -23,7 +23,9 @@ public class BenchCommandTests
 
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>] "
-        + "[--pictures <folder>] [--only <scenario>] (repeatable). Got: econ bench ";
+        + "[--pictures <folder>] [--only <scenario>] (repeatable) [--hitch-over <microseconds>] "
+        + "[--nightly]. "
+        + "Got: econ bench ";
 
     /// <summary>
     /// The line under the usage line that says what <c>--against</c> does, which is the only option of the

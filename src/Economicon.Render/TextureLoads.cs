@@ -43,6 +43,7 @@ internal sealed partial class TextureLoads : IDisposable
     private int _loaded;
     private int _failed;
     private int _threadThatLoaded;
+    private long _allocated;
 
     internal TextureLoads(
         App app, ArtSource source, TextureUploads uploads, int maxTextureSize, JsonLinesLogger logger)
@@ -85,6 +86,13 @@ internal sealed partial class TextureLoads : IDisposable
 
     /// <summary>The managed id of the thread that last read and decoded an art file, which a test compares with its own.</summary>
     internal int ThreadThatLoadedTheLastTexture => Volatile.Read(ref _threadThatLoaded);
+
+    /// <summary>
+    /// The bytes this thread has allocated reading and decoding art files, as of the last one it finished:
+    /// reading a file and decoding a picture allocate by definition, and this is where a measurement counts
+    /// those bytes apart from the frame thread's own (work/m4-frame-bench/goal.md).
+    /// </summary>
+    internal long AllocatedOnTheLoadingThread => Volatile.Read(ref _allocated);
 
     /// <summary>
     /// The handle for <paramref name="id"/>, queued to be loaded if this is the first time it is asked for and
@@ -189,6 +197,7 @@ internal sealed partial class TextureLoads : IDisposable
                 }
 
                 Volatile.Write(ref _threadThatLoaded, Environment.CurrentManagedThreadId);
+                Volatile.Write(ref _allocated, GC.GetAllocatedBytesForCurrentThread());
                 Monitor.PulseAll(_gate);
             }
         }

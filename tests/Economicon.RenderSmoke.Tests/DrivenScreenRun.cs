@@ -4,7 +4,6 @@ using Economicon.Core;
 using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Render;
-using Economicon.Session;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.RenderSmoke.Tests;

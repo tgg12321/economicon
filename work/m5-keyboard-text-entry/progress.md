@@ -1497,3 +1497,12 @@ progress-note change needing no review).
 - **No online run yet**, for the reason round 1 recorded: the check workflow runs on a pull request, on `main`,
   nightly or by hand, and `gh workflow run` is outside the set an agent may use. CI runs when the pull request
   opens.
+
+## 2026-12-25 - T10: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+`presentation:typing-load`, 2,000 widgets at 2560x1440: median 0.96, 0.96, 0.96 ms, 99th percentile 1.00, 1.00, 1.01 ms, maximum
+1.50, 1.56, 1.59 ms, 0 bytes a frame. The character and the focus move land in the first frame begun after the event: the scene
+faults on any frame where they do not, and none did. First baseline recorded over five quiet runs (`benchmarks/baselines.jsonl`: one new line a scenario, nothing stored before was changed), and the pass after it exited 0.

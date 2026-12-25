@@ -19,7 +19,10 @@ namespace Economicon.UI;
 /// </param>
 /// <param name="Pending">
 /// How many of the glyphs this frame asked for the atlas did not hold, each counted once however many times
-/// the frame asked for it. An atlas counts none of its own: <see cref="GlyphSupply"/> is what a frame asks.
+/// the frame asked for it, and at most as many as one frame can ask for: past that a frame leaves them to the
+/// frames after it and counts them nowhere here, while
+/// <see cref="TextFrameReport.GlyphsPending"/> still counts every glyph it could not draw. An atlas counts
+/// none of its own: <see cref="GlyphSupply"/> is what a frame asks.
 /// </param>
 /// <param name="Evicted">
 /// How many cached glyphs the atlas has thrown out to make room. A refill throws out every one of them, and

@@ -1136,3 +1136,10 @@ workflow defines it, and the Mac's run follows the merge.
 
 Pull request: https://github.com/tgg12321/economicon/pull/76 ("Screens that show live game values"),
 summary.md as its body.
+
+## 2026-12-25 - T9: measured on the quiet PC, still open
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+`presentation:bind-load`: median 1.045, 1.048, 1.046 ms against 0.5 ms for a frame that takes a publication; 0 bytes. The tick side is met: 0.047 to 0.048 ms with a view against 0.021 to 0.022 without, so 0.026 ms added of 0.5 allowed. **The frame misses, so the task stays open and no baseline is recorded.**
