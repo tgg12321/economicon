@@ -39,6 +39,7 @@ internal static class ACrowdedGame
         Copy(Path.Combine(beside, "IdleGame", "pack"), Path.Combine(root, "IdleGame", "pack"));
         Copy(Path.Combine(beside, "IdleGameLook"), Path.Combine(root, "IdleGameLook"));
         Copy(Path.Combine(beside, "IdleGameScreens"), Path.Combine(root, "IdleGameScreens"));
+        Copy(Path.Combine(beside, "IdleGameKeys"), Path.Combine(root, "IdleGameKeys"));
         var kinds = Path.Combine(root, "IdleGame", "pack", "defs", "workshops.json");
 
         // The cap rises with the count: a kind may not stand more of itself than it allows to be owned.

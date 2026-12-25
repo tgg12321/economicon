@@ -22,13 +22,6 @@ namespace IdleGame.Presentation;
 /// </remarks>
 public sealed class PlayerChoices
 {
-    /// <summary>
-    /// The sizes the game offers to open its window at, smallest first, as the saved file names them. Three
-    /// ordinary desktop sizes, the last of which is what the frame budget is stated at
-    /// (work/m7-idle-game/goal.md, <i>Performance</i>).
-    /// </summary>
-    private static readonly ImmutableArray<string> Sizes = ["1280x720", "1920x1080", "2560x1440"];
-
     private readonly PlayerSettings _settings;
     private readonly ChoiceSetting _windowSize;
     private readonly ImmutableArray<string> _modes;
@@ -45,8 +38,14 @@ public sealed class PlayerChoices
         ArgumentNullException.ThrowIfNull(settings);
         _settings = settings;
         this.Engine = EngineSettings.WhereThereIsNoScreen(settings);
+
+        // The sizes the game offers, smallest first, as the saved file names them: three ordinary desktop
+        // sizes, the last of which is both the default and what the frame budget is stated at
+        // (work/m7-idle-game/goal.md, Performance). Held by the setting itself rather than beside it, so
+        // this assembly keeps no static of its own (.claude/rules/determinism.md, no static mutable state).
+        ImmutableArray<string> sizes = ["1280x720", "1920x1080", "2560x1440"];
         _windowSize = settings.DeclareChoice(
-            WindowSizeId, Sizes, Sizes[^1], SettingEffect.AtTheNextStart);
+            WindowSizeId, sizes, sizes[^1], SettingEffect.AtTheNextStart);
         _modes = ModeOptionsOf(settings);
     }
 
@@ -63,7 +62,7 @@ public sealed class PlayerChoices
     public PlayerSettings Settings => _settings;
 
     /// <summary>The sizes a player may open the window at, as the setting's own options name them.</summary>
-    public static ImmutableArray<string> WindowSizes => Sizes;
+    public ImmutableArray<string> WindowSizes => _windowSize.Options;
 
     /// <summary>The size in force, as the setting's own option names it.</summary>
     public string WindowSizeInForce => _windowSize.Chosen;
@@ -85,7 +84,9 @@ public sealed class PlayerChoices
     /// the display.
     /// </summary>
     public SettingEffect ChooseTheNextWindowSize() =>
-        _settings.SetChoice(WindowSizeId, Sizes[(Sizes.IndexOf(_windowSize.Chosen) + 1) % Sizes.Length]);
+        _settings.SetChoice(
+            WindowSizeId,
+            _windowSize.Options[(_windowSize.ChosenIndex + 1) % _windowSize.Options.Length]);
 
     /// <summary>Moves the window to the next mode the engine declares, and round, and says when it acts.</summary>
     public SettingEffect ChooseTheNextWindowMode() =>

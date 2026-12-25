@@ -80,8 +80,8 @@ public class ContentValidateLayoutPackTests
             ["samplepacks/IdleGame/pack", "samplepacks/IdleGameScreens"],
             Ok,
             [
-                "idle.screens:market", "idle.screens:upgrades", "idle.screens:workshops",
-                "idle.screens:yard",
+                "idle.screens:market", "idle.screens:settings", "idle.screens:upgrades",
+                "idle.screens:workshops", "idle.screens:yard",
             ],
             Fault: null),
 

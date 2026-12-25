@@ -37,6 +37,9 @@ public class SettingsScreenFromThePackTests
         "idle.screens:put-the-key-back",
     ];
 
+    /// <summary>The key every action is moved onto where a test needs two of them to share one.</summary>
+    private const Key OneKeyForThemAll = Key.Z;
+
     private readonly SavesOfItsOwn _saves = new();
 
     [OneTimeTearDown]
@@ -197,6 +200,29 @@ public class SettingsScreenFromThePackTests
     }
 
     /// <summary>
+    /// Two actions may answer to one key - a mod binding an action of its own to a key this game's pack
+    /// already uses leaves two - and the screen must still say which of them it is showing.
+    /// </summary>
+    [Test]
+    public void Click_OfTheNextActionWhenEveryActionAnswersToOneKey_StillSaysWhichActionItShows()
+    {
+        using var game = AGameOnTheSettingsScreen();
+        PutEveryActionOnOneKey(game);
+        game.Frame();
+        var first = game.Readings.ActionInForce;
+
+        game.Screens.Click("idle.screens:next-action", game.Frames);
+        game.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.Not.Empty, "the packs bound no action to a key at all");
+            Assert.That(game.Readings.KeyInForce, Is.EqualTo(OneKeyForThemAll.ToString()));
+            Assert.That(game.Readings.ActionInForce, Is.Not.EqualTo(first), "the action on view did not move");
+        });
+    }
+
+    /// <summary>
     /// A warmed frame of the settings screen allocates nothing on the thread that draws: it is drawn every
     /// frame a player leaves it open, and a garbage collection is a hitch
     /// (.claude/rules/performance.md).
@@ -216,6 +242,16 @@ public class SettingsScreenFromThePackTests
             Assert.That(shown.Screen, Is.EqualTo(GameScreens.Settings.ToString()));
             Assert.That(shown.GlyphsDrawn, Is.Positive, "the measured frames drew no text");
         });
+    }
+
+    // Every action the load bound a key to, moved onto one key.
+    private static void PutEveryActionOnOneKey(IdleGameRun game)
+    {
+        var bindings = game.Host.Bindings;
+        for (var action = 0; action < bindings.ActionCount; action++)
+        {
+            bindings.Rebind(bindings.ActionAt(action), OneKeyForThemAll);
+        }
     }
 
     // A game warmed on the settings screen, out of the packs beside the program, with the save slots and the

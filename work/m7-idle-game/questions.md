@@ -188,3 +188,54 @@ caught up on - under a name of its own, such as `game:report`. Should it?
 is reachable only through a client nobody has.
 **To change it later:** nothing here; the engine's own gap is a follow-up (the shipped client cannot reach a
 method a game serves, so a game that needs one needs a change to `econ call` first).
+
+## A11 (T8, 2026-12-24): A rebound key is kept by the engine's own rebinding, not by a setting per key
+**Question:** The task says the game declares "the keys it lets the player rebind" through the settings
+registry, "each with its ID, type, default and range". A key could be a choice setting of its own
+(`idle:key-for-sell`, options A to Z), or the engine's existing rebinding could keep it.
+**Options:**
+- *A choice setting per action.* It reads literally, and each key then has an ID, a type, a default and a
+  range of its own. But it is a second place a key lives: the host resolves a press through
+  `InputBindings`, so every setting would have to be copied into the table at start and on every change, and
+  the two could disagree. It also closes the set: a mod that binds an action of its own gets no setting,
+  because the game's code would have to declare one for it.
+- *The engine's own rebinding* (`InputBindings.Rebind`, kept in the registry and written to settings.json by
+  the engine). One place holds a key, the player's key already survives a restart, and the screen walks the
+  binding table, so a mod's own bound action appears on the screen with no change here. What the registry
+  holds for it is the engine's shape, not an `idle:` setting of the game's.
+**Chosen:** the engine's own rebinding. The game declares its own settings for the interface size, the window
+size and the window mode - each with its ID, type, default and range - and the rebindable actions are
+whatever the loaded packs bound a key to, which is the set a mod can add to. The settings screen reads and
+changes both through the same widget IDs.
+**To change it later:** a declaration per action in the game's own settings and a copy step at start and on
+every change; the screen itself would read the settings instead of the table.
+
+## A12 (T8, 2026-12-24): The screen moves an action onto a letter key, one key at a time
+**Question:** A player rebinding a key would press the key they want. No widget in the engine's UI takes a
+key press as its value, so what does the settings screen offer?
+**Options:**
+- *A widget that listens for the next key pressed.* It is what a player expects, but it is a new widget kind
+  in the engine's UI with its own layout, theme and text handling, which is a goal of its own.
+- *A field the key is typed into by name.* It needs no new widget, but "Numpad7" typed into a text field is
+  worse to use than a list, and every misspelling is a refusal to word.
+- *Buttons that step through the keys*, which is how the screen steps through the window sizes and modes
+  beside it. The screen shows one action and the key it answers to, and three buttons move that action onto
+  the next letter key, put the pack's own key back, or show the next action the packs bound.
+**Chosen:** the stepping buttons, over the letter keys A to Z. Every rebindable action is reachable, nothing
+new is needed in the engine, and the screen reads back as a widget tree an agent drives by ID.
+**To change it later:** the new widget kind in the engine, and three widgets of the pack's layout replaced by
+one.
+
+## A13 (T8, 2026-12-24): The window sizes the game offers live in the game's code, not in its pack
+**Question:** The game offers three window sizes. A mod can read and change the setting by its ID, but it
+cannot add a fourth size, because the list is declared in the game's code.
+**Options:**
+- *A def in the pack*, which a mod would add to as it adds a good. But a setting must be declared before the
+  settings file is read, and the file must be read before the window opens, which is before any pack has been
+  loaded. The load would have to be split in two for the sizes alone.
+- *The game's code*, as the engine itself declares the window modes it offers.
+**Chosen:** the game's code. The set of window sizes is the shape of a setting's range rather than content of
+the game, every setting is reachable by ID, and the rebindable actions - the part of this screen a mod really
+does add to - come from the loaded packs already.
+**To change it later:** the content load split so that one pass reads the defs a setting's range needs before
+the window opens.

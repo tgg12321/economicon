@@ -20,7 +20,9 @@ public sealed partial class GameReadings
     /// What a setting's change says about when it acts, as the engine's own two effects. Machine names, as
     /// the window mode's own options are, so a pack words them and the screen shows the pack's wording.
     /// </summary>
-    private static readonly string[] WhenAChangeActs = ["at-once", "at-the-next-start"];
+    private const string ActsAtOnce = "at-once";
+
+    private const string ActsAtTheNextStart = "at-the-next-start";
 
     /// <summary>The key a player's choice of key starts from, and how many letters there are to cycle.</summary>
     private const Key FirstLetter = Key.A;
@@ -39,6 +41,7 @@ public sealed partial class GameReadings
     // allocates nothing. Nothing is in force at zero: the scale's lowest is well above it and Unknown is no
     // key the engine names.
     private int _scaleShown;
+    private int _actionShown = -1;
     private Key _keyShown = Key.Unknown;
 
     /// <summary>The size the window opens at, as the setting's own option names it.</summary>
@@ -163,11 +166,14 @@ public sealed partial class GameReadings
             this.InterfaceScaleInForce = scale.ToString(CultureInfo.InvariantCulture);
         }
 
+        // Both are compared, because two actions may answer to one key: a mod that binds its own action to
+        // a key this game's pack already uses would otherwise leave the action on view behind.
         var action = this.TheActionOnView();
         var key = action is { } named && TheBindings.TryKey(named, out var bound) ? bound : Key.Unknown;
-        if (key != _keyShown)
+        if (key != _keyShown || _rebinding != _actionShown)
         {
             _keyShown = key;
+            _actionShown = _rebinding;
             this.ActionInForce = action?.ToString() ?? string.Empty;
             this.KeyInForce = key == Key.Unknown ? string.Empty : key.ToString();
         }
@@ -222,5 +228,6 @@ public sealed partial class GameReadings
         return actions;
     }
 
-    private void ShowWhenItActs(SettingEffect effect) => this.WhenTheChangeActs = WhenAChangeActs[(int)effect];
+    private void ShowWhenItActs(SettingEffect effect) =>
+        this.WhenTheChangeActs = effect == SettingEffect.AtOnce ? ActsAtOnce : ActsAtTheNextStart;
 }

@@ -357,7 +357,7 @@ IdleGame.Presentation.PlayerChoices.WindowModeInForce.get -> string!
 IdleGame.Presentation.PlayerChoices.WindowSize.get -> (int Width, int Height)
 IdleGame.Presentation.PlayerChoices.WindowSizeInForce.get -> string!
 static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.PlayerChoices.WindowSizes.get -> System.Collections.Immutable.ImmutableArray<string!>
+IdleGame.Presentation.PlayerChoices.WindowSizes.get -> System.Collections.Immutable.ImmutableArray<string!>
 IdleGame.Presentation.GameReadings.ActionInForce.get -> string!
 IdleGame.Presentation.GameReadings.ActionInForce.set -> void
 IdleGame.Presentation.GameReadings.ChangesSettingsWith(IdleGame.Presentation.PlayerChoices! choices, Economicon.Platform.InputBindings! bindings) -> void

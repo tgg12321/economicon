@@ -41,7 +41,7 @@ internal sealed class PlayerChoicesTests
     [Test]
     public void ChooseTheNextWindowSize_FromTheLastOption_ComesRoundToTheFirstAndWaitsForTheNextStart()
     {
-        var sizes = PlayerChoices.WindowSizes.Length;
+        var sizes = _choices.WindowSizes.Length;
         var effects = new SettingEffect[sizes];
         for (var at = 0; at < sizes; at++)
         {
@@ -60,7 +60,7 @@ internal sealed class PlayerChoicesTests
     {
         _ = _choices.ChooseTheNextWindowSize();
 
-        Assert.That(_choices.WindowSizeInForce, Is.EqualTo(PlayerChoices.WindowSizes[0]));
+        Assert.That(_choices.WindowSizeInForce, Is.EqualTo(_choices.WindowSizes[0]));
     }
 
     [Test]
