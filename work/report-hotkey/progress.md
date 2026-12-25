@@ -849,6 +849,13 @@ passes `floor.Open` as a lambda rather than as the method itself, because a meth
 parameter is no longer the two-argument delegate that call wants. No setting, analyzer, golden file or CI
 step changed; the `.github/*.slnf` and other declared-API notes the check lists are earlier tasks'.
 
+**The slow gate tests of the repo's own tooling were run too.** `PublicApiGateTests` runs the whole check
+over a copy of the tree and `BaseBuildCacheTests` builds `econ` at two commits, so both are red while a
+session is editing and building beside them: three of them failed in a sweep that overlapped this task's
+work, and all twelve pass on the settled tree (6m 3s). Nothing of this task touches them; the declared API
+files it changed are what `PublicApiGateTests` exercises, which is why they were run here rather than left
+to CI.
+
 **Follow-ups noticed (not tasks).**
 - `FloorMoment` asks again on a later frame when a request is refused, and writes its line each time it
   tries. Nothing in this goal's use reaches a refusal there (the mod asks once, from a game that is not
