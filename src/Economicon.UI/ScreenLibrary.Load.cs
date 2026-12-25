@@ -29,6 +29,8 @@ public sealed partial class ScreenLibrary
 
     private const string CommandField = "command";
 
+    private const string OpensField = "opens";
+
     private const string WidthField = "width";
 
     private const string HeightField = "height";
@@ -158,19 +160,18 @@ public sealed partial class ScreenLibrary
     private PackWidget? TheWidget(BoundDef def, WidgetDef written, List<ContentError> faults)
     {
         var reported = faults.Count;
-        var screen = TheId(def, ScreenField, written.Screen, faults);
-        var kind = TheKind(def, TheId(def, KindField, written.Kind, faults), faults);
-        var holder = written.Holder is null ? (NamespacedId?)null : TheId(def, HolderField, written.Holder, faults);
-        var about = written.BelongsTo is null
-            ? (NamespacedId?)null
-            : TheId(def, BelongsToField, written.BelongsTo, faults);
-        var said = written.Says is null ? (NamespacedId?)null : TheId(def, SaysField, written.Says, faults);
+        var named = TheIdsNamedBy(def, written, faults);
         if (faults.Count > reported)
         {
             return null;
         }
 
-        if (about is not null && ReportAKindThatIsAboutNoWidget(def, kind, faults))
+        if (named.BelongsTo is not null && ReportAKindThatIsAboutNoWidget(def, named.Kind, faults))
+        {
+            return null;
+        }
+
+        if (named.Opens is not null && ReportAKindThatOpensNoScreen(def, named.Kind, faults))
         {
             return null;
         }
@@ -187,7 +188,7 @@ public sealed partial class ScreenLibrary
 
         // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
         // can be asked. Containers have no kind object at all and read nothing.
-        _types.TypeOf(kind)?.ReportWhatItCannotUse(asWritten);
+        _types.TypeOf(named.Kind)?.ReportWhatItCannotUse(asWritten);
 
         return faults.Count > reported
             ? null
@@ -195,14 +196,27 @@ public sealed partial class ScreenLibrary
             {
                 Id = def.Id,
                 Where = def.Where,
-                Screen = screen,
-                Kind = kind,
-                Holder = holder,
-                BelongsTo = about,
-                Said = said,
+                Screen = named.Screen,
+                Kind = named.Kind,
+                Holder = named.Holder,
+                BelongsTo = named.BelongsTo,
+                Said = named.Said,
+                Opens = named.Opens,
                 Written = written,
             };
     }
+
+    // Every ID one widget's file named, read in one pass so a file with two wrong names hears about both in
+    // the same run. What they name is checked after the whole load is read, where the screens and the widgets
+    // of it are all known.
+    private NamedByTheFile TheIdsNamedBy(BoundDef def, WidgetDef written, List<ContentError> faults) =>
+        new(
+            TheId(def, ScreenField, written.Screen, faults),
+            TheKind(def, TheId(def, KindField, written.Kind, faults), faults),
+            written.Holder is null ? null : TheId(def, HolderField, written.Holder, faults),
+            written.BelongsTo is null ? null : TheId(def, BelongsToField, written.BelongsTo, faults),
+            written.Says is null ? null : TheId(def, SaysField, written.Says, faults),
+            written.Opens is null ? null : TheId(def, OpensField, written.Opens, faults));
 
     // A kind that says something about another widget is the only one a 'belongsTo' means anything to.
     // Answers whether it was reported, so the widget is dropped before its kind is asked about the rest.
@@ -219,6 +233,24 @@ public sealed partial class ScreenLibrary
             ContentErrorKind.FieldTheWidgetKindHasNot,
             $"A widget of kind '{_types.IdOfKind(kind)}' is about nothing but itself, so it is written "
                 + $"with no '{BelongsToField}'."));
+        return true;
+    }
+
+    // Only a kind something can be pressed on moves a player to another screen, so an 'opens' on any other
+    // kind is a button a player will never get anywhere with. Answers whether it was reported.
+    private bool ReportAKindThatOpensNoScreen(BoundDef def, int kind, List<ContentError> faults)
+    {
+        if (_types.TypeOf(kind)?.OpensAScreen ?? false)
+        {
+            return false;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(OpensField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.FieldTheWidgetKindHasNot,
+            $"Nothing is pressed on a widget of kind '{_types.IdOfKind(kind)}', so it opens no screen and "
+                + $"is written with no '{OpensField}'."));
         return true;
     }
 
@@ -286,6 +318,16 @@ public sealed partial class ScreenLibrary
                     def.Id,
                     ContentErrorKind.ScreenNotDeclared,
                     $"'{widget.Screen}' is no screen any pack of this load declares."));
+            }
+
+            if (widget.Opens is { } opened && !declared.ContainsKey(opened))
+            {
+                faults.Add(Fault(
+                    def.WhereOf(OpensField) ?? def.Where,
+                    def.Id,
+                    ContentErrorKind.ScreenNotDeclared,
+                    $"'{opened}' is no screen any pack of this load declares, so a press on this widget "
+                        + "would open none."));
             }
 
             if (widget.Holder is { } holder)
@@ -364,4 +406,13 @@ public sealed partial class ScreenLibrary
     /// from the name, so one mistake in it is reported once.
     /// </summary>
     private sealed record BoundScreen(PackScreen Screen, ViewModelType? View, bool NamesAView);
+
+    /// <summary>What one widget's file named, each read as an ID: the kind as the index it resolved to.</summary>
+    private sealed record NamedByTheFile(
+        NamespacedId Screen,
+        int Kind,
+        NamespacedId? Holder,
+        NamespacedId? BelongsTo,
+        NamespacedId? Said,
+        NamespacedId? Opens);
 }

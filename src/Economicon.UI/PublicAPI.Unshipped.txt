@@ -1939,3 +1939,10 @@ override Economicon.UI.ColumnCountDef.GetHashCode() -> int
 override Economicon.UI.ColumnCountDef.ToString() -> string!
 static Economicon.UI.ColumnCountDef.operator !=(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
 static Economicon.UI.ColumnCountDef.operator ==(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
+Economicon.UI.ButtonWidget.Opens.get -> Economicon.Core.NamespacedId?
+Economicon.UI.ButtonWidget.Opens.init -> void
+Economicon.UI.WidgetDef.Opens.get -> string?
+Economicon.UI.WidgetDef.Opens.init -> void
+Economicon.UI.WidgetTree.ScreenOpenedBy(int widget) -> Economicon.Core.NamespacedId?
+virtual Economicon.UI.WidgetType.OpensAScreen.get -> bool
+virtual Economicon.UI.WidgetType.ScreenOpenedBy(Economicon.UI.WidgetTree! tree, int widget) -> Economicon.Core.NamespacedId?

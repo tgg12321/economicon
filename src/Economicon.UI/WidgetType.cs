@@ -297,6 +297,20 @@ public abstract class WidgetType
     protected internal virtual bool GivesACommand => false;
 
     /// <summary>
+    /// Whether a press on a widget of this kind asks for the screen its layout file named on it
+    /// (<see cref="WidgetDef.Opens"/>) to be opened, which is what a button answers. A file naming a screen
+    /// on a kind that answers false is a fault of the pack.
+    /// </summary>
+    protected internal virtual bool OpensAScreen => false;
+
+    /// <summary>
+    /// The screen a press on this widget asks to be opened, or null where its file named none. Read between
+    /// frames by whoever owns the screens, off the widget a press landed on, so nothing reading it has to
+    /// know what kind the widget is. A kind that opens no screen leaves this alone.
+    /// </summary>
+    protected internal virtual NamespacedId? ScreenOpenedBy(WidgetTree tree, int widget) => null;
+
+    /// <summary>
     /// Binds the state of one widget of this kind to the view model property and command the layout file
     /// wrote on it, by handing that state to <paramref name="binding"/>. Called once per widget as a screen is
     /// built, never on a frame, and only after a load that reported nothing, so the names it carries are names
