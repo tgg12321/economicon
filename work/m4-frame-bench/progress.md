@@ -3051,3 +3051,44 @@ and its numbers are added here.
 
 Notes for review: `RecordedWithNoShape` went from 67 to 68 because `main` recorded `engine:sound-frame` without a shape;
 no baseline was changed. The two "skips a test" notes are the assembly list gaining `Economicon.Audio`, not a skip.
+
+## 2026-12-25 - Adversary round 2: SHIP, both round 1 findings closed
+
+The fast gate was green on the goal branch before the round: `pwsh -NoProfile -File scripts/check.ps1` GREEN in
+913.0 s at `5a497e30` (build 190.3 s, fast tests 710.7 s, guard scan 11.9 s, the PC busy with five other agents), with
+19 notes for review, each already given a reason in this file. `check.ps1 -Full` was green earlier the same evening with
+`main` merged in (the "T15 passes" entry). The adversary ran the fast gate itself in its own worktree at `567b03b7`:
+GREEN in 416.3 s, with the same notes.
+
+This round only confirmed round 1's two fixes, as the workflow asks of a second round; it swept nothing new.
+
+### Verdict
+
+**SHIP.** No findings. Both of round 1's findings are closed, each with a committed test the adversary saw go red when
+the fix was reverted.
+
+- **Finding 1 (the mod's scene missing from the acceptance inventory) - CLOSED.** `PresentationAcceptance` takes the
+  caller's drawn scenes, puts them in `RequiredScenes` and measures them after the engine's eight;
+  `benchmarks/baselines.jsonl:62` holds `presentation-acceptance:testmod-floor-frame` (median 44,900 ns). Five fast-tier
+  tests guard it, among them
+  `TestModPresentationBenchTests.Scenarios_TheAcceptanceHandedTheModsScene_MeasureTheModsFloorBesideTheHeaviestWorld`.
+  Deleting the caller loop from `Scenarios()` turned 3 of the 5 red; dropping the caller's names from `RequiredScenes`
+  turned that named test red on its own.
+- **Finding 2 (the GPU wait judged as CPU work on the three host-driven scenes) - CLOSED.** All four constructions of
+  `FrameEvidence` in `src/` now go through one builder, `FrameEvidence.Of` (FrameEvidence.cs:62), which copies
+  `WaitedForAFrameInFlight` from the report. `JudgedFrameWaitTests.MeasuredFrames_WithOneFrameInFlight_CarryTheRenderersWaitOntoTheirEvidence`
+  covers one case per host-driven scene (`frame-load`, `heaviest-world`, `host-40`); zeroing the wait again in all three
+  files turned all three cases red.
+
+### What the round also checked in the diff since round 1 (`ef710384..HEAD`)
+
+- No check was weakened: no `[Ignore]`, `[Explicit]` or `Assert.Inconclusive`, and no new suppression from this goal
+  (the two `UnconditionalSuppressMessage` lines are `Economicon.Reports`, which came in with `main`).
+- No budget raised and no baseline rewritten: `benchmarks/baselines.jsonl` has two insertions and no deletion or change
+  (`engine:sound-frame` from `main`, and T15's row). Nothing in `quality/`, `global.json`, `Directory.Build.*` or
+  `.editorconfig` changed; the CI changes are the four solution filters gaining the new projects and `nightly.yml`
+  dropping its `nightly-try/**` trigger.
+- The new caller-scene parameter and `Program.Run` overload both default to no caller scenes, which is what the `econ`
+  binary passes, so the engine's own acceptance is unchanged.
+
+The adversary's worktree was removed; this branch was untouched by the round.
