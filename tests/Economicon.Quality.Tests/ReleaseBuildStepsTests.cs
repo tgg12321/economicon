@@ -271,6 +271,15 @@ public class ReleaseBuildStepsTests
     }
 
     /// <summary>
+    /// A test that packs a build and starts it packs for the machine it is on, and that system has to be one
+    /// the release job packs for: a machine outside the three would otherwise prove a download nobody ever
+    /// gets, or pack for a system the engine has no native library for and fail there instead.
+    /// </summary>
+    [Test]
+    public void TheSystemAMachineRunningTheseTestsPacksFor_IsOneTheReleaseJobPacksFor() =>
+        Assert.That(EverySystem, Does.Contain(ThisMachine.PackedSystem));
+
+    /// <summary>
     /// A Linux runner has no display server and no GPU driver of its own, and the game draws a window: both
     /// belong to the machine rather than to the download, so they are installed before the build is started
     /// and only where that is true. Without them the build a player could run would be reported as a build

@@ -18,7 +18,11 @@ namespace Economicon.Quality.Tests;
 /// </remarks>
 public class PackedGameTests
 {
-    /// <summary>The system the Windows build is packed for, the one this machine can also run.</summary>
+    /// <summary>
+    /// The system the Windows build is packed for. Every machine can pack it, whatever it runs, and nothing
+    /// here starts it: what this build is read for is the files it holds and the names inside them. The build
+    /// a test starts is packed for the machine the test is on (<see cref="ThisMachine.PackedSystem"/>).
+    /// </summary>
     private const string Windows = "win-x64";
 
     /// <summary>What the step writes beside the packed program for an agent to read.</summary>
@@ -79,9 +83,10 @@ public class PackedGameTests
     private static string TheGameProject =>
         Path.Combine(Worktree.Root, "samples", "IdleGame.Run", "IdleGame.Run.csproj");
 
-    // Packing publishes the engine for win-x64 into this worktree's own obj folder, and so does the second
-    // game's pack below: run at the same time, the two compilers fight over the same files and one of them
-    // fails with the file in use. The fixtures that publish stand out of the parallel shift for that reason.
+    // Packing publishes the engine into this worktree's own obj folder, and so does the second game's pack
+    // below: run at the same time, the two compilers fight over the same files and one of them fails with
+    // the file in use. The fixtures that publish stand out of the parallel shift for that reason. On Windows
+    // both pack for win-x64, so they share the folder outright.
     [Category("Slow")]
     [NonParallelizable]
     public class APackedWindowsBuild
@@ -306,10 +311,18 @@ public class PackedGameTests
     /// content pack, no solution the step reads - so this is also what says the shared settings this goal
     /// added leave a game repo's own build packable (goal.md, *Reusable*).
     /// </summary>
+    /// <remarks>
+    /// Packed for the system the test is running on, because the build is then started: a Windows program
+    /// handed to a Linux or macOS runner is a file it refuses to execute, so a fixture that always packed
+    /// for Windows would leave the start below proving nothing anywhere but Windows.
+    /// </remarks>
     [Category("Slow")]
     [NonParallelizable]
     public class ASecondGameFromItsOwnRepo
     {
+        /// <summary>The program a player of this game starts, under the name this system's builds carry.</summary>
+        private static readonly string TheProgram = ThisMachine.ProgramNamed("Game");
+
         private ScratchFolder _game = null!;
         private ScratchFolder _folder = null!;
         private ScratchFolder _symbols = null!;
@@ -329,7 +342,8 @@ public class PackedGameTests
                 _game.Root,
                 "dotnet",
                 ["msbuild", PackTargets, "--nologo", "-verbosity:quiet",
-                 "-p:EconomiconPackProject=Game.csproj", $"-p:EconomiconPackSystem={Windows}",
+                 "-p:EconomiconPackProject=Game.csproj",
+                 $"-p:EconomiconPackSystem={ThisMachine.PackedSystem}",
                  $"-p:EconomiconPackFolder={_folder.Root}",
                  $"-p:EconomiconPackSymbolsFolder={_symbols.Root}"]);
             var packed = await running.WaitAsync(PackTimeout);
@@ -356,7 +370,7 @@ public class PackedGameTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(files, Does.Contain("Game.exe"));
+                Assert.That(files, Does.Contain(TheProgram));
                 Assert.That(files, Does.Contain("pack/pack.json"));
                 Assert.That(
                     File.ReadAllText(Path.Combine(_folder.Root, "pack", "pack.json")),
@@ -377,7 +391,7 @@ public class PackedGameTests
         {
             using var running = RunningCommand.Start(
                 _folder.Root,
-                Path.Combine(_folder.Root, "Game.exe"),
+                Path.Combine(_folder.Root, TheProgram),
                 [],
                 WithoutAnSdk.OnThePath());
 

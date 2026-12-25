@@ -112,9 +112,11 @@ public class ReleaseStartTests
     private static async Task<CommandResult> StartAsync(
         ScratchFolder folder, IReadOnlyDictionary<string, string>? environment)
     {
+        // By its full path: these starts hand the shell a path with the folder holding dotnet taken out of
+        // it, and on Linux and macOS that is the folder the shell itself lives in (WithoutAnSdk.Shell).
         using var running = RunningCommand.Start(
             Worktree.Root,
-            "pwsh",
+            WithoutAnSdk.Shell,
             [
                 "-NoProfile",
                 "-File",
