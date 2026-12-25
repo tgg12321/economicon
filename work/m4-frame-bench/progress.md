@@ -3169,3 +3169,13 @@ Three scenes stored none, because a pass that fails its own check is never store
 Both drivers draw in software at 0.6 to 1.8 seconds a frame, so uploads fall behind. FOLLOW-UP: decide how a software driver's pass is
 bounded (more measured frames there, or those scenes left to the Mac), and a record is per processor model: a runner on another
 model has none.
+
+## 2026-12-25 - Orchestrator: closing the renderer waits for a mesh being prepared
+
+- A test program crashed at 09:40 inside `SDL_CreateGPUBuffer`, called from `Mesh.UpdateAsync`'s background
+  preparation: the renderer and the App under it had gone while the preparation ran. The caller was told to finish
+  preparations first, but a game closed at the wrong moment cannot know. `Renderer.Dispose` now refuses new ones
+  and waits for those running; `Dispose_WhileAMeshIsBeingPrepared_WaitsForItAndTakesNoMore` is red without the wait.
+- `Directory.Build.rsp` caps every build at the eight helpers `scripts/check.ps1` already asks for. Without it an
+  ordinary `dotnet build` starts one per processor: eleven builds side by side left 0.9 GB of 31 free, and a test
+  program ended with nothing said. A build that names its own number keeps it.
