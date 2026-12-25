@@ -64,4 +64,25 @@ internal static class TreeJson
     internal static string[] Rows(JsonElement widget) =>
         [.. widget.GetProperty("rows").GetProperty("rows").EnumerateArray()
             .Select(row => row.GetProperty("cells")[0].GetString()!)];
+
+    /// <summary>How many rows the widget shows in all, however few of them the copy holds.</summary>
+    internal static int RowTotal(JsonElement widget) =>
+        widget.GetProperty("rows").GetProperty("total").GetInt32();
+
+    /// <summary>The row the next copy of the widget's rows starts at, or null at its last row.</summary>
+    internal static int? NextRow(JsonElement widget)
+    {
+        var next = widget.GetProperty("rows").GetProperty("next");
+        return next.ValueKind == JsonValueKind.Null ? null : next.GetInt32();
+    }
+
+    /// <summary>The source's own row numbers the copy holds, in the order the widget shows them.</summary>
+    internal static int[] RowNumbers(JsonElement widget) =>
+        [.. widget.GetProperty("rows").GetProperty("rows").EnumerateArray()
+            .Select(row => row.GetProperty("row").GetInt32())];
+
+    /// <summary>Every cell of one of the rows the copy holds, in column order.</summary>
+    internal static string[] Cells(JsonElement widget, int row) =>
+        [.. widget.GetProperty("rows").GetProperty("rows")[row].GetProperty("cells")
+            .EnumerateArray().Select(cell => cell.GetString()!)];
 }

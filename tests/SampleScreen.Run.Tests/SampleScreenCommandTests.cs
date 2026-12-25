@@ -68,7 +68,8 @@ internal sealed class SampleScreenCommandTests
         _ordered = 0;
         _view = AScreen(OrderOneStep);
         _world = AWorld();
-        _view.Subscribe(_world);
+        _view.SubscribeToLines(_world);
+        _view.SubscribeToEntries(_world);
         DrawTheNextTick();
     }
 
@@ -259,7 +260,8 @@ internal sealed class SampleScreenCommandTests
         using var metrics = new MetricSampler(8);
         var view = AScreen(() => Assert.Fail("The unstepped screen ordered a step."));
         var world = AWorld(jobs, metrics);
-        view.Subscribe(world);
+        view.SubscribeToLines(world);
+        view.SubscribeToEntries(world);
         DrawTheNextTickOf(world, view);
         DrawTheNextTickOf(world, view);
         var atTheSameTick = RowsOf(view);
@@ -280,6 +282,7 @@ internal sealed class SampleScreenCommandTests
             SampleScreenRun.TheFaceOf(_fonts, _font),
             SampleScreenRun.PixelSize,
             SampleScreenModule.DefaultLines,
+            SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
             stepTheLines);
 
@@ -314,17 +317,7 @@ internal sealed class SampleScreenCommandTests
 
     private static void DrawTheNextTickOf(World world, ScreenView view)
     {
-        world.Advance();
-        Assert.That(view.Handover.TryTake(out var published), Is.True, "the tick published nothing");
-        try
-        {
-            view.Show(published.Tick, published.Rows);
-        }
-        finally
-        {
-            view.Handover.Release();
-        }
-
+        ScreenFrames.TakeTheNextTickOf(world, view);
         view.Draw(Width, Height, TreeJson.ADrawList());
     }
 }

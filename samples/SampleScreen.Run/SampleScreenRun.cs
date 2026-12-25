@@ -56,6 +56,14 @@ internal static class SampleScreenRun
     // and the box of what an input method is composing, which is the most any kind writes.
     private const int MostQuadsAWidgetWrites = 4;
 
+    // The table's own shape as the layout file writes it: four columns, each with a header.
+    private const int TableColumns = 4;
+
+    // The most rows the table can lay out: as many as the whole screen holds at the table's row height, plus
+    // the part-row at each end. Counted against the screen and not against the table's own box, so a mod
+    // that makes the table taller (T8) needs no new number here.
+    private const int MostTableRowsLaidOut = (1080 / 56) + 2;
+
     /// <summary>
     /// The bound action a click on the screen's step button gives, which the host maps to the sample's one
     /// command type. An action ID and not the command itself: a key bound to the same action in a pack gives
@@ -151,6 +159,7 @@ internal static class SampleScreenRun
             TheFaceOf(fonts, font),
             PixelSize,
             SampleScreenModule.DefaultLines,
+            SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
             () => host.Commands.Submit(StepAction));
 
@@ -162,8 +171,14 @@ internal static class SampleScreenRun
     private static UiDrawList TheDrawList(ScreenView view)
     {
         var rows = SampleScreenModule.DefaultLines + 2;
-        var slots = view.Widgets + MostHeadersAStripShows + rows;
-        var quads = (view.Widgets * MostQuadsAWidgetWrites) + MostHeadersAStripShows + rows;
+
+        // The table writes a background quad and a box a cell, and a run of text a cell, with a header of
+        // each per column on top.
+        var cells = MostTableRowsLaidOut * TableColumns;
+        var tableQuads = cells + MostTableRowsLaidOut + TableColumns;
+        var tableRuns = cells + TableColumns;
+        var slots = view.Widgets + MostHeadersAStripShows + rows + tableRuns;
+        var quads = (view.Widgets * MostQuadsAWidgetWrites) + MostHeadersAStripShows + rows + tableQuads;
         return new UiDrawList(
             new DrawQuad[quads + 1],
             new DrawGlyphRun[slots],
@@ -304,11 +319,21 @@ internal static class SampleScreenRun
             MaximumLiveEntityIds = SampleScreenModule.DefaultLines,
             TimedTickCapacity = 1,
         }.Build();
+
+        // Two publications, so two views, and the table's goes first: views are drawn in the order they were
+        // opened, so the entries of this frame's publication are in the view model before the frame that
+        // lays the screen out reads them. One subscription call covers both, as one unsubscribe does.
+        host.OpenView(
+            SampleScreenModule.Entries,
+            view.EntryHandover,
+            () => view.SubscribeToEntries(world),
+            () => ScreenView.UnsubscribeFromEntries(world),
+            (_, lease) => view.ShowEntries(lease.Tick, lease.Rows));
         host.OpenView(
             SampleScreenModule.Lines,
             view.Handover,
-            () => view.Subscribe(world),
-            () => ScreenView.Unsubscribe(world),
+            () => view.SubscribeToLines(world),
+            () => ScreenView.UnsubscribeFromLines(world),
             screen.Draw);
         var network = new LoopbackNetwork(
             1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);

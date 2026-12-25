@@ -11,7 +11,8 @@
     "type": "engine:view",
     "id": "samplescreen:screen",
     "shows": [
-      { "name": "Lines", "holds": "rows", "columns": { "count": 1 } }
+      { "name": "Lines", "holds": "rows", "columns": { "count": 1 } },
+      { "name": "Entries", "holds": "rows", "columns": { "count": 4 } }
     ],
     "gives": ["Step"]
   },
@@ -105,11 +106,13 @@
     "headerPadding": { "pixels": 24 },
     "height": { "pixels": 960 }
   },
+  // The first tab lays the list and the table side by side, so both are on show at once: a row and not a
+  // column, which is the only difference between this holder and the second tab's.
   {
     "type": "engine:widget",
     "id": "samplescreen:lines-tab",
     "screen": "samplescreen:main",
-    "kind": "engine:column",
+    "kind": "engine:row",
     "holder": "samplescreen:sheets",
     "height": { "pixels": 896 }
   },
@@ -123,7 +126,29 @@
     "holder": "samplescreen:lines-tab",
     "binding": "Lines",
     "rowHeight": { "pixels": 56 },
+    "width": { "pixels": 440 },
     "height": { "pixels": 896 }
+  },
+  // The ten thousand rows the simulation publishes, in four columns of equal width: the row's own number,
+  // the group it is in, its reading and that reading as a share. The table lays out and draws only the rows
+  // its own box shows, so the height here decides a frame's cost and the row count does not. A header per
+  // column, so each can be pressed to sort by it.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:entries",
+    "screen": "samplescreen:main",
+    "kind": "engine:table",
+    "holder": "samplescreen:lines-tab",
+    "binding": "Entries",
+    "rowHeight": { "pixels": 56 },
+    "width": { "pixels": 1440 },
+    "height": { "pixels": 896 },
+    "columns": [
+      { "header": "Number", "width": 360 },
+      { "header": "Group", "width": 360 },
+      { "header": "Reading", "width": 360 },
+      { "header": "Share", "width": 360 }
+    ]
   },
   {
     "type": "engine:widget",

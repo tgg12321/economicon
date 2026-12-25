@@ -16,11 +16,39 @@ public sealed class SampleScreenModule : IModule
     public const int DefaultLines = 16;
 
     /// <summary>
+    /// How many rows the table's set holds when nothing says otherwise, which is the ten thousand the sample
+    /// screen is built to show (work/m5-sample-screen goal.md, <i>a 10,000-row table over published sim data</i>).
+    /// </summary>
+    public const int DefaultEntries = 10_000;
+
+    /// <summary>
     /// The publication's one column, which holds a line's reading. The line's own number is what the reading
     /// is built from and never moves, so it stays a component of the entity and is not published: a list on
     /// the screen shows one column, and the one worth showing is the one that moves.
     /// </summary>
     public const int ReadingColumn = 0;
+
+    /// <summary>
+    /// The entries' column holding a row's own number. The four entry columns are the store's columns and
+    /// the publication's alike: the publication declares them in this order, so a reader told column 1 is
+    /// told about the group whichever side it reads from.
+    /// </summary>
+    public const int EntryNumberColumn = 0;
+
+    /// <summary>The entries' column holding which group a row is in.</summary>
+    public const int EntryGroupColumn = 1;
+
+    /// <summary>The entries' column holding the reading that moves every tick.</summary>
+    public const int EntryReadingColumn = 2;
+
+    /// <summary>The entries' column holding that reading as a share of the whole range.</summary>
+    public const int EntryShareColumn = 3;
+
+    /// <summary>
+    /// How many groups the entries are spread over. Many rows to a group, which is what makes sorting the
+    /// table by its group column a sort full of ties.
+    /// </summary>
+    public const int EntryGroups = 8;
 
     /// <summary>
     /// The one column of the steps store, which holds how far the lines have been stepped on. A table store
@@ -33,26 +61,30 @@ public sealed class SampleScreenModule : IModule
     /// The most steps one command may order at once, which is the whole cycle a reading runs through. The
     /// action refuses more: the number comes off a wire or a save and is the player's, not the engine's.
     /// </summary>
-    public const long MostStepsAtOnce = SampleLines.CycleTicks;
+    public const long MostStepsAtOnce = SampleReading.CycleTicks;
 
     private readonly int _lines;
+    private readonly int _entries;
 
-    /// <summary>The set at its built-in size.</summary>
+    /// <summary>The sets at their built-in sizes.</summary>
     public SampleScreenModule()
-        : this(DefaultLines)
+        : this(DefaultLines, DefaultEntries)
     {
     }
 
     /// <summary>
-    /// The set at a size a host chooses. The number comes from outside the mechanism so a pack can set it
+    /// The sets at sizes a host chooses. The numbers come from outside the mechanism so a pack can set them
     /// later without this being rewritten.
     /// </summary>
-    /// <param name="lines">How many lines the set holds.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Fewer than one line.</exception>
-    public SampleScreenModule(int lines)
+    /// <param name="lines">How many lines the list's set holds.</param>
+    /// <param name="entries">How many rows the table's set holds.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Fewer than one line, or fewer than one row.</exception>
+    public SampleScreenModule(int lines, int entries)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(lines, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(entries, 1);
         _lines = lines;
+        _entries = entries;
     }
 
     /// <summary>A line's own number, which is what the screen shows it by.</summary>
@@ -66,6 +98,12 @@ public sealed class SampleScreenModule : IModule
 
     /// <summary>How far the lines have been stepped on, as a store a state query names a field of.</summary>
     public static NamespacedId StepsId => new("samplescreen:steps");
+
+    /// <summary>The table's rows, as a store a state query names a field of.</summary>
+    public static NamespacedId EntriesId => new("samplescreen:entries");
+
+    /// <summary>The publication the screen's table reads: every entry's four columns, every tick.</summary>
+    public static NamespacedId Entries => new("samplescreen:entries");
 
     /// <summary>
     /// The command type a click on the screen's own button gives: it carries how many steps to order, and
@@ -93,6 +131,7 @@ public sealed class SampleScreenModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var lines = new SampleLines(builder, _lines);
+        var entries = new SampleEntries(builder, _entries);
         builder.AddSystem(
             new SystemDeclaration(new NamespacedId("samplescreen:fill"), SystemPhase.PreUpdate, new FillSystem(lines))
             {
@@ -110,11 +149,34 @@ public sealed class SampleScreenModule : IModule
                 Writes = [StepsId],
             });
         builder.AddCommandType(StepCommand, step, ReadSteps);
+        builder.AddSystem(
+            new SystemDeclaration(
+                new NamespacedId("samplescreen:number-the-entries"), SystemPhase.PreUpdate, new NumberSystem(entries))
+            {
+                Writes = [EntriesId],
+            });
+        builder.AddSystem(
+            new SystemDeclaration(
+                new NamespacedId("samplescreen:move-the-entries"), SystemPhase.Update, new MoveEntriesSystem(lines, entries))
+            {
+                Reads = [StepsId],
+                Writes = [EntriesId],
+            });
         builder.AddPublication(
             new PublicationDeclaration(Lines)
             {
                 Components = [ReadingId],
                 Reads = [ReadingId],
+            });
+        builder.AddPublication(
+            new PublicationDeclaration(
+                Entries,
+                new PublishedColumn(EntriesId, EntryNumberColumn),
+                new PublishedColumn(EntriesId, EntryGroupColumn),
+                new PublishedColumn(EntriesId, EntryReadingColumn),
+                new PublishedColumn(EntriesId, EntryShareColumn))
+            {
+                Reads = [EntriesId],
             });
     }
 
@@ -147,5 +209,17 @@ public sealed class SampleScreenModule : IModule
     private sealed class MoveSystem(SampleLines lines) : ISystem
     {
         public void Run(in SystemContext context) => lines.Move(context.Tick);
+    }
+
+    private sealed class NumberSystem(SampleEntries entries) : ISystem
+    {
+        public void Run(in SystemContext context) => entries.Number(context.Tick);
+    }
+
+    // The entries move with the steps the lines do, so one click on the screen's button moves the list and
+    // the table together rather than only the list.
+    private sealed class MoveEntriesSystem(SampleLines lines, SampleEntries entries) : ISystem
+    {
+        public void Run(in SystemContext context) => entries.Move(context.Tick, lines.Steps);
     }
 }

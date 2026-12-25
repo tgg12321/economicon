@@ -34,6 +34,7 @@ public sealed class ScreenView
     /// <param name="face">The font its text is measured and laid out in.</param>
     /// <param name="pixelSize">How tall that text is laid out, in pixels.</param>
     /// <param name="lines">How many lines the sample's publication holds.</param>
+    /// <param name="entries">How many rows the table's publication holds.</param>
     /// <param name="bufferCount">How many buffers the hand-over keeps.</param>
     /// <param name="stepTheLines">
     /// What a click on the screen's step button orders. A delegate and not the engine's own map of a click to
@@ -47,7 +48,7 @@ public sealed class ScreenView
     /// No loaded pack published a screen of that ID, or that screen is not bound to the sample's view model.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Fewer buffers than the hand-over needs, or fewer than one line.
+    /// Fewer buffers than a hand-over needs, fewer than one line, or fewer than one entry.
     /// </exception>
     public ScreenView(
         ScreenLibrary screens,
@@ -55,11 +56,12 @@ public sealed class ScreenView
         IFontFace face,
         int pixelSize,
         int lines,
+        int entries,
         int bufferCount,
         Action stepTheLines)
     {
         ArgumentNullException.ThrowIfNull(screens);
-        _view = new SampleScreenView(bufferCount, lines, stepTheLines);
+        _view = new SampleScreenView(bufferCount, lines, entries, stepTheLines);
         _bound = new BoundValues<SampleScreenView>(_view);
         screens.Open(this.Tree, screen, face, pixelSize, TheBindingsOf(_view, _bound));
     }
@@ -76,6 +78,9 @@ public sealed class ScreenView
     /// <summary>The buffers a frame takes the sample's lines from and gives back once it has read them.</summary>
     public PublicationHandover<PublishedLine> Handover => _view.Handover;
 
+    /// <summary>The same for the table's entries, which arrive in a publication of their own.</summary>
+    public PublicationHandover<PublishedEntry> EntryHandover => _view.EntryHandover;
+
     /// <summary>The screen the tree is showing, which is the one the run was asked for.</summary>
     public NamespacedId? Screen => this.Tree.Screen;
 
@@ -87,6 +92,12 @@ public sealed class ScreenView
     /// frame drew can be told from outside without a window being opened.
     /// </summary>
     public long? ShownTick { get; private set; }
+
+    /// <summary>
+    /// The tick whose entries the last frame read, or null while none has arrived. The table's publication
+    /// is its own, so a run reports what the table shows beside what the list shows.
+    /// </summary>
+    public long? ShownEntryTick { get; private set; }
 
     /// <summary>
     /// The view models the sample's screens bind to, registered the way a game registers its own, for the
@@ -101,11 +112,17 @@ public sealed class ScreenView
 
     /// <summary>
     /// Subscribes to the sample's lines by the ID its module registered, from the thread that owns
-    /// <paramref name="world"/>.
+    /// <paramref name="world"/>. One subscription per publication, because a host opens one view per
+    /// publication and each view owns its own.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
     /// <exception cref="ArgumentException">No module of the world registered the sample's lines.</exception>
-    public void Subscribe(World world) => _view.Subscribe(world);
+    public void SubscribeToLines(World world) => _view.SubscribeToLines(world);
+
+    /// <summary>The same for the table's entries, which are a publication of their own.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="ArgumentException">No module of the world registered the sample's entries.</exception>
+    public void SubscribeToEntries(World world) => _view.SubscribeToEntries(world);
 
     /// <summary>
     /// Clicks the widget <paramref name="id"/> names and gives whatever command the widget the click landed
@@ -128,12 +145,20 @@ public sealed class ScreenView
         return refusal;
     }
 
-    /// <summary>Drops that subscription, from the thread that owns the world.</summary>
+    /// <summary>Drops the lines' subscription, from the thread that owns the world.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
-    public static void Unsubscribe(World world)
+    public static void UnsubscribeFromLines(World world)
     {
         ArgumentNullException.ThrowIfNull(world);
         world.Unsubscribe(SampleScreenModule.Lines);
+    }
+
+    /// <summary>Drops the entries' subscription, from the thread that owns the world.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    public static void UnsubscribeFromEntries(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        world.Unsubscribe(SampleScreenModule.Entries);
     }
 
     /// <summary>
@@ -165,6 +190,19 @@ public sealed class ScreenView
         _view.Lines.Take(lines);
     }
 
+    /// <summary>
+    /// Takes the rows of one publication of the table's entries into the view model the table reads. A
+    /// publication of its own, taken on its own: the frame that lays the screen out reads whatever of each
+    /// has arrived, and neither waits for the other (design section 4.2).
+    /// </summary>
+    /// <param name="tick">The tick those rows were published at, or below zero for no publication yet.</param>
+    /// <param name="entries">The entries of that publication, which are copied into the bound list.</param>
+    public void ShowEntries(long tick, ReadOnlySpan<PublishedEntry> entries)
+    {
+        this.ShownEntryTick = tick < 0 ? null : tick;
+        _view.Entries.Take(entries);
+    }
+
     /// <summary>Lays the screen out at one size and writes what it draws to <paramref name="list"/>.</summary>
     /// <param name="widthInPixels">How wide the picture being drawn is.</param>
     /// <param name="heightInPixels">How tall it is.</param>
@@ -179,8 +217,8 @@ public sealed class ScreenView
     }
 
     // What the screen's widgets read through: the view model's own readers, of the kinds it holds and no
-    // others. A list of rows and one command are all it holds, so a widget bound to text or to a truth could
-    // not be wired up at all.
+    // others. Two lists of rows and one command are all it holds, so a widget bound to text or to a truth
+    // could not be wired up at all.
     private static ScreenBindings TheBindingsOf(
         SampleScreenView view, BoundValues<SampleScreenView> bound) =>
         ScreenBindings.Of(

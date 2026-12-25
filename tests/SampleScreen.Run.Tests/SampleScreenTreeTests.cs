@@ -55,6 +55,7 @@ internal sealed class SampleScreenTreeTests
             SampleScreenRun.TheFaceOf(_fonts, font),
             SampleScreenRun.PixelSize,
             SampleScreenModule.DefaultLines,
+            SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
             // Nothing here clicks the step button, so no order is ever given: a step ordered from a test that
             // wired none would fail here rather than quietly do nothing (SampleScreenCommandTests orders one).
@@ -71,7 +72,8 @@ internal sealed class SampleScreenTreeTests
             MaximumLiveEntityIds = SampleScreenModule.DefaultLines,
             TimedTickCapacity = 1,
         }.Build();
-        _view.Subscribe(_world);
+        _view.SubscribeToLines(_world);
+        _view.SubscribeToEntries(_world);
     }
 
     [TearDown]
@@ -177,20 +179,10 @@ internal sealed class SampleScreenTreeTests
     }
 
     // One tick of the sample's world and the one frame that draws what it published: the rows reach the
-    // screen the way a run's do, through the hand-over the module publishes into.
+    // screen the way a run's do, through the hand-overs the module publishes into.
     private void DrawTheNextTick()
     {
-        _world.Advance();
-        Assert.That(_view.Handover.TryTake(out var published), Is.True, "the tick published nothing");
-        try
-        {
-            _view.Show(published.Tick, published.Rows);
-        }
-        finally
-        {
-            _view.Handover.Release();
-        }
-
+        ScreenFrames.TakeTheNextTickOf(_world, _view);
         _view.Draw(Width, Height, TreeJson.ADrawList());
     }
 }

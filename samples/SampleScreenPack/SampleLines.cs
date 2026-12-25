@@ -12,17 +12,6 @@ namespace SampleScreenPack;
 /// </summary>
 internal sealed class SampleLines
 {
-    // One whole unit as Fixed64 holds it (Q32.32). Readings are built from raw counts so a reading is exact
-    // arithmetic on integers and never a measurement that could differ between machines.
-    private const long WholeRaw = 1L << 32;
-
-    // How many ticks a reading takes to run its range and come back to where it started. A power of two, so
-    // the range divides into it exactly and a tick's step is a whole raw count with nothing rounded away.
-    internal const long CycleTicks = 64;
-
-    // The whole units a reading runs through: every published value stays inside this range.
-    internal const int RangeWhole = 100;
-
     private readonly Component<long> _number;
     private readonly Component<Fixed64> _reading;
     private readonly TableStore _steps;
@@ -59,7 +48,7 @@ internal sealed class SampleLines
         {
             var spawned = context.Spawn(_line);
             spawned.Set(_number, number);
-            spawned.Set(_reading, ReadingOf(0, number));
+            spawned.Set(_reading, SampleReading.At(0, number));
         }
     }
 
@@ -78,13 +67,13 @@ internal sealed class SampleLines
     internal void Step(long steps)
     {
         var stepped = _steps.Write<long>(SampleScreenModule.StepsColumn);
-        stepped[0] = (stepped[0] + steps) % CycleTicks;
+        stepped[0] = (stepped[0] + steps) % SampleReading.CycleTicks;
     }
 
     /// <summary>
     /// Moves every line's reading to where its own number and the steps ordered so far put it on this tick.
     /// A reading is a function of the tick, the steps and the line, not a running sum, so a view that joins
-    /// the run late reads the same values as one that watched from the start.
+    /// the run late reads the same values as one that watched from the start (<see cref="SampleReading"/>).
     /// </summary>
     internal void Move(long tick)
     {
@@ -95,18 +84,8 @@ internal sealed class SampleLines
             var readings = _reading.Write(table);
             for (var row = 0; row < numbers.Length; row++)
             {
-                readings[row] = ReadingOf(tick + steps, numbers[row]);
+                readings[row] = SampleReading.At(tick + steps, numbers[row]);
             }
         }
-    }
-
-    // What a line reads on a tick: its own number sets where it starts, and the tick carries it one step of
-    // the cycle further, wrapping at the range. The tick is reduced modulo the cycle before the multiply, so
-    // the product stays small however long a world runs.
-    private static Fixed64 ReadingOf(long tick, long number)
-    {
-        var range = RangeWhole * WholeRaw;
-        var started = number % RangeWhole * WholeRaw;
-        return Fixed64.FromRaw((started + (tick % CycleTicks * (range / CycleTicks))) % range);
     }
 }

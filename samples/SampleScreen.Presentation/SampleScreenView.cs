@@ -19,34 +19,48 @@ namespace SampleScreen.Presentation;
 /// screen sees only published view models</i>).
 /// </remarks>
 [ViewModel]
-internal sealed partial class SampleScreenView : IPublicationWriter<PublishedLine>
+internal sealed partial class SampleScreenView
+    : IPublicationWriter<PublishedLine>, IPublicationWriter<PublishedEntry>
 {
-    private readonly Publication<PublishedLine> _reader;
+    private readonly Publication<PublishedLine> _lines;
+    private readonly Publication<PublishedEntry> _entries;
     private readonly Action _stepTheLines;
 
     /// <summary>
-    /// Keeps <paramref name="bufferCount"/> buffers of <paramref name="lines"/> rows, which is what the
-    /// sample's publication hands over, and orders a step through <paramref name="stepTheLines"/>.
+    /// Keeps <paramref name="bufferCount"/> buffers of <paramref name="lines"/> rows and of
+    /// <paramref name="entries"/> rows, which is what the sample's two publications hand over, and orders a
+    /// step through <paramref name="stepTheLines"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="stepTheLines"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Fewer buffers than the hand-over needs, or fewer than one line.
+    /// Fewer buffers than a hand-over needs, fewer than one line, or fewer than one entry.
     /// </exception>
-    internal SampleScreenView(int bufferCount, int lines, Action stepTheLines)
+    internal SampleScreenView(int bufferCount, int lines, int entries, Action stepTheLines)
     {
         ArgumentNullException.ThrowIfNull(stepTheLines);
         ArgumentOutOfRangeException.ThrowIfLessThan(lines, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(entries, 1);
         _stepTheLines = stepTheLines;
         this.Handover = new PublicationHandover<PublishedLine>(bufferCount, lines, previousValues: false);
-        _reader = new Publication<PublishedLine>(this.Handover, this);
+        this.EntryHandover =
+            new PublicationHandover<PublishedEntry>(bufferCount, entries, previousValues: false);
+        _lines = new Publication<PublishedLine>(this.Handover, this);
+        _entries = new Publication<PublishedEntry>(this.EntryHandover, this);
     }
 
     /// <summary>The buffers a frame takes the sample's lines from and gives back once it has read them.</summary>
     internal PublicationHandover<PublishedLine> Handover { get; }
 
+    /// <summary>The same for the table's entries, which arrive in a publication of their own.</summary>
+    internal PublicationHandover<PublishedEntry> EntryHandover { get; }
+
     /// <summary>The lines as the newest publication left them, which is what the screen's list shows.</summary>
     [Bound]
     public partial RowsOf<PublishedLine> Lines { get; }
+
+    /// <summary>The entries as the newest publication left them, which is what the table shows.</summary>
+    [Bound]
+    public partial RowsOf<PublishedEntry> Entries { get; }
 
     /// <summary>
     /// Orders the lines one step on, which is what a click on the screen's own button gives. Nothing comes
@@ -62,10 +76,19 @@ internal sealed partial class SampleScreenView : IPublicationWriter<PublishedLin
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
     /// <exception cref="ArgumentException">No module of the world registered the sample's lines.</exception>
-    internal void Subscribe(World world)
+    internal void SubscribeToLines(World world)
     {
         ArgumentNullException.ThrowIfNull(world);
-        world.Subscribe(SampleScreenModule.Lines, _reader);
+        world.Subscribe(SampleScreenModule.Lines, _lines);
+    }
+
+    /// <summary>The same for the table's entries, which are a publication of their own.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
+    /// <exception cref="ArgumentException">No module of the world registered the sample's entries.</exception>
+    internal void SubscribeToEntries(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        world.Subscribe(SampleScreenModule.Entries, _entries);
     }
 
     /// <summary>Copies a tick's readings into the rows, on the simulation thread, inside the copy.</summary>
@@ -87,6 +110,74 @@ internal sealed partial class SampleScreenView : IPublicationWriter<PublishedLin
         throw new NotSupportedException(FormattableString.Invariant(
             $"The sample's lines publish fractional readings, so column {column} of them is no column of ")
             + "whole numbers.");
+
+    /// <summary>Copies a tick's readings and shares into the table's rows, on the simulation thread.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The entries carry no fractional column of that number.</exception>
+    public void Write(int column, ReadOnlySpan<Fixed64> values, Span<PublishedEntry> rows)
+    {
+        if (column == SampleScreenModule.EntryReadingColumn)
+        {
+            for (var row = 0; row < values.Length; row++)
+            {
+                rows[row].Reading = values[row];
+            }
+
+            return;
+        }
+
+        if (column != SampleScreenModule.EntryShareColumn)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(column),
+                column,
+                "The sample's entries publish their reading and its share as fractional columns, and that "
+                    + "is no column of either.");
+        }
+
+        for (var row = 0; row < values.Length; row++)
+        {
+            rows[row].Share = values[row];
+        }
+    }
+
+    /// <summary>Copies a tick's numbers and groups into the table's rows, on the simulation thread.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The entries carry no whole column of that number.</exception>
+    public void Write(int column, ReadOnlySpan<long> values, Span<PublishedEntry> rows)
+    {
+        if (column == SampleScreenModule.EntryNumberColumn)
+        {
+            for (var row = 0; row < values.Length; row++)
+            {
+                rows[row].Number = values[row];
+            }
+
+            return;
+        }
+
+        if (column != SampleScreenModule.EntryGroupColumn)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(column),
+                column,
+                "The sample's entries publish their number and their group as whole columns, and that is no "
+                    + "column of either.");
+        }
+
+        for (var row = 0; row < values.Length; row++)
+        {
+            rows[row].Group = values[row];
+        }
+    }
+
+    /// <summary>
+    /// Takes nothing: the table's rows are a store's own and the publication of a store's columns reports no
+    /// entity at all.
+    /// </summary>
+    public void Write(ReadOnlySpan<EntityId> ids, Span<PublishedEntry> rows)
+    {
+        // Never called for a publication of table store columns (IPublicationWriter), and the rows carry no
+        // entity to put one in.
+    }
 
     /// <summary>
     /// Takes nothing from the entities each row is of: the lines are shown by their place in the publication,
