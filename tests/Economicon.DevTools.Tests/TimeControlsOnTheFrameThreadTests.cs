@@ -41,11 +41,11 @@ public class TimeControlsOnTheFrameThreadTests
         {
             game.ClickOn(Pause);
             longest = game.WhatTheLastFrameTook > longest ? game.WhatTheLastFrameTook : longest;
-            FramesUntilTheRunHasAnswered(game);
+            game.FramesUntilTheRunHasAnswered();
             Assert.That(game.Time.Paused, Is.True, "the run was held");
             game.ClickOn(Resume);
             longest = game.WhatTheLastFrameTook > longest ? game.WhatTheLastFrameTook : longest;
-            FramesUntilTheRunHasAnswered(game);
+            game.FramesUntilTheRunHasAnswered();
             Assert.That(game.Time.Paused, Is.False, "the run was let go again");
         }
 
@@ -64,13 +64,13 @@ public class TimeControlsOnTheFrameThreadTests
     {
         using var game = TheToolsOverARunOfLongTicks();
         game.ClickOn(Pause);
-        FramesUntilTheRunHasAnswered(game);
+        game.FramesUntilTheRunHasAnswered();
         var heldAt = game.Tick;
 
         game.ClickOn(Step);
         var whileWaiting = game.WhatIsShownIn(TimeState);
         var frameTheClickLandedIn = game.WhatTheLastFrameTook;
-        FramesUntilTheRunHasAnswered(game);
+        game.FramesUntilTheRunHasAnswered();
 
         Assert.Multiple(() =>
         {
@@ -102,7 +102,7 @@ public class TimeControlsOnTheFrameThreadTests
             game.AQuietFrame();
             Assert.That(game.ToolsAreOpen, Is.True, "the open key opened the tools");
             game.ClickOn(Fastest);
-            FramesUntilTheRunHasAnswered(game);
+            game.FramesUntilTheRunHasAnswered();
             FramesUntilATickHasRun(game);
             return game;
         }
@@ -112,21 +112,6 @@ public class TimeControlsOnTheFrameThreadTests
             throw;
         }
     }
-
-    // Frames drawn on until the time strip stops saying the run has not answered yet, which is what a game's
-    // own loop does and what an agent reading the panel sees: the answer is read by the frame that refreshes
-    // it. Read off the strip and not off the controls, so the test asks the tools what they show.
-    private static void FramesUntilTheRunHasAnswered(GameUnderTheTools game) =>
-        Assert.That(
-            SpinWait.SpinUntil(
-                () =>
-                {
-                    game.AQuietFrame();
-                    return !game.WhatIsShownIn(TimeState).Contains("Waiting", StringComparison.Ordinal);
-                },
-                5000),
-            Is.True,
-            "the run answered the control the tools queued");
 
     private static void FramesUntilATickHasRun(GameUnderTheTools game)
     {

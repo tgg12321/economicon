@@ -19,6 +19,9 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>The widget the game's own screen shows, which opening the tools must leave alone.</summary>
     private const string TheGamesOwnWidget = "sample:label";
 
+    /// <summary>The tools' own widget that says what the run has answered, or that it has not yet.</summary>
+    private const string TheTimeStrip = "economicon.devtools:time-state";
+
     private readonly JsonLinesLog _log;
     private readonly GameHost _host;
     private readonly WidgetTree _running = new();
@@ -195,6 +198,25 @@ internal sealed class GameUnderTheTools : IDisposable
 
     /// <summary>Whether the tools took that key over the latest frame.</summary>
     public bool TookLastFrame(Key key) => _tookLastFrame?.Contains(key) ?? false;
+
+    /// <summary>
+    /// Draws frames on until the time strip stops saying the run has not answered yet, which is what a game's
+    /// own loop does and what an agent reading the panel sees: a time control is queued and the boundary it
+    /// reaches is read by a later frame's refresh (<see cref="TimeControls"/>), so the frame a click landed in
+    /// is not the frame its answer arrives in. Read off the strip the tools' own pack declares, so a test asks
+    /// the tools what they show.
+    /// </summary>
+    public void FramesUntilTheRunHasAnswered() =>
+        Assert.That(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    this.AQuietFrame();
+                    return !this.WhatIsShownIn(TheTimeStrip).Contains("Waiting", StringComparison.Ordinal);
+                },
+                5000),
+            Is.True,
+            "the run answered the control the tools queued");
 
     public void Dispose()
     {

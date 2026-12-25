@@ -136,11 +136,13 @@ public class DevelopmentToolsTests
         game.Press(game.TheOpenKey);
 
         game.ClickOn(ThePauseButton);
+        var selectedOnTheClicksOwnFrame = game.WasPressed(GameUnderTheTools.Selecting);
+        game.FramesUntilTheRunHasAnswered();
 
         Assert.Multiple(() =>
         {
             Assert.That(
-                game.WasPressed(GameUnderTheTools.Selecting),
+                selectedOnTheClicksOwnFrame,
                 Is.False,
                 "the tools hold the pointer while it is over one of their widgets");
             Assert.That(game.Time.Paused, Is.True, "and the button the click landed on gave its own command");
