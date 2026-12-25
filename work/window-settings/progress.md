@@ -1003,3 +1003,51 @@ The frame-cost test timed all its saving frames and then all its plain ones, so 
 machine in one half read as the cost of a save (33.7 ms at the 99th percentile, against about 1 ms here); the two
 now take turns of 50 frames, for up to three rounds, against the same 13.9 ms. A 35 ms wait put into
 `SaveAnyChange` still turns it red in every round (56.5 ms at the 99th percentile).
+
+## 2026-12-24 - T9: two of the three budgets measured on the quiet PC (orchestrator)
+
+**Conditions.** `main` at `cb31560b`, Release, 23:36 to 23:46, owner away nine hours, no game, every agent paused, 3 % of
+the PC in use, inside the agent job (16 logical processors), Direct3D 12.
+
+- Reading a setting in a frame: 0 bytes, `PlayerSettingsAllocationTests`, 2 of 2 passed.
+- Saving a change on every frame, 1,000 frames a run, three runs: median 0.031 ms in each, 99th percentile 0.136 / 0.110 /
+  0.111 ms, maximum 0.757 / 0.655 / 0.499 ms, against 13.9 ms. Drawing alone read 0.103 ms at the 99th percentile.
+- Changing window mode within 1 second: **not measured**, because nothing times it. T9 stays open on it.
+
+## 2026-12-25 - T9: changing window mode is timed automatically (held-measurements)
+
+The host check (`Economicon.RenderSmoke --host`) times each change and prints a line for it: from setting the player's
+choice until the first picture at the new size has been drawn, submitted to the window and read back whole. It goes
+windowed, borderless fullscreen, windowed, maximized, windowed; the maximized pair is new. With `--visible` it fails where a
+change takes over 1 second, keeps the old size, goes on to another size afterwards, or shows wrong pixels
+(`WindowModeChange`, `WindowModeChangeTests`). A hidden run, which is what CI does, prints the times and does not judge them:
+the system need not resize a window it has not shown, and it is not a change a player waits for. A 1.1 s sleep put into
+`Window.FillTheDisplay` failed the visible run at 1,117.6 ms.
+
+What the time leaves out: what Windows and the display add after the frame is submitted, a refresh or so. What it includes
+that a player does not wait for: reading the picture back.
+
+`CheckThePlayersWindowSettings` moved to `HostSmoke.WindowSettings.cs`, since `HostSmoke.cs` was at 391 of 400 lines.
+
+**Not quiet-PC numbers.** Five visible Release runs with other agents working, all passing, 640x360 on the 2560x1440 display:
+
+| Change | ms |
+|---|---|
+| to borderless fullscreen | 17.8 to 31.4 |
+| back to windowed | 17.4 to 34.3 |
+| to maximized | 17.4 to 67.9 |
+| back to windowed | 8.4 to 23.0 |
+
+Six runs before the maximized pair was added read at most 118.1 ms.
+
+**To run on the quiet PC** (T9 stays open), three times, with nobody at the PC because it opens a window for a few seconds:
+`dotnet run -c Release --project src/Economicon.RenderSmoke -- --host --visible`; read the four `window mode:` lines.
+
+## 2026-12-25 - T9: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+Request to the first right picture at the new size, three visible runs, at most 1,000 ms: borderless fullscreen 20.5, 20.6, 20.5 ms;
+back 19.3, 17.1, 12.3; maximized 21.3, 19.5, 18.5; back 6.8, 6.8, 6.7. The time the display itself adds is not in it. The other two
+budgets were met in the window before (reading a setting 0 bytes; saving one 0.76 ms at most in a frame).

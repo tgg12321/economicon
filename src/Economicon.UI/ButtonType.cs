@@ -16,7 +16,7 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var button = tree.StateOf<ButtonWidget>(widget);
-        button.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        button.Label.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         button.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
@@ -56,13 +56,7 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 
     protected internal override bool GivesACommand => true;
 
-    protected internal override bool OpensAScreen => true;
-
-    protected internal override NamespacedId? ScreenItOpens(WidgetTree tree, int widget)
-    {
-        ArgumentNullException.ThrowIfNull(tree);
-        return tree.StateOf<ButtonWidget>(widget).Opens;
-    }
+    protected internal override bool StateReadsTheViewModel => false;
 
     protected internal override bool CanBeTurnedOff => true;
 
@@ -73,9 +67,16 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         return new ButtonWidget(written.Text ?? "", face, pixelSize)
         {
             Enabled = written.TurnedOff is not { Truth: true },
-            Opens = written.Opens is null ? null : new NamespacedId(written.Opens),
+
+            // A load that reported nothing is behind this, so a screen named here is one a pack declares.
+            Opens = written.Opens is { } screen ? new NamespacedId(screen) : null,
         };
     }
+
+    protected internal override bool OpensAScreen => true;
+
+    protected internal override NamespacedId? ScreenOpenedBy(WidgetTree tree, int widget) =>
+        tree.StateOf<ButtonWidget>(widget).Opens;
 
     protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
     {
@@ -83,6 +84,9 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         binding.Gives(tree, widget);
         binding.Says(tree.StateOf<ButtonWidget>(widget).Label);
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<ButtonWidget>(widget).Label.WriteShownText(into, theStyleSizesIt: true);
 
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Label.Text;
@@ -96,15 +100,14 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
+        var button = tree.StateOf<ButtonWidget>(widget);
         state.Write("pressed", tree.IsPressed(widget));
-        if (tree.StateOf<ButtonWidget>(widget).Submits is { } command)
+        if (button.Submits is { } command)
         {
             state.Write("command", command);
         }
 
-        // Where a press would take the player: an agent reads a screen as a tree and has no other way to see
-        // it (.claude/rules/visibility.md).
-        if (tree.StateOf<ButtonWidget>(widget).Opens is { } screen)
+        if (button.Opens is { } screen)
         {
             state.Write("opens", screen.ToString());
         }

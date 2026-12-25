@@ -31,6 +31,12 @@
          SampleSceneContentTests starts the program this puts there, built in the same configuration. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
+    <!-- The idle game's drawing side and the program that runs it, held to the same rules. Reading their
+         tier stamps and static fields needs both assemblies in the output folder, and the public-API probe
+         compiles their sources against the engine assemblies this puts there. -->
+    <ProjectReference Include="../../samples/IdleGame.Presentation/IdleGame.Presentation.csproj" />
+    <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />
+
     <!-- The sample screen's two sides, for the same reasons: the architecture tests read their tier stamps,
          static fields and declared API, and SampleScreenContentTests starts the program this puts there,
          built in the same configuration. -->

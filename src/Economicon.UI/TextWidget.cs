@@ -9,7 +9,12 @@ namespace Economicon.UI;
 /// </summary>
 public sealed class TextWidget
 {
+    // The characters a text is built with room for beyond its own: a value filled into it and the digits a
+    // number in it gains find them there. Taken when the widget is built, which a screen does off the frame.
+    private const int SpareCharacters = 16;
+
     private readonly int _ownPixelSize;
+    private readonly IFontFace _ownFace;
     private LaidOutGlyph[] _glyphs;
     private char[] _characters;
     private int _length;
@@ -22,11 +27,13 @@ public sealed class TextWidget
         ArgumentNullException.ThrowIfNull(face);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
-        _characters = text.ToCharArray();
+        _characters = new char[text.Length + SpareCharacters];
+        text.CopyTo(_characters);
         _length = text.Length;
         _asText = text;
-        _glyphs = new LaidOutGlyph[text.Length];
+        _glyphs = new LaidOutGlyph[_characters.Length];
         _ownPixelSize = pixelSize;
+        _ownFace = face;
         Face = face;
         PixelSize = pixelSize;
     }
@@ -55,7 +62,7 @@ public sealed class TextWidget
     /// </summary>
     public string? BoundTo { get; internal set; }
 
-    public IFontFace Face { get; }
+    public IFontFace Face { get; private set; }
 
     /// <summary>
     /// The size the text is laid out and drawn at: what the style of its widget asks for, or the size it was
@@ -98,19 +105,25 @@ public sealed class TextWidget
 
     internal void MakeStale() => _stale = true;
 
+    internal void WriteShownText(ShownText into, bool theStyleSizesIt) =>
+        into.Add(_characters.AsSpan(0, _length), _ownPixelSize, theStyleSizesIt);
+
     /// <summary>
-    /// Lays the text out at the size its style asks for, or at its own where the style asks for none. A size
-    /// that moved makes the text stale, so the layout after a theme change lays it out again.
+    /// Lays the text out at the size its style asks for and in the face its screen is drawn in, or at its own
+    /// where there is none. A size or a face that moved makes the text stale, so the layout after a theme
+    /// change lays it out again.
     /// </summary>
-    internal void DrawAt(int? pixelSize)
+    internal void DrawAt(int? pixelSize, IFontFace? face)
     {
         var size = pixelSize ?? _ownPixelSize;
-        if (size == PixelSize)
+        var drawnIn = face ?? _ownFace;
+        if (size == PixelSize && ReferenceEquals(drawnIn, Face))
         {
             return;
         }
 
         PixelSize = size;
+        Face = drawnIn;
         _stale = true;
     }
 
@@ -118,7 +131,9 @@ public sealed class TextWidget
     {
         if (_glyphs.Length < _length)
         {
-            _glyphs = new LaidOutGlyph[_length];
+            // As many as the characters' own buffer holds, which doubles: a counter that gains a digit then
+            // takes no memory in the middle of a frame.
+            _glyphs = new LaidOutGlyph[_characters.Length];
         }
 
         // A box narrower than a glyph still lays out: the text wraps at one character a line and is clipped.

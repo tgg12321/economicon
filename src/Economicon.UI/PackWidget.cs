@@ -29,7 +29,7 @@ internal sealed record PackWidget
     /// <summary>The text this widget says by ID, or nothing for one saying a run of its own or none.</summary>
     public required NamespacedId? Said { get; init; }
 
-    /// <summary>The screen a press on this widget opens, or nothing for one that opens none.</summary>
+    /// <summary>The screen a press on this widget opens, or nothing for one that moves nowhere.</summary>
     public required NamespacedId? Opens { get; init; }
 
     public required WidgetDef Written { get; init; }

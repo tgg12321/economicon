@@ -151,6 +151,45 @@ internal sealed class TableSelectionTests
         });
     }
 
+    /// <summary>
+    /// Where the table says its topmost row is drawn is where a click picks that row, on a scrolled table as
+    /// on a fresh one. An agent reading the screen aims a pointer by nothing else, so a box that named the
+    /// header strip, or the whole table, would have it pick the wrong row or no row at all.
+    /// </summary>
+    [Test]
+    public void TheTopmostRowShown_OfAScrolledTable_NamesTheBoxAClickPicksThatRowIn()
+    {
+        _table.ScrollOffset = 2 * RowHeight;
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+        var (row, box) = _table.TheTopmostRowShown(_tree);
+
+        Click(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(row, Is.EqualTo(2), "the row a table scrolled by two shows first");
+            Assert.That(_table.SelectedRow, Is.EqualTo(row));
+        });
+    }
+
+    /// <summary>A table that has laid no row out says so, rather than naming a box no row is drawn in.</summary>
+    [Test]
+    public void TheTopmostRowShown_OfATableWithNoRow_NamesNoRowAndAnEmptyBox()
+    {
+        var shrinking = new ShrinkingRows(6);
+        var table = AnotherTableOf(shrinking);
+        shrinking.ShrinkTo(0);
+        _tree.LayOut(ScreenWidth, ScreenHeight);
+
+        var (row, box) = table.TheTopmostRowShown(_tree);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(row, Is.EqualTo(TableWidget.NoRow));
+            Assert.That(box.Height, Is.Zero);
+        });
+    }
+
     [Test]
     public void ReportPointer_ASecondClickOnTheRowItAlreadySelected_LeavesItSelected()
     {

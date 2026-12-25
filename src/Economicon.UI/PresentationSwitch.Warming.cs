@@ -22,37 +22,53 @@ public sealed partial class PresentationSwitch
 
     /// <summary>
     /// Every glyph the new set will draw: each character of the wordings it reads, at each font and size its
-    /// styles name. Off the frame thread, and once per switch.
+    /// styles name, and what the screens show besides. Off the frame thread, and once per switch.
     /// </summary>
-    private GlyphToWarm[] GlyphsOf(PresentationSet set, UiScale scale)
+    private GlyphToWarm[] GlyphsOf(PresentationSet set, UiScale scale, ShownText shown)
     {
-        var characters = CharactersOf(set.Language);
-        var wanted = new List<GlyphToWarm>();
-        var already = new HashSet<GlyphToWarm>();
+        var wordings = CharactersOf(set.Language);
+        var wanted = new WantedGlyphs();
+        var fonts = new SortedSet<int>();
         for (var style = 0; style < set.Theme.Count; style++)
         {
             var font = set.Art.FontOf(style);
-
-            // A style with no font of its own, or no size, draws its text with the widget's own defaults,
-            // which only a widget knows: there is nothing here to warm it at.
-            if (font == PackFontResult.NoFont || set.Theme.Style(style).FontSize is not { } size)
+            if (font == PackFontResult.NoFont)
             {
                 continue;
             }
 
-            var pixelSize = GlyphAtlas.PixelSizeFor(scale.PixelsOf(size));
-            foreach (var character in characters)
+            fonts.Add(font);
+
+            // A style with no size draws its text at the widget's own, which only a widget knows: that size
+            // is warmed below, for the screens the switch was given.
+            if (set.Theme.Style(style).FontSize is { } size)
             {
-                var glyph = new GlyphToWarm(font, pixelSize, character);
-                if (already.Add(glyph))
-                {
-                    wanted.Add(glyph);
-                }
+                wanted.Add(font, scale.PixelsOf(size), wordings);
             }
         }
 
-        return [.. wanted];
+        foreach (var (run, characters) in shown.Characters)
+        {
+            var size = SizeOf(run, set.Theme);
+
+            // A screen is drawn in one font, which the host picks out of the theme's, so text is warmed in
+            // each the theme names: one, for every theme but one that names a font per kind.
+            foreach (var font in fonts)
+            {
+                wanted.Add(font, size, wordings);
+                wanted.Add(font, size, characters);
+            }
+        }
+
+        return wanted.ToArray();
     }
+
+    // The size a widget lays its text out at under that theme, which is the size it asks the atlas for
+    // whatever scale the screen is drawn at.
+    private static int SizeOf(ShownText.ShownRun run, ResolvedTheme theme) =>
+        run.TheStyleSizesIt
+            ? theme.Style(theme.StyleOf(run.Kind, run.StyleClass)).FontSize ?? run.OwnPixelSize
+            : run.OwnPixelSize;
 
     /// <summary>
     /// The characters the wordings of that language hold, and those of the language it falls back to, since a
@@ -117,5 +133,27 @@ public sealed partial class PresentationSwitch
 
         Volatile.Write(ref _glyphsWarmed, warmed);
         return warmed == _toWarm.Length;
+    }
+
+    /// <summary>The glyphs a load found the new set needs, each once and in the order it was found.</summary>
+    private sealed class WantedGlyphs
+    {
+        private readonly List<GlyphToWarm> _glyphs = [];
+        private readonly HashSet<GlyphToWarm> _already = [];
+
+        internal void Add(int font, int pixelSize, IEnumerable<int> characters)
+        {
+            var size = GlyphAtlas.PixelSizeFor(pixelSize);
+            foreach (var character in characters)
+            {
+                var glyph = new GlyphToWarm(font, size, character);
+                if (_already.Add(glyph))
+                {
+                    _glyphs.Add(glyph);
+                }
+            }
+        }
+
+        internal GlyphToWarm[] ToArray() => [.. _glyphs];
     }
 }

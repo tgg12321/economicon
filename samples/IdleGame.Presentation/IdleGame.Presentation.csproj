@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>IdleGame.Presentation</RootNamespace>
+    <!-- No EconomiconSimTier: this is the idle game's drawing side, where the floating point a frame draws
+         from is allowed and every simulation assembly's is not (design section 5, ECON0100). The game ships
+         the shape the architecture tests hold the sample's two sides to. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project:
+         an undeclared, removed or changed public member fails the build. What the game's own program
+         compiles against is written down, as the sample's drawing side writes its own down. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What a view is drawn through: the host that opens it and hands it a frame, the renderer it draws
+         with, the publication it reads the game's workshops from, and the game's own simulation side, which
+         names the publication. Every one of them is the public API a game in its own repository references. -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The engine's view models, bound values and chart series, which the game's screens bind to exactly as
+         a mod's screen does. Economicon.Platform, which holds the map from an action to a command, arrives
+         through the host reference, as it does for any other caller of the host. -->
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../IdleGame/IdleGame.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack that holds the look of the game's workshops, shipped beside the binaries as the game's own
+         pack is, so whatever draws the game finds it next to itself. It is a pack over the game's own, and
+         not part of it, because every load that runs the simulation alone registers no material def type
+         (samples/IdleGameLook/pack.json). -->
+    <Content Include="../IdleGameLook/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameLook/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The pack that holds the game's screens, their look and their wording, shipped beside the binaries the
+         same way. It is a pack of its own and not part of the look above because the engine's own tool knows
+         these seven def types and knows no material def type, so a pack holding both could not be read by
+         `econ content validate` (work/m7-idle-game/progress.md, T6). -->
+    <Content Include="../IdleGameScreens/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The pack that holds the keys the game answers, shipped beside the binaries the same way. A pack of
+         its own again: a binding def lives in the platform library, and the engine's own tool knows neither
+         it nor the material def type above. -->
+    <Content Include="../IdleGameKeys/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameKeys/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The engine's own navigation keys: Tab between widgets, the arrows inside one, Enter or Space to act.
+         They ship as an ordinary data pack, so the game names the folder in its load order beside its own
+         packs and a player or a mod patches those keys like any other pack's. Without it nothing in the game
+         is bound to Tab and no player could reach a widget by the keyboard (work/m7-idle-game/plan.json, T15). -->
+    <Content Include="../../packs/economicon.ui/**/*" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/economicon.ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The font the screens' theme names, on the path the font library derives from an ID, and its licence
+         beside it. It is the one font the repository holds (src/Economicon.Cli/fonts), linked rather than
+         copied so the bytes exist once; the Apache-2.0 notice has to travel with them. -->
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/Syncopate-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/fonts/idle.screens/body.ttf" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/fonts/idle.screens/body-LICENSE.txt" />
+    <Content Include="../../src/Economicon.Cli/fonts/syncopate/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameScreens/fonts/idle.screens/body-README.md" />
+  </ItemGroup>
+</Project>

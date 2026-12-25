@@ -395,6 +395,27 @@ public class RendererTests
             Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "passMilliseconds")) + 0.001));
     }
 
+    // A pass nothing was drawn into would load and store the whole target, and clear the scene's depth, for a
+    // picture that stays as it was: the frame leaves it out, so the time spent beginning passes is exactly none.
+    [Test]
+    public void Frame_WithNothingDrawnInIt_BeginsNoPass()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+
+        Assert.That(rows.Select(row => row.GetProperty("passBeginMilliseconds").GetDouble()), Is.All.Zero);
+        var pixels = new byte[160 * 90 * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+        Assert.That(Pixels.CountOtherThan(pixels, 32, 64, Frames - 1, 255), Is.Zero, "pixels the clear did not leave");
+    }
+
     // Which SDL calls inside the draws spend the pass: binding the sprite pipeline and its uniforms, or the
     // draw calls themselves (work/m4-d3d12-frame-budget, T3).
     [Test]

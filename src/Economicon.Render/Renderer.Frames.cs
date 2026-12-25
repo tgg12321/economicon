@@ -267,8 +267,8 @@ public sealed unsafe partial class Renderer
     }
 
     // Everything the frame tells the GPU to do, in the order it must be told: the textures' pixels and the
-    // frame's sprite records first, then the passes in the order RenderPass declares them (design section
-    // 10). The shadow pass runs with nothing drawn in it until there are shadow casters.
+    // frame's sprite records first, then the passes that draw something, in the order RenderPass declares them
+    // (design section 10). The shadow pass draws nothing until there are shadow casters.
     private int Fill(SDL_GPUCommandBuffer* commands, OffscreenTarget target, Span<PassReport> passes)
     {
         // Everything before this was queued by the caller's own draw calls and by the clear passes the frame
@@ -292,6 +292,14 @@ public sealed unsafe partial class Renderer
         var drawing = 0L;
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
+            // A pass that draws nothing leaves the picture as it was, and beginning one still costs the GPU a
+            // change of the target's state both ways, and the scene's a clear of its depth.
+            if (!_sprites.Draws((RenderPass)pass))
+            {
+                passes[pass] = new PassReport((RenderPass)pass, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
+                continue;
+            }
+
             var before = Stopwatch.GetTimestamp();
             var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
             var begun = Stopwatch.GetTimestamp();

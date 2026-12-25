@@ -22,6 +22,19 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
+    /// The screen a press on a widget asks to be opened (<see cref="WidgetDef.Opens"/>), or null where its
+    /// file named none and for every kind that opens no screen at all. Whoever owns the screens reads this
+    /// off the widget a click or an activation landed on and opens that screen between frames: building a
+    /// screen reads the loaded defs and allocates, so it is never the tree's own step
+    /// (design section 4.2).
+    /// </summary>
+    public NamespacedId? ScreenOpenedBy(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _types.TypeOf(_widgets[widget].Kind)?.ScreenOpenedBy(this, widget);
+    }
+
+    /// <summary>
     /// Whether a widget is turned on, so that the pointer and the keyboard reach it. A kind that cannot be
     /// turned off is always on, and so is a container.
     /// </summary>
@@ -30,19 +43,6 @@ public sealed partial class WidgetTree
         ThrowIfNotAWidget(widget);
         var type = _types.TypeOf(_widgets[widget].Kind);
         return type is null || type.IsEnabled(this, widget);
-    }
-
-    /// <summary>
-    /// The screen a press on this widget opens, as its layout file named it
-    /// (<see cref="WidgetDef.Opens"/>), or null for a widget that opens none. A host reads this off the
-    /// widget a press landed on and opens that screen; which bindings the next screen gets is the host's, so
-    /// nothing here opens anything. Asked of the kind, so a kind a mod brings answers it too.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="widget"/> is no widget of this tree.</exception>
-    public NamespacedId? ScreenOpenedBy(int widget)
-    {
-        ThrowIfNotAWidget(widget);
-        return _types.TypeOf(_widgets[widget].Kind)?.ScreenItOpens(this, widget);
     }
 
     /// <summary>
@@ -66,6 +66,21 @@ public sealed partial class WidgetTree
         ThrowIfNotAWidget(widget);
         var type = _types.TypeOf(_widgets[widget].Kind);
         return type is null ? default : type.RowsOf(this, widget);
+    }
+
+    /// <summary>Has every widget that draws text add what it shows to <paramref name="into"/>.</summary>
+    internal void WriteShownText(ShownText into)
+    {
+        for (var drawn = 0; drawn < _drawnCount; drawn++)
+        {
+            var widget = _drawn[drawn];
+            if (_states[widget] is not null)
+            {
+                var kind = _widgets[widget].Kind;
+                into.StartAWidget(_types.IdOfKind(kind), _widgets[widget].StyleClass);
+                _types.TypeOf(kind)!.WriteShownText(this, widget, into);
+            }
+        }
     }
 
     /// <summary>

@@ -9,9 +9,11 @@
 **Before you merge:**
 - Try typing Japanese in a box by hand: no real input method has been tried yet
 - Check copy and paste against your own clipboard once; tests never touch the real one
-- Speed at full size is still unmeasured; it waits on you lifting the pause on speed work
 
 ## Details
+
+**T10 is done (2026-12-25): measured on the quiet PC, inside every budget; the numbers are the last entry of progress.md. What this
+summary says below about T10 being open is from before that.**
 
 ### What was built
 

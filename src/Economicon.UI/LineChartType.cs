@@ -14,6 +14,9 @@ internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
     // glyph run is laid out again until it draws.
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<LineChartWidget>(widget).WriteShownText(into);
+
     protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);
@@ -22,7 +25,7 @@ internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
         // containers above it give it. The style is read every frame rather than at a restyle, so a theme
         // that changed reaches the chart in the same frame it reaches every other widget.
         var chart = tree.StateOf<LineChartWidget>(widget);
-        chart.ThemedBy(tree.StyleOf(widget));
+        chart.ThemedBy(tree.StyleOf(widget), tree.Face);
         chart.WriteDrawList(
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }

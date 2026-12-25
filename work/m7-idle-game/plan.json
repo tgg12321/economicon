@@ -1,0 +1,280 @@
+{
+  "goal": "m7-idle-game",
+  "outcomes": [
+    "**Playable by hand:** from a new game to the first restart using only the window, by mouse alone and by keyboard alone.",
+    "**Screens:** workshops, market with a price chart, upgrades, and settings (interface size, window size, rebinding keys), each from the base pack's layout, theme and text files.",
+    "**Drawn world:** a simple view of the workshops made with the engine's sprites and meshes, so the renderer is used beyond the UI.",
+    "**Saves:** automatic and by hand, several slots, without stopping a frame. A test kills the program during a save and the previous save still loads. A damaged save is refused with a readable message.",
+    "**Time away:** on load, missed time is run as ticks off the frame thread with progress shown and a way to stop; the result equals having played those ticks, checked by hash. Time away is capped, and a clock set backward gives nothing.",
+    "**Settings survive a restart** of the program and are not part of the save's state hash.",
+    "**Agents can play it:** a CI test on all three systems starts it hidden with `--control`, buys, upgrades, saves, restarts the program, loads and continues, all by widget ID.",
+    "A warmed frame allocates 0 bytes on every screen. The game uses only the engine's public API.",
+    "The full gate and CI are green on all three systems, and `tradegame-game`'s gate passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Start the idle game in a hidden window from a program of its own",
+      "acceptance": [
+        "progress.md records where the game's program and its presentation code sit and why they are split that way: the options compared against the repo's existing windowed sample, and the choice.",
+        "The program starts a game host with a hidden, unfocusable window, loads the base pack and the game's module, ticks the world, and exits 0 when it is asked to stop; its frame report is written as JSON an agent can read.",
+        "The new projects are in `Economicon.slnx` and in every `.github/*.slnf`, and the fast check is green with them (those solution filter files are this task's to change, with a reason in progress.md).",
+        "A warmed frame of the running program allocates 0 bytes (allocation test).",
+        "The public-API probe the rules goal built covers the new projects: a build outside the solution referencing the engine by path, with a negative probe that fails on an internal reference."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Draw the workshops with the engine's sprites and meshes",
+      "acceptance": [
+        "progress.md records the art the view uses, where each image or shape came from and under which licence (CC0 or AGPL-compatible), and which parts are sprites and which are meshes, with the reason.",
+        "A view registered with the host draws the workshops from the game's own publication, never live simulation state, with the drawn count following the workshops the world holds at 1, 10 and 1,000 workshops.",
+        "The view's report names the sprites and meshes drawn and the draw calls they reached the GPU in, readable as JSON without a window.",
+        "A warmed frame of the view at 1,000 workshops allocates 0 bytes, and a test writes a picture of it that a human can look at.",
+        "The view reaches the engine only through its public API, and no engine file names the game."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Show the game's numbers through bound view models and its commands through bound buttons",
+      "acceptance": [
+        "A view model gives the purse, the stock and price of each good, the workshops by kind and each upgrade with its cost and whether it is bought, filled from the game's publication on the first frame begun after it.",
+        "Only the values that really moved are reported as changed, and filling the view model allocates 0 bytes per warmed frame at 1,000 workshops.",
+        "A bound button's click reaches the simulation as each of the game's five player commands, with a refused queue counted in the host's frame report rather than thrown.",
+        "The market's price history is a chart series bound to the published prices: one point per publication and never the same tick twice."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Save the game in slots, by hand and on its own timer, without stopping a frame",
+      "acceptance": [
+        "progress.md records where saves live on each system, how many slots there are, the autosave interval and how the files are named, with the options compared and why.",
+        "The game writes a save to a chosen slot on request and on its own timer, off the frame thread, and lists every slot with its tick and when it was written without restoring anything.",
+        "No frame of the test's own run goes over 13.9 ms while a save of a 1,000-workshop game is written (functional run, counted from the host's frame report).",
+        "A program killed while a save is being written leaves the previous save in that slot whole and loadable, proved by a test that kills a child process mid-write.",
+        "A damaged, truncated or foreign save is refused with a message naming the slot and what is wrong, and the program keeps running."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Carry the game on for the time it was away, capped and stoppable",
+      "acceptance": [
+        "progress.md records the time-away cap, where the wall clock is read, and how the missed ticks reach the world as a recorded command or run setting, with the options compared and why.",
+        "Loading a save works the missed ticks out from the clock outside the simulation and runs them off the frame thread in slices, with how far it has got readable while it runs and a stop that leaves the world on a whole tick.",
+        "The state hash after catching up a number of missed ticks equals the hash of a world that played those ticks live.",
+        "Missed time past the cap runs the cap's ticks and no more, and a clock set back before the save's own time runs none.",
+        "A stopped catch-up can be saved and carried on from, and the run reports the ticks missed, run and left as JSON."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Build the workshops and market screens from the base pack's own files",
+      "acceptance": [
+        "The base pack holds the layout, theme and text files for a workshops screen and a market screen with a price chart, and `econ content validate --json` lists them with their pack.",
+        "Opening either screen in the running program builds its widget tree from the files alone, with no screen built in code.",
+        "Every widget a player uses carries a stable ID, the screen reads back as a widget tree, and a click by ID buys a workshop and the purse shown on the screen falls.",
+        "Every colour, label and number on both screens comes from the pack's theme and text files by ID, with none written in code.",
+        "A warmed frame showing either screen at 1,000 workshops allocates 0 bytes."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Play from a new game to the first restart by mouse alone and by keyboard alone",
+      "acceptance": [
+        "The upgrades screen comes from the base pack's files beside the other two, and the program moves between the screens and the drawn world from the window alone.",
+        "A driven test plays the whole way with pointer input only: a new game, buying workshops, selling, buying an upgrade, and starting over.",
+        "A driven test plays the same way with the keyboard only, moving the focus and pressing with keys, with the focused widget named in each frame's report.",
+        "Every one of the game's player commands is reachable from the window, proved by a test that fails when a command has no widget bound to it.",
+        "A warmed frame of the upgrades screen allocates 0 bytes."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Add the settings screen and keep the player's choices across a restart",
+      "acceptance": [
+        "The game declares its own settings through the engine's settings registry - interface size, window size and mode, and the keys it lets the player rebind - each with its ID, type, default and range.",
+        "The settings screen comes from the base pack's files and changes each of those by widget ID, taking effect at once where it can and saying so where it cannot until the next start.",
+        "A second start of the program over the same player folder opens with the interface size, window size and rebound keys the previous run left.",
+        "Two runs of one world whose player settings differ give the same state hash, and no simulation assembly reaches the settings registry.",
+        "Every test here runs against a player folder handed to it, and a test shows the program never falls back to the real one when a folder is handed in."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Drive the whole game by widget ID in CI on all three systems",
+      "acceptance": [
+        "A test starts the program hidden with `--control` and, by widget ID alone, buys a workshop, buys an upgrade, saves to a slot, stops the program, starts it again, loads that save and goes on playing, checking the purse and the tick at each step.",
+        "The loaded run's state hash equals the hash the save was written at once the time away is counted in.",
+        "The same steps run in CI on Windows x64, Linux x64 and macOS ARM64, with the run's output, reports and pictures kept as artifacts, including after a failure (`.github/workflows/ci.yml` is this task's to change, with its reason in progress.md).",
+        "The test refuses to invent a result: a failure to start, a timeout, an unavailable renderer, a missing save or an unreadable report each fails with its own reason and a nonzero exit."
+      ],
+      "depends": [
+        "T4",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Measure the frame, the autosave and the catch-up on the owner's quiet PC",
+      "acceptance": [
+        "A normal game of 1,000 workshops at 2560x1440 holds a 99th percentile at or under 6.9 ms with no frame over 13.9 ms, on every screen, measured in Release on the owner's PC with the command and the numbers in progress.md.",
+        "No frame goes over 13.9 ms while an autosave is written during play, measured the same way.",
+        "Catching up eight hours away in a normal game is measured and reported with its command and numbers, for the epic to set a budget from.",
+        "The first baseline of each new scenario is recorded from quiet passes and committed (`benchmarks/baselines.jsonl` is this task's to change, with its reason in progress.md); nothing already stored is re-recorded."
+      ],
+      "depends": [
+        "T8",
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": "waits on a quiet window the orchestrator arranges and the owner's 2026-12-22 pause on heavy performance runs"
+    },
+    {
+      "id": "T11",
+      "title": "Make the public-API probe build the program as the program is built",
+      "acceptance": [
+        "progress.md records why the probe could not build `samples/IdleGame.Run`: the probe's reference list names no `Economicon.Persistence` (T4's saves) and its compile set holds none of the shared sources the program links from `src/DrivenHost` (T9's control), and the two cases are slow-tier, so no gate since T1 had run them.",
+        "`Build_OfAGamesDrawingSideOutsideTheSolution_AgainstTheEnginesAssemblies_Compiles` passes for `samples/IdleGame.Run`: the program's committed sources compile outside the solution against the engine's assemblies, with `Economicon.Persistence` among them and the sources the program's project links from outside its own folder compiled beside its own, exactly as that project does.",
+        "`Build_OfAGamesDrawingSideOutsideTheSolution_ReachingPastThePublicApi_Fails` still has teeth for that folder: the build fails with CS0122 over an engine internal, not with a missing namespace.",
+        "The fixture takes the linked sources from the project file rather than a list written in the test, so a program that links one more shared file is covered without changing the test; or progress.md says why that is not done and the list is named instead.",
+        "No engine source moves into the game and no reference is added to `samples/IdleGame.Run` to make the probe pass: the failure is the fixture's, and the game's own build is unchanged (the project file's reference list is identical to the commit before this task).",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its summary line in progress.md.",
+        "The fixture change gets a one-line reason in progress.md (`check.ps1` lists a changed test under Notes for review)."
+      ],
+      "depends": [
+        "T1",
+        "T4",
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Hold the world still where a test compares it at a tick, instead of racing the frame loop",
+      "acceptance": [
+        "`SettingsNeverReachTheWorldTests.StateHash_OfTwoRunsOfOneWorldWhosePlayerSettingsDiffer_IsTheSame` and the same `TheStateHashAt` construct in `CarryingOnFromASaveTests` stop the world at the tick they compare instead of asking a free-running world for it: the host is queued to speed 0 and stepped (or paused and run to the tick over control), so the comparison cannot miss its tick however slow the frame thread is.",
+        "A probe test proves the old construct was load-dependent and the new one is not: the review's probe (the same loop with the frame thread held 150 ms per frame) fails on the construct as it stands and passes after the fix, and that probe, or a test with the same teeth, is in the suite.",
+        "The fast tier is green with the frame thread deliberately slowed the same way, so a busy PC cannot turn these cases red; progress.md records the run and the numbers.",
+        "The time-away hash equality the goal's *Time away* item rests on is proved at a tick the test holds, not one it hopes to catch, and `dotnet test tests/IdleGame.Rendering.Tests` passes with the whole project run twice.",
+        "progress.md records the review finding, what the construct did wrong (a tick skipped between reading an answer and posting the next ask) and the engine calls used instead."
+      ],
+      "depends": [
+        "T5",
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Show the catch-up and let the player stop it, from the pack's own screen",
+      "acceptance": [
+        "A player who loads a save with time away sees, on the screen the game opens on, how far the catch-up has got, and can stop it: the wording and the widget come from the pack's text and layout files, not from code, and both carry stable IDs.",
+        "The stop widget's press reaches `IdleGameRun.StopCatchingUp()` through the game's own binding, and the world is left on a whole tick; a test clicks it by widget ID while a catch-up is running and the run reports the ticks missed, run and left afterwards.",
+        "An agent sees the same thing without a window: the catch-up's progress is readable while it runs (through the widget tree by ID, and through the run's report or a control method), not only from the report printed after the run exits.",
+        "A warmed frame showing that screen during a catch-up allocates 0 bytes.",
+        "progress.md records the review finding (the goal says \"progress shown and a way to stop\", the plan softened it to \"readable\", and nothing outside the tests called `StopCatchingUp` or `TicksCaughtUp`) and where the wording and widget now live."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Let the driven game count the coins the buy tick also earns",
+      "acceptance": [
+        "progress.md records what the full gate found (the purse read 337 after a buy of 17 from 352) and which of the two causes it is, proved rather than assumed: the tick that carries the buy also earns, or the cost the screen shows is not the cost the buy charges. Where it is the second, the game is wrong and the fix is the game's.",
+        "The purse check in `.github/idle-control.ps1` holds the buy to what it charges while allowing exactly what the same tick earns: the earnings of one tick are measured in the run itself (a step with no buy) rather than guessed, and the check still fires when a buy takes nothing from the purse at all.",
+        "A probe proves both halves: with the script as it stands the check fires on a run whose buy tick earns a coin, and with the fix it passes; and a game that charges nothing for a workshop still reddens the fixed check (the probe may stub the purse readings rather than change the game).",
+        "No other check in the script measures a purse or a count across a tick that plays: each one is named in progress.md as held or fixed.",
+        "`IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn` passes three runs in a row on a busy PC, with the ticks the buy landed on in progress.md, so the check no longer turns on where the pause fell.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its summary line in progress.md (`.github/idle-control.ps1` is this task's to change, with its reason in progress.md)."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Open the game in a window a person can see, click and type into, and play until it is closed",
+      "acceptance": [
+        "`dotnet run --project samples/IdleGame.Run -- --window` opens a visible, focusable window with a title and plays until the window is closed or the game is asked to stop: no tick count, no time limit ends it. Without `--window` every run stays hidden, as now; `--window` with `--control` shows the window of a driven run. The report says truthfully whether the window was shown.",
+        "The window's real input reaches the game: pointer moves, presses, releases and the wheel, Tab, arrows, activation, typed text and the player's rebound keys go from the host's own input through the host's input step to the open screen, over the engine's public API. A press on the interface does not also reach the yard.",
+        "A test plays from a new game to the first restart by input injected as the system's events are (`GameHost.Injection` or the engine's equivalent), at pixel positions and by key, never by widget ID or a direct call on the screens: once by mouse alone, once by keyboard alone. It is proved to go red when the input step is not connected.",
+        "Closing the window, changing its size by hand and changing the window size, window mode and interface size in the settings screen all work in a windowed run, with the layout following; a test or a driven hidden run holds each one the machine allows, and progress.md says which are left for the owner's eye.",
+        "Picking an upgrade by pointer picks the row under the pointer, by a click at that row's pixels.",
+        "The input step allocates nothing on a warmed frame, idle and while the pointer moves.",
+        "The test that says no line can show the window is replaced by one that says only `--window` does, with the reason in progress.md. No automated test or check on the owner's PC shows or focuses a window; one manual start with `--window` is allowed to prove it opens, closed again by the session within a few seconds.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its summary line in progress.md."
+      ],
+      "depends": [
+        "T9",
+        "T16"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Give the engine one ready connection from a window's input to a widget screen",
+      "acceptance": [
+        "The engine has one public, documented type a game sets as `GameHost.InputStep` to give a widget tree the window's real input: pointer moves, presses, releases and wheel, navigation and editing through the player's bindings (`NavigationActions`, `EditActions`), typed text, composition and the clipboard. It answers what it took, so a press or key the interface used does not reach the game's own actions. No game writes this itself.",
+        "The developer tools (`DevelopmentTools.WhatTheToolsTook`) use it for the part they share, with their own tests still green and none loosened, or progress.md says exactly what differs and why the rest cannot be shared.",
+        "Where it lives is this task's to decide, with the dependency rules and architecture tests kept; a game that shows a screen and the developer tools together can compose the two.",
+        "Tests drive it with input injected as the system's events are, at pixel positions and by key: a click presses the button under it, a drag begun on the game stays the game's, Tab moves focus, typed text lands in a field, the wheel scrolls, a rebound key works. Each goes red when the connection is removed.",
+        "It allocates nothing on a warmed frame, idle and while the pointer moves. A mod's widget kind receives input through it like the engine's own, with a test."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

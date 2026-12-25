@@ -3159,3 +3159,23 @@ because the answer changes what it asserts.
   well, which hid the first error and left SDL running, so every later scene of the assembly failed. The fill now gives up
   after 30 seconds, and the renderer is released first, which stops the uploads and makes such a page safe to release.
 - `StartFrame_TakingInGlyphsWhileTheAtlasRefills_AllocatesNothing` waited 1,000 frames for a glyph, and now 10 seconds.
+
+## 2026-12-25 - Orchestrator: the runners' first records are taken
+Run 51764357184 recorded five runs of every scene on each runner; its reports say "baseline missing" because none was stored yet, which
+is what a recording run says. `benchmarks/runner-baselines.jsonl` holds its 21 records: 7 for Windows, 6 for Linux, 8 for the Mac.
+Three scenes stored none, because a pass that fails its own check is never stored, and the nightly stays red for them:
+- Windows `frame-load`: the refilled atlas left 238 of 512 measured frames short of their glyphs, where at most 64 may be.
+- Linux `art-load` and `frame-load`: 54 to 73 of the 100 textures reached the GPU before the pass ended.
+Both drivers draw in software at 0.6 to 1.8 seconds a frame, so uploads fall behind. FOLLOW-UP: decide how a software driver's pass is
+bounded (more measured frames there, or those scenes left to the Mac), and a record is per processor model: a runner on another
+model has none.
+
+## 2026-12-25 - Orchestrator: closing the renderer waits for a mesh being prepared
+
+- A test program crashed at 09:40 inside `SDL_CreateGPUBuffer`, called from `Mesh.UpdateAsync`'s background
+  preparation: the renderer and the App under it had gone while the preparation ran. The caller was told to finish
+  preparations first, but a game closed at the wrong moment cannot know. `Renderer.Dispose` now refuses new ones
+  and waits for those running; `Dispose_WhileAMeshIsBeingPrepared_WaitsForItAndTakesNoMore` is red without the wait.
+- `Directory.Build.rsp` caps every build at the eight helpers `scripts/check.ps1` already asks for. Without it an
+  ordinary `dotnet build` starts one per processor: eleven builds side by side left 0.9 GB of 31 free, and a test
+  program ended with nothing said. A build that names its own number keeps it.

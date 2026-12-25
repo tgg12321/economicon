@@ -161,8 +161,8 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
-      "blocked_by": "Held by goal.md, *Performance*: waits on the owner lifting the 2026-12-22 pause on heavy performance runs and on a quiet window the orchestrator arranges. Never counted as passed; the goal merges with these listed as open measurements."
+      "passes": true,
+      "blocked_by": null
     },
     {
       "id": "T11",

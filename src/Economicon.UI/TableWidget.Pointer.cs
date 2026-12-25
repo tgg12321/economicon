@@ -36,6 +36,25 @@ public sealed partial class TableWidget
     }
 
     /// <summary>
+    /// Which row of the source this table shows topmost and the box on screen that row is drawn in, in the
+    /// pixels of the last layout, or <see cref="NoRow"/> and an empty box where it has laid no row out. It is
+    /// the very box <see cref="ClickedAt"/> compares a click against, so whoever reads the screen can aim a
+    /// pointer at a row and reach that row: without it the header strip, the gaps between columns and a
+    /// scrolled first row all stand between a reader and the row it means
+    /// (.claude/rules/visibility.md). Every other row is this one moved down by its height.
+    /// </summary>
+    /// <param name="tree">The screen this table sits in, whose scale turns the layout into pixels.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="tree"/> is null.</exception>
+    public (int Row, LaidOutRect Pixels) TheTopmostRowShown(WidgetTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+
+        return RowsLaidOut == 0
+            ? (NoRow, default)
+            : (_cells[0].Row, tree.PixelsOf(RowBackgroundOf(_cells[0])));
+    }
+
+    /// <summary>
     /// Answers a click at a point in the pixels of the last layout: a click on a header sorts by that column
     /// and leaves the picked row alone, and a click anywhere else picks the row drawn there, or no row at all
     /// where it lands past the last one.

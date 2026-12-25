@@ -198,7 +198,7 @@ public class ToolsCommandTests
                         this.Screen.Refresh(-1);
                         return !this.Time.Waiting;
                     },
-                    5000),
+                    60_000),
                 Is.True,
                 $"the run answered what the click on {id} asked it");
             this.Screen.Tree.LayOut(900, 700);

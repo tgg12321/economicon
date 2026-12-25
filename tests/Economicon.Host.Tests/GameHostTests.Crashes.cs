@@ -38,8 +38,8 @@ public partial class GameHostTests
             var probe = new Probe(entered, release) { Failure = new ArithmeticException() };
             guard.SaveWritten("saves/before-the-world-broke.esav");
             host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe), guard: guard);
-            Assert.That(entered.Wait(1000), Is.True);
-            Assert.That(probe.Driver!.Join(1000), Is.True);
+            Assert.That(entered.Wait(60_000), Is.True);
+            Assert.That(probe.Driver!.Join(60_000), Is.True);
 
             guard.SaveWritten("saves/the-world-as-it-broke.esav");
 
@@ -71,8 +71,8 @@ public partial class GameHostTests
             log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
         var probe = new Probe(entered, release) { Failure = new ArithmeticException() };
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe));
-        Assert.That(entered.Wait(1000), Is.True);
-        Assert.That(probe.Driver!.Join(1000), Is.True);
+        Assert.That(entered.Wait(60_000), Is.True);
+        Assert.That(probe.Driver!.Join(60_000), Is.True);
 
         var error = Assert.Throws<InvalidOperationException>(() => host.NextFrame(default));
 

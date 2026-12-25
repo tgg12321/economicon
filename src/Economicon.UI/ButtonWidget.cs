@@ -27,9 +27,8 @@ public sealed class ButtonWidget
     public string? Submits { get; internal set; }
 
     /// <summary>
-    /// The screen a press on this button opens, as the layout file named it (<see cref="WidgetDef.Opens"/>),
-    /// or null for a button that opens none. A host reads it off the button a press landed on and opens that
-    /// screen; nothing here opens anything, because which bindings the next screen gets is the host's.
+    /// The screen a press on this button asks to be opened (<see cref="WidgetDef.Opens"/>), or null for a
+    /// button that moves nowhere. Read off the widget a press landed on, by whoever owns the screens.
     /// </summary>
     public NamespacedId? Opens { get; init; }
 }

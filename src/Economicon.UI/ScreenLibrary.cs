@@ -45,7 +45,7 @@ public sealed partial class ScreenLibrary
     /// The screens the last load published, by ID, so a tool can list every screen a pack set brings. Empty
     /// until a load without faults has run.
     /// </summary>
-    public ImmutableArray<PackScreen> Screens => _loaded?.Screens ?? [];
+    public ImmutableArray<PackScreen> Screens => Volatile.Read(ref _loaded)?.Screens ?? [];
 
     /// <summary>
     /// Opens <paramref name="screen"/> in <paramref name="tree"/>: every widget of it, under the widget that
@@ -53,6 +53,12 @@ public sealed partial class ScreenLibrary
     /// tree holds this screen's widgets and nothing else and answers <see cref="WidgetTree.Screen"/> with its
     /// ID. <paramref name="face"/> is the font the screen's text is measured and drawn in, at
     /// <paramref name="pixelSize"/> logical pixels.
+    ///
+    /// <para>
+    /// This is <see cref="Build"/> and <see cref="BuiltScreen.Bind"/> in one call, on one thread, which is the
+    /// thread the view model belongs to: the frame's. Building thousands of widgets costs a frame milliseconds, so
+    /// a game opening such a screen while it draws calls the two itself, the first of them off the frame thread.
+    /// </para>
     /// </summary>
     /// <param name="tree">The tree the screen opens in, which this call empties first.</param>
     /// <param name="screen">The <c>pack:name</c> of the screen a load published.</param>
@@ -75,31 +81,12 @@ public sealed partial class ScreenLibrary
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(face);
-        var loaded = _loaded;
-        if (loaded?.Screens.FirstOrDefault(each => each.Id.Equals(screen)) is not { } published)
-        {
-            throw new ArgumentException(
-                $"No load published a screen of ID '{screen}'. Published: {ThePublishedScreens(loaded)}.",
-                nameof(screen));
-        }
 
-        ThrowIfTheBindingsAreOfAnotherViewModel(published, bindings);
-
-        tree.Clear();
-        var widgets = loaded.Widgets.Where(widget => widget.Screen.Equals(screen)).ToArray();
-        var added = AddTheWidgets(tree, widgets, face, pixelSize, bindings);
-
-        // The widget a tooltip is about may be declared after the tooltip itself, so every widget is in the
-        // tree before any of them is told what it is about.
-        foreach (var widget in widgets)
-        {
-            if (widget.BelongsTo is { } about)
-            {
-                _types.TypeOf(widget.Kind)?.BelongsTo(tree, added[widget.Id], added[about]);
-            }
-        }
-
-        tree.NowShowing(screen);
+        // Refused before the tree is emptied, so a screen opened with the wrong bindings leaves the one on view,
+        // and read once, so the screen that is checked is the screen that opens though a load publishes meanwhile.
+        var loaded = Volatile.Read(ref _loaded);
+        PublishedScreen(loaded, screen).ThrowIfTheBindingsAreOfAnotherViewModel(bindings);
+        Built(loaded, tree, screen, face, pixelSize).Bind(bindings);
     }
 
     /// <summary>
@@ -122,110 +109,6 @@ public sealed partial class ScreenLibrary
         }
 
         tree.Clear();
-    }
-
-    // A parent's children must all be added together, because the tree keeps them in one span
-    // (WidgetTree.Add), so the widgets are added holder by holder rather than branch by branch: the screen's
-    // root first, then each widget already added in the order it was added. The screen's widgets are grouped
-    // by their holder once rather than scanned again for each holder, so a screen of thousands of widgets
-    // costs no more per widget to open than a small one (work/m5-layout-files/progress.md, T14). Answers
-    // where each of them went.
-    private Dictionary<NamespacedId, int> AddTheWidgets(
-        WidgetTree tree,
-        PackWidget[] widgets,
-        IFontFace face,
-        int pixelSize,
-        ScreenBindings? bindings)
-    {
-        var added = new Dictionary<NamespacedId, int>(widgets.Length);
-        var (roots, held) = TheWidgetsByTheirHolder(widgets);
-        var toFill = new Queue<(int Into, List<PackWidget> Widgets)>();
-        toFill.Enqueue((WidgetTree.Root, roots));
-        while (toFill.Count > 0)
-        {
-            var (into, children) = toFill.Dequeue();
-            foreach (var widget in children)
-            {
-                var type = _types.TypeOf(widget.Kind);
-                var binding = new WidgetBinding
-                {
-                    Screen = bindings,
-                    Shown = widget.Written.Binding,
-                    Given = widget.Written.Command,
-                    Said = widget.Said,
-                };
-                var at = tree.Add(
-                    into,
-                    widget.Kind,
-                    TheBox(widget.Written),
-                    type?.StateFrom(widget.Written, binding, face, pixelSize),
-                    widget.Written.StyleClass,
-                    widget.Id.ToString());
-                added[widget.Id] = at;
-                type?.Bind(tree, at, binding);
-                if (held.TryGetValue(widget.Id, out var itsOwn))
-                {
-                    toFill.Enqueue((at, itsOwn));
-                }
-            }
-        }
-
-        return added;
-    }
-
-    // The screen's own root widgets, which no widget holds, and every other widget under the widget that
-    // holds it, each group in the order the packs declared them.
-    private static (List<PackWidget> Roots, Dictionary<NamespacedId, List<PackWidget>> Held)
-        TheWidgetsByTheirHolder(PackWidget[] widgets)
-    {
-        var roots = new List<PackWidget>();
-        var held = new Dictionary<NamespacedId, List<PackWidget>>();
-        foreach (var widget in widgets)
-        {
-            if (widget.Holder is not { } holder)
-            {
-                roots.Add(widget);
-                continue;
-            }
-
-            if (!held.TryGetValue(holder, out var its))
-            {
-                its = [];
-                held[holder] = its;
-            }
-
-            its.Add(widget);
-        }
-
-        return (roots, held);
-    }
-
-    // The box the file asked for, checked as the screen was loaded: a width or a height nothing wrote is a
-    // widget asking for none of its own, which is what a zero of WidgetLayout means.
-    private static WidgetLayout TheBox(WidgetDef written) =>
-        new()
-        {
-            Width = (int)(written.Width?.Pixels ?? 0),
-            Height = (int)(written.Height?.Pixels ?? 0),
-        };
-
-    // A screen's widgets were checked against the view model its file names, so building it against another,
-    // or against none at all, would leave names nothing checked: a game wiring the wrong view model to a
-    // screen, or none to a screen written against one, hears about it here rather than when a widget it never
-    // checked turns out to bind nothing. A load that knew the view model only from what a pack declared
-    // (ViewDef) checked the names against that, and still has no value of it to bind.
-    private static void ThrowIfTheBindingsAreOfAnotherViewModel(PackScreen screen, ScreenBindings? bindings)
-    {
-        if (screen.View is null ? bindings is null : screen.View == bindings?.View)
-        {
-            return;
-        }
-
-        throw new ArgumentException(
-            $"Screen '{screen.Id}' is written against view model "
-            + $"'{screen.View?.ToString() ?? "none"}', and these bindings are of "
-            + $"'{bindings?.View.ToString() ?? "none"}'.",
-            nameof(bindings));
     }
 
     private static string ThePublishedScreens(Loaded? loaded) =>

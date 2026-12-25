@@ -101,12 +101,16 @@ public record WidgetDef
     public string? Command { get; init; }
 
     /// <summary>
-    /// The <c>pack:name</c> of the screen a press on this widget opens, for a kind a press reaches, or
-    /// nothing for a widget that opens none. It is what lets a pack with no code of its own add a screen and
-    /// reach it: the screen is one a screen def of the same load declares, and a host reads this off the
-    /// widget a press landed on and opens it (<see cref="ButtonWidget.Opens"/>). Text rather than a
-    /// reference, because a screen def is addressed by its own ID and the loader resolves no reference for it.
+    /// The <c>pack:name</c> of the screen a press on this widget asks to be opened, for a kind that answers
+    /// presses, or nothing for a widget that moves nowhere. A screen no pack of the load declares is a fault
+    /// of the pack. Text rather than a reference, so a pack naming a screen another pack declares resolves
+    /// the same way a widget's own <see cref="Screen"/> does.
     /// </summary>
+    /// <remarks>
+    /// Opening the screen is not the tree's: building one reads the loaded defs and allocates, which belongs
+    /// off the thread that draws (design section 4.2). The tree answers which screen a widget opens
+    /// (<see cref="WidgetTree.ScreenOpenedBy"/>) and whoever owns the screens opens it between frames.
+    /// </remarks>
     public string? Opens { get; init; }
 
     /// <summary>

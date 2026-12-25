@@ -5,13 +5,10 @@ using Economicon.Core;
 
 namespace Economicon.UI;
 
-/// <summary>
-/// The checks over the IDs one layout names another def by: the screen a widget is on, the widget that holds
-/// it, the widget it is about and the screen a press on it opens. Each is a <c>pack:name</c> the load has to
-/// have something for, and each is reported at the field and line that named it. Apart from
-/// <c>ScreenLibrary.Load.cs</c>, which reads the defs, so neither file outgrows the length the guard scan
-/// allows.
-/// </summary>
+// What the names in a layout file turn out to point at, checked once the whole load has been read: a widget
+// is on a screen some pack of the load declares, is held by a widget of that same screen, and a press on it
+// opens a screen that is there. These run over the load by lookup rather than by walking it, so a screen of
+// thousands of widgets costs no more per widget to check than a small one.
 public sealed partial class ScreenLibrary
 {
     // A widget is on a screen a screen def of the same load declares and is held by a widget of that same
@@ -34,6 +31,16 @@ public sealed partial class ScreenLibrary
                     $"'{widget.Screen}' is no screen any pack of this load declares."));
             }
 
+            if (widget.Opens is { } opened && !declared.ContainsKey(opened))
+            {
+                faults.Add(Fault(
+                    def.WhereOf(OpensField) ?? def.Where,
+                    def.Id,
+                    ContentErrorKind.ScreenNotDeclared,
+                    $"'{opened}' is no screen any pack of this load declares, so a press on this widget "
+                        + "would open none."));
+            }
+
             if (widget.Holder is { } holder)
             {
                 ReportAWidgetThatIsNotThere(def, widget, named, holder, HolderField, "held by", faults);
@@ -42,16 +49,6 @@ public sealed partial class ScreenLibrary
             if (widget.BelongsTo is { } about)
             {
                 ReportAWidgetThatIsNotThere(def, widget, named, about, BelongsToField, "about", faults);
-            }
-
-            if (widget.Opens is { } opens && !declared.ContainsKey(opens))
-            {
-                faults.Add(Fault(
-                    def.WhereOf(OpensField) ?? def.Where,
-                    def.Id,
-                    ContentErrorKind.ScreenNotDeclared,
-                    $"'{opens}' is no screen any pack of this load declares, so a press on this widget "
-                        + "would open none."));
             }
         }
     }
@@ -81,5 +78,32 @@ public sealed partial class ScreenLibrary
             faults.Add(Fault(
                 def.WhereOf(field) ?? def.Where, def.Id, ContentErrorKind.WidgetNotOnTheScreen, message));
         }
+    }
+
+    // The load's widgets by the ID their def was written under, and its screens by theirs, so a screen of
+    // thousands of widgets costs no more per widget to check than a small one
+    // (work/m5-layout-files/progress.md, T14). Two defs of one ID are the content database's own fault to
+    // report, so the first of them is kept here, which is the one a walk over the load would have found.
+    private static Dictionary<NamespacedId, PackWidget> TheWidgetsByTheirId(
+        List<(BoundDef Def, PackWidget Widget)> widgets)
+    {
+        var named = new Dictionary<NamespacedId, PackWidget>(widgets.Count);
+        foreach (var (_, widget) in widgets)
+        {
+            named.TryAdd(widget.Id, widget);
+        }
+
+        return named;
+    }
+
+    private static Dictionary<NamespacedId, BoundScreen> TheScreensByTheirId(List<BoundScreen> screens)
+    {
+        var declared = new Dictionary<NamespacedId, BoundScreen>(screens.Count);
+        foreach (var screen in screens)
+        {
+            declared.TryAdd(screen.Screen.Id, screen);
+        }
+
+        return declared;
     }
 }
