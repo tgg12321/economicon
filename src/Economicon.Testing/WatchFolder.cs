@@ -2,14 +2,14 @@
 
 using System.Text;
 
-namespace Economicon.HotReload.Tests;
+namespace Economicon.Testing;
 
 /// <summary>
 /// A new folder under the machine's temporary folder standing in for a content pack a watcher is over,
 /// removed on dispose. A real folder, because the watcher asks the file system whether a path it was told
 /// about is a folder, and because the end-to-end tests put a real save through a real watcher.
 /// </summary>
-internal sealed class WatchFolder : IDisposable
+public sealed class WatchFolder : IDisposable
 {
     private const string Prefix = "economicon-hot-reload-tests-";
 

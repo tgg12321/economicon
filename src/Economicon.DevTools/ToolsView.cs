@@ -79,6 +79,14 @@ internal sealed partial class ToolsView
     [Bound("fault")]
     public partial string Fault { get; set; }
 
+    /// <summary>
+    /// Why the world is still running on the content it had, where a reload of the packs' defs never came
+    /// into use: the engine's own words, with no file and no line, because content the engine refuses a
+    /// reload for loaded cleanly. Nothing at all while the world is on what was last saved.
+    /// </summary>
+    [Bound("kept")]
+    public partial string Kept { get; set; }
+
     /// <summary>Every tunable of the world with its type, range and value, one to a line.</summary>
     [Bound("tunables")]
     public partial string Tunables { get; set; }

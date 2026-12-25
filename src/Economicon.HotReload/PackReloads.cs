@@ -77,8 +77,11 @@ public sealed partial class PackReloads : IDisposable
             WorldSettingsDef.Check);
     }
 
-    /// <summary>How many reloads this run has had, counting those it no longer holds.</summary>
-    public long Recorded => _recorded;
+    /// <summary>
+    /// How many reloads this run has had, counting those it no longer holds. Read from any thread: the thread
+    /// that advances the world writes it as each reload is recorded.
+    /// </summary>
+    public long Recorded => Volatile.Read(ref _recorded);
 
     /// <summary>
     /// Why the world is still running on the content it had, as the last reload that never came into use put
@@ -202,7 +205,7 @@ public sealed partial class PackReloads : IDisposable
 
     private void Record(PackReload reload)
     {
-        _recorded++;
+        Volatile.Write(ref _recorded, _recorded + 1);
         if (_held.Count == _limit)
         {
             _held.RemoveAt(0);

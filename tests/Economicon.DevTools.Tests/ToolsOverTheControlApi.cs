@@ -23,7 +23,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
     internal const int PanelWidth = 900;
 
     /// <summary>The height of that panel.</summary>
-    internal const int PanelHeight = 730;
+    internal const int PanelHeight = 760;
 
     private readonly JsonLinesLog _log;
     private readonly Economicon.Host.GameHost _host;

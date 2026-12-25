@@ -270,6 +270,25 @@ public sealed class ToolsScreen
     }
 
     /// <summary>
+    /// Shows why the world is still running on the content it had, as a reload of the packs' defs that never
+    /// came into use put it (<c>PackReloads.WhyTheWorldKeptItsContent</c>), or clears the message where
+    /// <paramref name="reason"/> is null, which is what a reload the world took leaves behind. Answers
+    /// whether the message changed. A game tells it every frame: told the reason it is already showing, it
+    /// writes nothing and allocates nothing.
+    /// </summary>
+    public bool ShowWhyTheWorldKeptItsContent(string? reason)
+    {
+        var shown = reason ?? string.Empty;
+        if (string.Equals(shown, _view.Kept, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _view.Kept = shown;
+        return true;
+    }
+
+    /// <summary>
     /// Lists the tunables of the world in the panel, one to a line with its type, range and value. The host
     /// reads them; the panel only shows them.
     /// </summary>

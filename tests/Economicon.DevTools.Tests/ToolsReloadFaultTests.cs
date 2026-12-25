@@ -20,6 +20,9 @@ public class ToolsReloadFaultTests
     /// <summary>The widget of the tools' own pack the message is shown in.</summary>
     private const string TheFaultWidget = "economicon.devtools:reload-fault";
 
+    /// <summary>The widget of the tools' own pack the world's own reason is shown in.</summary>
+    private const string TheKeptWidget = "economicon.devtools:reload-kept";
+
     /// <summary>The widget whose wording says which layout the tools are built from.</summary>
     private const string TheConsoleHeading = "economicon.devtools:console-heading";
 
@@ -30,6 +33,13 @@ public class ToolsReloadFaultTests
     private const string TheHeadingClass = "heading";
 
     private const string TheReason = "'#not-a-colour' is no colour";
+
+    /// <summary>
+    /// What the engine's own limits say of a reload of the packs' defs that the running world cannot move to:
+    /// no file and no line, because the content loaded cleanly (<c>ReloadRefusal.Message</c>).
+    /// </summary>
+    private const string TheReasonTheWorldKeptItsContent =
+        "A reload may not add or remove def IDs: 1 added. The world is still running on the content it had.";
 
     [Test]
     public void ShowWhatAReloadReported_AFaultOfARefusedRead_ShowsItsPackFileAndLineAndLeavesTheToolsAsTheyWere()
@@ -101,6 +111,61 @@ public class ToolsReloadFaultTests
                 tools.Screen.Tree.StyleClassOf(widget),
                 Is.EqualTo(TheHeadingClass),
                 "a mod restyles the message as it restyles any other widget of theirs");
+        });
+    }
+
+    [Test]
+    public void ShowWhyTheWorldKeptItsContent_AReasonTheEngineRefusedAReloadFor_ShowsItBesideTheFaultMessage()
+    {
+        using var tools = ToolsOverTheControlApi.Open();
+        tools.Screen.ShowWhatAReloadReported(TheFaultOfAReadThatWasRefused());
+
+        var moved = tools.Screen.ShowWhyTheWorldKeptItsContent(TheReasonTheWorldKeptItsContent);
+        var tree = tools.Ask("ui:tree");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.True, "the reason the tools show moved");
+            Assert.That(TheTextOf(tree, TheKeptWidget), Is.EqualTo(TheReasonTheWorldKeptItsContent));
+            Assert.That(
+                TheTextOf(tree, TheFaultWidget),
+                Does.Contain(TheReason),
+                "and a saved file's own mistake is still on show in its own strip");
+        });
+    }
+
+    [Test]
+    public void ShowWhyTheWorldKeptItsContent_TheWorldOnTheNewContentAfterARefusal_ClearsTheReason()
+    {
+        using var tools = ToolsOverTheControlApi.Open();
+        Assert.That(tools.Screen.ShowWhyTheWorldKeptItsContent(TheReasonTheWorldKeptItsContent), Is.True);
+        Assert.That(TheTextOf(tools.Ask("ui:tree"), TheKeptWidget), Is.Not.Empty, "the refusal is on show");
+
+        var moved = tools.Screen.ShowWhyTheWorldKeptItsContent(null);
+        var tree = tools.Ask("ui:tree");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.True, "a reload the world took cleared it");
+            Assert.That(TheTextOf(tree, TheKeptWidget), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void ShowWhyTheWorldKeptItsContent_TheSameReasonAgain_LeavesItAsItIsAndSaysNothingMoved()
+    {
+        using var tools = ToolsOverTheControlApi.Open();
+        Assert.That(tools.Screen.ShowWhyTheWorldKeptItsContent(TheReasonTheWorldKeptItsContent), Is.True);
+
+        var moved = tools.Screen.ShowWhyTheWorldKeptItsContent(
+            string.Concat(TheReasonTheWorldKeptItsContent.AsSpan(), string.Empty));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.False, "told the same words again, whatever string they arrived in");
+            Assert.That(
+                TheTextOf(tools.Ask("ui:tree"), TheKeptWidget),
+                Is.EqualTo(TheReasonTheWorldKeptItsContent));
         });
     }
 

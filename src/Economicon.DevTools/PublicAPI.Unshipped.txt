@@ -26,6 +26,7 @@ Economicon.DevTools.ToolsScreen.PutOnViewWhatWasBuiltAgain() -> bool
 Economicon.DevTools.ToolsScreen.Refresh(long tick) -> int
 Economicon.DevTools.ToolsScreen.ReportPointerAndGiveWhatIsBound(Economicon.UI.PointerFrame frame) -> int
 Economicon.DevTools.ToolsScreen.ShowWhatAReloadReported(Economicon.Content.ContentError? fault) -> bool
+Economicon.DevTools.ToolsScreen.ShowWhyTheWorldKeptItsContent(string? reason) -> bool
 Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change, System.Action<System.Action!>? inTheBackground = null) -> void
 Economicon.DevTools.ToolsScreen.Tree.get -> Economicon.UI.WidgetTree!
 Economicon.DevTools.TunableChange
