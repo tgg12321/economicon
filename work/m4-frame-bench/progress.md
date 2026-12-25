@@ -3113,3 +3113,8 @@ Run 51740244008, on machines that draw in software. No engine code was at fault 
 - `Saves_OfAWorldSixteenTimesTheSize...` (from `main`): a collection landed in spite of the no-collection region, not
   reproduced here (49 KB allocated of 64 MB). A run with a collection in it is measured again, five at most; the byte
   bound is unchanged. Answering "a collection landed" every time turns it red.
+
+Three more tests on `main` gave up too early on another pull request's hosted run (51743625503) and are steadied here,
+because each could hold up any merge: `WidgetScreen.Settle` draws until no texture is left out of a frame instead of three
+frames; the folder watcher's tests ignore a second report of the write that proved the watcher live; and a reload on the
+thread pool gets 60 seconds instead of 10. What each test asserts is unchanged.
