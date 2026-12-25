@@ -920,3 +920,8 @@ kit's second dependency. The public API files of `Economicon.Content`, `Economic
 - A pack's presentation assembly is not listed with what it declares anywhere on the CLI: `econ content code`
   says it was skipped, because that verb is headless. A verb that lists the screens a pack brings would need
   the same code-before-defs ordering.
+
+## 2026-12-25 - Orchestrator: T8 and T9 swapped back
+The session split T8 and wrote the new half under T8's number, which edits an existing task and stops the autopilot. The original task,
+word for word, is T8 again and open; the half that was built (a pack's presentation side, loaded and shipped in the kit) is **T9** and
+passes. Entries and commits of 2026-12-25 that say T8 mean T9. A split adds a new number and leaves the old text alone.
