@@ -55,6 +55,10 @@ internal sealed class GameThatReportsAMoment : IDisposable
 
     private readonly TheBoxDrawn? _drawn;
 
+    // Whether the simulation may answer the request for a copy of its world. Set, as a simulation that
+    // answers is; reset by HoldTheWorldCopyBack, which is how a test makes a stage that never answers.
+    private readonly ManualResetEventSlim _theWorldMayBeCopied = new(initialState: true);
+
     private InputState? _input;
     private float _mouseX;
     private float _mouseY;
@@ -307,6 +311,10 @@ internal sealed class GameThatReportsAMoment : IDisposable
 
     public void Dispose()
     {
+        // Before anything waits on the simulation's thread: it may be sitting in a copy a test held back,
+        // and a run cannot be stopped while the thread that ticks it is parked in a game's own callback.
+        _theWorldMayBeCopied.Set();
+
         // A frame asks for glyphs, the carry between frames gives the atlas page a write, and the frame
         // after it is what submits that write (see Frame). An atlas released with a write still outstanding
         // would free pixels the GPU is about to read, which the renderer refuses, so the glyphs are run out
@@ -319,6 +327,9 @@ internal sealed class GameThatReportsAMoment : IDisposable
         _host?.Dispose();
         _log?.Dispose();
         _written.Dispose();
+
+        // After the host, which joins the simulation's thread: the handle outlives every thread that waits on it.
+        _theWorldMayBeCopied.Dispose();
     }
 
     // The glyphs of one box of text take a pass or two of the rasterizer, and a PC with little left to give
@@ -349,10 +360,19 @@ internal sealed class GameThatReportsAMoment : IDisposable
         return System.Text.Encoding.UTF8.GetString(_written.GetBuffer(), 0, (int)_written.Position);
     }
 
+    /// <summary>
+    /// Holds the copy of the world back for the rest of the fixture's life, so a request asked for after
+    /// this one never gets the evidence it waits for. The simulation's thread sits in the copy it was asked
+    /// for until the fixture is taken down, which is a stage that has stopped answering and not a stage that
+    /// is merely slow: no number of frames brings the copy in.
+    /// </summary>
+    internal void HoldTheWorldCopyBack() => _theWorldMayBeCopied.Reset();
+
     // The game's own copy of its world, taken on the simulation's thread between two ticks. A real game
     // writes a save here; this one writes the tick it was taken at, which is all any test reads back.
     private StateOfTheMoment CopyTheWorld(long tick)
     {
+        _theWorldMayBeCopied.Wait();
         this.WorldsCopied++;
         return new StateOfTheMoment(
             tick, to => to.Write(System.Text.Encoding.UTF8.GetBytes($"the world at {tick}")), NotCopied: null);

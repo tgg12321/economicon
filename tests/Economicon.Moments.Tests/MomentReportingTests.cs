@@ -19,6 +19,21 @@ namespace Economicon.Moments.Tests;
 [NonParallelizable]
 public class MomentReportingTests
 {
+    /// <summary>
+    /// How many frames a request is given before a test that holds its evidence back waits for it to end. A
+    /// picture is captured within a frame or two and the copy of the world comes at the simulation's next
+    /// boundary, so evidence that was coming has come by here: these frames are what makes the wait that
+    /// follows a statement about evidence that never came, and not about evidence that came late.
+    /// </summary>
+    private const int FramesEvidenceWouldHaveArrivedIn = 16;
+
+    /// <summary>
+    /// The wait a request whose evidence is held back is given: long enough that a stage which answers at
+    /// all has answered, short enough to stay in the fast tier. What fails the request is the stage that is
+    /// never coming, not a wait too short for one that is.
+    /// </summary>
+    private static readonly TimeSpan LongEnoughForAStageThatAnswers = TimeSpan.FromMilliseconds(200);
+
     private string _reports = string.Empty;
 
     [SetUp]
@@ -251,13 +266,22 @@ public class MomentReportingTests
     /// stage it failed at, and leaves nothing behind. A later press still gets a report, so one stage that
     /// stopped answering does not end reporting for the run.
     /// </summary>
+    /// <remarks>
+    /// The simulation is held back rather than merely being given a wait too short to answer in: a short
+    /// wait fails the request only where the report's own thread reaches it before the frame and the capture
+    /// have handed their evidence over, which is a race the PC decides. Held back, the copy of the world is
+    /// never coming, and the frames pumped before the wait are what proves it - evidence that was on its way
+    /// would have arrived in them.
+    /// </remarks>
     [Test]
     public void TheReport_OfARequestWhoseEvidenceNeverCame_IsFailedNamingTheStage()
     {
         using var game = new GameThatReportsAMoment(
-            _reports, new MomentReportLimits { EvidenceWait = TimeSpan.FromMilliseconds(1) });
+            _reports, new MomentReportLimits { EvidenceWait = LongEnoughForAStageThatAnswers });
+        game.HoldTheWorldCopyBack();
 
         game.Press(game.TheReportKey);
+        game.Frames(FramesEvidenceWouldHaveArrivedIn);
         game.FramesUntilTheReportEnds();
 
         var failed = game.Reporting.TheReport;
