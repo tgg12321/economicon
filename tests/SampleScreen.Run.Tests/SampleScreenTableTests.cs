@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -149,6 +150,23 @@ internal sealed class SampleScreenTableTests
     /// Notches towards the player move the rows on show down the publication: the table lays out another page
     /// of the same ten thousand rows and copies none of them, and its row total does not move.
     /// </summary>
+    /// <summary>
+    /// And the store behind those rows answers a state query, so an agent can read what the simulation holds
+    /// without the screen at all (.claude/rules/visibility.md, <i>new state is queryable</i>).
+    /// </summary>
+    [Test]
+    public void StateQuery_TheEntriesStore_ReadsTheNumberOfTheFirstRowAndOfTheLast()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(StateRead("samplescreen:entries/0/0"), Is.Zero);
+            Assert.That(
+                StateRead(
+                    FormattableString.Invariant($"samplescreen:entries/{SampleScreenModule.DefaultEntries - 1}/0")),
+                Is.EqualTo(SampleScreenModule.DefaultEntries - 1));
+        });
+    }
+
     [Test]
     public void ScrollBy_TheTableById_MovesItsFirstVisibleRowInTheNextTree()
     {
@@ -227,6 +245,18 @@ internal sealed class SampleScreenTableTests
             Assert.That(after[2], Is.Not.EqualTo(before[2]), "the reading moved with the tick");
             Assert.That(_view.ShownEntryTick, Is.EqualTo(1), "the tick the second publication was of");
         });
+    }
+
+    // One field of the entries store as a state query answers it, read out of the world by the same reader
+    // econ inspect and the control API answer with.
+    private long StateRead(string field)
+    {
+        Assert.That(StateQuery.ReasonItIsNotAQuery(field, out var query), Is.Null);
+        using var answer = new MemoryStream();
+        WorldStateJson.Write(_world, query, StateLimits.Of(8, 64).FirstPage, answer);
+        answer.Position = 0;
+        using var read = JsonDocument.Parse(answer);
+        return read.RootElement.GetProperty("value").GetInt64();
     }
 
     private string[] TheFirstRowsCells()

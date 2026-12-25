@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Text;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -129,13 +130,13 @@ internal static class SampleScreenRun
         // the screen's button gives, carrying the one step a click orders.
         host.Commands.Add(
             StepAction, SampleScreenModule.StepCommand, static payload => payload.WriteInt64(OneStep));
-        DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
+        var ui = DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
         if (arguments.Show)
         {
-            DrawUntilClosed(host);
+            ui = DrawUntilClosed(host);
         }
 
-        var report = ReportOf(arguments, content, packs, host, view);
+        var report = ReportOf(arguments, content, packs, host, view, ui);
         if (arguments.Capture is { } file && report.Complete)
         {
             Write(host, file, arguments, report);
@@ -349,14 +350,15 @@ internal static class SampleScreenRun
     // Draws the frames the line asked for and on until a publication at or past the tick asked for has
     // reached the screen. No frame waits for one: each lays out and draws what has arrived (design section
     // 4.2), which is the policy a shown window keeps too.
-    private static void DrawUntilTheScreenShowsTheTickAsked(
+    private static PassReport DrawUntilTheScreenShowsTheTickAsked(
         GameHost host, ScreenView view, SampleScreenArguments arguments, TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
         var drawn = 0;
+        PassReport ui;
         do
         {
-            host.NextFrame(Background);
+            ui = TheInterfacePassOf(host.NextFrame(Background));
             drawn++;
         }
         while ((drawn < arguments.Frames || view.ShownTick is not { } shown || shown < arguments.Tick)
@@ -366,20 +368,33 @@ internal static class SampleScreenRun
         // The picture is read back off the GPU after the last frame, so a capture waits for that frame to
         // finish and its report describes a finished frame: the same frame the picture came from.
         host.WaitForFrame();
+        return ui;
     }
+
+    // The interface pass of one frame, kept as a value: a frame report's passes are a span over the host's
+    // own buffer and the next frame writes over it.
+    private static PassReport TheInterfacePassOf(FrameReport frame) => frame.Passes[(int)RenderPass.Ui];
 
     // A shown window draws on until it is closed. NextFrame pumps the events, so closing and resizing are the
     // host's own lifetime handling and nothing this program repeats.
-    private static void DrawUntilClosed(GameHost host)
+    private static PassReport DrawUntilClosed(GameHost host)
     {
+        var ui = new PassReport(RenderPass.Ui, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
         while (!host.StopRequested)
         {
-            host.NextFrame(Background);
+            ui = TheInterfacePassOf(host.NextFrame(Background));
         }
+
+        return ui;
     }
 
     private static SampleScreenReport ReportOf(
-        SampleScreenArguments arguments, string content, PackSet packs, GameHost host, ScreenView view) =>
+        SampleScreenArguments arguments,
+        string content,
+        PackSet packs,
+        GameHost host,
+        ScreenView view,
+        PassReport ui) =>
         new(ContentRootOf(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             view.Screen?.ToString() ?? arguments.Screen,
@@ -391,7 +406,17 @@ internal static class SampleScreenRun
             arguments.Tick,
             view.ShownTick,
             host.GpuBackend,
-            host.Report.ToJson());
+            host.Report.ToJson(),
+            TheInterfaceFrameOf(view, ui));
+
+    // What the last frame of interface cost, as the engine writes it. Read after the last frame and never on
+    // the frame path, as every other part of the report is.
+    private static string TheInterfaceFrameOf(ScreenView view, PassReport ui)
+    {
+        using var written = new MemoryStream();
+        UiFrameReportJson.Write(UiFrameReport.Of(view.Tree, ui), written);
+        return Encoding.UTF8.GetString(written.ToArray());
+    }
 
     // The picture, and the report beside it under the picture's own name, so a run leaves the two together
     // while stdout still carries the report for whoever watches the program itself. Both are read off the GPU

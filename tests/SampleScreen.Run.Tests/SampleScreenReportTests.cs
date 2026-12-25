@@ -14,6 +14,10 @@ public class SampleScreenReportTests
 {
     private const string HostReport = "{\"hostFrame\":4,\"responseFrame\":null}";
 
+    private const string UiReport =
+        "{\"widgetsLaidOut\":5,\"glyphRunsRebuilt\":2,\"rowsLaidOut\":15,\"rowsDrawn\":15,"
+        + "\"uiDrawCalls\":1,\"hitTests\":0,\"focusedWidget\":-1}";
+
     private static readonly string[] ThePackLoaded = ["samplescreen"];
 
     [Test]
@@ -65,5 +69,6 @@ public class SampleScreenReportTests
             RequestedTick: 0,
             PublicationTick: publicationTick,
             GpuBackend: "direct3d12",
-            Host: HostReport);
+            Host: HostReport,
+            Ui: UiReport);
 }

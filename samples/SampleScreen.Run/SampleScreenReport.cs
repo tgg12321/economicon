@@ -28,6 +28,12 @@ namespace SampleScreen.Run;
 /// draw, instance and glyph counts and the pumped and response frames of injected input. Nested whole so the
 /// run adds nothing to it and nothing of it is lost, which is where what a frame cost is read.
 /// </param>
+/// <param name="Ui">
+/// The last frame of interface as the engine wrote it: the widgets and rows it laid out again, the rows it
+/// drew, the glyph runs it rebuilt, its draw calls, its hit tests and the focused widget. Nested whole, the
+/// host's report beside it, which is where a frame of a ten-thousand-row table is read to have worked on the
+/// rows on show and no others.
+/// </param>
 internal sealed record SampleScreenReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
@@ -40,7 +46,8 @@ internal sealed record SampleScreenReport(
     long RequestedTick,
     long? PublicationTick,
     string? GpuBackend,
-    string Host)
+    string Host,
+    string Ui)
 {
     // The tree's own root and the one widget the smallest screen the packs can declare holds: a screen that
     // opened with nothing of its own is a screen the run did not draw.
@@ -86,9 +93,11 @@ internal sealed record SampleScreenReport(
 
             json.WriteString("gpuBackend", this.GpuBackend);
 
-            // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
+            // Both reports are already JSON: written raw, so the run neither reads them nor reshapes them.
             json.WritePropertyName("host");
             json.WriteRawValue(this.Host);
+            json.WritePropertyName("ui");
+            json.WriteRawValue(this.Ui);
             json.WriteEndObject();
         }
 
