@@ -173,7 +173,20 @@ public sealed class ScreenView
             return refusal;
         }
 
-        var widget = this.Tree.WidgetOf(id);
+        this.Press(this.Tree.WidgetOf(id));
+        return refusal;
+    }
+
+    /// <summary>
+    /// Gives whatever command the widget a press landed on was bound to and opens the screen its layout
+    /// named, which is what a press asks the game for. Run between frames, by whoever owns the screen: a
+    /// click by widget ID and a press the window's own pointer or keyboard made both come through here, so
+    /// one press does one thing however the player made it.
+    /// </summary>
+    /// <param name="widget">The widget the press landed on, as the tree numbers it.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="widget"/> is no widget of this screen.</exception>
+    public void Press(int widget)
+    {
         _bound.Clicked(this.Tree, widget);
 
         // A press on a button whose layout named a screen opens that screen, which is what lets a pack with
@@ -183,8 +196,6 @@ public sealed class ScreenView
         {
             this.Open(opens);
         }
-
-        return refusal;
     }
 
     /// <summary>

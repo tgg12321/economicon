@@ -19,7 +19,7 @@ public class SampleScreenReportTests
         "{\"widgetsLaidOut\":5,\"glyphRunsRebuilt\":2,\"rowsLaidOut\":15,\"rowsDrawn\":15,"
         + "\"uiDrawCalls\":1,\"hitTests\":0,\"focusedWidget\":-1}";
 
-    private static readonly string[] ThePackLoaded = ["samplescreen"];
+    private static readonly string[] ThePacksLoaded = ["economicon.ui", "samplescreen"];
 
     [Test]
     public void ToJson_OfARunThatDrewTheScreen_NamesTheScreenTheWidgetsTheTickAndWhatTheFramesCost()
@@ -36,7 +36,7 @@ public class SampleScreenReportTests
             Assert.That(json.GetProperty("capture").GetString(), Is.EqualTo("screen.png"));
             Assert.That(
                 json.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
-                Is.EqualTo(ThePackLoaded));
+                Is.EqualTo(ThePacksLoaded));
             Assert.That(json.GetProperty("host").GetProperty("hostFrame").GetInt64(), Is.EqualTo(4));
         });
     }
@@ -135,7 +135,7 @@ public class SampleScreenReportTests
         int widgets, long? publicationTick, TextFrameReport? text = null) =>
         new(
             ContentRoot: "beside-the-program",
-            Packs: ["samplescreen"],
+            Packs: ["economicon.ui", "samplescreen"],
             Variant: "base",
             Screen: "samplescreen:main",
             Widgets: widgets,
@@ -143,6 +143,7 @@ public class SampleScreenReportTests
             Width: 320,
             Height: 180,
             Scale: "1/1",
+            TakesTheWindowsInput: false,
             Frames: 4,
             RequestedTick: 0,
             PublicationTick: publicationTick,

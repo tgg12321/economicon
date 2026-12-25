@@ -48,3 +48,6 @@ static SampleScreen.Presentation.SampleScreenPacks.BasePackIn(string! content) -
 static SampleScreen.Presentation.SampleScreenPacks.ModPackIn(string! content) -> string!
 static SampleScreen.Presentation.SampleScreenPacks.RootsFor(bool modded, string! content) -> System.Collections.Immutable.ImmutableArray<string!>
 static SampleScreen.Presentation.SampleScreenPacks.LoadOrderFor(bool modded) -> System.Collections.Immutable.ImmutableArray<string!>
+const SampleScreen.Presentation.SampleScreenPacks.NavigationPackId = "economicon.ui" -> string!
+static SampleScreen.Presentation.SampleScreenPacks.NavigationPackIn(string! content) -> string!
+SampleScreen.Presentation.ScreenView.Press(int widget) -> void

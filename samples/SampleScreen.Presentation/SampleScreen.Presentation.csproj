@@ -30,6 +30,11 @@
     <ProjectReference Include="../SampleScreenPack/SampleScreenPack.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The engine's own navigation keys, which ship as an ordinary data pack: the screen is walked by the
+         keyboard because the sample names this folder in its load order, and a mod or a player patches those
+         keys like any other pack's. The whole folder comes over, as the mod's files below do. -->
+    <Content Include="../../packs/economicon.ui/**/*" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/economicon.ui/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The sample's data mod, which carries no code, so no project builds it and nothing else would put it
          beside the program. It ships from here, with the code that draws the screen, because everything that
          draws it needs it: the program and the tests over the modded screen alike. -->

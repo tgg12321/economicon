@@ -30,6 +30,11 @@ namespace SampleScreen.Run;
 /// <c>numerator/denominator</c>: the display's scale times the player's. Reported because the same screen at
 /// the same number of logical units comes out at three different sizes, and this is what says which.
 /// </param>
+/// <param name="TakesTheWindowsInput">
+/// Whether the window's own mouse, wheel, keys and typed text reach the screen, which is true of a windowed
+/// run and false of one drawing a picture or driven by a client. Reported because a person at the window has
+/// no other way to be seen using the screen: an agent reads this to know the connection is set.
+/// </param>
 /// <param name="Frames">How many frames the run drew.</param>
 /// <param name="RequestedTick">The earliest tick the run was asked to show.</param>
 /// <param name="PublicationTick">The tick the last frame's lines came from, or null if none had arrived.</param>
@@ -61,6 +66,7 @@ internal sealed record SampleScreenReport(
     int Width,
     int Height,
     string Scale,
+    bool TakesTheWindowsInput,
     int Frames,
     long RequestedTick,
     long? PublicationTick,
@@ -133,6 +139,7 @@ internal sealed record SampleScreenReport(
             json.WriteNumber("width", this.Width);
             json.WriteNumber("height", this.Height);
             json.WriteString("scale", this.Scale);
+            json.WriteBoolean("takesTheWindowsInput", this.TakesTheWindowsInput);
             json.WriteNumber("frames", this.Frames);
             json.WriteNumber("requestedTick", this.RequestedTick);
             if (this.PublicationTick is { } tick)

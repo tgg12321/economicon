@@ -2,13 +2,15 @@
 
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 
 namespace SampleScreen.Run;
 
 /// <summary>
-/// The engine's view, screen, widget, theme and style def types, registered here as a game's own host
+/// The engine's view, screen, widget, theme and style def types and the input binding def type, registered
+/// here as a game's own host
 /// registers them: the
 /// engine's presentation assemblies hold no static field of their own, so the program that loads the content
 /// is what names them. It brings def types and nothing else.
@@ -38,5 +40,10 @@ internal sealed class ScreenDefsModule : IModule
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ScreenDefs.Default);
         defTypes.Add<ThemeDef>(ThemeLibrary.ThemeDefType, ScreenDefs.Default);
         defTypes.Add<StyleDef>(ThemeLibrary.StyleDefType, ScreenDefs.Default);
+
+        // And the keys a player walks the screen by, which ship as an ordinary data pack: the def type is the
+        // platform library's, which no simulation module may reference, so the program that draws the screen
+        // registers it as it does the presentation def types above.
+        defTypes.Add<InputBindingDef>(InputBindings.DefType, KeyDefs.Default);
     }
 }

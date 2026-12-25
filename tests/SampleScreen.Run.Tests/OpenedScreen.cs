@@ -3,6 +3,7 @@
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 using Microsoft.Extensions.Logging;
@@ -34,7 +35,8 @@ internal sealed class OpenedScreen : IDisposable
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(modded, SampleScreenRun.BesideTheProgram);
-        var (screens, themes) = SampleScreenRun.TheScreensOf(_packs);
+        this.Keys = new InputBindings();
+        var (screens, themes) = SampleScreenRun.TheScreensOf(_packs, this.Keys);
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(_packs, fonts);
@@ -69,6 +71,9 @@ internal sealed class OpenedScreen : IDisposable
 
     /// <summary>The screen as a frame lays it out, which a test reads and drives.</summary>
     public ScreenView View { get; }
+
+    /// <summary>The keys the loaded packs bind, which say what each key of the keyboard means.</summary>
+    public InputBindings Keys { get; }
 
     /// <summary>The world the screen's publications come out of.</summary>
     public World World { get; }

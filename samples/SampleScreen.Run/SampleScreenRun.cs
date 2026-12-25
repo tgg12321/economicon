@@ -9,6 +9,7 @@ using Economicon.Core.Jobs;
 using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Net;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Samples;
 using Economicon.Session;
@@ -121,10 +122,7 @@ internal static class SampleScreenRun
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(arguments.Modded, content);
-        var (screens, themes) = TheScreensOf(packs);
-        // Before the host: a name no pack publishes is a mistake in the line, and a machine that can make
-        // no device would otherwise report rendering as what failed and hide it.
-        var screenId = TheScreenAsked(arguments, screens);
+        var (keys, screens, themes, screenId) = WhatThePacksSay(packs, arguments);
         var (fonts, font, glyphs) = TheTextOf(packs, log);
         using var host = TheHost(log, arguments);
         var view = TheViewOf(screens, themes, screenId, fonts, font, host);
@@ -150,15 +148,62 @@ internal static class SampleScreenRun
         // the screen's button gives, carrying the one step a click orders.
         host.Commands.Add(
             StepAction, SampleScreenModule.StepCommand, static payload => payload.WriteInt64(OneStep));
+
+        // And after the command map, because a press the window's pointer makes gives that command: the
+        // window's own input now reaches the screen over the engine's one connection, and the sample's own
+        // code of it is this line and the press it runs between frames.
+        var windowInput = TheWindowsInputOn(view, keys, arguments, host);
         var ui = DrawOnTheWayTheLineAsked(
-            host, view, screen, glyphWork, served, arguments, clock, longestWait, error);
-        var report = ReportOf(arguments, content, packs, host, view, screen, ui);
+            host, view, screen, glyphWork, served, windowInput, arguments, clock, longestWait, error);
+        var report = ReportOf(arguments, content, packs, host, view, screen, windowInput, ui);
         if (arguments.Capture is { } file && report.Complete)
         {
             Write(host, file, arguments, report);
         }
 
         return report;
+    }
+
+    // Everything the packs say that the run is composed from, all read before the host: the keys, the screens
+    // and the look, and which screen the line asked for. Before the host because a name no pack publishes is
+    // a mistake in the line, and a machine that can make no device would otherwise report rendering as what
+    // failed and hide it. The keys are read for a run with a window, which is the only run a person is at: a
+    // picture and a driven run answer no keyboard, so neither pays for reading the bindings.
+    private static (InputBindings? Keys, ScreenLibrary Screens, ThemeLibrary Themes, NamespacedId Screen)
+        WhatThePacksSay(PackSet packs, SampleScreenArguments arguments)
+    {
+        var keys = arguments.Window ? new InputBindings() : null;
+        var (screens, themes) = TheScreensOf(packs, keys);
+        return (keys, screens, themes, TheScreenAsked(arguments, screens));
+    }
+
+    // The window's input on the screen, for the one kind of run a person is at, and nothing at all for a
+    // picture or a driven run: those answer no pointer and no keyboard, and a pointer reported into a picture
+    // would hover whatever the window says it sits over before any mouse has moved.
+    //
+    // The screen is laid out once here, before the first frame: the pointer is reported before a frame draws
+    // and is tested against the boxes the last layout gave, which the engine asks a screen's owner to see to
+    // (ScreenInput, "Lay the screen out first"). Every frame lays it out again at the size that frame is.
+    //
+    // The keys are the load's own and not the host's, because the screen a run was asked for is checked
+    // against the packs before the host exists: this run keeps no player settings, so the host's own
+    // bindings hold nothing and refuse a rebinding anyway.
+    private static WindowInput? TheWindowsInputOn(
+        ScreenView view, InputBindings? keys, SampleScreenArguments arguments, GameHost host)
+    {
+        if (keys is null)
+        {
+            return null;
+        }
+
+        view.Tree.LayOut(arguments.Width, arguments.Height, arguments.Scale);
+
+        // The owner's own clock, which is what a hover and a double click on this screen are measured
+        // against: no world's time and no tick reaches a screen.
+        var since = Stopwatch.StartNew();
+        var input = new WindowInput(view, keys, new InMemoryClipboard(), () => since.ElapsedMilliseconds);
+        input.TakeTheInputOf(host);
+        return input;
     }
 
     // A capture is one picture of one tick, so its simulation stands still on the tick the line named:
@@ -292,16 +337,22 @@ internal static class SampleScreenRun
     /// <summary>The look the sample's pack declares, which a later pack patches the colours of.</summary>
     public static NamespacedId ScreenTheme => new("samplescreen:plain");
 
-    // Reads the screens and the look the packs declare, as any game reads its content: the defs are bound and
-    // checked here, on the thread that opened the packs, before any frame. Both stages run over the one load,
-    // so a style class a layout names is checked against the styles of the same packs.
-    internal static (ScreenLibrary Screens, ThemeLibrary Themes) TheScreensOf(PackSet packs)
+    // Reads the screens, the look and the keys the packs declare, as any game reads its content: the defs are
+    // bound and checked here, on the thread that opened the packs, before any frame. Every stage runs over
+    // the one load, so a style class a layout names is checked against the styles of the same packs. The keys
+    // are read into <paramref name="keys"/> for a run that answers a keyboard, and left unread for one that
+    // draws a picture and answers nothing.
+    internal static (ScreenLibrary Screens, ThemeLibrary Themes) TheScreensOf(
+        PackSet packs, InputBindings? keys = null)
     {
         IModule[] modules = [new ScreenDefsModule()];
         var screens = new ScreenLibrary(new WidgetTypes(), ScreenView.ViewModels());
         var themes = new ThemeLibrary();
-        var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), themes.Load, screens.Load);
+        var defTypes = ModuleDefTypes.Of(modules);
+        var values = ModuleRuleValues.Of(modules);
+        var load = keys is null
+            ? ContentLoad.Of(packs, defTypes, values, themes.Load, screens.Load)
+            : ContentLoad.Of(packs, defTypes, values, keys.Load, themes.Load, screens.Load);
         if (!load.Ok)
         {
             throw new InvalidOperationException(
@@ -440,6 +491,7 @@ internal static class SampleScreenRun
         ScreenView view,
         DrawnScreen screen,
         GlyphWorkThread glyphWork,
+        WindowInput? windowInput,
         SampleScreenArguments arguments,
         CaptureClock? clock,
         TimeSpan longestWait)
@@ -455,12 +507,13 @@ internal static class SampleScreenRun
         for (var tick = 0; clock is { } held && tick < arguments.Tick; tick++)
         {
             held.RunOnTo(tick);
-            DrawUntilTheScreenCatchesUp(host, screen, glyphWork, tick, frames: 1, view, waited, longestWait);
+            DrawUntilTheScreenCatchesUp(
+                host, screen, glyphWork, windowInput, tick, frames: 1, view, waited, longestWait);
         }
 
         clock?.RunOnTo(arguments.Tick);
         var ui = DrawUntilTheScreenCatchesUp(
-            host, screen, glyphWork, arguments.Tick, arguments.Frames, view, waited, longestWait);
+            host, screen, glyphWork, windowInput, arguments.Tick, arguments.Frames, view, waited, longestWait);
         RefuseAGlyphPassThatFailed(glyphWork);
 
         // The picture is read back off the GPU after the last frame, so a capture waits for that frame to
@@ -490,6 +543,7 @@ internal static class SampleScreenRun
         GameHost host,
         DrawnScreen screen,
         GlyphWorkThread glyphWork,
+        WindowInput? windowInput,
         long tick,
         int frames,
         ScreenView view,
@@ -502,6 +556,9 @@ internal static class SampleScreenRun
         {
             ui = TheInterfacePassOf(host.NextFrame(Background));
             drawn++;
+
+            // Between frames, which is where opening a screen and reading the loaded defs belong.
+            _ = windowInput?.PressWhatWasClicked();
 
             // The frame asks for the glyphs it could not draw and goes on; a later frame draws them once the
             // thread that rasterizes them and carries their page to the GPU has caught up.
@@ -555,16 +612,17 @@ internal static class SampleScreenRun
         DrawnScreen screen,
         GlyphWorkThread glyphWork,
         ServedScreen? served,
+        WindowInput? windowInput,
         SampleScreenArguments arguments,
         CaptureClock? clock,
         TimeSpan longestWait,
         TextWriter error)
     {
         var ui = DrawUntilTheScreenShowsTheTickAsked(
-            host, view, screen, glyphWork, arguments, clock, longestWait);
+            host, view, screen, glyphWork, windowInput, arguments, clock, longestWait);
         if (arguments.Show)
         {
-            return DrawUntilClosed(host, glyphWork);
+            return DrawUntilClosed(host, glyphWork, windowInput);
         }
 
         // A run folder and a screen to serve are asked for by the same option, so the screen is there
@@ -623,12 +681,16 @@ internal static class SampleScreenRun
 
     // A shown window draws on until it is closed. NextFrame pumps the events, so closing and resizing are the
     // host's own lifetime handling and nothing this program repeats.
-    private static PassReport DrawUntilClosed(GameHost host, GlyphWorkThread glyphWork)
+    private static PassReport DrawUntilClosed(
+        GameHost host, GlyphWorkThread glyphWork, WindowInput? windowInput)
     {
         var ui = new PassReport(RenderPass.Ui, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
         while (!host.StopRequested)
         {
             ui = TheInterfacePassOf(host.NextFrame(Background));
+
+            // Between frames, which is where opening a screen and reading the loaded defs belong.
+            _ = windowInput?.PressWhatWasClicked();
             glyphWork.Wake();
         }
 
@@ -643,6 +705,7 @@ internal static class SampleScreenRun
         GameHost host,
         ScreenView view,
         DrawnScreen screen,
+        WindowInput? windowInput,
         PassReport ui) =>
         new(SampleScreenPacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
@@ -653,6 +716,7 @@ internal static class SampleScreenRun
             arguments.Width,
             arguments.Height,
             TheScaleAsked(arguments),
+            windowInput is not null,
             (int)host.Report.HostFrame,
             arguments.Tick,
             view.ShownTick,
