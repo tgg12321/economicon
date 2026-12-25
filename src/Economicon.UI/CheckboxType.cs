@@ -74,6 +74,43 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
         }
     }
 
+    protected internal override BoundKind? ShowsBoundValue => BoundKind.Truth;
+
+    protected internal override object? StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        return new CheckboxWidget(written.Text ?? "", face, pixelSize);
+    }
+
+    protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        var box = tree.StateOf<CheckboxWidget>(widget);
+        binding.Shows(box);
+        binding.Says(box.Label);
+    }
+
+    protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
+        tree.StateOf<CheckboxWidget>(widget).Label.Text;
+
+    protected internal override bool IsEnabled(WidgetTree tree, int widget) =>
+        tree.StateOf<CheckboxWidget>(widget).Enabled;
+
+    /// <summary>
+    /// Reports whether the box is on, and the property it shows when a view model bound one. The label is
+    /// already what the widget says.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var checkbox = tree.StateOf<CheckboxWidget>(widget);
+        state.Write("checked", checkbox.Checked);
+        if (checkbox.BoundTo is { } property)
+        {
+            state.Write("bound", property);
+        }
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<CheckboxWidget>(widget).Enabled;
 

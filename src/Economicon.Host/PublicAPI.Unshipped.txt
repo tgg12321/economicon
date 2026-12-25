@@ -8,7 +8,6 @@ Economicon.Host.GameHost.CompletedFrameTime(long frame) -> System.TimeSpan
 Economicon.Host.GameHost.Dispose() -> void
 Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
 Economicon.Host.GameHost.Fences.set -> void
-Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1) -> void
 Economicon.Host.GameHost.GpuBackend.get -> string?
 Economicon.Host.GameHost.GpuDevice.get -> string?
 Economicon.Host.GameHost.Injection.get -> Economicon.Platform.InjectedInput!
@@ -25,7 +24,6 @@ Economicon.Host.GameHost.Report.get -> Economicon.Host.HostFrameReport!
 Economicon.Host.GameHost.RequestStop() -> void
 Economicon.Host.GameHost.Resize(int width, int height) -> void
 Economicon.Host.GameHost.Size.get -> (int Width, int Height)
-Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0) -> void
 Economicon.Host.GameHost.StopRequested.get -> bool
 Economicon.Host.GameHost.Tick.get -> long
 Economicon.Host.GameHost.TryReadSpeed(out int ticksPerSecond, out long scheduledTick) -> bool
@@ -91,3 +89,53 @@ Economicon.Host.GameHost.TryReadStep(out long tick) -> bool
 Economicon.Host.GameHost.WaitForEveryPicture() -> void
 Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null) -> void
 Economicon.Host.GameHost.TextInputStarted.get -> bool
+Economicon.Host.GameHost.SimulationPasses.get -> long
+Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0, Economicon.Reports.CrashGuard? guard = null) -> void
+Economicon.Host.HowTheLastRunEnded
+Economicon.Host.HowTheLastRunEnded.<Clone>$() -> Economicon.Host.HowTheLastRunEnded!
+Economicon.Host.HowTheLastRunEnded.Badly.get -> bool
+Economicon.Host.HowTheLastRunEnded.Badly.init -> void
+Economicon.Host.HowTheLastRunEnded.Deconstruct(out bool Badly, out string? Report, out string? LastGoodSave) -> void
+Economicon.Host.HowTheLastRunEnded.Equals(Economicon.Host.HowTheLastRunEnded? other) -> bool
+Economicon.Host.HowTheLastRunEnded.HowTheLastRunEnded(bool Badly, string? Report, string? LastGoodSave) -> void
+Economicon.Host.HowTheLastRunEnded.LastGoodSave.get -> string?
+Economicon.Host.HowTheLastRunEnded.LastGoodSave.init -> void
+Economicon.Host.HowTheLastRunEnded.Report.get -> string?
+Economicon.Host.HowTheLastRunEnded.Report.init -> void
+override Economicon.Host.HowTheLastRunEnded.Equals(object? obj) -> bool
+override Economicon.Host.HowTheLastRunEnded.GetHashCode() -> int
+override Economicon.Host.HowTheLastRunEnded.ToString() -> string!
+static Economicon.Host.HowTheLastRunEnded.TheRunBefore(System.Collections.Immutable.ImmutableArray<Economicon.Reports.RunThatDidNotEnd!> runs) -> Economicon.Host.HowTheLastRunEnded!
+static Economicon.Host.HowTheLastRunEnded.Well.get -> Economicon.Host.HowTheLastRunEnded!
+static Economicon.Host.HowTheLastRunEnded.operator !=(Economicon.Host.HowTheLastRunEnded? left, Economicon.Host.HowTheLastRunEnded? right) -> bool
+static Economicon.Host.HowTheLastRunEnded.operator ==(Economicon.Host.HowTheLastRunEnded? left, Economicon.Host.HowTheLastRunEnded? right) -> bool
+Economicon.Host.GameHost.UsePlayerSettings(Economicon.Platform.EngineSettings! settings, Economicon.Platform.SettingsFile? file = null) -> void
+Economicon.Host.ViewFrame.InterfaceScalePercent.get -> int
+Economicon.Host.ViewFrame.SizeInWindowUnits.get -> (int Width, int Height)
+Economicon.Host.GameHost.ListDisplays() -> Economicon.Platform.Display[]!
+Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false) -> void
+Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer) -> bool
+Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer, Economicon.Audio.SoundDevice! device) -> bool
+Economicon.Host.HostFrameReport.Sound.get -> Economicon.Host.SoundFrame?
+Economicon.Host.SoundFrame
+Economicon.Host.SoundFrame.BlocksMixed.get -> long
+Economicon.Host.SoundFrame.BlocksMixed.init -> void
+Economicon.Host.SoundFrame.Deconstruct(out int VoicesPlaying, out long VoicesRefused, out long BlocksMixed, out long FramesPlayed, out int FramesAhead, out long Underruns) -> void
+Economicon.Host.SoundFrame.Equals(Economicon.Host.SoundFrame other) -> bool
+Economicon.Host.SoundFrame.FramesAhead.get -> int
+Economicon.Host.SoundFrame.FramesAhead.init -> void
+Economicon.Host.SoundFrame.FramesPlayed.get -> long
+Economicon.Host.SoundFrame.FramesPlayed.init -> void
+Economicon.Host.SoundFrame.SoundFrame() -> void
+Economicon.Host.SoundFrame.SoundFrame(int VoicesPlaying, long VoicesRefused, long BlocksMixed, long FramesPlayed, int FramesAhead, long Underruns) -> void
+Economicon.Host.SoundFrame.Underruns.get -> long
+Economicon.Host.SoundFrame.Underruns.init -> void
+Economicon.Host.SoundFrame.VoicesPlaying.get -> int
+Economicon.Host.SoundFrame.VoicesPlaying.init -> void
+Economicon.Host.SoundFrame.VoicesRefused.get -> long
+Economicon.Host.SoundFrame.VoicesRefused.init -> void
+override Economicon.Host.SoundFrame.GetHashCode() -> int
+static Economicon.Host.SoundFrame.operator !=(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
+static Economicon.Host.SoundFrame.operator ==(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
+~override Economicon.Host.SoundFrame.Equals(object obj) -> bool
+~override Economicon.Host.SoundFrame.ToString() -> string

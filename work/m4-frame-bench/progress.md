@@ -2930,6 +2930,195 @@ frames, then 8 measured, 6 of them while the refill's glyphs came back".
   thread open deliberately (`MeshUploadTests`, `TextureUploadTests`, `PresentationSwitchTests`,
   `PackMaterialTests`), where the span is a backstop against a hang and not the thing asserted.
 
+## 2026-12-25: T19 - a waiting control is bounded by what the simulation did, not by how long it took
+
+**What changed.** `DrivenTicks.PumpUntil`, the wait every control of a hosted run goes through (pause, resume,
+step, run-to, state hash), gave up when the run reached no new tick for five seconds. A paused run reaches no
+tick by definition, so for pause, resume and a state hash the only thing holding that wait was a span of clock,
+and on this PC with the owner's own programs on it the acknowledgement missed the span twice in the T16 session.
+The wait is now bounded by the simulation's own work:
+
+- `GameHost.SimulationPasses` (new, public) counts the passes the simulation thread has made of its loop with
+  everything its client had queued answered. One `Volatile.Write` on that thread per pass, written where the
+  pass has just answered the batch it read.
+- `PumpUntil` refuses on **64 passes** with no answer and no new tick - every control is answered on the first
+  pass that reads it, a step on the pass that runs its last tick, so 64 is a wide margin over the one or two a
+  healthy run needs, and a pass that began before the request was queued cannot be held against it.
+- A new tick still counts as progress beside it, so a `run-to` over many ticks is never refused for its length.
+- A **30 second** wall-clock backstop remains for the one thing nothing the client drives can bound: a
+  simulation that makes no pass at all, because the PC never runs the thread or because it is inside a tick
+  that will not end. Each refusal says which of the two it caught.
+
+The decision is A20 in questions.md (what bounds the wait, with the frames-drawn option rejected because the
+frame thread and the simulation thread starve separately).
+
+**A second test of the same fixture, fixed here.** Ten loaded runs found
+`HostControlTests.Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom` red once
+(`Expected: greater than 7, But was: 7`). Its guard - that the world had published a later tick by the time the
+file was written - was read off whichever frames the capture's own wait happened to draw, and a file written
+before the first of them leaves the host's report standing at the tick the picture was taken of. The test now
+draws one frame of its own before reading the report; the behaviour it asserts (`ShownTick` is the tick the
+pixels came from) is untouched. T19's notes called this one fixed in the T16 session: that fix made the
+publishing thread's first publication certain, which is necessary but not sufficient - the report still needed
+a frame of the test's own to be read on.
+
+**Tests.**
+- `DrivenTicksTests.Step_WhenTheWorldCannotAdvance_IsRefusedForWhatTheSimulationDidAndNotForHowLongItTook`:
+  a world whose session never advances, stepped from a pause. **Fails when the bound is reverted** - run
+  against the old code it read "the run never finished the step: it reached no new tick for five seconds" and
+  took 5 s; against the new code the whole fixture of 8 takes 2 s.
+- `DrivenTicksTests.Step_WhenTheSimulationThreadStopsRunningAtAll_IsRefusedAsAThreadThatIsNotRunning`
+  (`[Category("Slow")]`, 30 s): a world whose tick never ends once the test freezes it, so the loop makes no
+  further pass. Proves the backstop is what catches a thread that is not running, and that the message says so.
+- The screenshot fix was probed: with the capture's wait made to draw no frames (`WaitForEveryPicture` before
+  the loop, reverted after), the test passes with the new frame and fails with
+  `Expected: greater than 7, But was: 7` without it - the same failure the loaded run produced.
+
+**The runs (acceptance items 2 and 3).** All inside the agent job (processors 16-31), with 16 to 20 busy
+processes of my own on those same processors and the owner's programs besides; the fast check reported other
+programs using 34 % and then 85 % of the PC.
+
+- `HostControlTests`, **ten runs in a row after the fixes: all 26 green**, 13.8 s to 27.8 s per run.
+- Before the screenshot fix, the same fixture under the same load: 15 runs, **2 red**, both that one test.
+- `pwsh -NoProfile -File scripts/check.ps1` under load, **twice in a row: GREEN in 491.3s and GREEN in 155.6s**
+  (the first with 20 burners beside it). Green again unloaded at 111.6 s, 163.0 s and 168.0 s across the
+  session's commits.
+- `dotnet test ... --filter "DrivenTicksTests|HostControlTests"`: 35 green in 51 s (the 30 s slow test included).
+
+**What I looked at, beyond the tests.** A real hosted run served out of a run folder
+(`Economicon.RenderSmoke --host --control`) and driven through `econ call`: `world:tick` (tick 1100, 4500 frames
+drawn), `world:pause` (1553), `world:step` (1554), `world:state-hash` (`e4f564b215f1ab88`), `world:run-to` to a
+past tick (refused, "a world only runs forward"), `world:resume`, then a pause at 1768 and `world:run-to 2000`,
+which answered exactly 2000 after 232 ticks through the new bound, and `host:stop`. Every one of those answers
+came through `PumpUntil`.
+
+**Decisions and one fix of my own.** The first version of the refusal passed both messages to one helper, which
+built them on every pass of the wait - an allocation per frame on the frame thread. The messages are now built
+inside the throw (commit `9cac4918`). Chose a counter on the host over a counter in the client: the client
+cannot see whether the simulation ran.
+
+**Notes for review this task adds.** `src/Economicon.Host/PublicAPI.Unshipped.txt` gains
+`GameHost.SimulationPasses.get`: a control client in another assembly has to see the simulation's progress to
+bound its wait by it, and the host is where that progress is known.
+
+**Follow-ups noticed.**
+- `WaitForTheFile` (the screenshot wait) is the last five-second span of clock in `DrivenTicks`. It waits on a
+  capture thread writing a file, which the client cannot drive; bounding it by frames completed, or by the
+  host's own count of captures in flight, would make it load-proof the same way. Not reached by T19's tests.
+- CI has run nothing on this branch since 2026-12-23 (its last three runs are two failures at
+  T3-era commits and one cancelled by the hosted queue). The full check has since been green twice
+  locally (T18). `gh workflow list` is outside the allowed set, so whether the workflow is disabled is the
+  owner's to check before the pull request.
+
+## 2026-12-24 - Quiet window 8: the combined scene meets its budget in every pass; T16 passes (orchestrator)
+
+**Conditions.** 22:34 to 22:50, owner away 8.5 hours, no game, every other agent frozen, 1 % of the PC in use, inside
+the agent job (16 logical processors), Release, Direct3D 12, 2560x1440. The whole nine-row acceptance, the build before
+the sprite change (`06120295`) and this branch (`c2c79659`) in turn, three passes each.
+
+| | before | after |
+|---|---|---|
+| `frame-load` median, ms | 4.931 / 4.568 / 4.605 | 3.918 / 3.980 / 3.948 |
+| `frame-load` 99th percentile, ms (limit 6.9) | 6.882 / 6.547 / 6.635 | 5.613 / 5.592 / 5.602 |
+| `sprites-load` median, ms | 3.173 / 2.909 / 2.976 | 2.231 / 2.239 / 2.204 |
+| `art-load` median, ms | 3.322 / 2.947 / 2.971 | 2.323 / 2.228 / 2.238 |
+| exit code | 1 / 0 / 1 | **0 / 0 / 0** |
+
+No other scene is slower beyond its tolerance (the largest change is `text-load`'s 99th percentile, 1.75-1.82 to
+1.78-1.85 ms).
+
+**The same work and the same picture.** Every sprite, mesh, glyph and draw count of the measured frames is equal, bar one
+digit of the tick readout in one of the old build's runs (20,003 UI sprites against 20,002). `sprites-load`, `art-load`,
+`mesh-load` and `mesh-upload` are the same pixels between the builds. `frame-load`'s picture is not, and the reason is when
+it is taken: the new build's setup ends after 12 frames instead of 14, so its picture is host frame 10,765 instead of
+10,767 and every moving sprite stands two steps earlier. The tiles, tints and what lies over what are the same.
+
+This answers Q20. Next is T15's last line, the full check, on this branch with `main` merged in.
+
+**The merge of `main` (same day).** Sound, player settings and crash reports came in. `SamplePacks` now lists the sound
+packs too, so the sample program and `frame-load` go on opening one and the same list; the frame's submission is a method
+of its own because the merged one passed the length limit.
+
+## 2026-12-24 - T15 passes: the full check is green with `main` merged in (orchestrator)
+
+`check.ps1 -Full` on `goal/m4-frame-bench` with `main` (`cb31560b`) merged: GREEN in 915.7 s, run with
+`ECONOMICON_CI_TIMEOUT_SCALE=3` because five other agents were building. The run before it was red twice over: the
+combined scene read the sample's sound packs without the audio defs' types (`FrameLoad.Setup` now registers
+`AudioDefsModule`), and three two-minute Release builds inside tests ran out of time on the busy PC; all pass alone.
+
+Quiet window 8's timings are of this branch before the merge. The merged build is timed again in the next quiet window
+and its numbers are added here.
+
+Notes for review: `RecordedWithNoShape` went from 67 to 68 because `main` recorded `engine:sound-frame` without a shape;
+no baseline was changed. The two "skips a test" notes are the assembly list gaining `Economicon.Audio`, not a skip.
+
+## 2026-12-25 - Adversary round 2: SHIP, both round 1 findings closed
+
+The fast gate was green on the goal branch before the round: `pwsh -NoProfile -File scripts/check.ps1` GREEN in
+913.0 s at `5a497e30` (build 190.3 s, fast tests 710.7 s, guard scan 11.9 s, the PC busy with five other agents), with
+19 notes for review, each already given a reason in this file. `check.ps1 -Full` was green earlier the same evening with
+`main` merged in (the "T15 passes" entry). The adversary ran the fast gate itself in its own worktree at `567b03b7`:
+GREEN in 416.3 s, with the same notes.
+
+This round only confirmed round 1's two fixes, as the workflow asks of a second round; it swept nothing new.
+
+### Verdict
+
+**SHIP.** No findings. Both of round 1's findings are closed, each with a committed test the adversary saw go red when
+the fix was reverted.
+
+- **Finding 1 (the mod's scene missing from the acceptance inventory) - CLOSED.** `PresentationAcceptance` takes the
+  caller's drawn scenes, puts them in `RequiredScenes` and measures them after the engine's eight;
+  `benchmarks/baselines.jsonl:62` holds `presentation-acceptance:testmod-floor-frame` (median 44,900 ns). Five fast-tier
+  tests guard it, among them
+  `TestModPresentationBenchTests.Scenarios_TheAcceptanceHandedTheModsScene_MeasureTheModsFloorBesideTheHeaviestWorld`.
+  Deleting the caller loop from `Scenarios()` turned 3 of the 5 red; dropping the caller's names from `RequiredScenes`
+  turned that named test red on its own.
+- **Finding 2 (the GPU wait judged as CPU work on the three host-driven scenes) - CLOSED.** All four constructions of
+  `FrameEvidence` in `src/` now go through one builder, `FrameEvidence.Of` (FrameEvidence.cs:62), which copies
+  `WaitedForAFrameInFlight` from the report. `JudgedFrameWaitTests.MeasuredFrames_WithOneFrameInFlight_CarryTheRenderersWaitOntoTheirEvidence`
+  covers one case per host-driven scene (`frame-load`, `heaviest-world`, `host-40`); zeroing the wait again in all three
+  files turned all three cases red.
+
+### What the round also checked in the diff since round 1 (`ef710384..HEAD`)
+
+- No check was weakened: no `[Ignore]`, `[Explicit]` or `Assert.Inconclusive`, and no new suppression from this goal
+  (the two `UnconditionalSuppressMessage` lines are `Economicon.Reports`, which came in with `main`).
+- No budget raised and no baseline rewritten: `benchmarks/baselines.jsonl` has two insertions and no deletion or change
+  (`engine:sound-frame` from `main`, and T15's row). Nothing in `quality/`, `global.json`, `Directory.Build.*` or
+  `.editorconfig` changed; the CI changes are the four solution filters gaining the new projects and `nightly.yml`
+  dropping its `nightly-try/**` trigger.
+- The new caller-scene parameter and `Program.Run` overload both default to no caller scenes, which is what the `econ`
+  binary passes, so the engine's own acceptance is unchanged.
+
+The adversary's worktree was removed; this branch was untouched by the round.
+
+## 2026-12-24 - Quiet window 9: the merged build meets every budget too (orchestrator)
+
+23:36 to 23:43, owner away, every agent paused, 3 % of the PC in use, inside the agent job (16 logical processors). This
+branch with `main` merged in (sound, player settings, crash reports), the whole acceptance three times: exit 0 each time.
+`frame-load` read a median of 3.928 / 3.928 / 3.936 ms and a 99th percentile of 5.602 / 5.687 / 5.689 ms, against 6.9 ms.
+
+## 2026-12-25 - The pull request's first run was red: four tests on hosted machines (orchestrator)
+
+Run 51740244008, on machines that draw in software. No engine code was at fault and no limit of the scenes changed.
+
+- `HeaviestWorld_WhileATickIsHeldOpen...`: the tick was held before a frame had shown a publication (the first 512 frames
+  keep none), and on ARM the one-minute hold ran out while the frames were drawn. The test now draws a warm-up's worth of
+  frames inside the hold before it notes what is on screen, and holds for 30 minutes; disposing the load ends it.
+- `FrameLoadGpu_AtTheAcceptancesSize...` and `FrameLoad_OverItsMeasuredWindow...`: 91 frames of a refill against 64. A
+  hand-driven loop draws as fast as it can, so a frame count there says how busy the glyph thread's core was. Both now
+  run until the refill is over, and the second fails when it never is. The 64-frame limit stays where it means something:
+  the scene still fails its own benchmark pass over it (`WhatTheResourceWorkSays`).
+- `Saves_OfAWorldSixteenTimesTheSize...` (from `main`): a collection landed in spite of the no-collection region, not
+  reproduced here (49 KB allocated of 64 MB). A run with a collection in it is measured again, five at most; the byte
+  bound is unchanged. Answering "a collection landed" every time turns it red.
+
+Three more tests on `main` gave up too early on another pull request's hosted run (51743625503) and are steadied here,
+because each could hold up any merge: `WidgetScreen.Settle` draws until no texture is left out of a frame instead of three
+frames; the folder watcher's tests ignore a second report of the write that proved the watcher live; and a reload on the
+thread pool gets 60 seconds instead of 10. What each test asserts is unchanged.
+
 ## 2026-12-25: the two lightest rows are judged on their limits only (Q17 answered)
 A scene can now say its times are too small to be read against a baseline
 (`BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline`), carried through `MeasuredAs`, so a mod's scene says

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Render;
 using Economicon.Sim;
@@ -43,6 +44,10 @@ internal sealed class BindLoad : IDisposable
 
     // The columns a row shows: the entity it is, and every value it carries.
     private const int Columns = BindLoadModule.ValuesPerEntity + 1;
+
+    // Long enough that only a session that never gets there runs it out: 10 seconds ran out once on a slow
+    // hosted Windows machine. Nothing is measured over this wait, so it is no budget.
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(60);
 
     private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
     private readonly MetricSampler _metrics = new(8);
@@ -96,7 +101,12 @@ internal sealed class BindLoad : IDisposable
             new FixedAdvanceFace(),
             PixelSize);
         _tree = new WidgetTree();
-        _tree.Add(WidgetTree.Root, _tree.KindFor(WidgetTree.Table), new WidgetLayout { Grow = 1 }, _table);
+        _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Table),
+            new WidgetLayout { Grow = 1 },
+            _table,
+            id: "bound-table");
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold. One more row than the
@@ -294,9 +304,10 @@ internal sealed class BindLoad : IDisposable
 
     private static void Until(Func<bool> done)
     {
-        if (!SpinWait.SpinUntil(done, 10000))
+        if (!SpinWait.SpinUntil(done, GiveUpAfter))
         {
-            throw new TimeoutException("The bind-load session failed to reach the requested state.");
+            throw new TimeoutException(FormattableString.Invariant(
+                $"The bind-load session failed to reach the requested state within {GiveUpAfter}."));
         }
     }
 

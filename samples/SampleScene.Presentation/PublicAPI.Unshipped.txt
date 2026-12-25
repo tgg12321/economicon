@@ -45,13 +45,15 @@ SampleScene.Presentation.SceneView.Handover.get -> Economicon.Sim.PublicationHan
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
 SampleScene.Presentation.SceneView.Readiness.get -> SampleScene.Presentation.SceneReadiness
-SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look) -> void
 SampleScene.Presentation.SceneView.SendGlyphsToTheGpu() -> int
 SampleScene.Presentation.SceneView.ShownTick.get -> long?
 SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.TextReport.get -> Economicon.UI.TextFrameReport
 const SampleScene.Presentation.SamplePacks.BasePackId = "sample" -> string!
 const SampleScene.Presentation.SamplePacks.DataModId = "sample.mod" -> string!
+const SampleScene.Presentation.SamplePacks.EngineAudioPackId = "economicon.audio" -> string!
+const SampleScene.Presentation.SamplePacks.SoundModId = "sample.sound.mod" -> string!
+const SampleScene.Presentation.SamplePacks.SoundPackId = "sample.sound" -> string!
 const SampleScene.Presentation.SamplePacks.SceneLookPackId = "sample.scene" -> string!
 const SampleScene.Presentation.SamplePacks.SceneModId = "sample.scene.mod" -> string!
 override SampleScene.Presentation.SceneLook.Equals(object? obj) -> bool
@@ -83,3 +85,46 @@ static SampleScene.Presentation.SceneView.TickFont.get -> Economicon.Core.Namesp
 static SampleScene.Presentation.SceneView.TickPixels.get -> int
 ~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
 ~override SampleScene.Presentation.SceneReadiness.ToString() -> string
+SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look, SampleScene.Presentation.SceneSounds? sounds = null) -> void
+SampleScene.Presentation.SettingsScreen
+SampleScene.Presentation.SettingsScreen.Click(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+SampleScene.Presentation.SettingsScreen.NextFrame(int widthInPixels, int heightInPixels, float displayScale) -> void
+SampleScene.Presentation.SettingsScreen.SettingsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.Platform.PlayerSettings! settings, Economicon.Platform.EngineSettings! engine, Economicon.UI.IFontFace! face, int pixelSize) -> void
+SampleScene.Presentation.SettingsScreen.Tree.get -> Economicon.UI.WidgetTree!
+SampleScene.Presentation.SettingsScreenView
+SampleScene.Presentation.SettingsScreenView.ChooseBorderlessFullscreen() -> void
+SampleScene.Presentation.SettingsScreenView.ChooseMaximized() -> void
+SampleScene.Presentation.SettingsScreenView.ChooseWindowed() -> void
+SampleScene.Presentation.SettingsScreenView.DisplayInForce.get -> string!
+SampleScene.Presentation.SettingsScreenView.DisplayInForce.set -> void
+SampleScene.Presentation.SettingsScreenView.Give(int command) -> void
+SampleScene.Presentation.SettingsScreenView.InterfaceScaleInForce.get -> string!
+SampleScene.Presentation.SettingsScreenView.InterfaceScaleInForce.set -> void
+SampleScene.Presentation.SettingsScreenView.ScaleTheInterface(long percent) -> bool
+SampleScene.Presentation.SettingsScreenView.SettingsScreenView(Economicon.Platform.PlayerSettings! settings, Economicon.Platform.EngineSettings! engine) -> void
+SampleScene.Presentation.SettingsScreenView.ShowOnTheNextDisplay() -> void
+SampleScene.Presentation.SettingsScreenView.ShowWhatIsInForce() -> void
+SampleScene.Presentation.SettingsScreenView.Text(int property) -> string!
+SampleScene.Presentation.SettingsScreenView.VersionOf(int property) -> int
+SampleScene.Presentation.SettingsScreenView.WindowModeInForce.get -> string!
+SampleScene.Presentation.SettingsScreenView.WindowModeInForce.set -> void
+const SampleScene.Presentation.SettingsScreen.ScaleField = "sample.settings:interface-scale-field" -> string!
+static SampleScene.Presentation.SettingsScreen.Screen.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SettingsScreen.View.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SettingsScreenView.BoundCommandNames.get -> string!
+static SampleScene.Presentation.SettingsScreenView.BoundPropertyNames.get -> string!
+static SampleScene.Presentation.SettingsScreenView.BoundViewName.get -> string!
+static SampleScene.Presentation.SettingsScreenView.ColumnsOf(int property) -> int
+static SampleScene.Presentation.SettingsScreenView.KindOf(int property) -> Economicon.UI.BoundKind
+static SampleScene.Presentation.SettingsScreenView.TryCommandNamed(string! name, out int command) -> bool
+static SampleScene.Presentation.SettingsScreenView.TryPropertyNamed(string! name, out int property) -> bool
+SampleScene.Presentation.SceneSounds
+SampleScene.Presentation.SceneSounds.Dispose() -> void
+SampleScene.Presentation.SceneSounds.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+SampleScene.Presentation.SceneSounds.Mixer.get -> Economicon.Audio.Mixer!
+SampleScene.Presentation.SceneSounds.PlayTheChime() -> Economicon.Audio.Voice
+SampleScene.Presentation.SceneSounds.PlayTheTheme() -> Economicon.Audio.Voice
+SampleScene.Presentation.SceneSounds.SceneSounds(Economicon.Content.ContentLookup! packs) -> void
+const SampleScene.Presentation.SceneSounds.Voices = 8 -> int
+static SampleScene.Presentation.SceneSounds.Chime.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneSounds.Theme.get -> Economicon.Core.NamespacedId

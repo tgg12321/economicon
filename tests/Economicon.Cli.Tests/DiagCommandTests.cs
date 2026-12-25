@@ -343,7 +343,7 @@ public class DiagCommandTests
             Assert.That(exitCode, Is.EqualTo(UsageError));
             Assert.That(
                 error.ToString(),
-                Does.StartWith("Usage: econ diag [--json] [--runs <folder>] [--threads <count>]. Got: econ diag ").And.Contain(unknown[^1]));
+                Does.StartWith("Usage: econ diag [--json] [--reports <folder>] [--runs <folder>] [--threads <count>]. Got: econ diag ").And.Contain(unknown[^1]));
             Assert.That(output.ToString(), Is.Empty);
             Assert.That(runs.Runs(), Is.Empty);
         });

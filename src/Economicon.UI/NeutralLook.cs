@@ -76,6 +76,9 @@ public static class NeutralLook
     /// <summary>The ink the axis labels beside the plot are drawn in.</summary>
     public static Rgba PlotLabels => new(180, 180, 180, 255);
 
+    /// <summary>The ink a chart draws a series or a bar in when neither it nor the theme says.</summary>
+    public static Rgba PlotInk => Text;
+
     /// <summary>The fill of the header of the column a table is sorted by.</summary>
     public static Rgba SortedHeader => new(72, 72, 72, 255);
 

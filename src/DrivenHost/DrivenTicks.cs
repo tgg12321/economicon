@@ -30,6 +30,17 @@ internal sealed class DrivenTicks
     // static field of its own (PresentationArchitectureTests), and the sample compiles this.
     private const int PatienceSeconds = 5;
 
+    // How many passes of the simulation's own loop a waiting control is given before it decides the run is
+    // not answering. Every control is answered on the first pass that reads it and a step on the pass that
+    // runs its last tick, so this is a wide margin over the one or two a healthy run needs; a pass that
+    // began before the request was queued may miss it, which is why one pass is never enough to refuse on.
+    private const int PassesWithoutAnAnswer = 64;
+
+    // How long a waiting control is given while the simulation's loop makes no pass at all before it decides
+    // the thread is not going to run. Only a backstop against a hang: a thread the PC never schedules, or one
+    // inside a tick that will not end. Long enough that no load on this machine reaches it.
+    private const int StarvedSeconds = 30;
+
     private readonly GameHost _host;
     private readonly FrameIntervals _frames;
     private readonly Rgba _clear;
@@ -223,10 +234,9 @@ internal sealed class DrivenTicks
             frames.ReadWhatHasCompleted();
         }
 
-        if (capture.Picture.Failure is not null)
-        {
-            throw new IOException($"the screenshot at {path} could not be written.", capture.Picture.Failure);
-        }
+        // The capture tells of its file just before it frees its place, so an answer sooner than this could have
+        // the next screenshot refused; and it is this wait that throws a picture that could not be written.
+        _host.WaitForEveryPicture();
 
         return new Screenshotted(
             capture.Picture,
@@ -317,12 +327,33 @@ internal sealed class DrivenTicks
         return boundary;
     }
 
+    // Neither message is built unless it is thrown: this runs on the frame thread, once per frame a control
+    // waits through, and a frame allocates nothing.
+    private static void RefuseARunThatIsNotAnswering(string what, long passesWithoutAnAnswer, TimeSpan sinceAPass)
+    {
+        if (passesWithoutAnAnswer > PassesWithoutAnAnswer)
+        {
+            throw new InvalidOperationException(
+                $"the run never {what}: its simulation went round its loop {passesWithoutAnAnswer} times "
+                + "without answering, and reached no new tick while it did.");
+        }
+
+        if (sinceAPass > TimeSpan.FromSeconds(StarvedSeconds))
+        {
+            throw new InvalidOperationException(
+                $"the run never {what}: its simulation made no pass of its loop for {StarvedSeconds} seconds, "
+                + "so the thread it runs on is not running.");
+        }
+    }
+
     // Frames and event pumping go on while a control waits: the request runs on the frame thread between
     // frames, so drawing here is what keeps a window alive and responsive through a pause or a long run-to.
     private void PumpUntil(Func<bool> answered, string what)
     {
-        var waited = Stopwatch.StartNew();
+        var sinceAPass = Stopwatch.StartNew();
         var seen = _host.Tick;
+        var passes = _host.SimulationPasses;
+        var answeredNothingSince = passes;
         while (!answered())
         {
             if (_host.StopRequested)
@@ -331,17 +362,21 @@ internal sealed class DrivenTicks
             }
 
             Draw(_clear);
+            if (_host.SimulationPasses != passes)
+            {
+                passes = _host.SimulationPasses;
+                sinceAPass.Restart();
+            }
+
+            // A tick is the other thing a step waits on: reaching one is progress, and the passes it took
+            // to get there are not held against the next one.
             if (_host.Tick != seen)
             {
                 seen = _host.Tick;
-                waited.Restart();
+                answeredNothingSince = passes;
             }
 
-            if (waited.Elapsed > TimeSpan.FromSeconds(PatienceSeconds))
-            {
-                throw new InvalidOperationException(
-                    $"the run never {what}: it reached no new tick for five seconds.");
-            }
+            RefuseARunThatIsNotAnswering(what, passes - answeredNothingSince, sinceAPass.Elapsed);
         }
     }
 }

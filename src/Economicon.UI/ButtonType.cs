@@ -53,6 +53,41 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         }
     }
 
+    protected internal override bool GivesACommand => true;
+
+    protected internal override object? StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        return new ButtonWidget(written.Text ?? "", face, pixelSize);
+    }
+
+    protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        binding.Gives(tree, widget);
+        binding.Says(tree.StateOf<ButtonWidget>(widget).Label);
+    }
+
+    protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
+        tree.StateOf<ButtonWidget>(widget).Label.Text;
+
+    protected internal override bool IsEnabled(WidgetTree tree, int widget) =>
+        tree.StateOf<ButtonWidget>(widget).Enabled;
+
+    /// <summary>
+    /// Reports whether the button is being pressed right now, and the command a click on it gives when a
+    /// view model bound one. The label is already what the widget says, so it is not reported twice.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        state.Write("pressed", tree.IsPressed(widget));
+        if (tree.StateOf<ButtonWidget>(widget).Submits is { } command)
+        {
+            state.Write("command", command);
+        }
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Enabled;
 

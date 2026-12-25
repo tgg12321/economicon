@@ -13,13 +13,23 @@
   <ItemGroup>
     <!-- The control wiring both this program and the sample serve a game host with, compiled into each of
          them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
+    <Compile Include="../DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
     <Compile Include="../DrivenHost/HostControl.cs" Link="HostControl.cs" />
     <Compile Include="../DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
+    <!-- And the screen half of that serve, with the face its test screen is laid out in: a game host showing
+         a screen answers the UI methods out of these (work/m5-ui-control/progress.md, T7). -->
+    <Compile Include="../DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
+    <Compile Include="../DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.Render/Economicon.Render.csproj" />
+    <!-- The check's own screen, which is what the UI control methods read and drive. A program may reach
+         presentation; no headless or simulation assembly may (PresentationArchitectureTests). -->
+    <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
   </ItemGroup>
 </Project>

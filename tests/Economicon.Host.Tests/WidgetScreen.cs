@@ -43,6 +43,11 @@ internal sealed class WidgetScreen : IDisposable
     // differs from the one before it because the screen answered and for no other reason.
     private const int SettlingFrames = 3;
 
+    // How long a screen may go on leaving something out because its texture is still on its way to the GPU:
+    // a machine that draws in software took more than the settling frames to carry the one the boxes are
+    // drawn from, and read a black picture. Only a texture that never arrives waits this out.
+    private static readonly TimeSpan TexturesGiveUpAfter = TimeSpan.FromSeconds(30);
+
     private readonly JsonLinesLog _log = new(Stream.Null, world: 0, LogLevel.Warning);
 
     // The keys the screen used over a frame and whether a field is being typed in, which is the whole of
@@ -70,6 +75,7 @@ internal sealed class WidgetScreen : IDisposable
     private int _drawnLastFrameCount = -1;
     private int _atMilliseconds;
     private UiFrameReport _frame;
+    private int _spritesSkipped;
 
     /// <summary>
     /// A host showing the screen <paramref name="build"/> puts in the tree, which answers the widget the
@@ -140,13 +146,25 @@ internal sealed class WidgetScreen : IDisposable
         return Encoding.UTF8.GetString(json.ToArray());
     }
 
-    /// <summary>Frames of nothing, so what the next frame changes is the test's own doing.</summary>
+    /// <summary>
+    /// Frames of nothing, until one drew everything it was given, so what the next frame changes is the test's
+    /// own doing.
+    /// </summary>
     public void Settle()
     {
         for (var frame = 0; frame < SettlingFrames; frame++)
         {
             Frame();
         }
+
+        var everythingDrawn = _spritesSkipped == 0 || SpinWait.SpinUntil(
+            () =>
+            {
+                Frame();
+                return _spritesSkipped == 0;
+            },
+            TexturesGiveUpAfter);
+        Assert.That(everythingDrawn, Is.True, "every texture of the screen reached the GPU");
     }
 
     /// <summary>The colour of one pixel of the last picture the host submitted.</summary>
@@ -503,6 +521,7 @@ internal sealed class WidgetScreen : IDisposable
         _host.WaitForFrame();
         Assert.That(_host.Report.HostFrame, Is.EqualTo(before + 1), "the frame pumped");
         _frame = UiFrameReport.Of(_tree, render.Passes[(int)RenderPass.Ui]);
+        _spritesSkipped = render.SpritesSkipped;
         _host.ReadPixels(_pixels);
     }
 

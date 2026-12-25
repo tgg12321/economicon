@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 
 namespace Economicon.UI;
 
@@ -11,6 +12,11 @@ namespace Economicon.UI;
 /// </summary>
 internal sealed class ListType() : WidgetType(WidgetTree.List)
 {
+    // The field a fault about the rows' height points at, as a layout file writes it.
+    private const string RowHeightField = "rowHeight";
+
+    private const string BindingField = "binding";
+
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var rows = tree.StateOf<ListWidget>(widget);
@@ -42,6 +48,48 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
 
     // A click on a list picks a row, so the list answers the pointer rather than letting the click fall
     // through to the container behind it, whether or not the click lands on a row.
+    protected internal override BoundKind? ShowsBoundValue => BoundKind.Rows;
+
+    // Always one: a list shows the one column its rows have, so rows of several are a table's.
+    protected internal override int? ColumnsShown(WidgetDef written) => 1;
+
+    protected internal override void ReportWhatItCannotUse(WrittenWidget written)
+    {
+        if (written.Written.Binding is null)
+        {
+            written.Report(
+                BindingField,
+                ContentErrorKind.MissingField,
+                "A list reads its rows from a view model's list property, so it is written with a "
+                    + $"'{BindingField}' naming one. A list bound to none has no rows to show.");
+        }
+
+        written.ReportASizeItCannotUse(
+            RowHeightField,
+            written.Written.RowHeight,
+            1,
+            "A list lays every row out at one height, so it is written with how high a row is.");
+    }
+
+    protected internal override object StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        return new ListWidget(binding.Rows(), (int)written.RowHeight!.Pixels, face, pixelSize);
+    }
+
+    /// <summary>
+    /// Reports the row the list has picked, as a row of its source and not a place on the screen, how many
+    /// rows that source holds, and where the rows are scrolled to.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var list = tree.StateOf<ListWidget>(widget);
+        state.Write("selectedRow", list.SelectedRow);
+        state.Write("rowCount", list.Rows.RowCount);
+        state.Write("scrollOffset", list.ScrollOffset);
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
 
     // One stop of the keyboard's own, not one per row: the arrow keys move through the rows inside it.
@@ -56,6 +104,11 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     protected internal override bool TakeTheWheel(
         WidgetTree tree, int widget, int notches, int stepInLogicalUnits) =>
         tree.StateOf<ListWidget>(widget).TakeTheWheel(notches, stepInLogicalUnits);
+
+    protected internal override bool Scrolls(WidgetTree tree, int widget) => true;
+
+    protected internal override WidgetRows RowsOf(WidgetTree tree, int widget) =>
+        tree.StateOf<ListWidget>(widget).TheRowsItShows();
 
     protected internal override bool StartLayout(WidgetTree tree, int widget)
     {

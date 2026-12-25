@@ -6,7 +6,7 @@ namespace Economicon.UI;
 /// The <c>engine:line-chart</c> kind: one <see cref="LineChartWidget"/>, which works its plot, its axes and
 /// its series out from the box the layout gave it as it is written into the draw list.
 /// </summary>
-internal sealed class LineChartType() : WidgetType(WidgetTree.LineChart)
+internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
 {
     // A chart is a leaf that takes the box its container gives it: there is nothing of it to lay out, and no
     // glyph run is laid out again until it draws.
@@ -27,6 +27,17 @@ internal sealed class LineChartType() : WidgetType(WidgetTree.LineChart)
 
     // A chart answers the pointer only to fill its note with the reading under it: one that was given no
     // note, or has drawn nothing yet, leaves the pointer to whatever is behind it.
+    /// <summary>
+    /// Reports how many series the chart holds and how many points they hold between them, which is what
+    /// says whether a chart an agent reads is empty because nothing was published or because nothing is drawn.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var chart = tree.StateOf<LineChartWidget>(widget);
+        state.Write("series", chart.SeriesCount);
+        state.Write("points", PointsHeldBy(chart));
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget)
     {
         ArgumentNullException.ThrowIfNull(tree);
@@ -52,5 +63,18 @@ internal sealed class LineChartType() : WidgetType(WidgetTree.LineChart)
         }
 
         return false;
+    }
+
+    // Added up over the series rather than kept by the chart: a chart holds a handful of series, and a count
+    // kept beside them would be another thing a series' own Fill and Append had to keep right.
+    private static long PointsHeldBy(LineChartWidget chart)
+    {
+        var points = 0L;
+        for (var series = 0; series < chart.SeriesCount; series++)
+        {
+            points += chart.SeriesAt(series).PointsHeld;
+        }
+
+        return points;
     }
 }

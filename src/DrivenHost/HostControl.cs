@@ -203,7 +203,7 @@ internal static class HostControl
     // catalogue of methods and their arguments, which a game host has no use for.
     private static long TickAsked(in ControlRequest request)
     {
-        if (!TryOpenTheArguments(request, out var reader))
+        if (!AskedArguments.TryOpen(request, out var reader))
         {
             throw NeedsATick();
         }
@@ -232,15 +232,6 @@ internal static class HostControl
 
     private static InvalidOperationException NeedsATick() =>
         new("this run needs the tick to run to, named 'tick'.");
-
-    // Leaves the reader on the first name of the request's arguments object, or answers false where there is
-    // none: a client that names no arguments at all sends none, and a reader over no bytes throws rather
-    // than reading nothing, so the empty case is answered before one is read.
-    private static bool TryOpenTheArguments(in ControlRequest request, out Utf8JsonReader reader)
-    {
-        reader = new Utf8JsonReader(request.Arguments.Span);
-        return !request.Arguments.IsEmpty && reader.Read() && reader.TokenType == JsonTokenType.StartObject;
-    }
 
     // A screenshot of a view needs all three or none of them: a size without a view has nothing to draw, and
     // a view without a size has nowhere to draw into, so neither is read as a picture of the window.
@@ -273,7 +264,7 @@ internal static class HostControl
 
     private static (string? View, long? Width, long? Height, string? Press) PictureAsked(in ControlRequest request)
     {
-        if (!TryOpenTheArguments(request, out var reader))
+        if (!AskedArguments.TryOpen(request, out var reader))
         {
             return (null, null, null, null);
         }

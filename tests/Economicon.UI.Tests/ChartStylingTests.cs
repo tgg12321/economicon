@@ -163,7 +163,7 @@ internal sealed class ChartStylingTests
             _tree.KindFor(WidgetTree.LineChart),
             new WidgetLayout { Grow = 1 },
             _chart,
-            "faint");
+            styleClass: "faint");
         ARisingSeries();
 
         WriteAFrame();

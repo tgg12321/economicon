@@ -1,3 +1,3 @@
-**Now:** The whole check passes twice over while the PC is in use; two tasks left
+**Now:** Finished; waiting for you to merge
 **Health:** on-track
-**Updated:** 2026-12-25T03:25:59Z
+**Updated:** 2026-12-25T07:10:00Z

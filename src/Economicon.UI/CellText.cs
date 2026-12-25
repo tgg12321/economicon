@@ -171,7 +171,7 @@ internal sealed class CellText
     internal int Reread(int position, int row, int column)
     {
         var slot = SlotOf(position, column);
-        var length = Written(row, column, _scratch);
+        var length = Written(_rows, row, column, _scratch);
         var characters = _characters.AsSpan(slot * CharactersPerCell, CharactersPerCell);
         if (length == _lengths[slot] && _scratch.AsSpan(0, length).SequenceEqual(characters[..length]))
         {
@@ -213,23 +213,25 @@ internal sealed class CellText
     }
 
     /// <summary>
-    /// The value of one cell as invariant text in <paramref name="destination"/>, and how many characters it
-    /// took. Text longer than the slot is cut to it; no number is.
+    /// The value of one cell of <paramref name="rows"/> as invariant text in <paramref name="destination"/>,
+    /// and how many characters it took. Text longer than the destination is cut to it; no number is. A reader
+    /// of the screen formats a row past the visible ones through this, so a cell it reports reads exactly as
+    /// the same cell drawn on screen does.
     /// </summary>
-    private int Written(int row, int column, Span<char> destination)
+    internal static int Written(RowSource rows, int row, int column, Span<char> destination)
     {
         int written;
-        switch (_rows.KindOf(column))
+        switch (rows.KindOf(column))
         {
             case ColumnKind.Whole:
-                _ = _rows.Whole(row, column)
+                _ = rows.Whole(row, column)
                     .TryFormat(destination, out written, default, CultureInfo.InvariantCulture);
                 return written;
             case ColumnKind.FixedPoint:
-                _ = _rows.FixedPoint(row, column).TryFormat(destination, out written);
+                _ = rows.FixedPoint(row, column).TryFormat(destination, out written);
                 return written;
             default:
-                var text = _rows.Text(row, column);
+                var text = rows.Text(row, column);
                 written = Math.Min(text.Length, destination.Length);
                 text[..written].CopyTo(destination);
                 return written;

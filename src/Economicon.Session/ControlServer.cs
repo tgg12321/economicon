@@ -35,6 +35,11 @@ public sealed class ControlServer : IDisposable
     private static readonly TimeSpan AnswerPatience = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan EndPatience = TimeSpan.FromSeconds(2);
 
+    // As the serve ends: how long the clients still being answered are given, together, to read their last
+    // answers. A client reads late because its machine is short of memory or busy, and one cut off gets half
+    // an answer; one that never reads holds the end up by this long and no longer.
+    private static readonly TimeSpan LastAnswersPatience = TimeSpan.FromSeconds(10);
+
     private readonly string _runFolder;
     private readonly string _runId;
     private readonly TextWriter _error;
@@ -102,6 +107,13 @@ public sealed class ControlServer : IDisposable
 
     /// <summary>Where clients reach this world, as the connection file says it.</summary>
     public string Endpoint => _listener.Endpoint;
+
+    /// <summary>
+    /// The token this serve's clients carry, which is the whole of a caller's authority over the world
+    /// (design section 9). A run that has a crash guard hands it to
+    /// <c>CrashGuard.KeepOutOfReports</c>, so that no report of this run can carry it.
+    /// </summary>
+    public string Token => _tokenText;
 
     /// <summary>How many requests are waiting for the host thread to run them right now.</summary>
     public int RequestsWaiting => _arrived.Count;
@@ -221,12 +233,13 @@ public sealed class ControlServer : IDisposable
             _connected.Clear();
         }
 
+        // A request the world ran is answered on the client's own thread, which a busy machine can leave
+        // waiting its turn: closing the stream before the answer is written would cut it off.
+        _ = SpinWait.SpinUntil(
+            () => !Array.Exists(connections, client => client.IsBeingAnswered), LastAnswersPatience);
+
         foreach (var client in connections)
         {
-            // A request the world ran is answered on the client's own thread, which a busy machine can leave
-            // waiting its turn: closing the stream before the answer is written would cut it off.
-            _ = SpinWait.SpinUntil(() => !client.IsBeingAnswered, EndPatience);
-
             // A client that has had its answer and gone closes the connection itself; one that stayed is
             // waiting for a request it will never send, and closing the stream is what ends that wait.
             if (!client.Thread.Join(AnswerPatience))
@@ -365,28 +378,4 @@ public sealed class ControlServer : IDisposable
 
     private static InvalidOperationException TheWorldHasStopped() =>
         new("this world has stopped and takes no more requests");
-
-    /// <summary>One connected client: its stream, and the thread that reads its requests and answers them.</summary>
-    private sealed class ConnectedClient
-    {
-        private volatile ControlConnection? _connection;
-
-        public ConnectedClient(Stream stream, Action<ConnectedClient> serve)
-        {
-            Stream = stream;
-            Thread = new Thread(() => serve(this)) { IsBackground = true, Name = "econ serve client" };
-        }
-
-        public Stream Stream { get; }
-
-        public Thread Thread { get; }
-
-        /// <summary>The connection the thread serves, once it has started.</summary>
-        public ControlConnection Connection
-        {
-            set => _connection = value;
-        }
-
-        public bool IsBeingAnswered => _connection is { IsAnswering: true };
-    }
 }

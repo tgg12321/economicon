@@ -75,6 +75,9 @@
              LinkBase="testpacks/testpack-themes-base" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../testmods/packs/testpack-themes-mod/**/*"
              LinkBase="testpacks/testpack-themes-mod" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Every committed pack, so the test that reads each layout pack with this tool finds a pack committed
+         later without being told about it (work/m5-layout-files/plan.json, T15). -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="PutTheLateLibraryModWhereOnlyAPackCanReachIt" AfterTargets="Build">
     <MSBuild Projects="../../testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" Targets="GetTargetPath"

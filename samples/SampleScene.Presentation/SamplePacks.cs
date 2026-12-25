@@ -13,6 +13,15 @@ namespace SampleScene.Presentation;
 /// </summary>
 public static class SamplePacks
 {
+    /// <summary>What the engine's own audio pack calls itself, which holds the volume buses.</summary>
+    public const string EngineAudioPackId = "economicon.audio";
+
+    /// <summary>What the pack holding the scene's sounds calls itself.</summary>
+    public const string SoundPackId = "sample.sound";
+
+    /// <summary>What the part of the mod that changes those sounds calls itself.</summary>
+    public const string SoundModId = "sample.sound.mod";
+
     /// <summary>What the base pack calls itself, which is how a load order names it.</summary>
     public const string BasePackId = "sample";
 
@@ -35,21 +44,25 @@ public static class SamplePacks
     public static string BasePackIn(string content) => Path.Combine(content, "SampleBasePack", "pack");
 
     /// <summary>
-    /// The packs a run loads out of <paramref name="content"/>, in load order: the sample's own, then the one
-    /// holding the look of the scene, which patches nothing of the first and only says how the ground under a
-    /// figure is drawn. A modded run loads the sample's data mod last, so what it changes lands over both. The
-    /// mod comes in two folders because the scene's look does: each half changes the defs and files of the
-    /// pack beside it.
+    /// The packs a run loads out of <paramref name="content"/>, in load order: the engine's own audio pack,
+    /// which holds the volume buses the scene's sounds play on, the pack holding those sounds, then the
+    /// sample's own, then the one holding the look of the scene, which patches nothing of the first and only
+    /// says how the ground under a figure is drawn. A modded run loads the sample's data mod last, so what it
+    /// changes lands over all of them. The mod comes in three folders because the scene's own content does:
+    /// each part changes the defs and files of the pack beside it.
     /// </summary>
     public static ImmutableArray<string> RootsFor(bool modded, string content)
     {
+        var engineAudio = Path.Combine(content, EngineAudioPackId);
+        var sound = Path.Combine(content, "SampleSoundPack");
         var sceneLook = Path.Combine(content, "SampleScenePack");
         return modded
             ? [
-                BasePackIn(content), sceneLook, Path.Combine(content, "SampleDataMod", "pack"),
-                Path.Combine(content, "SampleSceneModPack"),
+                engineAudio, sound, BasePackIn(content), sceneLook,
+                Path.Combine(content, "SampleDataMod", "pack"), Path.Combine(content, "SampleSceneModPack"),
+                Path.Combine(content, "SampleSoundModPack"),
             ]
-            : [BasePackIn(content), sceneLook];
+            : [engineAudio, sound, BasePackIn(content), sceneLook];
     }
 
     /// <summary>
@@ -58,6 +71,6 @@ public static class SamplePacks
     /// </summary>
     public static ImmutableArray<string> LoadOrderFor(bool modded) =>
         modded
-            ? [BasePackId, SceneLookPackId, DataModId, SceneModId]
-            : [BasePackId, SceneLookPackId];
+            ? [EngineAudioPackId, SoundPackId, BasePackId, SceneLookPackId, DataModId, SceneModId, SoundModId]
+            : [EngineAudioPackId, SoundPackId, BasePackId, SceneLookPackId];
 }

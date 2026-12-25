@@ -1,3 +1,3 @@
-**Now:** The look and wording of screens is finished; screens described in mod files is next
+**Now:** Screens described in mod files is finished; the sample screen and developer tools come next
 **Health:** on-track
-**Updated:** 2026-12-24T07:35:00Z
+**Updated:** 2026-12-24T22:10:00Z

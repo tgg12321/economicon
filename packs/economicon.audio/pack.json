@@ -1,0 +1,11 @@
+// The engine's own volume buses, as an ordinary data pack: a game adds this folder to its load order beside
+// its own content, and a player's or a mod's pack patches, adds and removes its buses exactly as it would
+// any other pack's (design principle 3). No file the engine ships names one of these buses in code but the
+// one a sound that names none plays on.
+{
+  "id": "economicon.audio",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

@@ -81,7 +81,7 @@ internal sealed partial class FrameLoad
         // The refill empties the atlas while the frames draw, so the frames until its glyphs are back draw
         // fewer of them. Those frames are counted as their own number and are not frames short of the scene:
         // what the refill may not do is cost a frame its budget (goal.md).
-        var glyphsComingBack = text.Atlas.Pending > 0 || text.PagesWaitingForTheGpu > 0;
+        var glyphsComingBack = this.GlyphsAreComingBack;
 
         _leastScenePassSprites = Math.Min(_leastScenePassSprites, scene.SpritesDrawn - artDrawn);
         _leastOverlayPassSprites = Math.Min(_leastOverlayPassSprites, overlays);

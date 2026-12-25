@@ -20,17 +20,24 @@ internal sealed partial class ServedWorld : IDisposable
     /// <summary>
     /// Takes the address the world will be served on, which <see cref="Serve"/> then writes into the run
     /// folder for clients to find. The presentation views handed in, if any, are what a client can ask this
-    /// world for a picture of; handed none, the world answers no picture and loads no graphics.
+    /// world for a picture of; handed none, the world answers no picture and loads no graphics. The screen
+    /// handed in, if any, is the one a client reads as a widget tree and drives by widget ID; handed none,
+    /// the world answers none of the UI methods.
     /// </summary>
     /// <exception cref="IOException">The listener cannot be opened.</exception>
     public ServedWorld(
-        ScenarioRun run, TextWriter error, OpenViews[]? views = null, ControlListener? listener = null)
+        ScenarioRun run, TextWriter error, OpenViews[]? views = null, ControlListener? listener = null,
+        OpenScreen? screen = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(error);
 
         _run = run;
         _views = views ?? [];
+
+        // Opened before the methods are gathered, because whether a screen was handed in is what decides
+        // which of them this world answers, and over the run itself, which is what a click submits through.
+        _screen = screen?.Invoke(TheCommandsAClickGives(), run.World);
         _server = new ControlServer(
             run.Folder.Path,
             run.Folder.RunId,
@@ -42,6 +49,9 @@ internal sealed partial class ServedWorld : IDisposable
 
     /// <summary>Where clients reach this world, as the connection file says it.</summary>
     public string Endpoint => _server.Endpoint;
+
+    /// <summary>The token this serve's clients carry (<see cref="ControlServer.Token"/>).</summary>
+    public string Token => _server.Token;
 
     /// <summary>How many clients are connected to this world right now.</summary>
     public int ClientCount => _server.ClientCount;
