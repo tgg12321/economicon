@@ -22,7 +22,6 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>The tools' own widget that says what the run has answered, or that it has not yet.</summary>
     private const string TheTimeStrip = "economicon.devtools:time-state";
 
-    private readonly ManualResetEventSlim _ticksMayEnd = new(initialState: true);
     private readonly JsonLinesLog _log;
     private readonly GameHost _host;
     private readonly WidgetTree _running = new();
@@ -36,26 +35,25 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>A started game with the tools closed over it and one frame of nothing already pumped.</summary>
     /// <param name="mods">Pack folders loaded after the tools' own, such as one that rebinds their key.</param>
     public GameUnderTheTools(params string[] mods)
-        : this(new HeldClock(), default, mods)
+        : this(new HeldClock(), mods)
     {
     }
 
     /// <summary>
-    /// The same game over a clock of the caller's own and a run whose every tick costs
-    /// <paramref name="whatATickCosts"/>, for a test of what a control clicked while a tick is in flight
-    /// costs the frame thread.
+    /// The same game over a clock of the caller's own, for a test of what a control clicked while a tick is in
+    /// flight costs the frame thread.
     /// </summary>
-    public GameUnderTheTools(TimeProvider clock, TimeSpan whatATickCosts, params string[] mods)
+    public GameUnderTheTools(TimeProvider clock, params string[] mods)
     {
         _log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         try
         {
-            _host = HostOfCountedTicks.Started(_log, clock, whatATickCosts, _ticksMayEnd);
+            _host = HostOfCountedTicks.Started(_log, clock, this.Ticks);
         }
         catch
         {
             _log.Dispose();
-            _ticksMayEnd.Dispose();
+            this.Ticks.Dispose();
             throw;
         }
 
@@ -90,6 +88,9 @@ internal sealed class GameUnderTheTools : IDisposable
             throw;
         }
     }
+
+    /// <summary>What keeps the run's ticks in flight while a test looks at a frame.</summary>
+    public TicksKeptInFlight Ticks { get; } = new();
 
     /// <summary>The tools' screen itself, which the game's program hands to the host and to its frame.</summary>
     public ToolsScreen Screen { get; }
@@ -220,19 +221,13 @@ internal sealed class GameUnderTheTools : IDisposable
             Is.True,
             "the run answered the control the tools queued");
 
-    /// <summary>Keeps every tick the run starts from now on in flight until <see cref="LetTheTicksEnd"/>.</summary>
-    public void KeepTheTicksInFlight() => _ticksMayEnd.Reset();
-
-    /// <summary>Lets the tick that is in flight end, and every one after it.</summary>
-    public void LetTheTicksEnd() => _ticksMayEnd.Set();
-
     public void Dispose()
     {
         // First, so a test that failed while it kept a tick in flight does not leave the host waiting for it.
-        this.LetTheTicksEnd();
+        this.Ticks.LetThemEnd();
         _host?.Dispose();
         _log.Dispose();
-        _ticksMayEnd.Dispose();
+        this.Ticks.Dispose();
     }
 
     /// <summary>Pumps one frame with nothing pressed, which leaves no key press standing in the input.</summary>
