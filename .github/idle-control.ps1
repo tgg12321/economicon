@@ -124,6 +124,11 @@ $slot = 1
 # at twenty ticks a second, so a tick would arrive within this if anything were still advancing it.
 $settleMilliseconds = 400
 
+# The most ticks stepped while measuring what one tick of play earns, which is a second of play at the game's
+# twenty ticks a second. A game holding coins enough to buy a workshop has been earning for hundreds of ticks,
+# so a second of it with nothing to show is a game that stopped earning, not a slow one.
+$mostStepsToACoin = 20
+
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }
 $architecture = "$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)".ToLowerInvariant()
 
@@ -360,6 +365,33 @@ function Wait-ForCoins {
     return $null
 }
 
+# What one tick of play earns, measured in the run itself rather than guessed. A click's command runs at the
+# next tick, and that tick is a tick of play like any other: the workshops' output reaches the market in it and
+# the sale pays into the same purse a purchase takes its cost out of. The game earns in whole coins every few
+# ticks rather than a little every tick, so one step can measure nothing and still be followed by a tick that
+# earns: the run is stepped, with nothing bought, until a step earns, and what that step earned is what a tick
+# of play earns here. Answers that with the purse the last step left, which is the purse a buy starts from.
+function Measure-ATicksEarnings {
+    param($Run, [string]$Purse)
+
+    $was = Get-Purse -Widgets (Get-Screen -Run $Run) -Named $Purse
+    if ($null -eq $was) { return $null }
+
+    for ($step = 0; $step -lt $mostStepsToACoin; $step++) {
+        $null = Invoke-ServedMethod -Run $Run -Method 'world:step'
+        $now = Get-Purse -Widgets (Get-Screen -Run $Run) -Named $Purse
+        if ($null -eq $now) { return $null }
+        if ($now -gt $was) { return [ordered]@{ Earned = $now - $was; Purse = $now } }
+
+        $was = $now
+    }
+
+    $problems.Add(
+        "the $($Run.name) run earned nothing over $mostStepsToACoin ticks of playing, with the coins a " +
+        'workshop costs already in its purse, so what one of its ticks earns cannot be measured.')
+    return $null
+}
+
 # A picture of the frame the run is holding, written into the run's own folder and copied out under the name
 # this machine is read by.
 function Save-Picture {
@@ -451,13 +483,16 @@ if ($played.served) {
 
     $null = Invoke-Click -Run $played -Widget 'idle.screens:market-to-workshops'
     $nextWorkshop = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theKinds -Row 0 -Column 1
-    $beforeTheWorkshop = $null
+    $aTicksEarnings = $null
     if ($null -ne $nextWorkshop) {
-        $beforeTheWorkshop = Wait-ForCoins -Run $played -Purse $theWorkshopsPurse -Costing $nextWorkshop
+        $null = Wait-ForCoins -Run $played -Purse $theWorkshopsPurse -Costing $nextWorkshop
+        $aTicksEarnings = Measure-ATicksEarnings -Run $played -Purse $theWorkshopsPurse
     }
 
+    $beforeTheWorkshop = if ($null -eq $aTicksEarnings) { $null } else { $aTicksEarnings.Purse }
     $standing = Get-Cell -Widgets (Get-Screen -Run $played) -Table $theKinds -Row 0 -Column 0
     $null = Invoke-Click -Run $played -Widget $buyAWorkshop -Gives
+    $boughtAt = Invoke-ServedMethod -Run $played -Method 'world:tick'
     $builtWidgets = Get-Screen -Run $played
     $built = Get-Cell -Widgets $builtWidgets -Table $theKinds -Row 0 -Column 0
     $afterTheWorkshop = Get-Purse -Widgets $builtWidgets -Named $theWorkshopsPurse
@@ -465,11 +500,20 @@ if ($played.served) {
         $problems.Add("a click on the build button left $built workshops of the first kind standing, not $($standing + 1).")
     }
 
+    if ($null -ne $aTicksEarnings -and $null -ne $boughtAt) {
+        $notes.Add(
+            "the played run bought its workshop at tick $($boughtAt.tick), where a tick of play earns " +
+            "$($aTicksEarnings.Earned) coins")
+    }
+
+    # What the buy charged, which is the cost the kinds table shows, with the earnings of the tick that carried
+    # it allowed and nothing else: a buy that took less than the cost, or nothing at all, leaves the purse
+    # holding more than its tick could have earned.
     if ($null -ne $beforeTheWorkshop -and $null -ne $afterTheWorkshop -and $null -ne $nextWorkshop -and
-        $afterTheWorkshop -gt $beforeTheWorkshop - $nextWorkshop) {
+        $afterTheWorkshop -gt $beforeTheWorkshop - $nextWorkshop + $aTicksEarnings.Earned) {
         $problems.Add(
             "the purse went from $beforeTheWorkshop to $afterTheWorkshop over a workshop costing $nextWorkshop, " +
-            'which is more than it was left with.')
+            "which is more than it was left with by a tick earning $($aTicksEarnings.Earned).")
     }
 
     # The upgrade a click on the table picks, which is the row the pointer lands on: a player picks a row and

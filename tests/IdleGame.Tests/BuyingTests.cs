@@ -13,6 +13,7 @@ internal sealed class BuyingTests
 {
     private static readonly NamespacedId Digsite = new("idle:digsite");
     private static readonly NamespacedId Pressworks = new("idle:pressworks");
+    private static readonly NamespacedId Ore = new("idle:ore");
 
     [Test]
     public void Buy_WithEnoughCoins_StandsAnotherWorkshopAndTakesItsCost()
@@ -34,6 +35,38 @@ internal sealed class BuyingTests
             // purchase that only bumped the count would leave the player paying for nothing.
             Assert.That(game.Metric("idle:workshops.standing"), Is.EqualTo(standing + 1));
             Assert.That(game.Coins, Is.Zero);
+        });
+    }
+
+    /// <summary>
+    /// The tick a purchase is carried out at is a tick of play like any other: whatever sells itself sells in
+    /// it, and the coins that sale pays go into the same purse the cost comes out of. So the purse after a buy
+    /// is the cost less and the tick's own takings more, and anything reading the purse across that tick has
+    /// to allow them (work/m7-idle-game/plan.json, T14). The sale is tallied per good as well as paid into the
+    /// purse, which is what lets the two halves be told apart here.
+    /// </summary>
+    [Test]
+    public void Buy_OnATickThatAlsoSells_TakesItsCostAndIsPaidThatTicksSales()
+    {
+        using var game = new IdleWorld(IdleWorld.Content(), guardsItsStores: false);
+        game.Advance(1);
+        game.AutoSell(Ore, on: true);
+        game.Advance(1);
+        var cost = game.NextCost(Digsite);
+        game.SetCoins(cost);
+        game.SetStock(Ore, 10);
+        var takings = game.Earned(Ore);
+
+        game.Buy(Digsite);
+        game.Advance(1);
+
+        var earnedInTheBuyTick = game.Earned(Ore) - takings;
+        Assert.Multiple(() =>
+        {
+            Assert.That(earnedInTheBuyTick, Is.GreaterThan(0), "what the tick that carried the buy earned");
+            // The purse started at the cost exactly, so what is left of it is the tick's takings and nothing
+            // else: the buy charged the cost the kinds table shows and not a coin more or less.
+            Assert.That(game.Coins, Is.EqualTo(earnedInTheBuyTick));
         });
     }
 

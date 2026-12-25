@@ -24,6 +24,15 @@ public class IdleControlTests
     private const int Held = 0;
     private const int Refused = 1;
 
+    /// <summary>What the stand-in game's kinds table asks for a workshop, and charges for one.</summary>
+    private const int CostOfAWorkshop = 17;
+
+    /// <summary>What the stand-in game's upgrades table asks for the upgrade a click picks.</summary>
+    private const int CostOfAnUpgrade = 500;
+
+    /// <summary>What the stand-in game earns every tick, so the tick that carries a buy earns as well.</summary>
+    private const int EarnedEachTick = 2;
+
     /// <summary>The three runs the script drives, which are what every file it leaves is named after.</summary>
     private static readonly string[] Runs = ["played", "carried-on", "live"];
 
@@ -105,6 +114,50 @@ public class IdleControlTests
     }
 
     /// <summary>
+    /// A click's command runs at the next tick, and that tick is a tick of play like any other: the workshops'
+    /// output reaches the market in it and the sale pays into the same purse the workshop's cost comes out of
+    /// (IdleGame.Tests, <c>Buy_OnATickThatAlsoSells_TakesItsCostAndIsPaidThatTicksSales</c>). A purse check
+    /// that allowed no earnings at all over that tick fires on a game that is working, and whether it fires
+    /// turns on where the run happened to be paused, so it reddens CI on one run in several. The game here is
+    /// stood in for so the purse readings are the test's own: it earns two coins every tick and charges the
+    /// cost the kinds table shows.
+    /// </summary>
+    [Test]
+    public async Task IdleControl_WhenTheTickThatCarriesTheBuyAlsoEarns_HoldsThePurseToWhatTheBuyCharged()
+    {
+        using var folder = ScratchFolder.Create();
+
+        var driven = await DrivenByStandIns(folder, chargesForAWorkshop: CostOfAWorkshop);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(driven.Output, Does.Not.Contain("the purse went from"), driven.Output);
+            Assert.That(driven.ExitCode, Is.EqualTo(Held), driven.Output);
+            Assert.That(driven.Output, Does.Contain("played, saved, carried on and hashed alike"));
+        });
+    }
+
+    /// <summary>
+    /// The bug the purse check is there for: a workshop the game stands without charging for it. Allowing the
+    /// tick's own earnings must not allow that, which is what this holds - the same stand-in, charging
+    /// nothing, and the check still fires.
+    /// </summary>
+    [Test]
+    public async Task IdleControl_WhenAWorkshopIsStoodWithoutBeingChargedFor_ExitsRed_SayingWhatThePurseKept()
+    {
+        using var folder = ScratchFolder.Create();
+
+        var driven = await DrivenByStandIns(folder, chargesForAWorkshop: 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(driven.ExitCode, Is.EqualTo(Refused), driven.Output);
+            Assert.That(driven.Output, Does.Contain("the purse went from"));
+            Assert.That(driven.Output, Does.Contain($"a workshop costing {CostOfAWorkshop}"));
+        });
+    }
+
+    /// <summary>
     /// A machine with no GPU driver, or a game that refuses the line, serves nothing a client can reach. The
     /// bug this catches is the worst one here: a platform where the game quietly did not run going green.
     /// </summary>
@@ -151,6 +204,151 @@ public class IdleControlTests
             Assert.That(refused.Output, Does.Contain("printed no report that can be read"));
         });
     }
+
+    /// <summary>
+    /// The script driven over a game and a client that are both stood in for, so every purse reading it holds
+    /// the game to is this test's own. The game serves a connection file, waits to be stopped and prints the
+    /// report the script reads; the client answers each method off a little state it keeps in the run's own
+    /// folder, earning <see cref="EarnedEachTick"/> coins in every tick that runs and charging
+    /// <paramref name="chargesForAWorkshop"/> for the workshop a click asked for.
+    /// </summary>
+    private static Task<CommandResult> DrivenByStandIns(ScratchFolder folder, int chargesForAWorkshop) =>
+        DrivenAsync(
+            folder,
+            "pwsh",
+            WriteAGameThatOnlyServes(folder),
+            timeoutSeconds: 60,
+            econ: "pwsh",
+            econAssembly: WriteAClientThatPlaysFromAState(folder, chargesForAWorkshop));
+
+    /// <summary>
+    /// A stand-in game: it serves a connection file out of its control folder, puts a save in the slot it was
+    /// given, waits to be stopped, and prints the report the script reads of a run that played and saved. The
+    /// tick it reports is the one the client left in the state beside it, so the carried-on run really reports
+    /// a game further on than the save it loaded.
+    /// </summary>
+    private static string WriteAGameThatOnlyServes(ScratchFolder folder) =>
+        folder.Write(
+            "stand-in-serving-game.ps1",
+            """
+            $line = $args
+            $control = $line[[array]::IndexOf($line, '--control') + 1]
+            $null = New-Item -ItemType Directory -Force -Path $control
+            Set-Content -LiteralPath (Join-Path $control 'control.json') -Value '{}' -NoNewline
+            if ($line -contains '--save-slot') {
+                $saves = $line[[array]::IndexOf($line, '--saves') + 1]
+                $slot = $line[[array]::IndexOf($line, '--save-slot') + 1]
+                Set-Content -LiteralPath (Join-Path $saves "slot-$slot.esav") -Value 'stand-in save' -NoNewline
+            }
+
+            $stop = Join-Path $control 'stop'
+            $waited = [System.Diagnostics.Stopwatch]::StartNew()
+            while (-not (Test-Path -LiteralPath $stop) -and $waited.Elapsed.TotalSeconds -lt 120) {
+                Start-Sleep -Milliseconds 50
+            }
+
+            $tick = 0
+            $state = Join-Path $control 'state.json'
+            if (Test-Path -LiteralPath $state) {
+                $tick = (Get-Content -LiteralPath $state -Raw | ConvertFrom-Json).tick
+            }
+
+            @{
+                tick = $tick
+                frames = 1
+                gpuBackend = 'stand-in'
+                saves = @{ written = 1; slots = @(@{ tick = $null }, @{ tick = 1 }) }
+                readings = @{ bought = 1 }
+                timeAway = @{ slot = 1; ticksRun = 1; ticksLeft = 0; refused = $null }
+            } | ConvertTo-Json -Depth 6
+            exit 0
+            """);
+
+    /// <summary>
+    /// A stand-in for the client: each request is a process of its own, so what the game would hold is kept in
+    /// a file beside the connection. Only what the script asks of a run is answered, and only the numbers it
+    /// reads are in the answers.
+    /// </summary>
+    private static string WriteAClientThatPlaysFromAState(ScratchFolder folder, int chargesForAWorkshop) =>
+        folder.Write(
+            "stand-in-client.ps1",
+            $$"""
+            $line = $args
+            $method = $line[1]
+            $run = $line[[array]::IndexOf($line, '--run') + 1]
+            $statePath = Join-Path $run 'state.json'
+            $state = if (Test-Path -LiteralPath $statePath) {
+                Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+            }
+            else {
+                [pscustomobject]@{
+                    tick = 0; purse = 0; owned = 1; bought = 0; owesAWorkshop = $false; owesAnUpgrade = $false
+                }
+            }
+
+            function Step-ATick {
+                $state.tick += 1
+                $state.purse += {{EarnedEachTick}}
+                if ($state.owesAWorkshop) {
+                    $state.purse -= {{chargesForAWorkshop}}
+                    $state.owned += 1
+                    $state.owesAWorkshop = $false
+                }
+
+                if ($state.owesAnUpgrade) {
+                    $state.purse -= {{CostOfAnUpgrade}}
+                    $state.bought = 1
+                    $state.owesAnUpgrade = $false
+                }
+            }
+
+            $result = switch ($method) {
+                'world:pause' { @{ tick = $state.tick } }
+                'world:tick' { @{ tick = $state.tick } }
+                'world:step' { Step-ATick; @{ tick = $state.tick } }
+                'world:run-to' {
+                    $to = [long]$line[[array]::IndexOf($line, '--tick') + 1]
+                    while ($state.tick -lt $to) { Step-ATick }
+                    @{ tick = $state.tick }
+                }
+                'world:state-hash' { @{ tick = $state.tick; stateHash = 'stand-in' } }
+                'world:screenshot' {
+                    $picture = Join-Path $run 'frame.png'
+                    Set-Content -LiteralPath $picture -Value 'stand-in frame' -NoNewline
+                    @{ path = $picture }
+                }
+                'ui:click' {
+                    $widget = $line[[array]::IndexOf($line, '--widget') + 1]
+                    if ($widget -eq 'idle.screens:buy-workshop') { $state.owesAWorkshop = $true }
+                    if ($widget -eq 'idle.screens:buy-upgrade') { $state.owesAnUpgrade = $true }
+                    @{ refusal = 'none' }
+                }
+                'ui:tree' {
+                    @{
+                        widgets = @(
+                            @{
+                                id = 'idle.screens:kinds'
+                                rows = @{ rows = @(@{ cells = @($state.owned, {{CostOfAWorkshop}}) }) }
+                            }
+                            @{ id = 'idle.screens:workshops-purse'; text = "Coins: $($state.purse)" }
+                            @{ id = 'idle.screens:upgrades-purse'; text = "Coins: $($state.purse)" }
+                            @{
+                                id = 'idle.screens:upgrades-table'
+                                state = @{ selectedRow = 0 }
+                                rows = @{ rows = @(@{ cells = @({{CostOfAnUpgrade}}, $state.bought) }) }
+                            })
+                    }
+                }
+                'host:stop' {
+                    Set-Content -LiteralPath (Join-Path $run 'stop') -Value 'stop' -NoNewline
+                    @{ stopped = $true }
+                }
+                default { @{} }
+            }
+
+            $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath -NoNewline
+            @{ result = $result } | ConvertTo-Json -Depth 8
+            """);
 
     /// <summary>The name every file of one run is left under, which carries the system and architecture.</summary>
     private static string NameOf(string run) => $"idle-{ThisMachine.Trail}-{run}";
@@ -200,7 +398,12 @@ public class IdleControlTests
             """);
 
     private static Task<CommandResult> DrivenAsync(
-        ScratchFolder folder, string game, string assembly, int timeoutSeconds = 300) =>
+        ScratchFolder folder,
+        string game,
+        string assembly,
+        int timeoutSeconds = 300,
+        string econ = "dotnet",
+        string? econAssembly = null) =>
         Command.RunAsync(
             Worktree.Root,
             RunTimeout,
@@ -211,8 +414,8 @@ public class IdleControlTests
                 Script,
                 "-Game", game,
                 "-Assembly", assembly,
-                "-Econ", "dotnet",
-                "-EconAssembly", Econ,
+                "-Econ", econ,
+                "-EconAssembly", econAssembly ?? Econ,
                 "-Into", folder.Root,
                 "-RunFolder", folder.PathOf("runs"),
                 "-Saves", folder.PathOf("saves"),
