@@ -3,6 +3,7 @@
 using System.Numerics;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Samples;
 using Economicon.Sim;
 using Economicon.Testing;
 using Economicon.UI;
@@ -16,9 +17,10 @@ namespace SampleScreen.Run.Tests;
 /// <summary>
 /// What a warmed frame of the sample's screen allocates while its ten thousand rows are at their busiest: a
 /// publication whose every row moved, taken into the view model, the table scrolled and sorted, a point
-/// recorded in each of the chart's series, and the whole screen laid out and written to a draw list. Nothing
-/// on that path may allocate, because a collection is a hitch (goal.md, <i>a warmed frame allocates 0 bytes
-/// while the table scrolls, sorts and takes changed rows</i>).
+/// recorded in each of the chart's series, the whole screen laid out and written to a draw list, and the
+/// thread that carries its glyphs to the GPU woken for the ones the frame could not draw. Nothing on that
+/// path may allocate, because a collection is a hitch (goal.md, <i>a warmed frame allocates 0 bytes while
+/// the table scrolls, sorts and takes changed rows</i>).
 /// </summary>
 /// <remarks>
 /// Allocation.Measure counts the bytes of one thread, so nothing else may run beside this fixture, and the
@@ -56,6 +58,8 @@ internal sealed class SampleScreenFrameAllocationTests
     private PublishedEntry[] _entries = null!;
     private PublishedLine[] _lines = null!;
     private PublishedRange[] _range = null!;
+    private GlyphWorkThread _glyphWork = null!;
+    private int _passes;
 
     [SetUp]
     public void OpenTheScreen()
@@ -85,11 +89,17 @@ internal sealed class SampleScreenFrameAllocationTests
         _lines = new PublishedLine[SampleScreenModule.DefaultLines];
         _range = new PublishedRange[1];
         _list = ADrawList();
+
+        // The thread a run wakes for the glyphs its frame could not draw. It counts its passes rather than
+        // rasterizing: what is measured here is the frame thread, and what the frame does for the glyphs is
+        // wake this one and go on (design section 4.2).
+        _glyphWork = new GlyphWorkThread(() => Interlocked.Increment(ref _passes));
     }
 
     [TearDown]
     public void CloseTheScreen()
     {
+        _glyphWork.Dispose();
         _packs.Dispose();
         _log.Dispose();
     }
@@ -97,7 +107,8 @@ internal sealed class SampleScreenFrameAllocationTests
     /// <summary>
     /// The whole frame path at once, because that is what a run does every frame: a publication whose every
     /// row moved, a turn of the wheel, a sort by one column after another, a point in each of the chart's
-    /// series, and the layout and draw list the frame writes.
+    /// series, the layout and draw list the frame writes, and the glyph thread woken for what it could not
+    /// draw.
     /// </summary>
     [Test]
     public void Frame_WhileTheTableScrollsSortsAndTakesChangedRows_AllocatesNothing()
@@ -120,6 +131,7 @@ internal sealed class SampleScreenFrameAllocationTests
             _view.Tree.ScrollBy(Table, -1, frame);
             _view.Tree.SortBy(Table, frame % Columns, frame);
             _view.Draw(Width, Height, _list);
+            _glyphWork.Wake();
         });
 
         Assert.Multiple(() =>
@@ -130,6 +142,10 @@ internal sealed class SampleScreenFrameAllocationTests
                 TheChart().Report.PointsDrawn,
                 Is.GreaterThan(0),
                 "and drew the chart's series, so the zero is a zero over a frame that drew the chart");
+            Assert.That(
+                ThePassesTheGlyphThreadRan(),
+                Is.GreaterThan(0),
+                "and the glyph thread it woke really ran, so the zero is a zero over a frame that woke it");
         });
     }
 
@@ -150,6 +166,14 @@ internal sealed class SampleScreenFrameAllocationTests
             Assert.That(_view.Tree.RowsLaidOut, Is.GreaterThan(0), "the frame laid rows out");
             Assert.That(_view.Tree.RowsLaidOut, Is.LessThan(MostRowsAReducedFrameLaysOut));
         });
+    }
+
+    // How many passes the glyph thread has run. A frame wakes it and never waits for it, so the count is
+    // read once a pass has got as far as finishing rather than straight after the last frame.
+    private int ThePassesTheGlyphThreadRan()
+    {
+        SpinWait.SpinUntil(() => Volatile.Read(ref _passes) > 0, TimeSpan.FromSeconds(10));
+        return Volatile.Read(ref _passes);
     }
 
     /// <summary>
