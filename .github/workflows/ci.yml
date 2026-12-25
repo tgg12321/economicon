@@ -243,6 +243,22 @@ jobs:
           -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Into "$env:RUNNER_TEMP/sample-control"
           -RunFolder "$env:RUNNER_TEMP/sample-control-runs/modded"
+      # A data mod's layout file saved over while that same sample runs, with the engine's development tools
+      # open and its packs read out of a copy of them (.github/sample-reload.ps1): the heading the mod patches
+      # is read over the control API before and after each save, a mistake saved into the file has to be
+      # reported against that mod's own pack, file and line, and the file saved fixed has to clear it. This is
+      # the live edit on every machine the sample draws on, including macOS, where the suite's own case cannot
+      # run at all: a device is made on the main thread there, and a test owns neither.
+      - name: Edit a data mod's layout while the sample runs
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-reload.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Into "$env:RUNNER_TEMP/sample-reload"
+          -RunFolder "$env:RUNNER_TEMP/sample-reload-runs/modded"
       # Both pictures a client took of the held frame against this machine's one committed reference for that
       # variant: the window frame and the scene's own view, which are the two capture modes. A reference is
       # never named by a step and never written, so a changed picture is a red step here and a reference
@@ -317,6 +333,16 @@ jobs:
           path: |
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-modded.*
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-modded.*
+          if-no-files-found: error
+
+      # What the live edit left: the report the run printed, every request with the reply it got, and both
+      # streams. Uploaded after a failed edit too, which is where the saves that never arrived are read.
+      - name: Upload the live edit of the data mod
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-reload
+          path: ${{ runner.temp }}/sample-reload/sample-${{ matrix.trail }}-reload.*
           if-no-files-found: error
 
   # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
