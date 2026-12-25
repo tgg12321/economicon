@@ -1537,3 +1537,9 @@ for the new options.
   token is reachable in-process by any module.
 - `econ`'s own reports carry `"recentLog": null`: econ gives its guard no ring. T14 did not ask for one; the
   sample now has one.
+
+**After the pull request's first run.** One test fault, no change to `src/`: the tests of a held marker opened the
+file to keep it from being replaced, which stops nothing on Linux or macOS. `HeldMarker` holds it on every system
+(there the folder denies write), and the killed run's saves moved to a folder of their own for it.
+`Serving.Patience`, how long a test waits before it calls `econ serve` stuck, went from 5 to 30 seconds, as its
+start-up wait is: one run timed out while this PC was short of memory, and 12 of 12 passed on their own.

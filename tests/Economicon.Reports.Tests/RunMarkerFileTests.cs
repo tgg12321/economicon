@@ -122,7 +122,7 @@ public class RunMarkerFileTests
 
         // Let go of again below, and here as well: a hold this test leaves open would keep the folder from
         // going when an assertion between the two fails.
-        using var hold = new FileStream(RunMarkerFile.In(_reports)[0], FileMode.Open, FileAccess.Read, how);
+        using var hold = HeldMarker.Take(RunMarkerFile.In(_reports)[0], how);
         var triedBeforeTheHold = Volatile.Read(ref _writesTried);
 
         marker.Publish(ARunThatHasSavedOnce() with { LastGoodSave = "saves/midwinter.esav" }, logFile: null);

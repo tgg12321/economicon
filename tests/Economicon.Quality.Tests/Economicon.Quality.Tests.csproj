@@ -29,4 +29,8 @@
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- CrashSmokeTests holds the marker of a real run the way the marker's own tests hold one. -->
+    <Compile Include="../Economicon.Reports.Tests/HeldMarker.cs" Link="HeldMarker.cs" />
+  </ItemGroup>
 </Project>

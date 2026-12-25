@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Reports;
+using Economicon.Reports.Tests;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -24,9 +25,6 @@ public class CrashSmokeTests
 
     /// <summary>What a run's marker file is called, which a crashed run leaves naming its report.</summary>
     private const string Marker = ".marker";
-
-    /// <summary>What the engine adds to a marker's name while it writes one, before it is moved into place.</summary>
-    private const string BeingWritten = ".writing";
 
     /// <summary>A run does no work at all; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
@@ -453,11 +451,14 @@ public class CrashSmokeTests
     [Test]
     public async Task Run_KilledAfterPublishingAWayBackWhileItsMarkerWasHeld_IsReportedWithThatWayBack()
     {
-        var told = TheSave + Economicon.CrashSmoke.Program.PublishedWhenTold;
-        using (var killed = ARunPublishingAWayBackWhenItIsTold(TheSave))
+        // In a folder of its own: the hold may keep every new name out of the one the marker is in.
+        using var saves = ScratchFolder.CreateOutsideTheRepository();
+        var save = saves.PathOf("before-the-till-jammed.esav");
+        var told = save + Economicon.CrashSmoke.Program.PublishedWhenTold;
+        using (var killed = ARunPublishingAWayBackWhenItIsTold(save))
         {
             WaitUntilThisManyRunsAreReadyToBeKilled(1);
-            HoldTheMarkerWhileTheRunPublishes();
+            HoldTheMarkerWhileTheRunPublishes(save);
             WaitUntilAMarkerNames(told);
             killed.KillByProcessId();
         }
@@ -538,28 +539,22 @@ public class CrashSmokeTests
 
     /// <summary>
     /// Holds the run's marker open, shared for reading alone so that nothing may replace the file, tells the
-    /// run to publish its other way back, and lets go only once a write has been made and refused. A write
-    /// goes under another name and is moved into place, so that name appearing and going again is one write
-    /// the hold refused - and the run publishes nothing after it.
+    /// run to publish its other way back, and lets go only once a write has been made and refused - and the
+    /// run publishes nothing after it.
     /// </summary>
-    private void HoldTheMarkerWhileTheRunPublishes()
+    private void HoldTheMarkerWhileTheRunPublishes(string save)
     {
         // Windows matches a pattern against a file's short name as well as its long one, so the file a
         // marker is written under can come back from the pattern too; the run's own marker is the one whose
         // name ends there.
         var marker = Directory.GetFiles(_reports, "run-*" + Marker)
             .Single(path => path.EndsWith(Marker, StringComparison.Ordinal));
-        using var hold = new FileStream(marker, FileMode.Open, FileAccess.Read, FileShare.Read);
-        File.WriteAllText(TheSave + Economicon.CrashSmoke.Program.TellItToPublish, "publish it now");
-        var beingWritten = marker + BeingWritten;
+        using var hold = HeldMarker.Take(marker, FileShare.Read);
+        File.WriteAllText(save + Economicon.CrashSmoke.Program.TellItToPublish, "publish it now");
         Assert.That(
-            SpinWait.SpinUntil(() => File.Exists(beingWritten), RunTimeout),
+            hold.RefusesAWriteWithin(RunTimeout),
             Is.True,
-            "the run published a way back and the engine set about writing its marker");
-        Assert.That(
-            SpinWait.SpinUntil(() => !File.Exists(beingWritten), RunTimeout),
-            Is.True,
-            "and the hold refused that write");
+            "the run published a way back, and the hold refused the marker the engine wrote for it");
     }
 
     // A marker holding the way back the run published while the marker was held: before a refused write is

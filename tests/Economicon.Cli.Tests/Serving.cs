@@ -15,7 +15,7 @@ internal sealed class Serving : IDisposable
     /// Long enough that a busy machine is not called a failure, short enough to stay a fast test: nothing
     /// waits for it unless the serve is broken.
     /// </summary>
-    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StartupPatience = TimeSpan.FromSeconds(30);
 
     private readonly IServeThread _serve;
