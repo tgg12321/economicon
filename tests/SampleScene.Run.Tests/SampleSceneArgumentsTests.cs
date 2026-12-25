@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Platform;
 using NUnit.Framework;
 
 namespace SampleScene.Run.Tests;
@@ -54,6 +55,25 @@ public sealed class SampleSceneArgumentsTests
 
         Assert.That(error, Is.Empty);
         Assert.That(arguments?.OpenTheTools, Is.True);
+    }
+
+    [Test]
+    public void Parse_WithTheModDevelopmentOption_AsksForModDevelopmentMode()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", ModDevelopmentMode.LaunchOption], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.ModDevelopment, Is.True);
+    }
+
+    [Test]
+    public void Parse_WithoutTheModDevelopmentOption_AsksForTheGameAsItShips()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.ModDevelopment, Is.False, "a run gets the mode only where it was asked for");
     }
 
     [Test]

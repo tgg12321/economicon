@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Platform;
 
 namespace SampleScene.Run;
 
@@ -20,6 +21,11 @@ namespace SampleScene.Run;
 /// Whether the key the tools' own pack binds is pressed, which opens the engine's development tools over the
 /// scene and leaves them open. A release build of the program composes none, so a run of one that asks for
 /// them reports that it holds none and draws the scene alone.
+/// </param>
+/// <param name="ModDevelopment">
+/// Whether the run is in mod-development mode, which is what composes the engine's development tools and
+/// will watch the unpacked packs for an edit. Off unless the line asks for it, so a run of a release build
+/// is the game exactly as it ships (<see cref="ModDevelopmentMode"/>).
 /// </param>
 /// <param name="Control">
 /// The run folder a control client finds this run through, or null for no control at all: nothing is
@@ -45,6 +51,7 @@ internal sealed record SampleSceneArguments(
     bool Modded,
     bool Press,
     bool OpenTheTools = false,
+    bool ModDevelopment = false,
     string? Control = null,
     bool Window = false,
     string? Reports = null,
@@ -56,6 +63,7 @@ internal sealed record SampleSceneArguments(
         "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
         + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--variant base|modded] [--press] [--open-the-tools] [--sound]"
+        + " [--mod-development]"
         + " [--reports <folder> [--crash frame|simulation|job-worker]]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
@@ -169,6 +177,9 @@ internal sealed record SampleSceneArguments(
                 return true;
             case "--open-the-tools":
                 arguments = arguments with { OpenTheTools = true };
+                return true;
+            case ModDevelopmentMode.LaunchOption:
+                arguments = arguments with { ModDevelopment = true };
                 return true;
             case "--sound":
                 arguments = arguments with { Sound = true };

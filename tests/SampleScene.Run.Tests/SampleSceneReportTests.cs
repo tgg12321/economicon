@@ -59,6 +59,28 @@ public sealed class SampleSceneReportTests
     }
 
     [Test]
+    public void ToJson_OfARunThatDrewSteadyFrames_SaysHowManyAndWhatTheyAllocated()
+    {
+        var json = JsonDocument.Parse(Report("scene.png", "vulkan").ToJson()).RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(json.GetProperty("steadyFrames").GetInt32(), Is.EqualTo(4));
+            Assert.That(json.GetProperty("steadyFrameBytes").GetInt64(), Is.Zero);
+        });
+    }
+
+    [Test]
+    public void ToJson_OfARunThatDrewNoSteadyFrame_WritesNullRatherThanLeavingTheKeyOut()
+    {
+        var none = Report("scene.png", "vulkan") with { SteadyFrames = 0, SteadyFrameBytes = null };
+
+        var json = JsonDocument.Parse(none.ToJson()).RootElement;
+
+        Assert.That(json.GetProperty("steadyFrameBytes").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
     public void ToJson_OfAnyRun_NestsTheHostsOwnFrameReportWhole()
     {
         var json = JsonDocument.Parse(Report("scene.png", "vulkan").ToJson()).RootElement;
@@ -105,6 +127,8 @@ public sealed class SampleSceneReportTests
             DevelopmentTools: true,
             ToolsDrawn: new ToolsDrawn(Quads: 13, Glyphs: 111),
             TunablesListed: "sample:scene-east-span whole 1 to 16 = 8",
+            SteadyFrames: 4,
+            SteadyFrameBytes: 0,
             GpuBackend: backend,
             Host: """{"hostFrame":7,"render":{"passes":2}}""");
 }

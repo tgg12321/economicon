@@ -29,13 +29,22 @@ namespace SampleScene.Run;
 /// <param name="GlyphsDrawn">How many glyphs of the shown tick the last frame wrote over the scene.</param>
 /// <param name="GlyphsPending">How many it could not write yet, their pictures not being rasterized.</param>
 /// <param name="DevelopmentTools">
-/// Whether this build of the program composed the engine's development tools at all. False is a release
-/// build of it, which holds neither their assembly nor their pack.
+/// Whether this run composed the engine's development tools, which is what mod-development mode turns on.
+/// False is the game exactly as it ships: no pack of theirs in the load order, no assembly of theirs loaded
+/// and no frame of theirs drawn. A build of the program that left the tools out is never anything else.
 /// </param>
 /// <param name="ToolsDrawn">What the last frame drew of those tools over the scene, nothing when closed.</param>
 /// <param name="TunablesListed">
 /// What the tools' tunables panel lists: every tunable of the run's own world with its type, range and
-/// value, one to a line. Null is a release build of the program, which has no panel.
+/// value, one to a line. Null is a run that composed no tools, which has no panel.
+/// </param>
+/// <param name="SteadyFrames">
+/// How many frames the run drew after the first one that showed the whole scene: the frames a game spends
+/// its life drawing, when nothing is loading any more.
+/// </param>
+/// <param name="SteadyFrameBytes">
+/// The bytes the frame thread allocated over those frames together, or null where there were none to count.
+/// Nothing allocates per frame, so a run that drew any of them reports 0.
 /// </param>
 /// <param name="GpuBackend">The graphics API the pictures were drawn with, or null without a renderer.</param>
 /// <param name="Host">
@@ -62,6 +71,8 @@ internal sealed record SampleSceneReport(
     bool DevelopmentTools,
     ToolsDrawn ToolsDrawn,
     string? TunablesListed,
+    int SteadyFrames,
+    long? SteadyFrameBytes,
     string? GpuBackend,
     string Host)
 {
@@ -101,15 +112,7 @@ internal sealed record SampleSceneReport(
             json.WriteNumber("height", this.Height);
             json.WriteNumber("frames", this.Frames);
             json.WriteNumber("requestedTick", this.RequestedTick);
-            if (this.PublicationTick is { } tick)
-            {
-                json.WriteNumber("publicationTick", tick);
-            }
-            else
-            {
-                json.WriteNull("publicationTick");
-            }
-
+            WriteNumberOrNull(json, "publicationTick", this.PublicationTick);
             json.WriteNumber("spritesDrawn", this.SpritesDrawn);
             json.WriteNumber("spritesSkipped", this.SpritesSkipped);
             json.WriteNumber("figuresDrawn", this.FiguresDrawn);
@@ -119,6 +122,8 @@ internal sealed record SampleSceneReport(
             json.WriteNumber("toolsQuadsDrawn", this.ToolsDrawn.Quads);
             json.WriteNumber("toolsGlyphsDrawn", this.ToolsDrawn.Glyphs);
             json.WriteString("tunablesListed", this.TunablesListed);
+            json.WriteNumber("steadyFrames", this.SteadyFrames);
+            WriteNumberOrNull(json, "steadyFrameBytes", this.SteadyFrameBytes);
             json.WriteString("gpuBackend", this.GpuBackend);
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
@@ -128,5 +133,19 @@ internal sealed record SampleSceneReport(
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // A number a run may have none of, written as JSON null rather than left out, so every run's report has
+    // the same keys and a reader never has to ask whether one is missing or was null.
+    private static void WriteNumberOrNull(Utf8JsonWriter json, string name, long? value)
+    {
+        if (value is { } number)
+        {
+            json.WriteNumber(name, number);
+        }
+        else
+        {
+            json.WriteNull(name);
+        }
     }
 }
