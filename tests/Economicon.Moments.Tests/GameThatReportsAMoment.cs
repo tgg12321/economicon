@@ -37,6 +37,13 @@ internal sealed class GameThatReportsAMoment : IDisposable
     /// </summary>
     private const int MostFramesTheGlyphsTake = 64;
 
+    /// <summary>
+    /// How long a test waits for a report to end before calling it a hang
+    /// (<see cref="FramesUntilTheReportEnds"/>). A report takes milliseconds on a quiet PC; this is far past
+    /// what one takes on a PC whose cores are mostly the owner's game's.
+    /// </summary>
+    private static readonly TimeSpan HowLongAReportMayTake = TimeSpan.FromSeconds(30);
+
     private readonly MemoryStream _written = new(new byte[1024 * 1024], 0, 1024 * 1024, writable: true, publiclyVisible: true);
     private readonly JsonLinesLog _log;
     private readonly GameHost _host;
@@ -278,6 +285,12 @@ internal sealed class GameThatReportsAMoment : IDisposable
             _input ?? throw new InvalidOperationException("No frame was pumped."));
 
     /// <summary>Pumps frames until the request that was collecting has ended, or fails the test.</summary>
+    /// <remarks>
+    /// A report is collected on a thread of its own, below normal priority and off the cores the owner's game
+    /// is on (scripts/agent-job.ps1), so how long it takes is the PC's to decide and not this test's. The
+    /// wait is long enough that only a report that never ends reaches it: it is how a hang is told from a
+    /// busy PC, and never a budget anything here is measured against.
+    /// </remarks>
     internal void FramesUntilTheReportEnds()
     {
         Assert.That(
@@ -287,7 +300,7 @@ internal sealed class GameThatReportsAMoment : IDisposable
                     this.Frame();
                     return this.Reporting.Collecting is null;
                 },
-                10_000),
+                HowLongAReportMayTake),
             Is.True,
             "the report ended");
     }
