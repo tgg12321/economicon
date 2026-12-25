@@ -72,6 +72,11 @@ public class CommittedPackTests
         "testpack.asks-for-any-version IdTieBreak -",
         "testpack.asks-for-versions IdTieBreak -",
         "testpack.bindings IdTieBreak -",
+
+        // The mod that moves the development tools onto another key, which depends on the tools' pack and
+        // so would follow it, except that the pack it depends on opens the order
+        // (work/m5-devtools-console/progress.md, T6).
+        "testpack.devtools-rebind IdTieBreak -",
         "testpack.floor IdTieBreak -",
         "testpack.floor-broken FollowsDependency testpack.floor",
         "testpack.floor-mod IdTieBreak -",

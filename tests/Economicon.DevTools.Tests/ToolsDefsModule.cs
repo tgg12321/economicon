@@ -2,14 +2,15 @@
 
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 
 namespace Economicon.DevTools.Tests;
 
 /// <summary>
-/// The presentation def types the tools' pack is read against, registered here as a game's host registers
-/// them. They are the host's and never the tools': the tools bring a pack, not code that reads one.
+/// The def types the tools' pack is read against, registered here as a game's host registers them. They are
+/// the host's and never the tools': the tools bring a pack, not code that reads one.
 /// </summary>
 internal sealed class ToolsDefsModule : IModule
 {
@@ -31,5 +32,6 @@ internal sealed class ToolsDefsModule : IModule
         defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, ToolsDefs.Default);
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ToolsDefs.Default);
         defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, ToolsDefs.Default);
+        defTypes.Add<InputBindingDef>(InputBindings.DefType, ToolsDefs.Default);
     }
 }

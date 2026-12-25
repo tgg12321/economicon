@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.DevTools.Tests;
+
+/// <summary>Where the packs these tests load beside the tools' own travel, beside the test binary.</summary>
+internal static class TestPackFolder
+{
+    /// <summary>A mod that patches the tools' open binding onto another key and changes nothing else.</summary>
+    internal static string RebindingMod =>
+        Path.Combine(AppContext.BaseDirectory, "testpacks", "testpack-devtools-rebinding-mod");
+
+    /// <summary>The pack a game's own input bindings stand in as, which binds actions of its own to keys.</summary>
+    internal static string GameBindings =>
+        Path.Combine(AppContext.BaseDirectory, "testpacks", "testpack-bindings-base");
+}

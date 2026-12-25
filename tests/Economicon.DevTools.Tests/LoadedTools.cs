@@ -2,6 +2,7 @@
 
 using Economicon.Content;
 using Economicon.DrivenHost;
+using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 
@@ -18,11 +19,12 @@ internal sealed class LoadedTools
     /// <summary>The size the tools' text is measured at, which no test depends on.</summary>
     internal const int PixelSize = 13;
 
-    private LoadedTools(ContentLoad load, ScreenLibrary screens, ThemeLibrary themes)
+    private LoadedTools(ContentLoad load, ScreenLibrary screens, ThemeLibrary themes, InputBindings bindings)
     {
         this.Load = load;
         this.Screens = screens;
         this.Themes = themes;
+        this.Bindings = bindings;
     }
 
     /// <summary>What the load made of the pack, which every test asserts is faultless before it goes on.</summary>
@@ -32,24 +34,41 @@ internal sealed class LoadedTools
 
     internal ThemeLibrary Themes { get; }
 
+    /// <summary>
+    /// The bindings the pack's own key file was read into, which is the only place the key the tools open on
+    /// is written down.
+    /// </summary>
+    internal InputBindings Bindings { get; }
+
     /// <summary>The font the tools are measured in: metrics only, because no test here draws a glyph.</summary>
     internal static IFontFace Face { get; } = new FixedAdvanceFace();
 
-    /// <summary>Loads the pack as it is committed, with the tools' view model registered before the load.</summary>
-    internal static LoadedTools Read()
+    /// <summary>
+    /// Loads the pack as it is committed, with the tools' view model registered before the load.
+    /// <paramref name="alsoThese"/> are further pack folders loaded beside it, in the order given, which is
+    /// how a mod that patches one of the tools' defs reaches the same load.
+    /// </summary>
+    internal static LoadedTools Read(params string[] alsoThese) => Into(new InputBindings(), alsoThese);
+
+    /// <summary>
+    /// The same load, read into <paramref name="bindings"/> rather than into bindings of its own, which is
+    /// how a host's own bindings come to hold the key the tools open on.
+    /// </summary>
+    internal static LoadedTools Into(InputBindings bindings, params string[] alsoThese)
     {
         var views = new ViewModelTypes();
         ToolsScreen.RegisterTheViewModel(views);
         var screens = new ScreenLibrary(new WidgetTypes(), views);
         var themes = new ThemeLibrary();
-        using var packs = PackSet.Open([ToolsScreen.PackFolder]);
+        using var packs = PackSet.Open([ToolsScreen.PackFolder, .. alsoThese]);
         var load = ContentLoad.Of(
             packs,
             ModuleDefTypes.Of(new ToolsDefsModule()),
             new RuleValueCatalogue([]),
             themes.Load,
-            screens.Load);
-        return new LoadedTools(load, screens, themes);
+            screens.Load,
+            bindings.Load);
+        return new LoadedTools(load, screens, themes, bindings);
     }
 
     /// <summary>The faults of the load as one line, for a failing assertion to name them.</summary>

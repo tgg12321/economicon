@@ -12,6 +12,13 @@
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The packs the key tests load beside the tools' own: the one a game's own bindings stand in as, and
+         the mod that patches the tools' open binding onto another key. Beside the binary, as a game's load
+         order holds them, so the tests read them from a path no checkout layout decides. -->
+    <Content Include="../../testmods/packs/testpack-bindings-base/**/*" LinkBase="testpacks/testpack-bindings-base" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../testmods/packs/testpack-devtools-rebinding-mod/**/*" LinkBase="testpacks/testpack-devtools-rebinding-mod" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- A font that reports metrics and rasterizes nothing: the tools' screens are measured here and no test
          draws a glyph. Compiled in, as the other programs that need it do (src/DrivenHost/DrivenTicks.cs
          says why a source project cannot reference a test one). -->
