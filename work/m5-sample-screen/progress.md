@@ -1736,3 +1736,80 @@ pictures show the same screen; only antialiasing differs.
   tick in flight; on the owner's PC, which the workflow says is never quiet, that is a flake waiting to
   happen. Nothing here touches that code and a budget is the owner's to loosen, so it is left as it is and
   written down for its own goal.
+
+## 2026-12-25 - T10 done: the sample screen publishes and draws as the build games ship as
+
+**What changed.** The NativeAOT job now publishes the sample screen's program and draws the screen with the
+published binary itself, and a new helper holds the two builds of the commit to the same picture and the
+same report.
+
+- `.github/workflows/ci.yml`, job `native-aot`: build the sample screen for the regular runtime, publish it
+  with `-p:PublishAot=true -r linux-x64`, capture the full HD case on both builds into one folder (the
+  published binary from its own output directory, so nothing can be read out of the checkout), compare the
+  native picture with this machine's committed reference, compare the two builds, and upload both builds'
+  pictures, reports, streams and comparison results as `screen-linux-x64-aot-fullhd`. Every step runs
+  whatever went before, is bounded, and has nothing after the helper to swallow its exit code.
+- `.github/sample-screen-builds.ps1`: the two-build comparison. The pictures go through
+  `econ compare-pictures` under the rule the references are compared under (exact pixels, tolerance 0), and
+  the reports are compared field by field over everything but what two runs of the same screen may differ in.
+- One case, not five: the other four are drawn by the check job on every machine, and what this job is for is
+  the build, not the fifth size.
+
+**Why the two builds are not held to every field, measured and not assumed.** The run draws frames until the
+tick it was asked for has been published, so how many it gets through is the machine's speed. Over seven runs
+of the two builds on this PC (320x192, tick 3) the frame count ran from 1,579 to 10,157, and exactly these
+fields moved with it: `frames`, `hostFrame`, `submittedFrame`, `completedFrame`, `fenceObservation.frames`
+(the same count again), every field whose name ends in `Milliseconds`, and the three counters saying what the
+frame the picture came out of laid out *again* - `ui.widgetsLaidOut` (1 or 2), `ui.glyphRunsRebuilt` and
+`ui.rowsLaidOut` (0 or 1). Nothing else moved: what that frame *drew* - 51 sprites, 2 draw calls, the pass
+order, 46 glyphs, the atlas's 25 cached glyphs and its fraction used, the widgets, the screen, the packs, the
+scale, the tick shown, the backend and the device - was identical in all seven. So those are compared and
+these are not. `contentRoot` and `capture` differ by build and run by design. `unfinishedFrames` never moved
+here; it is excluded anyway, because it is a count of frames still in flight when the picture was read back
+and `.github/sample-builds.ps1` excludes it for that reason.
+
+**Evidence.**
+- `scripts/check.ps1` `GREEN in 178.7s` before the last two one-line edits, and green again after them.
+- `SampleScreenNativeStepsTests` (12 fast tests over the workflow): red with 12 failures before the steps
+  existed, green after. They hold the job to publishing the sample screen itself for its own runner, with no
+  warning lowered for it by the step or by the project; to running the published binary from its own output
+  directory with no assembly in front of it; to the regular runtime's capture of the same case; to the one
+  recorded specification; to the reference comparison with no references folder of its own; to the two-build
+  comparison; to one capture folder; to `!cancelled()`, a bound and no pipe on every step; to the software
+  driver first; and to one upload carrying both builds' files, red when it finds nothing.
+- `SampleScreenBuildsTests` (37 slow tests): the helper against pictures the test draws and the report the
+  real sample wrote, with one field changed each time - 17 fields that must agree and 13 that may, so neither
+  a helper that compares nothing nor one that compares everything can pass. The list of fields the builds may
+  differ in is held by name (proved red here with a field the script does not list), so adding one needs a
+  case.
+- `SampleNativeStepsTests`, `SampleScreenCaptureStepsTests` and `CiWorkflowTests` (72 with the new ones): the
+  scene's own native steps and the check job's screen steps are untouched by this change.
+
+**What was looked at, not only the tests: the whole job rehearsed on this PC.** The program was published
+with NativeAOT (`dotnet publish samples/SampleScreen.Run -c Release -r win-x64 -p:PublishAot=true`,
+exit 0, 37 MB of output beside `SDL3.dll` and the sample's packs), and then the four new steps were run by
+hand with the real helpers:
+- the regular runtime drew the full HD case: `1920x1080 scale 1/1 screen samplescreen:main`, tick 120 of 120,
+  16 widgets, 696 glyphs, `sha256 0cce79f0...3b09a64d of 87282 bytes`;
+- the published binary drew it from its own output directory: the same line and **the same
+  `sha256 0cce79f0...3b09a64d of 87282 bytes`**;
+- `sample-screen-builds.ps1` over the pair: `Same`, `exact-pixels, tolerance 0`, `0 of 2073600 pixels differ`,
+  exit 0 - the two builds agreed on the picture and on every compared field of the report;
+- `sample-screen-comparison.ps1` is exit 1 here and expected to be: this PC has a real graphics card and the
+  committed `windows-x64` reference was drawn by the hosted runner's software renderer (`1368 of 2073600
+  pixels differ, largest channel difference 1`). That step is CI's, on the machine whose reference it is; the
+  scene sample's identical step on the same two jobs is green in run 51786546928, and the committed Linux
+  reference's provenance records the same `vulkan`/llvmpipe backend the NativeAOT job renders with.
+
+**Notes for review this change added**, with the reason for each:
+- `.github/workflows/ci.yml`: the publish, the two captures, the two comparisons and the upload T10 asks for.
+- `.github/sample-screen-builds.ps1`: new - the two-build comparison of the screen, T10's second acceptance
+  item. It is the screen's own helper rather than a parameter on `.github/sample-builds.ps1`: the two name
+  their files differently (a case against a variant) and may differ in different fields, and the repository
+  already keeps a capture and a comparison helper per sample for that reason.
+
+**Follow-ups noticed** (not tasks):
+- The native-aot job now draws two 1080p screens in software. It ran in 5m32s before this change against a
+  45-minute bound, and each capture has a 15-minute step bound of its own, so there is room; if the job ever
+  crowds that bound, the regular-runtime capture is the one to drop, because the committed reference already
+  says what the regular runtime draws.
