@@ -1130,3 +1130,32 @@ from T5.
 The two slow cases that read the built pack through the moved helper -
 `Build_OfTheCommittedMod_FromTheKitsFeedAlone_Compiles` and
 `ModsPack_HoldsItsManifestUnchanged_ItsContentFile_AndItsAssemblyUnderCode` - were run on their own and pass.
+
+## 2026-12-25 - T11: the sweep for a mention of either mod now covers every folder of the game
+
+"No game or engine file names either mod" was checked over `src/` and `samples/IdleGame` only, so the game's
+five other folders were held to it by review rather than by the check - and they are where a shortcut would
+actually sit: a hard-coded path to the code mod belongs to the host that loads packs
+(`samples/IdleGame.Run`), and the mod's own button written into the game instead of patched in from the mod
+belongs to a pack of defs (`samples/IdleGameScreens`).
+
+`IdleGameModsNamedByNoGameOrEngineFileTests` now sweeps all six: `IdleGame`, `IdleGame.Run`,
+`IdleGame.Presentation`, `IdleGameScreens`, `IdleGameLook` and `IdleGameKeys`. They are a table of folder and
+a piece of text of that folder's own (`class IdleGameRun`, `"id": "idle.look"`), and both sweeps are driven
+from it: `TheGamesOwnFolders_NameNeitherMod` over every folder and every one of the four names a mod is
+known by (24 cases), and `TheGamesOwnFolders_OfWhatEachOfThemHolds_AreAmongTheLinesSearched` over the same
+table (6 cases), so a folder added to the game cannot be swept without saying what proves the sweep reached
+it. Pairing per folder rather than one case for all of them is what makes a folder that moved or emptied
+fail: the old single pairing of the game's module would have passed with five folders unread.
+
+**Evidence.** 37 cases in the fixture, all passing; the fast check GREEN in 624.8s (the PC was 73% busy).
+A line naming a mod planted in each of the five folders that were not swept before - `idle.code` in
+`samples/IdleGame.Run/GameContent.cs`, `IdleGameCodeMod` in `samples/IdleGame.Presentation/GoodRow.cs`,
+`idle.mod`, `IdleGameMod` and `idle.code` in the manifests of the screens, look and keys packs - failed
+exactly five cases, one per folder, and nothing else; reverted afterwards.
+
+Two tests were renamed and widened rather than added beside the old ones:
+`TheGamesOwnProjectAndPack_NameNeitherMod` and `TheGamesOwnProjectAndPack_OfItsOwnModule_AreAmongTheLinesSearched`
+became the two above. The task changes what they check - the game is six folders, not one - and a second
+fixture over the same property would be a near-duplicate of it. No behaviour was dropped: the game's own
+folder and the text that proved the search reaches it are both still cases of the new tables.

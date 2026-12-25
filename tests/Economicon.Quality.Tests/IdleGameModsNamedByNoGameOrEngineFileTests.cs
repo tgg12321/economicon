@@ -22,8 +22,32 @@ public class IdleGameModsNamedByNoGameOrEngineFileTests
         ["idle.mod", "idle.code", "IdleGameMod", "IdleGameCodeMod"];
 
     private static readonly string TheEngine = Path.Combine(Worktree.Root, "src");
-    private static readonly string TheGame = Path.Combine(Worktree.Root, "samples", "IdleGame");
     private static readonly string TheCodeMod = Path.Combine(Worktree.Root, "samples", "IdleGameCodeMod");
+
+    /// <summary>
+    /// Every folder the game itself is, each with a piece of text of its own that the same search has to find
+    /// there: the pack and the code the simulation ticks, the host that runs it, the half that draws, and the
+    /// three packs its interface is declared in. Paired folder by folder, so a sweep of a folder that moved,
+    /// emptied or was never there cannot pass by finding nothing - and so a folder added to the game cannot
+    /// be swept without saying what proves the sweep reached it.
+    /// </summary>
+    private static readonly (string Folder, string TextOfItsOwn)[] TheGamesOwnFolders =
+    [
+        ("IdleGame", "class IdleModule"),
+        ("IdleGame.Run", "class IdleGameRun"),
+        ("IdleGame.Presentation", "class GameScreens"),
+        ("IdleGameScreens", "\"id\": \"idle.screens\""),
+        ("IdleGameLook", "\"id\": \"idle.look\""),
+        ("IdleGameKeys", "\"id\": \"idle.keys\""),
+    ];
+
+    private static IEnumerable<TestCaseData> EveryGamesFolderAndModName() =>
+        from game in TheGamesOwnFolders
+        from name in TheModsNames
+        select new TestCaseData(game.Folder, name);
+
+    private static IEnumerable<TestCaseData> EveryGamesFolderAndItsOwnText() =>
+        TheGamesOwnFolders.Select(game => new TestCaseData(game.Folder, game.TextOfItsOwn));
 
     // Where a shortcut would hide: the loader reads a pack's code, the content database reads its files, and
     // the CLI runs the game's own scenarios - any of them naming a mod would give that mod a path no other
@@ -36,10 +60,14 @@ public class IdleGameModsNamedByNoGameOrEngineFileTests
 
     // The game is the pack both mods load over. It must know them no better than the engine does: a def, a
     // rule or a line of its code naming one would make that mod part of the game rather than a mod of it.
-    [TestCaseSource(nameof(TheModsNames))]
-    public void TheGamesOwnProjectAndPack_NameNeitherMod(string name)
+    // Every folder of the game and not only the one its simulation is in: a hard-coded path to the code mod
+    // would sit in the host that loads packs, and the mod's own button written into the game's screens rather
+    // than patched in from the mod would sit in a pack of defs - neither of them in the folder swept here
+    // before (progress.md, adversary round 1, finding 2).
+    [TestCaseSource(nameof(EveryGamesFolderAndModName))]
+    public void TheGamesOwnFolders_NameNeitherMod(string folder, string name)
     {
-        Assert.That(LinesNaming(TheGame, name), Is.Empty);
+        Assert.That(LinesNaming(TheGamesFolder(folder), name), Is.Empty);
     }
 
     // Without these, the two sweeps above would pass on a search that found no file at all: the code mod's
@@ -58,11 +86,13 @@ public class IdleGameModsNamedByNoGameOrEngineFileTests
         Assert.That(LinesNaming(TheEngine, "partial class World"), Is.Not.Empty);
     }
 
-    [Test]
-    public void TheGamesOwnProjectAndPack_OfItsOwnModule_AreAmongTheLinesSearched()
+    [TestCaseSource(nameof(EveryGamesFolderAndItsOwnText))]
+    public void TheGamesOwnFolders_OfWhatEachOfThemHolds_AreAmongTheLinesSearched(string folder, string text)
     {
-        Assert.That(LinesNaming(TheGame, "class IdleModule"), Is.Not.Empty);
+        Assert.That(LinesNaming(TheGamesFolder(folder), text), Is.Not.Empty);
     }
+
+    private static string TheGamesFolder(string folder) => Path.Combine(Worktree.Root, "samples", folder);
 
     // The lines of every file under the folder that hold the text in any casing, each with its file in front
     // so a failure says where. Build output is not source: it is whatever the last build left, and a build
