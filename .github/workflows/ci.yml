@@ -910,6 +910,7 @@ jobs:
           -p:EconomiconPackProject="${{ github.workspace }}/samples/IdleGame.Run/IdleGame.Run.csproj"
           -p:EconomiconPackSystem=${{ matrix.system }}
           -p:EconomiconPackFolder="$env:RUNNER_TEMP/release"
+          -p:EconomiconPackSymbolsFolder="$env:RUNNER_TEMP/symbols"
       # The client the driven play goes through, self-contained for the same reason the game is: the steps
       # below have no SDK on the path, and a framework-dependent econ could not start there at all.
       - name: Publish the control client
@@ -982,6 +983,17 @@ jobs:
         with:
           name: release-${{ matrix.system }}
           path: ${{ runner.temp }}/release
+          if-no-files-found: error
+      # The symbols of that same build, which the packing step kept out of the download: an artifact of its
+      # own, named for the build it belongs to, with a report among the files saying which system and which
+      # version those symbols are of. Nothing in the job reads them; they are kept because a crash report
+      # from a player cannot be read back to a line of the game without them.
+      - name: Upload the symbols of the build
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}-symbols
+          path: ${{ runner.temp }}/symbols
           if-no-files-found: error
       # The numbers the start printed and everything the driven runs left: a picture of the frame each run was
       # holding, the report each printed, every request with the reply it got, and both streams. This is where

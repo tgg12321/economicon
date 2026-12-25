@@ -200,3 +200,96 @@ Follow-ups noticed, not done here: the packing step could resolve a relative `Ec
 `$(MSBuildStartupDirectory)`, which would spare every caller the trap above (T8 packs a second project and
 will meet it); `release-start.ps1` names the program it starts, which `release.json` could carry instead so a
 packed folder said what to double-click.
+
+## 2026-12-25 - T3: the packing machine out of the build, the symbols beside it
+
+A download now names nothing of the machine it was packed on, and its debug symbols are an artifact of their
+own. Two things were leaking, both found by reading the packed bytes rather than guessing:
+
+- every engine assembly carried the full path of its own symbol file - the checkout folder, the account name
+  and all, ending in `src/Economicon.Core/obj/Release/net10.0/Economicon.Core.pdb` - in its debug directory,
+  and each symbol file carried the same path again in its source-link map;
+- the 15 symbol files themselves, which are the one part of a publish that names the sources it was compiled
+  from, were sitting in the folder the player downloads.
+
+The packing step passes `ContinuousIntegrationBuild=true` to the publish, which maps every path the compiler
+stores onto a root of its own (`/_/src/Economicon.Core/obj/...`), and then moves every `*.pdb` out of the
+packed folder into `EconomiconPackSymbolsFolder` - beside the build, never inside it - writing `symbols.json`
+among them in the same shape as `release.json`, so a folder of symbols on its own still says which system and
+which version it belongs to. `EconomiconPackCheck` refuses a folder that still has a symbol file in it
+(`ECON0008`), so the step itself stops a build that would hand them out; the check is the same one T1 proved
+the step calls. The CI job hands the step `$RUNNER_TEMP/symbols` and uploads it as
+`release-<system>-symbols`, after a failed run too, as the build and the runs already were.
+
+Evidence: `pwsh scripts/check.ps1` GREEN in 120.4s. `PackedGameTests` and `ReleaseBuildStepsTests`, 25 tests,
+all green, including the slow pack. The new ones:
+`ThePackedFolder_NamesNothingOfTheMachineItWasPackedOn` (reads all 247 files of a real packed build),
+`ThePackedFolder_HoldsNoDebugSymbols`, `TheSymbols_ArePackedOnTheirOwn_SayingWhichBuildTheyBelongTo`,
+`CheckingAFolderWithDebugSymbolsStillInIt_IsRefusedByName` and
+`ReleaseJob_UploadsTheSymbolsBesideTheBuild_AndNotInsideIt`. Each was red first: the scan named 30 files, the
+symbols test listed the 15 symbol files, and the check test was re-run with `ECON0008` switched off to see it
+go red before it was left on.
+
+Looked at it myself: packed the game again and started it with the SDK folders taken off `PATH` and
+`DOTNET_ROOT` emptied - `release-start.ps1` printed "The win-x64 build of version 1.0.0 is 85.8 MB in 247
+files" and "It took 3.87 seconds from being started to the frame it drew, on direct3d12" (86.7 MB in 262 files
+before, so the symbols were 0.9 MB and 15 files of the download). `idle-control.ps1` then played that same
+folder through with a self-contained `econ`: the workshop bought at tick 726, the played run to tick 1428, the
+saved slot carried on to tick 2704, and the carried-on and live runs hashing alike at `b73c74ecaffe72c2`. The
+symbols folder holds the 15 files and `{"system":"win-x64","version":"1.0.0","files":15,"bytes":942976}`.
+
+### Decision: how a build stops naming the machine that packed it (T3, 2026-12-25)
+**Options:** measured here on `samples/IdleGame.Run`, win-x64, Release.
+- `ContinuousIntegrationBuild=true` on the publish. A build of `Economicon.Core` with it carries
+  `/_/src/Economicon.Core/obj/Release/net10.0/Economicon.Core.pdb` where the plain build carries the full
+  checkout path, and its symbol file maps documents from `/_/*` instead of from the checkout folder. Nothing
+  else in the folder changed, and the build still starts and plays (the numbers above).
+- `PathMap` set by hand to the same effect. It is the same mechanism one level down - source link's
+  `DeterministicSourcePaths` is what `ContinuousIntegrationBuild` turns on, and it builds the map from the
+  repository root source link already knows - so doing it by hand means writing out a root the repository
+  already publishes, in the packing step, for every repository that calls it.
+- `DebugType=none`, which produces no symbols at all. No paths, and no symbols artifact either, so a crash
+  report from a player could never be read back to a line of the game. Ruled out by the task itself.
+**Sources:**
+- <https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props>, *Build-related properties*: the
+  property "indicates whether a build is executing on a continuous integration (CI) server"; set to true it
+  "enables settings that only apply to official builds as opposed to local builds on a developer machine. For
+  example, stored file paths are normalized for official builds." And the reason not to set it everywhere:
+  "on a local development machine, the debugger isn't able to find local source files if file paths are
+  normalized."
+- <https://github.com/dotnet/sourcelink/blob/main/docs/README.md>: "By setting `DeterministicSourcePaths` to
+  true the project opts into mapping all source paths included in the project outputs" onto values that do
+  not depend on where the sources sit on disk or on the operating system, and it names that property as an
+  example of what `ContinuousIntegrationBuild` turns on. It says to set it "on a build/CI server, never for
+  local builds", because the debugger needs the unmapped paths to find local sources. Neither page names the
+  root the paths are mapped onto; `/_/` is what the build wrote here, read out of the bytes.
+- The measurements above, all run in this session, and the bytes of the packed files read directly.
+**Chosen:** `ContinuousIntegrationBuild=true`, passed to the publish by the packing step alone. The repository
+already uses exactly this for the packages it ships (`Directory.Build.props`, under `_IsPacking`), so a
+release build and a published package now hide the machine the same way; an ordinary build keeps the real
+paths, which is how a debugger finds the sources on the machine that built it.
+
+Settings changed, each as narrowly as the work allowed:
+- `quality/Economicon.Pack.targets`: the packing step is the task. `ContinuousIntegrationBuild` is a property
+  of the publish it drives, not of any project, so no project file or shared settings file changed and an
+  ordinary build is untouched.
+- `.github/workflows/ci.yml`: the release job hands the step a symbols folder and uploads it, which is the
+  task's last acceptance item.
+
+Test rewritten with a reason: `ReleaseJob_UploadsTheBuildAndWhatTheDrivenRunsLeft_AfterAFailureToo` expected
+two uploads and now expects three, because this task adds the third.
+
+Chose `symbols.json` in the same shape as `release.json` over a field in `release.json` pointing at the
+symbols: a download must not name a folder outside itself, and a symbols folder that travels on its own has
+to say which build it is of.
+
+Chose the author's name as the one text the leak scan accepts over dropping it from the build: every assembly
+carries the author as its company, deliberately and identically on every machine, and it happens to start
+with the name of the account that packs here. The scan reads each hit in the bytes around it and accepts one
+the author's name covers, in whichever encoding that hit was found - the Windows version resource holds the
+company name as two bytes a character, which is how the first version of the scan was still red after the real
+leaks were gone.
+
+Follow-ups noticed, not done here: the leak scan runs only on the build this PC packs, so the Linux and macOS
+builds T5 adds are read by nobody until that task takes it to CI or packs them here; and `release.json` could
+carry the program a player starts, which `release-start.ps1` is still told by hand (noted at T2 too).

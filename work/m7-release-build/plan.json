@@ -48,7 +48,7 @@
         "The CI job uploads the symbols as their own artifact beside the build"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -176,16 +176,40 @@ public class ReleaseBuildStepsTests
     [Test]
     public void ReleaseJob_UploadsTheBuildAndWhatTheDrivenRunsLeft_AfterAFailureToo()
     {
-        var uploads = CiWorkflow.StepsOfTheJob(Job)
-            .Where(step => step.Contains("upload-artifact", StringComparison.Ordinal))
-            .ToArray();
+        var uploads = Uploads();
 
         Assert.Multiple(() =>
         {
-            Assert.That(uploads, Has.Length.EqualTo(2), "the build, and what the runs left");
+            Assert.That(uploads, Has.Length.EqualTo(3), "the build, its symbols, and what the runs left");
             Assert.That(uploads, Is.All.Contains("!cancelled()"), "a failed run is uploaded too");
             Assert.That(uploads, Is.All.Contains("if-no-files-found: error"));
             Assert.That(uploads, Is.All.Contains(TheSystem), "named for the system, so three can sit together");
+        });
+    }
+
+    /// <summary>
+    /// The symbols of that same build, packed beside the download and never inside it, and uploaded as an
+    /// artifact of their own: a crash report from a player can only be read back to a line of the game
+    /// against them, and symbols inside the folder would be a download carrying them to every player
+    /// (work/m7-release-build/goal.md, <i>No build contains a path, name or file from the machine that made
+    /// it</i>).
+    /// </summary>
+    [Test]
+    public void ReleaseJob_UploadsTheSymbolsBesideTheBuild_AndNotInsideIt()
+    {
+        var packing = StepsSaying(PackTargets)[0];
+        var packedInto = ValueAfter(packing, "-p:EconomiconPackFolder=") ?? "the folder it packed into";
+        var symbolsInto = ValueAfter(packing, "-p:EconomiconPackSymbolsFolder=");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(symbolsInto, Is.Not.Null, "the packing step says where the symbols go");
+            Assert.That(symbolsInto, Is.Not.EqualTo(packedInto));
+            Assert.That(symbolsInto, Does.Not.StartWith($"{packedInto}/"), "beside the build, not within it");
+            Assert.That(
+                Uploads().Where(upload => upload.Contains($"/{TailOf(symbolsInto)}", StringComparison.Ordinal)),
+                Has.Exactly(1).Items,
+                "one upload of its own is the symbols folder");
         });
     }
 
@@ -209,6 +233,9 @@ public class ReleaseBuildStepsTests
     private static string StartStep() => Only(StepsSaying(StartScript));
 
     private static string PlayingStep() => Only(StepsSaying(ControlScript));
+
+    private static string[] Uploads() =>
+        [.. CiWorkflow.StepsOfTheJob(Job).Where(step => step.Contains("upload-artifact", StringComparison.Ordinal))];
 
     private static string[] StepsSaying(string what) =>
         [.. CiWorkflow.StepsOfTheJob(Job).Where(step => step.Contains(what, StringComparison.Ordinal))];

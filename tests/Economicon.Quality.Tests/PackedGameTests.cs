@@ -24,6 +24,9 @@ public class PackedGameTests
     /// <summary>What the step writes beside the packed program for an agent to read.</summary>
     private const string Report = "release.json";
 
+    /// <summary>What the step writes among the symbols, saying which build they belong to.</summary>
+    private const string SymbolsReport = "symbols.json";
+
     /// <summary>The file every self-contained .NET build carries, and no framework-dependent one does.</summary>
     private const string Runtime = "System.Private.CoreLib.dll";
 
@@ -60,20 +63,26 @@ public class PackedGameTests
     public class APackedWindowsBuild
     {
         private ScratchFolder _folder = null!;
+        private ScratchFolder _symbols = null!;
         private string[] _files = null!;
 
         [OneTimeSetUp]
         public async Task PackTheGameAsync()
         {
             _folder = ScratchFolder.Create();
-            var packed = await PackAsync(_folder.Root, Windows, PackTimeout);
+            _symbols = ScratchFolder.Create();
+            var packed = await PackAsync(_folder.Root, Windows, PackTimeout, symbols: _symbols.Root);
 
             Assert.That(packed.ExitCode, Is.Zero, packed.Output);
             _files = FilesUnder(_folder.Root);
         }
 
         [OneTimeTearDown]
-        public void RemoveThePack() => _folder.Dispose();
+        public void RemoveThePack()
+        {
+            _folder.Dispose();
+            _symbols.Dispose();
+        }
 
         [Test]
         public void ThePackedFolder_HoldsTheProgram() =>
@@ -118,6 +127,54 @@ public class PackedGameTests
                 Assert.That(root.GetProperty("bytes").GetInt64(), Is.GreaterThan(10 * 1024 * 1024));
             });
         }
+
+        /// <summary>
+        /// A download tells nobody where it was built: not the folder it came out of, not who was logged in
+        /// there, not what the machine is called. Every file of the build is read, because the paths the
+        /// compiler stores sit inside the assemblies and not in any file a list of names would single out.
+        /// </summary>
+        [Test]
+        public void ThePackedFolder_NamesNothingOfTheMachineItWasPackedOn()
+        {
+            var named = BuildMachineNames.NamedUnder(_folder.Root);
+
+            Assert.That(named, Is.Empty, string.Join(Environment.NewLine, named));
+        }
+
+        /// <summary>
+        /// Debug symbols are a developer's file, not a player's: they are the one part of the build that
+        /// carries the sources it was compiled from, and they are half the folder's file count.
+        /// </summary>
+        [Test]
+        public void ThePackedFolder_HoldsNoDebugSymbols() =>
+            Assert.That(
+                _files.Where(file => file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)),
+                Is.Empty);
+
+        /// <summary>
+        /// The symbols of that same build, kept so a crash report from a player can still be read, in a
+        /// folder of their own saying which build they belong to.
+        /// </summary>
+        [Test]
+        public void TheSymbols_ArePackedOnTheirOwn_SayingWhichBuildTheyBelongTo()
+        {
+            var symbols = FilesUnder(_symbols.Root);
+            using var build = JsonDocument.Parse(File.ReadAllText(Path.Combine(_folder.Root, Report)));
+            using var theirs = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(_symbols.Root, SymbolsReport)));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(symbols, Does.Contain("IdleGame.Run.pdb"));
+                Assert.That(symbols, Does.Contain("Economicon.Sim.pdb"));
+                Assert.That(
+                    theirs.RootElement.GetProperty("system").GetString(),
+                    Is.EqualTo(build.RootElement.GetProperty("system").GetString()));
+                Assert.That(
+                    theirs.RootElement.GetProperty("version").GetString(),
+                    Is.EqualTo(build.RootElement.GetProperty("version").GetString()));
+            });
+        }
     }
 
     /// <summary>
@@ -154,6 +211,27 @@ public class PackedGameTests
         var check = await CheckAsync(folder.Root, Windows, "Game.exe", CheckTimeout);
 
         Assert.That(check.ExitCode, Is.Zero, check.Output);
+    }
+
+    /// <summary>
+    /// A folder is only a build a player may download once the symbols are out of it: they carry the paths
+    /// and the sources it was compiled from, so the step refuses the folder rather than let an upload hand
+    /// them out.
+    /// </summary>
+    [Test]
+    public async Task CheckingAFolderWithDebugSymbolsStillInIt_IsRefusedByName()
+    {
+        using var folder = ScratchFolder.Create();
+        folder.Write("Game.exe", "");
+        folder.Write(Runtime, "");
+        folder.Write(NativeLibrary, "");
+        folder.Write("content/game/pack.json", "{}");
+        folder.Write("Game.pdb", "");
+
+        var check = await CheckAsync(folder.Root, Windows, "Game.exe", CheckTimeout);
+
+        Assert.That(check.ExitCode, Is.Not.Zero, check.Output);
+        Assert.That(check.Output, Does.Contain("Game.pdb"));
     }
 
     /// <summary>
@@ -218,14 +296,17 @@ public class PackedGameTests
             .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'))];
 
     private static Task<CommandResult> PackAsync(
-        string folder, string system, TimeSpan timeout, string? project = null) =>
-        Command.RunAsync(
+        string folder, string system, TimeSpan timeout, string? project = null, string? symbols = null)
+    {
+        string[] whereTheSymbolsGo = symbols is null ? [] : [$"-p:EconomiconPackSymbolsFolder={symbols}"];
+        return Command.RunAsync(
             Worktree.Root,
             timeout,
             "dotnet",
             ["msbuild", PackTargets, "--nologo", "-verbosity:quiet",
              $"-p:EconomiconPackProject={project ?? TheGameProject}", $"-p:EconomiconPackSystem={system}",
-             $"-p:EconomiconPackFolder={folder}"]);
+             $"-p:EconomiconPackFolder={folder}", .. whereTheSymbolsGo]);
+    }
 
     private static Task<CommandResult> CheckAsync(
         string folder, string system, string program, TimeSpan timeout) =>

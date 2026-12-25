@@ -6,10 +6,10 @@
 
          dotnet msbuild quality/Economicon.Pack.targets \
            -p:EconomiconPackProject=<game project> -p:EconomiconPackSystem=win-x64 \
-           [-p:EconomiconPackFolder=<where it goes>]
+           [-p:EconomiconPackFolder=<where it goes>] [-p:EconomiconPackSymbolsFolder=<where the symbols go>]
 
        A plain <Project> with no Sdk attribute, so running it imports neither Directory.Build.props nor any
-       of the settings a project of the repo gets: the only inputs are the two above.
+       of the settings a project of the repo gets: the only inputs are the ones above.
 
        The build is a plain self-contained folder, JIT and untrimmed, which is the only shape a C# mod
        survives (the decision record in work/m7-release-build/progress.md, T1). -->
@@ -18,6 +18,9 @@
     <!-- Read by an agent and by the CI step that uploads the build; written last, and left out of its own
          counts so packing twice over one folder reports the same numbers. -->
     <EconomiconPackReportFile>release.json</EconomiconPackReportFile>
+    <!-- The same report, written among the symbols, so a folder of symbols on its own still says which
+         build it belongs to. -->
+    <EconomiconPackSymbolsReportFile>symbols.json</EconomiconPackSymbolsReportFile>
     <!-- The one file a self-contained build carries and a framework-dependent one never does, so its
          absence means the player would need .NET installed. -->
     <EconomiconPackRuntimeFile>System.Private.CoreLib.dll</EconomiconPackRuntimeFile>
@@ -102,9 +105,14 @@
                               Condition="!Exists('$(_EconomiconPackedFolder)$(EconomiconPackNativeLibrary)')" />
       <_EconomiconPackMissing Include="the game's content (no pack.json anywhere under the folder)"
                               Condition="'@(_EconomiconPackedContent)' == ''" />
+      <!-- The one part of a publish that carries the paths and the sources it was compiled from, and
+           nothing a player needs: it belongs in the symbols folder, not in the download. -->
+      <_EconomiconPackedSymbol Include="$(_EconomiconPackedFolder)**/*.pdb" />
     </ItemGroup>
     <Error Code="ECON0007" Condition="'@(_EconomiconPackMissing)' != ''"
            Text="The folder '$(_EconomiconPackedFolder)' is not a build a player could run: it is missing @(_EconomiconPackMissing, '; ')." />
+    <Error Code="ECON0008" Condition="'@(_EconomiconPackedSymbol)' != ''"
+           Text="The folder '$(_EconomiconPackedFolder)' is a build a player would download with debug symbols in it, and those name the machine it was built on: @(_EconomiconPackedSymbol->'%(Filename)%(Extension)', '; '). Pack them into EconomiconPackSymbolsFolder instead." />
   </Target>
 
   <Target Name="EconomiconPack" DependsOnTargets="EconomiconPackSystemFiles">
@@ -115,9 +123,15 @@
     <PropertyGroup>
       <EconomiconPackFolder Condition="'$(EconomiconPackFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(EconomiconPackProject)', '..', 'bin', 'pack', '$(EconomiconPackSystem)'))</EconomiconPackFolder>
       <_EconomiconPackedFolder>$([MSBuild]::EnsureTrailingSlash('$(EconomiconPackFolder)'))</_EconomiconPackedFolder>
+      <!-- Beside the build and never inside it: whatever uploads or archives the build folder would
+           otherwise hand the symbols to every player. -->
+      <EconomiconPackSymbolsFolder Condition="'$(EconomiconPackSymbolsFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(EconomiconPackFolder)', '..', '$(EconomiconPackSystem)-symbols'))</EconomiconPackSymbolsFolder>
+      <_EconomiconPackedSymbolsFolder>$([MSBuild]::EnsureTrailingSlash('$(EconomiconPackSymbolsFolder)'))</_EconomiconPackedSymbolsFolder>
       <!-- Self-contained, so the runtime is in the folder; JIT and untrimmed, so a C# mod the trimmer never
-           saw still finds every engine member it compiled against. -->
-      <_EconomiconPackProperties>Configuration=$(EconomiconPackConfiguration);RuntimeIdentifier=$(EconomiconPackSystem);SelfContained=true;PublishDir=$(_EconomiconPackedFolder)</_EconomiconPackProperties>
+           saw still finds every engine member it compiled against. ContinuousIntegrationBuild maps the paths
+           the compiler stores in the assemblies and the symbols onto a root of their own, so a build names
+           no folder of the machine it was packed on and one commit packs the same bytes anywhere. -->
+      <_EconomiconPackProperties>Configuration=$(EconomiconPackConfiguration);RuntimeIdentifier=$(EconomiconPackSystem);SelfContained=true;ContinuousIntegrationBuild=true;PublishDir=$(_EconomiconPackedFolder)</_EconomiconPackProperties>
     </PropertyGroup>
 
     <!-- Restore on its own first: a publish for one system needs that system's assets, and the MSBuild task
@@ -137,6 +151,19 @@
     <MSBuild Projects="$(EconomiconPackProject)" Targets="Publish"
              Properties="$(_EconomiconPackProperties)" />
 
+    <!-- The symbols out of the download and into a folder of their own, kept rather than dropped: they are
+         the only part of the build that carries the sources it was compiled from, and the only way a crash
+         report from a player can be read back to a line of the game. -->
+    <ItemGroup>
+      <_EconomiconPackSymbolToMove Include="$(_EconomiconPackedFolder)**/*.pdb" />
+    </ItemGroup>
+    <MakeDir Directories="$(_EconomiconPackedSymbolsFolder)" />
+    <Move SourceFiles="@(_EconomiconPackSymbolToMove)"
+          DestinationFiles="@(_EconomiconPackSymbolToMove->'$(_EconomiconPackedSymbolsFolder)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <EconomiconPackedFolderReport Folder="$(_EconomiconPackedSymbolsFolder)" PackSystem="$(EconomiconPackSystem)"
+                                  ProgramAssembly="$(_EconomiconPackedAssemblyFile)"
+                                  ReportFile="$(EconomiconPackSymbolsReportFile)" />
+
     <!-- Through this file again rather than CallTarget, so the check reads the properties it is handed and
          nothing the publish happened to leave behind. -->
     <MSBuild Projects="$(MSBuildThisFileFullPath)" Targets="EconomiconPackCheck"
@@ -146,6 +173,6 @@
                                   ProgramAssembly="$(_EconomiconPackedAssemblyFile)"
                                   ReportFile="$(EconomiconPackReportFile)" />
     <Message Importance="high"
-             Text="Packed $(EconomiconPackProgram) for $(EconomiconPackSystem) into $(_EconomiconPackedFolder)" />
+             Text="Packed $(EconomiconPackProgram) for $(EconomiconPackSystem) into $(_EconomiconPackedFolder), with its symbols in $(_EconomiconPackedSymbolsFolder)" />
   </Target>
 </Project>
