@@ -1263,3 +1263,49 @@ and over the console. 13 quads and 109 glyphs.
 the click is proved against the tools themselves and the submission against the sample's own seam (A11). A
 `--set-the-tunable` switch, or a control method over the sample's screen, would run the owner's whole check
 in one capture.
+
+## 2026-12-25, finish (round 2 session): the gates before the second review
+
+**The fast gate is GREEN in 198.9 s** (build 110.0 s, fast tests 79.4 s, guard scan 8.5 s, 12 notes for
+review, every one already carrying its reason in an entry above). That is the gate this branch is judged by
+between steps, and it is the one the Stop hook holds.
+
+**The full gate ran twice here and was red both times, each time on a different pre-existing test whose
+assertion is a wall-clock limit, and never on anything this goal wrote.** The goal changed what the graphics
+card draws (`src/Economicon.UI/TextWidget.cs`, `src/Economicon.Host`), so the workflow's *Review once per goal*
+asks for one local full run; it took these two.
+
+- Run 1, RED in 1,195.5 s, on `PublicApiGateTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen`. That
+  test runs a whole nested fast gate, and the nested gate's `Economicon.Cli.Rendering.Tests` died at
+  `Texture.Dispose` ("pixels ... still being carried to the GPU") and then gave "SDL is already running in
+  this process" in every fixture after it. That is exactly the pre-existing race this goal's T5 entry already
+  recorded as a follow-up: that assembly lets a second fixture build an SDL `App` before the first is
+  disposed, and the nested gate runs under the outer gate's own load. **Re-run alone: all four
+  `PublicApiGateTests` passed, 4 m 20 s**, nested gate and all.
+- Run 2, RED in 941.2 s, on `DefResolvingFuzzTests.Of_ADefFilePastALimit_ReportsThatLimitAndNamesIt` (the
+  load took 1.392 s against its 2 s-per-case limit... measured while the rest of the gate ran) and
+  `PackManifestFuzzTests.Read_AnyBytesAtAll_GivesASoundManifestOrOneContentError` (1.426 s against 1 s).
+  Both assert wall-clock time per fuzz case. `git diff main...HEAD -- tests/Economicon.Content.Tests/` is
+  **empty**: this goal touched neither test. **Re-run alone: 5 passed, 1 m 37 s.** Run 1 passed both.
+
+Neither red is a finding about this branch, and the two reds have no test in common: run 1's failure passed in
+run 2 and run 2's passed in run 1. The cause both times is the same one the workflow warns about - the owner
+games on this PC and the gate runs below normal priority, so the fast tests reported "other programs used 57%
+of this PC" in the green run too. **Follow-up (not a task, and not this goal's):** three fast-tier assertions
+are wall-clock limits that a loaded PC breaks - `Economicon.Cli.Rendering.Tests`' `App` lifetime,
+`DefResolvingFuzzTests.PerCase` (2 s) and `PackManifestFuzzTests.PerCase` (1 s). They predate this goal, they
+are the second and third time this goal's sessions have been stopped by them, and they deserve a goal of their
+own with #87. CI runs the full gate on three systems on the pull request, on machines with nothing else on
+them.
+
+**The last *Done when* item's game-repo clause, checked here.** `../tradegame-game` on `main` at `ea0ed96`,
+`git status --porcelain` empty before the run. With the environment variable `EngineRoot` set to this
+worktree's path with its trailing slash and the working directory in that repo,
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: build 5.5 s, tests (all) 5.9 s, guard scan 0.2 s,
+**GREEN in 11.7 s**, exit 0. It really built against this branch: that repo's
+`src/Game/bin/Release/net10.0/Economicon.Core.dll` and this worktree's
+`src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` are the same file (MD5
+`EB8833C335E2760CB72DB2AA5ED3D5E2`). `git status --porcelain` in that repo printed nothing afterwards: no file
+there changed and no commit was made there, only its git-ignored build output. This goal's additions to
+`Economicon.Core` are additions only, and it changed nothing under `quality/`, which is the rest of what that
+repo imports.
