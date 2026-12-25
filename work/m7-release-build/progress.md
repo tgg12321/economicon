@@ -419,10 +419,22 @@ Notes for review added by this change, each a file `quality/protected-paths.txt`
 and the one target it injects, which is the task), and the 12 files of `quality/licences/` (the licence
 record itself, which is the task). One test renamed, named above, with its reason.
 
-Still watching the red check T3 saw: four runs over exactly this change, three GREEN and one RED whose reason
-was again not captured - its output was read from the tail, which the notes list had pushed the failure off.
-Nothing in the repo changed between that run and the three greens. Next session: capture `check.ps1` to a
-file from the first run, not the fourth.
+The red check T3 saw has a reason at last. Six runs over exactly this change: four GREEN, and two RED with
+the same cause, caught the second time by the stop hook, which prints the whole report instead of its tail -
+"The active test run was aborted. Reason: Test host process crashed", with no test named and nothing failed.
+Both reds were on a busy PC (64 per cent and 54 to 69 per cent of it in other programs); the greens were too,
+so load alone does not tell the two apart.
+
+What is known now: the fast tier is run with `--blame-hang-timeout 5m`, so a test host that is killed or dies
+is reported exactly that way, and the run writes its evidence into the results folder - which `check.ps1`
+removes in its `finally` whatever happened, which is why neither red left anything to read. It is not this
+task's change: T3 saw it before any of this, and the two halves of the fast tier were each run three times on
+their own here, with the results kept, and came back clean six times out of six (quality, then engine, Debug,
+the same filters and hang timeout the gate uses).
+
+Follow-up for the owner, because the fix is in a file only he changes: `scripts/check.ps1` should keep its
+results folder when the run was not green, or copy the blame output out before removing it. Until it does,
+the next red of this kind will again say only that a host died.
 
 Follow-ups noticed, not done here: the licence coverage test reads only the build this PC packs, so the Linux
 and macOS builds T5 adds are unread until that task takes it to CI (the same gap T3 left for the leak scan,
