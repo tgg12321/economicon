@@ -71,6 +71,10 @@ public partial class GameHostTests
                 Is.EqualTo(screen.GlyphsToWarm),
                 "the glyphs the new set draws, all warmed before it was put in use");
             Assert.That(frames.Changed, Is.LessThanOrEqualTo(SwitchedScreen.MostFramesAWarmingTakes));
+            Assert.That(
+                screen.GlyphsPending,
+                Is.Zero,
+                "the glyphs the first frame of the new look left out, the table's own cells among them");
         });
     }
 
@@ -211,6 +215,9 @@ public partial class GameHostTests
 
         internal int GlyphsWarmed => _switching.GlyphsWarmed;
 
+        /// <summary>How many glyphs the last frame drew without, because they were not on the GPU yet.</summary>
+        internal int GlyphsPending => _text!.Report.GlyphsPending;
+
         internal int Refills => _switching.Refills;
 
         private static string LookDefs => $$"""
@@ -263,7 +270,7 @@ public partial class GameHostTests
         /// <summary>Starts the switch and waits for the load it runs off the frame thread.</summary>
         internal void Begin(string theme, string language)
         {
-            _switching.Begin(_content.Switching(new NamespacedId(theme), language), UiScale.One);
+            _switching.Begin(_content.Switching(new NamespacedId(theme), language), UiScale.One, _tree);
             Assert.That(_switching.State, Is.Not.EqualTo(SwitchState.Refused));
         }
 

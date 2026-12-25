@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Render;
 using Economicon.UI;
 using Economicon.UI.Tests;
@@ -144,6 +145,24 @@ public class WarmthBarTests
             Assert.That(_list.Glyphs.ToArray(), Is.EqualTo(expected));
             Assert.That(expected, Is.Not.EqualTo(drawnBefore), "the two fonts lay the text out differently");
         });
+    }
+
+    [Test]
+    public void Begin_ASwitchOfTheLookOverTheModsOwnBarAndSlip_WarmsTheTextTheyShow()
+    {
+        using var scene = new SwitchScene(SwitchDefs.Themes, SwitchDefs.Texts, SwitchDefs.Fonts());
+        var slip = new OrderSlip(new FixedAdvanceFontFace(), PixelSize, mostCharacters: 8);
+        slip.Editable.Show("wool");
+        _tree.Add(WidgetTree.Root, _tree.KindFor(OrderSlipType.Kind), new WidgetLayout { Grow = 1 }, slip);
+
+        scene.Switching.Begin(
+            scene.Content.Switching(new NamespacedId(SwitchScene.Plain), "en"), UiScale.One, _tree);
+        scene.WaitForTheLoad();
+
+        // The wording's three letters at the theme's own size and again at the mod's, where the bar adds
+        // every character of a number and the slip its three letters.
+        Assert.That(
+            scene.Switching.GlyphsToWarm, Is.EqualTo(3 + 3 + ShownText.NumberCharacters.Length + 3));
     }
 
     [Test]

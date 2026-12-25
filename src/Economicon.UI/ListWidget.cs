@@ -133,6 +133,8 @@ public sealed class ListWidget
 
     internal void StartLayout() => _table.StartLayout();
 
+    internal void WriteShownText(ShownText into) => _table.WriteShownText(into, theStyleSizesIt: false);
+
     internal void MakeEverythingStale() => _table.MakeEverythingStale();
 
     /// <summary>

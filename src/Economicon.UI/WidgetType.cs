@@ -50,6 +50,16 @@ public abstract class WidgetType
     protected internal virtual ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) => default;
 
     /// <summary>
+    /// Adds every run of text this widget draws, with the size it draws it at, so a switch of the look can
+    /// have the glyphs of it ready before the first frame that needs them
+    /// (<see cref="PresentationSwitch.Begin"/>). Called on the frame thread as a switch begins, never per
+    /// frame. A kind that draws no text leaves this alone.
+    /// </summary>
+    protected internal virtual void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+    }
+
+    /// <summary>
     /// Writes what an agent reads this widget by beyond its text and its box: whether a button is being
     /// pressed, where a field's caret sits, which row a table has picked, what a widget is bound to. Each
     /// field goes in under a name of this kind's own, and a kind with nothing of its own to report leaves

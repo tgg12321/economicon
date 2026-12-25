@@ -60,6 +60,9 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         }
     }
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TooltipWidget>(widget).Text.WriteShownText(into, theStyleSizesIt: false);
+
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<TooltipWidget>(widget).Text.Text;
 

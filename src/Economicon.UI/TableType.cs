@@ -160,6 +160,9 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
         }
     }
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TableWidget>(widget).WriteShownText(into, theStyleSizesIt: true);
+
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<TableWidget>(widget).MakeEverythingStale();
 

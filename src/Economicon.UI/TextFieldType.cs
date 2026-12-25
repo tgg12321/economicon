@@ -72,6 +72,12 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
         }
     }
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        var field = tree.StateOf<TextFieldWidget>(widget);
+        into.Add(field.Editable.Text, field.PixelSize, theStyleSizesIt: false);
+    }
+
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<TextFieldWidget>(widget).Editable.Text;
 

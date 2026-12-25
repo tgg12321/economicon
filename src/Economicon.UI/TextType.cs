@@ -42,6 +42,9 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
             text.Glyphs);
     }
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TextWidget>(widget).WriteShownText(into, theStyleSizesIt: true);
+
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<TextWidget>(widget).Text;
 

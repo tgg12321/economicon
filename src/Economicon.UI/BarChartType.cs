@@ -12,6 +12,9 @@ internal sealed partial class BarChartType() : WidgetType(WidgetTree.BarChart)
     // glyph run is laid out again until it draws.
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip) => 0;
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<BarChartWidget>(widget).WriteShownText(into);
+
     protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(tree);

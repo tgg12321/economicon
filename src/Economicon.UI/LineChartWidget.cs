@@ -70,6 +70,8 @@ public sealed partial class LineChartWidget
     /// </summary>
     internal void ThemedBy(in ResolvedStyle style, IFontFace? face) => _plot.ThemedBy(style, face);
 
+    internal void WriteShownText(ShownText into) => _plot.WriteShownText(into);
+
     /// <summary>How many series the chart draws.</summary>
     public int SeriesCount => _series.Length;
 

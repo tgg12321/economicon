@@ -69,6 +69,9 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         binding.Says(tree.StateOf<ButtonWidget>(widget).Label);
     }
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<ButtonWidget>(widget).Label.WriteShownText(into, theStyleSizesIt: true);
+
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<ButtonWidget>(widget).Label.Text;
 

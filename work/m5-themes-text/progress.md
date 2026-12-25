@@ -1258,3 +1258,24 @@ read the count the same way in both processes, or read it once.
 
 An earlier attempt at the same gate was stopped at the 90-minute background limit without finishing, while
 the adversary's own gate and test runs had the machine; it produced no verdict and is not counted either way.
+
+## 2026-12-25: after the goal, two faults of a switch to another font
+**Text named the old font's glyphs.** Every widget kept the `IFontFace` it was built with, while the host drew
+the new theme's font number, so a real font of another file drew other letters. `WidgetTree.Restyle(theme,
+face)` now carries the face of the look in use (`WidgetTree.Face`), and every kind that draws text lays out in
+it; `Restyle(theme)` goes back to the widgets' own faces. One face per screen, as A9 decided. Chosen over a face
+per style, which A9 left open, because a drawn frame still carries one font.
+
+**Cells were not warmed.** The warming knew the wordings alone. `PresentationSwitch.Begin` now takes the
+screens the look will be drawn on and reads what their widgets show (`ShownText`,
+`WidgetType.WriteShownText`) on the frame thread, in the frame that starts the switch; the load turns it into
+glyphs once the new sizes are known. A run holding a digit warms every character of a number, since the value
+may move meanwhile.
+
+**Notes for review:** the declared API of `Economicon.UI` grew by those members, and `Begin` took a `params`
+argument, so a caller that names no screen still compiles and warms the wordings alone.
+
+**Follow-ups.** (1) The style sizes are warmed at `scale.PixelsOf(size)`, but a widget draws at the unscaled
+size, so off a scale of 1 the wordings of a screen not given to `Begin` are warmed at a size nothing draws.
+(2) Rows a table shows only after the switch (a new row height, a scroll meanwhile) and the separators a
+language's own number formatter writes are not known when a switch begins, so they arrive a few frames late.

@@ -110,6 +110,19 @@ public sealed class WarmthBarType : WidgetType
     }
 
     /// <summary>
+    /// Adds the bar's text, so a switch to another look has its glyphs ready as it has those of the engine's
+    /// own kinds.
+    /// </summary>
+    protected override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(into);
+
+        var bar = tree.StateOf<WarmthBar>(widget);
+        into.Add(ShownText.NumberCharacters, bar.PixelSize, theStyleSizesIt: false);
+    }
+
+    /// <summary>
     /// Writes the bar: its track over the whole widget, the warm part of it over the left of that, and the
     /// number over them, each in a colour of the style the theme resolved for the mod's own type ID
     /// (<see cref="Kind"/>), and in the mod's own colours where the theme styles the type nothing. A theme or

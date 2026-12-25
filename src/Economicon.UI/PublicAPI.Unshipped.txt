@@ -1115,6 +1115,10 @@ virtual Economicon.UI.WidgetType.StartLayout(Economicon.UI.WidgetTree! tree, int
 virtual Economicon.UI.WidgetType.TakeTheWheel(Economicon.UI.WidgetTree! tree, int widget, int notches, int stepInLogicalUnits) -> bool
 virtual Economicon.UI.WidgetType.TakesFocus(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.TakesTheKeyboard(Economicon.UI.WidgetTree! tree, int widget) -> bool
+Economicon.UI.ShownText
+Economicon.UI.ShownText.Add(System.ReadOnlySpan<char> text, int ownPixelSize, bool theStyleSizesIt) -> void
+const Economicon.UI.ShownText.NumberCharacters = "0123456789-." -> string!
+virtual Economicon.UI.WidgetType.WriteShownText(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.ShownText! into) -> void
 virtual Economicon.UI.WidgetType.TextOf(Economicon.UI.WidgetTree! tree, int widget) -> System.ReadOnlySpan<char>
 virtual Economicon.UI.WidgetType.Type(Economicon.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text) -> bool
 virtual Economicon.UI.WidgetType.WriteState(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.ReportedState! state) -> void
@@ -1530,7 +1534,7 @@ Economicon.UI.PresentationSet.Theme.get -> Economicon.UI.ResolvedTheme!
 Economicon.UI.PresentationSet.Theme.init -> void
 Economicon.UI.PresentationSwitch
 Economicon.UI.PresentationSwitch.Advance() -> bool
-Economicon.UI.PresentationSwitch.Begin(Economicon.UI.PresentationLoad! load, Economicon.UI.UiScale scale) -> void
+Economicon.UI.PresentationSwitch.Begin(Economicon.UI.PresentationLoad! load, Economicon.UI.UiScale scale, params System.ReadOnlySpan<Economicon.UI.WidgetTree!> screens) -> void
 Economicon.UI.PresentationSwitch.Faults.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.UI.PresentationSwitch.FramesTaken.get -> int
 Economicon.UI.PresentationSwitch.GlyphsToWarm.get -> int

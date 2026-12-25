@@ -44,6 +44,19 @@ public sealed class OrderSlipType : WidgetType
     }
 
     /// <summary>
+    /// Adds the slip's text, so a switch to another look has its glyphs ready as it has those of the engine's
+    /// own kinds.
+    /// </summary>
+    protected override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(into);
+
+        var slip = tree.StateOf<OrderSlip>(widget);
+        into.Add(slip.Editable.Text, slip.PixelSize, theStyleSizesIt: false);
+    }
+
+    /// <summary>
     /// Writes the slip: its paper over the whole widget, the order in its style's text colour, and the caret
     /// where it stands while the slip holds the keyboard, so a mod's own kind is styled by a theme exactly as
     /// the engine's kinds are.

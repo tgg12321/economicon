@@ -74,6 +74,9 @@ internal sealed class CellText
     /// <summary>The pixel size the glyphs were laid out at, which whoever draws them looks them up by.</summary>
     internal int PixelSize => _pixelSize;
 
+    /// <summary>The size they are laid out at where no style sets one.</summary>
+    internal int OwnPixelSize => _ownPixelSize;
+
     /// <summary>
     /// Lays the cells out at that size and in that face, or at the table's own where there is none, and
     /// answers whether either moved, which is when every cell has to be read again.

@@ -91,6 +91,8 @@ public sealed class BarChartWidget
     /// </summary>
     internal void ThemedBy(in ResolvedStyle style, IFontFace? face) => _plot.ThemedBy(style, face);
 
+    internal void WriteShownText(ShownText into) => _plot.WriteShownText(into);
+
     /// <summary>What the chart cost the last frame it was written into a draw list.</summary>
     public ChartReport Report => _report;
 

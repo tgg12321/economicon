@@ -98,6 +98,13 @@ internal sealed class ChartPlot
         _face = face ?? _ownFace;
     }
 
+    /// <summary>
+    /// Adds what the axis labels are written with: a chart's range moves with its data, so its next labels
+    /// are any numbers at all.
+    /// </summary>
+    internal void WriteShownText(ShownText into) =>
+        into.Add(ShownText.NumberCharacters, _pixelSize, theStyleSizesIt: false);
+
     /// <summary>The part of a chart's box the plot itself takes: the box inside the two label gutters.</summary>
     internal LaidOutRect RectangleIn(LaidOutRect box) =>
         new(

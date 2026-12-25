@@ -99,6 +99,9 @@ public sealed class TextWidget
 
     internal void MakeStale() => _stale = true;
 
+    internal void WriteShownText(ShownText into, bool theStyleSizesIt) =>
+        into.Add(_characters.AsSpan(0, _length), _ownPixelSize, theStyleSizesIt);
+
     /// <summary>
     /// Lays the text out at the size its style asks for and in the face its screen is drawn in, or at its own
     /// where there is none. A size or a face that moved makes the text stale, so the layout after a theme

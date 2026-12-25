@@ -117,6 +117,9 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
         return rows.MustLayOutAgain();
     }
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<ListWidget>(widget).WriteShownText(into);
+
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<ListWidget>(widget).MakeEverythingStale();
 

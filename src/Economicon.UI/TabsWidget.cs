@@ -197,6 +197,14 @@ public sealed class TabsWidget
         }
     }
 
+    internal void WriteShownText(ShownText into)
+    {
+        foreach (var label in _labels)
+        {
+            label.WriteShownText(into, theStyleSizesIt: false);
+        }
+    }
+
     /// <summary>
     /// Lays every header out left to right across the strip, each as wide as its own label, in the face its
     /// screen is drawn in or in its own where there is none.

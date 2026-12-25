@@ -125,6 +125,9 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>
         tree.StateOf<TabsWidget>(widget).MustLayOutAgain();
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TabsWidget>(widget).WriteShownText(into);
+
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<TabsWidget>(widget).MakeEverythingStale();
 

@@ -91,6 +91,9 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
         binding.Says(box.Label);
     }
 
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<CheckboxWidget>(widget).Label.WriteShownText(into, theStyleSizesIt: true);
+
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<CheckboxWidget>(widget).Label.Text;
 

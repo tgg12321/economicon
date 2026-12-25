@@ -40,4 +40,18 @@ public sealed partial class TableWidget
             header.DrawAt(pixelSize, face);
         }
     }
+
+    /// <summary>Adds the headers and the text of every cell the last layout laid out.</summary>
+    internal void WriteShownText(ShownText into, bool theStyleSizesIt)
+    {
+        foreach (var header in _headers)
+        {
+            header.WriteShownText(into, theStyleSizesIt);
+        }
+
+        foreach (var cell in Cells)
+        {
+            into.Add(TextOf(cell), _cellText.OwnPixelSize, theStyleSizesIt);
+        }
+    }
 }
