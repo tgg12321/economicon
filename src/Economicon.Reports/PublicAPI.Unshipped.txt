@@ -274,3 +274,23 @@ static Economicon.Reports.ViewInThePicture.operator !=(Economicon.Reports.ViewIn
 static Economicon.Reports.ViewInThePicture.operator ==(Economicon.Reports.ViewInThePicture left, Economicon.Reports.ViewInThePicture right) -> bool
 ~override Economicon.Reports.ViewInThePicture.Equals(object obj) -> bool
 ~override Economicon.Reports.ViewInThePicture.ToString() -> string
+Economicon.Reports.MomentReport.TheRecentLogWritten(Economicon.Core.RecentLines! recentLog, System.TimeSpan wait) -> Economicon.Reports.RecentLogCopy
+Economicon.Reports.MomentReport.TheSaveWritten(Economicon.Reports.StateOfTheMoment state) -> Economicon.Reports.SaveOfTheMoment
+Economicon.Reports.StateOfTheMoment
+Economicon.Reports.StateOfTheMoment.Deconstruct(out long Tick, out Economicon.Reports.WriteTheState? Write, out string? NotCopied) -> void
+Economicon.Reports.StateOfTheMoment.Equals(Economicon.Reports.StateOfTheMoment other) -> bool
+Economicon.Reports.StateOfTheMoment.NotCopied.get -> string?
+Economicon.Reports.StateOfTheMoment.NotCopied.init -> void
+Economicon.Reports.StateOfTheMoment.StateOfTheMoment() -> void
+Economicon.Reports.StateOfTheMoment.StateOfTheMoment(long Tick, Economicon.Reports.WriteTheState? Write, string? NotCopied) -> void
+Economicon.Reports.StateOfTheMoment.Tick.get -> long
+Economicon.Reports.StateOfTheMoment.Tick.init -> void
+Economicon.Reports.StateOfTheMoment.Write.get -> Economicon.Reports.WriteTheState?
+Economicon.Reports.StateOfTheMoment.Write.init -> void
+Economicon.Reports.WriteTheState
+override Economicon.Reports.StateOfTheMoment.GetHashCode() -> int
+static Economicon.Reports.StateOfTheMoment.operator !=(Economicon.Reports.StateOfTheMoment left, Economicon.Reports.StateOfTheMoment right) -> bool
+static Economicon.Reports.StateOfTheMoment.operator ==(Economicon.Reports.StateOfTheMoment left, Economicon.Reports.StateOfTheMoment right) -> bool
+virtual Economicon.Reports.WriteTheState.Invoke(System.IO.Stream! to) -> void
+~override Economicon.Reports.StateOfTheMoment.Equals(object obj) -> bool
+~override Economicon.Reports.StateOfTheMoment.ToString() -> string

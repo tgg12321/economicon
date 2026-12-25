@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Reports;
 
 /// <summary>
@@ -49,6 +51,12 @@ public sealed class MomentReport
     /// </summary>
     public const int MostNoteCharacters = 256;
 
+    /// <summary>What a report says of a save no simulation handed a copy over for.</summary>
+    private const string NothingWasCopied = "the simulation copied nothing for this report";
+
+    /// <summary>What a report says of lines a thread that was still logging held past the report's wait.</summary>
+    private const string TookTooLong = "it took longer than a report may spend on it";
+
     private readonly Func<string, Stream> _newFileInTheReport;
     private readonly PrivateText _private;
 
@@ -89,6 +97,81 @@ public sealed class MomentReport
         // nobody has read yet, and failing to write this one is better than losing that.
         return Begun(
             reportsFolder, time, path => new FileStream(path, FileMode.CreateNew, FileAccess.Write));
+    }
+
+    /// <summary>
+    /// Writes the state the simulation copied at a boundary of its own as the report's save, and answers
+    /// what became of it. Run on the thread the host keeps for a report: the compressing and the file are
+    /// the whole cost of a save, and no tick and no frame waits for either.
+    /// </summary>
+    /// <remarks>
+    /// The save is not filtered for private text as the manifest and the log are: it is the engine's own
+    /// binary format, holding a world's stores and the ids of the content it was built from, where a
+    /// replacement would both find nothing to replace and leave a save no load could read
+    /// (<see cref="PrivateText"/>).
+    /// </remarks>
+    public SaveOfTheMoment TheSaveWritten(StateOfTheMoment state)
+    {
+        if (state.Write is not { } write)
+        {
+            return new SaveOfTheMoment(state.Tick, state.NotCopied ?? NothingWasCopied);
+        }
+
+        try
+        {
+            using (var file = _newFileInTheReport(Save))
+            {
+                write(file);
+            }
+
+            return new SaveOfTheMoment(state.Tick, NotWritten: null);
+        }
+        catch (Exception failed)
+        {
+            // The top of the save's own step: a disk with nothing left on it, a store whose writing threw.
+            // Half a save is not a save, so it goes, and the moment is still worth the rest of its evidence.
+            Delete(Save);
+            return new SaveOfTheMoment(state.Tick, failed.Message);
+        }
+    }
+
+    /// <summary>
+    /// Writes the lines the run kept in memory beside the manifest, and answers what became of them. The
+    /// lines are taken from the ring as it stands: nothing flushes the log's own writer thread and nothing
+    /// waits for it, so a report never depends on a thread that is still logging.
+    /// </summary>
+    /// <param name="recentLog">The ring the run's log appends to.</param>
+    /// <param name="wait">
+    /// How long to wait for a thread that holds the ring for its own line's copy. Past it the lines are
+    /// given up: they are evidence, never a reason for the report to be late or missing.
+    /// </param>
+    public RecentLogCopy TheRecentLogWritten(RecentLines recentLog, TimeSpan wait)
+    {
+        ArgumentNullException.ThrowIfNull(recentLog);
+
+        try
+        {
+            RecentLinesKept? kept;
+            using (var file = new WithoutPrivateText(_newFileInTheReport(Log), _private))
+            {
+                kept = recentLog.TryCopyTo(file, wait);
+            }
+
+            if (kept is not { } lines)
+            {
+                Delete(Log);
+                return new RecentLogCopy(Kept: null, TookTooLong);
+            }
+
+            return new RecentLogCopy(lines, NotWritten: null);
+        }
+        catch (Exception failed)
+        {
+            // The top of the log's own step, as a crash report's is: a disk with nothing left on it, a
+            // folder that has gone. The log costs its own lines and the report is still worth writing.
+            Delete(Log);
+            return new RecentLogCopy(Kept: null, failed.Message);
+        }
     }
 
     /// <summary>
