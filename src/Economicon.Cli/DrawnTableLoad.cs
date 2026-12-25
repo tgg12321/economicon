@@ -41,11 +41,7 @@ public sealed class DrawnTableLoad : IDisposable
         int measuredFrames,
         int sortEveryFrames)
     {
-        var rowSlots = size.VisibleRows + RowsBeyondTheArea;
-        var sprites = (rowSlots * (1 + TableLoad.Columns))
-            + (rowSlots * TableLoad.Columns * TableWidget.CharactersPerCell);
-
-        _scene = UiScene.Of(name, size.AreaWidth, size.AreaHeight, sprites, UiScene.NoLines);
+        _scene = UiScene.Of(name, size.AreaWidth, size.AreaHeight, SpritesFor(size), UiScene.NoLines);
         try
         {
             // The scene is built first because a table lays its cells out in the scene's face as it is built.
@@ -161,6 +157,14 @@ public sealed class DrawnTableLoad : IDisposable
 
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();
+
+    /// <summary>The most quads and glyphs a frame of a table of that size draws.</summary>
+    internal static int SpritesFor(TableLoadSize size)
+    {
+        var rowSlots = size.VisibleRows + RowsBeyondTheArea;
+        return (rowSlots * (1 + TableLoad.Columns))
+            + (rowSlots * TableLoad.Columns * TableWidget.CharactersPerCell);
+    }
 
     // Every character the table can show reaches the atlas and the GPU before the first frame a caller runs,
     // so no frame of the pass rasterizes, uploads or allocates for a character it has not seen. The frames

@@ -1,0 +1,11 @@
+// The looks and wordings the presentation bench's theme-switch scene changes between, as an ordinary data
+// pack loaded the way a game's or a mod's is. Nothing in it means anything to a game: two neutral looks and
+// placeholder text in two languages. Its font is the file the other scenes draw in, put on the path its ID
+// names when the pack is copied beside the binary (Economicon.Cli.csproj).
+{
+  "id": "economicon.switch-load",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": [],
+  "carriesCode": false
+}

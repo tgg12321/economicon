@@ -66,7 +66,7 @@ public sealed class UiScene : IDisposable
         _width = width;
         _height = height;
         _app = new App();
-        (_log, _renderer, _target, _text, Drawer, Face) =
+        (_log, _renderer, _target, _text, Drawer, Face, Fonts, Glyphs) =
             BuildTheScene(_app, name, width, height, sprites, lineSegments);
         _work = new TextWorkThread(() => _text.SendGlyphsToTheGpu());
         Keyboard = new EventPump(_app);
@@ -80,7 +80,9 @@ public sealed class UiScene : IDisposable
         OffscreenTarget Target,
         TextDrawer Text,
         UiDrawer Drawer,
-        IFontFace Face);
+        IFontFace Face,
+        FontLibrary Fonts,
+        GlyphSupply Glyphs);
 
     // SDL is process-wide and a half-built scene would hold it for good, so whatever was made before a
     // failure is released here rather than waiting for a caller that has no object to dispose.
@@ -120,7 +122,7 @@ public sealed class UiScene : IDisposable
             var supply = new GlyphSupply(
                 new GlyphAtlas(AtlasPageSize, pageCount: 1, Padding), fonts, PixelBudgetPerFrame, logger);
             text = new TextDrawer(renderer, supply);
-            return new Parts(log, renderer, target, text, new UiDrawer(renderer, text), face);
+            return new Parts(log, renderer, target, text, new UiDrawer(renderer, text), face, fonts, supply);
         }
         catch
         {
@@ -142,6 +144,15 @@ public sealed class UiScene : IDisposable
 
     /// <summary>The face the scene's text is laid out and drawn in.</summary>
     public IFontFace Face { get; }
+
+    /// <summary>The fonts the scene draws in, for a scene whose content brings fonts of its own.</summary>
+    internal FontLibrary Fonts { get; }
+
+    /// <summary>The glyphs the scene draws with, which a switch of the look warms its own into.</summary>
+    internal GlyphSupply Glyphs { get; }
+
+    /// <summary>The log the scene's parts write to.</summary>
+    internal JsonLinesLog Log => _log;
 
     /// <summary>What puts a draw list on the screen.</summary>
     public UiDrawer Drawer { get; }
@@ -193,10 +204,22 @@ public sealed class UiScene : IDisposable
     internal Action<long> FrameTick(Action draw, TimeProvider time) =>
         FramePass.Bind(draw, () => _lastFrame!, _renderer, time);
 
-    /// <summary>Draws one frame of <paramref name="list"/> at <paramref name="scale"/> and waits for the GPU.</summary>
+    /// <summary>Saves the last frame drawn as a picture at <paramref name="path"/> and answers that path.</summary>
+    internal string SavePicture(string path)
+    {
+        using var pictures = new PictureWrites();
+        pictures.Save(_target, path);
+        pictures.WaitForEveryPicture();
+        return path;
+    }
+
+    /// <summary>
+    /// Draws one frame of <paramref name="list"/> at <paramref name="scale"/>, its text in the font numbered
+    /// <paramref name="font"/>, and waits for the GPU.
+    /// </summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
     /// <exception cref="InvalidOperationException">A pass of the glyph thread failed.</exception>
-    public void DrawOneFrame(UiDrawList list, UiScale scale)
+    public void DrawOneFrame(UiDrawList list, UiScale scale, int font = Font)
     {
         // A pass fails on the thread glyphs are carried to the GPU on, where nothing above it would see the
         // failure: without this a scene whose glyphs stopped arriving would draw fewer and fewer of them and
@@ -210,7 +233,7 @@ public sealed class UiScene : IDisposable
         _text.StartFrame();
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(_width, _height));
-        Drawer.Draw(list, scale, Font);
+        Drawer.Draw(list, scale, font);
         _lastFrame = _renderer.EndFrame();
         _lastText = _text.Report;
         _work.Wake();
@@ -221,11 +244,11 @@ public sealed class UiScene : IDisposable
     /// the GPU. The frames here are drawn and thrown away; a scenario's warm-up absorbs them.
     /// </summary>
     /// <exception cref="InvalidOperationException">The glyphs never all reached the atlas.</exception>
-    public void FillTheAtlas(UiDrawList list, UiScale scale)
+    public void FillTheAtlas(UiDrawList list, UiScale scale, int font = Font)
     {
         for (var attempt = 0; attempt < MostFramesFillingTheAtlas; attempt++)
         {
-            DrawOneFrame(list, scale);
+            DrawOneFrame(list, scale, font);
             if (_lastText.GlyphsPending == 0 && _lastText.PagesWaitingForTheGpu == 0)
             {
                 return;

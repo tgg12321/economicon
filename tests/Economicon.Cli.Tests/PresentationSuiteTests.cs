@@ -29,6 +29,7 @@ public class PresentationSuiteTests
                 "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused",
                 PresentationSuite.HeaviestWorldName, PresentationSuite.FrameLoadName,
                 PresentationSuite.LayoutLoadName, PresentationSuite.LayoutLoadFrameName, PresentationSuite.TableLoadName,
+                PresentationSuite.ThemeSwitchName,
                 PresentationSuite.BindLoadTickNoViewName, PresentationSuite.BindLoadTickName, PresentationSuite.BindLoadName,
                 PresentationSuite.WidgetsLoadName, PresentationSuite.TypingLoadName, PresentationSuite.ChartLoadName]));
     }

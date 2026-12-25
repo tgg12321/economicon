@@ -37,7 +37,8 @@ public class CommittedPackTests
     /// which sorts ahead of both and depends on idle as well (work/m7-idle-rules/progress.md, T6), and the pack
     /// of neutral themes that came with styles as pack content (work/m5-themes-text/progress.md, T1), with
     /// the data mod that restyles and rewords it following it (work/m5-themes-text/progress.md, T9).
-    /// The engine's own navigation pack sorts ahead of every other committed pack and so opens the order,
+    /// The looks the presentation bench switches between open the order, and the engine's own navigation pack
+    /// sorts right after them, ahead of every pack that is not the engine's,
     /// and the mod that rebinds it sits where its ID puts it rather than after it
     /// (work/m5-keyboard-text-entry/progress.md, T3). A pack
     /// committed later belongs in this list, unless it is a sample data mod
@@ -45,6 +46,7 @@ public class CommittedPackTests
     /// </summary>
     private static readonly string[] TheOrderTheCommittedPacksLoadIn =
     [
+        "economicon.switch-load IdTieBreak -",
         "economicon.ui IdTieBreak -",
         "idle IdTieBreak -",
         "idlegame.added-upgrade IdTieBreak -",

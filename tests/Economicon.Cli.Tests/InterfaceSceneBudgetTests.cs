@@ -43,6 +43,28 @@ public class InterfaceSceneBudgetTests
         });
     }
 
+    /// <summary>
+    /// The switch's row: the one time its goal states is the maximum, and the rest are the frame every drawn
+    /// scene has. Its loads allocate by definition, so the scene judges its frames' bytes itself.
+    /// </summary>
+    [Test]
+    public void ThemeSwitch_IsHeldToItsGoalsMaximumAndMeasuresUntilItsSwitchesAreDrawn()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.ThemeSwitchName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(TwiceThatFrame));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is not null, Is.True);
+            Assert.That(scenario.Faults is not null, Is.True);
+        });
+    }
+
     // goal.md of work/m5-layout-tree asks for at least 10,000 frames of the drawn table.
     [Test]
     public void TableLoad_MeasuresTheTenThousandFramesItsGoalAsksFor()
