@@ -1402,3 +1402,11 @@ and no machine here draws them. What waits on them:
 - A capture's own elapsed time is in the workflow log's step boundaries and not in the frame report it writes.
   A capture that printed its elapsed time would put that number in the artifact instead of only in the log,
   which is kept for ninety days.
+
+## 2026-12-25 - Orchestrator: the Mac's pictures are here
+
+All four `screen-macos-arm64-<case>` artifacts of run 51755783928 are in `tmp/ci-51755783928/`, and their sha256 are the four
+in the entry above. Next for T7: commit them with their provenance and the strict coverage test, then merge this branch
+into `try/m5-sample-screen-moved` and push it. **A run starts by itself on each new head of that branch** (the
+orchestrator watches it) and takes 30 to 60 minutes, so do not wait for it in a session: say in `blocked_by` that T7 waits
+on that run only.

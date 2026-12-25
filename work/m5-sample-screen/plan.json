@@ -112,7 +112,7 @@
         "T11"
       ],
       "passes": false,
-      "blocked_by": "waits on the Mac's four pictures being downloaded from run 51755783928, which needs the orchestrator or the owner: gh run download is outside a session's set. The Windows and Linux references are committed and proved, the Mac has drawn its four and their hashes are in progress.md, and the deliberate-move branch try/m5-sample-screen-moved is pushed for a run to be started on"
+      "blocked_by": null
     },
     {
       "id": "T8",
