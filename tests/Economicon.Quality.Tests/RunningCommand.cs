@@ -8,7 +8,8 @@ namespace Economicon.Quality.Tests;
 /// <summary>
 /// A program started and left running, for a test that has something of its own to do while it runs (another
 /// process to start, a file to hold open). Waiting on it reports what it printed; disposing it stops it, with
-/// every process it started, if it is still running, so no test leaves one behind.
+/// every process it started, unless it was waited on to its end, so no test leaves one behind. One whose test
+/// host is killed before it can dispose anything is ended by <see cref="ProgramsLeftRunning"/>.
 /// </summary>
 internal sealed class RunningCommand : IDisposable
 {
@@ -16,6 +17,10 @@ internal sealed class RunningCommand : IDisposable
     private readonly Task<string> _standardOutput;
     private readonly Task<string> _standardError;
     private readonly string _commandLine;
+
+    // Whether the program and everything holding its output have ended by themselves. The program having
+    // exited is not enough: what it started can still be running then.
+    private bool _ended;
 
     private RunningCommand(Process process, string commandLine)
     {
@@ -35,7 +40,7 @@ internal sealed class RunningCommand : IDisposable
         string[] arguments,
         IReadOnlyDictionary<string, string>? environment = null)
     {
-        var process = Process.Start(StartInfoFor(workingDirectory, program, arguments, environment))
+        var process = ProgramsLeftRunning.Start(StartInfoFor(workingDirectory, program, arguments, environment))
             ?? throw new InvalidOperationException($"{program} did not start.");
         return new RunningCommand(process, $"{program} {string.Join(' ', arguments)}");
     }
@@ -47,6 +52,7 @@ internal sealed class RunningCommand : IDisposable
             // Reading ends when the last process holding the output has gone, which can be after the program
             // itself, so the timeout covers both.
             await Task.WhenAll(_process.WaitForExitAsync(), _standardOutput, _standardError).WaitAsync(timeout);
+            _ended = true;
         }
         catch (TimeoutException stuck)
         {
@@ -59,11 +65,12 @@ internal sealed class RunningCommand : IDisposable
 
     public void Dispose()
     {
-        if (!_process.HasExited)
+        if (!_ended)
         {
             StopWithItsChildren(_process);
         }
 
+        ProgramsLeftRunning.Finished(_process.Id);
         _process.Dispose();
     }
 
