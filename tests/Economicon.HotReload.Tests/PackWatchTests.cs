@@ -22,6 +22,7 @@ public class PackWatchTests
 
     private static readonly TimeSpan PastTheWindow = PackWatch.QuietWindow + TimeSpan.FromMilliseconds(1);
     private static readonly TimeSpan WellInsideTheWindow = PackWatch.QuietWindow / 2;
+    private static readonly TimeSpan PastTheWait = PackWatch.WaitForAWriterAtMost + TimeSpan.FromMilliseconds(1);
 
     [Test]
     public void TryTakeEdit_WithNothingChanged_ReportsNothing()
@@ -213,6 +214,127 @@ public class PackWatchTests
 
         Assert.That(watch.TryTakeEdit(out var edit), Is.True);
         Assert.That(edit.Files, Is.Empty);
+    }
+
+    /// <summary>
+    /// An editor that writes a file in several steps raises an event for each one, and the modder saved once:
+    /// the burst names the file it saved, once.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_ForSeveralEventsOnOneFileInsideTheQuietWindow_ReportsOneEditNamingItOnce()
+    {
+        using var folder = WatchFolder.Create();
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        watch.SawChange(folder.PathOf("defs/goods.json"));
+        clock.Advance(WellInsideTheWindow);
+        watch.SawChange(folder.PathOf("defs/goods.json"));
+        clock.Advance(WellInsideTheWindow);
+        watch.SawChange(folder.PathOf("defs/goods.json"));
+        clock.Advance(PastTheWindow);
+
+        Assert.That(watch.TryTakeEdit(out var edit), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+            Assert.That(watch.TryTakeEdit(out _), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// A file system can lose an event or stop raising one, so when a burst ends the sizes and write times of
+    /// the pack's files are compared too: a save nothing reported is still in the edit.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_WhenTheBurstEndsAfterAFileChangedWithNoEventForIt_ReportsThatFileToo()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        folder.Write("defs/recipes.json", "[]");
+        watch.SawChange(folder.PathOf("defs/goods.json"));
+        clock.Advance(PastTheWindow);
+
+        Assert.That(watch.TryTakeEdit(out var edit), Is.True);
+        Assert.That(edit.Files, Is.EqualTo(BothDefFiles));
+    }
+
+    /// <summary>
+    /// The files that were already there when the watch started are the edit's baseline, not its first edit:
+    /// otherwise the first save of a run would name every file of the pack.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_ForAFileUntouchedSinceTheWatchStarted_ReportsOnlyWhatChanged()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        folder.Write("defs/recipes.json", "[]");
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        folder.Write("defs/recipes.json", "[1]");
+        watch.SawChange(folder.PathOf("defs/recipes.json"));
+        clock.Advance(PastTheWindow);
+
+        Assert.That(watch.TryTakeEdit(out var edit), Is.True);
+        Assert.That(edit.Files, Is.EqualTo(TheRecipesFile));
+    }
+
+    /// <summary>
+    /// A file somebody still holds open for writing is half a save: the edit waits rather than having the
+    /// reload read a file that is not finished.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_WhileAFileOfTheBurstIsStillOpenForWriting_ReportsNothingUntilTheWriterIsDone()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        bool reportedWhileWriting;
+        using (File.Open(folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.Read))
+        {
+            watch.SawChange(folder.PathOf("defs/goods.json"));
+            clock.Advance(PastTheWindow);
+            reportedWhileWriting = watch.TryTakeEdit(out _);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reportedWhileWriting, Is.False, "the edit went out while the file was still open");
+            Assert.That(watch.TryTakeEdit(out var edit), Is.True);
+            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+        });
+    }
+
+    /// <summary>
+    /// A writer that never lets go must not silence the watch for the rest of the run: past the wait the edit
+    /// goes out anyway, and the read reports the file it could not read and keeps the content in use.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_WhenAFileStaysOpenForWritingPastTheWait_ReportsTheEditAnyway()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        using var held = File.Open(folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.Read);
+        watch.SawChange(folder.PathOf("defs/goods.json"));
+        clock.Advance(PastTheWindow);
+        var reportedInsideTheWait = watch.TryTakeEdit(out _);
+        clock.Advance(PastTheWait);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reportedInsideTheWait, Is.False);
+            Assert.That(watch.TryTakeEdit(out var edit), Is.True);
+            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+        });
     }
 
     /// <summary>

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+
 namespace Economicon.HotReload;
 
 /// <summary>
@@ -17,10 +20,29 @@ public sealed class PackWatch : IDisposable
     /// </summary>
     internal static readonly TimeSpan QuietWindow = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>
+    /// How long a settled edit waits for somebody who still holds one of its files open for writing. Past it
+    /// the edit goes out anyway, and the read reports the file it could not read and keeps the content in use:
+    /// a writer that never lets go must not leave the watch silent for the rest of the run. Two seconds is
+    /// chokidar's own default for how long it waits for a write to settle, "higher is safer and less
+    /// responsive" (chokidar's README), and a save this slow has missed the one second the goal allows
+    /// whatever the watch does.
+    /// </summary>
+    internal static readonly TimeSpan WaitForAWriterAtMost = TimeSpan.FromSeconds(2);
+
     private readonly Lock _gate = new();
 
     /// <summary>The files of the burst that is open, ordinal so an edit always names them in one order.</summary>
     private readonly SortedSet<string> _changedFiles = new(StringComparer.Ordinal);
+
+    /// <summary>The files of the edit being finished: its burst's, and any whose stamp changed.</summary>
+    private readonly SortedSet<string> _editFiles = new(StringComparer.Ordinal);
+
+    /// <summary>What the pack's files looked like when the last edit went out.</summary>
+    private readonly Dictionary<string, FileStamp> _stamps = new(StringComparer.Ordinal);
+
+    /// <summary>What they look like now, swept whenever a settled burst is being finished.</summary>
+    private readonly Dictionary<string, FileStamp> _swept = new(StringComparer.Ordinal);
 
     private readonly Queue<PackEdit> _settled = new();
     private readonly string _pack;
@@ -31,6 +53,8 @@ public sealed class PackWatch : IDisposable
     private bool _burstIsOpen;
     private bool _wholePack;
     private bool _restartNeeded;
+    private bool _waitingForAWriter;
+    private long _waitingSince;
     private long _lastEventAt;
     private volatile bool _disposed;
 
@@ -39,8 +63,21 @@ public sealed class PackWatch : IDisposable
         _pack = pack;
         _root = root;
         _time = time;
+
+        // The files already there are this watch's baseline, not its first edit: without it the first save of
+        // a run would name every file of the pack.
+        SweepTheFolder();
+        RememberTheStamps();
         _watcher = StartWatching();
     }
+
+    /// <summary>
+    /// What a sweep reads of one file to tell whether it changed: the size and write time a save moves. An
+    /// in-place write that changes neither goes unnoticed, the same boundary chokidar's own comparison of
+    /// "size, modification time, existence" has (chokidar's README).
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct FileStamp(long Length, long WrittenAt);
 
     /// <summary>Starts watching the folder a content pack was loaded from.</summary>
     public static PackWatch Over(string pack, string root, TimeProvider time)
@@ -82,7 +119,7 @@ public sealed class PackWatch : IDisposable
                 SettleTheBurst();
             }
 
-            return _settled.TryDequeue(out edit);
+            return TryFinishTheOldestSettledBurst(out edit);
         }
     }
 
@@ -219,6 +256,152 @@ public sealed class PackWatch : IDisposable
 
         _burstIsOpen = true;
         _lastEventAt = now;
+    }
+
+    /// <summary>
+    /// Finishes the burst that settled longest ago: the sizes and write times of the pack's files are
+    /// compared, so a change no event reported is in the edit too, and the edit waits while somebody still
+    /// holds one of its files open for writing, so a reload never reads half a save. Allocates nothing when
+    /// no burst has settled, which is almost every tick.
+    /// </summary>
+    private bool TryFinishTheOldestSettledBurst(out PackEdit edit)
+    {
+        edit = default;
+        if (!_settled.TryPeek(out var burst))
+        {
+            return false;
+        }
+
+        SweepTheFolder();
+        var files = burst.Files.IsEmpty ? ImmutableArray<string>.Empty : TheBurstsFilesAndWhatElseChanged(burst);
+        if (SomebodyIsStillWritingAFileTheReloadWouldRead(files) && !TheWaitForAWriterIsOver())
+        {
+            return false;
+        }
+
+        _ = _settled.Dequeue();
+        _waitingForAWriter = false;
+        RememberTheStamps();
+        edit = burst with { Files = files };
+        return true;
+    }
+
+    /// <summary>
+    /// The burst's own files together with every file whose stamp moved since the last edit, and every one
+    /// that is gone: a file system can lose an event or stop saying what changed, so what the events named is
+    /// only part of the answer (work/m5-mod-dev-mode/goal.md, Risks and unknowns).
+    /// </summary>
+    private ImmutableArray<string> TheBurstsFilesAndWhatElseChanged(PackEdit burst)
+    {
+        _editFiles.Clear();
+        _editFiles.UnionWith(burst.Files);
+
+        foreach (var (file, stamp) in _swept)
+        {
+            if (!_stamps.TryGetValue(file, out var before) || before != stamp)
+            {
+                _editFiles.Add(file);
+            }
+        }
+
+        foreach (var (file, _) in _stamps)
+        {
+            if (!_swept.ContainsKey(file))
+            {
+                _editFiles.Add(file);
+            }
+        }
+
+        return [.. _editFiles];
+    }
+
+    /// <summary>
+    /// Whether any file the reload would read is still being written. An edit naming no file has the whole
+    /// pack read again, so then every file of it has to be finished.
+    /// </summary>
+    private bool SomebodyIsStillWritingAFileTheReloadWouldRead(ImmutableArray<string> files)
+    {
+        foreach (var (file, _) in _swept)
+        {
+            if ((files.IsEmpty || files.Contains(file, StringComparer.Ordinal)) && SomebodyIsStillWriting(Path.Combine(_root, file)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether another handle has <paramref name="path"/> open for writing, which is what a save that has not
+    /// finished looks like: a holder that lets a reader in while keeping write access is still writing. A
+    /// holder that lets nobody in at all is not necessarily writing, and waiting on it would never end, so
+    /// that file goes out in the edit and the read reports what it could not read.
+    /// </summary>
+    private static bool SomebodyIsStillWriting(string path) =>
+        CanBeRead(path, FileShare.ReadWrite) && !CanBeRead(path, FileShare.Read);
+
+    /// <summary>
+    /// Whether the file opens for reading while <paramref name="alongside"/> is allowed of everybody else. A
+    /// file that is not there at all answers no, which is a deletion the edit already names.
+    /// </summary>
+    private static bool CanBeRead(string path, FileShare alongside)
+    {
+        try
+        {
+            using var probe = new FileStream(path, FileMode.Open, FileAccess.Read, alongside);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether this edit has waited out <see cref="WaitForAWriterAtMost"/>. The wait starts the first time an
+    /// edit is held, so a save that finishes inside it costs the host nothing but one more poll.
+    /// </summary>
+    private bool TheWaitForAWriterIsOver()
+    {
+        if (!_waitingForAWriter)
+        {
+            _waitingForAWriter = true;
+            _waitingSince = _time.GetTimestamp();
+            return false;
+        }
+
+        return _time.GetElapsedTime(_waitingSince) > WaitForAWriterAtMost;
+    }
+
+    private void SweepTheFolder()
+    {
+        _swept.Clear();
+
+        // The pack folder itself is gone: every file it had counts as changed, and the read says so.
+        if (!Directory.Exists(_root))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        {
+            var about = new FileInfo(file);
+            _swept[PackRelative(file)] = new FileStamp(about.Length, about.LastWriteTimeUtc.Ticks);
+        }
+    }
+
+    private void RememberTheStamps()
+    {
+        _stamps.Clear();
+        foreach (var (file, stamp) in _swept)
+        {
+            _stamps[file] = stamp;
+        }
     }
 
     private void SettleTheBurst()
