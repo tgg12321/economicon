@@ -270,11 +270,118 @@ public class PresentationReloadTests
         });
     }
 
-    private static SwitchScene Scene() =>
+    [Test]
+    public void TakeWhatTheReadLeft_AfterAReadWasRefused_KeepsThePackFileAndLineForTheToolsToShow()
+    {
+        using var scene = Scene();
+        var reload = FirstLookOf(scene);
+
+        scene.Save("defs/themes.json", ReloadDefs.ThemesWithABackgroundOf("#not-a-colour"));
+        reload.SomethingWasSaved();
+        reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+        scene.WaitForTheLoad();
+        Assert.That(scene.Frame(), Is.False, "the read was refused");
+        var moved = reload.TakeWhatTheReadLeft();
+
+        var fault = reload.TheLastFault!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.True, "what the tools are to show moved");
+            Assert.That(fault.Where.Pack, Is.EqualTo(SwitchScene.Pack));
+            Assert.That(fault.Where.Path, Is.EqualTo("defs/themes.json"));
+            Assert.That(fault.Where.Line, Is.GreaterThan(0));
+            Assert.That(fault.Message, Does.Contain("not-a-colour"));
+            Assert.That(reload.Reloads, Is.Zero, "and no read reached the screen");
+            Assert.That(
+                reload.TakeWhatTheReadLeft(),
+                Is.False,
+                "and the frames after it have nothing new to show");
+        });
+    }
+
+    [Test]
+    public void TakeWhatTheReadLeft_AfterTheFileWasFixed_ClearsTheFaultAndCountsTheReload()
+    {
+        using var scene = Scene();
+        var reload = FirstLookOf(scene);
+        scene.Save("defs/themes.json", ReloadDefs.ThemesWithABackgroundOf("#not-a-colour"));
+        reload.SomethingWasSaved();
+        reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+        scene.WaitForTheLoad();
+        Assert.That(scene.Frame(), Is.False, "the mistake was refused");
+        Assert.That(reload.TakeWhatTheReadLeft(), Is.True, "and it is being shown");
+
+        scene.Save("defs/themes.json", ReloadDefs.ThemesColoured(TheColourItWasSavedWith));
+        reload.SomethingWasSaved();
+        reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+        scene.WaitForTheLoad();
+        Assert.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the fixed look reached the screen");
+        var moved = reload.TakeWhatTheReadLeft();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.True, "the message the tools were showing moved");
+            Assert.That(reload.TheLastFault, Is.Null, "a read that went into use clears it");
+            Assert.That(reload.Reloads, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void TakeWhatTheReadLeft_WhileTheReadIsStillRunning_LeavesTheFaultOfTheReadBeforeIt()
+    {
+        using var scene = Scene();
+        var reload = FirstLookOf(scene);
+        scene.Save("defs/themes.json", ReloadDefs.ThemesWithABackgroundOf("#not-a-colour"));
+        reload.SomethingWasSaved();
+        reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+        scene.WaitForTheLoad();
+        _ = scene.Frame();
+        Assert.That(reload.TakeWhatTheReadLeft(), Is.True);
+
+        scene.Save("defs/themes.json", ReloadDefs.ThemesColoured(TheColourItWasSavedWith));
+        reload.SomethingWasSaved();
+        reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+        var moved = reload.TakeWhatTheReadLeft();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.False, "nothing is known of the read under way");
+            Assert.That(
+                reload.TheLastFault,
+                Is.Not.Null,
+                "so the tools go on showing the mistake until the read that fixes it is in use");
+        });
+    }
+
+    [Test]
+    public void BeginWhatIsDue_AfterAReadWasRefused_WritesOneLogLineNamingThePackFileLineAndReason()
+    {
+        var lines = new MemoryStream();
+        using (var scene = Scene(lines))
+        {
+            var reload = FirstLookOf(scene);
+            scene.Save("defs/themes.json", ReloadDefs.ThemesWithABackgroundOf("#not-a-colour"));
+            reload.SomethingWasSaved();
+            reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+            scene.WaitForTheLoad();
+            _ = scene.Frame();
+        }
+
+        var refusal = LoggedLines.Of(lines)
+            .Single(line => line.Contains("refused", StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal, Does.Contain(SwitchScene.Pack + "/defs/themes.json:"));
+            Assert.That(refusal, Does.Contain("not-a-colour"), "the reason it was refused for");
+        });
+    }
+
+    private static SwitchScene Scene(Stream? lines = null) =>
         new(
             ReloadDefs.ThemesColoured(TheColourItWasLoadedWith),
             SwitchDefs.Texts,
             SwitchDefs.Fonts(),
+            lines,
             mostFramesAWarmingTakes: MostFrames);
 
     // The look a run is in before a modder saves anything, and the reload watching the folder it came from.

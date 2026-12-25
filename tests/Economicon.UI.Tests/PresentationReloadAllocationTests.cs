@@ -84,7 +84,8 @@ internal sealed class PresentationReloadAllocationTests
     }
 
     // One frame of a game in mod-development mode: take what the watcher settled, start the read it is
-    // waiting for, warm the switch under way. Answers whether this frame started a read.
+    // waiting for, warm the switch under way and take whatever the read that finished left for the tools to
+    // show. Answers whether this frame started a read.
     private bool OneFrameOfTheMode()
     {
         while (_watch.TryTakeEdit(out _))
@@ -95,6 +96,7 @@ internal sealed class PresentationReloadAllocationTests
         var began = _reload.BeginWhatIsDue(Plain, "en", UiScale.One);
         _scene.Glyphs.StartFrame();
         _scene.Switching.Advance();
+        _reload.TakeWhatTheReadLeft();
         return began;
     }
 }

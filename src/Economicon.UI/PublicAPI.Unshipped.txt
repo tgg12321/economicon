@@ -778,8 +778,11 @@ Economicon.UI.PresentationLoad
 Economicon.UI.PresentationReload
 Economicon.UI.PresentationReload.BeginWhatIsDue(Economicon.Core.NamespacedId theme, string! language, Economicon.UI.UiScale scale) -> bool
 Economicon.UI.PresentationReload.Reads.get -> int
+Economicon.UI.PresentationReload.Reloads.get -> int
 Economicon.UI.PresentationReload.SavesSeen.get -> int
 Economicon.UI.PresentationReload.SomethingWasSaved() -> void
+Economicon.UI.PresentationReload.TakeWhatTheReadLeft() -> bool
+Economicon.UI.PresentationReload.TheLastFault.get -> Economicon.Content.ContentError?
 Economicon.UI.PresentationSet
 Economicon.UI.PresentationSet.Art.get -> Economicon.UI.ThemeArt!
 Economicon.UI.PresentationSet.Art.init -> void
@@ -800,6 +803,7 @@ Economicon.UI.PresentationSwitch.PresentationSwitch(Economicon.UI.TextLibrary! t
 Economicon.UI.PresentationSwitch.Refills.get -> int
 Economicon.UI.PresentationSwitch.State.get -> Economicon.UI.SwitchState
 Economicon.UI.PresentationSwitchJson
+Economicon.UI.PresentationReloadJson
 Economicon.UI.RegisteredFont
 Economicon.UI.RegisteredFont.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.UI.FontState State, out long MicrosecondsToLoad, out Economicon.Content.PackFile? File) -> void
 Economicon.UI.RegisteredFont.Equals(Economicon.UI.RegisteredFont other) -> bool
@@ -1756,6 +1760,7 @@ static Economicon.UI.PointsDef.operator !=(Economicon.UI.PointsDef? left, Econom
 static Economicon.UI.PointsDef.operator ==(Economicon.UI.PointsDef? left, Economicon.UI.PointsDef? right) -> bool
 static Economicon.UI.PresentationReload.Of(System.Collections.Generic.IReadOnlyList<string!>! folders, System.Collections.Generic.IReadOnlyList<string!>! playerOrder, Economicon.Content.DefTypeRegistry! defTypes, Economicon.Content.RuleValueCatalogue! values, Economicon.UI.ThemeLibrary! themes, Economicon.UI.TextLibrary! texts, Economicon.UI.FontLibrary! fonts, Economicon.UI.IconSource! icons, Economicon.UI.PresentationSwitch! switching, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> stages) -> Economicon.UI.PresentationReload!
 static Economicon.UI.PresentationSwitchJson.NameOf(Economicon.UI.SwitchState state) -> string!
+static Economicon.UI.PresentationReloadJson.Write(Economicon.UI.PresentationReload! reload, System.IO.Stream! output) -> void
 static Economicon.UI.PresentationSwitchJson.Write(Economicon.UI.PresentationSwitch! switching, System.IO.Stream! output) -> void
 static Economicon.UI.RegisteredFont.operator !=(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool
 static Economicon.UI.RegisteredFont.operator ==(Economicon.UI.RegisteredFont left, Economicon.UI.RegisteredFont right) -> bool

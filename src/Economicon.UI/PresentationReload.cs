@@ -44,6 +44,12 @@ public sealed class PresentationReload
     private int _saves;
     private int _reads;
 
+    // The read whose outcome has been taken, and what it left: the frame thread's own, written and read
+    // there alone (TakeWhatTheReadLeft).
+    private int _answered;
+    private int _reloads;
+    private ContentError? _fault;
+
     private PresentationReload(
         ImmutableArray<string> folders,
         ImmutableArray<string> order,
@@ -73,6 +79,20 @@ public sealed class PresentationReload
 
     /// <summary>How many reads have been started, one per settled save that was not folded into another.</summary>
     public int Reads => Volatile.Read(ref _reads);
+
+    /// <summary>How many reads have reached the screen, which is what a game shows beside its other counts.</summary>
+    public int Reloads => Volatile.Read(ref _reloads);
+
+    /// <summary>
+    /// What the last read that was refused reported, with its pack, file and line, or null while nothing is
+    /// wrong. It stays until a read reaches the screen, so the tools go on showing a mistake while the modder
+    /// saves the file again, and a read that goes into use clears it
+    /// (work/m5-mod-dev-mode/goal.md, <i>Done when</i>, "A mistake is safe").
+    /// </summary>
+    public ContentError? TheLastFault => Volatile.Read(ref _fault);
+
+    /// <summary>The look and the wording the frames are drawing with, which a refused read leaves as it is.</summary>
+    internal PresentationSet? InUse => _switching.InUse;
 
     /// <summary>
     /// A reload over the same pack folders, def types and rule values the game's own load used, reading into
@@ -155,6 +175,38 @@ public sealed class PresentationReload
         Volatile.Write(ref _reads, saves);
         _switching.Begin(Reading(theme, language), scale);
         return true;
+    }
+
+    /// <summary>
+    /// Takes what the read that has finished left behind and answers whether <see cref="TheLastFault"/>
+    /// moved, so a caller writes the message into its tools only on the frame it changed. The frame thread
+    /// calls this once a frame, after it has moved the switch along; it allocates nothing, and it answers
+    /// false while a read is still running, so a mistake stays on show until the read that fixes it is in use.
+    /// </summary>
+    public bool TakeWhatTheReadLeft()
+    {
+        var reads = Volatile.Read(ref _reads);
+        if (reads == Volatile.Read(ref _answered)
+            || _switching.State is SwitchState.Loading or SwitchState.Warming)
+        {
+            return false;
+        }
+
+        Volatile.Write(ref _answered, reads);
+        var refused = _switching.State is SwitchState.Refused;
+        if (!refused)
+        {
+            Volatile.Write(ref _reloads, _reloads + 1);
+        }
+
+        // The first of them: the load stops at the stage that found one, so the faults of one read are all
+        // of that stage, and the one to fix first is the one it names first. A read refused with no fault is
+        // one whose load threw, which the frame thread is given as the exception itself.
+        var faults = _switching.Faults;
+        var fault = refused && faults.Length > 0 ? faults[0] : null;
+        var moved = !ReferenceEquals(fault, Volatile.Read(ref _fault));
+        Volatile.Write(ref _fault, fault);
+        return moved;
     }
 
     private PresentationLoad Reading(NamespacedId theme, string language) =>
