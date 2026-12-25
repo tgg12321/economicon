@@ -56,18 +56,18 @@ public partial class IdleGameCodeModBuildTests
     // file as they are committed, and under code/ both assemblies the build produced.
     private static readonly string[] TheManifestTheContentAndTheAssembly =
     [
-        Path.Combine("code", $"{ModFolder}.dll"),
         Path.Combine("code", $"{ScreensFolder}.dll"),
+        Path.Combine("code", $"{ModFolder}.dll"),
         Path.Combine("defs", "goods.json"),
         "pack.json",
     ];
 
-    // The packs the content check reads, in the load order it puts them in: the mod depends on the game, and
-    // the game is the pack loaded right before it, so the mod's place is given as following it. The mod's
-    // screen comes last, in a pack of its own: a load that runs the simulation alone registers no screen def
-    // type, so the layout of a mod cannot sit in the pack the simulation reads.
+    // The packs the content check reads, in the load order it puts them in: each mod pack follows the pack it
+    // depends on, and two packs that depend on the same one are ordered by ID. The mod's screen is a pack of
+    // its own because a load that runs the simulation alone registers no screen def type, so the layout of a
+    // mod cannot sit in the pack the simulation reads.
     private static readonly string[] TheGameThenTheMod =
-        ["idle", "idle.screens", "idle.code", "idle.code.screens"];
+        ["idle", "idle.code", "idle.screens", "idle.code.screens"];
 
     // What a build of the mod's folder reads or writes as text: the project, the restore settings, the
     // sources, and the props, targets and asset files the restore generates from them.
