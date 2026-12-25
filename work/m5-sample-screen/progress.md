@@ -1670,3 +1670,11 @@ default, so the recorded command still draws the same picture.
   the mod asked for, not a defect; a reader may expect all 16.
 - `SampleScreenPacks` is public so the sample's tests can load the same roots in the same order. If a later
   sample needs the same, it is the place to put it.
+
+## 2026-12-25 - Orchestrator: the modded pictures are drawn; T8 can close
+- Run 51786546928 (commit af7740f4) drew them on all three systems. They are in `tmp/ci-51786546928/screen-<machine>-modded/`. sha256:
+  Windows and Linux 2912f1f5..., macOS c60fb6a7... (at most 2 of 255 colour steps apart from Windows). I looked: the mod's font, colours,
+  moved widget and own button show, and the chart is whole. Commit them with their provenance.
+- The Mac job also failed `SampleScreenPicture_CapturedThreeTimes...`: that is T13, a real fault. Its other failures are not this goal's: the
+  music test (fixed in `goal/theme-font`) and three `TestModPresentationBenchTests` that need a graphics card (being fixed on its own).
+- T12 waits on `m7-idle-game`, which merges before this goal does.

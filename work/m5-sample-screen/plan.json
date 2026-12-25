@@ -127,7 +127,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "Q1"
+      "blocked_by": null
     },
     {
       "id": "T9",
@@ -187,6 +187,21 @@
       ],
       "passes": false,
       "blocked_by": "waits on `m7-idle-game` reaching main"
+    },
+    {
+      "id": "T13",
+      "title": "Give the chart every tick of a captured run, however slow the frames are",
+      "acceptance": [
+        "progress.md records the cause of run 51786546928's Mac failure: two of three captures at tick 120 drew the chart with 2 line segments where the first drew 240, because frames that fall behind the simulation miss publications.",
+        "A capture at a tick shows the chart with every point up to that tick on any machine, by how the run steps the simulation or how the history is kept, never by a longer wait. If a player's own game would lose chart points the same way, the fix is where games get it too, or progress.md says why it is not and names the follow-up.",
+        "A test makes the frames fall far behind on purpose and compares the picture's line segments and hash with an undisturbed run; it goes red without the fix.",
+        "No committed reference picture changes: all hold the full chart already (checked by the orchestrator, 2026-12-25)."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
