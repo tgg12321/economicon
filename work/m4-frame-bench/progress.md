@@ -3126,3 +3126,13 @@ thread pool gets 60 seconds instead of 10. What each test asserts is unchanged.
 - `FrameLoad_OverItsMeasuredWindow_...`: the test no longer fails on the scene's "the refilled atlas left" fault, because a
   machine drawing in software took over 64 frames to refill. **For review: this loosens the test, not the budget.** The
   test still requires the refill to finish, and `econ bench` still reports the fault and fails the run on it.
+
+**The hosted run of c7fc0ba7 (51752851366) left two tests red, fixed here.**
+- `FrameLoad_OverItsMeasuredWindow_...` stopped after 4,096 frames with 76 of 100 textures loaded. Every wait of that
+  fixture now gives up after five minutes instead of after a count of frames.
+- `NextFrame_SavingAChangeOnEveryFrame_...` read 23.1 ms added at the 99th percentile after three rounds, and 14.3 ms in
+  run 51744820971. It is not this branch: four alternating pairs on this PC added -0.046 to 0.050 ms on `main` and -0.058
+  to 0.877 ms here, and `goal/window-settings` had the same red (33.7 ms). The 13.9 ms limit is
+  unchanged. The test now takes up to ten rounds and compares the quietest round of each kind. More rounds alone would
+  have weakened it: with a 20 ms delay put into one saving frame in 50, one run passed because the frames that only draw
+  had a slow round. With the quietest rounds the same delay was red in 6 of 6 runs. **For review: more tries, same limit.**

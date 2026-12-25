@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Testing;
@@ -41,14 +42,11 @@ public class FrameLoadScenarioTests
     // paid once is not a byte a frame allocates.
     private const int WarmupBeforeCountingBytes = 64;
 
-    // The frames a check waits for the session's next publication over, at 40 ticks a second: a bound, not a
-    // count, so a fast machine stops at the first tick and a slow one is still given its 25 ms.
-    private const int MostFramesWaitingForATick = 512;
-
-    // The frames a check gives the measured window's resource work. A hundred textures of 4 MiB each are
-    // carried to the GPU at the renderer's own rate a frame, so the load takes hundreds of frames on any
-    // machine; this is the bound that fails a load that has stopped instead of hanging the gate.
-    private const int MostFramesWaitingForTheResourceWork = 4_096;
+    // How long a check draws frames waiting for something another thread does: a publication, a hundred
+    // textures of 4 MiB each, a refill's glyphs. A span of time and not a count of frames, because on a
+    // machine that draws in software those threads get fewer turns a frame; it only stops a wait that never
+    // ends.
+    private static readonly TimeSpan GiveUpWaitingAfter = TimeSpan.FromMinutes(5);
 
     // The textures the measured frames load, generated once for the whole fixture: the acceptance's own
     // workload, which every check here draws under (EngineSuite.ArtLoad).
@@ -92,7 +90,6 @@ public class FrameLoadScenarioTests
         // busy or a hosted PC moves (progress.md, T18), so the bound only stops a refill that never ends.
         var frames = DriveFramesUntil(
             run,
-            MostFramesWaitingForTheResourceWork,
             () => load.MeasuredFrames >= MeasuredFramesDrivenByHand
                 && load.AMeasuredFrameHasSeenTheWholeAtlas);
 
@@ -172,7 +169,6 @@ public class FrameLoadScenarioTests
 
         var frames = DriveFramesUntil(
             run,
-            MostFramesWaitingForTheResourceWork,
             () => load.ArtTexturesOnTheGpu == load.ArtTextures
                 && load.FramesWhileTheGlyphsCameBack > 0
                 && !load.GlyphsAreComingBack);
@@ -269,7 +265,7 @@ public class FrameLoadScenarioTests
         var run = load.Start(TimeProvider.System);
         var first = load.LastShownTick;
 
-        var frames = DriveFramesUntil(run, MostFramesWaitingForATick, () => load.LastShownTick > first);
+        var frames = DriveFramesUntil(run, () => load.LastShownTick > first);
 
         Assert.Multiple(() =>
         {
@@ -422,10 +418,11 @@ public class FrameLoadScenarioTests
 
     // The same, stopping as soon as what the test waits for has happened: the frames after it are all alike,
     // and on a machine without a GPU each one of them costs real time.
-    private static int DriveFramesUntil(Action<long> run, int mostFrames, Func<bool> happened)
+    private static int DriveFramesUntil(Action<long> run, Func<bool> happened)
     {
         var frames = 0;
-        while (frames < mostFrames && !happened())
+        var started = Stopwatch.GetTimestamp();
+        while (!happened() && Stopwatch.GetElapsedTime(started) < GiveUpWaitingAfter)
         {
             run(frames);
             frames++;
