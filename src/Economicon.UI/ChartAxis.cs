@@ -71,6 +71,11 @@ public readonly partial record struct ChartAxis
         TickCount = tickCount;
         PlotPixels = plotPixels;
         Direction = direction;
+
+        // Kept rather than worked out where they are read: a chart asks for both ends for every point it draws
+        // (PixelOf), and working one out multiplies up its power of ten and divides by it.
+        Lowest = ValueOfIndex(lowestIndex);
+        Highest = ValueOfIndex(lowestIndex + tickCount - 1);
     }
 
     /// <summary>How many pixels of the plot the axis spans.</summary>
@@ -83,10 +88,10 @@ public readonly partial record struct ChartAxis
     public int TickCount { get; }
 
     /// <summary>The value of the lowest tick, which is on the plot's edge.</summary>
-    public double Lowest => ValueOfIndex(_lowestIndex);
+    public double Lowest { get; }
 
     /// <summary>The value of the highest tick, which is on the plot's other edge.</summary>
-    public double Highest => ValueOfIndex(_lowestIndex + TickCount - 1);
+    public double Highest { get; }
 
     /// <summary>The value between one tick and the next: 1, 2 or 5 times a power of ten.</summary>
     public double Step => ValueOfIndex(1);
