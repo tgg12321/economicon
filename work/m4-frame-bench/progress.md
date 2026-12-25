@@ -3159,3 +3159,13 @@ because the answer changes what it asserts.
   well, which hid the first error and left SDL running, so every later scene of the assembly failed. The fill now gives up
   after 30 seconds, and the renderer is released first, which stops the uploads and makes such a page safe to release.
 - `StartFrame_TakingInGlyphsWhileTheAtlasRefills_AllocatesNothing` waited 1,000 frames for a glyph, and now 10 seconds.
+
+## 2026-12-25 - Orchestrator: the runners' first records are taken
+Run 51764357184 recorded five runs of every scene on each runner; its reports say "baseline missing" because none was stored yet, which
+is what a recording run says. `benchmarks/runner-baselines.jsonl` holds its 21 records: 7 for Windows, 6 for Linux, 8 for the Mac.
+Three scenes stored none, because a pass that fails its own check is never stored, and the nightly stays red for them:
+- Windows `frame-load`: the refilled atlas left 238 of 512 measured frames short of their glyphs, where at most 64 may be.
+- Linux `art-load` and `frame-load`: 54 to 73 of the 100 textures reached the GPU before the pass ended.
+Both drivers draw in software at 0.6 to 1.8 seconds a frame, so uploads fall behind. FOLLOW-UP: decide how a software driver's pass is
+bounded (more measured frames there, or those scenes left to the Mac), and a record is per processor model: a runner on another
+model has none.
