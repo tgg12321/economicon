@@ -1601,3 +1601,6 @@ The guard, its marker and its log ring against the same frames without them, 1,0
 0.000 ms at the median and 0.057 to 0.076 ms at the 99th percentile (0.14 ms against 0.065 to 0.09 ms). The report itself was
 timed in the window before: 20 to 33 ms for each kind of thread, against 5 seconds. The presentation bench before and after the
 guard is in that entry too; it never installs a guard, which is why this test exists.
+
+**After the settings test changed (2026-12-25):** the guard-cost test compares the quietest round of each kind, over three to ten rounds, for
+the reason in work/m4-frame-bench/progress.md. The 0.069 ms limit is unchanged; a guarded frame held to 0.2 ms is red.

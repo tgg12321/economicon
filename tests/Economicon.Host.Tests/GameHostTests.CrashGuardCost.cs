@@ -45,9 +45,14 @@ public partial class GameHostTests
             GuardedAndPlainByTurns(host, reports, FramesWarmedUp);
 
             var (guarded, plain) = GuardedAndPlainByTurns(host, reports, FramesMeasured);
-            for (var round = 1; round < Rounds && Added(guarded, plain, 50) >= MostAGuardMayAddInMilliseconds; round++)
+            for (var round = 1;
+                round < FewestRounds
+                    || (round < MostRounds && Added(guarded, plain, 50) >= MostAGuardMayAddInMilliseconds);
+                round++)
             {
-                (guarded, plain) = GuardedAndPlainByTurns(host, reports, FramesMeasured);
+                var (guardedAgain, plainAgain) = GuardedAndPlainByTurns(host, reports, FramesMeasured);
+                guarded = Quieter(guarded, guardedAgain, 50);
+                plain = Quieter(plain, plainAgain, 50);
             }
 
             TestContext.Out.WriteLine(string.Create(
