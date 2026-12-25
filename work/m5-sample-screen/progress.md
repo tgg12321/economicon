@@ -543,3 +543,219 @@ so a delta publication would be an engine change and not a sample one.
   the layout file's own; a layout file a mod grows past them would need the draw list sized from the tree
   rather than from constants. The numbers are counted against the whole screen, so only a taller screen
   could reach them.
+
+## T5 — Chart a published value as a line on the screen (2026-12-25)
+
+**What changed**
+
+Sim side (`samples/SampleScreenPack`):
+- `SampleRange` registers `samplescreen:range`, a table store of one row and two fixed-point columns: the
+  highest and the lowest reading the lines hold on a tick. `ReadingRange` is the pair as a value.
+- `SampleLines.RangeOfReadings(tick)` works that pair out from the tick and the steps ordered so far, the
+  same rule the readings themselves are made of, and a `samplescreen:range-the-lines` system records it every
+  tick. `SampleScreenModule` publishes the two columns as `samplescreen:range`, a third publication beside
+  the lines and the entries; `Register` grew past the length limit, so the three publications moved into a
+  `Publish` helper.
+
+Presentation (`samples/SampleScreen.Presentation`):
+- `PublishedRange` is the one row a reader holds. `SampleScreenView` is a third `IPublicationWriter`, with
+  `[Bound] Fixed64 Highest` and `Lowest` - values and not rows, because a chart series follows one number.
+- `ScreenView` gains `RangeHandover`, `SubscribeToTheRange`, `UnsubscribeFromTheRange`, `ShownRangeTick` and
+  `ShowTheRange`, which takes the row **and calls `BoundValues.Refresh(tick)`**. The refresh sits on the
+  publication and not on the frame, so the chart records one point per publication however many frames are
+  drawn over it. The bindings now pass `point: view.FixedPoint`.
+
+Layout file (`samples/SampleScreenPack/pack/defs/screens.json`):
+- The view declares `Highest` and `Lowest` as `fixedPoint`. `samplescreen:spread` is an `engine:line-chart`
+  holding 256 points, two series bound by name with a colour each, beside the table in the first tab;
+  `samplescreen:spread-note` is an `engine:tooltip` that belongs to it. The table narrowed from 1440 to 1040
+  and its columns from 360 to 260 to make room, so the list's 16 lines and the table's 15 visible rows are
+  unchanged and no existing expectation moved.
+
+Engine (`src/Economicon.UI`), three gaps the goal's own use reached:
+- `WidgetTree.PointAt(id, atMilliseconds)` rests the pointer on a widget the screen names, where a click by
+  ID would put it, with no button down. Without it a tooltip or a chart's note could only be opened with raw
+  pixel coordinates, so acceptance's "pointing at the chart by ID" had no verb (visibility).
+- `WidgetType.Noted(tree, widget, note)`, called from `TooltipType.BelongsTo`, hands a widget the note a
+  layout file wrote about it; `LineChartType` and `BarChartType` override it to set `Note`. Before this only
+  C# could give a chart its note, so no mod could put a readable chart on a screen (moddability).
+- `LineChartType.WriteState` reports `lowest`, `highest` and `labels` beside `series` and `points`, from new
+  `LineChartWidget.Values` and `LabelsDrawn`, so the axis a chart was drawn against is readable from the
+  tree. Axis labels are glyph runs and nothing else carried them.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 196.6s` at the chart commit, and green again at the end
+  of the session (build, fast tests, guard scan).
+- Engine: `DrivingByIdTests` (4 new: a widget left hovered, the resting time a note's delay is read against,
+  and the hidden and unknown refusals), `ScreenChartTests.Build_APackWritingANoteAboutALineChart_FillsItWith
+  TheReadingThePointerRestsOn` and the bar chart's twin, `ReportedStateTests.Take_ALineChartAFrameHasDrawn_
+  ReportsTheEndsOfItsValueAxisAndTheLabelsItKept` (and the undrawn chart's `lowest=0 highest=0 labels=0`),
+  `BoundChartsTests.Refresh_TheFirstPublicationCarryingWhatThePropertyAlreadyHeld_AppendsItAllTheSame` and
+  `Refresh_BeforeTheWorldHasPublishedOnce_LeavesTheHistoryEmpty`. 1,702 pass in `Economicon.UI.Tests`.
+- The note test was checked against a revert: with the one line of `TooltipType.BelongsTo` removed it reads
+  `TakesNoPointer` and an empty note.
+- Sample: `SampleScreenChartTests` (5). `Tree_AfterARunOfPublications_HoldsOnePointPerPublicationInEachOfThe
+  ChartsSeries` (12 points over 6 publications, two series), `Tree_AfterManyFramesOfOnePublication_HoldsNo
+  SecondPointOfThatTick` (20 more frames add none), `Tree_AfterARunOfPublications_HoldsAnAxisLabelledOverThe
+  ReadingsTheSeriesHold`, `PointAt_TheChartById_NotesTheExactReadingsOfTheNearestPointInTheNextTree` (two
+  lines, each a point the series really holds) and `StateQuery_TheRangeStore_ReadsTheHighestAndTheLowestReading
+  OfTheTickJustRun`.
+- `SampleScreenFrameAllocationTests.Frame_WhileTheTableScrollsSortsAndTakesChangedRows_AllocatesNothing` now
+  publishes a moving spread on every measured frame and asserts the chart drew points: 0 bytes over 8 measured
+  frames at 960x540 after 16 warm-up frames. Checked against a probe: with one `new object()` added to
+  `BoundValues.AppendedPoints` the test reads 192 bytes and turns red.
+- 50 tests pass in `SampleScreen.Run.Tests`.
+
+**Looked at, not only tested** (CLAUDE.md, *Agents must be able to see everything*):
+- `econ content validate samples/SampleScreenPack/pack` exits 0 with `no faults` and names the new lines:
+  `shows[2].name text Highest`, `shows[3].name text Lowest`, `samplescreen:spread engine:widget slot 12` with
+  `series list 2` and both bindings and colours, and `samplescreen:spread-note ... belongsTo text
+  samplescreen:spread`.
+- `SampleScreen.Run --capture ... --size 1920x1080 --tick 60` exits 0, reports `widgets: 16` (was 14),
+  `publicationTicks` now holding `samplescreen:range: 60` beside the lines and the entries, and
+  `lineSegmentsDrawn: 400` in the interface pass. The picture shows the two series climbing together across
+  the 60 ticks with the lowest dropping where the cycle wraps, beside the list and the table. Axis labels
+  still draw no glyphs: nothing rasterizes text yet, which is T7's.
+- The first picture taken caught a real defect and the capture is how it was found: the series were crushed
+  onto one flat line because the spread published on the world's first tick was the ends of the number range.
+
+### Decision: where the chart's published value comes from (T5, 2026-12-25)
+
+**Question:** A line chart series follows one published number per tick. The sample publishes rows (16 lines,
+10,000 entries) and no scalar. Where does the number the chart draws come from?
+
+**Options:**
+- *A reduction the view model works out from the rows it already takes.* No simulation change at all: the
+  view model would pick the highest and lowest of the 16 published lines as it takes them. It is the smallest
+  change, and the values would still be derived from published data. Against it: goal.md settles what the
+  sample is for - *the sim side is tier L modules like any game's; the screen sees only published view
+  models* - and a chart whose numbers presentation invented proves nothing about how a game charts its
+  simulation. It is also the one option that could not show an engine path a game needs: the `fixedPoint`
+  binding of `ScreenBindings.Of`, which only a published scalar reaches.
+- *A one-row table store the simulation writes and publishes.* A third publication, as the entries are a
+  second: `PublicationDeclaration(Range, PublishedColumn(RangeId, 0), PublishedColumn(RangeId, 1))`, two
+  fixed-point columns, one row. Measured here: the tick's extra work is one pass over 16 numbers, and the
+  frame side takes a span of one row per publication (16 a second) and still allocates 0 bytes over 8
+  measured frames with the chart drawing. It costs the boilerplate of a row type, a writer, a handover, a
+  subscription and a view opened in the run - about 130 lines, all of it the shape a game's own aggregate
+  would take.
+- *Publishing the steps store that already exists.* `samplescreen:steps` is already a one-row, one-column
+  table store, so this would add a publication and nothing else. It is the cheapest by far and was rejected
+  on the data: steps only move when the player presses the button, so the chart would hold one point per
+  click and not one per publication, which is the acceptance item itself.
+
+**Sources:** read this session - `src/Economicon.Sim/PublicationDeclaration.cs` and `PublishedColumn`
+(a publication copies whole store columns), `src/Economicon.UI/BoundValues.Charts.cs:28-55` (a series follows
+a `whole` or a `fixedPoint` property by name, one point per publication in which it moved),
+`src/Economicon.UI/ScreenBindings.cs:64-90` (`point:` is the reader a chart series of fixed point needs),
+`src/Economicon.UI/LineChartType.Written.cs:44-58` (what a layout file writes a series as), and this repo's
+own `work/m5-sample-screen/progress.md` T4 decision, which settled the same question for the table's rows.
+Measurements: the allocation test and the capture's frame report above.
+
+**Chosen:** the second. It pays about 130 lines of the same boilerplate the entries already pay to keep the
+one thing this sample exists to show: every number on the screen is a number the simulation published, and
+the chart reaches it through the public binding a game's own chart would.
+
+**To change it later:** the store, the system, the publication and the view model's writer change together;
+the layout file, the chart and its two series do not.
+
+### Decision: how the spread is worked out, given the world's first tick (T5, 2026-12-25)
+
+**Question:** The first version of `RangeOfReadings` walked the lines' entity query. It reported no lines at
+all on tick 0, because the lines are spawned in `PreUpdate` and spawns are not applied until
+`SystemPhase.ApplyStructuralChanges`, which runs after every system and before `Publish`. The lines'
+publication at tick 0 therefore holds 16 rows while a system reading the same lines sees none. Where should
+the spread come from?
+
+**Options:**
+- *Walk the query and accept the empty first tick.* The first publication would carry no spread, so the chart
+  would start a publication after the list does and hold one point fewer per series than there were
+  publications. Measured: 10 points over 6 publications instead of 12.
+- *Work the spread out from the tick and the steps, as the readings themselves are.* `SampleReading.At` is a
+  pure function of the tick, the steps and the line's number, and `SampleLines.Move` and `SampleEntries.Move`
+  both already recompute from it rather than reading state back. The spread is then exact from tick 0 on, with
+  no query at all and one pass over 16 numbers. Measured: 12 points over 6 publications, which is the
+  acceptance item.
+- *Move the system to a later phase.* `PostUpdate` still runs before the structural changes are applied, so it
+  changes nothing; nothing a module can declare puts a system after them.
+
+**Sources:** read this session - `src/Economicon.Sim/SystemPhase.cs` (the order: `ApplyCommands`,
+`PreUpdate`, `Update`, `PostUpdate`, `ApplyStructuralChanges`, `Publish`), `samples/SampleScreenPack/
+SampleReading.cs` (a reading is a function of the tick and the number, "so a view that joins the run late
+reads the same values as one that watched from the start"), `SampleEntries.Move`. Measurement: the point
+counts above, printed per tick from the tree while the fixture ran.
+
+**Chosen:** the second. It is the pack's own existing rule for where a reading comes from, it is exact and
+the same on every machine, and it is the only one of the three that gives the first publication a point.
+
+**To change it later:** only `SampleLines.RangeOfReadings` and the system's declared `Reads`.
+
+### Decision: a chart's first publication, when its value is the one the property started at (T5, 2026-12-25)
+
+**Question:** `BoundValues` records a point only for a publication in which the bound property's version
+moved. The sample's lowest reading is 0 on tick 0, which is what a `Fixed64` property starts at, so that
+publication moved nothing and recorded nothing: the chart held 11 points over 6 publications of two series
+instead of 12. Is that right?
+
+**Options:**
+- *Leave it: nothing moved, so nothing is recorded.* It is the documented rule and costs no engine change.
+  Against it: it is not a rule about the data but about a coincidence. Every game whose first published value
+  happens to be the zero, false or empty its property started at loses that publication, and the loss is
+  invisible - the chart simply begins a publication late. The acceptance item here is "one point per
+  publication", and this is the one case that breaks it.
+- *Record the first publication whatever it carries.* A series holding no point has nothing to have moved
+  against, which is a state the engine already distinguishes (`ChartSeries.PointsHeld`). The guard becomes
+  `version == bound.Version && bound.Series.PointsHeld > 0`. It needs one more guard beside it, because the
+  tick before the world has published once is -1 and must still record nothing: `AppendedPoints` now returns
+  early on a tick below zero, which is what the method's own documentation already promised and had been
+  relying on the version check for.
+
+**Sources:** read this session - `src/Economicon.Analyzers/ViewModelSource.cs:195-216` (the generated setter
+bumps the version only when the value differs, so an equal write is invisible),
+`src/Economicon.UI/BoundValues.Charts.cs` (`AppendedPoints`, and the remarks promising -1 records nothing),
+`ChartSeries.AppendIfNewer` (which still refuses a tick already held). Measurement: the per-tick point counts
+printed from the tree, 11 before and 12 after.
+
+**Chosen:** the second, with both guards and a test each, and the two `Charts` doc comments and the remarks
+updated to say so. It is a correctness fix for every game, not only this sample, and reverting it is one
+condition.
+
+**To change it later:** one condition in `AppendedPoints` and the two tests that pin it.
+
+**Routine choices**, one line each:
+- *Two series rather than one.* Chose two because the note the acceptance asks for says one line per series,
+  which one series could not show, and a spread reads as a band; both move on every tick of the cycle.
+- *The highest and the lowest rather than a mean.* Chose them because they are comparisons only - no sum and
+  no division - so the pair is exact fixed point with nothing rounded and no overflow to reason about.
+- *The refresh on the publication rather than on the frame.* Chose it because the tick a point belongs at is
+  the publication's, and a frame would have to be handed a tick from a publication it may not have taken.
+- *`PointAt` reuses `WhyThePointerCannotReach`, so its refusals are a click's.* Chose it over a helper of its
+  own because the chart is enabled and takes the pointer; a hover of a disabled widget is a case nothing in
+  this repo reaches, and it is refused by name rather than driven anyway.
+- *`BarChartType.Noted` beside the line chart's.* Chose to do both because the hook is the mechanism and both
+  kinds hold a `Note` no file could set; it is one method each and both are tested.
+- *The table narrowed rather than shortened to make room.* Chose width over height because the table's height
+  decides how many rows a frame lays out, which three existing tests and the frame report are written against.
+- *The chart in the first tab.* Chose it over a tab of its own because a chart in a tab nobody chose is never
+  drawn, so it would answer no pointer and the allocation test would measure a frame that drew no chart.
+
+**Notes for review the change added**, with the reason for each:
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `WidgetTree.PointAt`, `WidgetType.Noted`,
+  `LineChartWidget.Values` and `LabelsDrawn` - the three engine additions above, each with its reason there.
+- `samples/SampleScreen.Presentation/PublicAPI.*.txt`: `PublishedRange`, `ScreenView.RangeHandover`,
+  `ShowTheRange`, `ShownRangeTick`, `SubscribeToTheRange` and `UnsubscribeFromTheRange`, which is the third
+  publication the chart reads.
+- `tests : test removed or renamed: Take_ALineChartHoldingPoints_ReportsItsSeriesAndThePointsTheyHoldBetween
+  Them`: renamed to `Take_ALineChartHoldingPointsItHasNotDrawnYet_ReportsItsPointsAndAnAxisOverNothing` and
+  extended, because the chart kind now reports three more fields and the fixture asserts the whole field
+  string; a second test covers a chart a frame has drawn.
+
+**Follow-ups noticed** (not tasks: no *Done when* item is unmet without them):
+- `SampleScreenRun.TheDrawList` now sizes the chart's polylines and line points from
+  `ChartSeriesOnTheScreen = 2`, a constant of what the layout file holds today, while every other number
+  there is counted at the most a widget kind can be "so a widget a mod adds (T8) needs no new number here".
+  A mod adding a third series would need that constant raised. T8 is where that would show.
+- `BarChartType.WriteState` still reports only `bars`: a bar chart's value axis is not readable from the tree
+  the way a line chart's now is. Nothing in this goal puts a bar chart on the screen.
+- The chart's series take their colours from the layout file rather than the theme, so T8's mod patches the
+  widget and not the style to recolour them.

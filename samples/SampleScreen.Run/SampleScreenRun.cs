@@ -191,13 +191,13 @@ internal static class SampleScreenRun
         var tableQuads = cells + MostTableRowsLaidOut + TableColumns;
         var tableRuns = cells + TableColumns;
 
-        // The chart writes a quad per grid line and a run per label, on both of its axes, and one polyline
-        // per series. A series is reduced to at most two points for each pixel column of its plot, which is
-        // never wider than the whole picture.
-        var chartQuads = 2 * ChartAxis.LargestTickCount;
-        var slots = view.Widgets + MostHeadersAStripShows + rows + tableRuns + chartQuads;
+        // The chart writes a quad per grid line and a run per label, on both of its axes, with its plot's
+        // own backing quad on top of those, and one polyline per series. A series is reduced to at most two
+        // points for each pixel column of its plot, which is never wider than the whole picture.
+        var chartLabels = 2 * ChartAxis.LargestTickCount;
+        var slots = view.Widgets + MostHeadersAStripShows + rows + tableRuns + chartLabels;
         var quads = (view.Widgets * MostQuadsAWidgetWrites)
-            + MostHeadersAStripShows + rows + tableQuads + chartQuads;
+            + MostHeadersAStripShows + rows + tableQuads + chartLabels + 1;
         return new UiDrawList(
             new DrawQuad[quads + 1],
             new DrawGlyphRun[slots],

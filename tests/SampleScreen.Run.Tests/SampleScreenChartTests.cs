@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -159,6 +160,24 @@ internal sealed class SampleScreenChartTests
     }
 
     /// <summary>
+    /// And the store the chart's series are published from answers a state query, so an agent can read the
+    /// spread the simulation holds without the screen at all (.claude/rules/visibility.md, <i>new state is
+    /// queryable</i>).
+    /// </summary>
+    [Test]
+    public void StateQuery_TheRangeStore_ReadsTheHighestAndTheLowestReadingOfTheTickJustRun()
+    {
+        DrawTicks(Publications);
+
+        var series = _view.Tree.StateOf<LineChartWidget>(_view.Tree.WidgetOf(Chart));
+        Assert.Multiple(() =>
+        {
+            Assert.That(StateRead("samplescreen:range/0/0"), Is.EqualTo(Newest(series.SeriesAt(0))));
+            Assert.That(StateRead("samplescreen:range/0/1"), Is.EqualTo(Newest(series.SeriesAt(1))));
+        });
+    }
+
+    /// <summary>
     /// Pointing at the chart by ID fills its note with the readings of the point nearest the pointer, in the
     /// tree begun after the pointer moved: one line a series, each the exact tick and value the simulation
     /// published, which is what the engine's own tooltip kind then draws over the screen.
@@ -203,6 +222,21 @@ internal sealed class SampleScreenChartTests
         [.. Enumerable.Range(0, chart.SeriesCount)
             .SelectMany(series => PointsOf(chart.SeriesAt(series)))
             .Select(point => point.Value)];
+
+    /// <summary>The value of the newest point a series holds, as the fixed point the store keeps it in.</summary>
+    private static double Newest(ChartSeries series) => PointsOf(series)[^1].Value;
+
+    // One field of the range store as a state query answers it, read out of the world by the same reader
+    // econ inspect and the control API answer with.
+    private double StateRead(string field)
+    {
+        Assert.That(StateQuery.ReasonItIsNotAQuery(field, out var query), Is.Null);
+        using var answer = new MemoryStream();
+        WorldStateJson.Write(_world, query, StateLimits.Of(8, 64).FirstPage, answer);
+        answer.Position = 0;
+        using var read = JsonDocument.Parse(answer);
+        return read.RootElement.GetProperty("value").GetDouble();
+    }
 
     private int PointsHeld()
     {

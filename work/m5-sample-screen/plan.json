@@ -70,7 +70,7 @@
         "Pointing at the chart by ID shows a note of the exact values of the nearest point in the first tree begun after the pointer moved, and the warmed frame still allocates 0 bytes at reduced size with the chart on the screen."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
