@@ -1569,3 +1569,25 @@ guard and writes no marker, so it only shows the goal's other changes cost nothi
 needs the same frames timed with and without `CrashGuard.Install` in one program. T10 stays open on that.
 
 The summary's sample command lacked the run's mode (`--window` or `--capture`), without which the program refuses it.
+
+## 2026-12-25 - T10: the installed guard's own frame cost is timed now (held-measurements)
+
+`GameHostTests.NextFrame_WithACrashGuardItsMarkerAndItsRing_CostsAFrameNothingMeasurable` (slow) draws the same frames of
+one host with and without a guard, 1,000 of each in turns of 50, each kind first in every other pair. A guarded turn has
+`CrashGuard.Install`, its marker on disk and its thread running, the frames run through `OnThread`, a save published once
+a turn, and a log line on every frame kept in the 64 KB ring; a plain turn has none of that and logs the same lines to a
+log without a ring. One host, not two: SDL allows one app at a time. Installing and taking off are not timed.
+
+**A test and not a bench option:** `NextFrame_SavingAChangeOnEveryFrame_...` already times two kinds of frame by turns this
+way, and it needs no new suite, budget or baseline.
+
+**What it judges.** The added median, under 0.069 ms (1 % of a 6.9 ms frame), for up to three rounds. The 99th percentile is
+printed and not judged: a busy PC moves it by more than the guard could. That a frame allocates nothing with a guard is
+`NextFrame_FrameAfterFrameWithAGuardInstalled_AllocatesNothing`. A wait put into `RecentLines.LineEnded` turned it red
+2 of 2 (0.178 and 0.150 ms added). It does not cover the simulation's guard, which is one null check on a failure.
+
+**Not quiet-PC numbers.** Seven Release runs and one Debug run with other agents working, all passing: added median -0.001 to
+0.023 ms on medians of 0.038 to 0.054 ms without a guard; added 99th percentile -0.36 to 10.6 ms, which is the PC's load.
+
+**To run on the quiet PC** (T10 stays open), three times:
+`dotnet test tests/Economicon.Host.Tests -c Release --filter "FullyQualifiedName~NextFrame_WithACrashGuardItsMarkerAndItsRing" --logger "console;verbosity=detailed"`.
