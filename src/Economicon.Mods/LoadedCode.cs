@@ -59,6 +59,15 @@ public sealed class LoadedCode
             {
                 foreach (var assembly in pack.Hashed)
                 {
+                    // A presentation assembly is left out, even where this host loaded one: it takes no part
+                    // in a simulation, and hashing it would leave a game window and a headless run of the
+                    // same packs with two fingerprints, so a save made in the window would refuse to load in
+                    // econ and two players could not share a session because one of them drew it.
+                    if (DrawsIn(pack, assembly.Path))
+                    {
+                        continue;
+                    }
+
                     listed.Add(new FingerprintedCode(pack.Id, assembly.Path, assembly.Hash));
                 }
             }
@@ -110,6 +119,22 @@ public sealed class LoadedCode
         }
 
         return new LoadedCode(Hashed(listed.DrainToImmutable(), set), loaded.DrainToImmutable(), []);
+    }
+
+    // Whether the pack's manifest named the file at that path as one that runs in the presentation. A
+    // private library a pack carries is in no manifest and is hashed whichever half reads it: it is part of
+    // the simulation code wherever the simulation's own assembly is built on it.
+    private static bool DrawsIn(CodePack pack, string path)
+    {
+        foreach (var assembly in pack.Assemblies)
+        {
+            if (string.Equals(assembly.Path, path, StringComparison.Ordinal))
+            {
+                return assembly.Runs is PackAssemblyRuns.Presentation;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -36,6 +38,10 @@ public class ModOutsideTheRepositoryTests
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
 
     private static readonly string[] OnlyTheBannedSymbolError = ["RS0030"];
+
+    // What a mod that brings screens of its own compiles against beyond the simulation: the loader, which
+    // carries the contract for a pack's screens, and the interface library its types come from.
+    private static readonly string[] TheInterfaceLibraryAndTheLoader = ["Economicon.Mods", "Economicon.UI"];
 
     // Two calls off the list every assembly is held to, each reported under the same rule.
     private static readonly string[] TheBannedSymbolErrorTwice = ["RS0030", "RS0030"];
@@ -141,6 +147,7 @@ public class ModOutsideTheRepositoryTests
         _folder.Write("own-style/Tally.cs", OwnStyleSource);
         _folder.Write(PresentationProject, ModProjectFile("P"));
         _folder.Write("screen/Share.cs", FloatingPointSource);
+        _folder.Write("screen/Screens.cs", PackScreensSource);
         _folder.Write(NoTierProject, ModProjectFile(null));
         _folder.Write("no-tier/Share.cs", FloatingPointSource);
         _folder.Write(OddTierProject, ModProjectFile("l"));
@@ -337,6 +344,21 @@ public class ModOutsideTheRepositoryTests
         });
     }
 
+    /// <summary>
+    /// And that the one package brings the presentation half with it: the mod above implements the engine's
+    /// own interface for the screens a pack carries, which is in Economicon.Mods and names types of
+    /// Economicon.UI and Economicon.Sim. A kit that shipped the simulation half alone would fail to compile
+    /// it, so a mod could add a system but never a screen of its own (goal.md, "C# mod").
+    /// </summary>
+    [Test]
+    public void ModOfThePresentationTier_CompilesAgainstTheInterfaceForAPacksScreens()
+    {
+        Assert.That(
+            EngineAssembliesReferencedBy(PresentationProject),
+            Is.SupersetOf(TheInterfaceLibraryAndTheLoader),
+            _presentation.Output);
+    }
+
     [Test]
     public void ModNamingNoTier_FailsWithTheMessageNamingThePropertyAndItsValues()
     {
@@ -502,6 +524,18 @@ public class ModOutsideTheRepositoryTests
     /// What the mod's build wrote: the assembly a project of this folder produces, under the configuration
     /// a plain <c>dotnet build</c> uses.
     /// </summary>
+    // The engine assemblies a built mod's own metadata names, which the compiler writes only for the ones its
+    // code really uses. Read rather than loaded, for the reason TierStamp says.
+    private string[] EngineAssembliesReferencedBy(string project)
+    {
+        using var assembly = new PEReader(File.OpenRead(AssemblyBuiltFrom(project)));
+        var metadata = assembly.GetMetadataReader();
+        return metadata.AssemblyReferences
+            .Select(reference => metadata.GetString(metadata.GetAssemblyReference(reference).Name))
+            .Where(name => name.StartsWith("Economicon.", StringComparison.Ordinal))
+            .ToArray();
+    }
+
     private string AssemblyBuiltFrom(string project) =>
         Path.Combine(
             Path.GetDirectoryName(_folder.PathOf(project))!,
@@ -664,6 +698,54 @@ public class ModOutsideTheRepositoryTests
     /// State a mod holds in floating point: refused in tier L, where every machine must reach the same
     /// number, and allowed in tier A, which simulates in floating point by design.
     /// </summary>
+    /// <summary>
+    /// The screens a mod of the presentation tier brings, written against the engine's own interface for
+    /// them: the view model its layout files bind to, where that view model's numbers come from, and the
+    /// bindings its screen is built with. Only the compile matters here, so every member is the shortest
+    /// thing that satisfies it.
+    /// </summary>
+    private static string PackScreensSource =>
+        """
+        using Economicon.Core;
+        using Economicon.Mods;
+        using Economicon.Sim;
+        using Economicon.UI;
+
+        namespace Screen;
+
+        public sealed class TheModsScreens : IPackScreens
+        {
+            private readonly ScreenReadings _readings = new();
+
+            public NamespacedId Id => new("screen:screens");
+
+            public void Register(ViewModelTypes views) =>
+                views.Register(this.Id, ViewModelType.Of<ScreenReadings>(new NamespacedId("screen:view")));
+
+            public void Subscribe(World world)
+            {
+            }
+
+            public void TakeTheNewest()
+            {
+            }
+
+            public ScreenBindings Bindings(TextLibrary texts) =>
+                ScreenBindings.Of(
+                    ViewModelType.Of<ScreenReadings>(new NamespacedId("screen:view")),
+                    new BoundValues<ScreenReadings>(_readings),
+                    whole: _readings.Whole,
+                    texts: texts);
+        }
+
+        [ViewModel]
+        public sealed partial class ScreenReadings
+        {
+            [Bound]
+            public partial long Harvested { get; set; }
+        }
+        """;
+
     private static string FloatingPointSource =>
         """
         namespace Harvest;

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The mod loader of the Economicon engine, and the contract between a game and the modules and screens a content pack carries.</Description>
     <RootNamespace>Economicon.Mods</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
