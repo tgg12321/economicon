@@ -22,6 +22,7 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>The tools' own widget that says what the run has answered, or that it has not yet.</summary>
     private const string TheTimeStrip = "economicon.devtools:time-state";
 
+    private readonly ManualResetEventSlim _ticksMayEnd = new(initialState: true);
     private readonly JsonLinesLog _log;
     private readonly GameHost _host;
     private readonly WidgetTree _running = new();
@@ -49,11 +50,12 @@ internal sealed class GameUnderTheTools : IDisposable
         _log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         try
         {
-            _host = HostOfCountedTicks.Started(_log, clock, whatATickCosts);
+            _host = HostOfCountedTicks.Started(_log, clock, whatATickCosts, _ticksMayEnd);
         }
         catch
         {
             _log.Dispose();
+            _ticksMayEnd.Dispose();
             throw;
         }
 
@@ -218,10 +220,19 @@ internal sealed class GameUnderTheTools : IDisposable
             Is.True,
             "the run answered the control the tools queued");
 
+    /// <summary>Keeps every tick the run starts from now on in flight until <see cref="LetTheTicksEnd"/>.</summary>
+    public void KeepTheTicksInFlight() => _ticksMayEnd.Reset();
+
+    /// <summary>Lets the tick that is in flight end, and every one after it.</summary>
+    public void LetTheTicksEnd() => _ticksMayEnd.Set();
+
     public void Dispose()
     {
+        // First, so a test that failed while it kept a tick in flight does not leave the host waiting for it.
+        this.LetTheTicksEnd();
         _host?.Dispose();
         _log.Dispose();
+        _ticksMayEnd.Dispose();
     }
 
     /// <summary>Pumps one frame with nothing pressed, which leaves no key press standing in the input.</summary>

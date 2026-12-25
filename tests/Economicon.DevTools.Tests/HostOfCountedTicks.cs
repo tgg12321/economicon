@@ -25,7 +25,13 @@ internal static class HostOfCountedTicks
     /// what a test of the frame thread's own cost needs (work/m5-devtools-console/plan.json, T11). Nothing by
     /// default, which is a run of free ticks.
     /// </param>
-    internal static GameHost Started(JsonLinesLog log, TimeProvider clock, TimeSpan whatATickCosts = default)
+    /// <param name="mayEnd">
+    /// What a tick waits for before it ends, so a test can keep one in flight for as long as it looks at the
+    /// frame thread without a busy simulation thread taking the frame's own core; the caller disposes it after
+    /// the host. A tick gives up on it after five seconds.
+    /// </param>
+    internal static GameHost Started(
+        JsonLinesLog log, TimeProvider clock, TimeSpan whatATickCosts = default, ManualResetEventSlim? mayEnd = null)
     {
         var host = new GameHost(
             log,
@@ -34,7 +40,7 @@ internal static class HostOfCountedTicks
             ToolsOverTheControlApi.PanelHeight);
         try
         {
-            var ticks = new CountedTicks(whatATickCosts);
+            var ticks = new CountedTicks(whatATickCosts, mayEnd);
             host.StartSimulation(
                 1, 4, 1,
                 _ => new SessionPort(ticks.Advance, static (_, _, _) => 0, () => ticks.Tick, static () => 0ul),
@@ -48,7 +54,7 @@ internal static class HostOfCountedTicks
         }
     }
 
-    private sealed class CountedTicks(TimeSpan whatATickCosts)
+    private sealed class CountedTicks(TimeSpan whatATickCosts, ManualResetEventSlim? mayEnd)
     {
         private long _tick;
 
@@ -63,6 +69,7 @@ internal static class HostOfCountedTicks
                 // cost whatever that is rather than what the test asked for.
             }
 
+            _ = mayEnd?.Wait(5_000);
             Interlocked.Increment(ref _tick);
             return true;
         }
