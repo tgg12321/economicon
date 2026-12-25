@@ -722,3 +722,9 @@ crash guard.
 - `IdleGameCodeModBuildTests.Console`: all three. The bad argument is now two, a haul of 0 that the mod refuses
   itself and words where it declared a number.
 - `CallCommandTests` needs no value of its own for `world:console`, so it is main's file unchanged.
+
+## 2026-12-25 - Orchestrator: T7 and T8 can start
+`goal/m7-idle-game` is merged here with its five screens, layout files, themes and texts, and the driving of widgets by ID. It is not
+on `main` yet: it is getting two more tasks (T16, T15), a shared engine connection from a window's real input to a screen and a visible
+window. Neither changes the screens' files. Do not build either here. The orchestrator merges them in before this goal's final gate,
+so a finished goal still waits on `m7-idle-game` reaching main before it merges.
