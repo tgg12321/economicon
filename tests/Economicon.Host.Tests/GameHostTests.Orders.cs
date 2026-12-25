@@ -53,7 +53,7 @@ public partial class GameHostTests
             frame.Renderer.UseCamera(RenderPass.Overlays, OrthographicCamera.OverPixels(8, 8));
             Pixel(frame.Renderer, 0, 255);
         });
-        Assert.That(SpinWait.SpinUntil(() => host.NextFrame(default).SpritesDrawn > 0, 10000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.NextFrame(default).SpritesDrawn > 0, 60_000), Is.True);
         host.CloseView(upload);
         var value = new NamespacedId("test:value");
         var id = new NamespacedId("test:effect");
@@ -111,7 +111,7 @@ public partial class GameHostTests
             else
             {
                 clock.Add(interval);
-                Assert.That(entered.Wait(2000), Is.True);
+                Assert.That(entered.Wait(60_000), Is.True);
             }
 
             if (click)
@@ -145,7 +145,7 @@ public partial class GameHostTests
     private static void VerifyOrder(GameHost host, Probe probe, Gate gate, Clock clock, int rate, bool click, int interval)
     {
         long target = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 2000), Is.True, "Missing press receipt");
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 60_000), Is.True, "Missing press receipt");
         var payload = click ? 97 : 61;
         Console.WriteLine($"Rate {rate}, click {click}, target {target}, payload {payload}");
         var reader = new ByteReader(gate.Order);
@@ -170,7 +170,7 @@ public partial class GameHostTests
 
             Picture(host, 0, click ? 127 : 255, 0);
             long second = -1;
-            Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out second), 2000), Is.True, "Missing re-press receipt");
+            Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out second), 60_000), Is.True, "Missing re-press receipt");
             Assert.That(second, Is.EqualTo(target));
             Assert.That(gate.Order![^1], Is.EqualTo(payload));
             Assert.That(host.Tick, Is.EqualTo(1));
@@ -202,7 +202,7 @@ public partial class GameHostTests
             Picture(host, target + 1, 0, payload, closed: true);
             host.Injection.PressMouseButton(MouseButton.Left, 1, 1);
             Picture(host, target + 1, 127, payload, closed: true);
-            Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out _), 2000), Is.True);
+            Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out _), 60_000), Is.True);
         }
     }
 

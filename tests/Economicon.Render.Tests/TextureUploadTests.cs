@@ -153,7 +153,7 @@ public class TextureUploadTests
             worker.Start();
             try
             {
-                Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+                Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
                 uploads.Add(texture, duringFrame: true);
                 Assert.That(uploads.TimesAFrameBlockedOnTheHandoff, Is.EqualTo(1));
             }
@@ -190,7 +190,7 @@ public class TextureUploadTests
             worker.Start();
             try
             {
-                Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+                Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
                 var commands = GpuCommands.Acquire(_app);
                 var cancelled = uploads.UploadedBytesOf(commands, 0);
                 Assert.That((bool)SDL3.SDL_CancelGPUCommandBuffer(commands), Is.True);

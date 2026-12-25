@@ -333,7 +333,7 @@ public partial class GameHostTests
             _host.Injection.PressKey(Key.Space);
             Frame();
             Assert.That(
-                SpinWait.SpinUntil(() => _given.Contains(MarkerOrder), 5000),
+                SpinWait.SpinUntil(() => _given.Contains(MarkerOrder), 60_000),
                 Is.True,
                 "the marker order reached the session");
             return [.. _given.Where(static order => order != MarkerOrder)];

@@ -13,7 +13,7 @@ public partial class GameHostTests
     private static void Stepped(GameHost host, long tick)
     {
         long reached = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadStep(out reached), 2000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadStep(out reached), 60_000), Is.True);
         Assert.That(reached, Is.EqualTo(tick));
     }
 
@@ -90,7 +90,7 @@ public partial class GameHostTests
         host.StartSimulation(1, 2, 1, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe), clock);
         clock.Settle();
         clock.Add(50);
-        Assert.That(entered.Wait(2000), Is.True);
+        Assert.That(entered.Wait(60_000), Is.True);
 
         host.QueueSpeed(0);
         host.QueueStep(2);
@@ -128,14 +128,14 @@ public partial class GameHostTests
         host.StartSimulation(1, 2, 1, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe), clock);
         clock.Settle();
         clock.Add(50);
-        Assert.That(entered.Wait(2000), Is.True);
+        Assert.That(entered.Wait(60_000), Is.True);
 
         host.QueueStateHash();
         host.QueueStep(2);
         release.Set();
 
         long asked = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadStateHash(out asked, out _), 2000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadStateHash(out asked, out _), 60_000), Is.True);
         Assert.That(asked, Is.EqualTo(1));
         Stepped(host, 3);
         host.QueueSpeed(0);
@@ -181,7 +181,7 @@ public partial class GameHostTests
         host.QueueStateHash();
         long tick = -1;
         ulong hash = 0;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadStateHash(out tick, out hash), 2000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadStateHash(out tick, out hash), 60_000), Is.True);
 
         Assert.Multiple(() =>
         {

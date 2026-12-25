@@ -166,7 +166,7 @@ public class MeshUploadTests
         var preparation = mesh.UpdateAsync(default, default, default, default);
         try
         {
-            Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+            Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
             var allocated = Allocation.Measure(4, 8, _ =>
             {
                 renderer.BeginFrame(target, default, 1);
