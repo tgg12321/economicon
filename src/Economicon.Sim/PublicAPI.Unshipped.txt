@@ -1088,3 +1088,4 @@ const Economicon.Sim.BindLoadModule.ValuesPerEntity = 7 -> int
 static Economicon.Sim.BindLoadModule.ChangeId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.BindLoadModule.RowsId.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.BindLoadModule.ValueId(int value) -> Economicon.Core.NamespacedId
+Economicon.Sim.IModule.WriteCrashReportLines(System.IO.TextWriter! lines) -> void

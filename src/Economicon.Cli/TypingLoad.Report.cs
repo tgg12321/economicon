@@ -21,6 +21,30 @@ public sealed partial class TypingLoad
         $"{_framesRun} frames of {_tree.Count} widgets in {_panels.Panels} panels of every kind, a character typed and the focus moved each frame, {_charactersTheFieldTook} characters reaching the field over {_focusMoves} focus moves round {FocusStops} widgets that take the keyboard, {_scene.LastText.GlyphsDrawn} glyphs drawn in {UiDrawCalls} interface draw calls");
 
     /// <summary>
+    /// What the pass got wrong, each in one line, or nothing: the scene's budget is that a typed character
+    /// and a focus move are in the first frame begun after them, and each frame begins after one of each, so
+    /// a pass that answered fewer than it ran frames answered one late or not at all (goal.md of
+    /// work/m5-keyboard-text-entry, <c>Performance</c>).
+    /// </summary>
+    internal IReadOnlyList<string> Faults()
+    {
+        var faults = new List<string>();
+        if (_charactersTyped != _framesRun)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"{_charactersTyped} typed characters arrived over {_framesRun} frames, each of which began after one."));
+        }
+
+        if (_focusMoves != _framesRun)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"The focus moved in {_focusMoves} of {_framesRun} frames, each of which began after a press that moves it."));
+        }
+
+        return faults;
+    }
+
+    /// <summary>
     /// What the last frame answered, laid out and drew, as one JSON object, or the JSON <c>null</c> before
     /// the first frame: the widget the keyboard belonged to, the events the frame's buffer received and
     /// dropped, the glyph runs its layout rebuilt, and what it laid out and drew beside them. Built here and

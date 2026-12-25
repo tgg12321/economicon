@@ -46,6 +46,31 @@ public class BenchmarkScenarioTests
     }
 
     [Test]
+    public void Constructor_AScenarioThatSaysNothingAboutItsTickThread_LeavesItToMayAllocate()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 100, measuredTicks: 10_000, Budget, static _ => static _ => { });
+
+        Assert.That(scenario.TickThreadMustAllocateNothing, Is.False);
+    }
+
+    // A drawn scenario that loads while it draws reports the bytes of the threads the loading runs on and
+    // still allows its frame thread none: the two flags together are the only way to say that.
+    [Test]
+    public void TickThreadMustAllocateNothing_AScenarioThatLoadsWhileItTicks_SaysSoBesideMayAllocate()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:load", warmUpTicks: 1, measuredTicks: 1, Budget, static _ => static _ => { })
+        {
+            MayAllocate = true,
+            TickThreadMustAllocateNothing = true,
+        };
+
+        Assert.That(scenario.MayAllocate, Is.True);
+        Assert.That(scenario.TickThreadMustAllocateNothing, Is.True);
+    }
+
+    [Test]
     public void Start_HandedAClock_ReturnsTheTickTheScenarioMadeWithIt()
     {
         var clock = new FakeTime();
@@ -165,5 +190,86 @@ public class BenchmarkScenarioTests
                 BytesAllowedPerTick = -1,
             },
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("value"));
+    }
+
+    // A scenario whose window is a count of ticks never extends it, so the most it may measure is that count.
+    [Test]
+    public void MostMeasuredTicks_NoExtensionStated_IsTheMeasuredTicks()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.MostMeasuredTicks, Is.EqualTo(7));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is null, Is.True);
+        });
+    }
+
+    // A longest window shorter than the window the scenario states would shorten it, which no extension may do.
+    [Test]
+    public void MostMeasuredTicks_FewerThanTheMeasuredTicks_ThrowsNamingTheLongestWindow()
+    {
+        Assert.That(
+            () => new BenchmarkScenario(
+                "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { })
+            {
+                MostMeasuredTicks = 6,
+            },
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("value"));
+    }
+
+    // A suite that measures somebody else's scene may name a shorter window than the scene states, because a
+    // window is a fact about the machine the scene was written for: the same full-size work over fewer ticks
+    // is what a machine without the GPU the scene expects can run (work/m4-frame-bench/progress.md, T9). The
+    // shorter window is a new identity, since what the pass was measured under says how many ticks it was.
+    [Test]
+    public void MeasuredAs_FewerTicksThanTheSceneStates_IsTheShorterWindowUnderTheNewName()
+    {
+        var scene = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 100, measuredTicks: 10_000, Budget, static _ => static _ => { });
+
+        var measured = scene.MeasuredAs(
+            "nightly:workshop", measuredTicks: 512, Budget, static () => { }, measuredUnder: () => "512 ticks");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(measured.MeasuredTicks, Is.EqualTo(512));
+            Assert.That(measured.MostMeasuredTicks, Is.EqualTo(512));
+
+            // The warm-up is the scene's own: a scene whose loading lands on a frame counted from its start
+            // would miss its own window under another warm-up.
+            Assert.That(measured.WarmUpTicks, Is.EqualTo(100));
+            Assert.That(measured.MeasuredUnder!(), Is.EqualTo("512 ticks"));
+        });
+    }
+
+    // A suite that measures an acceptance's row again reads what the scene said of its own times, so the word
+    // travels with it under every name (work/m4-frame-bench/questions.md, Q17).
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MeasuredAs_ASceneThatSaysItsTimesAreTooSmallToJudge_StillSaysSo(bool tooSmall)
+    {
+        var scene = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { })
+        {
+            TimesTooSmallToJudgeAgainstABaseline = tooSmall,
+        };
+
+        var measured = scene.MeasuredAs("acceptance:workshop", measuredTicks: 7, Budget, static () => { });
+
+        Assert.That(measured.TimesTooSmallToJudgeAgainstABaseline, Is.EqualTo(tooSmall));
+    }
+
+    // No window at all measures nothing, whatever name it is measured under.
+    [Test]
+    public void MeasuredAs_NoMeasuredTickAtAll_ThrowsNamingTheWindow()
+    {
+        var scene = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 7, Budget, static _ => static _ => { });
+
+        Assert.That(
+            () => scene.MeasuredAs("nightly:workshop", measuredTicks: 0, Budget, static () => { }),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("measuredTicks"));
     }
 }

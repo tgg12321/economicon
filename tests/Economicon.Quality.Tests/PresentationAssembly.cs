@@ -13,7 +13,7 @@ internal static class PresentationAssembly
     // line writes each type with its namespace. Design section 11: a game never sees an adopted library's
     // types, so none of them may appear in a presentation assembly's API - the SDL bindings, and the font
     // rasterizers Economicon.UI can sit on (work/m4-text/questions.md, Q1).
-    public const string AdoptedLibraryTypeName = @"\b(SDL|FontStashSharp|StbTrueType(Sharp|Next))\.";
+    public const string AdoptedLibraryTypeName = @"\b(SDL|FontStashSharp|StbTrueType(Sharp|Next)|NVorbis)\.";
 
     /// <summary>
     /// The lines of the declared public API of the project at <paramref name="project"/>, a folder from the

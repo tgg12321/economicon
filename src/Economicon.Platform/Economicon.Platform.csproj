@@ -16,6 +16,10 @@
     <!-- Input bindings are data in packs (design section 10): the binding def type is loaded, bound and
          checked through the content loader, as any def type is. -->
     <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- The mixer and the sound device seam SystemSoundDevice answers: the audio assembly names no sound
+         library and no device of its own, so SDL stays on this side of the seam
+         (work/engine-audio/progress.md, T7). -->
+    <ProjectReference Include="../Economicon.Audio/Economicon.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Economicon.Render draws on the App's GPU device, which is an SDL type and so cannot be public. -->

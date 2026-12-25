@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Host;
 using Economicon.Render;
 using NUnit.Framework;
 
@@ -111,6 +112,41 @@ public sealed class DrivenTicksTests
     }
 
     [Test]
+    public void Step_WhenTheWorldCannotAdvance_IsRefusedForWhatTheSimulationDidAndNotForHowLongItTook()
+    {
+        using var run = new HostedRun(_ => AWorldThatNeverAdvances());
+        run.Ticks.Pause();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => run.Ticks.Step(1))!;
+
+        Assert.Multiple(() =>
+        {
+            // What refuses the step is the simulation having gone round its loop without answering, a
+            // number this test drives; a busy PC makes the loop slower, never the refusal sooner.
+            Assert.That(refused.Message, Does.Contain("never finished the step"));
+            Assert.That(refused.Message, Does.Contain("went round its loop"));
+        });
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Step_WhenTheSimulationThreadStopsRunningAtAll_IsRefusedAsAThreadThatIsNotRunning()
+    {
+        using var frozen = new ManualResetEventSlim(false);
+        using var thawed = new ManualResetEventSlim(false);
+        using var run = new HostedRun(_ => AWorldThatFreezesWhenTold(frozen, thawed));
+        run.Ticks.Pause();
+        frozen.Set();
+
+        var refused = Assert.Throws<InvalidOperationException>(() => run.Ticks.Step(1))!;
+
+        // Nothing the test drives can bound a simulation that never runs again, so this one wait is held by
+        // the clock - a backstop against a hang, and it says that is what it caught.
+        thawed.Set();
+        Assert.That(refused.Message, Does.Contain("made no pass of its loop"));
+    }
+
+    [Test]
     public void StateHash_WhilePaused_AnswersTheBoundaryItWasTakenAtAndRunsNoTick()
     {
         using var run = new HostedRun();
@@ -128,5 +164,25 @@ public sealed class DrivenTicksTests
             Assert.That(run.Ticks.Tick, Is.EqualTo(reached));
             Assert.That(again, Is.EqualTo((reached, hash)));
         });
+    }
+
+    // A world the simulation thread can never carry forward: it answers controls, and reaches no tick for
+    // any step asked of it.
+    private static SessionPort AWorldThatNeverAdvances() =>
+        new(() => false, (_, _, _) => 0, () => 0, () => 0);
+
+    // A world whose tick never ends once the test has frozen it: the simulation thread goes into it and
+    // makes no further pass of its loop until the test thaws it, which it must before the host is disposed.
+    private static SessionPort AWorldThatFreezesWhenTold(ManualResetEventSlim frozen, ManualResetEventSlim thawed) =>
+        new(() => Carried(frozen, thawed), (_, _, _) => 0, () => 0, () => 0);
+
+    private static bool Carried(ManualResetEventSlim frozen, ManualResetEventSlim thawed)
+    {
+        if (frozen.IsSet)
+        {
+            thawed.Wait();
+        }
+
+        return false;
     }
 }

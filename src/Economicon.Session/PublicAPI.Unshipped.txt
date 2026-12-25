@@ -140,6 +140,7 @@ Economicon.Session.SessionStartRefusedException.Peer.init -> void
 Economicon.Session.SessionStartRefusedException.SessionStartRefusedException(string! message) -> void
 Economicon.Session.SessionStartRefusedException.What.get -> string!
 Economicon.Session.SessionStartRefusedException.What.init -> void
+Economicon.Session.ControlServer.Token.get -> string!
 const Economicon.Session.ConnectionFile.Format = 1 -> int
 const Economicon.Session.ConnectionFile.Name = "control.json" -> string!
 const Economicon.Session.ConnectionFile.SharedSoTheServeCanWithdrawIt = System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete -> System.IO.FileShare

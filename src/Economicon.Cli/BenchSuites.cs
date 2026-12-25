@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -16,7 +18,8 @@ internal static class BenchSuites
     // it holds what the pass made. The engine's suite runs alone in this process, so it judges the budgets that
     // are read off the whole process's counters (EngineSuite.AloneInItsProcess).
     public static int Bench(
-        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host)
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        IReadOnlyList<BenchmarkScenario> drawnScenesFromTheCaller)
     {
         // A word starting with '-' in the suite's place is a mistyped option and no suite at all, which the
         // verb itself reports as the usage error it is.
@@ -27,16 +30,17 @@ internal static class BenchSuites
 
         if (string.Equals(suite, PresentationSuite.Name, StringComparison.Ordinal))
         {
-            // The host rows' queue depth and fence trace are read here, because a scenario is declared before
-            // the verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will
-            // refuse leaves the rows at their own defaults: nothing is measured from it.
-            var asked = BenchOptions.Of(suite, options[1..]);
-            using var presentation = new PresentationSuite
-            {
-                FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
-                TraceFences = asked?.TraceFences ?? false,
-            };
-            return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+            return BenchPresentation(options, output, error, time, host, suite);
+        }
+
+        // The acceptance measures the drawn scenes of both of the suites below and whatever drawn scenes the
+        // caller handed in, so it is made before either of them is and holds them itself: one process, one
+        // pass, the whole drawn inventory
+        // (goal.md, "One documented presentation acceptance run covers the drawn workloads").
+        if (string.Equals(suite, PresentationAcceptance.Name, StringComparison.Ordinal))
+        {
+            return BenchTheAcceptance(
+                options, output, error, time, host, suite, drawnScenesFromTheCaller);
         }
 
         // The sample game's own suite, which the binary holds because it holds the game's module
@@ -64,6 +68,52 @@ internal static class BenchSuites
             error,
             suite,
             $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
-                + PresentationSuite.Name);
+            + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}");
+    }
+
+    // The host rows' queue depth and fence trace are read here, because a scenario is declared before the
+    // verb reads the line that chose them (work/m4-d3d12-frame-budget, T2). A line the verb will refuse
+    // leaves the rows at their own defaults: nothing is measured from it.
+    private static int BenchPresentation(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        string suite)
+    {
+        var asked = BenchOptions.Of(suite, options[1..]);
+        using var presentation = new PresentationSuite
+        {
+            FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
+            TraceFences = asked?.TraceFences ?? false,
+        };
+        return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
+    }
+
+    // The acceptance holds both suites for the life of its pass, so a scene of either goes before a scene of
+    // the other starts (PresentationAcceptance).
+    private static int BenchTheAcceptance(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        string suite, IReadOnlyList<BenchmarkScenario> drawnScenesFromTheCaller)
+    {
+        var asked = BenchOptions.Of(suite, options[1..]);
+        using var acceptance = new PresentationAcceptance(
+            asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
+            asked?.TraceFences ?? false,
+            asked?.Nightly ?? false,
+            drawnScenesFromTheCaller);
+        var scenarios = acceptance.Scenarios();
+
+        // A line the verb will refuse has no --only to read, and it is the verb that reports it as the usage
+        // error it is; what is checked here is a line that holds up and would still leave the inventory short.
+        if (asked is { } line && acceptance.ScenesItWouldMiss(scenarios, line.Only) is { } missing)
+        {
+            error.WriteLine(
+                $"econ bench {suite} measures every drawn scene of the engine's presentation and rendering "
+                + $"suites and every drawn scene its caller handed in, and this run would measure none of: "
+                + $"{missing}. A pass that measures fewer of them "
+                + $"is not an acceptance run. Drop --only, or measure one scene under its own suite. "
+                + "Nothing was measured.");
+            return ExitCode.UsageError;
+        }
+
+        return BenchCommand.Run(options, output, error, time, host, scenarios);
     }
 }

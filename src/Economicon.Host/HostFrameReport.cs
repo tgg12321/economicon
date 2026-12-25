@@ -24,7 +24,8 @@ public sealed class HostFrameReport
 
     /// <summary>
     /// The tick every view on this frame showed, null where no view drew one or they showed different ticks.
-    /// A screenshot answers it beside the picture, so the pixels can be tied to the state they stand for.
+    /// A screenshot answers it beside the picture, so the pixels can be tied to the state they stand for;
+    /// a measurement that keeps a frame's numbers past the next pump copies this out with them.
     /// </summary>
     public long? PublicationTick
     {
@@ -77,6 +78,12 @@ public sealed class HostFrameReport
     /// </summary>
     public long DroppedEvents { get; internal set; }
 
+    /// <summary>
+    /// What the frame's sound did, null on a host no mixer was opened on (<see cref="GameHost.OpenSound(Economicon.Audio.Mixer)"/>).
+    /// Unlike the per-frame numbers above, its counts run over the whole run.
+    /// </summary>
+    public SoundFrame? Sound { get; internal set; }
+
     /// <summary>Pump to the observed GPU completion of <see cref="ResponseSubmission"/>, null until then.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
 
@@ -116,12 +123,33 @@ public sealed class HostFrameReport
                 json.WriteNull("responseLatencyMilliseconds");
             }
 
+            WriteTheSound(json);
             json.WritePropertyName("render");
             json.WriteRawValue(Render?.ToJson() ?? "null");
             json.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // Null for a host making no sound, so a reader tells a game with the sound off from one whose mixer
+    // stood still. What the mixer itself is playing, voice by voice, is AudioStateJson's to write.
+    private void WriteTheSound(Utf8JsonWriter json)
+    {
+        if (Sound is not { } sound)
+        {
+            json.WriteNull("sound");
+            return;
+        }
+
+        json.WriteStartObject("sound");
+        json.WriteNumber("voicesPlaying", sound.VoicesPlaying);
+        json.WriteNumber("voicesRefused", sound.VoicesRefused);
+        json.WriteNumber("blocksMixed", sound.BlocksMixed);
+        json.WriteNumber("framesPlayed", sound.FramesPlayed);
+        json.WriteNumber("framesAhead", sound.FramesAhead);
+        json.WriteNumber("underruns", sound.Underruns);
+        json.WriteEndObject();
     }
 
     private static void WriteFrame(Utf8JsonWriter json, string name, long? frame)

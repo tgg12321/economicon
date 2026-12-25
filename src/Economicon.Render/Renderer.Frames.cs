@@ -22,6 +22,15 @@ public sealed unsafe partial class Renderer
     // The owner publishes the fence, the watcher publishes its timestamp, then the owner alone
     // releases the handle and returns its upload blocks. Neither thread polls under the gate.
     private readonly Slot[] _slots;
+
+    // The fences of frames that have finished and been retired, kept until this renderer's next submission.
+    // SDL's Direct3D 12 backend recognises a submitted command buffer as finished by reading its fence when
+    // the next buffer is submitted; a fence released before then is back in SDL's pool, and the next
+    // submission resets it to unsignalled, so that frame is never recognised and its command buffer and every
+    // resource it drew with are held for the life of the device (progress.md, T11). At most one frame per
+    // slot can be retired between two submissions, so the array is never outgrown and never reallocated.
+    private readonly nint[] _finished;
+    private int _finishedCount;
     private readonly object _gate = new();
     private readonly Thread _watcher;
     private bool _stopping;
@@ -42,6 +51,9 @@ public sealed unsafe partial class Renderer
     internal object WatcherGate => _gate;
 
     internal long WatcherBytes => Volatile.Read(ref _watcherBytes);
+
+    /// <summary>How many finished frames' fences are waiting for the next submission before being released.</summary>
+    internal int HeldFinishedFences => _finishedCount;
 
     private int Index(long count) => (int)(count % _slots.Length);
 
@@ -85,7 +97,11 @@ public sealed unsafe partial class Renderer
         }
     }
 
-    private void RetireThrough(long required)
+    // Retires every frame through `required`, and answers how long it had to block for them: the span it spent
+    // waiting on the watcher's signal, and nothing at all when the frames were already observed. A caller
+    // that judges its own CPU frame takes this span out of it, so only the span it really blocked may be
+    // counted (FrameReport.WaitedForAFrameInFlight).
+    private TimeSpan RetireThrough(long required)
     {
         if (Fences is { } fences)
         {
@@ -93,17 +109,25 @@ public sealed unsafe partial class Renderer
         }
 
         long finished;
+        var waited = TimeSpan.Zero;
         lock (_gate)
         {
-            while (_observed < required)
+            if (_observed < required)
             {
-                Monitor.Wait(_gate);
+                var blocked = Stopwatch.GetTimestamp();
+                while (_observed < required)
+                {
+                    Monitor.Wait(_gate);
+                }
+
+                waited = Stopwatch.GetElapsedTime(blocked);
             }
 
             finished = _observed;
         }
 
         Retire(finished);
+        return waited;
     }
 
     // When each fence was signalled as the frame thread itself first saw it, which the trace compares with the
@@ -121,6 +145,19 @@ public sealed unsafe partial class Renderer
 
             fences.Polled(frame, Stopwatch.GetTimestamp());
         }
+    }
+
+    // Hands SDL back every fence this renderer was holding for its next submission. The frame thread owns
+    // them, so nothing else releases one.
+    private void ReleaseFinishedFences()
+    {
+        for (var held = 0; held < _finishedCount; held++)
+        {
+            SDL_ReleaseGPUFence(_app.Device, (SDL_GPUFence*)_finished[held]);
+            _finished[held] = 0;
+        }
+
+        _finishedCount = 0;
     }
 
     private void Retire(long finished)
@@ -146,7 +183,7 @@ public sealed unsafe partial class Renderer
                 trace.Finished(_retired + 1, slot.Finished);
             }
 
-            SDL_ReleaseGPUFence(_app.Device, slot.Fence);
+            _finished[_finishedCount++] = (nint)slot.Fence;
             _uploads.FrameFinished(index);
             _retired++;
         }
@@ -217,6 +254,7 @@ public sealed unsafe partial class Renderer
         var cpuTimeToSubmit = Submit(commands, submit);
         _report.Fill(
             cpuTimeToSubmit,
+            _waited,
             target.Width,
             target.Height,
             _spritesSkipped,
@@ -295,6 +333,10 @@ public sealed unsafe partial class Renderer
         }
 
         var submitted = Stopwatch.GetTimestamp();
+
+        // This submission is where SDL read the fence of every frame still submitted, so the finished ones it
+        // has now recognised can go back to its pool.
+        ReleaseFinishedFences();
         Fences?.Submitted(_submitted + 1, _started, _acquired, recorded, submitted);
         _slots[index].Fence = fence;
         if (_submitted == 0)

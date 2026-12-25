@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Numerics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -22,7 +21,7 @@ namespace Economicon.Cli;
 public sealed partial class SpritesLoad : IDisposable
 {
     /// <summary>How many sprites the scenario's own frame draws (goal.md, <c>Performance</c>).</summary>
-    public const int SceneSprites = 100_000;
+    public const int SceneSprites = SpriteField.SceneSprites;
 
     /// <summary>How wide the scenario's own offscreen target is, in pixels.</summary>
     public const int SceneWidth = 2_560;
@@ -34,44 +33,27 @@ public sealed partial class SpritesLoad : IDisposable
     /// How many textures the sprites are drawn from. The sprites are batched by texture, so this is also how
     /// many draw calls a frame of the scene makes.
     /// </summary>
-    public const int Textures = 8;
+    public const int Textures = SpriteField.Textures;
 
     /// <summary>The side of each texture, in texels: a grid of <see cref="SpriteSide"/> tiles.</summary>
-    public const int TextureSide = 256;
+    public const int TextureSide = SpriteField.TextureSide;
 
     /// <summary>The side of every sprite, in pixels, and of each tile of a texture.</summary>
-    public const int SpriteSide = 32;
-
-    // The tiles of one texture: each its own colour inside a one-pixel border, so a sprite drawing the wrong
-    // sub-rectangle shows as the wrong colour and one drawn a texel off shows the border.
-    private const int TilesPerSide = TextureSide / SpriteSide;
-    private const int TilesPerTexture = TilesPerSide * TilesPerSide;
-
-    // How far a sprite moves on each axis in a frame: between a third of a pixel and two, so no sprite's
-    // pixels are the ones it covered last frame and none of them crosses the target in a few frames
-    // (progress.md, T1).
-    private const float SlowestStep = 1f / 3f;
-    private const float FastestStep = 2f;
-
-    // How many different steps the scene draws from. A prime, so the step a sprite gets does not line up
-    // with the texture it gets or the tile it keeps.
-    private const int Steps = 53;
+    public const int SpriteSide = SpriteField.SpriteSide;
 
     private static readonly Rgba ClearColour = new(16, 24, 40, 255);
 
-    // Point sampling: a sprite's pixels are then the texture's own texels (progress.md, T1).
+    // Point sampling, for the art sprites this scene draws beside the field's own: the field tells the
+    // renderer the same thing about its sprites (SpriteField).
     private static readonly Material SpriteMaterial = new(TextureFilter.Nearest);
 
     private readonly App _app;
     private readonly JsonLinesLog _log;
     private readonly Renderer _renderer;
     private readonly OffscreenTarget _target;
-    private readonly Texture[] _textures;
 
-    // The sprites' state, one array per field rather than one array of sprites: the move below walks all of
-    // them in step, and every array is made once, so a tick allocates nothing.
-    private readonly Vector2[] _positions;
-    private readonly Vector2[] _steps;
+    // The moving sprites themselves, which this scene and the combined frame draw the same way.
+    private readonly SpriteField _field;
     private readonly int _width;
     private readonly int _height;
 
@@ -105,12 +87,11 @@ public sealed partial class SpritesLoad : IDisposable
     private SpritesLoad(
         int sprites, int width, int height, IReadOnlyList<NamespacedId> artIds, ArtSource? art)
     {
-        ThrowIfTheSceneCannotBeDrawn(sprites, width, height);
         _width = width;
         _height = height;
-        _positions = new Vector2[sprites];
-        _steps = new Vector2[sprites];
-        StartTheSprites(width, height);
+
+        // Before the App: a size nothing can draw is refused with no GPU device made and SDL never started.
+        var field = new SpriteField(sprites, width, height);
 
         // SDL is process-wide and a half-built scene would hold it for good, so whatever was made before a
         // failure is released here rather than waiting for a caller that has no object to dispose.
@@ -118,20 +99,15 @@ public sealed partial class SpritesLoad : IDisposable
         JsonLinesLog? log = null;
         Renderer? renderer = null;
         OffscreenTarget? target = null;
-        var textures = new Texture[Textures];
-        ArtTexture[] artTextures = [];
+        ArtField? artTextures = null;
         var built = false;
         try
         {
             log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
             renderer = RendererOf(app, sprites + artIds.Count, log, art);
             target = renderer.CreateOffscreenTarget(width, height);
-            for (var texture = 0; texture < Textures; texture++)
-            {
-                textures[texture] = renderer.CreateTexture(TextureSide, TextureSide, TilesOf(texture));
-            }
-
-            CarryTheTexturesToTheGpu(renderer, target, textures);
+            field.Prepare(renderer);
+            CarryTheTexturesToTheGpu(renderer, target, field);
 
             // After the scene's own textures are on the GPU, so no load competes with them for the bytes a
             // frame carries: the art is what the measured frames load (progress.md, T7).
@@ -142,7 +118,7 @@ public sealed partial class SpritesLoad : IDisposable
         {
             if (!built)
             {
-                Release(app, log, renderer, target, textures);
+                Release(app, log, renderer, target, field);
             }
         }
 
@@ -150,8 +126,8 @@ public sealed partial class SpritesLoad : IDisposable
         _log = log;
         _renderer = renderer;
         _target = target;
-        _textures = textures;
-        _art = artTextures;
+        _field = field;
+        _art = artTextures!;
     }
 
     /// <summary>SDL's name for the GPU backend the scene drew on, for the pass's report.</summary>
@@ -180,8 +156,8 @@ public sealed partial class SpritesLoad : IDisposable
     /// </summary>
     public string LastFrameJson => _lastFrame?.ToJson() ?? "null";
 
-    /// <summary>Where each sprite is now, in the target's own pixels from its left top corner.</summary>
-    public ReadOnlySpan<Vector2> Positions => _positions;
+    /// <summary>Every sprite of the field as it is drawn now, grouped by the texture it is drawn from.</summary>
+    public ReadOnlySpan<Sprite> Drawn => _field.Drawn;
 
     /// <summary>
     /// The bytes the renderer's upload thread has allocated, so a measurement of a frame counts that thread's
@@ -215,7 +191,7 @@ public sealed partial class SpritesLoad : IDisposable
         // Before the target it reads from, and before the App whose device that target belongs to.
         _pictures?.Dispose();
         _pictures = null;
-        Release(_app, _log, _renderer, _target, _textures);
+        Release(_app, _log, _renderer, _target, _field);
     }
 
     // The renderer of the scene: room for every sprite a frame draws, the art's among them, and the art
@@ -231,151 +207,23 @@ public sealed partial class SpritesLoad : IDisposable
     // In the reverse of the order they were made, and tolerant of what a half-built scene left unmade: the
     // textures and the target belong to the renderer's device, which belongs to the App.
     private static void Release(
-        App app, JsonLinesLog? log, Renderer? renderer, OffscreenTarget? target, Texture[] textures)
+        App app, JsonLinesLog? log, Renderer? renderer, OffscreenTarget? target, SpriteField field)
     {
-        foreach (var texture in textures)
-        {
-            texture?.Dispose();
-        }
-
+        field.Dispose();
         target?.Dispose();
         renderer?.Dispose();
         log?.Dispose();
         app.Dispose();
     }
 
-    // Each sprite moves on both axes every frame and turns round at the target's edges, so the scene's work
-    // is the same on frame one and frame a thousand.
-    private void Move()
-    {
-        var acrossLimit = _width - SpriteSide;
-        var downLimit = _height - SpriteSide;
-        for (var sprite = 0; sprite < _positions.Length; sprite++)
-        {
-            ref var position = ref _positions[sprite];
-            ref var step = ref _steps[sprite];
-            position.X = Bounced(position.X + step.X, acrossLimit, ref step.X);
-            position.Y = Bounced(position.Y + step.Y, downLimit, ref step.Y);
-        }
-    }
-
-    // A sprite's place on one axis after a step, reflected back inside the target and turned round when it
-    // reached an edge. The step is never more than the limit, so one reflection is always enough.
-    private static float Bounced(float at, float limit, ref float step)
-    {
-        if (at < 0)
-        {
-            step = -step;
-            return -at;
-        }
-
-        if (at > limit)
-        {
-            step = -step;
-            return (2 * limit) - at;
-        }
-
-        return at;
-    }
-
-    // Every sprite of the frame, its texture taken in turn and its sort key the texture's number, so the
-    // sorted order gathers each texture's sprites together and the frame draws one batch a texture.
-    private void Draw()
-    {
-        for (var sprite = 0; sprite < _positions.Length; sprite++)
-        {
-            var texture = sprite % Textures;
-            var tile = (sprite / Textures) % TilesPerTexture;
-            _renderer.DrawSprite(
-                RenderPass.Scene,
-                _textures[texture],
-                SpriteMaterial,
-                new Sprite(
-                    _positions[sprite],
-                    new Vector2(SpriteSide, SpriteSide),
-                    new TexelRect(
-                        tile % TilesPerSide * SpriteSide, tile / TilesPerSide * SpriteSide, SpriteSide, SpriteSide),
-                    TintOf(sprite),
-                    texture));
-        }
-
-        DrawTheArt();
-    }
-
     // Empty frames until every texture's pixels are on the GPU: a sprite of a texture that is not ready is
     // skipped, so without this the measured frames would draw less and less of the scene (progress.md, T7).
-    private static void ThrowIfTheSceneCannotBeDrawn(int sprites, int width, int height)
+    private static void CarryTheTexturesToTheGpu(Renderer renderer, OffscreenTarget target, SpriteField field)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(sprites, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
-        if (width <= SpriteSide || height <= SpriteSide)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(width),
-                $"{width} by {height}",
-                $"A sprite of this scene is {SpriteSide} by {SpriteSide} pixels and moves every frame, so the "
-                + "target has to be larger than one sprite on both sides.");
-        }
-    }
-
-    // Where each sprite starts and how fast it goes, which never change again: a tick only moves them.
-    private void StartTheSprites(int width, int height)
-    {
-        for (var sprite = 0; sprite < _positions.Length; sprite++)
-        {
-            _positions[sprite] = StartOf(sprite, width, height);
-            _steps[sprite] = StepOf(sprite);
-        }
-    }
-
-    private static void CarryTheTexturesToTheGpu(
-        Renderer renderer, OffscreenTarget target, Texture[] textures)
-    {
-        while (Array.Exists(textures, texture => !texture.IsReady))
+        while (!field.Ready)
         {
             renderer.BeginFrame(target, ClearColour, clears: 1);
             renderer.EndFrame();
         }
-    }
-
-    // The sprites spread over the whole target rather than piled in a corner, so the frame's fill is the
-    // whole target's. The two primes keep a sprite's start off the grid its texture and tile come from.
-    private static Vector2 StartOf(int sprite, int width, int height) =>
-        new(sprite * 37 % (width - SpriteSide), sprite * 53 % (height - SpriteSide));
-
-    // A step between a third of a pixel and two, on each axis, signed so the sprites do not all drift the
-    // same way.
-    private static Vector2 StepOf(int sprite)
-    {
-        var across = SlowestStep + ((FastestStep - SlowestStep) * (sprite % Steps) / (Steps - 1));
-        var down = SlowestStep + ((FastestStep - SlowestStep) * (sprite * 7 % Steps) / (Steps - 1));
-        return new Vector2(sprite % 2 == 0 ? across : -across, sprite % 3 == 0 ? down : -down);
-    }
-
-    // An opaque tint of the sprite's own, so the frame's pixels depend on every sprite drawn and not only on
-    // the texture it came from. Opaque, so premultiplied alpha leaves the colour as it is (progress.md, T3).
-    private static Rgba TintOf(int sprite) =>
-        new((byte)(128 + (sprite % 128)), (byte)(128 + (sprite * 3 % 128)), (byte)(128 + (sprite * 5 % 128)), 255);
-
-    // One texture: a grid of tiles, each tile one colour inside a one-pixel border of its own.
-    private static byte[] TilesOf(int texture)
-    {
-        var pixels = new byte[TextureSide * TextureSide * OffscreenTarget.BytesPerPixel];
-        for (var y = 0; y < TextureSide; y++)
-        {
-            for (var x = 0; x < TextureSide; x++)
-            {
-                var tile = ((y / SpriteSide) * TilesPerSide) + (x / SpriteSide);
-                var border = x % SpriteSide is 0 or SpriteSide - 1 || y % SpriteSide is 0 or SpriteSide - 1;
-                var at = ((y * TextureSide) + x) * OffscreenTarget.BytesPerPixel;
-                pixels[at] = border ? (byte)255 : (byte)(tile * 4);
-                pixels[at + 1] = border ? (byte)255 : (byte)(texture * 31);
-                pixels[at + 2] = border ? (byte)255 : (byte)(255 - (tile * 4));
-                pixels[at + 3] = 255;
-            }
-        }
-
-        return pixels;
     }
 }

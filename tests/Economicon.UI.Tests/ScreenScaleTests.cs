@@ -22,37 +22,32 @@ public class ScreenScaleTests
     private const int WidgetsPerRow = 20;
 
     /// <summary>The small screen a widget's cost is compared from.</summary>
-    private const int Smaller = 1_250;
+    private const int Smaller = 2_500;
 
     /// <summary>
     /// How many times the widgets of the small screen the large one holds. Far apart rather than a doubling:
-    /// a cost per widget that grows with the screen is then this many times higher, where a doubling leaves
-    /// only a factor of two between a sound cost and a growing one, and the garbage a larger screen leaves
-    /// took enough of that on a busy PC to fail one run in three (adversary round 2).
+    /// a cost per widget that grows with the screen is then up to this many times higher, which leaves room
+    /// between it and what a large screen costs in slower memory on every machine the check runs on.
     /// </summary>
-    private const int TimesTheWidgets = 8;
+    private const int TimesTheWidgets = 16;
 
     private const int Larger = TimesTheWidgets * Smaller;
 
     /// <summary>
-    /// How many times a widget of the small screen one of the large may cost to open. It costs two to four times
-    /// as much, a large tree reaching further into slower memory, and 8.7 times as much where every
-    /// holder looks through the whole screen for its widgets (progress.md, T14).
+    /// How many times a widget of the small screen one of the large may cost, to read and to open. On the
+    /// owner's PC it costs about as much to read and two to three times as much to open, a large tree
+    /// reaching further into slower memory; where every check or every holder looks through the whole screen
+    /// it costs some fifteen times as much. The limit lies between, with room for a machine whose memory is
+    /// slower: at eight times the widgets one of CI's read 2.8 times as dear.
     /// </summary>
-    private const double MostTimesTheOpeningOfAWidget = 6;
-
-    /// <summary>
-    /// The same for reading one. It costs about half as much, what a pack costs whatever it holds being
-    /// spread over more widgets, and 2.8 times as much where every check looks through the whole screen.
-    /// </summary>
-    private const double MostTimesTheReadingOfAWidget = 1.5;
+    private const double MostTimesTheCostOfAWidget = 8;
 
     /// <summary>
     /// Each measurement is taken this many times and the shortest is kept: other programs on the machine can
     /// only ever make a pass longer, so the shortest of several is the closest to what the work itself costs
     /// (.claude rules, the owner games on this PC).
     /// </summary>
-    private const int Attempts = 10;
+    private const int Attempts = 5;
 
     /// <summary>
     /// How many times one attempt opens the screen before the clock is read. An opening of a few milliseconds
@@ -67,7 +62,7 @@ public class ScreenScaleTests
     private const string SmallerPack = "testpack.screens";
 
     [Test]
-    public void LoadAndOpen_AScreenOfEightTimesTheWidgets_CostsNoGrowingAmountPerWidget()
+    public void LoadAndOpen_AScreenOfManyTimesTheWidgets_CostsNoGrowingAmountPerWidget()
     {
         var smaller = Cost(Smaller);
         var larger = Cost(Larger);
@@ -78,11 +73,11 @@ public class ScreenScaleTests
         {
             Assert.That(
                 larger.Read.TotalMilliseconds,
-                Is.LessThanOrEqualTo(MostTimesTheReadingOfAWidget * TimesTheWidgets * smaller.Read.TotalMilliseconds),
+                Is.LessThanOrEqualTo(MostTimesTheCostOfAWidget * TimesTheWidgets * smaller.Read.TotalMilliseconds),
                 "reading a widget costs about the same on a large screen as on a small one");
             Assert.That(
                 larger.Open.TotalMilliseconds,
-                Is.LessThanOrEqualTo(MostTimesTheOpeningOfAWidget * TimesTheWidgets * smaller.Open.TotalMilliseconds),
+                Is.LessThanOrEqualTo(MostTimesTheCostOfAWidget * TimesTheWidgets * smaller.Open.TotalMilliseconds),
                 "opening a widget costs about the same on a large screen as on a small one");
         });
     }

@@ -4,14 +4,20 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text;
 
-namespace Economicon.Cli;
+namespace Economicon.Reports;
 
 /// <summary>
 /// The CPU's model, as the processor itself reports it on x86 and as the system reports it on ARM64
 /// (work/m1-measurement/progress.md, T8). Everything past the raw read is a pure function of what came back,
 /// so a test on any machine can feed it what another machine answered.
 /// </summary>
-internal static class CpuModel
+/// <remarks>
+/// Here rather than beside the benchmark baselines that first needed it, because a crash report names the
+/// processor too (work/crash-reports/progress.md, T3) and the engine keeps one answer to what this processor
+/// is. It cannot live in Economicon.Core: that assembly simulates, and what machine a run is on may never
+/// reach a simulation.
+/// </remarks>
+public static class CpuModel
 {
     // CPUID's leaf 0x80000000 answers with the highest extended leaf the processor has, and the 48 bytes of
     // the brand string are the four registers of each of 0x80000002, 0x80000003 and 0x80000004.

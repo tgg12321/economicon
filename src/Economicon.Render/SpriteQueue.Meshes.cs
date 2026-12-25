@@ -47,20 +47,6 @@ internal sealed unsafe partial class SpriteQueue
         _meshCount++;
     }
 
-    private void UploadMeshes(SDL_GPUCommandBuffer* commands)
-    {
-        var next = 0;
-        foreach (var index in _order.Drawn)
-        {
-            if (_kinds[index] == (byte)DrawnKind.Mesh)
-            {
-                _sorted[next++] = _meshes[_slots[index]].Instance;
-            }
-        }
-
-        _meshBuffer.Upload(commands, _sorted.AsSpan(0, next));
-    }
-
     internal PassReport Draw(
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
     {

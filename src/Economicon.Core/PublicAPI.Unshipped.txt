@@ -32,8 +32,17 @@ Economicon.Core.BenchmarkScenario.LastTickJson.init -> void
 Economicon.Core.BenchmarkScenario.MayAllocate.get -> bool
 Economicon.Core.BenchmarkScenario.MayAllocate.init -> void
 Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
+Economicon.Core.BenchmarkScenario.JudgedAgainstItsBaseline.get -> bool
+Economicon.Core.BenchmarkScenario.JudgedAgainstItsBaseline.init -> void
+Economicon.Core.BenchmarkScenario.MeasuredAs(string! name, int measuredTicks, Economicon.Core.TickBudget budget, System.Action! before, System.Func<string!>? lastTickJson = null, System.Func<System.Collections.Generic.IReadOnlyList<string!>!>? faults = null, System.Func<string!>? measuredUnder = null, bool judgedAgainstItsBaseline = false) -> Economicon.Core.BenchmarkScenario!
+Economicon.Core.BenchmarkScenario.MeasuredUnder.get -> System.Func<string!>?
+Economicon.Core.BenchmarkScenario.MeasuredUnder.init -> void
 Economicon.Core.BenchmarkScenario.MedianLimit.get -> Economicon.Core.MedianLimit?
 Economicon.Core.BenchmarkScenario.MedianLimit.init -> void
+Economicon.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.get -> System.Func<bool>?
+Economicon.Core.BenchmarkScenario.MoreMeasuredTicksNeeded.init -> void
+Economicon.Core.BenchmarkScenario.MostMeasuredTicks.get -> int
+Economicon.Core.BenchmarkScenario.MostMeasuredTicks.init -> void
 Economicon.Core.BenchmarkScenario.Name.get -> string!
 Economicon.Core.BenchmarkScenario.ParallelWork.get -> Economicon.Core.ParallelWork?
 Economicon.Core.BenchmarkScenario.ParallelWork.init -> void
@@ -50,6 +59,10 @@ Economicon.Core.BenchmarkScenario.StateHashes.get -> System.Func<Economicon.Core
 Economicon.Core.BenchmarkScenario.StateHashes.init -> void
 Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
 Economicon.Core.BenchmarkScenario.Systems.init -> void
+Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.get -> bool
+Economicon.Core.BenchmarkScenario.TickThreadMustAllocateNothing.init -> void
+Economicon.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.get -> bool
+Economicon.Core.BenchmarkScenario.TimesTooSmallToJudgeAgainstABaseline.init -> void
 Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int
 Economicon.Core.BenchmarkScenario.WritePictures.get -> System.Action<string!>?
 Economicon.Core.BenchmarkScenario.WritePictures.init -> void
@@ -269,6 +282,7 @@ Economicon.Core.JsonLinesLog.Flush() -> void
 Economicon.Core.JsonLinesLog.ForEntity(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
 Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel) -> void
 Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick) -> void
+Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick, Economicon.Core.RecentLines? recent) -> void
 Economicon.Core.JsonLinesLog.LinesDropped.get -> long
 Economicon.Core.JsonLinesLog.LinesWritten.get -> long
 Economicon.Core.JsonLinesLog.System.get -> string!
@@ -696,6 +710,7 @@ static Economicon.Core.Fixed64.operator ==(Economicon.Core.Fixed64 left, Economi
 static Economicon.Core.Fixed64.operator >(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
 static Economicon.Core.Fixed64.operator >=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
 static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Economicon.Core.HashTrailSection!> sections) -> void
+static Economicon.Core.Jobs.JobScheduler.ThreadOfTheFailingChunk(System.Exception! failure) -> int?
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long number) -> Economicon.Core.LogValue
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
 static Economicon.Core.MedianLimit.operator !=(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
@@ -784,3 +799,22 @@ virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind
 ~override Economicon.Core.TickBudget.ToString() -> string
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
+Economicon.Core.RecentLines
+Economicon.Core.RecentLines.RecentLines(int byteCapacity, int lineCapacity) -> void
+Economicon.Core.RecentLines.TryCopyTo(System.IO.Stream! output, System.TimeSpan wait) -> Economicon.Core.RecentLinesKept?
+Economicon.Core.RecentLinesKept
+Economicon.Core.RecentLinesKept.Deconstruct(out long FirstLine, out long LastLine, out long LinesNotKept) -> void
+Economicon.Core.RecentLinesKept.Equals(Economicon.Core.RecentLinesKept other) -> bool
+Economicon.Core.RecentLinesKept.FirstLine.get -> long
+Economicon.Core.RecentLinesKept.FirstLine.init -> void
+Economicon.Core.RecentLinesKept.LastLine.get -> long
+Economicon.Core.RecentLinesKept.LastLine.init -> void
+Economicon.Core.RecentLinesKept.LinesNotKept.get -> long
+Economicon.Core.RecentLinesKept.LinesNotKept.init -> void
+Economicon.Core.RecentLinesKept.RecentLinesKept() -> void
+Economicon.Core.RecentLinesKept.RecentLinesKept(long FirstLine, long LastLine, long LinesNotKept) -> void
+override Economicon.Core.RecentLinesKept.GetHashCode() -> int
+~override Economicon.Core.RecentLinesKept.Equals(object obj) -> bool
+~override Economicon.Core.RecentLinesKept.ToString() -> string
+static Economicon.Core.RecentLinesKept.operator !=(Economicon.Core.RecentLinesKept left, Economicon.Core.RecentLinesKept right) -> bool
+static Economicon.Core.RecentLinesKept.operator ==(Economicon.Core.RecentLinesKept left, Economicon.Core.RecentLinesKept right) -> bool

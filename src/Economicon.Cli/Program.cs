@@ -137,6 +137,21 @@ public static class Program
             TheHost(output, error, time) with { Machine = host, BenchScenarios = scenarios.ToArray() });
 
     /// <summary>
+    /// Runs one command line with drawn benchmark scenes <c>bench presentation-acceptance</c> measures beside
+    /// the engine's own, on this process's machine. Until the mod loader exists (M6), this is where a mod's
+    /// drawn scene joins the engine's acceptance inventory, as a mod's scenario is handed to its own suite
+    /// above (<see cref="PresentationAcceptance"/>).
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time,
+        IReadOnlyList<BenchmarkScenario> drawnScenes)
+    {
+        ArgumentNullException.ThrowIfNull(drawnScenes);
+
+        return Dispatch(args, TheHost(output, error, time) with { BenchScenarios = [.. drawnScenes] });
+    }
+
+    /// <summary>
     /// Runs one command line with hash trail sections a mod declared, which <c>hash-trail</c> writes after
     /// the engine's own. Until the mod loader exists (M6), this is where a mod's section is handed in, as a
     /// mod's scenario is handed to <c>bench</c>.

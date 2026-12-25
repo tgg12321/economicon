@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
 
@@ -32,4 +32,8 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(PeeredRunSummary))]
 [JsonSerializable(typeof(PeersRefused))]
 [JsonSerializable(typeof(SweepSummary))]
+[JsonSerializable(typeof(ReportListing))]
+[JsonSerializable(typeof(ReportInFull))]
+[JsonSerializable(typeof(SettingListing))]
+[JsonSerializable(typeof(SettingAnswer))]
 internal sealed partial class EconJsonContext : JsonSerializerContext;

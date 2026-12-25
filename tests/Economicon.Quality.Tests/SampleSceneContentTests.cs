@@ -24,10 +24,13 @@ public class SampleSceneContentTests
     private const string BaseVariant = "base";
     private const string ModdedVariant = "modded";
 
-    // The packs the sample game itself is made of, in load order. The data pack the modded run adds is a
-    // modder's pack as far as the engine and its tests are concerned, so nothing here names it: the modded
-    // run is known by the one further pack it loads after these, which is what "loads last" means.
-    private static readonly string[] TheScenesOwnPacks = ["sample", "sample.scene"];
+    // The packs the sample game itself is made of, in load order: the engine's own audio pack holding the
+    // volume buses, the pack holding the scene's sounds, the sample's own and the one holding its look. The
+    // data packs the modded run adds are modders' packs as far as the engine and its tests are concerned, so
+    // nothing here names them: the modded run is known by the further packs it loads after these, which is
+    // what "loads last" means.
+    private static readonly string[] TheScenesOwnPacks =
+        ["economicon.audio", "sample.sound", "sample", "sample.scene"];
 
     // The engine's own packs a development build of the sample loads after everything else: the development
     // tools' screens and theme, and the interface pack whose bindings those screens are navigated with. This
@@ -83,7 +86,7 @@ public class SampleSceneContentTests
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheBaseScene")]
     [TestCase(
         SampleSceneContentTests.ModdedVariant,
-        2,
+        3,
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheModdedScene")]
     [Category("Slow")]
     public async Task SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheScene(

@@ -1,0 +1,318 @@
+{
+  "goal": "m4-frame-bench",
+  "outcomes": [
+    "**One documented presentation acceptance run covers the drawn workloads.** Inventory the merged presentation scenarios, including those still registered under `engine-render`. Give exact commands or one benchmark entry point that runs the complete inventory without omissions. Preserve existing scenario names and individual commands where possible. Every drawn scene covered by the epic runs offscreen at 2560x1440 for at least 10,000 measured frames while the heaviest simulation runs in the same process. Include sprites, art loading, mesh drawing and updates, text and forced refill, the combined scene, and the presentation-mod scene. Keep input-pump and host speed/pause checks discoverable with their existing contracts. A paused host row does not replace the active heaviest-world proof. Existing scene-specific sizes and limits remain in force. The suite exits nonzero for a failed workload, a missing required scene, incomplete timing, resource failure or nonzero frame allocation. Reuse the host and existing load implementations. Any small extraction needed for composition preserves their standalone tests and behaviour.",
+    "**`frame-load` draws the sample and all three load shapes together.** Extend the merged sample composition with `sprites-load`, `mesh-load` and `text-load` content: 100,000 moving sprites from 8 textures; 10,000 changing instances of a 1,000-triangle mesh across 4 materials; and 20,000 glyphs, 2,000 changing each frame. These workloads coexist in each measured frame; running the three separately and combining their statistics is not the proof. Views consume completed published data through the host. Tests show that changed published values change the drawing; static fixtures with a running but unused world do not satisfy the item. Preserve the sample's base and data-mod startup variants through the same composition. Record the selected variant in each report and exercise both in a focused composition check. Do not recreate the sample's four mod-replacement proofs or its per-OS reference checks. On the owner's PC, with the default Windows backend, at least 10,000 measured completed frames meet p99 Ã¢â€°Â¤ 6.9 ms, maximum Ã¢â€°Â¤ 13.9 ms, hitch count 0 and exactly 0 managed bytes per frame.",
+    "**The heaviest tick is real, concurrent and visible in the evidence.** Run accepted full-size `core-load` through the host's loopback session with 8 simulation worker threads, using the merged scheduler's actual counting convention. Report both worker count and total scheduler participants; the frame thread is never a simulation worker. Take a snapshot of that world every 100 ticks through the existing mechanism, with compression and writing off the simulation thread. Make one tick in 100 last at least 50 ms through a synthetic heavy system. It affects no game design and is confined to benchmark fixtures. Reports identify completed ticks, heavy ticks and their observed durations, saves requested and completed, publication rows and shown ticks, and frame/publication wait counts. The measured window includes heavy ticks and autosaves while frames continue. If 10,000 frames finish before those events occur, continue until they do. Do not insert a frame-thread wait to make the simulation catch up. Verify completed snapshot output through the existing reader after timing. A refused, failed or silently dropped save fails the run. Controlled tests hold a tick open and prove frames and publication reads continue without waiting. Simulation progress and correct load counts are required, not inferred from elapsed time.",
+    "**Loading and refill remain inside the measured proof.** Reuse the existing art-load, mesh-upload and text-refill paths. Show actual resource work occurring during measured frames, including a real-font load and at least one full glyph-atlas refill. Keep the existing art workload of 100 pack textures at 1024x1024 and the merged mesh-update shape. Generated preparation happens before measurement; actual loading, bounded uploads and refill happen during it. Loading never blocks a normal frame. Every measured frame remains within 13.9 ms and allocates exactly 0 managed bytes on the frame thread after warm-up. Background loading and snapshot threads may allocate under their existing contracts. An existing scenario-wide `MayAllocate` flag, including the text-refill row's, cannot exempt frame-thread bytes. Measure and report the frame separately.",
+    "**Timing and allocation accounting cannot hide work.** Consume completed-frame identifiers in order, once each, and drain the measured tail through the merged timing API. Test repeated latest-completion reports, several completions between polls, warm-up boundaries and the final outstanding frames. Every measured submission has its timing and shown-tick association retained until completion. No zero initial interval, duplicate completion or dropped slow tail frame enters a passing result. Report CPU frame-start-to-submit time separately from GPU-inclusive completion intervals. Include host-side preparation before `IRenderer.BeginFrame`; `FrameReport.CpuTimeToSubmit` alone need not cover the complete host frame. Preserve honest fence-observation semantics and the Direct3D 12 fix's attribution contract. Observer scheduling delay is reported, not subtracted merely to pass. Small fast tests use `Allocation.Measure` for the warmed frame path. Full-size runs measure that same path, including input, view access, layout, submission, counters and capture bookkeeping. Reporting and serialization happen outside it. A controlled per-frame allocation and a controlled omitted completion each make a committed test fail.",
+    "**Frame hitch capture explains an over-budget frame.** In a dev build, an over-budget completed frame writes its associated profiler zones into the report, using the existing profiler rather than a second tracing system. Preserve bounded records until the corresponding GPU completion is known. Capture includes frame identity, shown tick, threshold and duration, CPU zones with their timing and nesting, and available submission/completion evidence. Do not present CPU zones as a GPU execution profile. Memory is bounded and preallocated. JSON encoding and file writing run outside the frame path. Capacity exhaustion counts omitted captures or zones explicitly; it never hides the total hitch count. Controlled-clock or controlled-delay tests show a below-threshold frame is absent, an over-threshold frame has its own zones, delayed completion does not attach the next frame's zones, and overflow is reported. A forced-hitch demonstration is separate from the passing acceptance run. Capture bookkeeping allocates 0 bytes per warmed frame, including when a hitch is retained.",
+    "**Owner-PC baselines enforce the epic's presentation regression rule.** Record first baselines for new scenes through the existing recording mechanism, with machine, backend, dimensions, workload, queue depth and timing metric identified. Preserve existing baselines. A workload or metric that is not comparable must be named distinctly and explained; it cannot overwrite history under an unchanged identity. For the presentation acceptance run, fail when median exceeds baseline by 10% or p99 by 25%. Absolute scene budgets and zero allocation still fail independently. Existing `ScenarioJudgement` currently reports stored-baseline differences without failing them. Implement this goal's explicit presentation policy narrowly; do not change unrelated headless or `--against` semantics. Tests cover equality at each boundary, a value above it, missing or incompatible baselines and regression failure reflected in JSON and exit status. A baseline is never automatically refreshed after failure. Record unsuccessful runs as evidence.",
+    "**Nightly CI runs every presentation scene with a separate timing policy.** Add scheduled nightly execution and a manual trigger using the established Windows x64, Linux x64 and macOS ARM64 rendering arrangements. Keep every-push sample comparisons separate. Every scene completes and allocates exactly 0 managed bytes per warmed frame. Required full-size workloads and the combined simulation are retained; bounded process timeouts catch hangs. Judge CPU frame-start-to-submit statistics against that runner configuration's own persisted baselines, with a stated looser regression allowance supported by repeated measurements. Record the exact allowance and evidence before enabling the gate. Report GPU-inclusive and available GPU timings, with their measurement method, but do not judge hosted software rendering against the owner's GPU budgets. Baselines are separated by scenario, metric and relevant runner/backend configuration. Missing compatible history is explicit; initialization is a recorded first-baseline operation, not an automatic passing refresh. Ordinary runs cannot replace a failing baseline. Upload machine-readable measurements, baseline comparisons, workload counts and available hitch diagnostics even after failure. A synthetic CPU regression and frame allocation prove the nightly judgement fails; inflated reported GPU time alone does not. Graphics work runs on the starting thread where required. No platform or scene silently skips.",
+    "**A presentation mod supplies its own benchmark.** `testmods/TestMod.Presentation` declares a scene through the same public benchmark contract used by the engine, drawing through public presentation APIs and consuming its published data. A caller hands the mod's registration in-process. The report lists its namespaced scene, measurements, drawing information and its own baseline; engine implementation files never name the test mod. Tests prove registration, execution, rendered contribution and baseline separation. No mod discovery, callback framework or mod-specific benchmark runner is introduced.",
+    "**Gates and handoff are complete.** Owner-PC acceptance runs in Release in a quiet window, without `SDL_GPU_DRIVER` or a constructor or command override selecting a backend. Reports confirm Direct3D 12. A Vulkan pass is comparison evidence only. `pwsh scripts/check.ps1 -Full` is green here and in unchanged `../tradegame-game` built against this worktree. Existing three-OS rendering, NativeAOT, hash comparison and multi-peer checks remain green. Preserve `m4-sample-ci`'s base/modded references, artifacts and native sample execution when present. This goal neither replaces nor claims that child's acceptance. The summary gives exact commands, complete scene inventory, machine conditions, all acceptance numbers, baseline identities, nightly allowance and run links, forced-hitch evidence and full-gate time before and after."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Prove completed-frame accounting and whole-CPU-frame measurement",
+      "acceptance": [
+        "progress.md holds a decision record for completion-history retention: the question, at least two real options for holding each submission's timing, shown tick and CPU span until its completion is observed, the sources opened or the experiment run, the choice, why, and what reversing it would cost.",
+        "Measured completions are consumed in order and once each, and the tail is drained through the merged timing API: controlled-clock tests cover a repeated latest-completion report, several completions between polls, the warm-up boundary and the final outstanding frames, and none of them yields a zero initial interval, a duplicate completion or a dropped slow tail frame.",
+        "Each measured submission keeps its drawing counts, shown tick and CPU frame-start-to-submit span until its own completion, and a later report's latest completion cannot relabel them; a test proves the association survives a late completion.",
+        "The report carries CPU frame-start-to-submit time separately from the GPU-inclusive completion interval and includes host-side preparation before IRenderer.BeginFrame; observer scheduling delay stays reported and is never subtracted, with a test over the Direct3D 12 attribution contract.",
+        "Allocation.Measure covers the warmed frame path including input, view access, layout, submission, counters and capture bookkeeping, with reporting and serialization outside it; a controlled per-frame allocation and a controlled omitted completion each make a committed test fail."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Extends FramePass (src/Economicon.Cli/FramePass.cs) and its one caller ScenarioMeasurement.cs:82. Completion data comes from Renderer.CompletedFrameTime/CompletedTimestamp (src/Economicon.Render/Renderer.Frames.cs:161,177) through GameHost.CompletedFrameTime (src/Economicon.Host/GameHost.Frames.cs:116). FenceObservation carries the observer delay."
+    },
+    {
+      "id": "T2",
+      "title": "Run the heaviest world through the host beside the measured frames",
+      "acceptance": [
+        "A presentation scene runs the accepted full-size core-load through the host's loopback session with 8 simulation workers, and its report states the worker count, the total scheduler participants by the merged scheduler's own counting convention, the host rate, completed ticks and the publication tick each measured frame showed; the frame thread is never counted as a simulation worker.",
+        "One tick in 100 lasts at least 50 ms through a synthetic heavy system confined to benchmark fixtures, and the report lists heavy ticks with their observed durations.",
+        "A snapshot of that world is taken every 100 ticks through the existing mechanism, with compression and writing off the simulation thread; the report lists saves requested and completed, the completed output is read back through the existing reader after timing, and a refused, failed or silently dropped save fails the run.",
+        "The measured window continues past 10,000 frames until heavy ticks and autosaves have occurred while frames kept going, with no frame-thread wait inserted; the report carries frame and publication wait counts.",
+        "Controlled tests hold a tick open and prove frames and publication reads continue without waiting, asserting simulation progress and the world's load counts rather than inferring them from elapsed time."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "HostLoad.cs already composes GameHost + OnePlayerSession + PublicationHandover at 2 workers with a held tick; EngineSuite.CoreLoad*.cs and EngineSuite.CoreLoadInSession.cs supply the full-size world and session path, EngineSuite.AutosaveLoad.cs and SnapshotWriteThread.cs the background saving (do not copy the autosave scenario's extra million-row grid). Any extraction for reuse keeps those scenarios' standalone tests and behaviour."
+    },
+    {
+      "id": "T3",
+      "title": "Compose frame-load from the sample and all three load shapes",
+      "acceptance": [
+        "presentation:frame-load draws, in every measured frame, the merged sample composition plus 100,000 moving sprites from 8 textures, 10,000 changing instances of a 1,000-triangle mesh across 4 materials and 20,000 glyphs with 2,000 changing each frame, offscreen at 2560x1440; the report's per-frame draw counts show all of it in one frame rather than summed from separate passes.",
+        "Views draw from completed published data through the host, and a test shows that changed published values change what is drawn; a static fixture beside a running world fails that test.",
+        "The sample's base and data-mod startup variants both run through the same composition, each recorded in the report, and a focused composition check exercises both without recreating the sample's mod-replacement or per-OS reference proofs.",
+        "The caller-owned buffers the combined scene needs (queue depth, resource budgets, publication capacity) are sized explicitly and named in the report, and exceeding one fails the run instead of silently dropping work."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Sample composition: samples/SampleScene.Presentation/SceneView.cs and samples/SampleScene.Run/SampleSceneRun.cs; load content: SpritesLoad.cs (100,000 sprites, 8 textures), MeshLoad.cs (25x20 quads = 1,000 triangles), TextLoad.cs (20,000 glyphs, 2,000 changing). Scene registration goes beside PresentationSuite.Scenarios()."
+    },
+    {
+      "id": "T4",
+      "title": "Keep loading, uploads and refill inside the measured frames",
+      "acceptance": [
+        "The combined scene performs the existing art-load workload of 100 pack textures at 1024x1024, the merged mesh-update shape, a real-font load and at least one full glyph-atlas refill during measured frames, with generated preparation finished before measurement; the report counts the resource work observed during the measured window.",
+        "No measured frame exceeds 13.9 ms and the frame waits on loading 0 times, both read off the run's own report.",
+        "Frame-thread bytes are measured and reported apart from the background loading and snapshot threads, a scenario-wide MayAllocate flag cannot exempt them, and every warmed frame allocates exactly 0 managed bytes on the frame thread.",
+        "A controlled frame-thread allocation raised during loading fails the run, with a committed test for it."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Reuse EngineSuite.ArtLoad.cs / SpritesLoad.Art.cs (100 pack textures), the mesh upload path behind presentation:mesh-upload and TextLoad's refill row (the refill row carries MayAllocate today). PackArt, FontLibrary and GlyphSupply already do the loading."
+    },
+    {
+      "id": "T5",
+      "title": "Run the whole drawn inventory from one acceptance entry point",
+      "acceptance": [
+        "progress.md records the complete inventory of merged presentation scenes, including those registered under engine-render, and one documented command or entry point runs all of them with no omissions while the heaviest simulation runs in the same process; existing scenario names and their individual commands still work.",
+        "Every drawn scene in the inventory runs offscreen at 2560x1440 for at least 10,000 measured frames, with existing scene-specific sizes and limits still in force.",
+        "The input-pump and host speed/pause rows stay discoverable with their existing contracts, and a test shows a paused host row cannot stand in for the active heaviest-world proof.",
+        "The suite exits nonzero for a failed workload, a missing required scene, incomplete timing, a resource failure or nonzero frame allocation, with a test for each case.",
+        "econ bench --json reports median, p99, maximum, hitch count and exact frame allocation for each scene, beside dimensions, variant, backend and GPU, build, queue depth, worker count, warm-up and measured counts, baseline identity and the timing policy being judged."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "BenchSuites.cs chooses a suite by name and BenchCommand runs the scenarios it is handed; engine-render's drawn rows are EngineSuite.SpritesLoad.cs and EngineSuite.ArtLoad.cs. Keep SDL out of econ bench engine (SdlStaysUnloadedTests)."
+    },
+    {
+      "id": "T6",
+      "title": "Capture an over-budget frame's profiler zones",
+      "acceptance": [
+        "progress.md holds a decision record for the hitch-retention bound: options for holding per-frame zones until the matching GPU completion is observed, the evidence, the choice, the capacity chosen and what reversing it would cost.",
+        "In a dev build an over-budget completed frame writes its own profiler zones into the report through the existing profiler: frame identity, shown tick, threshold, duration, CPU zones with their timing and nesting, and the available submission and completion evidence, labelled as CPU zones and never presented as a GPU execution profile.",
+        "Memory is bounded and preallocated, JSON encoding and file writing run outside the frame path, and capacity exhaustion counts omitted captures and omitted zones explicitly without changing the reported hitch count.",
+        "Controlled-clock or controlled-delay tests show a below-threshold frame is absent, an over-threshold frame carries its own zones, a delayed completion does not attach the next frame's zones, and overflow is reported.",
+        "Capture bookkeeping allocates 0 bytes per warmed frame, including when a hitch is retained, and a forced-hitch demonstration runs outside the passing acceptance scene."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Economicon.Core.Profiler with its bounded zone rings and ZoneRecord; HitchCapture.cs and ScenarioRun.Zones.cs show the tick-side capture (written on the thread, spliced from its own file). Frame capture is new here, over the same profiler."
+    },
+    {
+      "id": "T7",
+      "title": "Give the presentation test mod a benchmark scene of its own",
+      "acceptance": [
+        "testmods/TestMod.Presentation declares a namespaced scene through the public BenchmarkScenario contract, drawing through public presentation APIs and consuming its own published data.",
+        "A caller hands the mod's registration in-process; no engine implementation file names the test mod, and no mod discovery, callback framework or mod-specific benchmark runner is added.",
+        "The report lists the mod's namespaced scene with its measurements and drawing information, and its baseline is kept apart from the engine scenes'.",
+        "Tests prove registration, execution, the mod's rendered contribution to the frame and baseline separation."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "testmods/TestMod/PricingBenchmark.cs and tests/Economicon.Cli.Tests/TestModBenchTests.cs are the in-process pattern for a mod scenario; TestMod.Presentation already draws through FloorView/WidgetShopfront. BenchCommand.Run takes the scenarios it is handed."
+    },
+    {
+      "id": "T8",
+      "title": "Give the new scenes baseline identities and the presentation regression policy",
+      "acceptance": [
+        "progress.md holds a decision record for baseline identity and storage: how machine, backend, dimensions, workload, queue depth and timing metric enter an entry, the options weighed, the choice and the reversal cost; existing entries still read and still match unchanged, with a test over the committed baselines file.",
+        "A workload or metric that is not comparable is named distinctly and explained, cannot overwrite history under an unchanged identity, and is never refreshed automatically after a failure; an unsuccessful run is recorded as evidence instead.",
+        "For the presentation acceptance run a median above baseline x 1.10 or a p99 above baseline x 1.25 fails, in the JSON report and in the exit status, while absolute scene budgets and the zero-allocation rule still fail independently.",
+        "Unrelated headless and --against semantics are unchanged, with tests showing stored-baseline deltas stay informational there.",
+        "Tests cover equality at each boundary, a value just above each boundary, a missing baseline and an incompatible baseline."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "ScenarioJudgement.cs reports baseline deltas without failing them today; BaselineEntry.cs, BaselineFile.cs, BaselineRecording.cs and benchmarks/baselines.jsonl (66 entries keyed by scenario plus cpu, architecture, os, logical processors) hold the identity. Changing the baseline data file and any declared public API file is the task's to do, with a reason in progress.md."
+    },
+    {
+      "id": "T9",
+      "title": "Run every presentation scene nightly under its own timing policy",
+      "acceptance": [
+        "progress.md records the looser nightly CPU allowance with the repeated runner measurements that support it, and the runner-baseline storage and first-recording procedure, before the gate is switched on.",
+        "A scheduled nightly job and a manual trigger run every presentation scene on the established Windows x64, Linux x64 and macOS ARM64 rendering arrangements with bounded process timeouts, graphics work on the starting thread, no platform or scene silently skipped, and the every-push sample comparisons left separate.",
+        "Every scene completes with exactly 0 managed bytes per warmed frame and the required full-size workloads and combined simulation retained; CPU frame-start-to-submit statistics are judged against that runner configuration's own persisted baselines, separated by scenario, metric and runner or backend, with missing compatible history explicit and initialization a recorded first-baseline operation that an ordinary run cannot perform.",
+        "GPU-inclusive and available GPU timings are reported with their measurement method and are not judged against the owner's GPU budgets.",
+        "Measurements, baseline comparisons, workload counts and available hitch diagnostics upload even after a failure, and a synthetic CPU regression and a frame allocation each make the nightly judgement fail while an inflated reported GPU time alone does not."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Extends .github/workflows/nightly.yml (engine suite on ubuntu today) and reuses ci.yml's three-OS rendering arrangement (.github/ci-machines.ps1, the render and host smoke steps). CI files and narrow .github helpers are the task's to change, with a reason in progress.md. Done except that the Windows runner crashes inside the graphics driver, which is T11: the policy, its reporting, its recording and its judging are built and measured, macOS ARM64 and Linux x64 complete the whole inventory, and the Windows job stays in the matrix so the gap is red every night rather than absent."
+    },
+    {
+      "id": "T10",
+      "title": "Record the first baselines and run the owner-PC acceptance on the default backend",
+      "acceptance": [
+        "In a quiet, exclusive window agreed with the orchestrator, first baselines for the new scenes are recorded in Release through the existing recording mechanism, with each identity, its provenance and the runs behind it written in progress.md, and no existing entry replaced.",
+        "The complete acceptance command passes in Release with no SDL_GPU_DRIVER and no constructor or command-line backend override, its reports name Direct3D 12, and frame-load reaches p99 <= 6.9 ms, maximum <= 13.9 ms, 0 hitches and exactly 0 managed bytes per frame over at least 10,000 measured frames; every other drawn scene's numbers are recorded the same way, and a miss is repeated in a quieter window with both runs recorded.",
+        "A saved --pictures frame of the combined scene and the separate forced-hitch report are opened, and progress.md says what each demonstrates.",
+        "pwsh scripts/check.ps1 -Full is green here and in unchanged ../tradegame-game built against this worktree, the existing three-OS rendering, NativeAOT, hash comparison and multi-peer checks stay green, and full-gate time before and after is recorded."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Baseline runs are exclusive across epics (goal.md, *Dependencies*): coordinate the window before recording. A Vulkan pass is comparison evidence only. finish-goal confirms the engine's own full check and CI once more at the end."
+    },
+    {
+      "id": "T11",
+      "title": "Draw a whole scene on the hosted Windows software driver without crashing",
+      "acceptance": [
+        "The cause of the access violation inside the driver's uniform push is established from evidence, not guessed, and named in progress.md with the runs that show it.",
+        "Every scene of the drawn inventory completes a nightly pass on the Windows x64 hosted arrangement at the nightly window, with the required full-size workloads kept and no scene skipped.",
+        "A check fails if the crash returns, and the nightly's Windows job is judged like the other two rather than expected to fail."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Found by T9. econ dies with 0xC0000005 inside SDL_PushGPUVertexUniformData and SDL_PushGPUFragmentUniformData on windows-latest, which draws through Direct3D 12 on the Microsoft Basic Render Driver (WARP). Four runs, all on that runner alone: 51400774684 (sprites-load, 10,240 frames, vertex push), 51411780019 and 51408370402 (frame-load, 512 frames, fragment push) and the single-scene probe 51408370402 (frame-load alone, 10,240 frames), so it is not accumulation across the eight-scene inventory and it is not the acceptance suite. macOS ARM64 on metal and Linux x64 on llvmpipe both complete the whole inventory. The pointer at each call site is the address of a by-value parameter, which SDL copies synchronously, so the fault is not a dangling argument. There is no local reproduction: SDL chooses the adapter and WARP cannot be asked for on a PC that has a GPU, so each attempt costs a CI round of 30 to 60 minutes."
+    },
+    {
+      "id": "T12",
+      "title": "Save a picture of the combined scene from its pass",
+      "acceptance": [
+        "The combined scene declares a picture for `econ bench --pictures`, and a Release pass of it writes a PNG of the scene's own size whose path the report names.",
+        "A test fails if the scene stops declaring one, and a test fails if the picture it writes is not a readable PNG of the scene's size.",
+        "pwsh scripts/check.ps1 is green."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Found by T10's dry pass: the acceptance wrote a picture for every drawn row but frame-load and heaviest-world, because only a scenario that declares SavePicture gets one. goal.md asks the owner to open a saved combined-scene picture (*How the owner will check it*, 3), and T10's acceptance names it, so the recording window needs this first."
+    },
+    {
+      "id": "T13",
+      "title": "Hold the refilling text scene's frame thread to no bytes as well",
+      "acceptance": [
+        "The bytes `presentation-acceptance:text-load-refill` allocates on its frame thread over a measured pass are found and removed, with the site named in progress.md and the before and after counts recorded.",
+        "The row declares the frame-thread rule (`TickThreadMustAllocateNothing`) so a byte on its frame thread fails the run, and a test fails when the declaration is reverted.",
+        "A Release pass of the row reports 0 `allocatedOnTheTickThread` with its loading threads' bytes still reported, its own time budgets still met, and pwsh scripts/check.ps1 is green."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Found by T10's reading of the recording window. goal.md, *Loading and refill remain inside the measured proof*: \"An existing scenario-wide MayAllocate flag, including the text-refill row's, cannot exempt frame-thread bytes.\" The row sets MayAllocate without TickThreadMustAllocateNothing (src/Economicon.Cli/PresentationSuite.TextLoad.cs:100), so its 81,568 bytes on the frame thread (76,000 in one of 18 passes) are reported and judged by no rule, while frame-load refills the same atlas inside its measured frames at 0. The count does not move with the pass's refills (6,729 to 9,105) or its frames, so it is a fixed handful of allocations, not per-frame garbage."
+    },
+    {
+      "id": "T14",
+      "title": "Judge the host-driven scenes' CPU frame without the GPU wait in it",
+      "acceptance": [
+        "`frame-load`, `heaviest-world` and `host-load` carry the renderer's `WaitedForAFrameInFlight` onto the `FrameEvidence` they build, so `CpuFrameLessItsWait` subtracts the wait on every scene the nightly judges, not only the renderer-direct ones.",
+        "A test fails when any of the three scenes stops carrying the wait: a host-driven pass whose renderer reports a wait judges a median materially below its GPU-inclusive median, or equivalently each scene's evidence reports the renderer's wait for the frame it measured.",
+        "A Release `econ bench presentation-acceptance --nightly --frames-in-flight 1 --json` pass records the before and after judged medians for `frame-load` in progress.md beside their GPU-inclusive medians, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Found by adversary round 1 (finding 2), confirmed in the code: only FramePass.EvidenceOf (FramePass.cs:192) fills WaitedForAFrameInFlight. FrameLoad.Frames.cs:116, HeaviestWorldLoad.cs:367 and HostLoad.cs:115 each construct FrameEvidence positionally with no wait, so it stays TimeSpan.Zero and FrameEvidence.CpuFrameLessItsWait (FrameEvidence.cs:51) subtracts nothing, while the report and `econ bench --nightly` help both say the judged metric is the CPU frame less that wait. The adversary measured it on a Release build of this branch: as committed `frame-load` judged a 11,777,200 ns median against a 11,880,300 ns GPU-inclusive median while the row's last frame reported waitedForAFrameInFlightMilliseconds 2.6919; with `WaitedForAFrameInFlight = _render.WaitedForAFrameInFlight` added to FrameLoad.Evidence() it judged 7,655,600 ns against 10,759,400 ns. BenchNightlyTimingTests.cs:273 proves the subtraction with a fake frame source that sets the field, so no test notices that no real host scene does. goal.md's nightly item asks the night to judge CPU frame-start-to-submit statistics so a software driver is not judged; the T9 llvmpipe table shows frame-load's CPU and GPU-inclusive numbers identical, i.e. the night judges llvmpipe."
+    },
+    {
+      "id": "T15",
+      "title": "Run the presentation mod's scene in the acceptance beside the heaviest world",
+      "acceptance": [
+        "The acceptance takes extra drawn scenes from its caller through a seam (the same in-process hand-off the mod's registration already uses), and `testmod:floor-frame` runs in the acceptance inventory at 2560x1440 for the inventory's measured frame count, beside the heaviest simulation like every other non-`heaviest-world` row. Engine implementation files still name no test mod.",
+        "The scene is in `RequiredScenes`, so the suite exits nonzero when it is missing, and a test fails when the seam or the requirement is reverted.",
+        "`testmod:floor-frame` has a committed baseline of its own with the acceptance's baseline identity, recorded in an exclusive window on the owner's PC in Release, so the owner's check `Confirm the presentation mod's own scene and baseline appear` can be met from one documented command; the run's numbers and conditions go in progress.md.",
+        "`pwsh scripts/check.ps1 -Full` is green and the acceptance's own tests still prove baseline separation between the mod's row and the engine's."
+      ],
+      "depends": [
+        "T14",
+        "T16",
+        "T17"
+      ],
+      "passes": true,
+      "notes": "Found by adversary round 1 (finding 1). goal.md *Done when* item 1 (goal.md:90) names the presentation-mod scene in the inventory that runs beside the heaviest simulation, and the owner's check step 6 (goal.md:405) asks for its scene and baseline. PresentationAcceptance.TheDrawnInventory (src/Economicon.Cli/PresentationAcceptance.cs:66-78) holds exactly 8 engine rows and Scenarios() builds only from _engine and _presentation; BenchSuites.BenchTheAcceptance has no seam for a caller-supplied scene, so the mod's scene can only join by editing engine C#, which goal.md forbids. HeaviestSimulation is internal and reachable only from the acceptance's TurnTheHeaviestWorldBeside, so nothing runs the heaviest world beside a mod scene; testmods/TestMod.Presentation/FloorBenchmark.cs turns its own light FloorModule world at 40 ticks a second instead. benchmarks/baselines.jsonl adds 8 `presentation-acceptance:*` entries and none for testmod:floor-frame. T7's progress entry records this as a deferred follow-up ('If a later goal gives the acceptance suite a way to be handed extra drawn scenes by its caller, the mod's row belongs in that inventory'); it is a Done when item, so it is a task. Baseline runs are exclusive across epics (goal.md, *Dependencies*): coordinate the window as T10 did. Keep the seam the smallest thing that works, not a mod discovery or callback framework (goal.md:208).",
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Give the combined scene enough headroom to meet its frame budget on every quiet run",
+      "acceptance": [
+        "progress.md says, with measurements, where frame-load's frame thread spends its CPU time over its slowest hundredth of frames and over its median frame, by zone and by the engine code under it.",
+        "At least one real cost in the engine's own frame path that the measurements name is removed or made smaller, test-first, with the scene drawing exactly the same work (sprite, mesh, glyph and draw-call counts, and its picture) and 0 bytes allocated on the frame thread. No budget, tolerance, baseline or workload size changes.",
+        "Alternating paired runs against this branch's commit before the change show frame-load's 99th percentile lower, and no other acceptance scene slower beyond its tolerance.",
+        "The nine-row acceptance command exits 0 in a quiet window the orchestrator arranges, with frame-load's 99th percentile under 6.9 ms in every one of its passes."
+      ],
+      "depends": [
+        "T17"
+      ],
+      "passes": true,
+      "notes": "Added by the orchestrator 2026-12-24: goal.md's Done when for frame-load (budgets held on the owner's PC) is not met. In quiet window 4 its p99 was over 6.9 ms in 3 of 6 passes, and it was over its record's 25 % tolerance in all 6. Numbers in progress.md. If no change in reach gives enough headroom, write down what was tried and measured, leave this false and block it: never loosen or re-record.",
+      "blocked_by": null
+    },
+    {
+      "id": "T17",
+      "title": "Keep the glyph supply's map of placed glyphs off the frame thread's allocations",
+      "acceptance": [
+        "`GlyphSupply`'s map of where each glyph sits is made at a size it cannot outgrow between refills, taken from what the atlas can hold rather than a round number, and a test proves the frame thread allocates nothing while glyphs arrive and the atlas refills - failing when the size is taken away.",
+        "`FrameLoadScenarioTests.FrameLoad_OverItsMeasuredFrames_AllocatesNothing` passes ten runs in a row, where it failed 2 of 3 before.",
+        "`pwsh scripts/check.ps1 -Full` is green; if the test host crashes again with no test named, the run is repeated and what it leaves behind is written down."
+      ],
+      "depends": [
+        "T14"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Found in T16's session, 2026-12-24, and older than it: with src/Economicon.Render at 10fe07bb the allocation test failed 2 of 3 runs with exactly 1,072 bytes on the frame thread. The cause is GlyphSupply._placed (src/Economicon.UI/GlyphSupply.cs:52), a Dictionary made with no capacity and written on the frame thread by StartFrame -> TakePlacedGlyphs; its resize is the kilobyte. Every other buffer beside it is made at AskedPerFrame for exactly this reason. Proved: with _placed made as new(8192) the test passed 4 of 4 and the probe was reverted. The open part is the bound - take it from the atlas (pages, page size, padding, the smallest glyph) rather than a round number. goal.md's Performance item (nothing allocates on the frame thread) is not met without this, and T15's last item (the full check green) waits on it."
+    },
+    {
+      "id": "T18",
+      "title": "Make the full check green on this PC again",
+      "acceptance": [
+        "Every test the full check was red on at a3bf9224 and that passes on its own is found and made to hold while the PC is busy and inside the agent job's core mask, without weakening what it asserts: FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo..., GameHostTests.TryCaptureView_DrawsThatViewAloneAtTheSizeAsked, FrameLoadScenarioTests.FrameLoadGpu_AtTheAcceptancesSize..., FrameLoad_..._LoadsItsArtReadsAFontAndRefillsTheAtlasWithoutWaiting and InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError. Each gets a test or an assertion that fails when the fix is reverted.",
+        "A loosened assertion, a widened tolerance, a skipped test or a test deleted is not a fix: a test whose subject really is a wall-clock time is made to measure what it means instead (a frame interval the test itself drives, a count the child process reports), and one that cannot be is parked as a question, not weakened.",
+        "`pwsh scripts/check.ps1 -Full` is green twice in a row in the same conditions the three red runs were taken in (inside the agent job, this PC not quiet), and the runs' times go in progress.md."
+      ],
+      "depends": [
+        "T17"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Found in T17's session, 2026-12-24. Three full runs at a3bf9224 were red on six different tests between them, none in the glyph path, and every one of them passed when run on its own (progress.md, the T17 entry, has the table). The test host did not crash in any of the three, which the run before this session did, so the crash and the glyph allocation flake are both gone. This blocks a Done when item twice over: T17's third acceptance item and T15's fourth both read 'check.ps1 -Full is green'. The InfoJson one is not timing: the econ it starts is given a different set of processors than the test host has (23 job threads against 15), so it is the agent job's core mask, and the fix is for the test to ask the child what it was given rather than assume the host's count."
+    },
+    {
+      "id": "T19",
+      "title": "Hold the hosted run’s controls to a bound the PC’s load cannot break",
+      "acceptance": [
+        "`DrivenTicks.PumpUntil` no longer gives up after a wall-clock span: what it bounds is a run that is not answering, so it is bounded by something the test itself drives (frames drawn with no answer, or an answer the host reports), with a wall-clock backstop only so a starved thread fails instead of hanging. A test fails when the new bound is reverted.",
+        "`HostControlTests.MethodsFor_Pause_HoldsTheRunAndNamesTheBoundary` and every other test of that fixture pass with the PC busy and inside the agent job, ten runs in a row, without weakening what any of them asserts.",
+        "`pwsh -NoProfile -File scripts/check.ps1` is green twice in a row in those conditions, and the runs’ times go in progress.md."
+      ],
+      "depends": [
+        "T18"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Found in T16's session, 2026-12-24, when the fast check went red twice in a row on this PC with the owner's own programs using 37 % and then 70 % of it. Two tests of Economicon.RenderSmoke.Tests.HostControlTests failed, each in a different run, each passing on its own: MethodsFor_Pause_HoldsTheRunAndNamesTheBoundary (DrivenTicks.PumpUntil, src/DrivenHost/DrivenTicks.cs:342, gives up when the run reaches no new tick for five seconds, and a paused run reaches none by definition, so the only thing holding it is the acknowledgement arriving inside that span) and Screenshot_WhileTheWorldGoesOnPublishing_AnswersTheTickItsPixelsCameFrom. The second is fixed in that session (61d06bde): its helper thread now waits for its own first publication instead of hoping the scheduler runs it inside the window the test measures. The first is not: it is a wall-clock liveness bound in test-support code, and widening it would be weakening a check. The fast check is the gate every session runs, so this blocks work on a busy PC; it is T18's family and comes after it."
+    }
+  ]
+}

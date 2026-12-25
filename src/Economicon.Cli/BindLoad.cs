@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.DrivenHost;
 using Economicon.Host;
 using Economicon.Render;
@@ -18,7 +19,8 @@ namespace Economicon.Cli;
 /// a view model the frame fills from that publication, and a table bound to it and laid out every frame
 /// (work/m5-data-binding/goal.md, <c>Performance</c>). The frame does the binding work a game's would -
 /// take the newest rows, compare them, lay out what changed and write the draw list - and reports what it
-/// cost through the host's own frame report.
+/// cost through the host's own frame report. What publishing those rows adds to a tick is measured apart from
+/// it, on a world no frame runs beside (<see cref="BindLoadTicks"/>).
 /// </summary>
 internal sealed class BindLoad : IDisposable
 {
@@ -28,13 +30,24 @@ internal sealed class BindLoad : IDisposable
     /// <inheritdoc cref="SceneWidth"/>
     internal const int SceneHeight = 1_440;
 
-    private const int Workers = 2;
+    /// <summary>The simulation speed the bench runs the scene at, the fastest a session has.</summary>
+    internal const int SceneRate = 40;
+
+    /// <summary>The threads the load's world runs its ticks on.</summary>
+    internal const int Workers = 2;
+
+    // One, because a frame here is run to its completion on the GPU before the next begins.
+    private const int FramesInFlight = 1;
     private const int RowHeight = 24;
     private const int ColumnWidth = 160;
     private const int PixelSize = 8;
 
     // The columns a row shows: the entity it is, and every value it carries.
     private const int Columns = BindLoadModule.ValuesPerEntity + 1;
+
+    // Long enough that only a session that never gets there runs it out: 10 seconds ran out once on a slow
+    // hosted Windows machine. Nothing is measured over this wait, so it is no budget.
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(60);
 
     private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
     private readonly MetricSampler _metrics = new(8);
@@ -46,6 +59,7 @@ internal sealed class BindLoad : IDisposable
     private readonly int _rate;
     private readonly int _width;
     private readonly int _height;
+    private readonly Func<bool> _aPublicationWaits;
 
     private GameHost _host = null!;
     // The GPU frame the last host frame completed, or -1 before the first one.
@@ -55,6 +69,12 @@ internal sealed class BindLoad : IDisposable
     private long _compared;
     private long _rebuilt;
     private long _framesWithNewRows;
+
+    // The tick of the rows the last frame that took a publication showed, or -1 before the first of them.
+    private long _shownTick = -1;
+    private long _framesThatTookNothing;
+    private long _changedRowsShown;
+    private long _rebuiltTaking;
 
     /// <summary>
     /// The scene at <paramref name="rows"/> entities, <paramref name="changedPerTick"/> of their rows changed
@@ -67,6 +87,10 @@ internal sealed class BindLoad : IDisposable
         _rate = rate;
         _width = width;
         _height = height;
+
+        // The host's tick is the one it runs next, so the newest rows published are the tick before's. Made
+        // once, so waiting between two measured frames allocates nothing.
+        _aPublicationWaits = () => _host.Tick - 1 > _shownTick;
         _view = new BindLoadView(PublicationHandover<BindLoadRow>.MinimumBufferCount, rows);
         Span<int> columnWidths = stackalloc int[Columns];
         columnWidths.Fill(ColumnWidth);
@@ -113,26 +137,12 @@ internal sealed class BindLoad : IDisposable
     {
         _host = new GameHost(
             _log,
-            new RendererSettings(1, Workers, RendererSettings.DefaultUploadBytesPerFrame),
+            new RendererSettings(FramesInFlight, Workers, RendererSettings.DefaultUploadBytesPerFrame),
             _width,
             _height);
         _host.StartSimulation(Workers, 80, 1, jobs =>
         {
-            var world = new WorldBuilder([_module])
-            {
-                Seed = new WorldSeed(1),
-                Time = TimeProvider.System,
-                Log = _log,
-                Metrics = _metrics,
-                Profiler = new Profiler(TimeProvider.System, 8),
-                Jobs = jobs,
-                ChunkSize = 16,
-                MaximumLiveEntityIds = _module.Rows,
-                StartingEntityRows = _module.Rows,
-                StartingEntityCommands = _module.Rows,
-                TimedTickCapacity = 1,
-                HashTickCapacity = 64,
-            }.Build();
+            var world = WorldOf(_module, _log, _metrics, jobs);
             _host.OpenView(
                 BindLoadModule.RowsId,
                 _view.Handover,
@@ -169,6 +179,40 @@ internal sealed class BindLoad : IDisposable
         }
     }
 
+    /// <summary>
+    /// Waits until the simulation has published rows the last frame has not shown, so the next
+    /// <see cref="FrameThatTakesAPublication"/> takes them. The bench runs it between frames, outside the time
+    /// a frame is measured by: the budget is about the frame that takes a publication, and at the scene's
+    /// speed most frames would find none.
+    /// </summary>
+    internal void WaitForAPublication() => HostStart.Until(_aPublicationWaits);
+
+    /// <summary>
+    /// <see cref="Frame"/>, held to having taken a publication, with the rows of the window its ticks changed
+    /// counted beside the rows the table laid out again.
+    /// </summary>
+    internal void FrameThatTakesAPublication()
+    {
+        var before = _shownTick;
+        Frame();
+        _shownTick = _host.Report.PublicationTick ?? -1;
+        if (_shownTick == before)
+        {
+            _framesThatTookNothing++;
+        }
+        else if (before >= 0)
+        {
+            // Each tick changes every n-th row from a place of its own, so n ticks in a row between them
+            // change every row once and a frame that missed some of them has each one's share to lay out.
+            var ticks = Math.Min(_shownTick - before, _module.ChangedRowStride);
+            _changedRowsShown += ticks * (_height / RowHeight) / _module.ChangedRowStride;
+            _rebuiltTaking += _host.Report.RowsRebuilt;
+        }
+    }
+
+    /// <summary>What a measured pass was drawn under, which its baseline is stored under.</summary>
+    internal string MeasuredUnder => DrawnUnder.Line(_host.GpuBackend, _width, _height, FramesInFlight);
+
     /// <summary>What the pass got wrong, each in one line, or nothing when it held every requirement.</summary>
     internal IReadOnlyList<string> Faults()
     {
@@ -181,6 +225,18 @@ internal sealed class BindLoad : IDisposable
         if (_framesWithNewRows == 0 || _changes == 0 || _rebuilt == 0)
         {
             faults.Add("No frame of the pass bound rows the simulation had published.");
+        }
+
+        if (_framesThatTookNothing != 0)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"{_framesThatTookNothing} frames measured as taking a publication found none."));
+        }
+
+        if (_rebuiltTaking != _changedRowsShown)
+        {
+            faults.Add(FormattableString.Invariant(
+                $"{_rebuiltTaking} rows were laid out again where the publications taken changed {_changedRowsShown} rows of the window."));
         }
 
         return faults;
@@ -207,6 +263,8 @@ internal sealed class BindLoad : IDisposable
             json.WriteNumber("bindingChanges", _changes);
             json.WriteNumber("rowsCompared", _compared);
             json.WriteNumber("rowsRebuilt", _rebuilt);
+            json.WriteNumber("changedRowsShown", _changedRowsShown);
+            json.WriteNumber("rowsRebuiltTakingPublications", _rebuiltTaking);
             json.WriteNumber("publicationWaits", _view.Handover.ReaderWaits);
             json.WriteNumber("simWaits", _view.Handover.SimWaits);
             json.WriteNumber("lastFrame", _lastFrame);
@@ -225,11 +283,31 @@ internal sealed class BindLoad : IDisposable
         _log.Dispose();
     }
 
+    /// <summary>The load's world, the same for the scene and for the pass that measures its ticks.</summary>
+    internal static World WorldOf(
+        BindLoadModule module, JsonLinesLog log, MetricSampler metrics, JobScheduler jobs) =>
+        new WorldBuilder([module])
+        {
+            Seed = new WorldSeed(1),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Profiler = new Profiler(TimeProvider.System, 8),
+            Jobs = jobs,
+            ChunkSize = 16,
+            MaximumLiveEntityIds = module.Rows,
+            StartingEntityRows = module.Rows,
+            StartingEntityCommands = module.Rows,
+            TimedTickCapacity = 1,
+            HashTickCapacity = 64,
+        }.Build();
+
     private static void Until(Func<bool> done)
     {
-        if (!SpinWait.SpinUntil(done, 10000))
+        if (!SpinWait.SpinUntil(done, GiveUpAfter))
         {
-            throw new TimeoutException("The bind-load session failed to reach the requested state.");
+            throw new TimeoutException(FormattableString.Invariant(
+                $"The bind-load session failed to reach the requested state within {GiveUpAfter}."));
         }
     }
 

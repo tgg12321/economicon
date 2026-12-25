@@ -27,6 +27,7 @@ public partial class GameHostTests
         .. SampleScenePacks,
         Path.Combine(AppContext.BaseDirectory, "samples", "SampleDataMod", "pack"),
         Path.Combine(AppContext.BaseDirectory, "samples", "SampleSceneModPack"),
+        Path.Combine(AppContext.BaseDirectory, "samples", "SampleSoundModPack"),
     ];
 
     /// <summary>The colour the data mod patches onto the look pack's tile def, read back unchanged.</summary>

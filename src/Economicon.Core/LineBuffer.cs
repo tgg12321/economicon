@@ -25,11 +25,22 @@ internal sealed class LineBuffer
     private readonly LogStreamWriter? _writer;
     private readonly Stream? _output;
 
+    // The ring a crash report reads, where the log was given one: every byte that goes to the stream is
+    // copied into it as it is written, because a line still in this buffer has not reached the file yet.
+    private readonly RecentLines? _recent;
+
     private byte[] _bytes = new byte[LogStreamWriter.BufferBytes];
     private int _length;
 
     /// <summary>A buffer whose full buffers change hands with <paramref name="writer"/>, which writes them.</summary>
     public LineBuffer(LogStreamWriter writer) => _writer = writer;
+
+    /// <summary>The same, also keeping the lines written in <paramref name="recent"/> for a crash report.</summary>
+    public LineBuffer(LogStreamWriter writer, RecentLines recent)
+    {
+        _writer = writer;
+        _recent = recent;
+    }
 
     /// <summary>A buffer that writes <paramref name="output"/> itself, on the thread that fills it.</summary>
     public LineBuffer(Stream output) => _output = output;
@@ -44,7 +55,7 @@ internal sealed class LineBuffer
         }
 
         utf8.CopyTo(Free);
-        _length += utf8.Length;
+        Written(utf8.Length);
     }
 
     public void WriteNumber(long number)
@@ -55,7 +66,7 @@ internal sealed class LineBuffer
         }
 
         _ = number.TryFormat(Free, out var written, default, CultureInfo.InvariantCulture);
-        _length += written;
+        Written(written);
     }
 
     /// <summary>Writes <paramref name="text"/> as the inside of a JSON string.</summary>
@@ -110,12 +121,19 @@ internal sealed class LineBuffer
         int written;
         while (Utf8.FromUtf16(text, Free, out read, out written) == OperationStatus.DestinationTooSmall)
         {
-            _length += written;
+            Written(written);
             text = text[read..];
             HandOver();
         }
 
-        _length += written;
+        Written(written);
+    }
+
+    // The one place bytes become part of the buffer, so the ring sees every byte of every line exactly once.
+    private void Written(int count)
+    {
+        _recent?.Append(_bytes.AsSpan(_length, count));
+        _length += count;
     }
 
     private void WriteEscape(char escaped)

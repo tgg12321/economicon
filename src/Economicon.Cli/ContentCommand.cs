@@ -120,6 +120,7 @@ internal static partial class ContentCommand
             values ?? new RuleValueCatalogue([]),
             WorldSettingsDef.Check,
             themes.Load,
+            TheSoundCheck(packs),
             screens.Load);
     }
 

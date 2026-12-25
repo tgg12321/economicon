@@ -171,7 +171,12 @@ public partial class GameHostTests
 
     private sealed class Ticker : IModule, ISystem
     {
+        /// <summary>The store the ticker counts its ticks in, so the world's state hash moves with them.</summary>
+        internal static NamespacedId Counted => new("test:ticks-counted");
+
         internal WorldEvent<long>? Made;
+
+        private TableStore? _counts;
 
         public NamespacedId Id => new("test:ticker");
 
@@ -186,11 +191,15 @@ public partial class GameHostTests
         public void Register(ModuleBuilder builder)
         {
             Made = builder.AddOutboundEventType<long>(Ticked);
-            builder.AddSystem(new SystemDeclaration(Id, SystemPhase.Update, this));
+            _counts = builder.AddTableStore(Counted, rowCount: 1, typeof(long));
+            builder.AddSystem(new SystemDeclaration(Id, SystemPhase.Update, this) { Writes = [Counted] });
         }
 
         public void Run(in SystemContext context)
         {
+            // State that moves with the tick, so a run's state hash is a number two runs can really differ
+            // on (GameHostTests.Sound.cs, the run with sound and the run without).
+            _counts!.Write<long>(0)[0] = context.Tick + 1;
             Made!.Publish(in context, context.Tick * 10);
             Made.Publish(in context, (context.Tick * 10) + 1);
         }

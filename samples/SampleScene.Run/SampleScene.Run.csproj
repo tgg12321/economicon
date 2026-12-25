@@ -40,6 +40,9 @@
     <!-- And the tests that start a run asking for control and drive it with the client that ships: those
          need a real device, so they live in a project of their own (work/m4-control-screenshots, T9). -->
     <InternalsVisibleTo Include="SampleScene.Control.Tests" />
+    <!-- And the tests that crash a real run of it on purpose and read the report it left: those start the
+         program as the owner does and need the words it prints and the thread it was asked to fail on. -->
+    <InternalsVisibleTo Include="Economicon.Quality.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
@@ -58,6 +61,12 @@
     <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <!-- The crash guard a game installs, and the save a crashed run sends the player back to. -->
+    <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
+    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <!-- The engine's public audio API, for the sound, music and bus def types this program registers and the
+         mixer it hands the host when its sound switch is on. -->
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>

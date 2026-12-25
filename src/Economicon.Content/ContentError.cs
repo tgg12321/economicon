@@ -198,6 +198,26 @@ public sealed record ContentError
     public override string ToString() => $"{Where}: {NameOf(Kind)}: {Message}";
 
     /// <summary>
+    /// Whether every one of these faults is a name one pack mentioned twice, which is the one fault a stage
+    /// after it still runs over: the repeat is never applied, so what is left is the set the pack would have
+    /// had without it and every ID it mentioned still answers one whole, resolved def
+    /// (<see cref="ContentLoad"/>, and work/engine-audio/questions.md, A4). Reads the builder, leaving it as
+    /// it was.
+    /// </summary>
+    internal static bool NothingButANameTwice(ImmutableArray<ContentError>.Builder faults)
+    {
+        for (var at = 0; at < faults.Count; at++)
+        {
+            if (faults[at].Kind != ContentErrorKind.DefIdTwiceInPack)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The faults by pack, then by where in that pack they are, then by kind, so one pack set always reports
     /// its faults in one order whatever order they were found in - which is what makes the output of a
     /// loading stage the same on every machine. Drains the builder.

@@ -31,6 +31,9 @@
     <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
+    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>

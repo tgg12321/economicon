@@ -1361,3 +1361,32 @@ stays guarded by the step test either way.
 so in a `--control` run the tools can take an answer a client queued first (pre-existing, narrowed by T11).
 The frame-thread budget is proved on this PC under load; CI does not run that timing on an idle machine, so a
 future regression could show up only as a flake.
+
+## 2026-12-25, merge of goal/held-scenes (with main and m4-frame-bench) into this branch
+
+Both land on main before this goal does, so everything is settled here at once. How each conflict that was not a
+list was settled:
+
+- **The sample's run** (`SampleSceneRun.cs`). `Draw` composes both sides: the crash guard, the log ring, sound and
+  crash-on-purpose of main, and this goal's tools behind the same build switch. The pack order is main's own
+  (`SamplePacks`, which the frame bench reads too) with the tools' two packs after it, so the bench loads no tools.
+  One content load reads materials, bindings, themes and screens, and sounds when the line asked for them. One
+  method starts the simulation for both builds and hands the tools' panel the world where there is a panel.
+- **The sample's command line.** Every option and every refusal of both; `--open-the-tools` is read with the other
+  switches.
+- **Served methods.** Main's four player settings methods (`host:settings`, `host:read-setting`,
+  `host:set-setting`, `host:reset-setting`) are declared as `ConsoleEntry` and registered through the one registry.
+- **`econ content validate`** checks the themes, the sounds and the screens of a set.
+- **Public API files.** The union, less main's `ControlServer` constructor line, whose `ControlMethod` this goal
+  moved to `Economicon.Core`.
+
+What the merge broke without a conflict: `SceneSoundsTests` read the packs of a run with a module list of its own,
+which knew none of the tools' def types. It now reads them with the program's list
+(`SampleSceneRun.TheModulesItsPacksAreReadWith`); its assertions are unchanged. The release-build test project
+references the three assemblies main's sample gained (reports, persistence, audio).
+
+**Looked at it, not only at the tests.** The sample built in Release with and without the tools, in a folder of its
+own: a capture with `--sound --open-the-tools` of the base and the modded scene, and a crash on each of the three
+threads with `--reports`. All ten runs did what they should: the development build loads the sound packs and the
+tools' two packs and draws the tools, the release build loads the sound packs and neither the tools nor their packs,
+and every crash left its report, its log and the save to go back to.

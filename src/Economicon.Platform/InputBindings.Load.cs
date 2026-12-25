@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Economicon.Content;
 using Economicon.Core;
 
@@ -46,6 +47,7 @@ public sealed partial class InputBindings
     {
         ArgumentNullException.ThrowIfNull(faults);
 
+        _asDeclared = [];
         _actions = [];
         _state = [];
         _bindings = [];
@@ -56,7 +58,7 @@ public sealed partial class InputBindings
         }
 
         var reported = faults.Count;
-        var read = new List<(NamespacedId Action, BoundInput Kind, int Code, KeyModifier Modifiers)>();
+        var read = new List<Declared>();
         foreach (var def in defs)
         {
             if (def.Value is InputBindingDef binding
@@ -64,7 +66,7 @@ public sealed partial class InputBindings
                 && TryReadTheInput(def, binding, faults, out var what)
                 && TryReadTheModifiers(def, binding, faults, out var modifiers))
             {
-                read.Add((action, what.Kind, what.Code, modifiers));
+                read.Add(new Declared(action, what.Kind, what.Code, modifiers));
             }
         }
 
@@ -73,25 +75,18 @@ public sealed partial class InputBindings
             return;
         }
 
-        _actions = [.. read.Select(static binding => binding.Action).Distinct().Order()];
-        _state = new Resolved[_actions.Length];
-        _bindings =
-        [
-            .. read.Select(binding => new Binding(
-                Array.BinarySearch(_actions, binding.Action), binding.Kind, binding.Code, binding.Modifiers)),
-        ];
-
-        // The order a frame walks the bindings in: every binding on one input together, the one naming the
-        // most modifiers first, so the longest match held is the first the walk meets. The declared order
-        // of _bindings is left alone, because that is the order a pack wrote and what TryKey answers from.
-        _byInput =
-        [
-            .. Enumerable.Range(0, _bindings.Length).OrderBy(at => _bindings[at].Kind)
-                .ThenBy(at => _bindings[at].Code)
-                .ThenByDescending(at => _bindings[at].ModifierCount)
-                .ThenBy(at => at),
-        ];
+        _asDeclared = [.. read];
+        LayThePlayersKeysOverThePacks();
     }
+
+    /// <summary>
+    /// One binding as a pack declared it, by the action's own ID rather than its place in the table: the
+    /// shape the packs' bindings are kept in between loads, so the player's own keys can be laid over them
+    /// again without loading the content afresh.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Declared(
+        NamespacedId Action, BoundInput Kind, int Code, KeyModifier Modifiers);
 
     // A modifier a def names is one of a closed set, so the fault names the whole set rather than an example.
     private bool TryReadTheModifiers(

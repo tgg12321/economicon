@@ -120,6 +120,9 @@ internal sealed class TableLoad
     /// <summary>What the frames wrote, for a scene that draws the load rather than only costing it.</summary>
     internal UiDrawList DrawList => _list;
 
+    /// <summary>The screen the table is on, for a scene that restyles it or puts more beside the table.</summary>
+    internal WidgetTree Tree => _tree;
+
     /// <summary>The area the tree is laid out in, in logical units.</summary>
     internal (int Width, int Height) Area => (_size.AreaWidth, _size.AreaHeight);
 

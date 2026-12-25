@@ -7,9 +7,13 @@ namespace Economicon.Host;
 
 public sealed partial class GameHost
 {
-    /// <summary>Start a session using the supplied scheduler for the world.</summary>
+    /// <summary>
+    /// Start a session using the supplied scheduler for the world. <paramref name="guard"/> is the crash
+    /// guard a run installed, which the simulation thread tells when the world breaks; a host given none
+    /// keeps a fault for the frame exactly as it did before (<see cref="SimulationDriver"/>).
+    /// </summary>
     public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build,
-        TimeProvider? clock = null, int playerSlot = 0)
+        TimeProvider? clock = null, int playerSlot = 0, Reports.CrashGuard? guard = null)
     {
         RequireOwner();
         ArgumentNullException.ThrowIfNull(build);
@@ -34,7 +38,8 @@ public sealed partial class GameHost
                 Report.RefusedOrders++;
             }
         }, payloadBytes);
-        _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System);
+        _driver = new SimulationDriver(
+            _logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System, guard);
         _commands = commands;
     }
 
@@ -79,6 +84,13 @@ public sealed partial class GameHost
 
     /// <summary>The next tick to run.</summary>
     public long Tick => _driver?.Tick ?? 0;
+
+    /// <summary>
+    /// How many times the simulation has gone round its loop and answered what its client had asked of it.
+    /// A client waiting for an answer bounds its wait by this rather than by the clock: a simulation that
+    /// passed the request by is refusing it, where one that has not passed at all is only short of a core.
+    /// </summary>
+    public long SimulationPasses => _driver?.Passes ?? 0;
 
     /// <summary>The missing turn, or -1.</summary>
     public long WaitingOnTurn => _driver?.WaitingOnTurn ?? -1;

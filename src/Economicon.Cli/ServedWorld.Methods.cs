@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -43,6 +43,10 @@ internal sealed partial class ServedWorld
     {
         RunnableEntry[] overTheRun =
         [
+            new(ServedMethods.ReadSetting, ReadASetting),
+            new(ServedMethods.ResetSetting, ResetASetting),
+            new(ServedMethods.SetSetting, SetASetting),
+            new(ServedMethods.Settings, Settings),
             new(ServedMethods.Stop, Stop),
             new(ServedMethods.FieldImage, FieldImage),
             new(ServedMethods.Query, Query),

@@ -1,3 +1,3 @@
-**Now:** Controls and pictures of a live game are finished; proof the picture stays fast is next
+**Now:** Proof the picture stays fast is finished; Claude's screenshots of a live game are next
 **Health:** on-track
-**Updated:** 2026-12-24T10:40:00Z
+**Updated:** 2026-12-25T07:10:00Z

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.Host;
@@ -8,13 +9,88 @@ namespace Economicon.Host;
 /// <summary>The frame path: one pump, one picture, and the completions it attributes.</summary>
 public sealed partial class GameHost
 {
+    /// <summary>
+    /// The profiler the frame path records its stages in, under the names <see cref="FrameZones"/> gives
+    /// them: set it between frames to see where a frame's CPU time went, and leave it at none - the default -
+    /// for a frame that records nothing. A frame opens its zones on the thread that owns the host, so the
+    /// profiler is that thread's own.
+    /// </summary>
+    public Profiler? Profiler { get; set; }
+
     /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
     public FrameReport NextFrame(Rgba clear)
     {
         RequireOwner();
         _driver?.CheckFault();
-        ForgetTheLastFrame();
-        _pumpStart = Stopwatch.GetTimestamp();
+        using (OpenZone(FrameZones.Pump))
+        {
+            PutAnyPlayerSettingChangeIntoForce();
+            ForgetTheLastFrame();
+            _pumpStart = Stopwatch.GetTimestamp();
+            PumpTheInterface();
+        }
+
+        // Opened and closed by hand rather than with using, because the picture is begun inside this zone and
+        // only a picture that was begun may be ended: a frame that fails before that leaves this zone
+        // unrecorded and the submission below unrun, as it did before the frame recorded anything.
+        var views = OpenZone(FrameZones.Views);
+        BeginPicture(clear);
+        _drawing = true;
+        FrameReport report;
+        try
+        {
+            var frame = new ViewFrame(
+                _renderer, _events.Input, Bindings, Report,
+                DisplayScale,
+                InterfaceScalePercent,
+                PixelSize,
+                WindowUnitSize);
+            foreach (var view in _views)
+            {
+                view.Draw(frame);
+            }
+        }
+        finally
+        {
+            _drawing = false;
+            views.Dispose();
+            report = SubmitThePicture();
+        }
+
+        // After the views, so a sound a view started in answer to this frame's events is in the samples this
+        // frame mixes, and after the picture was submitted, so the GPU works while the frame thread mixes.
+        if (_sounding)
+        {
+            PumpTheSound();
+        }
+
+        AttributeCompletedResponse(report);
+        return report;
+    }
+
+    // Finishes even a partial picture so a failed draw never strands an open command buffer.
+    private FrameReport SubmitThePicture()
+    {
+        using (OpenZone(FrameZones.Submit))
+        {
+            var report = _renderer.EndFrame();
+            Report.Render = report;
+            RecordSubmission(report);
+            // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
+            // which frame the window itself last showed; the report alone can no longer say.
+            _frameShown = report.SubmittedFrame;
+            return report;
+        }
+    }
+
+    // A frame of a host that records nothing opens a zone that holds no ring: closing it does nothing and
+    // neither opening nor closing it reads the clock (Economicon.Core.Zone).
+    private Zone OpenZone(string name) => Profiler is null ? default : Profiler.OpenZone(name);
+
+    // Everything the frame reads before a view draws: the system's events, the input state they make, the
+    // bindings they resolve and the orders a press submits.
+    private void PumpTheInterface()
+    {
         _events.NextFrame();
         var taken = WhatTheInterfaceTook();
         AskTheSystemForText(taken.TextIsBeingTyped);
@@ -33,32 +109,6 @@ public sealed partial class GameHost
         {
             _commands?.SubmitWhatWasPressed(Bindings);
         }
-
-        BeginPicture(clear);
-        _drawing = true;
-        FrameReport report;
-        try
-        {
-            var frame = new ViewFrame(_renderer, _events.Input, Bindings, Report, DisplayScale, PixelSize);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
-        }
-        finally
-        {
-            _drawing = false;
-            // Finish even a partial picture so a failed draw never strands an open command buffer.
-            report = _renderer.EndFrame();
-            Report.Render = report;
-            RecordSubmission(report);
-            // Capturing a view submits a frame of its own and the renderer keeps one report, so remember
-            // which frame the window itself last showed; the report alone can no longer say.
-            _frameShown = report.SubmittedFrame;
-        }
-
-        AttributeCompletedResponse(report);
-        return report;
     }
 
     // The per-frame numbers hold only what this frame did, unlike the totals beside them, so each one starts

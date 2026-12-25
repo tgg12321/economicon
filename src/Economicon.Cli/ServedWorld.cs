@@ -64,6 +64,9 @@ internal sealed partial class ServedWorld : IDisposable
     /// <summary>Where clients reach this world, as the connection file says it.</summary>
     public string Endpoint => _server.Endpoint;
 
+    /// <summary>The token this serve's clients carry (<see cref="ControlServer.Token"/>).</summary>
+    public string Token => _server.Token;
+
     /// <summary>How many clients are connected to this world right now.</summary>
     public int ClientCount => _server.ClientCount;
 

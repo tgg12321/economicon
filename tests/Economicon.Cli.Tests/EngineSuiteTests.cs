@@ -41,6 +41,7 @@ public class EngineSuiteTests
     private const string JobsLoadOnOneThread = "engine:jobs-load-1-thread";
     private const string JobsLoadOnEightThreads = "engine:jobs-load-8-threads";
     private const string FieldImage = "engine:field-image";
+    private const string SoundFrame = "engine:sound-frame";
     private const string SerializeLoad = "engine:serialize-load";
     private const string RulesLoadName = "engine:rules-load";
     private const string ModifierLoadName = "engine:modifier-load";
@@ -390,7 +391,8 @@ public class EngineSuiteTests
                 EngineSuite.WatchLoadNoWatchName, EngineSuite.WatchLoadName, SaveLoad,
                 EngineSuite.SaveRemapName, SpritesLoad, ArtLoad,
                 CoreLoadDebugRun, CoreLoadInvariants, CoreLoadInvariantsOff,
-                EngineSuite.TableLoadName, EngineSuite.ScreenOpenName, EngineSuite.SnapshotDiffName,
+                EngineSuite.TableLoadName, SoundFrame, EngineSuite.ScreenOpenName,
+                EngineSuite.SnapshotDiffName,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));

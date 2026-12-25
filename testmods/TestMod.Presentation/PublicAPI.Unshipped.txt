@@ -6,6 +6,14 @@ TestMod.Presentation.FencePosts.FencePosts(Economicon.Render.IRenderer! renderer
 TestMod.Presentation.FencePosts.IsPending.get -> bool
 TestMod.Presentation.FencePosts.ResizeAsync(float halfHeight) -> System.Threading.Tasks.Task!
 TestMod.Presentation.FencePosts.Shader.get -> Economicon.Render.ShaderDescription!
+TestMod.Presentation.FloorBenchmark
+TestMod.Presentation.FloorBenchmark.CellsDrawnLastFrame.get -> int
+TestMod.Presentation.FloorBenchmark.Dispose() -> void
+TestMod.Presentation.FloorBenchmark.FloorBenchmark() -> void
+TestMod.Presentation.FloorBenchmark.Frames.get -> int
+TestMod.Presentation.FloorBenchmark.LastShownTick.get -> long
+TestMod.Presentation.FloorBenchmark.ReadTheLastPicture(System.Span<byte> picture) -> void
+TestMod.Presentation.FloorBenchmark.Scenario() -> Economicon.Core.BenchmarkScenario!
 TestMod.Presentation.FloorCell
 TestMod.Presentation.FloorCell.FloorCell() -> void
 TestMod.Presentation.FloorCell.Warmth -> float
@@ -79,6 +87,12 @@ TestMod.Presentation.WidgetSign
 TestMod.Presentation.WidgetSign.Dispose() -> void
 TestMod.Presentation.WidgetSign.Paint(int grade, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
 TestMod.Presentation.WidgetSign.WidgetSign(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log) -> void
+const TestMod.Presentation.FloorBenchmark.Cells = 40 -> int
+const TestMod.Presentation.FloorBenchmark.FrameHeight = 1440 -> int
+const TestMod.Presentation.FloorBenchmark.FrameWidth = 2560 -> int
+const TestMod.Presentation.FloorBenchmark.PictureBytes = 14745600 -> int
+const TestMod.Presentation.FloorBenchmark.ScenarioName = "testmod:floor-frame" -> string!
+const TestMod.Presentation.FloorBenchmark.TicksPerSecond = 40 -> int
 const TestMod.Presentation.FloorLedger.ColumnWidth = 32 -> int
 const TestMod.Presentation.FloorLedger.ContainerHeight = 48 -> int
 const TestMod.Presentation.FloorLedger.ContainerPadding = 4 -> int
@@ -182,4 +196,20 @@ TestMod.Presentation.WarmthSparkType.WarmthSparkType() -> void
 static TestMod.Presentation.WarmthSpark.Backing.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WarmthSpark.Line.get -> Economicon.Render.Rgba
 static TestMod.Presentation.WarmthSparkType.Kind.get -> Economicon.Core.NamespacedId
+TestMod.Presentation.FloorSettings
+TestMod.Presentation.FloorSettings.Column.get -> string!
+TestMod.Presentation.FloorSettings.FloorSettings(Economicon.Platform.PlayerSettings! settings) -> void
+TestMod.Presentation.FloorSettings.RowsShown.get -> int
+static TestMod.Presentation.FloorSettings.ColumnId.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.FloorSettings.RowsShownId.get -> Economicon.Core.NamespacedId
 TestMod.Presentation.WarmthBar.Warmest.get -> long
+TestMod.Presentation.WidgetBell
+TestMod.Presentation.WidgetBell.ChimeIn() -> Economicon.Audio.Voice
+TestMod.Presentation.WidgetBell.LoadWhatItRings(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+TestMod.Presentation.WidgetBell.MixTheNextBlock(System.Span<float> block) -> void
+TestMod.Presentation.WidgetBell.Ring() -> Economicon.Audio.Voice
+TestMod.Presentation.WidgetBell.Ringing.get -> int
+TestMod.Presentation.WidgetBell.WidgetBell(Economicon.Content.ContentLookup! packs) -> void
+const TestMod.Presentation.WidgetBell.Voices = 4 -> int
+static TestMod.Presentation.WidgetBell.Bell.get -> Economicon.Core.NamespacedId
+static TestMod.Presentation.WidgetBell.Chime.get -> Economicon.Core.NamespacedId

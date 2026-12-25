@@ -3,6 +3,7 @@
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Reports;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Host;
@@ -31,6 +32,7 @@ internal sealed partial class SimulationDriver : IDisposable
     private int _rejected;
     private long _tick;
     private long _waiting = -1;
+    private long _passes;
 
     private Exception? _fault;
     private bool _observed;
@@ -45,8 +47,9 @@ internal sealed partial class SimulationDriver : IDisposable
     private int _refused;
 
     internal SimulationDriver(JsonLinesLogger logger, int workers, int capacity, int payloadBytes,
-        Func<JobScheduler, SessionPort> build, TimeProvider clock)
+        Func<JobScheduler, SessionPort> build, TimeProvider clock, CrashGuard? guard)
     {
+        _guard = guard;
         _clock = clock;
         _controls = new (int, long)[capacity];
         _orders = new Order[capacity];
@@ -75,14 +78,14 @@ internal sealed partial class SimulationDriver : IDisposable
 
     internal long Tick => Volatile.Read(ref _tick);
     internal long WaitingOnTurn => Volatile.Read(ref _waiting);
+    internal long Passes => Volatile.Read(ref _passes);
 
     internal void CheckFault(bool stopping = false)
     {
         if ((!stopping || !_observed) && Volatile.Read(ref _fault) is { } fault)
         {
             _observed = true;
-            throw new InvalidOperationException(
-                string.Create(CultureInfo.InvariantCulture, $"Simulation failed at tick {Tick}."), fault);
+            throw TheFaultAsTheFrameSeesIt(fault);
         }
     }
 
@@ -314,6 +317,11 @@ internal sealed partial class SimulationDriver : IDisposable
 
                 ApplyPending(ref rate, ref start);
                 AnswerStateHash();
+
+                // Counted once everything the client had queued when this pass began has been answered, so
+                // a client that is waiting can tell a simulation which passed its request by from one that
+                // has not been given a core. Written by this thread alone.
+                Volatile.Write(ref _passes, _passes + 1);
                 if (Volatile.Read(ref _stepping) > 0)
                 {
                     RunAStep(ref start);
@@ -330,7 +338,9 @@ internal sealed partial class SimulationDriver : IDisposable
         }
         catch (Exception cause)
         {
-            Volatile.Write(ref _fault, cause);
+            // The top of the simulation thread. The fault is kept for the frame to find, which is where a
+            // crash guard reports it (SimulationDriver.Crashes).
+            TheWorldBroke(cause);
         }
     }
 }

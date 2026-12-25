@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The example settings screen: the screen a player changes the engine's own settings on - the window mode,
+// the display the window runs on and how large the interface is - written as data, so a game ships it as it
+// stands, copies it into a screen of its own, or lets a mod move, patch and restyle every widget of it
+// (work/window-settings/goal.md, "An example settings screen").
+//
+// This folder is itself the pack root, as the sample's scene pack is: it depends on nothing, because every
+// def type it writes is the engine's own and the settings it reads are declared in the engine's code.
+{
+  "id": "sample.settings",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": []
+}

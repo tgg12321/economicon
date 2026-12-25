@@ -14,6 +14,11 @@ namespace Economicon.Platform;
 /// </summary>
 public sealed partial class InputBindings
 {
+    // Where the player's own keys live, if anywhere: the registry a save writes and a start reads back. A
+    // table made without one has the packs' bindings and nothing else, which every tool and test that never
+    // rebinds anything wants.
+    private readonly PlayerSettings? _player;
+
     private readonly Dictionary<string, int> _keys = Named<Key>(static key => (int)key);
 
     private readonly Dictionary<string, int> _mouseButtons = Named<MouseButton>(static button => (int)button);
@@ -41,9 +46,21 @@ public sealed partial class InputBindings
     // Every binding, in the order the packs declared them, each pointing at its action's index.
     private Binding[] _bindings = [];
 
+    // The same bindings as the packs declared them, before the player's own keys were laid over them: kept
+    // so that a rebinding or a reset rebuilds what a frame walks without loading the content again.
+    private Declared[] _asDeclared = [];
+
     // The same bindings as places in _bindings, gathered by the input they are on and, within an input, the
     // one naming the most modifiers first. Built when the content loads, so a frame walks it as it is.
     private int[] _byInput = [];
+
+    /// <summary>
+    /// Takes the registry a rebinding is kept in, so that <see cref="Rebind"/> is saved with the player's
+    /// other settings and acts again at the next start. With none, the table holds what the packs declared
+    /// and a rebinding is refused.
+    /// </summary>
+    /// <param name="player">The run's player settings, read from the player's folder before the packs load.</param>
+    public InputBindings(PlayerSettings? player = null) => _player = player;
 
     /// <summary>
     /// The def type ID the engine's binding def is registered under: what a def file writes in its
