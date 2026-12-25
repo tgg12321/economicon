@@ -135,7 +135,7 @@
         "T6"
       ],
       "passes": false,
-      "blocked_by": "waits on `window-settings` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T9",
