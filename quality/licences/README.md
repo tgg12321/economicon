@@ -30,3 +30,6 @@ no licence text at all, so the text has to be on record here; see the decision r
 The build's own licence - the engine's and the game's - is the repository's `LICENSE`, which the packing step
 copies to `licences/LICENSE.txt`. It is not recorded here: a repository has one, and copying it would mean
 keeping two in step.
+
+The text is each licence's wording verbatim; the line endings are the repository's, because git normalises
+them on the way in. No licence here asks for its bytes rather than its words.
