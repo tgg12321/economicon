@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 // The look the idle game's screens are drawn in. Every colour, font and spacing on a screen is here and
 // none of them is written in the game's code: a mod that patches one of these styles changes the picture.
 [

@@ -1145,3 +1145,95 @@ Sound, player settings with fullscreen, and crash reports are all on `main` now.
 `work/window-settings/summary.md` and `samples/SettingsScreenPack`. Also in the summaries of `crash-reports` and
 `engine-audio`: how a game installs the crash guard and plays sound; use them only where goal.md asks for it. Tests
 also run on Linux and macOS online, where an open file can still be replaced or removed.
+
+## 2026-12-25 - T8: the settings screen, and the player's choices kept across a restart
+
+The game declares its own settings over the engine's registry and opens a settings screen out of the base
+pack's own files. `PlayerChoices` declares the window size the game offers (`idle:window-size`, three
+desktop sizes, acting at the next start) beside the engine's window mode and interface scale, which it
+declares through `EngineSettings.WhereThereIsNoScreen` because this game draws into no screen of a player's
+choosing. The run now reads the player's file before the host opens, so the window opens at the size the
+last run was left at, and the file is written back when a frame hands a change to it. The player folder is
+`--player-folder <folder>` on the line, or the per-user place the system keeps a game's own files under
+`EconomiconIdleGame`; every test here is handed one of its own.
+
+The keys the player may move live in a pack of their own, `samples/IdleGameKeys` (`idle.keys`), which binds
+the game's five commands to S, A, B, U and R through the engine's `engine:input-binding` def type. The
+screen walks the binding table rather than a list in this game's code, so an action a mod binds a key to
+appears on it with nothing added here.
+
+**What the screen does.** `idle.screens:settings` is a panel of the pack's own layout, theme and wordings:
+the interface size in force with a number field a new one is typed into, the window size and mode each with
+a button that moves it on by one, and one of the rebindable actions with its key and three buttons - the
+next action, the next letter key, and the pack's own key back. A line under them says whether the last
+change acts at once or waits for the next start. Every widget carries the ID its layout entry gave it, and
+all four existing screens gained a button that opens it. The wordings are placeholders, as the other
+screens' are: the owner has approved no text for this game.
+
+**Two engine gaps, fixed in the engine first** (goal.md, *How this goal treats the engine*):
+`EngineSettings.DeclareWhereThereIsNoScreen` declared the two settings a screenless run can hold but gave
+nothing back, so nothing could read the interface scale a frame lays out at; it is now
+`WhereThereIsNoScreen`, which answers an `EngineSettings` whose `Display` says plainly that this run
+declared none. And `GameHost` built its `InputBindings` with no registry, so `Rebind` over a host's table
+was always refused; the constructor now takes the player's registry. Both have their own tests in the
+engine's suites (`WhereThereIsNoScreen_TheSettingsItAnswers_AreTheModeAndTheScaleThePlayerChose`,
+`Display_WhereThereIsNoScreen_SaysNothingDeclaredOne`, `GameHostTests.PlayerRebinding`), and the renamed
+three are the same three tests under the method's new name.
+
+**What was looked at.** The game was started with `--control` on the settings screen and driven by the
+client that ships: `ui:tree` answers all nineteen widgets with their IDs, kinds and wordings; `ui:type` of
+175 into `idle.screens:interface-scale-field` put "Interface size: 175 per cent" on view and laid the screen
+out at it; `ui:click` on `idle.screens:next-window-size` moved it to 1280x720 and said the change waits for
+the next start, and on `idle.screens:next-window-mode` put the window in borderless fullscreen at once. The
+player's file held `economicon:window-mode`, `economicon:interface-scale` and `idle:window-size` afterwards,
+and `econ settings list --folder` read the engine's two of them back from it.
+
+**Evidence.** `scripts/check.ps1`: `GREEN in 949.1s` (build 148.1s, fast tests 195.0s, guard scan 606.0s;
+other programs used 89% of the PC, so the 3s per-test limit was not judged). New tests: 9 in
+`PlayerChoicesTests`, 2 in `PlayerFolderOfTheGameTests` (a folder on the line is used and none on the line
+never reaches beside the program - acceptance 5), 2 in `SettingsSurviveARestartTests` (acceptance 3), 9 in
+`SettingsScreenFromThePackTests` (acceptance 2, including a warmed frame of the screen allocating 0 bytes)
+and 1 in `SettingsNeverReachTheWorldTests` (acceptance 4: two runs of one world, one opened with another
+interface size, window size and key, stand in the same state at tick 6). The second half of acceptance 4 -
+no simulation assembly reaches the registry - is held where it already was, by
+`PresentationArchitectureTests`: `IdleGame` is one of the projects that may reach no presentation assembly,
+and `ThePlayerSettingsRegistry_LivesInAPresentationAssembly` keeps the registry on the other side of that
+line.
+
+**Reasons for this change's notes for review.** `.github/workflows/ci.yml` and `.github/idle-control.ps1`:
+the driven game's step and helper gained a mandatory `-PlayerFolder`, so CI's three runs never read or write
+the player folder of whoever is logged in on the machine. `PublicAPI.Unshipped.txt` of
+`samples/IdleGame.Presentation` (the `PlayerChoices` and `GameScreens.TypeInto` surface and the settings
+readings), `samples/IdleGame.Run`, `src/Economicon.Platform` and `src/Economicon.Host` (the two engine gaps
+above): each is a declared public member this task adds. Three tests of
+`Economicon.Platform.Tests/EngineSettingsTests` are listed as renamed: they are the same three tests under
+the method's new name. `Command_OfTheGame_IsOneOfTheSixAPlayerGives` became
+`...IsOneOfTheElevenAPlayerGives` and `CheckJob_GivesTheRunsTheirOwnSavesAndRunFolders` became
+`...TheirOwnSavesSettingsAndRunFolders`: each names a count this task changes.
+`tests/Economicon.Cli.Tests/ContentValidateLayoutPackTests` and
+`tests/IdleGame.Rendering.Tests/IdleGameRunTests` list the pack's screens and the run's packs, both of which
+this task adds one to. A UTF-8 byte-order mark had been added to `ci.yml` and the three
+`samples/IdleGameScreens/defs` files earlier on this branch; it is stripped, which is also what the
+`-name: check` note was reading.
+
+**Decisions and assumptions.** questions.md A11 (a rebound key is kept by the engine's own rebinding, not by
+a setting per key), A12 (the screen moves an action onto a letter key, because no widget takes a key press
+as a value) and A13 (the window sizes the game offers live in the game's code, because a setting must be
+declared before any pack has been loaded).
+
+**Follow-ups.**
+- No runnable configuration of this game opens a real window: the host renders offscreen, so a window-mode
+  change reaches no window and the owner cannot play by hand as goal.md's *How the owner will check it*
+  describes. Giving it a real window would break T9's headless Linux run, so it needs its own decision.
+- A player who scales the interface far past what the window fits overflows the pack's fixed panel, and a
+  widget pushed under another refuses a click as `covered`. It is true of every screen of this pack, not
+  only the settings one; the pack could put each panel in an `engine:scroll`.
+- A game host that serves control cannot offer the player-settings methods (`host:settings`,
+  `host:read-setting`, `host:set-setting`): they are written in `Economicon.Cli`'s own served world rather
+  than in `DrivenHost` beside `HostControl` and `ScreenControl`, so only `econ serve` has them. A game's own
+  settings are reached through its settings screen's widget tree instead.
+- `econ settings list --folder` lists only the settings the CLI itself declares, so a game's own
+  `idle:window-size` sits in the file it reads without being listed.
+- Typing into a number field appends to what it holds, so a second value typed over the control API
+  concatenates with the first and is refused by the field's range. The engine's own example settings screen
+  behaves the same way.

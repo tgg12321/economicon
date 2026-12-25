@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 // Every line the idle game's screens say. A widget names one of these by ID and this file words it, so a
 // mod that patches a wording, or a pack that adds a language, changes what the player reads.
 //
