@@ -133,7 +133,11 @@ internal sealed partial class FrameLoad
     private static SceneLook TheLookOfTheSampleScene(
         PackSet packs, JsonLinesLog log, InputBindings bindings)
     {
-        IModule[] modules = [new EngineDefsModule(), new SampleModule(), new FrameLoadModule()];
+        // The audio defs too: the sample's packs hold its sounds, though the scene plays none of them.
+        IModule[] modules =
+        [
+            new EngineDefsModule(), new AudioDefsModule(), new SampleModule(), new FrameLoadModule(),
+        ];
         var materials = new PackMaterials();
         var load = ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load);
