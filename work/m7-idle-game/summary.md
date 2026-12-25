@@ -8,7 +8,7 @@
 
 **Before you merge:**
 - Start it in a window, play ten minutes, drag its border, then close and open it again
-- One button on four screens is cut off at the panel's edge; the fix is listed as a follow-up
+- The screens have no margin or backdrop yet, so the heading sits over the workshops; that comes next
 - The speed measuring is still waiting on a quiet hour on this PC with nothing else running
 
 ## Details
@@ -184,10 +184,10 @@ nothing on this PC may show a window, so the live drag is untested here.
 
 ### Follow-ups (not tasks; the goal's own use does not reach them)
 
-- **The clipped button.** The four "ways" buttons of the workshops, market, upgrades and yard screens need
-  520 pixels inside a 420-pixel panel, so the fourth is cut to a 24-pixel stub with its label outside the
-  panel. It is still clickable and Tab reaches it, so nothing is unreachable, but a player sees a sliver
-  where "The yard" should be. This is the one follow-up the owner will see.
+- **The clipped button** was fixed after the review: the fourth button of four screens has a line of its own,
+  and `ScreensFitTheirPanelsTests` finds any widget that runs over the edge of what holds it.
+- **Panels ignore `padding` and `background`.** A column or row takes both in its files and uses neither, so a
+  screen's text starts at the window's edge and the yard shows through it. This is the engine's to fix.
 - The engine reports the pointer as having left only when the window loses the focus; the pointer *leaving*
   the window is not read from SDL, so a screen keeps its hover.
 - The development tools' own buttons act on clicks only; a player at the keyboard alone cannot press them.

@@ -33,9 +33,9 @@ public class ScreensFromThePackTests
     private const int TheRowsOfThePack = 3;
 
     /// <summary>
-    /// What the yard screen holds: the root, the row of buttons and one button per screen it leads back to.
+    /// What the yard screen holds: the root, the column and row its buttons sit in, and one button per screen it leads back to.
     /// </summary>
-    private const int TheWidgetsOfTheYard = 6;
+    private const int TheWidgetsOfTheYard = 7;
 
     /// <summary>Every screen the committed pack declares, which is where a player's commands must be.</summary>
     private static readonly NamespacedId[] TheScreensOfThePack =
@@ -195,7 +195,7 @@ public class ScreensFromThePackTests
         {
             Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:yard"));
 
-            // The root, the row and one button per screen there is to go back to.
+            // The root, the column, the row and one button per screen there is to go back to.
             Assert.That(shown.GetProperty("widgets").GetInt32(), Is.EqualTo(TheWidgetsOfTheYard));
             Assert.That(OpensOf(tree, "idle.screens:yard-to-workshops"), Is.EqualTo("idle.screens:workshops"));
             Assert.That(OpensOf(tree, "idle.screens:yard-to-market"), Is.EqualTo("idle.screens:market"));
