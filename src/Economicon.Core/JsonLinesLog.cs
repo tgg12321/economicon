@@ -31,6 +31,7 @@ public sealed class JsonLinesLog : IDisposable
     private readonly object _gate = new();
     private readonly LogStreamWriter _writer;
     private readonly LineBuffer _lines;
+    private readonly RecentLines? _recent;
     private bool _disposed;
 
     // The context of the thread the log belongs to: what Tick and System set, and what a logger made without
@@ -57,12 +58,24 @@ public sealed class JsonLinesLog : IDisposable
     /// however much a system or a mod has to say. The lines over the limit are dropped and counted.
     /// </summary>
     public JsonLinesLog(Stream output, long world, LogLevel minimumLevel, int linesPerTick)
+        : this(output, world, minimumLevel, linesPerTick, recent: null)
+    {
+    }
+
+    /// <summary>
+    /// The same log, also keeping its most recent lines in <paramref name="recent"/>, which a crash report
+    /// reads: the lines up to a crash are in memory, where a report reaches them without reading back a file
+    /// the log's own writer thread may be in the middle of.
+    /// </summary>
+    public JsonLinesLog(
+        Stream output, long world, LogLevel minimumLevel, int linesPerTick, RecentLines? recent)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(linesPerTick);
 
         _writer = new LogStreamWriter(output);
-        _lines = new LineBuffer(_writer);
+        _recent = recent;
+        _lines = recent is null ? new LineBuffer(_writer) : new LineBuffer(_writer, recent);
         _world = world;
         _minimumLevel = minimumLevel;
         _linesPerTick = linesPerTick;
@@ -315,7 +328,14 @@ public sealed class JsonLinesLog : IDisposable
         _lines.WriteRaw("\",\"message\":\""u8);
     }
 
-    private void EndLine() => _lines.WriteRaw("\"}\n"u8);
+    private void EndLine()
+    {
+        _lines.WriteRaw("\"}\n"u8);
+
+        // After the line's last byte and under the gate, so the ring keeps whole lines and never a piece of
+        // one, whichever thread wrote it.
+        _recent?.LineEnded();
+    }
 
     private static ReadOnlySpan<byte> LevelText(LogLevel level) => level switch
     {

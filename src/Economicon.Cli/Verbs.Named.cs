@@ -65,6 +65,9 @@ internal static partial class Verbs
     /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Sweep => Named("sweep")!;
 
+    /// <summary>The verb <c>econ report</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Report => Named("report")!;
+
     /// <summary>The verb <c>econ settings</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Settings => Named("settings")!;
 }

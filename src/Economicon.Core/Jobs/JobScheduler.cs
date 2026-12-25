@@ -27,6 +27,9 @@ public sealed class JobScheduler : IDisposable
     internal const int SpinRounds = 64;
     internal const int SpinsPerRound = 8;
 
+    /// <summary>Where a failing chunk's thread is kept on the exception (<see cref="ThreadOfTheFailingChunk"/>).</summary>
+    internal const string FailingThreadKey = "Economicon.Jobs.FailingThread";
+
     private readonly Thread[] _workers;
 
     // One call for each caller that is inside Run at this moment. A caller takes a call nobody holds and
@@ -67,6 +70,18 @@ public sealed class JobScheduler : IDisposable
     /// of its chunks' zones must be made for (<see cref="Profiler.ThreadCount"/>).
     /// </summary>
     public int ThreadCount => _workers.Length + 1;
+
+    /// <summary>
+    /// Which of a scheduler's threads ran the chunk whose failure <paramref name="failure"/> is: 0 for the
+    /// thread that made the call and a worker's number otherwise; nothing for an exception no chunk threw.
+    /// A chunk's failure is thrown again on the thread that made the call (<see cref="Run"/>), so this is
+    /// all that is left of where it was raised, which a crash report names.
+    /// </summary>
+    public static int? ThreadOfTheFailingChunk(Exception failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        return failure.Data[FailingThreadKey] as int?;
+    }
 
     /// <summary>
     /// Runs <paramref name="job"/> over <paramref name="count"/> elements cut into chunks of

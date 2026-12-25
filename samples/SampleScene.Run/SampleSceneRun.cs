@@ -10,9 +10,11 @@ using Economicon.DrivenHost;
 using Economicon.Net;
 using Economicon.Platform;
 using Economicon.Render;
+using Economicon.Reports;
 using Economicon.Session;
 using Economicon.Sim;
 using Economicon.UI;
+using Microsoft.Extensions.Logging;
 using SampleBasePack;
 using SampleScene.Presentation;
 
@@ -35,6 +37,25 @@ internal static class SampleSceneRun
     /// <summary>How much glyph coverage one pass may rasterize, in pixels: every digit of a tick in one go.</summary>
     public const int GlyphPixelsPerFrame = 4096;
 
+    /// <summary>
+    /// What the run logs once its packs are open. A crash report's recent log holds it, so whoever reads the
+    /// report sees that the run got its content before it broke.
+    /// </summary>
+    public const string ItsPacksAreOpen = "The sample opened its packs for the ";
+
+    /// <summary>What the run logs once its simulation is advancing, the last step of a start.</summary>
+    public const string ItsSimulationStarted = "The sample started its simulation on seed ";
+
+    /// <summary>
+    /// How many lines the run's log writes while one tick lasts, from every logger and thread together. A
+    /// limit rather than none, because the lines a crash report keeps come out of a ring of a fixed size: a
+    /// tick that said more than this would push the start of the run out of it.
+    /// </summary>
+    private const int LogLinesPerTick = 64;
+
+    // What the run's own logger calls itself in a line, beside the engine's own categories.
+    private const string RunCategory = "sample:run";
+
     // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
     private const int BytesAPixel = 4;
 
@@ -52,6 +73,9 @@ internal static class SampleSceneRun
 
     /// <summary>What the picture is painted over where no figure stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
+
+    /// <summary>The view a run asked to fail on the frame thread fails from.</summary>
+    private static NamespacedId TheFailingView => new("sample:failing-on-purpose");
 
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
     public static string WindowTitle => "Economicon sample scene";
@@ -109,48 +133,56 @@ internal static class SampleSceneRun
     /// capture's scene was not ready in time, in which case the message names what was unfinished or failed.
     /// </exception>
     public static SampleSceneReport Draw(
-        SampleSceneArguments arguments, int frames, TimeSpan longestWait, TextWriter error, string content)
+        SampleSceneArguments arguments,
+        int frames,
+        TimeSpan longestWait,
+        TextWriter error,
+        string content,
+        CrashGuard? guard = null,
+        TheTickTheRunReached? ticks = null,
+        RecentLines? recentLog = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(error);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         RefuseADestinationItCannotWrite(arguments.Capture);
 
-        using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
+        // The log writes to nowhere, as it did before reports existed, and keeps its recent lines in the ring
+        // the run gave its guard: what a report holds of the log came from memory, not from a file on disk.
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information, LogLinesPerTick, recentLog);
+        var logging = log.CreateLogger(RunCategory);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(arguments.Modded, content);
+        logging.Write(LogLevel.Information, ItsPacksAreOpen + "{Variant} scene", arguments.Variant);
 
         // Before the host, so the host goes first and its device stops taking samples before the files the
         // track streams from are closed. Null unless the line asked for sound, and then nothing is loaded,
         // no device is opened and no frame plays anything.
         using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
-        var windowed = arguments.Capture is null;
-        using var host = TheHost(log, arguments, packs, windowed);
+        using var host = TheHost(log, arguments, packs, windowed: arguments.Capture is null);
 
         // After the host, whose bindings the packs' binding defs are read into: which key and which button
         // the scene answers is the packs' business, so the content load is what tells the host.
-        var view = new SceneView(
-            SampleSceneModule.DefaultFigures,
-            PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
-            TheLookOfTheScene(packs, log, host.Bindings, sounds),
-            sounds);
+        var (look, loaded) = TheLookOfTheScene(packs, log, host.Bindings, sounds);
+        var view = TheViewOf(look, sounds);
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
-        var clock = TheClockThatStopsAtTheTick(arguments);
-        host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
+        // What a game tells its crash guard once it has a host and its packs. The guard was installed before
+        // either, so a report written from here on names the tick, the packs and the device as well.
+        TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded);
+        var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
+        var clock = TheClockFor(arguments, crash);
+        TheViewThatFails(host, crash);
+        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard);
+        logging.Write(LogLevel.Information, ItsSimulationStarted + "{Seed}", arguments.Seed);
 
         // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
         // the way a game would, in a window or on the one frame a capture presses it for.
         SceneView.MapTheRecolour(host.Commands);
         StartTheSound(host, sounds);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
-        frame = clock is not { } held
-            ? DrawUntilClosed(host, loading, frame)
-            : arguments.Control is { } runFolder
-                ? ServeUntilStopped(
-                    host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press)
-                : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
+        frame = TheFrameTheRunKeeps(host, view, loading, arguments, clock, frame, longestWait, error);
 
         var report = ReportOf(arguments, content, packs, frames, frame, view, host);
         if (arguments.Capture is { } file && report.Complete)
@@ -161,10 +193,73 @@ internal static class SampleSceneRun
         return report;
     }
 
-    // A capture and a controlled run are both taken at one named tick: the clock stops the simulation
-    // on it, so a client reaches a run that is where its line said and goes nowhere until it is driven.
-    private static CaptureClock? TheClockThatStopsAtTheTick(SampleSceneArguments arguments) =>
-        arguments.Capture is null && arguments.Control is null ? null : new CaptureClock(arguments.Tick);
+    private static SceneView TheViewOf(SceneLook look, SceneSounds? sounds) =>
+        new(SampleSceneModule.DefaultFigures,
+            PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
+            look,
+            sounds);
+
+    // The frame a run ends on: a windowed run draws until its window is closed, a served one until a client
+    // stops it, and a capture keeps the frame after the scene was ready. Which it is was settled by the line.
+    private static FrameReport TheFrameTheRunKeeps(
+        GameHost host,
+        SceneView view,
+        SceneLoadingThread loading,
+        SampleSceneArguments arguments,
+        CaptureClock? clock,
+        FrameReport frame,
+        TimeSpan longestWait,
+        TextWriter error) =>
+        clock is not { } held
+            ? DrawUntilClosed(host, loading, frame)
+            : arguments.Control is { } runFolder
+                ? ServeUntilStopped(
+                    host, view, loading, runFolder, error, frame, longestWait, held, arguments.Press)
+                : TheCapturedFrame(host, view, loading, held, frame, arguments, longestWait);
+
+    // The simulation this run advances, with the guard its thread tells when the world breaks. A run asked
+    // to fail on purpose puts its failure in the advance, which is where the simulation thread and the job
+    // workers of the parallel calls it makes are.
+    private static void StartTheSimulation(
+        GameHost host,
+        SceneView view,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        SampleSceneArguments arguments,
+        CaptureClock? clock,
+        CrashOnPurpose? crash,
+        CrashGuard? guard) =>
+        host.StartSimulation(
+            WorkersFor(crash),
+            16,
+            128,
+            jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock, crash, guard, arguments.Reports),
+            clock,
+            guard: guard);
+
+    // The simulation's threads: one is all the sample's own work needs, and a run asked to fail on a job
+    // worker needs a second, because a chunk can only fail on a worker where there is one to take it.
+    private static int WorkersFor(CrashOnPurpose? crash) => crash?.NeedsAWorker == true ? 2 : 1;
+
+    // A capture and a controlled run are both taken at one named tick: the clock stops the simulation on it,
+    // so a client reaches a run that is where its line said and goes nowhere until it is driven. A run asked
+    // to fail takes none: it has to reach the tick it fails on, and the picture it was going to write is
+    // never written, because the process ends first.
+    private static CaptureClock? TheClockFor(SampleSceneArguments arguments, CrashOnPurpose? crash) =>
+        crash is not null || (arguments.Capture is null && arguments.Control is null)
+            ? null
+            : new CaptureClock(arguments.Tick);
+
+    // Opens the view a run asked to fail on the frame thread fails from, and nothing at all for a run that
+    // was not. Last of the views, so that everything the scene draws is drawn before the frame fails: a
+    // report of a game that crashed with a frame half drawn is what the switch is here to leave.
+    private static void TheViewThatFails(GameHost host, CrashOnPurpose? crash)
+    {
+        if (crash is not null)
+        {
+            host.OpenView(TheFailingView, _ => crash.IfTheFrameWasAskedTo(host.Tick));
+        }
+    }
 
     // Opens the machine's own sound device and starts the track, for a run whose line asked for sound. No
     // device is not a failure: the log says so once and the run goes on drawing in silence.
@@ -273,7 +368,10 @@ internal static class SampleSceneRun
         MetricSampler metrics,
         JobScheduler jobs,
         int seed,
-        CaptureClock? clock)
+        CaptureClock? clock,
+        CrashOnPurpose? crash,
+        CrashGuard? guard,
+        string? reportsFolder)
     {
         var world = new WorldBuilder([new SampleSceneModule()])
         {
@@ -301,23 +399,31 @@ internal static class SampleSceneRun
         // thread that reads the clock exists, so the session the clock follows is in place before its first
         // tick and neither thread shares it with the other.
         clock?.Follows(() => session.Tick);
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+        var advance = crash is null || guard is null || reportsFolder is null
+            ? session.TryAdvance
+            : crash.Instead(
+                () => session.Tick,
+                session.TryAdvance,
+                jobs,
+                () => TheWayBack.SaveIt(world, session, reportsFolder, guard));
+        return new SessionPort(advance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
     // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
     // out of that. The pictures a def names are asked for later, on the view's first frame; the font file is
     // read now, because the layout cannot measure the tick without the face it gives.
-    private static SceneLook TheLookOfTheScene(
+    private static (SceneLook Look, ContentFingerprint Loaded) TheLookOfTheScene(
         PackSet packs, JsonLinesLog log, InputBindings bindings, SceneSounds? sounds)
     {
         IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
+        var defTypes = ModuleDefTypes.Of(modules);
         var materials = new PackMaterials();
         var load = sounds is null
             ? ContentLoad.Of(
-                packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load)
+                packs, defTypes, ModuleRuleValues.Of(modules), materials.Load, bindings.Load)
             : ContentLoad.Of(
-                packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load,
+                packs, defTypes, ModuleRuleValues.Of(modules), materials.Load, bindings.Load,
                 sounds.Load);
         if (!load.Ok)
         {
@@ -339,16 +445,25 @@ internal static class SampleSceneRun
             throw new InvalidOperationException("The sample's font was registered but never read.");
         }
 
-        return new SceneLook(
-            materials,
-            new GlyphSupply(
-                new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
-                fonts,
-                GlyphPixelsPerFrame,
-                log.CreateLogger("engine:text")),
-            registered.Font,
-            face);
+        // The fingerprint of exactly this load: the modules whose def types resolved it, the packs in load
+        // order and the hash of every def that came out, which is what a save or a joining client compares.
+        // No code part: a pack of the sample brings no assembly of its own.
+        var loaded = ContentFingerprint.Of(load, packs, defTypes, FingerprintedModulesOf(modules), []);
+        return (
+            new SceneLook(
+                materials,
+                new GlyphSupply(
+                    new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
+                    fonts,
+                    GlyphPixelsPerFrame,
+                    log.CreateLogger("engine:text")),
+                registered.Font,
+                face),
+            loaded);
     }
+
+    private static FingerprintedModule[] FingerprintedModulesOf(IReadOnlyList<IModule> modules) =>
+        [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))];
 
     // The frame a capture keeps: the one after the scene was ready, not the frame that made it ready. A glyph
     // added to a settled atlas page is drawn from it straight away, so that page's write can reach the GPU
