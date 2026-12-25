@@ -1144,3 +1144,21 @@ ring and never read an answer they did not ask for (a run serving a control clie
 **Follow-up (not a task).** `TimeControls` and `DrivenTicks` still keep their own "is it paused" mirror, so in
 a `--control` run the tools and the control API can disagree until the next click. The adversary noted it;
 this change narrows it (the tools now read only what they asked for) but does not close it.
+
+## 2026-12-25, T12: the held run's guard against a speed change, over a clock that runs
+
+Adversary finding 2. Every test that covered the guard ran on `HeldClock`, where a running host reaches no
+tick either, so deleting `ChangeSpeedTo`'s held-run guard left all of them green. The new
+`ChangeSpeedTo_WhileHeldOverAClockThatRuns_RunsNoTickAndLeavesTheRunHeld` holds a run on `TimeProvider.System`,
+clicks the fastest speed and watches for a tenth of a second, which at that speed is eight of its ticks.
+
+**Evidence.** `pwsh scripts/check.ps1` GREEN in 157.2 s. With the guard (`_pausedAt < 0 &&` in
+`ChangeSpeedTo`) deleted the new test fails on the tick it sees past the one the run was held at, and the five
+`ChangeSpeedTo_WhileHeld_...` cases fail with it on the assertion T11 added that a held run is asked nothing.
+Restored, all thirteen `TimeControlsTests` pass.
+
+The step path's guard is already covered by a test that can fail: deleting the `_pausedAt < 0` throw from
+`StepOneTick` fails `StepOneTick_OfARunThatIsNotHeld_IsRefusedWithTheReason`, checked the same way in this
+session. No second test was needed for it.
+
+No production code changed in this task, so no new notes for review and no decision to record.

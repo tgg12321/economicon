@@ -138,6 +138,33 @@ public class TimeControlsTests
         Assert.That(host.Tick, Is.EqualTo(1));
     }
 
+    // Over a clock that really runs, which is the only clock this can be shown on: on a held clock a running
+    // host reaches no tick either, so a speed that let the run go would look exactly like one that did not
+    // (work/m5-devtools-console/plan.json, T12).
+    [Test]
+    public void ChangeSpeedTo_WhileHeldOverAClockThatRuns_RunsNoTickAndLeavesTheRunHeld()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = HostOfCountedTicks.Started(log, TimeProvider.System);
+        var controls = new TimeControls(host);
+        var heldAt = TheBoundaryAnswered(controls, controls.Pause());
+
+        controls.ChangeSpeedTo(TimeControls.FastestSpeed);
+
+        // A tenth of a second, which at the fastest speed is eight of its ticks: a run let go by the speed
+        // change cannot stay where it was for that long.
+        Assert.That(
+            SpinWait.SpinUntil(() => host.Tick > heldAt, TimeSpan.FromMilliseconds(100)),
+            Is.False,
+            "the run reached a tick past the one it was held at");
+        Assert.Multiple(() =>
+        {
+            Assert.That(controls.Paused, Is.True, "the run was let go by a speed change");
+            Assert.That(controls.Speed, Is.EqualTo(TimeControls.FastestSpeed));
+            Assert.That(host.Tick, Is.EqualTo(heldAt));
+        });
+    }
+
     [TestCase(0)]
     [TestCase(6)]
     public void ChangeSpeedTo_OutsideTheSpeedsTheToolsOffer_IsRefusedAndChangesNothing(int speed)
