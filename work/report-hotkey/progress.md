@@ -135,3 +135,111 @@ existing `ReportOnDisk.FormatVersion` references became `FormatVersionOf(ReportK
   box at that same constant rather than its own number.
 - `econ report list|read` shows a moment report's id and time but none of its own fields yet; T6 adds the
   kind, the note and the ticks, and must stop reading a moment manifest as if it were a crash's.
+
+## 2026-12-25 - T2: collecting a moment's picture, state copy and recent log off the frame thread
+
+A moment's evidence is now gathered across the four threads it comes from, by `MomentBeingCollected` in
+`Economicon.Reports`. The frame selects the picture and starts the window's existing asynchronous capture
+(`PictureSelected`); the capture tells what became of the file on its own thread (`PictureWritten`); the
+simulation copies the world between two ticks and hands the copy over (`StateCopied`); and a thread the host
+keeps for reports writes the save and the log (`CollectTheEvidence`) and then the manifest (`Published`).
+Nothing here starts a thread and no telling waits for another.
+
+The simulation's side of that is `GameHost.QueueStateCopy` / `TryReadStateCopy`, which mirror the state hash
+the driver already answers between ticks (`SimulationDriver.AnswerStateCopy`, beside `AnswerStateHash`). The
+game's own `CopyTheState` runs where a tick runs, so no frame reads a store a tick is changing, and it
+answers a `StateOfTheMoment`: the tick, and a `WriteTheState` that writes the copy later. The report holds
+that copy from the boundary until the save is written and drops it immediately after.
+`MomentReport.TheSaveWritten` and `TheRecentLogWritten` write the two files the report owns; the log comes
+straight off `RecentLines` with no flush of and no wait on `JsonLinesLog`'s writer thread. The manifest now
+names every view the picture drew with the publication each showed, and says how far the save's own tick
+stands past what was drawn (`ticksAfterThePicture`), so no reader can take the save for the state in the
+picture.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 197.8s (build 77.1s, fast tests 111.5s,
+guard scan 9.2s). New tests: `MomentEvidenceTests` (7) - the copy written beside the manifest with its own
+tick, a copy the simulation refused, a save a full disk leaves none of, the ring's lines and range, the lines
+that fell off its front, no private text in them, and a log a full disk leaves none of;
+`MomentBeingCollectedTests` (8) - the whole of one request, a telling that does not wait on another stage,
+the capture finishing before the frame said what it selected, evidence that never comes given up inside its
+wait, a selection no capture was free for, publishing before the evidence is collected refused, the state
+written as it was copied and not as the world went on, and two requests told out of order keeping their own
+evidence; `GameHostTests.MomentEvidence` (3) - the copy taken on the simulation thread at a boundary and read
+once, frames going on while the picture is held and the copy has not come back, and a whole bundle written on
+its own thread while the frames go on, its PNG decoded and its save read. `MomentReportTests` gained two:
+the views and the distance to the save, and a picture that drew no publication naming no distance.
+
+**Looked at, not only tested.** Took the bundle the host end-to-end test writes and read it with the engine's
+own tools: `econ report list --reports <folder> --json` finds it by id and time, and
+`econ report read <id> --reports <folder> --json` gives the manifest word for word - `picture` with
+`frame` 3, `views` and `shownTick`, `save` with its own `tick` and `ticksAfterThePicture`, and the picture
+and save as paths with their byte counts rather than bytes. The PNG decoded to the red the view drew and the
+save held exactly what the copy was taken of. The scratch folder was removed afterwards.
+
+### Decision: how a moment report gets the world's state at a tick boundary (T2, 2026-12-25)
+
+**Surfaces opened this session:** `SimulationDriver.QueueStateHash`/`AnswerStateHash`/`TryReadStateHash`
+(src/Economicon.Host/SimulationDriver.Steps.cs:53, :81, :65) and the pass loop that runs them
+(SimulationDriver.cs:318); `SessionPort` (src/Economicon.Host/SessionPort.cs:6 - four delegates and no world,
+which is how the frame layer names no simulation type); `SnapshotWriter.TrySave`/`WriteTheSaveWaiting`
+(src/Economicon.Persistence/SnapshotWriter.cs:118, :184 - the pooled copy taken on the world's thread and
+compressed on the host's); `SaveWriter.Write` with `SaveContents` (src/Economicon.Persistence/SaveWriter.cs:39,
+SaveContents.cs:12 - snapshot, modules, stores, session, fingerprint); `RunCommand.TheWorldSavedTo`
+(src/Economicon.Cli/RunCommand.cs:219, where a game assembles those five today); and the project graph -
+`Economicon.Host` references Render, Reports and Audio and not Persistence or Sim.
+
+**Options:**
+- *A `CopyTheState` the game hands in, answered between ticks, carrying a `WriteTheState` the report runs
+  later.* The driver already answers a client's question between ticks for the state hash, so the copy is the
+  same shape and the same handshake: ask on the frame thread, answer on the simulation's, read once. The
+  game's delegate is where the world, the session and the fingerprint already are, so a copy is exactly the
+  five things `SaveContents` holds, gathered where `RunCommand.TheWorldSavedTo` gathers them now. The host
+  stays free of `World`, `WorldSnapshot` and `SaveContents`.
+- *Give `Economicon.Host` a reference to `Economicon.Persistence` and let it build the save itself.* The host
+  would then name `World`, `WorldSnapshot` and `SaveContents`, which is the one thing `SessionPort` was built
+  as four delegates to avoid: the frame layer would gain the simulation's persistence for one caller, and
+  every game would be bound to the engine's idea of what a save of its world holds.
+- *Reuse `SnapshotWriter`'s pool as it stands.* It writes a snapshot's own bytes and not a save: no head, no
+  modules, no stores, no session. A report's save has to be an ordinary save (T7 restores it and continues it
+  against its source session, and `econ` reads it through the save path), so the pool would have to grow a
+  second output shape for one caller.
+
+**Chosen:** the first. It is the handshake the driver already has, it keeps the simulation's types out of the
+frame layer, and the copy a game makes is the one it already knows how to make. What it costs: the copying
+itself is a tick's own cost, so a game that copies more than it should slows a tick - the delegate's
+documentation says to copy and nothing else, and `WriteTheState` is where the compressing and the file go. A
+report asks for one copy at a time and `QueueStateCopy` refuses a second while one is being taken or waiting
+to be read, as `QueueStep` refuses a second step.
+
+**Routine choices, one line each.** `PictureOfTheMoment` gained `Views` as a third positional field over an
+`init` property: a record struct cannot carry a field initializer without a parameterless constructor, and
+the declared API records the change either way. The picture's stage waits for two tellings rather than one
+because the frame must start the capture to learn which frame it got, so the capture may finish first - a
+bug the first version had, now covered by
+`PictureWritten_BeforeTheFrameToldWhatItSelected_StillKeepsTheFrameItWasTakenOf`. The save is the one file in
+a bundle not passed through the private-text filter: it is the engine's binary save format, where a
+replacement would find nothing to replace and leave a save no load could read. The note is taken at
+`Published` and not at construction, so the save and the log are written while the player is still typing and
+the typing is never counted as the report's own time (goal.md, *Performance*). The evidence stages share one
+wait rather than each having it over again.
+
+**Notes for review.** `src/Economicon.Reports/PublicAPI.Unshipped.txt` changed: the declared public API, which
+had to record `ViewInThePicture`, `StateOfTheMoment`, `WriteTheState`, `MomentBeingCollected`,
+`MomentReport.TheSaveWritten`/`TheRecentLogWritten` and `PictureOfTheMoment`'s new field.
+`src/Economicon.Host/PublicAPI.Unshipped.txt` changed: the same, for `CopyTheState` and `GameHost`'s
+`QueueStateCopy`/`TryReadStateCopy`.
+
+**Why no test for "no blocking `ReadPixels` or `PictureWrites.Save` on the frame thread".** It holds by the
+assembly graph rather than by a check: `Economicon.Reports` references `Economicon.Core` alone, so nothing in
+the report path can name either, and the only picture a report gets is the one
+`GameHost.TryCaptureFrame` begins asynchronously - which
+`AMomentsBundleIsWrittenOnItsOwnThreadWhileTheFramesGoOn` drives end to end.
+
+**Follow-ups noticed (not tasks).**
+- `HostFrameReport.Shown` holds each view with the publication it drew but is internal, so a game cannot yet
+  fill `PictureOfTheMoment.Views` from a real frame. T4's wiring needs a public reading of it, without
+  allocating per frame.
+- `MomentBeingCollected` bounds nothing: one request at a time, the wait, the retained copy and the log bytes
+  are all T3's, which also owns cancelling and shutdown.
+- `MomentReport.Begun` still makes a directory and reads the machine's facts on whatever thread calls it; T4
+  must call it off the frame thread or move those behind the capture.

@@ -102,6 +102,34 @@ public class MomentBeingCollectedTests
     }
 
     /// <summary>
+    /// The frame starts the capture to learn which frame it got, so the capture may finish before the frame
+    /// has told what it selected. The picture's stage waits for both tellings, whichever lands second, or a
+    /// report would name no frame at all for a picture that is sitting beside its manifest.
+    /// </summary>
+    [Test]
+    public void PictureWritten_BeforeTheFrameToldWhatItSelected_StillKeepsTheFrameItWasTakenOf()
+    {
+        var collecting = ACollection(out var report);
+        File.WriteAllText(report.Picture, "a picture of the moment");
+
+        collecting.PictureWritten(notWritten: null);
+        collecting.StateCopied(AStateAt(9, "the world at tick 9"));
+        var readyBeforeTheFrameTold = collecting.CollectTheEvidence(TimeSpan.Zero);
+        collecting.PictureSelected(APictureOfFrame(91, shownTick: 7));
+        var ready = collecting.CollectTheEvidence(LongEnough);
+        collecting.Published("the till jammed");
+
+        var picture = TheManifestIn(report).GetProperty("picture");
+        Assert.Multiple(() =>
+        {
+            Assert.That(readyBeforeTheFrameTold, Is.False, "one telling of two is not a picture");
+            Assert.That(ready, Is.True);
+            Assert.That(picture.GetProperty("frame").GetInt64(), Is.EqualTo(91));
+            Assert.That(picture.GetProperty("file").GetString(), Is.EqualTo("picture.png"));
+        });
+    }
+
+    /// <summary>
     /// A request whose evidence never arrives is given up within the time it was allowed, rather than
     /// holding the report's thread for a capture or a simulation that will never answer.
     /// </summary>

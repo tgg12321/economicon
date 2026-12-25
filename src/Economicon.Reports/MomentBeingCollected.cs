@@ -26,15 +26,24 @@ namespace Economicon.Reports;
 /// </remarks>
 public sealed class MomentBeingCollected : IDisposable
 {
+    // What the frame selected and what became of the file, in whichever order the two threads tell them.
+    private const int TellingsOfAPicture = 2;
+
     private readonly MomentReport _report;
     private readonly RunFacts _run;
     private readonly MachineFacts _machine;
     private readonly RecentLines? _recentLog;
 
     // One signal a stage, set by the thread that finishes that stage and waited on by the report's own
-    // thread. Two handles rather than a count, so that a wait that runs out can say which stage is missing.
+    // thread. Two handles and not one count, because the picture and the state are told by threads of their
+    // own and either may be the first to finish.
     private readonly ManualResetEventSlim _pictureDone = new(false);
     private readonly ManualResetEventSlim _stateDone = new(false);
+
+    // The frame has to start the capture to learn which frame it got, so the capture may finish before the
+    // frame has told what it selected. Both tellings count towards the picture's stage and whichever lands
+    // second finishes it, or a report would name no frame for a picture sitting beside its manifest.
+    private int _pictureTold;
 
     private PictureOfTheMoment? _picture;
     private string? _pictureNotWritten;
@@ -73,10 +82,10 @@ public sealed class MomentBeingCollected : IDisposable
     public void PictureSelected(PictureOfTheMoment picture)
     {
         _picture = picture;
-        if (picture.NotWritten is not null)
-        {
-            _pictureDone.Set();
-        }
+
+        // A selection that already says why there is no picture is both tellings at once: no capture is
+        // running to tell the other.
+        TheStageOfThePictureTold(picture.NotWritten is null ? 1 : TellingsOfAPicture);
     }
 
     /// <summary>
@@ -86,7 +95,7 @@ public sealed class MomentBeingCollected : IDisposable
     public void PictureWritten(string? notWritten)
     {
         _pictureNotWritten = notWritten;
-        _pictureDone.Set();
+        TheStageOfThePictureTold(1);
     }
 
     /// <summary>
@@ -107,6 +116,11 @@ public sealed class MomentBeingCollected : IDisposable
     /// </summary>
     public bool CollectTheEvidence(TimeSpan wait)
     {
+        if (_collected is not null)
+        {
+            return true;
+        }
+
         var until = Environment.TickCount64 + (long)wait.TotalMilliseconds;
         if (!_pictureDone.Wait(wait) || !_stateDone.Wait(Left(until)))
         {
@@ -118,7 +132,7 @@ public sealed class MomentBeingCollected : IDisposable
             Note = string.Empty,
             Run = _run,
             Machine = _machine,
-            Picture = _picture is { } selected ? selected with { NotWritten = selected.NotWritten ?? _pictureNotWritten } : null,
+            Picture = ThePictureCollected(),
             Save = _report.TheSaveWritten(_state),
             RecentLog = _recentLog is { } ring ? _report.TheRecentLogWritten(ring, Left(until)) : null,
         };
@@ -157,6 +171,21 @@ public sealed class MomentBeingCollected : IDisposable
     {
         _pictureDone.Dispose();
         _stateDone.Dispose();
+    }
+
+    // What the frame selected, with what became of its file: the selection's own reason stands where it had
+    // one, because a request no capture was free for never started a file to fail.
+    private PictureOfTheMoment? ThePictureCollected() =>
+        _picture is { } selected
+            ? selected with { NotWritten = selected.NotWritten ?? _pictureNotWritten }
+            : null;
+
+    private void TheStageOfThePictureTold(int tellings)
+    {
+        if (Interlocked.Add(ref _pictureTold, tellings) >= TellingsOfAPicture)
+        {
+            _pictureDone.Set();
+        }
     }
 
     // What is left of the whole wait, so the stages share it rather than each having it over again.

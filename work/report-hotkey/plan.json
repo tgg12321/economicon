@@ -35,7 +35,7 @@
         "The manifest of a report whose save tick is newer than the shown publication tick says so, naming both and the views the picture drew, and never labels the save as the state drawn"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
