@@ -862,3 +862,13 @@ already listed before this task (T1).
   one for the screen's chart and one for the report.
 - The theme names no icons, so a style that asked for one would fail the run by design (`NoIconIsAsked`).
   Themed icons are a feature nothing in the goal needs.
+
+**A test host crashed on one gate run, and on none of the eight after it.** The gate that ran as this task
+closed reported `Test host process crashed` with no project named and no assertion behind it, at 25% foreign
+load. It names no project because the gate runs the whole solution in one `dotnet test` and deletes its
+results directory afterwards, so nothing of the crash survives to read. The same fast pass was green before
+it and twice after it, and the two projects that open a GPU device - `IdleGame.Rendering.Tests` and
+`IdleGame.Run.Tests` - ran green three rounds each on their own (28 and 71 tests). The 5-minute hang timeout
+was not reached: the pass took 67.6 s. So it is neither a hang nor a failing test, and nothing in this task
+reproduces it. It goes on the list T4 opened for the owner, beside the busy-PC flakes: if it returns, the
+gate would have to keep its results directory on a crash for anyone to find out where.
