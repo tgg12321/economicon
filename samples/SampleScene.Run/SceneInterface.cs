@@ -6,7 +6,7 @@ namespace SampleScene.Run;
 
 /// <summary>
 /// The libraries this run draws the engine's own interface out of, which travel together because one read of
-/// the packs fills them and one reload fills them again (<see cref="PresentationReloadOverTheScene"/>).
+/// the packs fills them and one reload of those packs fills them again.
 /// </summary>
 /// <param name="Screens">The screens and widgets the packs declare, built into a tree when one is opened.</param>
 /// <param name="Themes">The themes and styles those screens are drawn in.</param>

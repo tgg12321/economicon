@@ -10,12 +10,12 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The sample's own sources, minus the three files that reach the tools, which is exactly what its
+    <!-- The sample's own sources, minus the files that reach the tools, which is exactly what its
          project leaves out when EconomiconDevelopmentTools is off, and minus its entry point, which a test
          assembly has one of already. Linked rather than referenced: a project reference would bring the
          development build next door, and then the assembly this is about would be in the output. -->
     <Compile Include="../../samples/SampleScene.Run/*.cs"
-             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/ToolsDefs.cs;../../samples/SampleScene.Run/ToolsDefsModule.cs"
+             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/PresentationReloadOverTheScene.cs;../../samples/SampleScene.Run/ToolsDefs.cs;../../samples/SampleScene.Run/ToolsDefsModule.cs"
              LinkBase="SampleScene.Run" />
     <!-- The control wiring the sample compiles into itself, for the same reason it does. -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
