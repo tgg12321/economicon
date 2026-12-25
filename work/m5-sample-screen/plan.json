@@ -33,7 +33,9 @@
         "The list's rows come from a view model the sample's own tier L module publishes: after a publication whose values moved, the next tree shows the moved values, and the sample's presentation side holds no rows of its own.",
         "`econ content validate` on the pack exits 0 and names every widget and binding the file added, with its file and line."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -45,7 +47,9 @@
         "A tooltip declared in the file opens when the pointer rests over the widget it belongs to, shows with its text in the first tree begun after the pointer moved, and is gone from the tree once the pointer leaves.",
         "A text field declared in the file takes typed text by ID and reports its text, its caret and its selection in the next tree."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -58,7 +62,9 @@
         "Scrolling the table by ID moves its first visible row, and pressing a column header by ID sorts by that column and reverses the order on a second press, each shown in the next tree.",
         "A warmed frame of the screen at reduced size allocates exactly 0 bytes on the frame thread while the table scrolls, sorts and takes a publication whose rows changed, measured with the engine's allocation helper, in a fast test."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -69,7 +75,9 @@
         "The layout file declares a line chart bound to a published value; after a run of publications the tree shows the chart's series with one point per publication, never the same tick twice, and axis labels over the values it holds.",
         "Pointing at the chart by ID shows a note of the exact values of the nearest point in the first tree begun after the pointer moved, and the warmed frame still allocates 0 bytes at reduced size with the chart on the screen."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -82,8 +90,11 @@
         "At a player scale of 1.25 the tree reflows: the test names at least one widget whose logical bounds or line breaks differ from the unscaled layout, while the tree still holds the same widgets with the same IDs.",
         "The program takes the size and the player scale on its command line and refuses a size or a scale it cannot draw with its own message and exit code, with a test for each refusal."
       ],
-      "depends": ["T3", "T5"],
-      "passes": false,
+      "depends": [
+        "T3",
+        "T5"
+      ],
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -96,7 +107,10 @@
         "CI runs every capture and its comparison on Windows x64, Linux x64 and macOS ARM64, uploading each picture, frame report, command output and comparison result including after a failure, and a test over the workflow proves each step is there and fails on the program's own exit code.",
         "A deliberate move of one widget by a few pixels, with no reference and no tolerance touched, turns the comparison red on each of the three systems, shown by a recorded run."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6",
+        "T11"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -109,7 +123,9 @@
         "The modded screen's picture matches a committed reference per system, captured and compared in CI beside the base cases, and a change to the mod's colours turns that comparison red while the base comparison stays green.",
         "`econ content validate` on the pack and the mod together exits 0 and names each of the mod's changes against the mod's own file and line, while the mod on its own exits 1 on a missing dependency."
       ],
-      "depends": ["T7"],
+      "depends": [
+        "T7"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -122,7 +138,10 @@
         "A probe that answers an input against the frame already in flight rather than the one after it turns these tests red.",
         "CI drives the five over the control API on Windows x64, Linux x64 and macOS ARM64, keeping the client's output and the trees it read as artifacts, and a test over the workflow proves the steps are there."
       ],
-      "depends": ["T3", "T4"],
+      "depends": [
+        "T3",
+        "T4"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -134,7 +153,23 @@
         "The published binary and the regular-runtime build write the same report for the same specification, compared as bytes over the fields that hold no measured time.",
         "The NativeAOT job publishes and runs it with warnings as errors and no pipe after the command, and a test over the workflow proves those steps are there."
       ],
-      "depends": ["T8"],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Draw the screen's text: carry its glyphs to the GPU on every frame the run draws",
+      "acceptance": [
+        "A capture of the sample screen holds the text its widgets say: a test over the written picture finds pixels of the foreground colour inside the heading, a button and a table cell, and turns red when the glyphs stop being carried.",
+        "The run rasterizes and uploads the glyphs its frames ask for, reporting none still pending and no page still waiting for the GPU in its own report, and says so rather than drawing a screen that is quietly missing its words.",
+        "A warmed frame still allocates no bytes with the glyph work in place, shown at reduced size by the existing allocation test."
+      ],
+      "depends": [
+        "T6"
+      ],
       "passes": false,
       "blocked_by": null
     }

@@ -759,3 +759,123 @@ condition.
   the way a line chart's now is. Nothing in this goal puts a bar chart on the screen.
 - The chart's series take their colours from the layout file rather than the theme, so T8's mod patches the
   widget and not the style to recolour them.
+
+## 2026-12-24, T6: one layout at every size, and the player's scale on the command line
+
+**What changed.** The sample's program now takes the display's scale and the player's scale on its command
+line and lays the screen out at the two multiplied; the screen holds one layout at the three sizes the goal
+names and reflows when the player scales the interface up.
+
+- `SampleScreenArguments` takes `--display-scale <whole number or numerator/denominator>` and
+  `--player-scale <percentage>`, and exposes the one `Scale` they make. Each is refused on its own terms,
+  and a picture too small to hold one logical unit at the scale asked for is refused where the two meet.
+- `ScreenView.Draw` and `.Frame` take a `UiScale`; `DrawnScreen` is built with the run's scale and both lays
+  out and draws at it. The run's draw list is now sized from the screen's own logical height rather than the
+  1080 the layout file is written in, because a scale below 1 gives the picture more logical units and so
+  more table rows to lay out.
+- The run's report carries `"scale": "4/3"`, which is what lets a picture be named after the case that drew
+  it (T7).
+- `samplescreen:body` is written with no width of its own, so the screen's root stretches it to the screen.
+  Without that the column kept 1920 units whatever the screen was, and nothing below it reflowed at all.
+- `TooltipType.WriteState` reports the box a note is really drawn in. A tooltip is laid out against the
+  screen rather than by the container holding it, so the rectangle the tree keeps for it is not where it
+  stands: an agent could read that a note was shown but never where, nor how big its layout file's padding
+  made it (.claude/rules/visibility.md). One engine fix with its own engine test, as goal.md's *Approach*
+  asks, never in the sample.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 275.2s (build 57.7s, fast tests 207.4s,
+guard scan 10.0s). New tests: `SampleScreenSizeTests` (four), `SampleScreenFailureTests`
+`Run_WithASizeOrAScaleItCannotDraw_SaysSoBeforeItLoadsAnything` (four cases) and
+`Run_WithAPictureTooSmallToHoldOneLogicalUnitAtItsScale_SaysSoBeforeItLoadsAnything`,
+`SampleScreenArgumentsTests` `Parse_OfADisplayScaleAndAPlayerScale_GivesTheOneScaleTheyMakeTogether` (five
+cases) and `Parse_WithNoScaleAsked_...`, ten more refusal cases, and
+`TooltipWidgetTests.Take_AnOpenTooltip_ReportsTheBoxItIsReallyDrawnIn`. The whole of
+`Economicon.UI.Tests` stayed green (1703 tests).
+
+**Each acceptance item against the test that proves it.**
+
+1. *Same tree at the three sizes.* `LayOut_AtTheThreeSupportedSizes_HoldsTheSameWidgetsInTheSameOrderUnderTheSameHolders`
+   compares the widget index, ID, holder and kind of every widget, read off the tree copy the control API
+   answers with, at 1920x1080 scale 1, 2560x1440 scale 4/3 and 3840x2160 scale 2.
+2. *Bounds within one pixel, red when the layout file moves a widget.*
+   `LayOut_AtTheThreeSupportedSizes_PutsEveryWidgetWithinOnePixelOfTheSameLogicalBox` takes the farthest any
+   one edge of any one widget is apart between two of the three; they in fact agree exactly, because all
+   three are the same number of logical units across and nothing in them rounds.
+   `LayOut_AtTheSizeTheLayoutFileIsWrittenIn_BoxesEveryWidgetWhereThatFileSays` freezes the whole layout in
+   `SampleScreenLayout.verified.txt`. Both halves were shown by hand: widening the step button from 320 to
+   324 in the layout file turned it red naming that widget (`'samplescreen:step 0,48 320x72' but the test
+   produced '...324x72'`), and moving the step note's left padding from 12 to 20 turned it red on the note's
+   own box (`380x33` became `388x33`). Both were reverted.
+3. *Reflow at a player scale of 1.25.* `LayOut_AtAPlayerScaleOfOneAndAQuarter_ReflowsTheScreenAndKeepsEveryWidget`
+   names the heading and the first tab, both of which are boxed differently, while the shape of the tree is
+   unchanged. Eight widgets reflow in all: the screen itself, the column, the heading, the toolbar, the
+   tabs, the first tab and the two notes.
+4. *The command line, and a refusal for each.* The parse tests above and the four exit-code tests through
+   `Program.Run`, each `ExitCode.UsageError` with its own message and the usage line, before a device, a
+   world or a frame costs anything.
+
+**What was looked at, not only the tests.** Four captures through the program itself, read back as JSON and
+as pictures:
+
+| case | asked | scale | widgets | sprites | rows drawn |
+|------|-------|-------|---------|---------|------------|
+| 1080p | 1920x1080 | 1/1 | 16 | 112 | 31 |
+| 1440p | 2560x1440, display 4/3 | 4/3 | 16 | 112 | 31 |
+| 4K | 3840x2160, display 2 | 2/1 | 16 | 113 | 31 |
+| player 1.25 | 1920x1080, player 125 | 5/4 | 16 | 90 | 25 |
+
+The first two are the same frame sprite for sprite. The 4K one draws one sprite more and two line segments
+fewer: the chart's series are reduced to the pixel columns of their plot, which is twice as wide in pixels at
+that scale, so what is drawn differs where the layout does not. That is why T7 keeps a reference per size
+case rather than one reference scaled. The player case draws 25 table rows instead of 31, because the screen
+is 864 logical units tall instead of 1080: the reflow is visible in the picture as well as in the tree.
+
+### Decision: where the sample's reflow stops, and why no share was added to the layout file (T6, 2026-12-24)
+
+Recorded in full as assumption A5 in questions.md, marked for the owner. In short: a layout file can say how
+wide and how high a widget is and nothing else, so the column holding the screen follows the screen's width
+but the fixed-width list, table and chart inside the first tab are cut off rather than shrunk at a player
+scale above 1. `WidgetLayout.Grow` and `WidgetLayout.Shrink` exist in the engine and are reachable only from
+code (`src/Economicon.Cli/LayoutLoad.cs` sets them; `ScreenLibrary.TheBox` reads only `width` and `height`
+from a file, and `StyleDef` has no share either). `work/m5-layout-files/questions.md` A6 left that out on
+purpose and handed it to the style classes of `m5-themes-text`, so deciding here where a share is written
+would settle another goal's open design question from inside this one.
+
+**Routine choices**, one line each:
+- *Two options rather than one combined scale.* Chose them because the engine's own `UiScale.Of` takes the
+  two apart and each then gets the refusal it deserves; recorded as A4 because the alternative was real.
+- *A ratio rather than a float for the display scale.* Chose it because the float that means 4/3 cannot be
+  typed and the one that can be typed does not mean 4/3 (`UiScale` reads a reported float back as a ratio of
+  at most a thousandth, so 1.333 would be 1333/1000).
+- *The display scale is never below 1.* Chose it because no display scales a screen down, and that floor
+  with the player's own 50 percent is what bounds the logical screen a run has to lay out at all.
+- *A golden file for the layout rather than a table of boxes in the test.* Chose it because the repo already
+  freezes formats this way (`Economicon.Testing.Golden`) and a diff of one line names the widget that moved.
+- *The tolerance comparison kept beside the golden.* Chose to keep both because the acceptance asks for two
+  different things: that the three sizes agree, and that the file's own numbers are frozen.
+- *The pointer helper moved to `ScreenFrames`.* Chose to move rather than copy it, because the command
+  fixture already had it and a near-duplicate is what the code-quality rule warns against.
+
+**Notes for review the change added**, with the reason for each:
+- `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt`: `ScreenView.Frame` now takes a `UiScale`
+  (its one caller is the run's own frame) and `ScreenView.Draw` has an overload taking one beside the
+  unscaled one, which is the pair `WidgetTree.LayOut` itself has and which seventeen existing tests use.
+- `tests/SampleScreen.Run.Tests/SampleScreenLayout.verified.txt`: a new golden, checked line by line against
+  the layout file before it was committed, and shown to turn red on a size and on a padding.
+
+**Follow-ups noticed** (not tasks, except the one that became T11):
+- **T11, a new task:** the sample draws no text at all. A capture of the screen holds eight colours - the
+  panel greys and the chart's two series - and not one glyph pixel, at every size. The frames build their
+  glyph runs (46 of them) but nothing ever rasterizes or uploads them: `GlyphSupply.Rasterize` and
+  `TextDrawer.SendGlyphsToTheGpu` are never called, and the run's own render report says `uploadedBytes: 0`
+  and `texturesLoaded: 0`. `src/Economicon.Cli/UiScene.cs` shows the sequence a scene needs
+  (`DrawOneFrame` then a glyph pass, until nothing is pending). It earns a task because *The screen runs ...
+  with synthetic data* is not met by a screen with no words on it, and because T7's reference pictures would
+  be captured from a textless screen and have to be taken again. T7 now depends on it; nothing else in an
+  existing task changed.
+- A tab header's own padding (`headerPadding`) is still not readable from the tree: it insets a label inside
+  the tabs widget rather than boxing a widget of its own, so the layout golden cannot catch a change to it.
+  T7's reference pictures will.
+- The setup of `SampleScreenTreeTests`, `SampleScreenChartTests`, `SampleScreenTableTests`,
+  `SampleScreenCommandTests` and now `SampleScreenSizeTests` is the same forty lines five times over. Worth
+  one fixture base or one helper; nothing in this goal is wrong without it.

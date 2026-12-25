@@ -74,6 +74,52 @@ public sealed class SampleScreenFailureTests
         });
     }
 
+    /// <summary>
+    /// A size or a scale the run cannot draw is refused by the program itself, with its own message and its
+    /// own code, before a device, a world or a frame costs anything: a picture 4,096 pixels on a side is the
+    /// largest every supported GPU takes as a texture, a display never scales a screen down, the player's
+    /// own range is the engine's, and a picture at a scale too large for it holds no whole logical unit to
+    /// lay a screen out in.
+    /// </summary>
+    [TestCase("--size", "8192x1080", "--size")]
+    [TestCase("--display-scale", "1/2", "--display-scale")]
+    [TestCase("--player-scale", "400", "--player-scale")]
+    [TestCase("--player-scale", "40", "--player-scale")]
+    public void Run_WithASizeOrAScaleItCannotDraw_SaysSoBeforeItLoadsAnything(
+        string option, string value, string says)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(["--window", option, value], output, error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.UsageError));
+            Assert.That(error.ToString(), Does.Contain(says).And.Contain(SampleScreenArguments.Usage));
+            Assert.That(output.ToString(), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Run_WithAPictureTooSmallToHoldOneLogicalUnitAtItsScale_SaysSoBeforeItLoadsAnything()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(["--window", "--size", "1x1", "--display-scale", "2"], output, error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.UsageError));
+            Assert.That(
+                error.ToString(),
+                Does.Contain("1x1").And.Contain("2/1").And.Contain("logical unit")
+                    .And.Contain(SampleScreenArguments.Usage));
+            Assert.That(output.ToString(), Is.Empty);
+        });
+    }
+
     [Test]
     public void Run_CapturingToAFolder_SaysSoAndDrawsNothing()
     {

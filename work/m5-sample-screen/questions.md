@@ -79,3 +79,54 @@ reasoning are in the decision record in progress.md (T4).
 
 **To change it later:** the store, the publication and the view model's writer would change together; the
 layout file, the table and the bound list would not.
+
+## A4 (T6, 2026-12-24): The run is told the display's scale and the player's scale apart
+**Question:** The program has to be run at 1920x1080 scaling nothing, at 2560x1440 scaling by 4/3 and at
+3840x2160 scaling by 2, and again with a player scale of 1.25. How does a command line say that?
+
+**Options:**
+- *One combined scale, written as an exact ratio.* The three cases become `1`, `4/3` and `2` and the player
+  case `5/4`, because a player scale of 1.25 on a display that scales nothing is exactly the scale 5/4. One
+  option, one parser. Against it: the run could never tell a 3x display from a player at 300 percent, and the
+  engine's own range for the player's multiplier (50 to 300 percent) would have nothing to hold.
+- *The two apart: a display scale as a ratio and a player scale as a percentage.* This is what
+  `UiScale.Of(float, int)` already takes, and each gets the refusal it deserves: a display never scales a
+  screen down, a player's percentage is the engine's own range. The ratio is written out rather than taken as
+  a float, because a display 4/3 of the way up reaches a game as 1.3333334f and a command line cannot write
+  that back; 1.333 would read as 1333/1000 and lay the screen out a pixel out in places.
+- *A float for the display scale.* Refused: the float that means 4/3 cannot be typed, and the one that can be
+  typed does not mean 4/3.
+
+**Chosen:** the second, as `--display-scale <whole number or numerator/denominator>` and
+`--player-scale <percentage>`. The one scale a frame uses is the two multiplied, in its lowest terms, and the
+report carries it as `"scale": "4/3"` so a picture can be named after the case that drew it (T7 needs that).
+
+**To change it later:** the two options, the one computed `Scale` they make and the `scale` field of the run's
+report. Nothing in the screen or the engine reads them apart.
+
+## A5 (T6, 2026-12-24): Owner review: the screen keeps its own size when the player scales the interface up
+**Question:** At a player scale of 1.25 the screen has 1536 by 864 logical units instead of 1920 by 1080. The
+column holding everything now follows the screen's width, so the heading, the toolbar and the tabs reflow with
+it. The list, the table and the chart inside the first tab are written at fixed widths adding to 1920, and the
+column is written 1080 tall, so the right-hand chart and the bottom of the screen are cut off instead of
+shrinking to fit. Should this goal make the screen shrink its content?
+
+**Options:**
+- *Leave it: reflow as far as the layout file can say it, and record the limit.* A layout file today can say
+  only how wide and how high a widget is. Whether a widget shares the space its container has left over or is
+  short of (`WidgetLayout.Grow` and `WidgetLayout.Shrink`) is reachable only from code, and `m5-layout-files`
+  decided on purpose to leave it out and hand it to the style classes of `m5-themes-text` (its A6). Taking
+  that decision back inside this goal would settle another goal's open design question from here.
+- *Add `grow` and `shrink` to the widget def now and give the screen's containers their shares.* The screen
+  would then shrink to fit at any player scale. It pre-empts the style-class design above, and a pack that
+  wrote the shares on the widget would have to be rewritten if they land on a style class instead.
+- *Have the sample's own code set the shares.* Refused outright: the layout would stop being data, which is
+  the one thing this sample exists to show.
+
+**Chosen:** the first. The screen reflows as far as data can say it today, the limit is recorded here, and the
+decision about where a share is written stays with the goal that owns it. What the owner sees meanwhile: at a
+player scale above 1 the picture is right down the left and top and cut off on the right and at the bottom.
+
+**To change it later:** two fields on `WidgetDef`, two lines in `ScreenLibrary.TheBox`, and a share on each
+container of the sample's layout file. Nothing already written would have to change at 1920 by 1080, because
+a share only bites where a container has space left over or is short of it.

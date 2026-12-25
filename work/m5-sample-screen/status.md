@@ -1,3 +1,3 @@
-**Now:** The screen now charts a published value, with a note of the exact readings; 5 of 10 steps done
-**Health:** on-track
-**Updated:** 2026-12-25T04:05:00Z
+**Now:** The screen looks the same at three sizes; found it shows no words yet, so that is next
+**Health:** slowed
+**Updated:** 2026-12-25T05:12:52Z
