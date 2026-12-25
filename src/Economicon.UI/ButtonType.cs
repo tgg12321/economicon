@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Core;
 using Economicon.Render;
 
 namespace Economicon.UI;
@@ -55,13 +56,19 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 
     protected internal override bool GivesACommand => true;
 
+    protected internal override bool OpensAScreen => true;
+
     protected internal override bool CanBeTurnedOff => true;
 
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
-        return new ButtonWidget(written.Text ?? "", face, pixelSize) { Enabled = written.TurnedOff is not { Truth: true } };
+        return new ButtonWidget(written.Text ?? "", face, pixelSize)
+        {
+            Enabled = written.TurnedOff is not { Truth: true },
+            Opens = written.Opens is null ? null : new NamespacedId(written.Opens),
+        };
     }
 
     protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
@@ -87,6 +94,13 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         if (tree.StateOf<ButtonWidget>(widget).Submits is { } command)
         {
             state.Write("command", command);
+        }
+
+        // Where a press would take the player: an agent reads a screen as a tree and has no other way to see
+        // it (.claude/rules/visibility.md).
+        if (tree.StateOf<ButtonWidget>(widget).Opens is { } screen)
+        {
+            state.Write("opens", screen.ToString());
         }
     }
 

@@ -324,6 +324,13 @@ public abstract class WidgetType
     protected internal virtual bool GivesACommand => false;
 
     /// <summary>
+    /// Whether a press on a widget of this kind opens the screen a layout file named on it
+    /// (<see cref="WidgetDef.Opens"/>), which is what a button answers. A file naming a screen on a kind that
+    /// answers false is a fault of the pack.
+    /// </summary>
+    protected internal virtual bool OpensAScreen => false;
+
+    /// <summary>
     /// Binds the state of one widget of this kind to the view model property and command the layout file
     /// wrote on it, by handing that state to <paramref name="binding"/>. Called once per widget as a screen is
     /// built, never on a frame, and only after a load that reported nothing, so the names it carries are names

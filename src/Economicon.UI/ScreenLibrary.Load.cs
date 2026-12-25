@@ -29,6 +29,8 @@ public sealed partial class ScreenLibrary
 
     private const string CommandField = "command";
 
+    private const string OpensField = "opens";
+
     private const string WidthField = "width";
 
     private const string HeightField = "height";
@@ -167,6 +169,7 @@ public sealed partial class ScreenLibrary
             ? (NamespacedId?)null
             : TheId(def, BelongsToField, written.BelongsTo, faults);
         var said = written.Says is null ? (NamespacedId?)null : TheId(def, SaysField, written.Says, faults);
+        var opens = written.Opens is null ? (NamespacedId?)null : TheId(def, OpensField, written.Opens, faults);
         if (faults.Count > reported)
         {
             return null;
@@ -187,6 +190,7 @@ public sealed partial class ScreenLibrary
         ReportABoxNoTreeCanLayOut(asWritten);
         ReportAWidgetSayingTwoThings(asWritten);
         ReportAWidgetThatCannotBeTurnedOff(def, kind, written, faults);
+        ReportAKindNoPressReaches(def, kind, written, faults);
 
         // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
         // can be asked. Containers have no kind object at all and read nothing.
@@ -203,6 +207,7 @@ public sealed partial class ScreenLibrary
                 Holder = holder,
                 BelongsTo = about,
                 Said = said,
+                Opens = opens,
                 Written = written,
             };
     }
@@ -224,6 +229,25 @@ public sealed partial class ScreenLibrary
             ContentErrorKind.FieldTheWidgetKindHasNot,
             $"A widget of kind '{_types.IdOfKind(kind)}' is on whenever the screen shows it, so it is "
                 + $"written with no '{TurnedOffField}'."));
+    }
+
+    // A press is what opens the screen a widget names, so a kind no press reaches opens nothing. Reported
+    // beside the kind's own reading of what was written, as a command named on a kind that gives none is
+    // (ScreenLibrary.Bindings): both say the same thing about a field the kind has not.
+    private void ReportAKindNoPressReaches(
+        BoundDef def, int kind, WidgetDef written, List<ContentError> faults)
+    {
+        if (written.Opens is null || (_types.TypeOf(kind)?.OpensAScreen ?? false))
+        {
+            return;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(OpensField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.FieldTheWidgetKindHasNot,
+            $"A press on a widget of kind '{_types.IdOfKind(kind)}' opens no screen, so it is written "
+                + $"with no '{OpensField}'."));
     }
 
     // A kind that says something about another widget is the only one a 'belongsTo' means anything to.
@@ -290,64 +314,6 @@ public sealed partial class ScreenLibrary
         return default;
     }
 
-    // A widget is on a screen a screen def of the same load declares and is held by a widget of that same
-    // screen: without either it is on no screen anything can open, and the ID named is almost always a typo
-    // for one that is there.
-    private static void ReportScreensAndHoldersThatAreNotThere(
-        Dictionary<NamespacedId, BoundScreen> declared,
-        List<(BoundDef Def, PackWidget Widget)> widgets,
-        Dictionary<NamespacedId, PackWidget> named,
-        List<ContentError> faults)
-    {
-        foreach (var (def, widget) in widgets)
-        {
-            if (!declared.ContainsKey(widget.Screen))
-            {
-                faults.Add(Fault(
-                    def.WhereOf(ScreenField) ?? def.Where,
-                    def.Id,
-                    ContentErrorKind.ScreenNotDeclared,
-                    $"'{widget.Screen}' is no screen any pack of this load declares."));
-            }
-
-            if (widget.Holder is { } holder)
-            {
-                ReportAWidgetThatIsNotThere(def, widget, named, holder, HolderField, "held by", faults);
-            }
-
-            if (widget.BelongsTo is { } about)
-            {
-                ReportAWidgetThatIsNotThere(def, widget, named, about, BelongsToField, "about", faults);
-            }
-        }
-    }
-
-    // The holder and the widget a tooltip is about are both widgets of the same screen, named by ID, so one
-    // check serves them: <paramref name="role"/> is what the named widget is to this one.
-    private static void ReportAWidgetThatIsNotThere(
-        BoundDef def,
-        PackWidget widget,
-        Dictionary<NamespacedId, PackWidget> named,
-        NamespacedId id,
-        string field,
-        string role,
-        List<ContentError> faults)
-    {
-        var message = named.GetValueOrDefault(id) switch
-        {
-            null => $"'{id}' is no widget any pack of this load declares.",
-            { Screen: var on } when !on.Equals(widget.Screen) =>
-                $"'{id}' is a widget of screen '{on}', and a widget is {role} one of its own screen, "
-                    + $"which is '{widget.Screen}'.",
-            _ => null,
-        };
-
-        if (message is not null)
-        {
-            faults.Add(Fault(
-                def.WhereOf(field) ?? def.Where, def.Id, ContentErrorKind.WidgetNotOnTheScreen, message));
-        }
-    }
 
     // The load's widgets by the ID their def was written under, and its screens by theirs, so a screen of
     // thousands of widgets costs no more per widget to check than a small one

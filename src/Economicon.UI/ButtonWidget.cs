@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.UI;
 
 /// <summary>
@@ -23,4 +25,11 @@ public sealed class ButtonWidget
     /// each button submits without a screen repeating the name.
     /// </summary>
     public string? Submits { get; internal set; }
+
+    /// <summary>
+    /// The screen a press on this button opens, as the layout file named it (<see cref="WidgetDef.Opens"/>),
+    /// or null for a button that opens none. A host reads it off the button a press landed on and opens that
+    /// screen; nothing here opens anything, because which bindings the next screen gets is the host's.
+    /// </summary>
+    public NamespacedId? Opens { get; init; }
 }

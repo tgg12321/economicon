@@ -101,6 +101,15 @@ public record WidgetDef
     public string? Command { get; init; }
 
     /// <summary>
+    /// The <c>pack:name</c> of the screen a press on this widget opens, for a kind a press reaches, or
+    /// nothing for a widget that opens none. It is what lets a pack with no code of its own add a screen and
+    /// reach it: the screen is one a screen def of the same load declares, and a host reads this off the
+    /// widget a press landed on and opens it (<see cref="ButtonWidget.Opens"/>). Text rather than a
+    /// reference, because a screen def is addressed by its own ID and the loader resolves no reference for it.
+    /// </summary>
+    public string? Opens { get; init; }
+
+    /// <summary>
     /// What a kind that shows a strip of headers says on each of them, in strip order, which is what
     /// <c>engine:tabs</c> reads: one header per child it holds and shows one of.
     /// </summary>

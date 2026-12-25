@@ -106,6 +106,8 @@ Economicon.UI.ButtonWidget.ButtonWidget(string! label, Economicon.UI.IFontFace! 
 Economicon.UI.ButtonWidget.Enabled.get -> bool
 Economicon.UI.ButtonWidget.Enabled.set -> void
 Economicon.UI.ButtonWidget.Label.get -> Economicon.UI.TextWidget!
+Economicon.UI.ButtonWidget.Opens.get -> Economicon.Core.NamespacedId?
+Economicon.UI.ButtonWidget.Opens.init -> void
 Economicon.UI.ButtonWidget.Submits.get -> string?
 Economicon.UI.CaretStep
 Economicon.UI.CaretStep.Left = 0 -> Economicon.UI.CaretStep
@@ -1117,6 +1119,7 @@ virtual Economicon.UI.WidgetType.IsEnabled(Economicon.UI.WidgetTree! tree, int w
 virtual Economicon.UI.WidgetType.MakeStale(Economicon.UI.WidgetTree! tree, int widget) -> void
 virtual Economicon.UI.WidgetType.Navigate(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.NavigationAction action) -> bool
 virtual Economicon.UI.WidgetType.Noted(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.TooltipWidget! note) -> void
+virtual Economicon.UI.WidgetType.OpensAScreen.get -> bool
 virtual Economicon.UI.WidgetType.RowsOf(Economicon.UI.WidgetTree! tree, int widget) -> Economicon.UI.WidgetRows
 virtual Economicon.UI.WidgetType.Scrolls(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.SortableColumns(Economicon.UI.WidgetTree! tree, int widget) -> int
@@ -1788,6 +1791,8 @@ Economicon.UI.WidgetDef.HeaderHeight.get -> Economicon.UI.PixelsDef?
 Economicon.UI.WidgetDef.HeaderHeight.init -> void
 Economicon.UI.WidgetDef.HeaderPadding.get -> Economicon.UI.PixelsDef?
 Economicon.UI.WidgetDef.HeaderPadding.init -> void
+Economicon.UI.WidgetDef.Opens.get -> string?
+Economicon.UI.WidgetDef.Opens.init -> void
 Economicon.UI.WidgetDef.Headers.get -> System.Collections.Generic.IReadOnlyList<string!>?
 Economicon.UI.WidgetDef.Headers.init -> void
 Economicon.UI.WidgetDef.Height.get -> Economicon.UI.PixelsDef?
