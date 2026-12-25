@@ -121,11 +121,17 @@ internal sealed class ProfilerPanel
     internal void PageBack() => _wantedFrom = int.Max(_from - StateQueries.RowsAPage, 0);
 
     /// <summary>
-    /// Asks the run for what the last click wanted. Called by whoever owns the channel, on a frame where
-    /// nothing is outstanding, so a click is never lost to a plot being answered.
+    /// Asks the run for what the last click wanted, where the one channel is free to carry it. A frame whose
+    /// channel still holds another tool's query leaves the click where it is and asks it on a later frame,
+    /// so a click is never lost to a plot being answered.
     /// </summary>
     internal void AskWhatWasClicked()
     {
+        if (_queries.Waiting)
+        {
+            return;
+        }
+
         var from = _wantedFrom!.Value;
         _wantedFrom = null;
         if (!_queries.Ask(TheSystems, from) && _queries.Refusal is { } refused)
@@ -152,7 +158,10 @@ internal sealed class ProfilerPanel
 
         if (!_queries.ReadWhatTheRunAnswered())
         {
-            if (_queries.Refusal is not { } refused)
+            // A refusal with the query still outstanding is not of this ask: somebody else's was refused,
+            // and giving the profiler's query up here would leave the channel carrying an answer no tool is
+            // waiting for, as the plots' reading guards against too (MetricPlots.ReadWhatTheRunAnswered).
+            if (_queries.Refusal is not { } refused || _queries.Waiting)
             {
                 return false;
             }

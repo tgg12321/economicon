@@ -179,7 +179,7 @@
         "The comment on the ask block in ToolsView.Plots.cs says what the code now does."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

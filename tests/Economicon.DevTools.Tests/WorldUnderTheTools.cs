@@ -26,8 +26,24 @@ namespace Economicon.DevTools.Tests;
 /// </remarks>
 internal sealed class WorldUnderTheTools : IDisposable
 {
+    // The button that adds a plot of whatever series is standing in the plots' field.
+    private const string AddTheTypedPlot = "economicon.devtools:plot-add";
+
     /// <summary>The table store the inspector pages through, as many rows as the goal names.</summary>
     internal const int RowsOfTheLedger = 1_000_000;
+
+    /// <summary>Ticks enough for every plot of the screen to hold points of its own.</summary>
+    private const int TicksWithEveryPlotOpen = 24;
+
+    /// <summary>Frames enough for every plot to have taken its turn over the one channel the run answers on.</summary>
+    private const int FramesForEveryPlot = 4 * ToolsScreen.MostPlots;
+
+    /// <summary>
+    /// How long one click may wait for its turn over that channel, drawing frames meanwhile. Measured in
+    /// time and not in frames: a frame of the tools costs microseconds while the thread that answers wakes
+    /// in its own time, so a frame count says nothing about how long the run has had.
+    /// </summary>
+    private const int MillisecondsAClickMayWaitForItsTurn = 2_000;
 
     /// <summary>What the world's one entity holds in its component, which the inspector shows.</summary>
     internal const long WhatTheEntityHolds = 7;
@@ -48,6 +64,16 @@ internal sealed class WorldUnderTheTools : IDisposable
     private readonly JobScheduler _jobs;
     private readonly MemoryStream _written = new();
     private readonly HeldClock _clock = new();
+
+    // Whether the run may write an answer now. A real simulation answers between two ticks and takes as long
+    // as the answer costs, so a test that needs a query to be in flight while it clicks holds this shut
+    // rather than racing the simulation thread.
+    private readonly ManualResetEventSlim _answering = new(initialState: true);
+
+    // Whether the run is sitting at that gate now, written by the simulation thread as it reaches it. A test
+    // that wants the one state channel busy waits on this and not on the tools' own flag: the tools ask
+    // again on the same frame they read an answer, so their flag is set whether or not a query is in flight.
+    private int _holdingAnAnswer;
     private readonly bool _plotting;
     private readonly int _extraSystems;
     private readonly GameHost _host;
@@ -223,6 +249,140 @@ internal sealed class WorldUnderTheTools : IDisposable
     internal void Click(string id) => Assert.That(
         this.Screen.ClickAndGiveWhatIsBound(id, atMilliseconds: 0), Is.EqualTo(InputRefusal.None), id);
 
+    /// <summary>
+    /// Leaves the run where a game's simulation is busy answering: frames are drawn until the thread that
+    /// writes an answer is caught holding one, so the one state channel stays busy for whatever the tools
+    /// are asked next. Let go by <see cref="LetTheRunAnswer"/>, which the fixture also does as it goes down.
+    /// </summary>
+    internal void HoldTheRunWithAQueryInFlight()
+    {
+        _answering.Reset();
+        Assert.That(
+            this.FramesUntil(() => Volatile.Read(ref _holdingAnAnswer) != 0),
+            Is.True,
+            "the run was caught with a query of the tools' it has not answered");
+    }
+
+    /// <summary>Draws frames until one of the tools has asked the run and is waiting for the answer.</summary>
+    internal void FramesUntilAQueryIsInFlight() => Assert.That(
+        this.FramesUntil(() => this.Queries.Waiting),
+        Is.True,
+        "a tool asked the run and is waiting for the answer");
+
+    /// <summary>
+    /// Lets the run write the answer it is holding and waits until it has written it. Waited on and not left
+    /// to the next frames: the simulation thread wakes in its own time, and a test that went on drawing
+    /// frames meanwhile would read what it holds before the run had had any time at all.
+    /// </summary>
+    internal void LetTheRunAnswer()
+    {
+        var written = this.AnswersTheRunHasWritten;
+        _answering.Set();
+        Assert.That(
+            SpinWait.SpinUntil(
+                () => this.AnswersTheRunHasWritten > written, MillisecondsAClickMayWaitForItsTurn),
+            Is.True,
+            "the run wrote the answer it was holding");
+    }
+
+    /// <summary>
+    /// Draws frames until the one state channel carries no refusal, and answers the refusal it carries then,
+    /// which is null where an answer took the last one with it.
+    /// </summary>
+    internal string? FramesUntilTheChannelHasNoRefusal()
+    {
+        _ = this.FramesUntil(() => this.Queries.Refusal is null);
+        return this.Queries.Refusal;
+    }
+
+    /// <summary>
+    /// Adds a plot of every series the world holds, which leaves every one of them asking the run for its
+    /// newest page again on every frame and so makes the one state channel busy for whatever a developer
+    /// clicks next. The points themselves take ticks (<see cref="RunTicks"/>); a plot polls without them.
+    /// </summary>
+    internal void AddAPlotOfEverySeries()
+    {
+        for (var plot = 1; plot <= ToolsScreen.MostPlots; plot++)
+        {
+            this.TypeTheSeries(CountingModule.Series(plot));
+            this.Click(AddTheTypedPlot);
+        }
+
+        this.Frames(2);
+    }
+
+    /// <summary>
+    /// Runs the ticks and draws the frames that fill every open plot with points of its own, which is what a
+    /// developer watching them has done before the frames anyone measures.
+    /// </summary>
+    internal void FillEveryPlot()
+    {
+        this.RunTicks(TicksWithEveryPlotOpen);
+        this.Frames(FramesForEveryPlot);
+    }
+
+    /// <summary>
+    /// Clicks <paramref name="id"/> <paramref name="clicks"/> times, answering what <paramref name="shows"/>
+    /// showed after each of them. Each click is waited out by what it changed on the screen and not by the
+    /// channel falling idle, because with a plot open the channel never does
+    /// (<see cref="FramesUntilTheRunHasAnswered"/> would wait for ever).
+    /// </summary>
+    /// <param name="id">The <c>pack:name</c> of the widget to click.</param>
+    /// <param name="shows">The <c>pack:name</c> of the text widget whose answer each click moves.</param>
+    /// <param name="clicks">How many times to click it.</param>
+    internal string[] ClickedOverAndOver(string id, string shows, int clicks)
+    {
+        var showed = new string[clicks];
+        for (var click = 0; click < clicks; click++)
+        {
+            showed[click] = this.ClickAndWaitForWhatItShowsMoves(id, shows);
+        }
+
+        return showed;
+    }
+
+    /// <summary>
+    /// Draws frames until what <paramref name="shows"/> shows is no longer <paramref name="before"/>, and
+    /// answers what it shows then. A click the channel has no room for yet is what these tests are of, so
+    /// the wait is generous: it is bounded only so a dropped click fails a test rather than hanging it.
+    /// </summary>
+    /// <param name="shows">The <c>pack:name</c> of the text widget to watch.</param>
+    /// <param name="before">What it showed before, which it is waited on to move off.</param>
+    internal string FramesUntilWhatItShowsMoves(string shows, string before)
+    {
+        _ = this.FramesUntil(
+            () => !string.Equals(this.WhatItShows(shows), before, StringComparison.Ordinal));
+        return this.WhatItShows(shows);
+    }
+
+    // Frames drawn until what the test is waiting for has happened, or until the run has had the time any of
+    // these waits gives it. Answers whether it happened.
+    private bool FramesUntil(Func<bool> happened)
+    {
+        this.Frame();
+        return happened() || SpinWait.SpinUntil(
+            () =>
+            {
+                this.Frame();
+                return happened();
+            },
+            MillisecondsAClickMayWaitForItsTurn);
+    }
+
+    /// <summary>
+    /// Clicks <paramref name="id"/> and draws frames until what <paramref name="shows"/> shows has moved,
+    /// answering what it shows then. Unlike <see cref="ClickAndWaitForTheAnswer"/> this waits on the screen
+    /// and not on the channel falling idle, which is what a click made with a plot open has to do.
+    /// </summary>
+    /// <param name="id">The <c>pack:name</c> of the widget to click.</param>
+    /// <param name="shows">The <c>pack:name</c> of the text widget the click moves.</param>
+    internal string ClickAndWaitForWhatItShowsMoves(string id, string shows)
+    {
+        var before = this.WhatItShows(shows);
+        this.Click(id);
+        return this.FramesUntilWhatItShowsMoves(shows, before);
+    }
+
     /// <summary>Draws <paramref name="frames"/> frames of the tools with the run standing where it is.</summary>
     /// <param name="frames">How many frames.</param>
     internal void Frames(int frames)
@@ -378,12 +538,15 @@ internal sealed class WorldUnderTheTools : IDisposable
 
     public void Dispose()
     {
+        // Before the host: a run held mid-answer would never see the stop it is asked for.
+        _answering.Set();
         _driven?.Dispose();
         _host?.Dispose();
         _jobs.Dispose();
         _metrics.Dispose();
         _log.Dispose();
         _written.Dispose();
+        _answering.Dispose();
     }
 
     // The host the tools open over, with the world bound to it the way a game's composition code binds it:
@@ -425,6 +588,15 @@ internal sealed class WorldUnderTheTools : IDisposable
         // answers, and it allocates nothing itself.
         void WriteWhatTheWorldHolds(StateQuery query, StatePage page, Stream output)
         {
+            // Read and not waited on where nothing is holding the answers: waiting on a set event allocates
+            // nothing, but the allocation tests here count every byte this thread takes.
+            if (!_answering.IsSet)
+            {
+                Volatile.Write(ref _holdingAnAnswer, 1);
+                _answering.Wait();
+                Volatile.Write(ref _holdingAnAnswer, 0);
+            }
+
             WorldStateJson.Write(world, query, page, output);
             Volatile.Write(ref _answersTheRunHasWritten, _answersTheRunHasWritten + 1);
             Volatile.Write(ref _bytesWhenTheRunLastAnswered, GC.GetAllocatedBytesForCurrentThread());

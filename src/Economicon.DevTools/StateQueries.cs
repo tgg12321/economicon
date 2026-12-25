@@ -163,7 +163,7 @@ public sealed class StateQueries
     /// Takes whatever the run has answered the query the tools are waiting on, and answers whether an answer
     /// arrived. A frame with nothing outstanding reads nothing. A world that refused the query, and an
     /// answer past <see cref="MostAnswerBytes"/>, leave <see cref="Refusal"/> and no answer, and another
-    /// query may be asked either way.
+    /// query may be asked either way; an answer that did arrive clears whatever <see cref="Refusal"/> held.
     /// </summary>
     public bool ReadWhatTheRunAnswered()
     {
@@ -191,6 +191,11 @@ public sealed class StateQueries
             answer.CopyTo(_answer);
             _answerLength = answer.Length;
             AnsweredAt = tick;
+
+            // The channel carries one refusal at a time, as it carries one query: an answer arriving means
+            // the asking that was refused is over, so the reason goes with it rather than standing on the
+            // channel for whichever tool reads next.
+            Refusal = null;
             return true;
         }
         catch (ArgumentException refused)

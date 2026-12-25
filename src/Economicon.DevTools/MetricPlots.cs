@@ -194,7 +194,10 @@ internal sealed partial class MetricPlots
         var plot = _waitingOn;
         if (!_queries.ReadWhatTheRunAnswered())
         {
-            if (_queries.Refusal is null)
+            // A refusal with the query still outstanding is not of this plot: the ask that was refused was
+            // somebody else's, and dropping the plot's query here would leave the channel carrying an answer
+            // no tool is waiting for.
+            if (_queries.Refusal is null || _queries.Waiting)
             {
                 return;
             }

@@ -1139,3 +1139,75 @@ forms, and a served world answered `metrics`, `systems` and `metric/idle:coins` 
 `economicon.devtools:profiler-systems` and `economicon.devtools:plot-32` validates with no faults, and
 `grep -rni testmod src/ packs/` finds nothing. All thirteen guard-scan notes check out, including the four
 merged `RestyledToolsTests` and A16's four removed `FrameZones` API lines.
+
+## 2026-12-25, T11: a click on the inspector or the profiler waits its turn over the one state channel
+
+**What changed.** The tools share one state channel and a plot asks it again on every frame, so a click
+landed on a busy channel far more often than not and was thrown away: `Inspector.AskWhatWasClicked` and
+`ProfilerPanel.AskWhatWasClicked` cleared the click they were holding and then asked, and the ask was refused
+with "The run has not answered the last query yet." Both now check the channel first and keep the click where
+it is, so it goes out on the first frame the channel is free (`Inspector.cs:122`, `ProfilerPanel.cs:127`).
+Three further holes in the same path, all in how a refusal travels:
+
+- `StateQueries.ReadWhatTheRunAnswered` left `Refusal` standing after an answer arrived; only a later
+  successful `Ask` cleared it. An answer now takes the reason with it (`StateQueries.cs:194`).
+- `MetricPlots.ReadWhatTheRunAnswered` read any refusal as the answer to its own ask and gave up its
+  outstanding query (`_waitingOn = NoPlot`) while the channel still said one was asked, leaving an answer on
+  the channel that the inspector then read as its own. A refusal with the query still outstanding is somebody
+  else's and is now ignored (`MetricPlots.cs:197`).
+- `ProfilerPanel.ReadWhatTheRunAnswered` had the same defect (`Waiting = false` on another ask's refusal) and
+  got the same guard (`ProfilerPanel.cs:167`).
+
+`Inspector.cs` went over the 400-line limit with the guard in it, so the answer reading moved to
+`Inspector.Answers.cs`, the split `MetricPlots`/`MetricPlots.Answers.cs` already uses: the first file holds
+the state, the asking and the reading, the second which listing a shape lands in and how each line is
+written. No behaviour changed in the move.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 158.4s` (build 10.6s, fast tests 141.9s,
+guard scan 5.8s), no new notes for review. The new fixture is
+`tests/Economicon.DevTools.Tests/ClicksWhileThePlotsPollTests.cs`, seven tests, each about a second:
+
+| Test | Reverting | Result |
+|------|-----------|--------|
+| `AClickOnTheInspector_WithAQueryStillInFlight_...` | the guard in `Inspector.AskWhatWasClicked` | red 3 of 3 runs |
+| `AClickOnTheProfiler_WithAQueryStillInFlight_...` | the guard in `ProfilerPanel.AskWhatWasClicked` | red 3 of 3 runs |
+| `AnAnswerTheRunWrote_AfterAnAskTheBusyChannelTurnedAway_TakesThatRefusalWithIt` | `Refusal = null` on a read | red 5 of 5 runs |
+| `APlotsQueryStillInFlight_WithARefusalLeftOnTheChannel_IsKeptRatherThanGivenUp` | `|| _queries.Waiting` in `MetricPlots` | red 5 of 5 runs |
+| `TheProfilersQueryStillInFlight_WithARefusalLeftOnTheChannel_IsKeptRatherThanGivenUp` | the same in `ProfilerPanel` | red 3 of 3 runs |
+| `ClickingOnThroughTheInspector_WithEveryPlotPollingTheRun_AnswersEveryClick` | 40 clicks with 32 plots polling | green; see below |
+| `ClickingOnThroughTheProfiler_WithEveryPlotPollingTheRun_AnswersEveryClick` | 40 clicks with 32 plots polling | green; red under the panel mutation |
+
+`EveryToolOpenAllocationTests` now adds the 32 plots **first** and clicks the inspector and the profiler
+afterwards, which is what the acceptance asked for and what a developer actually does; the warmed frame still
+allocates 0 bytes on the thread that draws it.
+
+**What I looked at.** The tools driven over the control API by widget ID (`ui:click` on
+`economicon.devtools:inspector-open`, `inspector-forward` and `profiler-systems-button` with 32 plots
+polling): every click answered `"refusal":"none"`, the inspector page went to
+`testinspect:ledger: 0 to 15 of 1000000, next 16` with its sixteen rows behind their row numbers, and plots 1
+and 32 held 10 points each. With 32 plots open a click takes several frames to get its turn (one plot
+answer's round trip), which is the waiting the fix is for; nothing is dropped.
+
+### Decision: how a test makes the one state channel busy on purpose (T11, 2026-12-25)
+**Options:** (a) click many times with 32 plots polling and count the clicks that show the busy refusal -
+what the reviewer did, and what the first *Done when* use is, but it is a race: of 40 inspector clicks this PC
+dropped 0 where the reviewer's dropped 12, 7 and 5, so the test is green on the broken code here. (b) hold the
+run inside the fixture's own state writer until the test lets it go, so a query is provably in flight while
+the click lands. (c) reach into `MetricPlots`/`Inspector` private state from the test.
+**Sources:** the experiment: five runs of each test with each fix reverted one at a time (table above). (a)
+alone caught two of the five mutations; (b) catches each of them 3 to 5 runs out of 3 to 5. (c) is barred by
+.claude/rules/tests.md, which tests observable behaviour through the public surface.
+**Chosen:** (b) for the five tests that pin the mechanism, with (a) kept as the two tests over the goal's own
+use. The hold is a `ManualResetEventSlim` the fixture's `writeState` waits on, read and not waited on while it
+is set so the allocation tests still count zero on that thread. Waits are bounded in milliseconds, not in
+frames: a frame of the tools costs microseconds while the thread that answers wakes in its own time, and the
+frame-bounded first version was green 1 run in 5 on broken code for exactly that reason.
+
+**Follow-ups noticed.**
+- `Inspector.ReadWhatTheRunAnswered` still shows another ask's refusal as its own page for a frame. It gives
+  nothing up (it has no flag of its own to clear) and recovers on the next read, so this is wording on screen
+  for one frame, not a lost query.
+- `tests/Economicon.Host.Tests` `AskingAndReadingAStateQueryEveryFrameAllocatesNothingOnTheFrameThread` timed
+  out once ("The simulation answered no query in a thousand frames") on a run where other programs used 82%
+  of this PC, and passed 3 of 3 immediately after and in the following whole gate. It bounds the wait in
+  frames rather than in time, which is the same trap the decision above records; worth bounding in time.

@@ -71,7 +71,9 @@ internal sealed partial class ToolsView
         // Asked after the answer is read and before the values are written, so that a click refused on the
         // spot - a text that names no state, a game that answers none - says why on this frame and not the
         // next one. A developer's click goes before a plot's poll, and the inspector's before the
-        // profiler's, so neither tool loses a click to the other being answered.
+        // profiler's. Every one of these asks nothing while the channel still carries a query: a plot is
+        // asked again on every frame, so a click would otherwise land on a busy channel and be lost rather
+        // than waiting its turn. Each asker checks the channel itself and keeps what it was going to ask.
         if (_inspector.WantsAnAnswer)
         {
             _inspector.AskWhatWasClicked();

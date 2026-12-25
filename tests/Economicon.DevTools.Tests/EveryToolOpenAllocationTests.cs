@@ -25,18 +25,13 @@ public class EveryToolOpenAllocationTests
     private const string InspectorOpen = "economicon.devtools:inspector-open";
     private const string InspectorForward = "economicon.devtools:inspector-forward";
     private const string InspectorRows = "economicon.devtools:inspector-rows";
-    private const string PlotAdd = "economicon.devtools:plot-add";
+    private const string InspectorPage = "economicon.devtools:inspector-page";
     private const string ProfileSystems = "economicon.devtools:profiler-systems-button";
     private const string ProfilerSystems = "economicon.devtools:profiler-systems";
+    private const string ProfilerPage = "economicon.devtools:profiler-page";
 
     private const int WarmUpFrames = 40;
     private const int MeasuredFrames = 200;
-
-    /// <summary>Ticks enough for every plot to hold points of its own before the frames are counted.</summary>
-    private const int TicksWithEveryPlotOpen = 24;
-
-    /// <summary>Frames enough for the plots to have taken their turns over the one channel the run answers on.</summary>
-    private const int FramesForEveryPlot = 4 * ToolsScreen.MostPlots;
 
     /// <summary>
     /// What one answer may cost the thread that writes it. Writing a page of a metric series as JSON costs
@@ -52,20 +47,15 @@ public class EveryToolOpenAllocationTests
     {
         using var game = WorldUnderTheTools.StartedWithEveryToolToFill();
 
-        // The inspector and the profiler first: a plot asks the run for its series on every frame, so once
-        // one is open the run is never between questions and a click that waits for an answer never settles.
+        // The plots first and the clicks after them, which is the order a developer works in: a plot asks
+        // the run for its series on every frame, so these clicks land with the channel busy and are waited
+        // out by what they moved on the screen rather than by the channel falling idle - it never does.
+        game.AddAPlotOfEverySeries();
+        game.FillEveryPlot();
         game.TypeTheQuery(WorldUnderTheTools.Ledger);
-        game.ClickAndWaitForTheAnswer(InspectorOpen);
-        game.ClickAndWaitForTheAnswer(InspectorForward);
-        game.ClickAndWaitForTheAnswer(ProfileSystems);
-        for (var plot = 1; plot <= ToolsScreen.MostPlots; plot++)
-        {
-            game.TypeTheSeries(CountingModule.Series(plot));
-            game.Click(PlotAdd);
-        }
-
-        game.RunTicks(TicksWithEveryPlotOpen);
-        game.Frames(FramesForEveryPlot);
+        game.ClickAndWaitForWhatItShowsMoves(InspectorOpen, InspectorPage);
+        game.ClickAndWaitForWhatItShowsMoves(InspectorForward, InspectorPage);
+        game.ClickAndWaitForWhatItShowsMoves(ProfileSystems, ProfilerPage);
 
         var answeredFirst = game.AnswersTheRunHasWritten;
         var allocated = Allocation.MeasureEveryThread(
