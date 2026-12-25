@@ -1323,21 +1323,21 @@ at `cb0e719a`.
 1.25. None is reduced.**
 
 The cost of a capture is the simulation's own 120-tick schedule, not the drawing. Measured on the hosted
-runners, which have no graphics card (frame report, run 51755783928):
+runners, which have no graphics card: the capture step's own wall time, taken from the step boundaries in the
+log of run 51755783928, beside the frames each capture drew and what its last frame cost (frame report):
 
-| case | pixels | frames drawn, WARP / llvmpipe | last frame, WARP / llvmpipe |
-|------|--------|-------------------------------|-----------------------------|
-| `fullhd` | 1920x1080 | 666 / 748 | 9.53 ms / 7.06 ms |
-| `quadhd` | 2560x1440 | 382 / 478 | 24.36 ms / 12.29 ms |
-| `ultrahd` | 3840x2160 | 224 / 241 | 37.16 ms / 27.69 ms |
-| `playerscaled` | 1920x1080 | 533 / 753 | 12.66 ms / 7.34 ms |
+| case | pixels | step, WARP / llvmpipe | frames drawn | last frame |
+|------|--------|-----------------------|--------------|------------|
+| `fullhd` | 1920x1080 | 8.1 s / 11.3 s | 666 / 748 | 9.53 ms / 7.06 ms |
+| `quadhd` | 2560x1440 | 8.0 s / 9.5 s | 382 / 478 | 24.36 ms / 12.29 ms |
+| `ultrahd` | 3840x2160 | 9.8 s / 8.4 s | 224 / 241 | 37.16 ms / 27.69 ms |
+| `playerscaled` | 1920x1080 | 8.3 s / 8.7 s | 533 / 753 | 12.66 ms / 7.34 ms |
 
-A frame costs about four times as much at ultra HD as at full HD under software rendering, and the capture
-draws about four times fewer frames in the same span: every case spends the same few seconds waiting out the
-120 ticks and fills that time with whatever frames the machine manages. That is why the step bound of 15
-minutes and the helper's own 600-second stop are nowhere near reached by the largest case, and why dropping
-ultra HD to a smaller picture would save a capture nothing while losing the only case that proves the screen
-lays out at a 2/1 scale.
+Four times the pixels costs a capture nothing: a frame at ultra HD costs about four times a frame at full HD
+under software rendering, and the capture simply draws about four times fewer of them in the same span, so
+every case takes between 8 and 11.3 seconds. The 15-minute step bound and the helper's own 600-second stop
+are two orders of magnitude away from the largest case, and dropping ultra HD to a smaller picture would save
+nothing while losing the only case that proves the screen lays out at a 2/1 scale.
 
 **The comparison and its tolerance are the scene sample's, unchanged.** `exact-pixels`, tolerance 0 per
 channel, as every line of output above shows. Nothing in this task widened a rule or raised a tolerance.
@@ -1368,10 +1368,29 @@ needs the same on the three hosted machines, which is a run the orchestrator sta
 - `.github/sample-screen-references/*` (16 files): the reference pictures and provenance this task's third
   acceptance item asks for. The scan calls anything under `.github` a CI change.
 
-**Blocked, and on what.** Only the Mac. The macOS job of run 51755783928 never started - "The job was not
-acquired by Runner of type hosted even after multiple attempts" - so there is no macOS ARM64 picture to
-commit. What waits on it:
-1. **The four `macos-arm64` references and their provenance.**
+**The Mac drew its four after all, later in the same run.** The macOS job was refused a runner on its first
+attempt ("The job was not acquired by Runner of type hosted even after multiple attempts") and ran at the
+second, as job 160007795569 of run 51755783928, at the same revision `7360e7b9`. It captured all four cases
+on Metal and uploaded them as `screen-macos-arm64-<case>`. Its pictures are its own, not the two software
+renderers': the log prints `cd99d8748c1ea7659477586d9e6dd9fc7d75b8bcc61d539a91edfd6a347d17c2` of 87,439 bytes
+(fullhd), `bac3fa79846a95a7e9130b3cbd46ebf3ee19b13e60c93b1e197f5d4be3055498` of 105,743 (quadhd),
+`3d6a4e09a9c29e20141e689e9efb40ba34067d158ead0e28b12ccf2d6788face` of 151,704 (ultrahd) and
+`9fec03ffbcbe45e25b158316fcd05728f27e01e6603030d2f7ea2852971df938` of 65,260 (playerscaled). A real graphics
+card draws this screen differently from WARP and llvmpipe, which is exactly why a reference is per system.
+Its capture steps took 17.4, 16.7, 16.3 and 16.9 seconds - again flat across four times the pixels.
+
+**A machine with no reference is a red step, not a quiet pass**, which that job also showed: all four of its
+comparison steps failed with `The reference picture '.../screen-macos-arm64-fullhd.png' is not there.` and a
+nonzero exit, because the references in this entry were committed after that run started.
+
+**Blocked, and on what.** Only on getting the Mac's four files here: `gh run download` is outside the set of
+commands a session may use, so the orchestrator or the owner has to download
+`screen-macos-arm64-{fullhd,quadhd,ultrahd,playerscaled}` from run 51755783928 the way the Windows and Linux
+artifacts were downloaded into `tmp/ci-51755783928/`. A session cannot rebuild those bytes: unlike the m4
+scene references, whose hosted pictures a local capture reproduced byte for byte, the Mac's are a real GPU's
+and no machine here draws them. What waits on them:
+1. **The four `macos-arm64` references and their provenance**, whose sha256 and byte counts are already
+   known from the log above, so the download can be checked against them.
 2. **The coverage test**, `every machine that captures has four committed references`, which is the strict
    form of the first test above and is red until the Mac's four are in. The weaker direction is already
    tested (no reference for a machine that does not capture), and a machine with no reference at all is a red
@@ -1380,6 +1399,6 @@ commit. What waits on it:
    all three have references.
 
 **Follow-ups noticed** (not tasks):
-- The capture step's wall time is not in the frame report, only the frame count and the last frame's time.
-  A capture that printed its own elapsed time would make the table above a direct measurement rather than one
-  read from two numbers.
+- A capture's own elapsed time is in the workflow log's step boundaries and not in the frame report it writes.
+  A capture that printed its elapsed time would put that number in the artifact instead of only in the log,
+  which is kept for ninety days.
