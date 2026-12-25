@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
@@ -43,9 +44,10 @@ public class GlyphSupplyAllocationTests
     // allocation.
     private const int GlyphsThatProveTheMapGrew = 37;
 
-    // How many frames a run draws waiting for the glyphs it asked for, so a run whose glyphs never arrive
-    // ends the test on its count instead of hanging it.
-    private const int MostFramesAGlyphWaits = 1000;
+    // How long a run draws waiting for the glyphs it asked for, so a run whose glyphs never arrive ends the
+    // test on its count instead of hanging it. Time and not frames: these frames are far quicker than the
+    // rasterizing thread's turn on a busy PC.
+    private static readonly TimeSpan LongestAGlyphWaits = TimeSpan.FromSeconds(10);
 
     [Test]
     public void StartFrameAndTryGet_GlyphsTheAtlasHoldsAfterWarmUp_AllocateNothing()
@@ -153,7 +155,8 @@ public class GlyphSupplyAllocationTests
                 var wanted = FirstFramesGlyphs + run;
                 var spinner = new SpinWait();
                 var found = 0;
-                for (var frame = 0; found < wanted && frame < MostFramesAGlyphWaits; frame++)
+                var started = Stopwatch.GetTimestamp();
+                while (found < wanted && Stopwatch.GetElapsedTime(started) < LongestAGlyphWaits)
                 {
                     supply.StartFrame();
                     found = 0;

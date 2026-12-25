@@ -56,11 +56,11 @@ public class AutosaveLoadAllocationTests
     private const long RoomWithNoCollection = 64 * 1024 * 1024;
 
     /// <summary>
-    /// The runs a world's saves are measured over before the test gives up holding collections off. The runtime
-    /// may collect in spite of being asked not to, which it did once on a hosted Linux machine. The bytes
-    /// of that run say nothing about a save, so they are not judged and the run is made again.
+    /// The runs a world's saves are measured over before the test gives up finding one no collection touched.
+    /// The runtime may collect in spite of being asked not to, which it did on a hosted Linux machine in run
+    /// after run, so each save is told apart by the collections counted around it.
     /// </summary>
-    private const int RunsToHoldCollectionsOffIn = 5;
+    private const int MostRuns = 5;
 
     /// <summary>Long enough that only a save that is never written runs it out.</summary>
     private static readonly TimeSpan LongEnoughForASave = TimeSpan.FromSeconds(30);
@@ -102,23 +102,21 @@ public class AutosaveLoadAllocationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(small.Saves, Is.Not.Empty, "the smaller world took a measured save");
-            Assert.That(large.Saves, Is.Not.Empty, "the larger world took a measured save");
             Assert.That(
                 large.UncompressedBytes,
                 Is.GreaterThan(4 * small.UncompressedBytes),
                 "the larger world's snapshot is more than four times the smaller's");
             Assert.That(
-                Lowest(small.Saves),
+                Lowest(small.Untouched),
                 Is.LessThanOrEqualTo(BoundFor(small.UncompressedBytes)),
                 Told(small.UncompressedBytes, small.Saves));
             Assert.That(
-                Lowest(large.Saves),
+                Lowest(large.Untouched),
                 Is.LessThanOrEqualTo(BoundFor(large.UncompressedBytes)),
                 Told(large.UncompressedBytes, large.Saves));
             Assert.That(
                 Highest(small.Saves),
-                Is.GreaterThan(Lowest(small.Saves)),
+                Is.GreaterThan(Lowest(small.Untouched)),
                 "the save the smaller world collected through counts more bytes than the same save counts "
                 + "over a window no collection landed in, which is why collections are held off for the others. "
                 + Told(small.UncompressedBytes, small.Saves));
@@ -167,26 +165,25 @@ public class AutosaveLoadAllocationTests
         return told.ToString();
     }
 
-    // What the writing thread counted for each measured save at a grid of that width and height, over the first
-    // run no collection landed in.
-    private static (long UncompressedBytes, List<long> Saves) SavesOfAGridOf(
+    // What the writing thread counted for each measured save at a grid of that width and height, and for the
+    // ones of them no collection touched, over the first run that has one.
+    private static (long UncompressedBytes, List<long> Saves, List<long> Untouched) SavesOfAGridOf(
         int side,
         bool collectThroughTheLastSave)
     {
-        for (var run = 0; run < RunsToHoldCollectionsOffIn; run++)
+        for (var run = 0; run < MostRuns; run++)
         {
-            if (TryMeasureSavesOfAGridOf(side, collectThroughTheLastSave) is { } saves)
+            var measured = MeasureSavesOfAGridOf(side, collectThroughTheLastSave);
+            if (measured.Untouched.Count > 0)
             {
-                return saves;
+                return measured;
             }
         }
 
-        throw new AssertionException(FormattableString.Invariant(
-            $"A collection landed in each of {RunsToHoldCollectionsOffIn} runs, with room for {RoomWithNoCollection} bytes without one."));
+        throw new AssertionException($"a collection touched every save of each of {MostRuns} runs");
     }
 
-    // One run, or none when a collection landed in it.
-    private static (long UncompressedBytes, List<long> Saves)? TryMeasureSavesOfAGridOf(
+    private static (long UncompressedBytes, List<long> Saves, List<long> Untouched) MeasureSavesOfAGridOf(
         int side,
         bool collectThroughTheLastSave)
     {
@@ -203,25 +200,31 @@ public class AutosaveLoadAllocationTests
                 MeasuredTicks),
             Saving,
             static () => new SaveToNowhereStream());
-        if (!TryRunTicksWithNoCollection(load, collectThroughTheLastSave ? LastSaveTick : LastSaveTick + 1))
-        {
-            return null;
-        }
-
+        var collectionsBy = RunTicksHoldingCollectionsOff(
+            load, collectThroughTheLastSave ? LastSaveTick : LastSaveTick + 1);
         if (collectThroughTheLastSave)
         {
             RunTheLastTickCollectingThroughItsSave(load);
         }
 
         var measured = new List<long>();
+        var untouched = new List<long>();
         var uncompressed = 0L;
         foreach (var save in load.Saves())
         {
+            // The counts start with the warm-up's save. A collection between two saves touches the second,
+            // whose first compressor makes again what the collection dropped.
             measured.Add(save.BackgroundAllocatedBytes);
+            if (measured.Count < collectionsBy.Count
+                && collectionsBy[measured.Count] == collectionsBy[measured.Count - 1])
+            {
+                untouched.Add(save.BackgroundAllocatedBytes);
+            }
+
             uncompressed = save.UncompressedBytes;
         }
 
-        return (uncompressed, measured);
+        return (uncompressed, measured, untouched);
     }
 
     // The writing thread catching up with what has been asked for, so the next save is never refused. A real
@@ -235,31 +238,36 @@ public class AutosaveLoadAllocationTests
         }
     }
 
-    // The run's first ticks, answering whether no collection landed in them, each waiting for the save it takes. Collections are held off from before the
-    // warm-up's save, because holding them off starts with one, whose bytes are then the warm-up's.
-    private static bool TryRunTicksWithNoCollection(AutosaveLoad load, int ticks)
+    // The run's first ticks, each waiting for the save it takes, answering how many collections there had been
+    // by the end of each save. They are held off from before the warm-up's save, because holding them off
+    // starts with one, whose bytes are then the warm-up's.
+    private static List<int> RunTicksHoldingCollectionsOff(AutosaveLoad load, int ticks)
     {
+        var collectionsBy = new List<int>(ticks);
         Assert.That(GC.TryStartNoGCRegion(RoomWithNoCollection), Is.True, "the runtime held collections off");
-        bool heldOff;
         try
         {
             for (var tick = 0; tick < ticks; tick++)
             {
+                var taken = load.SavesTaken;
                 load.RunTick(tick);
                 WaitForTheSaveToBeWritten(load);
+                if (load.SavesTaken > taken)
+                {
+                    collectionsBy.Add(GC.CollectionCount(0));
+                }
             }
         }
         finally
         {
             // The runtime leaves the mode by itself when it has to collect, and ending it then throws.
-            heldOff = GCSettings.LatencyMode == GCLatencyMode.NoGCRegion;
-            if (heldOff)
+            if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
             {
                 GC.EndNoGCRegion();
             }
         }
 
-        return heldOff;
+        return collectionsBy;
     }
 
     // The last tick, with collections landing in the window the writing thread counts over, which is what

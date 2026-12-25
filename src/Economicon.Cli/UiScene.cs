@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
@@ -36,10 +37,13 @@ public sealed class UiScene : IDisposable
     private const int AtlasPageSize = 512;
     private const int Padding = 1;
 
-    // Frames the fill may take before it gives up, and the largest font file the library will read. A real
-    // font file is tens of kilobytes; the limit is there so a file that is not one is refused.
-    private const int MostFramesFillingTheAtlas = 64;
+    // The largest font file the library will read. A real font file is tens of kilobytes; the limit is there
+    // so a file that is not one is refused.
     private const int LargestFontBytes = 4 * 1024 * 1024;
+
+    // Long enough that only glyphs that never arrive run it out. A span of time and not a count of frames,
+    // because how many frames an upload takes is up to how busy the PC is.
+    private static readonly TimeSpan GiveUpFillingTheAtlasAfter = TimeSpan.FromSeconds(30);
 
     private static readonly NamespacedId FontId = new("benchpack:ui");
     private static readonly Rgba ClearColour = new(16, 24, 40, 255);
@@ -246,7 +250,8 @@ public sealed class UiScene : IDisposable
     /// <exception cref="InvalidOperationException">The glyphs never all reached the atlas.</exception>
     public void FillTheAtlas(UiDrawList list, UiScale scale, int font = Font)
     {
-        for (var attempt = 0; attempt < MostFramesFillingTheAtlas; attempt++)
+        var started = Stopwatch.GetTimestamp();
+        do
         {
             DrawOneFrame(list, scale, font);
             if (_lastText.GlyphsPending == 0 && _lastText.PagesWaitingForTheGpu == 0)
@@ -256,10 +261,11 @@ public sealed class UiScene : IDisposable
 
             _work.WaitForThePassAskedFor();
         }
+        while (Stopwatch.GetElapsedTime(started) < GiveUpFillingTheAtlasAfter);
 
         throw new InvalidOperationException(
             FormattableString.Invariant(
-                $"The interface scene's glyphs never all reached its atlas: {_lastText.GlyphsPending} still pending after {MostFramesFillingTheAtlas} frames."));
+                $"The interface scene's glyphs never all reached its atlas: {_lastText.GlyphsPending} glyphs and {_lastText.PagesWaitingForTheGpu} pages still pending after {GiveUpFillingTheAtlasAfter}."));
     }
 
     /// <summary>
@@ -270,25 +276,19 @@ public sealed class UiScene : IDisposable
     {
         // The work thread writes to the atlas pages' textures, so it stops before anything it writes to goes.
         _work.Dispose();
-        for (var frame = 0;
-            frame < MostFramesFillingTheAtlas && _text.Report.PagesWaitingForTheGpu > 0;
-            frame++)
-        {
-            _renderer.BeginFrame(_target, ClearColour, clears: 1);
-            _renderer.EndFrame();
-        }
-
         Release(_app, _log, _renderer, _target, _text);
     }
 
-    // In the reverse of the order they were made, and tolerant of what a half-built scene left unmade: the
-    // atlas pages and the target belong to the renderer's device, which belongs to the App.
+    // Tolerant of what a half-built scene left unmade. The renderer goes first because it stops the uploads
+    // and waits for its frames, after which a page still being carried is safe to release: a scene closed
+    // by a failure has such pages, and the App has to go whatever state they are in. The pages and the
+    // target belong to the App's device, so the App goes last.
     private static void Release(
         App app, JsonLinesLog? log, Renderer? renderer, OffscreenTarget? target, TextDrawer? text)
     {
+        renderer?.Dispose();
         text?.Dispose();
         target?.Dispose();
-        renderer?.Dispose();
         log?.Dispose();
         app.Dispose();
     }
