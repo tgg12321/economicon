@@ -756,3 +756,86 @@ earlier follow-up is superseded.
   itself is T8's, on the owner's PC, and is still held by the performance pause.
 - `ToolsScreen.PutOnViewWhatWasBuiltAgain` resolves a theme on the frame thread, so T2's "no frame reads that
   library" is not exact; the publish itself is one reference write.
+
+## 2026-12-25 - T9: off means absent on the build that ships
+
+Adversary finding 1 and finding 3, both about the same test. A `Release` build of the sample with
+mod-development mode off loaded `Economicon.DevTools` and `Economicon.HotReload`, and the half of the check
+that was meant to catch a file watcher could never fail.
+
+**What was wrong, measured.** A probe over `AppDomain.CurrentDomain.AssemblyLoad` in the mode-off run, built
+`-c Release`, named three inlined bodies and not one:
+
+| Loaded | Inlined into | Why that body names it |
+|---|---|---|
+| `Economicon.DevTools` | `SampleSceneRun.ThePacksTheToolsAdd` (SampleSceneRun.cs:128) | `DevelopmentToolsOverTheScene.ThePacksItAdds` names `ToolsScreen.PackFolder` |
+| `Economicon.DevTools` | `SampleSceneRun.TheInterfaceThisRunDraws` (SampleSceneRun.cs:268) | `DevelopmentToolsOverTheScene.RegisterTheViewModel` names `ToolsScreen` |
+| `Economicon.HotReload` | `SampleSceneRun.Draw`, in the `finally` of `using var tools` | `DevelopmentToolsOverTheScene.Dispose` reads `_reloads`, whose type is `PackReloads` |
+
+The third is the one no reading of the source would have found: a run with the mode off composes no tools and
+disposes none, but its `using` still ends in that call, and compiling it was enough. The reviewer's
+`[MethodImpl(NoInlining)]` on `OpenTheToolsAndDrawUntilTheyAre` missed all three.
+
+**The fix.** `[MethodImpl(MethodImplOptions.NoInlining)]` on those three members of
+`DevelopmentToolsOverTheScene`, which is the shape the engine already holds itself to for SDL
+(`src/Economicon.Host/GameHost.Audio.cs`, three such members, and `SdlStaysUnloadedTests`). Chose it over
+moving the three bodies into a type of their own: the attribute is one line each where the body is, the repo
+already reads that way, and nothing else about the composition changes. The type's remarks now say why.
+
+**The test, which could not fail before.** `tests/SampleScene.Run.WithTheModeOff.Tests/ModeOffCostsNothingTests.cs`:
+
+- `Run_WithTheModeOff_LoadsNeitherTheToolsAssemblyNorAFileWatcher` is now
+  `Run_WithTheModeOff_LoadsNoAssemblyTheModeWouldBring` (renamed because it now checks three assemblies, not
+  two). It intersects **every** assembly the run loaded with the three the mode brings, and prints the whole
+  loaded list when it fails, so whatever else of the mode reached the process shows up by name.
+- `Economicon.HotReload` is one of the three. It was not checked at all before.
+- The watcher's assembly is `System.IO.FileSystem.Watcher`, not `System.IO.FileSystemWatcher`.
+- New: `TheAssembliesTheModeWouldBring_AreNamedAsTheyAreBuilt` looks all three up in
+  `TRUSTED_PLATFORM_ASSEMBLIES`, the list of assemblies the run is allowed to load, which holds a path for
+  each and whose reading loads nothing. A misspelled name is in no such list, so the bug finding 3 reported
+  cannot come back quietly. `Assembly.GetReferencedAssemblies` and `Assembly.Location` were the first two
+  tries; both are trim and single-file errors in this repo (IL2026, IL3000), and neither was needed.
+
+**Evidence.**
+- Before the fix, `dotnet test tests/SampleScene.Run.WithTheModeOff.Tests -c Release`:
+  `Run_WithTheModeOff_LoadsNoAssemblyTheModeWouldBring` failed with
+  `But was: < "Economicon.HotReload", "Economicon.DevTools" >`. After it: `Passed! 4 of 4`.
+- Both halves of the check were made to fail on purpose and then put back. A `new FileSystemWatcher` opened
+  in the mode-off run: `But was: < "System.IO.FileSystem.Watcher" >`. The watcher's name misspelled as
+  finding 3 found it: `TheAssembliesTheModeWouldBring_AreNamedAsTheyAreBuilt` failed with
+  `But was: < "System.IO.FileSystemWatcher" >`.
+- The fast check: `GREEN in 175.9s`. The full gate on this branch, `-Full`, Release and the slow tiers:
+  `GREEN in 1,361.9s`, with the eleven notes already in this file and no new one.
+- Looked at, not only tested: the `Release` build of the sample run by hand with no mode on the line and
+  `--open-the-tools` asked for anyway reports `developmentTools: false`, `toolsQuadsDrawn: 0`,
+  `toolsGlyphsDrawn: 0`, `tunablesListed: null`, `steadyFrames: 4`, `steadyFrameBytes: 0`,
+  `figuresDrawn: 8`, and `packs` of `economicon.audio, sample.sound, sample, sample.scene` - no pack of
+  theirs. It drew its picture and exited 0.
+
+**Where the claim now says which build it was measured in.** The T1 decision record above carries a correction
+block saying its experiment was Debug-only and wrong in Release, and the comment at
+`samples/SampleScene.Run/SampleScene.Run.csproj:24-28` says the claim is measured on the Release build, which
+is what the full gate and CI build and what a game ships.
+
+**One test helper fixed on the way.** The first full gate on this branch after the fix was
+`RED in 1,598.8s` on `ProgramsLeftRunningTests.Start_InATestHostThatIsThenKilled_EndsTheProgramAndWhatItStarted`,
+with `IOException: the process cannot access the file ... killed-starter.pid`. Nothing to do with this goal:
+the helper waited for the `.pid` file's *name* and then read it, and the fixture program still held the file
+for writing, which `File.ReadAllText` is refused while it does. It is the same half-written-file race the goal
+is about, in a test, and it would have gone on blocking every full gate on a busy PC, so it was fixed rather
+than left: `TheProgramNamed` now waits for an ID it can actually read
+(`tests/Economicon.Quality.Tests/ProgramsLeftRunningTests.cs`). It passes on its own in Release
+(`Passed! 3 of 3`).
+
+**Notes for review this change adds.** None: the guard scan raised no note for either commit, the renamed
+test included. The reason for that rename all the same, since no note will carry it to the adversary:
+`Run_WithTheModeOff_LoadsNeitherTheToolsAssemblyNorAFileWatcher` now checks three assemblies instead of two
+and had to be able to fail at all, which is finding 3. The behavior it asserts is wider, not weaker.
+
+**Follow-ups (not tasks).**
+- Nothing stops a fourth member of `DevelopmentToolsOverTheScene` from naming a tools type without the
+  attribute. Only the Release run of the mode-off test catches it, and the fast check does not build Release,
+  so it would be found on CI or in the full gate rather than while the session that wrote it is still open.
+- `ThePackIdsItAdds`, `TheDefTypesItNeeds` and `MostSpritesAFrame` are reached the same way and have no
+  attribute, because their bodies name no type outside the sample today. `TheDefTypesItNeeds` is one line
+  away from doing so: it builds a `ToolsDefsModule`.
