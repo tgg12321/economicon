@@ -492,7 +492,11 @@ internal static class SampleSceneRun
         string? reportsFolder,
         Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt)
     {
-        var world = new WorldBuilder([new SampleSceneModule()])
+        // Both modules of the sample's own packs: the scene's figures, and the base pack's own store, whose
+        // rows the defs this world was built on belong to. The base pack's module has to be here - a world
+        // holding a def whose rule names a value no module of it bound is refused when it is built, and the
+        // data mod writes such a rule over the base pack's things (WorldRules.RefuseAValueNoModuleBound).
+        var world = new WorldBuilder([new SampleModule(), new SampleSceneModule()])
         {
             // The content the run's packs hold, read once for the world and the look alike: a world built
             // from a pack runs on that pack's own numbers, and a reload of those folders is comparable with
