@@ -260,8 +260,10 @@ public sealed class UiDrawList
     /// </summary>
     /// <remarks>
     /// There is no room check here, for the reason <see cref="AddQuad"/> gives: the caller checks
-    /// <see cref="RoomForGlyphRuns"/> and <see cref="RoomForGlyphs"/> before it writes.
+    /// <see cref="RoomForGlyphRuns"/> and <see cref="RoomForGlyphs"/> before it writes. Inlined because a table
+    /// writes a run a cell: a call each made a table-load frame about 1.15 times as long.
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void AddGlyphRun(LaidOutRect area, int pixelSize, Rgba tint, ReadOnlySpan<LaidOutGlyph> glyphs)
     {
         if (!TheClipReaches(area))
@@ -285,7 +287,9 @@ public sealed class UiDrawList
     }
 
     // Four comparisons against the current clip's edges, held as numbers rather than asked of
-    // LaidOutRect.Overlaps, because this runs on every entry of every frame.
+    // LaidOutRect.Overlaps, because this runs on every entry of every frame. Inlined for the same reason: as a
+    // call it also had every quad built on the stack before it was copied into the list, and a table-load
+    // frame took about 1.25 times as long.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TheClipReaches(LaidOutRect rectangle) =>
         rectangle.Width > 0
