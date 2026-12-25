@@ -29,13 +29,13 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
 
     protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
-        var tooltip = tree.StateOf<TooltipWidget>(widget);
-        ref readonly var style = ref tree.StyleOf(widget);
-        if (!tooltip.IsOpen(tree, style.Delay ?? NeutralLook.TooltipDelay))
+        if (!ShownNow(tree, widget))
         {
             return;
         }
 
+        var tooltip = tree.StateOf<TooltipWidget>(widget);
+        ref readonly var style = ref tree.StyleOf(widget);
         var glyphs = tooltip.Text.LaidOut.GlyphCount;
         if (list.RoomForQuads < 1)
         {
@@ -64,6 +64,17 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
 
     // A tooltip is a note about another widget: the pointer belongs to that widget, not to the note over it.
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
+
+    /// <summary>
+    /// A tooltip is on the screen only while it is open, so an agent reading the screen as a tree reads a
+    /// closed one as a widget the screen is not showing rather than as a note that is on it.
+    /// </summary>
+    protected internal override bool ShownNow(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        return tree.StateOf<TooltipWidget>(widget)
+            .IsOpen(tree, tree.StyleOf(widget).Delay ?? NeutralLook.TooltipDelay);
+    }
 
     protected internal override bool BelongsToAnotherWidget => true;
 

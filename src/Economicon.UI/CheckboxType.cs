@@ -80,8 +80,10 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
-        return new CheckboxWidget(written.Text ?? "", face, pixelSize);
+        return new CheckboxWidget(written.Text ?? "", face, pixelSize) { Enabled = written.TurnedOff is not { Truth: true } };
     }
+
+    protected internal override bool CanBeTurnedOff => true;
 
     protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
     {

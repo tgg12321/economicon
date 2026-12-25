@@ -174,4 +174,13 @@ public record WidgetDef
     /// (<see cref="SeriesDef.Colour"/>) rather than this one.
     /// </summary>
     public string? Colour { get; init; }
+
+    /// <summary>
+    /// Whether the widget starts turned off, for a kind that holds whether it is on at all
+    /// (<see cref="WidgetType.CanBeTurnedOff"/>): a turned-off widget takes neither the pointer nor the
+    /// keyboard, so an input named by its ID is refused as <see cref="InputRefusal.Disabled"/>. A record and
+    /// not a truth, for the reason <see cref="TruthDef"/> gives: nothing written is a widget that is on,
+    /// which is what a widget is unless a pack says otherwise.
+    /// </summary>
+    public TruthDef? TurnedOff { get; init; }
 }

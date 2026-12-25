@@ -1939,3 +1939,18 @@ override Economicon.UI.ColumnCountDef.GetHashCode() -> int
 override Economicon.UI.ColumnCountDef.ToString() -> string!
 static Economicon.UI.ColumnCountDef.operator !=(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
 static Economicon.UI.ColumnCountDef.operator ==(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
+Economicon.UI.WidgetDef.TurnedOff.get -> Economicon.UI.TruthDef?
+Economicon.UI.WidgetDef.TurnedOff.init -> void
+Economicon.UI.TruthDef
+Economicon.UI.TruthDef.<Clone>$() -> Economicon.UI.TruthDef!
+Economicon.UI.TruthDef.Equals(Economicon.UI.TruthDef? other) -> bool
+Economicon.UI.TruthDef.Truth.get -> bool
+Economicon.UI.TruthDef.Truth.init -> void
+Economicon.UI.TruthDef.TruthDef() -> void
+override Economicon.UI.TruthDef.Equals(object? obj) -> bool
+override Economicon.UI.TruthDef.GetHashCode() -> int
+override Economicon.UI.TruthDef.ToString() -> string!
+static Economicon.UI.TruthDef.operator !=(Economicon.UI.TruthDef? left, Economicon.UI.TruthDef? right) -> bool
+static Economicon.UI.TruthDef.operator ==(Economicon.UI.TruthDef? left, Economicon.UI.TruthDef? right) -> bool
+virtual Economicon.UI.WidgetType.CanBeTurnedOff.get -> bool
+virtual Economicon.UI.WidgetType.ShownNow(Economicon.UI.WidgetTree! tree, int widget) -> bool

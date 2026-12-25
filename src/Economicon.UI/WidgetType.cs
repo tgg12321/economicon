@@ -232,6 +232,13 @@ public abstract class WidgetType
     protected internal virtual bool DrawnOverEverything => false;
 
     /// <summary>
+    /// Whether a kind that is on the screen only at times is on it now, which a tooltip answers: it is on the
+    /// screen only while it is open. Every other kind is on the screen whenever whatever holds it shows it,
+    /// so it answers true and <see cref="WidgetTree.IsShown"/> is the holders' question alone.
+    /// </summary>
+    protected internal virtual bool ShownNow(WidgetTree tree, int widget) => true;
+
+    /// <summary>
     /// Told to every widget of this kind as a layout of the screen starts, whether or not that layout reaches
     /// the widget. It answers true when the widget's own state has moved since the last layout, so the tree
     /// lays it out again even though its box stood still.
@@ -281,6 +288,14 @@ public abstract class WidgetType
     /// that answers false is a fault of the pack.
     /// </summary>
     protected internal virtual bool BelongsToAnotherWidget => false;
+
+    /// <summary>
+    /// Whether a widget of this kind holds whether it is on at all, which a layout file sets on it
+    /// (<see cref="WidgetDef.TurnedOff"/>). A file turning off a kind that answers false is a fault of the
+    /// pack: a label and a container are on whenever the screen shows them, so turning one off would be an
+    /// order nothing carries out.
+    /// </summary>
+    protected internal virtual bool CanBeTurnedOff => false;
 
     /// <summary>
     /// Told which widget of the screen this one is about, as the screen is built. Called once per widget of

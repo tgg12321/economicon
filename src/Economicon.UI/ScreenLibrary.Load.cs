@@ -33,6 +33,8 @@ public sealed partial class ScreenLibrary
 
     private const string HeightField = "height";
 
+    private const string TurnedOffField = "turnedOff";
+
     /// <summary>
     /// Reads the screen and widget defs of a load into this library, as a loading stage: a value that is no
     /// ID, a widget of a kind nothing registered, a widget on a screen no pack declares, a widget held by one
@@ -184,6 +186,7 @@ public sealed partial class ScreenLibrary
 
         ReportABoxNoTreeCanLayOut(asWritten);
         ReportAWidgetSayingTwoThings(asWritten);
+        ReportAWidgetThatCannotBeTurnedOff(def, kind, written, faults);
 
         // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
         // can be asked. Containers have no kind object at all and read nothing.
@@ -202,6 +205,25 @@ public sealed partial class ScreenLibrary
                 Said = said,
                 Written = written,
             };
+    }
+
+    // Whether a widget is on at all is state only some kinds hold: a label and a container are on whenever
+    // the screen shows them, so a file that turned one off asked for something nothing carries out. Reported
+    // beside the kind's own reading of what was written, because only the kind knows which it is.
+    private void ReportAWidgetThatCannotBeTurnedOff(
+        BoundDef def, int kind, WidgetDef written, List<ContentError> faults)
+    {
+        if (written.TurnedOff is null || (_types.TypeOf(kind)?.CanBeTurnedOff ?? false))
+        {
+            return;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(TurnedOffField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.FieldTheWidgetKindHasNot,
+            $"A widget of kind '{_types.IdOfKind(kind)}' is on whenever the screen shows it, so it is "
+                + $"written with no '{TurnedOffField}'."));
     }
 
     // A kind that says something about another widget is the only one a 'belongsTo' means anything to.

@@ -55,11 +55,13 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 
     protected internal override bool GivesACommand => true;
 
+    protected internal override bool CanBeTurnedOff => true;
+
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
-        return new ButtonWidget(written.Text ?? "", face, pixelSize);
+        return new ButtonWidget(written.Text ?? "", face, pixelSize) { Enabled = written.TurnedOff is not { Truth: true } };
     }
 
     protected internal override void Bind(WidgetTree tree, int widget, WidgetBinding binding)
