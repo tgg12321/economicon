@@ -101,10 +101,10 @@ public sealed class PackWatch : IDisposable
 
             if (_burstIsOpen && _time.GetElapsedTime(_lastEventAt) > QuietWindow)
             {
-                SettleTheBurst();
+                TrySettleTheBurst();
             }
 
-            return TryFinishTheOldestSettledBurst(out edit);
+            return _settled.TryDequeue(out edit);
         }
     }
 
@@ -229,14 +229,16 @@ public sealed class PackWatch : IDisposable
 
     /// <summary>
     /// Starts the open burst's quiet window again, settling a burst that already outlived it. Two bursts
-    /// further apart than the window therefore stay two edits however rarely the host asks for one.
+    /// further apart than the window therefore stay two edits however rarely the host asks for one. This runs
+    /// on the file system's thread, which reads no files, so the burst it closes names what its events named
+    /// and whatever else changed goes into the next edit.
     /// </summary>
     private void OpenOrExtendTheBurst()
     {
         var now = _time.GetTimestamp();
         if (_burstIsOpen && _time.GetElapsedTime(_lastEventAt, now) > QuietWindow)
         {
-            SettleTheBurst();
+            SettleTheBurst(_wholePack ? ImmutableArray<string>.Empty : [.. _changedFiles]);
         }
 
         _burstIsOpen = true;
@@ -244,39 +246,33 @@ public sealed class PackWatch : IDisposable
     }
 
     /// <summary>
-    /// Finishes the burst that settled longest ago: the sizes and write times of the pack's files are
-    /// compared, so a change no event reported is in the edit too, and the edit waits while somebody still
-    /// holds one of its files open for writing, so a reload never reads half a save. Allocates nothing when
-    /// no burst has settled, which is almost every tick.
+    /// Settles the open burst into an edit, unless somebody still has one of its files open for writing: an
+    /// editor that is still writing is still saving, so the burst stays open and the rest of the save joins
+    /// this edit instead of making a second one. The sizes and write times of the pack's files are compared
+    /// as the burst ends, so a change no event reported is in the edit too.
     /// </summary>
-    private bool TryFinishTheOldestSettledBurst(out PackEdit edit)
+    private void TrySettleTheBurst()
     {
-        edit = default;
-        if (!_settled.TryPeek(out var burst))
-        {
-            return false;
-        }
-
         _sweep.Take();
-        var changed = _sweep.Besides(burst.Files);
+        var changed = _sweep.Besides(_wholePack ? [] : [.. _changedFiles]);
         if (_sweep.SomebodyIsStillWritingOneOf(changed) && !TheWaitForAWriterIsOver())
         {
-            return false;
+            // The quiet window starts again, so the writer's own next events extend this burst.
+            _lastEventAt = _time.GetTimestamp();
+            return;
         }
 
-        _ = _settled.Dequeue();
-        _waitingForAWriter = false;
         _sweep.Remember();
+        _waitingForAWriter = false;
 
         // A burst that named no file still names none: the whole pack has to be read again whatever the
         // stamps say, because what the file system lost is which files it was.
-        edit = burst with { Files = burst.Files.IsEmpty ? ImmutableArray<string>.Empty : changed };
-        return true;
+        SettleTheBurst(_wholePack ? ImmutableArray<string>.Empty : changed);
     }
 
     /// <summary>
-    /// Whether this edit has waited out <see cref="WaitForAWriterAtMost"/>. The wait starts the first time an
-    /// edit is held, so a save that finishes inside it costs the host nothing but one more poll.
+    /// Whether this burst has waited out <see cref="WaitForAWriterAtMost"/>. The wait starts the first time
+    /// the burst is held back, so a save that finishes inside it costs the host nothing but one more poll.
     /// </summary>
     private bool TheWaitForAWriterIsOver()
     {
@@ -290,9 +286,9 @@ public sealed class PackWatch : IDisposable
         return _time.GetElapsedTime(_waitingSince) > WaitForAWriterAtMost;
     }
 
-    private void SettleTheBurst()
+    private void SettleTheBurst(ImmutableArray<string> files)
     {
-        _settled.Enqueue(new PackEdit(_pack, _wholePack ? [] : [.. _changedFiles]));
+        _settled.Enqueue(new PackEdit(_pack, files));
         _changedFiles.Clear();
         _wholePack = false;
         _burstIsOpen = false;

@@ -284,8 +284,8 @@ public class PackWatchTests
     }
 
     /// <summary>
-    /// A file somebody still holds open for writing is half a save: the edit waits rather than having the
-    /// reload read a file that is not finished.
+    /// A file somebody still holds open for writing is half a save: the burst stays open rather than having
+    /// the reload read a file that is not finished.
     /// </summary>
     [Test]
     public void TryTakeEdit_WhileAFileOfTheBurstIsStillOpenForWriting_ReportsNothingUntilTheWriterIsDone()
@@ -303,11 +303,47 @@ public class PackWatchTests
             reportedWhileWriting = watch.TryTakeEdit(out _);
         }
 
+        clock.Advance(PastTheWindow);
+
         Assert.Multiple(() =>
         {
             Assert.That(reportedWhileWriting, Is.False, "the edit went out while the file was still open");
             Assert.That(watch.TryTakeEdit(out var edit), Is.True);
             Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+        });
+    }
+
+    /// <summary>
+    /// The second half of a save that took longer than the quiet window belongs to the same save: while the
+    /// writer has the file, its own later events extend the burst instead of making a second edit.
+    /// </summary>
+    [Test]
+    public void TryTakeEdit_ForAWriterThatKeepsWritingPastTheQuietWindow_ReportsOneEditForTheWholeSave()
+    {
+        using var folder = WatchFolder.Create();
+        folder.Write("defs/goods.json", "{}");
+        var clock = new FakeTime();
+        using var watch = PackWatch.Over(Pack, folder.Path, clock);
+
+        using (File.Open(folder.PathOf("defs/goods.json"), FileMode.Open, FileAccess.Write, FileShare.Read))
+        {
+            watch.SawChange(folder.PathOf("defs/goods.json"));
+            clock.Advance(PastTheWindow);
+            Assert.That(watch.TryTakeEdit(out _), Is.False);
+
+            // The rest of the save: more events for the same file, past the window that already went by.
+            watch.SawChange(folder.PathOf("defs/goods.json"));
+            clock.Advance(PastTheWindow);
+            Assert.That(watch.TryTakeEdit(out _), Is.False);
+        }
+
+        clock.Advance(PastTheWindow);
+
+        Assert.That(watch.TryTakeEdit(out var edit), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(edit.Files, Is.EqualTo(TheGoodsFile));
+            Assert.That(watch.TryTakeEdit(out _), Is.False, "the save came out as two edits");
         });
     }
 
