@@ -1656,8 +1656,8 @@ of all four, inside the agent job, other agents working. The opening frame, tabl
 So on this busy PC five of ten development passes had an opening frame over 13.9 ms and no NativeAOT one did. The slowest *other*
 frame of a pass reached 195 ms, so a pass's overall maximum says nothing here. The screen opened within 250 ms in 3 of 10
 development passes and 10 of 10 NativeAOT ones. The opening frame allocates 1.1 MB (room for each value's characters and
-glyphs); `RunFrame_TheFrameTheScreenOpensOn_TakesATree...` now allows 2 MB where it allowed 64 KB, because the widgets it
-opens are bound now; building them on the frame would add 5 MB.
+glyphs); `RunFrame_TheFrameTheScreenOpensOn_TakesATree...` now allows 1.4 MB where it allowed 64 KB, because the
+widgets it opens are bound now; building them on the frame too costs 2,045,880 bytes in the same tree and more in a new one.
 
 **Still to run on the quiet PC** (T10 stays open, no baseline recorded), three times each:
 
@@ -1671,3 +1671,24 @@ new: the binding alone, inside `counts.openingFrameNanoseconds`.
 
 Declared public API: `ScreenLibrary.Build`, `BuiltScreen` and `WidgetType.StateReadsTheViewModel`, so a game and a mod reach
 the split through the same calls.
+
+## 2026-12-25 - T10: a reloaded screen's button gave the old screen's command (held-measurements)
+
+**The review's bug.** `BoundValues` kept a command by its widget's index and serial, and every tree counts serials from the start.
+A screen built again into a new tree and bound through the same `BoundValues` had the old button's entry match first: the
+button said Cool and a click ran `warm`. An entry now keeps its tree and `Clicked` passes over those of another.
+`Clicked_AButtonOfAReloadedScreenInATreeOfItsOwn_...` was red at warmth 1 against -1.
+
+**Anything else kept that way?** No. Every use of `WidgetHandle` in `src`, `samples` and `testmods` was looked at: what is hovered,
+pressed, held and focused is a field of the tree itself; a tooltip's and a chart note's owner is in the state of a widget of the
+tree it is asked of. Shown texts and truths, `Says`, `Fills` and the charts keep the widget objects, not numbers.
+
+**One `BoundValues` for each building of a screen**, now said on the class and on `BuiltScreen.Bind`: a reused one keeps the old
+widgets alive and refreshes them every frame. Chosen over a call that drops one tree's bindings, because the texts, truths and
+charts do not know their tree and a new object already does it.
+
+**The allocation limit is 1.4 MB**, not 2 MB, which let a rebuild on the frame into the same tree pass: red at 2,045,880 bytes with
+that put in by hand, 1,089,704 as written.
+
+**Follow-up, not done:** about 390 KB of that is the list of bound texts doubling as it fills, of which about 115 KB is needed. Sizing
+it up front needs a count passed through `ScreenBindings`, which hides the view model's type, so it is more than one line.

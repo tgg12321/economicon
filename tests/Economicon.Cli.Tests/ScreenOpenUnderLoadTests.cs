@@ -25,9 +25,9 @@ public class ScreenOpenUnderLoadTests
     private const int SortEveryFrames = 64;
 
     // What the frame thread may allocate on the frame the screen opens on: room in each bound widget for the
-    // characters and the glyphs of the value it takes, 1.1 MB over the screen. Building the widgets there too
-    // would add their states and the tree, another 5 MB.
-    private const long MostTheOpeningFrameAllocates = 2 * 1024 * 1024;
+    // characters and the glyphs of the value it takes and in the bindings' own lists, 1,089,704 bytes over the
+    // screen. Building the widgets there as well comes to 2 MB in the tree already made and more in a new one.
+    private const long MostTheOpeningFrameAllocates = 1_400_000;
 
     // The 5,000 widgets less the column and the 239 rows of 20 that hold the others.
     private const int TextWidgets = 4_760;
