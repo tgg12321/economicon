@@ -190,13 +190,19 @@ public sealed class ScreenView
     /// <param name="lease">The newest publication, valid only during this frame.</param>
     /// <param name="widthInPixels">How wide the picture being drawn is.</param>
     /// <param name="heightInPixels">How tall it is.</param>
+    /// <param name="scale">The display's scale times the player's, which the screen is laid out at.</param>
     /// <param name="list">What the frame draws, which the caller gives the renderer.</param>
     /// <exception cref="ArgumentNullException"><paramref name="list"/> is null.</exception>
-    public void Frame(ViewLease<PublishedLine> lease, int widthInPixels, int heightInPixels, UiDrawList list)
+    public void Frame(
+        ViewLease<PublishedLine> lease,
+        int widthInPixels,
+        int heightInPixels,
+        UiScale scale,
+        UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(list);
         this.Show(lease.Tick, lease.Rows);
-        this.Draw(widthInPixels, heightInPixels, list);
+        this.Draw(widthInPixels, heightInPixels, scale, list);
     }
 
     /// <summary>
@@ -244,15 +250,31 @@ public sealed class ScreenView
         _bound.Refresh(tick);
     }
 
-    /// <summary>Lays the screen out at one size and writes what it draws to <paramref name="list"/>.</summary>
+    /// <summary>
+    /// Lays the screen out for a target of this many pixels on a display that scales nothing, for a player
+    /// who asked for no change.
+    /// </summary>
     /// <param name="widthInPixels">How wide the picture being drawn is.</param>
     /// <param name="heightInPixels">How tall it is.</param>
     /// <param name="list">What the frame draws, which the caller gives the renderer.</param>
     /// <exception cref="ArgumentNullException"><paramref name="list"/> is null.</exception>
-    public void Draw(int widthInPixels, int heightInPixels, UiDrawList list)
+    public void Draw(int widthInPixels, int heightInPixels, UiDrawList list) =>
+        this.Draw(widthInPixels, heightInPixels, UiScale.One, list);
+
+    /// <summary>
+    /// Lays the screen out at one size and scale and writes what it draws to <paramref name="list"/>. The
+    /// layout itself is in whole logical units, so the same screen comes out the same at every size the
+    /// scale makes the same number of units of.
+    /// </summary>
+    /// <param name="widthInPixels">How wide the picture being drawn is.</param>
+    /// <param name="heightInPixels">How tall it is.</param>
+    /// <param name="scale">The display's scale times the player's, which the screen is laid out at.</param>
+    /// <param name="list">What the frame draws, which the caller gives the renderer.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="list"/> is null.</exception>
+    public void Draw(int widthInPixels, int heightInPixels, UiScale scale, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(list);
-        this.Tree.LayOut(widthInPixels, heightInPixels);
+        this.Tree.LayOut(widthInPixels, heightInPixels, scale);
         list.StartFrame(this.Tree.RectangleOf(WidgetTree.Root));
         this.Tree.WriteDrawList(list);
     }

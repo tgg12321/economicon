@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.UI;
 
 namespace SampleScreen.Run;
 
@@ -27,11 +28,41 @@ internal sealed record SampleScreenArguments(
     bool Window = false,
     bool Show = false)
 {
+    /// <summary>The percentage a player who asked for no change leaves the interface at.</summary>
+    public const int NoPlayerScaling = 100;
+
+    /// <summary>
+    /// The largest either part of <see cref="DisplayScale"/> may be, which is the finest ratio the engine
+    /// reads a display's reported scale as. No display reports a ratio near it; the bound is what keeps the
+    /// scale the player's percentage is applied to inside a whole number.
+    /// </summary>
+    public const int LargestScalePart = 1000;
+
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: SampleScreen.Run (--window [--show] | --capture <file.png>)"
         + " [--screen <pack:name>] [--tick <whole number>] [--size <width>x<height>]"
-        + " [--frames <whole number>]";
+        + " [--frames <whole number>] [--display-scale <whole number or numerator/denominator>]"
+        + " [--player-scale <percentage>]";
+
+    /// <summary>
+    /// What a display of this picture's size reports its own scale as, as an exact ratio. A ratio and not a
+    /// float because the layout is exact whole-number arithmetic (<see cref="UiScale"/>): a display 4/3 of
+    /// the way up reaches a game as 1.3333334f, which a command line cannot write back.
+    /// </summary>
+    public UiScale DisplayScale { get; init; } = UiScale.One;
+
+    /// <summary>What the player asked the interface to be scaled by, as a percentage of its own size.</summary>
+    public int PlayerScalePercent { get; init; } = NoPlayerScaling;
+
+    /// <summary>
+    /// The one scale a frame lays the screen out and draws it at: the display's times the player's, in its
+    /// lowest terms. Exactly what a game's own frame works out from the window it drew into and the player's
+    /// settings, which is why the two are asked for apart and used together.
+    /// </summary>
+    public UiScale Scale => UiScale.OfRatio(
+        this.DisplayScale.Numerator * this.PlayerScalePercent,
+        this.DisplayScale.Denominator * NoPlayerScaling);
 
     /// <summary>The screen a run opens when the line does not name one: the sample's own.</summary>
     public const string DefaultScreen = "samplescreen:main";
@@ -54,6 +85,10 @@ internal sealed record SampleScreenArguments(
 
     /// <summary>The smallest picture a run draws: a test target may be tiny, but not empty.</summary>
     public const int SmallestSide = 1;
+
+    // Neither part of a scale's ratio is zero or negative. UiScale refuses those anyway, but with a message
+    // about a ratio rather than about the option that was written wrong.
+    private const int SmallestScalePart = 1;
 
     /// <summary>
     /// The largest picture a run draws, in pixels on a side. Past the 2560x1440 the engine's frame budget is
@@ -100,20 +135,41 @@ internal sealed record SampleScreenArguments(
             args = args[2..];
         }
 
-        if (arguments.Window == (arguments.Capture is not null))
+        if (WhatTheOptionsTogetherGotWrong(arguments) is { } together)
         {
-            error = $"A run needs exactly one of --window and --capture <file.png>. {Usage}";
-            return null;
-        }
-
-        if (arguments.Show && !arguments.Window)
-        {
-            error = $"--show asks for the window of a windowed run to be seen, so it needs --window. {Usage}";
+            error = $"{together} {Usage}";
             return null;
         }
 
         error = string.Empty;
         return arguments;
+    }
+
+    // What is wrong with a line whose every option was read, or null when the line asks for a run. Each of
+    // these is about two options at once, so none of them can be judged while the line is still being read.
+    private static string? WhatTheOptionsTogetherGotWrong(SampleScreenArguments arguments)
+    {
+        if (arguments.Window == (arguments.Capture is not null))
+        {
+            return "A run needs exactly one of --window and --capture <file.png>.";
+        }
+
+        if (arguments.Show && !arguments.Window)
+        {
+            return "--show asks for the window of a windowed run to be seen, so it needs --window.";
+        }
+
+        // A picture too small to hold one logical unit at the scale asked for has no screen to lay out at all.
+        // Refused here because the layout itself would refuse it on the frame, where a refusal is a stack
+        // trace rather than a message.
+        var scale = arguments.Scale;
+        if (scale.LogicalAt(arguments.Width) < 1 || scale.LogicalAt(arguments.Height) < 1)
+        {
+            return $"A picture of {arguments.Width}x{arguments.Height} pixels at a scale of "
+                + $"{scale.Numerator}/{scale.Denominator} is less than one logical unit across.";
+        }
+
+        return null;
     }
 
     // What was wrong with one option and its value, or null when it was read into arguments.
@@ -144,6 +200,18 @@ internal sealed record SampleScreenArguments(
                 return null;
             case "--size":
                 return $"--size needs <width>x<height>, each from {SmallestSide} to {LargestSide} pixels. Got: '{value}'.";
+            case "--display-scale" when TryReadDisplayScale(value, out var display):
+                arguments = arguments with { DisplayScale = display };
+                return null;
+            case "--display-scale":
+                return "--display-scale needs a whole number or <numerator>/<denominator> of 1 or more, "
+                    + $"each part at most {LargestScalePart}. Got: '{value}'.";
+            case "--player-scale" when TryReadPlayerScale(value, out var percent):
+                arguments = arguments with { PlayerScalePercent = percent };
+                return null;
+            case "--player-scale":
+                return $"--player-scale needs a percentage from {UiScale.SmallestPlayerMultiplier} to "
+                    + $"{UiScale.LargestPlayerMultiplier}. Got: '{value}'.";
             default:
                 return $"The option '{option}' is not one a run takes.";
         }
@@ -166,6 +234,31 @@ internal sealed record SampleScreenArguments(
     // The same, where what is read has to fit the whole number a side of a picture and a frame count are kept as.
     private static bool TryReadWholeNumber(string text, out int number, int smallest) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number >= smallest;
+
+    // A display's scale as "2" or "4/3", never below 1: no display scales a screen down. That floor, with the
+    // floor under the player's own percentage, is what bounds the logical screen a run has to lay out.
+    private static bool TryReadDisplayScale(string text, out UiScale scale)
+    {
+        scale = UiScale.One;
+        var parts = text.Split('/');
+        var denominator = SmallestScalePart;
+        if (parts.Length > 2
+            || !TryReadWholeNumber(parts[0], out var numerator, SmallestScalePart)
+            || (parts.Length == 2 && !TryReadWholeNumber(parts[1], out denominator, SmallestScalePart))
+            || numerator > LargestScalePart
+            || denominator > LargestScalePart
+            || numerator < denominator)
+        {
+            return false;
+        }
+
+        scale = UiScale.OfRatio(numerator, denominator);
+        return true;
+    }
+
+    private static bool TryReadPlayerScale(string text, out int percent) =>
+        TryReadWholeNumber(text, out percent, UiScale.SmallestPlayerMultiplier)
+        && percent <= UiScale.LargestPlayerMultiplier;
 
     private static bool TryReadSize(string size, out int width, out int height)
     {

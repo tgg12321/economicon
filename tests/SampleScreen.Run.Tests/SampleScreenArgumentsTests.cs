@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+using Economicon.UI;
 using NUnit.Framework;
 
 namespace SampleScreen.Run.Tests;
@@ -33,7 +35,10 @@ public class SampleScreenArgumentsTests
     public void Parse_WithAWindowAndEveryOption_ReadsThemAll()
     {
         var arguments = SampleScreenArguments.Parse(
-            ["--window", "--show", "--screen", "mod:other", "--tick", "7", "--size", "640x480", "--frames", "9"],
+            [
+                "--window", "--show", "--screen", "mod:other", "--tick", "7", "--size", "640x480",
+                "--frames", "9", "--display-scale", "4/3", "--player-scale", "125",
+            ],
             out var error);
 
         Assert.Multiple(() =>
@@ -47,7 +52,42 @@ public class SampleScreenArgumentsTests
                 Height: 480,
                 Frames: 9,
                 Window: true,
-                Show: true)));
+                Show: true)
+            {
+                DisplayScale = UiScale.OfRatio(4, 3),
+                PlayerScalePercent = 125,
+            }));
+        });
+    }
+
+    [TestCase("1", 100, 1, 1)]
+    [TestCase("4/3", 100, 4, 3)]
+    [TestCase("2", 100, 2, 1)]
+    [TestCase("1", 125, 5, 4)]
+    [TestCase("4/3", 125, 5, 3)]
+    public void Parse_OfADisplayScaleAndAPlayerScale_GivesTheOneScaleTheyMakeTogether(
+        string display, int percent, int numerator, int denominator)
+    {
+        var arguments = SampleScreenArguments.Parse(
+            ["--window", "--display-scale", display, "--player-scale", percent.ToString(CultureInfo.InvariantCulture)],
+            out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.Scale, Is.EqualTo(UiScale.OfRatio(numerator, denominator)));
+        });
+    }
+
+    [Test]
+    public void Parse_WithNoScaleAsked_LaysTheScreenOutAtTheScaleOfADisplayThatScalesNothing()
+    {
+        var arguments = SampleScreenArguments.Parse(["--window"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.Scale, Is.EqualTo(UiScale.One));
         });
     }
 
@@ -61,6 +101,16 @@ public class SampleScreenArgumentsTests
     [TestCase(new[] { "--window", "--size", "640" }, "--size")]
     [TestCase(new[] { "--window", "--size", "0x480" }, "--size")]
     [TestCase(new[] { "--window", "--screen", "nocolon" }, "--screen")]
+    [TestCase(new[] { "--window", "--display-scale", "half" }, "--display-scale")]
+    [TestCase(new[] { "--window", "--display-scale", "0" }, "--display-scale")]
+    [TestCase(new[] { "--window", "--display-scale", "3/4" }, "--display-scale")]
+    [TestCase(new[] { "--window", "--display-scale", "4/0" }, "--display-scale")]
+    [TestCase(new[] { "--window", "--display-scale", "1001" }, "--display-scale")]
+    [TestCase(new[] { "--window", "--display-scale", "4/3/2" }, "--display-scale")]
+    [TestCase(new[] { "--window", "--player-scale", "49" }, "--player-scale")]
+    [TestCase(new[] { "--window", "--player-scale", "301" }, "--player-scale")]
+    [TestCase(new[] { "--window", "--player-scale", "half" }, "--player-scale")]
+    [TestCase(new[] { "--window", "--size", "1x1", "--display-scale", "2" }, "logical unit")]
     [TestCase(new[] { "--window", "--jump", "high" }, "not one a run takes")]
     public void Parse_OfALineARunDoesNotTake_IsRefused_AndSaysWhatWasWrong(string[] line, string says)
     {

@@ -65,6 +65,7 @@ public class SampleScreenReportTests
             Capture: "screen.png",
             Width: 320,
             Height: 180,
+            Scale: "1/1",
             Frames: 4,
             RequestedTick: 0,
             PublicationTick: publicationTick,

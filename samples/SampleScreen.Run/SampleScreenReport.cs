@@ -19,6 +19,11 @@ namespace SampleScreen.Run;
 /// <param name="Capture">The picture the run wrote, or null for a run that opened a window instead.</param>
 /// <param name="Width">How wide the picture or the window is, in pixels.</param>
 /// <param name="Height">How tall it is, in pixels.</param>
+/// <param name="Scale">
+/// The pixels the screen was laid out and drawn at for every logical unit of it, as the exact ratio
+/// <c>numerator/denominator</c>: the display's scale times the player's. Reported because the same screen at
+/// the same number of logical units comes out at three different sizes, and this is what says which.
+/// </param>
 /// <param name="Frames">How many frames the run drew.</param>
 /// <param name="RequestedTick">The earliest tick the run was asked to show.</param>
 /// <param name="PublicationTick">The tick the last frame's lines came from, or null if none had arrived.</param>
@@ -42,6 +47,7 @@ internal sealed record SampleScreenReport(
     string? Capture,
     int Width,
     int Height,
+    string Scale,
     int Frames,
     long RequestedTick,
     long? PublicationTick,
@@ -80,6 +86,7 @@ internal sealed record SampleScreenReport(
             json.WriteString("capture", this.Capture);
             json.WriteNumber("width", this.Width);
             json.WriteNumber("height", this.Height);
+            json.WriteString("scale", this.Scale);
             json.WriteNumber("frames", this.Frames);
             json.WriteNumber("requestedTick", this.RequestedTick);
             if (this.PublicationTick is { } tick)

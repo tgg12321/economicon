@@ -68,14 +68,12 @@ internal static class SampleScreenRun
     // points of each reduced to the pixel columns of its plot.
     private const int ChartSeriesOnTheScreen = 2;
 
-    // How tall the screen is written, in the logical units the layout file uses, which every supported size
-    // is a whole scale of.
-    private const int ScreenHeight = 1080;
-
     // The most rows the table can lay out: as many as the whole screen holds at the table's row height, plus
     // the part-row at each end. Counted against the screen and not against the table's own box, so a mod
-    // that makes the table taller (T8) needs no new number here.
-    private const int MostTableRowsLaidOut = (ScreenHeight / TableRowHeight) + 2;
+    // that makes the table taller (T8) needs no new number here, and against the screen's own logical height
+    // rather than the 1080 the layout file is written in, because a scale below 1 gives the picture more
+    // logical units than that and so more rows to lay out.
+    private static int MostTableRowsLaidOut(int screenHeight) => (screenHeight / TableRowHeight) + 2;
 
     /// <summary>
     /// The bound action a click on the screen's step button gives, which the host maps to the sample's one
@@ -131,11 +129,11 @@ internal static class SampleScreenRun
             log.CreateLogger("engine:text"));
         using var host = TheHost(log, arguments);
         var view = TheViewOf(screens, arguments, fonts, font, host);
-        var list = TheDrawList(view, arguments.Width);
+        var list = TheDrawList(view, arguments.Width, arguments.Scale.LogicalAt(arguments.Height));
 
         // After the host, so its atlas pages go before the renderer whose textures they are, however the
         // frames below end.
-        using var screen = new DrawnScreen(view, list, glyphs, font);
+        using var screen = new DrawnScreen(view, list, glyphs, font, arguments.Scale);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs));
 
         // After the simulation has started, which is what gives the host a command map at all: the one action
@@ -181,14 +179,15 @@ internal static class SampleScreenRun
     // header; a list writes one more quad and one more run per row it lays out, which is never more rows than
     // the publication holds plus the part-row at each end. Counted at the most each can be rather than at what
     // the screen holds now, so a widget a mod adds (T8) needs no new number here.
-    private static UiDrawList TheDrawList(ScreenView view, int widthInPixels)
+    private static UiDrawList TheDrawList(ScreenView view, int widthInPixels, int screenHeight)
     {
         var rows = SampleScreenModule.DefaultLines + 2;
 
         // The table writes a background quad and a box a cell, and a run of text a cell, with a header of
         // each per column on top.
-        var cells = MostTableRowsLaidOut * TableColumns;
-        var tableQuads = cells + MostTableRowsLaidOut + TableColumns;
+        var tableRows = MostTableRowsLaidOut(screenHeight);
+        var cells = tableRows * TableColumns;
+        var tableQuads = cells + tableRows + TableColumns;
         var tableRuns = cells + TableColumns;
 
         // The chart writes a quad per grid line and a run per label, on both of its axes, with its plot's
@@ -428,12 +427,18 @@ internal static class SampleScreenRun
             arguments.Capture,
             arguments.Width,
             arguments.Height,
+            TheScaleAsked(arguments),
             (int)host.Report.HostFrame,
             arguments.Tick,
             view.ShownTick,
             host.GpuBackend,
             host.Report.ToJson(),
             TheInterfaceFrameOf(view, ui));
+
+    // The scale the run laid the screen out at, as the exact ratio it is: a float would round it and a
+    // reference picture is named after the case it was drawn for, which this is what names.
+    private static string TheScaleAsked(SampleScreenArguments arguments) =>
+        FormattableString.Invariant($"{arguments.Scale.Numerator}/{arguments.Scale.Denominator}");
 
     // What the last frame of interface cost, as the engine writes it. Read after the last frame and never on
     // the frame path, as every other part of the report is.
