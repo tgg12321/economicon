@@ -263,7 +263,6 @@ public sealed class PackWatch : IDisposable
         }
 
         _sweep.Remember();
-        _waitingForAWriter = false;
 
         // A burst that named no file still names none: the whole pack has to be read again whatever the
         // stamps say, because what the file system lost is which files it was.
@@ -288,6 +287,8 @@ public sealed class PackWatch : IDisposable
 
     private void SettleTheBurst(ImmutableArray<string> files)
     {
+        // Whatever ends the burst ends its wait for a writer, so the next burst starts its own.
+        _waitingForAWriter = false;
         _settled.Enqueue(new PackEdit(_pack, files));
         _changedFiles.Clear();
         _wholePack = false;

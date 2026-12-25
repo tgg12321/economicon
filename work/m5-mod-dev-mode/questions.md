@@ -118,3 +118,37 @@ defs are in different slots. What should a preparation be told?
 `Begin_WithAnEditOfPacksAHostReadInItsOwnOrder_PreparesTheCandidateRatherThanRefusingIt` fails without it.
 **To change it later:** the parameter is positional on the preparation and optional on the driver; removing it
 would mean every host loads in ID order.
+
+## A8 (T6, 2026-12-25): A save waits two seconds for whoever still holds the file open
+**Question:** A watch must never hand a reload a file that is still being written, but a writer that never
+lets the file go must not leave the watch silent for the rest of the run. How long should one save wait?
+**Options:**
+- *Wait two seconds, then report it anyway (chosen).* Two seconds is chokidar's own default for how long it
+  waits for a write to settle ("The right threshold depends on the OS and hardware: higher is safer and less
+  responsive", chokidar's README). A save that slow has already missed the one second the goal allows it,
+  whatever the watch does, and what the reload then reports is the file it could not read, with the content in
+  use kept.
+- *Wait for ever.* One editor that keeps a handle open - some do, for the whole time the file is on screen -
+  would mean no reload ever again, with nothing said about why.
+- *Do not wait at all.* The reload reads a half-written file every time an editor writes in pieces, which is
+  the defect this task exists to close.
+**Chosen:** two seconds, with the wait reset whenever the burst ends.
+`TryTakeEdit_WhenAFileStaysOpenForWritingPastTheWait_ReportsTheEditAnyway` holds the file for longer and
+proves the edit still goes out.
+**To change it later:** one constant in the watch, with two tests reading it.
+
+## A9 (T6, 2026-12-25): A file nobody can open at all is reported rather than waited for
+**Question:** The watch asks whether somebody is still writing a file by trying to open it. A holder that
+denies every other reader looks the same to that question as one that is writing. Which is it treated as?
+**Options:**
+- *Two asks, so the two are told apart (chosen).* Opening while allowing a writer alongside says whether the
+  holder lets readers in at all; opening while denying one says whether the holder has write access. A holder
+  that lets a reader in and keeps write access is mid-save and is waited for. A holder that lets nobody in is
+  not necessarily writing, so that file goes out in the edit and the read reports what it could not read -
+  which is what the watch did before this task, and `TryTakeEdit_ForAFileNothingElseCanOpen_ReportsAnEditNamingIt`
+  still holds.
+- *One ask, so every locked file waits.* Simpler by four lines, but a file a virus scanner or another program
+  holds open to read would hold a save for the whole wait, and that existing behavior would change for no gain.
+**Chosen:** two asks. A writer using a handle that also denies readers (which some writers do) is reported
+instead of waited for, and the content in use is kept either way, which is what the goal asks of a mistake.
+**To change it later:** one expression in the sweep.

@@ -502,3 +502,97 @@ its reload tests pass unchanged.
   goal touches `src/Economicon.Content`, the loader it measures, and the number is the same on two runs, so it
   is not load on the PC. It is a memory budget, so only the owner re-records it: the full check and CI will be
   red on this until he decides. Everything else of the CLI's slow tier passes (263 of 264).
+
+## 2026-12-25 - T6: Give one complete reload for a save however an editor writes it
+
+A save is now one reload however an editor writes it: a file written in pieces over longer than the quiet
+window stays one edit until the writer lets the file go, a change the file system never raised an event for is
+found by comparing sizes and write times when a burst ends, and several files saved at once still come out as
+one edit naming them all.
+
+**What was built.**
+- `src/Economicon.HotReload/PackSweep.cs` (new): what a pack folder's files looked like when the last edit went
+  out and what they look like now. It takes a sweep (one `DirectoryInfo.EnumerateFiles` walk, whose `FileInfo`s
+  carry size and times already, so reading them asks the file system nothing more), answers what changed
+  besides what the events named, and answers whether somebody still has one of those files open for writing.
+  The files already in the folder when a watch starts are its baseline, so the first save of a run names what
+  was saved and not the whole pack.
+- `src/Economicon.HotReload/PackWatch.cs`: when the quiet window expires the burst is swept rather than simply
+  settled. A burst whose changed files include one somebody is still writing stays open with its window
+  started again, so the rest of that save joins the same edit; past `WaitForAWriterAtMost` (2 s) it settles
+  anyway and the read reports the file it could not read. The sweep runs on the host's poll, never on the file
+  system's thread. PackWatch went over the 400-line limit when the sweep lived in it, which is why the sweep is
+  its own type.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 252.1s (build 99.9s, fast tests 144.5s, guard
+scan 7.6s), with the PC 82% busy. Slow tests run explicitly: `Economicon.HotReload.Tests` 49/49,
+`Economicon.UI.Tests` reload tests 22/22, `GameHostReloadsItsPacksTests` 2/2, the CLI's 16 reload tests. The
+tests that hold the acceptance items, one per item:
+- `TryTakeEdit_ForSeveralEventsOnOneFileInsideTheQuietWindow_ReportsOneEditNamingItOnce` and
+  `TryTakeEdit_WhileAnEditorWritesAFileInPieces_ReportsItOnlyOnceTheWholeFileIsOnDisk` (slow, a real watcher
+  over a real folder: nothing is reported while the handle is open, and what is on disk when the edit comes is
+  the whole file) - a save written in several steps, read whole.
+- `TryTakeEdit_ForATemporaryFileRenamedOverTheOriginal_ReportsOneEditNamingTheFileSaved` (already there) - a
+  rename over the old file.
+- `TryTakeEdit_ForEventsInsideTheQuietWindow_ReportsOneEditNamingEveryFile` (already there) - many files at once.
+- `TryTakeEdit_WhenTheBurstEndsAfterAFileChangedWithNoEventForIt_ReportsThatFileToo` - write times compared
+  when a burst ends.
+- `TryTakeEdit_WhileAFileOfTheBurstIsStillOpenForWriting_ReportsNothingUntilTheWriterIsDone`,
+  `TryTakeEdit_ForAWriterThatKeepsWritingPastTheQuietWindow_ReportsOneEditForTheWholeSave` and
+  `TryTakeEdit_WhenAFileStaysOpenForWritingPastTheWait_ReportsTheEditAnyway` - a file still being written is
+  never read as content.
+Each new test was run against the mechanism switched off and fails there; `TryTakeEdit_ForAFileUntouchedSinceTheWatchStarted_ReportsOnlyWhatChanged`
+fails when the baseline sweep is removed.
+
+**What was looked at.** The sample was run as a modder runs it - `--mod-development --open-the-tools --control`
+over a run folder, `econ call world:resume`, an edit in the base pack of the build output, `econ call host:stop`
+- three times:
+- Two def files saved at once (a count in one, a count in another, each written to a sibling file and renamed
+  over the original): `packReloads: 1, contentKept: null`. One reload for the pair.
+- One def file written in two pieces 1.5 s apart with the handle held open between them: `packReloads: 1`.
+- The same slow save **before** the burst-level fix: `packReloads: 2`. That is how the defect was found - the
+  first version held the settled edit back rather than the burst, so the second half of the save opened a
+  second burst and the world reloaded twice for one save. Nothing in the test suite had caught it, because the
+  tests drove one burst; `TryTakeEdit_ForAWriterThatKeepsWritingPastTheQuietWindow_ReportsOneEditForTheWholeSave`
+  is the test for it now.
+
+### Decision: how to tell that a save has finished (T6, 2026-12-25)
+**Options:**
+- *Poll the file's size until it stops changing.* What chokidar does: `awaitWriteFinish`, "hold add / change
+  until the file size has stayed constant for stabilityThreshold ms, checked every pollInterval ms", enabled as
+  `{ stabilityThreshold: 2000, pollInterval: 100 }`. It cannot tell a pause in a chunked write from the end of
+  one, and it needs its own timer; the quiet window already is such a timer for the events that do arrive.
+- *Ask the file system who holds the file (chosen).* Opening the file for reading while denying a writer fails
+  exactly while another handle has write access, which is what an unfinished save is. It is an answer, not an
+  estimate, and it costs two opens per changed file at the end of a burst. fsnotify's README says nothing about
+  this at all, and neither library tries an exclusive open, so there is no prior art against it.
+**Sources:** https://github.com/paulmillr/chokidar (README: the `awaitWriteFinish` option, its defaults and
+"By default add / change fire as soon as a file appears or changes, which for large or chunked writes can be
+before the write is finished"; and the polling backend's comparison of "size, modification time, existence"),
+https://github.com/fsnotify/fsnotify (README and FAQ: nothing on partial writes beyond the atomic-rename
+pattern). Measured here, over a folder of 10, 100 and 1000 files on this PC while other programs used most of
+it, each file freshly written: one sweep 0.4 / 0.4 / 1.4 ms on average and 1.5 / 1.1 / 4.1 ms at worst; the two
+opens 2.7 / 0.9 / 0.3 ms on average and 6.6 / 5.8 / 2.4 ms at worst.
+**Chosen:** ask who holds the file, and compare sizes and write times for what no event named. The two
+together need no new timer: the quiet window ends the burst, the sweep says what moved, the open says whether
+to wait.
+
+**Decisions.**
+- The sweep and the opens happen on the host's own poll, not on a thread of their own, because that is where
+  the watch already does its work. Up to about 5 ms on a thousand-file pack is a tick the simulation thread
+  spends at the moment of a save, and the frame never waits on the sim; whoever polls a watch for presentation
+  reloads must do it off the frame thread, which is written on `PackWatch` itself for the task that wires it.
+- Only the files that changed are asked about, never every file of the pack: one nobody touched cannot be
+  half-saved, and an open per file would cost a 1000-file pack over a tenth of a second.
+- The file system's own event thread still settles a burst that outlived its window, and still does so without
+  a sweep: it must stay short, and a host polls far more often than that path is reached.
+
+**Follow-ups (not tasks).**
+- A change no event is ever raised for is found only when some later burst ends, which is what the goal asks
+  for ("also compare file times when an event burst ends"). A watch that never sees another event never sweeps
+  again.
+- An in-place write that changes neither a file's size nor its write time is not noticed, the same boundary
+  chokidar's own stat comparison has.
+- The two tests that assert nothing is reported for a moment pass by waiting rather than by a signal, so on a
+  PC too busy to settle a burst in that time they prove less than they say. The fast test with the driven clock
+  is the exact one; the slow test is the wiring.
