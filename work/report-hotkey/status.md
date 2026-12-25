@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with where a report is written and what it holds
+**Now:** The report folder and what it holds are settled and written; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-25T12:50:00Z
+**Updated:** 2026-12-25T13:26:20Z
