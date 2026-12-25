@@ -162,6 +162,65 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Keep the frame off the simulation's answer in the time controls",
+      "acceptance": [
+        "A click on pause, resume, step or a speed leaves the frame thread immediately: with a session whose tick takes 30 ms on a real clock, the frame the click lands in is under 13.9 ms, and twenty pause and resume pairs each leave the frame thread in under that. The test is the adversary's probe: a `GameHost` on `TimeProvider.System` whose `Advance` busy-waits 30 ms, the tools opened on their key, a real pointer click over the centre of `economicon.devtools:pause`, and `host.NextFrame(default)` timed.",
+        "The control is queued and the host's answer is read on a later frame, the way `src/DrivenHost/DrivenTicks.cs` keeps drawing while it waits; the time strip says it is waiting until the boundary arrives, and the panel's own redraw is what shows the answer.",
+        "Pause, resume, step and the five speeds still do what T4 accepted them for: the existing `Economicon.DevTools.Tests` time-control tests pass unchanged, or a test rewritten for the queued answer says in one line in progress.md why it changed.",
+        "The tools still allocate 0 bytes per warmed frame open with the console running one command per frame (T7's allocation test passes unchanged)."
+      ],
+      "depends": [
+        "T4",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Guard the held run against a speed change over a clock that runs",
+      "acceptance": [
+        "A test over a clock that really runs shows that a speed clicked while the run is held runs no tick and leaves the run held: a `GameHost` on `TimeProvider.System` with a counting session, `Pause()`, `ChangeSpeedTo(FastestSpeed)`, then no tick past the held one within 100 ms and `Paused` still true. The existing test runs on `HeldClock`, where a running host cannot tick either, so it cannot fail.",
+        "Deleting the held-run guard in `ChangeSpeedTo` (`if (_pausedAt >= 0)`) makes that test fail, and the same for the step path if its guard is as unprotected."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Run a line and set a tunable from the tools with the real pointer",
+      "acceptance": [
+        "A test types a line into the console's entry and clicks `economicon.devtools:console-run` with the real pointer, and the console's own transcript widget shows that line and its answer. Every existing test clicks by widget ID, whose path reads the fields itself, so deleting the field read from the pointer path leaves the suite green today.",
+        "The same for the tunables panel's set button with the real pointer: the value typed into the panel's field is the one that goes in.",
+        "Deleting `ReadWhatWasTyped()` from `ReportPointerAndGiveWhatIsBound` makes both tests fail."
+      ],
+      "depends": [
+        "T7",
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Give the sample a tunable the owner can change from the panel",
+      "acceptance": [
+        "The sample's own module registers at least one tunable, so goal.md's *How the owner will check it* runs end to end: with a window and the tools open, the panel lists that tunable with its type, range and value, and setting it from the panel is accepted.",
+        "The panel's listing is built from what the sample's world registered rather than from a constant, and a set from the panel submits the engine's set-tunable command. Submitting a command needs no world read, so A9's reason for the constant (the sample advances its world on a thread of its own) does not stand in the way.",
+        "A test of the sample drives that: a run that sets the tunable from the panel has that command in its command log with the value that was set, and an out-of-range entry is refused with the reason in the panel and submits nothing.",
+        "A9 is rewritten to say what was chosen instead."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

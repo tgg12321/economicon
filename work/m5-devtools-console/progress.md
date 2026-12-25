@@ -1021,3 +1021,67 @@ so this test's expectation had to change with it. The counted expectation now ad
 are the last two in the load order, so it still fails if the sample loads them in the wrong place or stops
 loading them at all. Verified in Release: both variants pass, and reverting either half of the change fails
 them again. Not a new task: the behavior the test now records is the behavior T10 was accepted for.
+
+## Adversary round 1 (2026-12-25): FIX FIRST
+
+Reviewed at `5282a100`. The adversary's own fast check was green in its probing worktree (176.9 s), and it ran
+the Release slow tests of `SampleScene.Control.Tests` (13/13), `SampleScene.Run.WithoutTheTools.Tests` (3/3)
+and `Economicon.Quality.Tests --filter SampleSceneContentTests` (10/10, the two fixed above among them). It
+checked every one of the 12 notes for review and found each with a reason and none hiding a failure; it
+confirmed no process file, suppression, skipped or removed test in the diff. Verdict **FIX FIRST**, four
+findings, all accepted; four tasks added (T11-T14).
+
+### Finding 1 -> T11: the time controls wait on the frame thread (accepted)
+`TimeControls.Pause/Resume/StepOneTick/ChangeSpeedTo` spin until the simulation thread answers, so a click on
+one of them stalls the frame for as long as the tick in flight. Measured through the real frame with a
+session whose `Advance` takes 30 ms: the frame the click landed in took **26.13 ms** and the longest `Pause()`
+on the frame thread over twenty pause/resume pairs was **63.39 ms**, against this goal's own maximum of
+13.9 ms and CLAUDE.md's "the frame never waits for the sim". T4's entry recorded this as a follow-up and no
+task fixed it; it is a broken frame budget and a crossed guardrail, so it is a task. The tools' own frame step
+costs 0.004 ms median, so the whole cost is the wait.
+
+### Finding 2 -> T12: the held-run guard in `ChangeSpeedTo` has no test that can fail (accepted)
+goal.md's *Time controls* and T4's fourth acceptance item require a speed change to take effect while paused
+and leave the run paused. Deleting the `if (_pausedAt >= 0)` guard leaves all 53 `Economicon.DevTools.Tests`
+green, because the test that covers it runs on `HeldClock`, where a running host cannot tick either. Important
+untested behavior a *Done when* item depends on.
+
+### Finding 3 -> T13: the real-pointer path of the console's run button is untested (accepted)
+Every test that runs a line clicks by widget ID, and that path reads the entry fields itself. Deleting
+`ReadWhatWasTyped()` from the pointer path leaves the suite green while a developer clicking RUN with the
+mouse would run an empty line for ever. That is the owner's own check, so it is a task, with the tunables
+panel's set button along with it.
+
+### Finding 4 -> T14: the owner cannot perform his own check of the tunables (accepted)
+goal.md's *How the owner will check it* is "press the key, type a command and change a tunable". The sample's
+world registers no tunable and its panel is handed a constant, so every attempt answers "this sample's world
+registers no tunable.", and no program in the repo shows the panel over a real world. A9 chose the constant
+because the sample advances its world on a thread of its own, but submitting a command needs no world read,
+so that reason does not reach the listing. Accepted as a task; A9 is rewritten by it.
+
+### Non-blocking notes from the round (follow-ups, not tasks)
+- Container widgets (`Row`, `Column`, `Scroll`) never paint their style's background, so the tools' panel is
+  transparent and the near-black entry fields are hard to see on a dark scene. Already recorded as a follow-up
+  above; the adversary adds that it is the first thing the owner will see. A UI change, not a tools change.
+- `EconomiconDevelopmentTools` defaults to true, so a Release build of the sample still composes the tools:
+  "release build" here means the property off. Defensible - goal.md puts the switch in `m5-mod-dev-mode` and
+  lets agents define a development build - and worth the owner knowing.
+- `econ call` checks a name against its own static `ServedMethods.All`, so a mod's console command runs from
+  the in-game console and the control server but cannot be listed or called from the CLI. Already a T2
+  follow-up.
+- No shipped program serves the tools' tree over the `ui:*` methods, so an agent drives them only through the
+  test harness.
+- The speed ladder (5/10/20/40/80 ticks a second) lives in `TimeControls`, so a pack cannot change what speed
+  5 means. T4's decision record covers it and the plan allowed code.
+- The sample's console runs exactly one line and refuses the rest, and no test types into it end to end.
+- `TimeControls` and `DrivenTicks` each keep their own "is it paused" mirror, so in a `--control` run the
+  tools and the control API can disagree until the next click.
+- A6's heading is now "Owner review:" as well (it is a design decision goal.md does not list under *Agents
+  decide*); fixed in this session without another review.
+
+### Probes that held
+Zero bytes and 0.004 ms median over 5000 open frames running 10,200 console lines; a data-only pack of the
+adversary's own added, removed and restyled widgets of the console strip; `PackOrder` forces a pack that
+depends on `economicon.devtools` after it, so the sample loading the tools last does not stop a mod restyling
+them; `ServedMethods` differs from the merge base by one addition (`world:tunables`) and no rename, and the
+`ui:*` names are untouched, so T1's risk item holds; a lone surrogate in a typed line does not throw.

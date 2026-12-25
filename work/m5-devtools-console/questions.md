@@ -124,7 +124,7 @@ out in the order they were declared, and a pack's files are read in no order a l
 **To change it later:** the `screen` field of every widget def of the pack, the three strips' holders, and
 `ToolsScreen.Open`, which opens one screen ID.
 
-## A6 (T5, 2026-12-24): The tools reach a world's console and tunables through two calls the game hands in
+## A6 (T5, 2026-12-24): Owner review: the tools reach a world's console and tunables through two calls the game hands in
 
 **Question:** How do the console's Run button and the panel's Set button reach the registry and the tunables,
 when a presentation assembly may not name a world or a session?
