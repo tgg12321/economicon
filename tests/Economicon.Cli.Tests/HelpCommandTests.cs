@@ -22,12 +22,12 @@ public class HelpCommandTests
 
     // Every option econ run takes, in the order its usage line writes them.
     private static readonly string[] TheRunVerbsOptions = [
-        "--from", "--hitches", "--json", "--load", "--no-hitches", "--peers", "--runs", "--save", "--snapshot",
-        "--threads", "--trace", "--watch",
+        "--crash", "--from", "--hitches", "--json", "--load", "--no-hitches", "--peers", "--reports", "--runs",
+        "--save", "--snapshot", "--threads", "--trace", "--watch",
     ];
 
     private static readonly string[] TheServeVerbsOptions =
-        ["--hitches", "--json", "--no-hitches", "--runs", "--threads", "--trace"];
+        ["--crash", "--hitches", "--json", "--no-hitches", "--reports", "--runs", "--threads", "--trace"];
 
     private static readonly string[] TheCallVerbsOptions = ["--json", "--run", "--runs"];
 
