@@ -1,3 +1,3 @@
-**Now:** Fixing the problems the final review found; 2 of 4 done, 2 left
+**Now:** Fixing the problems the final review found; 3 of 4 done, 1 left
 **Health:** slowed
-**Updated:** 2026-12-25T22:38:00Z
+**Updated:** 2026-12-25T23:16:00Z

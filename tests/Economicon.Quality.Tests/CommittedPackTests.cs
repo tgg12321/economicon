@@ -260,6 +260,66 @@ public class CommittedPackTests
     /// <summary>The package a project installs to have its pack laid out for it.</summary>
     private const string TheModKit = "Economicon.ModSdk";
 
+    /// <summary>
+    /// What reading the manifest of a pack a build lays out, from the committed folder itself, has to say:
+    /// the pack names a file under code/ that it does not hold. The path after it is the mod's own and is
+    /// not written here, because no test but a sample pack's own may name it
+    /// (<see cref="SamplePackNamesTests"/>).
+    /// </summary>
+    private const string TheFaultOfAFolderABuildLaysOut = "file-not-in-pack code/";
+
+    // The bug this catches: the sweeps over committed packs leave a pack out because a build lays it out,
+    // and nothing says so once no pack is laid out by a build any more - an assembly committed beside the
+    // pack's files, or a manifest that stopped naming one, would turn those sweeps into sweeps of every
+    // committed pack while they still read as skipping one. One folder of a mod carries the pack the build
+    // lays out and another may carry a pack of files alone beside it, so this asks that one of them names
+    // the assembly rather than that every one does; the message lists what each read as.
+    [Test]
+    public void ReadFromItsOwnFolder_EveryCommittedPackABuildLaysOut_NamesAnAssemblyUnderCodeItHasNot()
+    {
+        var read = ThePackFoldersABuildLaysOut()
+            .Select(static folder => $"{RepoPathOf(folder)}: {WhatTheReaderMakesOfItsFolder(folder)}")
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read, Is.Not.Empty, "no committed pack is laid out by a build any more");
+            Assert.That(
+                read,
+                Has.Some.Contains($": {TheFaultOfAFolderABuildLaysOut}"),
+                string.Join("; ", read));
+        });
+    }
+
+    /// <summary>Each committed pack folder whose pack a build lays out, which <see cref="PackFolders"/> leaves out.</summary>
+    private static string[] ThePackFoldersABuildLaysOut() =>
+    [
+        .. Manifests()
+            .Select(static manifest => Path.GetDirectoryName(manifest)!)
+            .Where(static pack => !IsNotLaidOutByABuild(pack)),
+    ];
+
+    /// <summary>
+    /// What the engine's own reader makes of one committed pack folder: the kind of the fault reading its
+    /// manifest out of the folder reports and the files that fault names, or that it read clean.
+    /// </summary>
+    private static string WhatTheReaderMakesOfItsFolder(string folder)
+    {
+        var opened = FolderPack.Open(RepoPathOf(folder), folder);
+        if (opened.Pack is not { } pack)
+        {
+            return ContentError.NameOf(opened.Error!.Kind);
+        }
+
+        using (pack)
+        {
+            var read = PackManifest.ReadFrom(pack);
+            return read.Error is { } fault
+                ? $"{ContentError.NameOf(fault.Kind)} {string.Join(",", fault.Ids)}"
+                : "read clean";
+        }
+    }
+
     private static bool IsNotThePackCommittedToFault(string folder) =>
         !string.Equals(Path.GetFileName(folder), TheFolderOfThePackCommittedToFault, StringComparison.Ordinal);
 

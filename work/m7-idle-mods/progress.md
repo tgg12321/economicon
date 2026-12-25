@@ -1159,3 +1159,52 @@ Two tests were renamed and widened rather than added beside the old ones:
 became the two above. The task changes what they check - the game is six folders, not one - and a second
 fixture over the same property would be a near-duplicate of it. No behaviour was dropped: the game's own
 folder and the text that proved the search reaches it are both still cases of the new tables.
+
+## 2026-12-25 - T12: the committed code-mod pack now passes the sample-pack sweeps
+
+**The sweep changed; the manifest and the committed layout did not.** The fuzz sweep over the committed
+sample packs (`DefResolvingFuzzTests.TheSamplePacks`) took every folder copied beside the tests to be a pack
+of files alone. Since T8 one of them is not: the C# mod's folder holds the pack the mod kit lays out, whose
+manifest names two assemblies under `code/` that only a build produces. Opening it reported
+`file-not-in-pack` before a single byte was garbled, so the sweep failed on a pack that is not a pack as it
+stands. Changing the manifest would have meant a mod that does not declare its code, and committing the
+assemblies would have meant build output in the repository, so the sweep is what was wrong: it now leaves
+out a folder whose manifest names assemblies, which is the rule `CommittedPackTests.IsNotLaidOutByABuild`
+already states for the same reason, read off the manifest bytes because the folder is all that is copied.
+The same helper also leaves out a folder holding no manifest at all - build output an earlier layout left
+behind, which is how the fault was first met here: `samplepacks/IdleGameCodeMod/pack` from before T8 moved
+the pack, empty and still on disk, read as a pack with no manifest.
+
+Nothing names a mod: the helper asks the manifest what it declares, so a code-carrying sample pack added
+later is left out the day it is written and a data pack added later is fuzzed the day it is written.
+
+**What the sweep leaving a pack out is now held to.** `CommittedPackTests` excluded packs a build lays out
+and nothing said the exclusion covered anything: an assembly committed beside the pack's files, or a manifest
+that stopped naming one, would have turned every sweep over committed packs into a sweep of all of them
+while still reading as skipping one.
+`ReadFromItsOwnFolder_EveryCommittedPackABuildLaysOut_NamesAnAssemblyUnderCodeItHasNot` now reads each such
+folder through `FolderPack.Open` and `PackManifest.ReadFrom` - the engine's own reader - and requires one of
+them to report `file-not-in-pack` for a path under `code/`. It names no mod: the path after `code/` is left
+out of the expectation, which `SamplePackNamesTests` requires.
+
+**Evidence.** Fast check GREEN in 243.7s (the PC was 82% busy), no new notes for review.
+`Of_TheSamplePacksWithAFileGarbled_LoadsThemOrReportsEveryFaultWithPackFileAndLine` passes in 10s, where it
+failed before the change on the two faults above.
+`ReadFromItsOwnFolder_EveryCommittedPackABuildLaysOut_NamesAnAssemblyUnderCodeItHasNot` passes, and fails
+when the case is reverted: with `carriesCode` and `assemblies` cut from the committed manifest it read
+`samples/IdleGameCodeMod.Screens/pack: read clean` and the case failed; reverted afterwards.
+The built pack is unchanged and still accepted - `ModsPack_HoldsItsManifestUnchanged_ItsContentFile_AndItsAssemblyUnderCode`,
+`ContentCheck_OfTheBuiltPackBesideTheGamesPack_AcceptsBoth` and
+`ContentCode_OfTheBuiltPack_NamesTheModsAssemblyLoaded_WithAHashOfItsBytes` were run on their own and pass.
+
+**Looked at it with the tool.** `econ content validate samples/IdleGame/pack samples/IdleGameScreens
+samples/IdleGameCodeMod.Screens/pack --json` ends 1 and reports exactly one fault:
+`file-not-in-pack` at `pack/pack.json:9:15`, "this pack names 'code/IdleGameCodeMod.dll' as an assembly it
+carries but holds no file there". That is the fault the sweep now leaves out and the new case pins, said by
+the tool a player would run, with the pack, file, line and column.
+
+**Follow-up.** `samples/IdleGameCodeMod.Screens/screens` is a pack of files alone, but
+`CommittedPackTests.IsNotLaidOutByABuild` leaves it out of the load-order sweep too, because it reads the
+projects beside the pack folder rather than the pack's own manifest. So `idle.code.screens` has no place in
+`TheOrderTheCommittedPacksLoadIn`. Nothing is wrong today - the pack loads, and the mod's build tests read it
+beside the built pack - but the order sweep covers one committed pack less than it reads as covering.
