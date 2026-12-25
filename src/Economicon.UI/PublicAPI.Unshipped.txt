@@ -639,6 +639,8 @@ Economicon.UI.PackStyle
 Economicon.UI.PackStyle.<Clone>$() -> Economicon.UI.PackStyle!
 Economicon.UI.PackStyle.Accent.get -> Economicon.Render.Rgba?
 Economicon.UI.PackStyle.Accent.init -> void
+Economicon.UI.PackStyle.Backdrop.get -> Economicon.Render.Rgba?
+Economicon.UI.PackStyle.Backdrop.init -> void
 Economicon.UI.PackStyle.Background.get -> Economicon.Render.Rgba?
 Economicon.UI.PackStyle.Background.init -> void
 Economicon.UI.PackStyle.Caret.get -> Economicon.Render.Rgba?
@@ -829,6 +831,8 @@ Economicon.UI.ReportedState.Write(string! name, long whole) -> void
 Economicon.UI.ResolvedStyle
 Economicon.UI.ResolvedStyle.Accent.get -> Economicon.Render.Rgba?
 Economicon.UI.ResolvedStyle.Accent.init -> void
+Economicon.UI.ResolvedStyle.Backdrop.get -> Economicon.Render.Rgba?
+Economicon.UI.ResolvedStyle.Backdrop.init -> void
 Economicon.UI.ResolvedStyle.Background.get -> Economicon.Render.Rgba?
 Economicon.UI.ResolvedStyle.Background.init -> void
 Economicon.UI.ResolvedStyle.Caret.get -> Economicon.Render.Rgba?
@@ -987,6 +991,8 @@ Economicon.UI.StyleDef
 Economicon.UI.StyleDef.<Clone>$() -> Economicon.UI.StyleDef!
 Economicon.UI.StyleDef.Accent.get -> string?
 Economicon.UI.StyleDef.Accent.init -> void
+Economicon.UI.StyleDef.Backdrop.get -> string?
+Economicon.UI.StyleDef.Backdrop.init -> void
 Economicon.UI.StyleDef.Background.get -> string?
 Economicon.UI.StyleDef.Background.init -> void
 Economicon.UI.StyleDef.Caret.get -> string?
@@ -1039,6 +1045,7 @@ Economicon.UI.StyleDef.Widget.get -> string!
 Economicon.UI.StyleDef.Widget.init -> void
 Economicon.UI.StyleField
 Economicon.UI.StyleField.Accent = 3 -> Economicon.UI.StyleField
+Economicon.UI.StyleField.Backdrop = 22 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.Background = 0 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.Caret = 18 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.Composition = 19 -> Economicon.UI.StyleField

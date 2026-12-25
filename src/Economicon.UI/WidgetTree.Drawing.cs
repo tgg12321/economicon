@@ -2,17 +2,21 @@
 
 namespace Economicon.UI;
 
-// Writing a screen into a frame of a draw list: every widget whose kind draws, each under the clip of the
-// scroll containers above it, and then whatever a kind draws over the whole frame.
+// Writing a screen into a frame of a draw list: every widget whose kind draws and every container asked to
+// paint a backdrop, each under the clip of the scroll containers above it, and then whatever a kind draws
+// over the whole frame.
 public sealed partial class WidgetTree
 {
     /// <summary>The quads the focus mark is written as: one along each edge of the focused widget.</summary>
     private const int EdgesOfTheFocusMark = 4;
 
+    /// <summary>The quads a container's backdrop is written as: one across the whole of its box.</summary>
+    private const int QuadsOfABackdrop = 1;
+
     /// <summary>
-    /// Writes this screen into a frame of a draw list: every widget whose kind draws, in the order the
-    /// widgets were added, each under the clip of the scroll containers above it, so a child is drawn over
-    /// its parent. Every colour and size comes from the style the theme in use resolved for each widget's
+    /// Writes this screen into a frame of a draw list: every widget whose kind draws and every container
+    /// whose style names a backdrop, in the order the widgets were added, each under the clip of the scroll
+    /// containers above it, so a child is drawn over its parent. Every colour and size comes from the style the theme in use resolved for each widget's
     /// kind and class; no kind holds one, and nothing is passed in per frame.
     /// </summary>
     public void WriteDrawList(UiDrawList list)
@@ -28,7 +32,11 @@ public sealed partial class WidgetTree
             var widget = _descent[waiting];
             var clip = _descentClips[waiting];
             var type = _types.TypeOf(_widgets[widget].Kind);
-            if (type is not null && !type.DrawnOverEverything)
+            if (type is null)
+            {
+                WriteTheBackdrop(list, widget, clip);
+            }
+            else if (!type.DrawnOverEverything)
             {
                 list.ClipTo(clip);
                 type.WriteDrawList(this, widget, list);
@@ -39,6 +47,32 @@ public sealed partial class WidgetTree
 
         WriteTheFocusMark(list);
         WriteWhatIsDrawnOverEverything(list);
+    }
+
+    /// <summary>
+    /// Paints a container's whole box in the backdrop its style names, before its children are written and
+    /// under the clip of the scroll containers above it, so a panel sits behind its own text and is cut
+    /// away with it. A container is the one widget no kind draws, and every shipped theme already sets a
+    /// background on its containers, so a backdrop and not that background is what says to paint one: a
+    /// theme naming none leaves the container drawing nothing (<see cref="ResolvedStyle.Backdrop"/>).
+    /// </summary>
+    private void WriteTheBackdrop(UiDrawList list, int widget, LaidOutRect clip)
+    {
+        ref readonly var style = ref _theme.Style(_widgets[widget].Style);
+        if (style.Backdrop is not { } backdrop)
+        {
+            return;
+        }
+
+        if (list.RoomForQuads < QuadsOfABackdrop)
+        {
+            throw new InvalidOperationException(
+                $"The backdrop of widget {widget} needs {QuadsOfABackdrop} quad and the frame has room for "
+                + $"{list.RoomForQuads}.");
+        }
+
+        list.ClipTo(clip);
+        list.AddQuad(_widgets[widget].Rectangle, backdrop);
     }
 
     /// <summary>

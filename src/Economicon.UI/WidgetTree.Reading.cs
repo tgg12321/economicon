@@ -101,6 +101,14 @@ public sealed partial class WidgetTree
             state.Write("scrollLimit", _widgets[widget].ScrollLimit);
         }
 
+        // Which containers paint a backdrop is the theme's answer and no kind's, so the tree reports it:
+        // without it an agent could not tell a panel from a container that draws nothing.
+        if (_types.TypeOf(_widgets[widget].Kind) is null
+            && _theme.Style(_widgets[widget].Style).Backdrop is not null)
+        {
+            state.Write("backdrop", true);
+        }
+
         _types.TypeOf(_widgets[widget].Kind)?.WriteState(this, widget, state);
     }
 }
