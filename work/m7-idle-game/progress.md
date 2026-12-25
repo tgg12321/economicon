@@ -1646,3 +1646,9 @@ CI runs on all three systems, so it would redden the pull request's own run inte
 Not fixed in this session: a review session that also builds outgrows its context (`finish-goal`, step 4).
 Added as **T14** and the adversary was not run; progress.md still records one round, so the next finish-goal
 session is round 2.
+
+The fast gate on `7ce34ec6` ran three times in this session: `GREEN in 95.7s` before the full gate,
+`RED in 295.0s` after it, and `GREEN in 121.9s` straight away again, the last noting "other programs used 53%
+of this PC during the tests". The failing case of the red run was not captured (only the tail of the output was
+read), so it is recorded as unexplained rather than attributed; nothing in the repo changed between the red and
+the green but the three goal files committed above.
