@@ -1,3 +1,3 @@
-**Now:** The tools open on a key any pack can move; 6 of 10 steps done
+**Now:** The tools can all be driven without a window and cost no speed; 7 of 10 done
 **Health:** on-track
-**Updated:** 2026-12-25T00:58:00Z
+**Updated:** 2026-12-25T02:12:00Z

@@ -144,3 +144,29 @@ argument (`src/Economicon.UI/BoundCommand.cs:9`).
 
 **To change it later:** the two delegate types, the two command methods of `ToolsView`, and whatever a game's
 program passes for them; the layout files and the widget IDs stay as they are.
+
+## A7 (T7, 2026-12-25): Owner review: a widget can be told its text as characters, and the console's uses that
+**Question:** How does text that changes on every frame reach a widget, when a bound text value is a string
+and a frame of this engine allocates nothing?
+
+**Options:**
+- *Make the engine's own characters path public.* `Economicon.UI.TextWidget.Say(ReadOnlySpan<char>)` already
+  copies characters into a buffer of the widget's own, answers whether the text moved, allocates nothing, and
+  builds a string only if something reads `Text`. It was internal, reached only by the wording path. Unity's
+  UI Toolkit ships exactly this as `TextElement.SetText(ReadOnlySpan<char>)` for exactly this reason.
+- *Teach a view model to hold text as characters.* A new public type, a changed `BoundText`, a changed
+  `TextValue` and a taught generator: perhaps 250 to 300 lines, and the transcript would stay a bound value.
+- *Show the transcript as rows.* No engine change, and the console would gain scrolling and row paging, but a
+  table cell holds 32 characters where a console line holds 256, so longer answers would be cut.
+
+**Chosen:** the first. The mechanism was already written and tested inside the UI assembly; making it public
+is one line, it is the same API the one engine that has solved this ships, and it is the cheapest of the three
+to reverse. The console's transcript is told its characters by widget ID and so names no binding of its own:
+a pack still styles it, moves it and renames it, but cannot point a second widget at the same value. The
+other three values the tools show stay bound, because each moves when a person clicks rather than every
+frame. The two calls a game's program hands the tools now take and write characters for the same reason: a
+call answering a string would put the allocation back in the game's wiring.
+
+**To change it later:** when a view model can hold text as characters, the transcript goes back to being a
+bound value by adding one field to one def and one property to the view; `Say` can stay public either way,
+since nothing in the engine would be worse for it.

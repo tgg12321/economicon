@@ -707,3 +707,127 @@ them from a pack and T9 measures them. So `samples/SampleScene.Run`, the program
 pack, its frame draws their tree over the scene's and hands their keyboard and pointer in. Added as T10 at the
 end of the plan, after T9's measurement, because it is the owner's own check and cannot be dropped without
 dropping that line of the goal.
+
+## 2026-12-25, T7: every tool driven by widget ID, and the frame holding at zero bytes
+
+The three tools are now driven end to end the way an agent drives any screen of this engine, and the frame
+they cost is exactly nothing. `tests/Economicon.DevTools.Tests/ToolsOverTheControlApi.cs` wires the tools'
+own tree behind a `ScreenReads` and builds the six UI control methods over it, which is the wiring a game's
+program hands its own screen; the tests beside it type, click and read by widget ID over `ui:type`,
+`ui:click` and `ui:tree` and never touch the tools in code. The test project compiles in
+`src/DrivenHost/ScreenControl.cs` and the three files it needs, as every program that serves a screen
+compiles them.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 297.1s (build 130.8s, fast tests 154.3s,
+guard scan 11.9s). The six of `ToolsOverTheControlApiTests`, among them
+`AConsoleLineTypedInAndRun_ShowsTheLineAndWhatItWasAnsweredWithInTheConsolesOwnWidget` (both the line that
+runs and the one that is refused), `ATunableSetFromThePanel_ShowsItsNewValueInThePanelAfterTheTickThatAppliedIt`,
+`ATunableValueOutsideItsRange_ShowsTheReasonItWasRefusedInThePanel` and
+`ThePauseStepAndSpeedButtons_ShowTheRunHeldOneTickOnAndAtTheNewSpeed`; and the two of
+`ToolsFrameAllocationTests`. Confirmed red rather than assumed: with the bound click handed to the control
+methods replaced by the tree's own `Click` (so no widget gives its command), five of the six fail.
+
+**The frame, measured.** `ToolsFrameAllocationTests` measures the tools' own share of a frame with
+`Allocation.Measure` over 40 warm-up and 200 measured frames. Before this task:
+
+| Frame | Bytes a frame, before | After |
+|-------|----------------------|-------|
+| Tools closed, one key event to read | 96 | 0 |
+| Tools open, one console line run, laid out and written to a draw list | 1,376 | 0 |
+
+Broken down with a throwaway probe of the same shape (click, refresh, layout, draw list measured apart):
+`refresh`, `layout` and `draw` were already zero, and every byte was in the click. Two faults behind it:
+
+- **Every `NamespacedId` the frame read was built from its text again.** `ToolsScreen.IsOpen` compares
+  `Tree.Screen` with `Screen`, and `Screen` was `=> new("economicon.devtools:tools")`, which splits the text
+  into a pack and a name: 96 bytes a frame with the tools shut. The ids the tools' own frame reads, and the
+  two widget kinds it looks up, are now read once into instance fields of `ToolsScreen` and
+  `DevelopmentTools`. Not static fields: `PresentationArchitectureTests.PresentationAssembly_HasNoStaticFieldOfItsOwn`
+  holds a presentation assembly to none, and caching them statically turned that check red, which is how the
+  rule was found.
+- **The console's transcript was a string, rebuilt on every line.** See the decision record below.
+
+### Decision: how text that changes every frame reaches a widget (T7, 2026-12-25)
+**The question.** A bound text property is a `string` (`src/Economicon.UI/BoundValues.cs`, `BoundText`), and
+the console's transcript changes on every frame an agent runs a line, so showing it as a bound value costs a
+string a frame - about 1.3 kB here - which the goal's budget forbids.
+
+**Options.**
+- *(a) Give a text widget its characters, the way the engine already does internally.*
+  `TextWidget.Say(ReadOnlySpan<char>)` exists, copies into a buffer of the widget's own, answers whether the
+  text moved and allocates nothing; `Text` builds the string only if something reads it. It was `internal` to
+  `Economicon.UI`, reached only by the wording path (`BoundValues.SaidTexts`). Making it public is one line
+  and no new concept. The cost: a widget written this way is not bound, so the transcript's own def names no
+  binding and a pack cannot point another widget at it.
+- *(b) Let a view model hold text as characters.* A new public type whose `[Bound]` property holds a
+  character buffer with a version of its own, `BoundText` answering `ReadOnlyMemory<char>` instead of a
+  string, `TextValue` carrying memory so a filled placeholder still costs nothing, and the view model
+  generator taught the new declaration. The transcript stays bound and every future live panel gets the same
+  for free. Perhaps 250 to 300 lines across the UI assembly, its generator and two public types mods already
+  use.
+- *(c) Show the transcript as rows.* A `RowSource` answers `ReadOnlySpan<char>` per cell and a list widget
+  lays those out with no string at all, so this needs no engine change and would give the console scrolling
+  and row paging through `ui:tree`. But a table's cells hold 32 characters
+  (`src/Economicon.UI/CellText.cs`, `CharactersPerCell`) and a console line holds 256
+  (`Economicon.Session.DeveloperConsole.MostCharactersALineHolds`), so every answer longer than 32 characters
+  would be cut; making that width the table's own is an engine change of (b)'s size.
+
+**Sources.** Read this session: Unity's `TextElement.SetText` is exactly (a) - five overloads, the first
+`SetText(ReadOnlySpan<char> text)`, summarised "Sets the text content without allocating a managed string"
+and described as writing "directly into an internal native buffer and defers string materialization until
+TextElement.text is read", which is what `TextWidget.Say` and `TextWidget.Text` already do between them
+(docs.unity.com/en-us/engine/current/script-reference/unityengine/uielements/textelement/settext, Unity
+6000.7). Their own forum thread asking for it says the allocating setter is what everyone hit first and that
+a zero-allocation path "definitely needs to be done"
+(discussions.unity.com/t/ui-toolkit-set-text-without-allocating/1580483), and Unity's own guidance is to
+avoid per-frame temporary strings (docs.unity3d.com/Manual/performance-reference-types.html). ImGui.NET took
+the same span route for its text calls (its documentation, read through docsearch). Measurements are the
+table above and the probe behind it.
+
+**Chosen: (a).** It is the option this engine was already built for - the mechanism, its buffer growth and
+its "did the text move" answer are written and tested - and it is the same public API the one engine that
+solved this ships. (b) is the better end state and is worth doing when a second screen needs it, but it
+changes two public types mods use and is not what a budget item is worth today; (c) cuts console answers at
+32 characters, which is wrong for a console. (a) is also the cheapest to reverse: when (b) exists, the
+transcript goes back to being bound by adding one field to one def. Logged as an assumption for the owner
+because it adds a public member to the engine's UI.
+
+**What changed with it.** `ToolsView` keeps the transcript as a ring of 24 line buffers joined into one
+buffer, and `ToolsScreen.Refresh` tells the transcript widget those characters by ID. The two calls a game's
+program hands in are now written the same way -
+`ConsoleRun(ReadOnlySpan<char> line, Span<char> answer) -> int` and
+`TunableChange(ReadOnlySpan<char> tunable, ReadOnlySpan<char> value, Span<char> answer) -> int` - because a
+call answering a `string` would put the allocation back in the game's own wiring however careful the tools
+are, and the run's own console already answers this way (`DeveloperConsole.Run` takes a span and holds its
+answer in buffers of its own). The three entry fields are read as characters too. `State`, `Tunables` and
+`Answer` stay bound text: each moves when a person clicks, never per frame, so each costs the one string it
+is shown as and a pack can still point any widget at it.
+
+**A boundary, not completeness.** Everything here is one line long,
+`ToolsScreen.MostCharactersALineHolds` (256, the same as the engine's own text field holds, which is where a
+typed line comes from). A game's call that writes more than that has its answer cut to it, and a count it
+reports past the buffer is clamped before anything reads it.
+
+**What I looked at, not only the tests.** `econ content validate packs/economicon.devtools` (text and
+`--json`): no faults, exit 0, 36 engine defs. The transcript now reads as
+`economicon.devtools:console-transcript engine:widget` with six fields and `text` among them and no
+`binding` (`defs/console.json:13`), and the view def shows three values rather than four
+(`defs/tools.json:6`) - which is the change above, readable without a window. The tests print the whole tree
+`ui:tree` answers for the tools, so what an agent sees of them is in the test log.
+
+**Notes for review this change added (one line each).** The check lists two:
+`src/Economicon.UI/PublicAPI.Unshipped.txt` changed, because `TextWidget.Say` is now public and every public
+member is declared there; and `src/Economicon.DevTools/PublicAPI.Unshipped.txt` changed, because the two
+delegates a game hands in have new signatures and `ToolsScreen.MostCharactersALineHolds` is new. Two changes
+the check does not note and that belong here anyway:
+`tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj` turns background collection off, which is
+what an exact allocation count needs (`Economicon.Testing.Allocation.Measure` refuses a host that collects in
+the background), and references `Economicon.Testing` for that call; and `DevelopmentToolsTests`'s own game
+harness moved to `GameUnderTheTools.cs` so the allocation tests use the same one, with no test of it changed
+beyond reading the game's key off the bindings rather than naming it.
+
+**Follow-ups (not tasks).** Sixty-two id properties across `src/` are still `=> new("pack:name")` and build
+their id from its text on every read; the ones this goal's frame reaches are fixed, and the rest are read at
+load, where it costs nothing. Worth one sweep of its own, because the next per-frame reader of one will pay
+96 bytes a frame for it and the fault is invisible until something measures. `Economicon.UI`'s own
+`WidgetTree` kinds are among them, so a frame outside the tools that looks a kind up by ID pays it today.
