@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
@@ -51,7 +52,13 @@ public sealed partial class PackReloads : IDisposable
     // one is in flight nothing else is staged, so the command the world judges is always the last staging.
     private (int Number, ContentReload Staged)? _inFlight;
 
-    private PackReloads(World world, JsonLinesLog log, IReadOnlyList<string> packs, IModule[] modules, int limit)
+    private PackReloads(
+        World world,
+        JsonLinesLog log,
+        IReadOnlyList<string> packs,
+        IModule[] modules,
+        int limit,
+        ImmutableArray<string> loadOrder)
     {
         _world = world;
         _logger = log.CreateLogger(TheCategory);
@@ -69,6 +76,7 @@ public sealed partial class PackReloads : IDisposable
         // what ReloadLimits refuses, so every database this world has had holds the same ones.
         _preparation = ReloadPreparation.Of(
             packs,
+            loadOrder,
             ModuleDefTypes.Of(modules),
             ModuleRuleValues.Of(modules),
             modules,
@@ -122,10 +130,20 @@ public sealed partial class PackReloads : IDisposable
     /// <param name="packs">The pack folders the scenario named, in the order it named them.</param>
     /// <param name="modules">Its modules, whose def types and rule values say what its packs may hold.</param>
     /// <param name="limit">How many reloads to hold at once, which is the scenario's page size.</param>
+    /// <param name="loadOrder">
+    /// The order the host's own load put those packs in, as pack IDs, where it put them in one of its own:
+    /// whatever it passed to <see cref="PackSet.Open"/>. Empty, the default, is a host that passed none and
+    /// had its packs ordered by ID (<see cref="ReloadPreparation"/>).
+    /// </param>
     /// <exception cref="DirectoryNotFoundException">A folder it names is no longer there.</exception>
     public static PackReloads? Over(
-        World world, JsonLinesLog log, IReadOnlyList<string> packs, IModule[] modules, int limit) =>
-        packs.Count == 0 ? null : new PackReloads(world, log, packs, modules, limit);
+        World world,
+        JsonLinesLog log,
+        IReadOnlyList<string> packs,
+        IModule[] modules,
+        int limit,
+        ImmutableArray<string> loadOrder = default) =>
+        packs.Count == 0 ? null : new PackReloads(world, log, packs, modules, limit, loadOrder);
 
     /// <summary>
     /// Settles what the tick that just closed did to the reload in flight, takes whatever the watches and the
