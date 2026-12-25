@@ -62,7 +62,7 @@ public class ReleaseStartTests
     {
         using var folder = ScratchFolder.Create();
 
-        var started = await StartAsync(folder, WithoutAnSdkOnThePath(("DOTNET_ROOT", folder.Root)));
+        var started = await StartAsync(folder, WithoutAnSdk.OnThePath(("DOTNET_ROOT", folder.Root)));
 
         Assert.Multiple(() =>
         {
@@ -81,7 +81,7 @@ public class ReleaseStartTests
     {
         using var folder = ScratchFolder.Create();
 
-        var started = await StartAsync(folder, WithoutAnSdkOnThePath());
+        var started = await StartAsync(folder, WithoutAnSdk.OnThePath());
 
         Assert.Multiple(() =>
         {
@@ -100,7 +100,7 @@ public class ReleaseStartTests
         using var folder = ScratchFolder.Create();
         folder.Write(PackReport, APackedReport);
 
-        var started = await StartAsync(folder, WithoutAnSdkOnThePath());
+        var started = await StartAsync(folder, WithoutAnSdk.OnThePath());
 
         Assert.Multiple(() =>
         {
@@ -133,28 +133,4 @@ public class ReleaseStartTests
             environment);
         return await running.WaitAsync(RunTimeout);
     }
-
-    // This machine's path with every folder a dotnet was found in taken out of it, which is what the release
-    // job's own step does to the path it hands every step after it.
-    private static Dictionary<string, string> WithoutAnSdkOnThePath(params (string Name, string Value)[] also)
-    {
-        var folders = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(folder => !HoldsADotnet(folder));
-        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["PATH"] = string.Join(Path.PathSeparator, folders),
-            ["DOTNET_ROOT"] = string.Empty,
-        };
-
-        foreach (var (name, value) in also)
-        {
-            environment[name] = value;
-        }
-
-        return environment;
-    }
-
-    private static bool HoldsADotnet(string folder) =>
-        File.Exists(Path.Combine(folder, "dotnet")) || File.Exists(Path.Combine(folder, "dotnet.exe"));
 }

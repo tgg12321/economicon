@@ -115,7 +115,7 @@
         "tradegame-game's gate passes with the shared settings this goal changed, or progress.md records the evidence that it cannot be affected"
       ],
       "depends": ["T1", "T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

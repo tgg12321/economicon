@@ -640,3 +640,84 @@ regular build and once in the replay loop below, which records with the regular 
 native one - and the two could share one recording if the job's minutes ever matter; and the `core-load`
 trail comparison above has no `test -s` of its own, so it would pass on two reports a grep found nothing in,
 which is the gap this task closed for the idle trails only.
+
+## 2026-12-25 - T8: a second game, from its own repo, through the same step
+
+The reuse the goal asks for is proved by a game that is not in this repository's solution at all. The tests
+write a small game into a scratch folder in the shape `../tradegame-game` has - its own `Directory.Build.props`
+importing `quality/Economicon.props`, its own `Directory.Packages.props` importing `quality/Packages.props`,
+its own content pack, and no solution - then pack it by calling the step from that folder, naming its project
+the way a line in that repo would. The packed folder is then started the way a player's machine starts one:
+with every folder a dotnet was found in taken off the path and `DOTNET_ROOT` emptied. It prints the engine it
+was compiled against, read out of the assembly beside it, and the one pack that travelled with it.
+
+That second build is 215 files and 86.0 MB against the idle game's build, and it took 5.1 s to pack warm
+against the idle game's 25 s, so it is the small project the goal asked for and not a second copy of the
+first. For comparison, `samples/SampleScene.Run` packs clean too (288 files, 90.0 MB, 23.6 s, 10 content
+packs) - tried first this session and set aside as being the bigger of the two games, not the smaller.
+
+**A bug the task found and fixed.** The step read `EconomiconPackProject` as a path relative to its own
+folder, so a game repo naming its project the way it does in every other command - `src/Game/Game.csproj`,
+from the repo it is standing in - was told "there is no project there" about a project that was there. The
+path is now resolved against `MSBuildStartupDirectory`, the folder the step was started in; an absolute path
+is unchanged, which is what every existing caller passes. This is the one input the goal's own use reaches
+that the step got wrong, so it is a fix inside the task and not a follow-up. Red first: the new pack ran from
+the game's folder and failed with ECON0005 naming `Game.csproj`.
+
+`WithoutAnSdkOnThePath` moved out of `ReleaseStartTests` into `WithoutAnSdk.OnThePath`, unchanged, because
+both the release-start script's tests and the run above need the same environment.
+
+Evidence: `pwsh scripts/check.ps1` GREEN in 101.2s, and GREEN in 347.8s on an earlier run of the same tree
+while the PC was busy. All 27 tests of `PackedGameTests`, fast and slow, pass: the two new ones in
+`ASecondGameFromItsOwnRepo`, `TheSharedSettings_NameNothingOfTheIdleGame`, the two cases of
+`TheSettingsAGameRepoImports_DoNotImportThePackingStep`, and the idle game's own twelve unchanged.
+
+Each new test proved able to go red, since all four were green the moment they were written:
+
+- `ASecondGameFromItsOwnRepo` - both tests red with ECON0005 before the path fix above.
+- `ThePackedFolder_StartsAndRunsWhereNoSdkIsOnThePath` - the packed `Game.exe` with
+  `System.Private.CoreLib.dll` moved out of its folder, started in the same no-SDK environment, printed
+  "Failed to create CoreCLR" and exited 137. Nothing on that path stands in for a runtime the build is
+  missing, which is what the test is for.
+- `TheSharedSettings_NameNothingOfTheIdleGame` - a line reading `# IdleGame` appended to
+  `quality/CodeMetricsConfig.txt` failed the test naming that file.
+- `TheSettingsAGameRepoImports_DoNotImportThePackingStep` - an import of `Economicon.Pack.targets` added to
+  `quality/Packages.props` failed that case and left the other passing.
+
+Looked at it myself, beyond the tests: packed the small game by hand with the line `docs/formats/release-build.md`
+now gives, from the game's own folder with a relative path to the engine's step and no folder properties at
+all, and it left `bin/pack/win-x64/` and `bin/pack/win-x64-symbols/` beside the project as the doc says;
+started the packed `Game.exe` with the path scrubbed and read "Economicon contract v0, 1 pack" back with exit
+0; and read `release.json` of all three builds packed this session.
+
+**`tradegame-game` cannot be affected by what this goal changed** (the fourth acceptance item, taken as the
+evidence rather than a run of that repo's gate, which is outside this repository). `tradegame-game` imports
+exactly two files of the engine: `quality/Economicon.props`, from its `Directory.Build.props`, and
+`quality/Packages.props`, from its `Directory.Packages.props`. `git diff main...HEAD -- quality/` is additions
+only - `Economicon.Pack.targets`, `Economicon.PackDependencies.targets` and `quality/licences/**` - and
+neither imported file, nor `.editorconfig`, `Directory.Build.*`, `global.json` or any other shared settings
+file, is in the whole goal's diff. The two new files reach no ordinary build either: the step is a plain
+`<Project>` with no `Sdk`, run by name, and the dependency targets only arrive through
+`CustomAfterMicrosoftCommonTargets`, which only the step sets. `TheSettingsAGameRepoImports_DoNotImportThePackingStep`
+is what keeps that true: it fails if either imported file ever names the step. And the pack test above builds
+a game of exactly `tradegame-game`'s shape against these settings, so a game repo's own build is not only
+unaffected but packable.
+
+Chose a game written by the test over `samples/SampleScene.Run` for the second project: goal.md asks for "a
+second small project in a test", a game outside the solution is the stronger proof that nothing of this
+repository is needed, and it is the only shape that also answers the shared-settings risk this task is named
+for.
+
+Chose a program that reads the engine's name off the assembly beside it and counts the pack manifests under
+its own folder, over one that makes a graphics device and draws: the packing step is what is under test, and a
+device would put a GPU between the test and its answer. What the drawn frame proves is already proved by the
+idle game's build in CI (T2) and by `samples/SampleScene.Run`.
+
+Notes for review added by this change: `quality/Economicon.Pack.targets` (already noted as a quality setting),
+for the one-line path fix above. No test was removed, renamed or skipped and nothing was suppressed.
+
+Follow-ups noticed, not done here: `docs/formats/` is where the release build's doc went, and nothing indexes
+that folder, so a reader finds it by name; the second game is packed for Windows only, because this PC can
+start what it packs and the step's own refusals cover the other two systems (T5 packs all three in CI); and
+the small game's publish rebuilds the engine for `win-x64` into the worktree's own `bin/`, as the idle pack
+test already does, which is a few seconds of the slow tier a shared published engine would save.

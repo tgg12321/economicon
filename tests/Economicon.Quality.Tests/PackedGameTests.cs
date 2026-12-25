@@ -56,8 +56,10 @@ public class PackedGameTests
     // Nothing is built, so this is MSBuild's own start-up and a few file checks.
     private static readonly TimeSpan CheckTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
-    private static string PackTargets =>
-        Path.Combine(Worktree.Root, "quality", "Economicon.Pack.targets");
+    /// <summary>The engine's shared build settings, which a game repo imports and the step lives among.</summary>
+    private static string TheSharedSettings => Path.Combine(Worktree.Root, "quality");
+
+    private static string PackTargets => Path.Combine(TheSharedSettings, "Economicon.Pack.targets");
 
     private static string TheGameProject =>
         Path.Combine(Worktree.Root, "samples", "IdleGame.Run", "IdleGame.Run.csproj");
@@ -222,6 +224,139 @@ public class PackedGameTests
             });
         }
     }
+
+    /// <summary>
+    /// The step is the engine's and not the idle game's: a second game, smaller than the idle game and
+    /// outside this solution altogether, packs through the same step and runs out of the folder it left.
+    /// The game is written as a game repo is - its own settings importing the engine's shared ones, its own
+    /// content pack, no solution the step reads - so this is also what says the shared settings this goal
+    /// added leave a game repo's own build packable (goal.md, *Reusable*).
+    /// </summary>
+    [Category("Slow")]
+    public class ASecondGameFromItsOwnRepo
+    {
+        private ScratchFolder _game = null!;
+        private ScratchFolder _folder = null!;
+        private ScratchFolder _symbols = null!;
+
+        [OneTimeSetUp]
+        public async Task PackTheGameAsync()
+        {
+            _game = ScratchFolder.Create();
+            _folder = ScratchFolder.Create();
+            _symbols = ScratchFolder.Create();
+            FixtureGame.WriteOneToPack(_game, Worktree.Root);
+
+            // From the game's own folder, naming its project as a line in that repo would: the step is
+            // reached by the path of the engine beside it and nothing of this repository is the working
+            // directory (docs/formats/release-build.md).
+            using var running = RunningCommand.Start(
+                _game.Root,
+                "dotnet",
+                ["msbuild", PackTargets, "--nologo", "-verbosity:quiet",
+                 "-p:EconomiconPackProject=Game.csproj", $"-p:EconomiconPackSystem={Windows}",
+                 $"-p:EconomiconPackFolder={_folder.Root}",
+                 $"-p:EconomiconPackSymbolsFolder={_symbols.Root}"]);
+            var packed = await running.WaitAsync(PackTimeout);
+
+            Assert.That(packed.ExitCode, Is.Zero, packed.Output);
+        }
+
+        [OneTimeTearDown]
+        public void RemoveThePack()
+        {
+            _folder.Dispose();
+            _symbols.Dispose();
+            _game.Dispose();
+        }
+
+        /// <summary>
+        /// The folder holds this game's program and this game's content, and nothing the step carried over
+        /// from the game it was first written for.
+        /// </summary>
+        [Test]
+        public void ThePackedFolder_HoldsThisGamesProgramAndItsOwnContent()
+        {
+            var files = FilesUnder(_folder.Root);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(files, Does.Contain("Game.exe"));
+                Assert.That(files, Does.Contain("pack/pack.json"));
+                Assert.That(
+                    File.ReadAllText(Path.Combine(_folder.Root, "pack", "pack.json")),
+                    Does.Contain(FixtureGame.ItsPackId));
+                Assert.That(
+                    files.Where(file => file.Contains("Idle", StringComparison.OrdinalIgnoreCase)),
+                    Is.Empty);
+            });
+        }
+
+        /// <summary>
+        /// What a download is for: the folder started where a player would start it, on a path with no .NET
+        /// SDK on it and no DOTNET_ROOT, and the program found the engine and the pack beside itself. Beside
+        /// an SDK, a build missing its runtime would start just as well and say nothing.
+        /// </summary>
+        [Test]
+        public async Task ThePackedFolder_StartsAndRunsWhereNoSdkIsOnThePath()
+        {
+            using var running = RunningCommand.Start(
+                _folder.Root,
+                Path.Combine(_folder.Root, "Game.exe"),
+                [],
+                WithoutAnSdk.OnThePath());
+
+            var run = await running.WaitAsync(FixtureGame.RunTimeout);
+
+            Assert.That(run.ExitCode, Is.Zero, run.Output);
+            Assert.That(run.StandardOutput, Does.Contain(FixtureGame.PackedGameLine));
+        }
+    }
+
+    /// <summary>
+    /// The settings a game repo imports are the engine's, and the packing step among them belongs to no one
+    /// game: a name of the idle game anywhere in them is the step quietly only working for that game
+    /// (goal.md, *Reusable*). The idle game's own parts are read from the repository, so one added later is
+    /// covered without this test being changed.
+    /// </summary>
+    [Test]
+    public void TheSharedSettings_NameNothingOfTheIdleGame()
+    {
+        var names = TheIdleGamesNames();
+        var naming = TheSharedSettingsFiles()
+            .Where(file => names.Any(
+                name => File.ReadAllText(file).Contains(name, StringComparison.OrdinalIgnoreCase)))
+            .Select(file => Path.GetRelativePath(Worktree.Root, file));
+
+        Assert.That(names, Is.Not.Empty, "the idle game's own parts, which this test reads to know its names");
+        Assert.That(naming, Is.Empty, string.Join(Environment.NewLine, naming));
+    }
+
+    /// <summary>
+    /// Nothing a game repo's ordinary build does reaches the packing step: it is run by name and never
+    /// imported, so a game repo that only wants the engine's quality settings pays nothing for it and cannot
+    /// be broken by it (work/m7-release-build/progress.md, T8).
+    /// </summary>
+    [TestCase("Economicon.props")]
+    [TestCase("Packages.props")]
+    public void TheSettingsAGameRepoImports_DoNotImportThePackingStep(string settings)
+    {
+        var text = File.ReadAllText(Path.Combine(TheSharedSettings, settings));
+
+        Assert.That(text, Does.Not.Contain("Economicon.Pack"));
+    }
+
+    /// <summary>The names of the idle game's own parts, as the folders they live in are named.</summary>
+    private static string[] TheIdleGamesNames() =>
+        [.. Directory.EnumerateDirectories(Path.Combine(Worktree.Root, "samples"), "Idle*")
+            .Select(folder => Path.GetFileName(folder.AsSpan()).ToString())];
+
+    // Everything under quality/ except the licence record, which is text the libraries wrote and nobody here
+    // edits.
+    private static IEnumerable<string> TheSharedSettingsFiles() =>
+        Directory.EnumerateFiles(TheSharedSettings, "*", SearchOption.AllDirectories)
+            .Where(file => !Path.GetRelativePath(TheSharedSettings, file)
+                .StartsWith("licences", StringComparison.Ordinal));
 
     /// <summary>
     /// The step names every piece the folder is missing in one message, so a build that packed nothing or

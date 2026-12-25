@@ -1,3 +1,3 @@
-**Now:** Same results proved from the shipping build; next the packing step on a second game
+**Now:** The packing step proved on a second game; only the mods folder is left, waiting on the mods
 **Health:** slowed
-**Updated:** 2026-12-25T18:02:09Z
+**Updated:** 2026-12-25T18:42:30Z

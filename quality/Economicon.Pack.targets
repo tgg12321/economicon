@@ -293,6 +293,13 @@
   <Target Name="EconomiconPack" DependsOnTargets="EconomiconPackSystemFiles">
     <Error Code="ECON0005" Condition="'$(EconomiconPackProject)' == ''"
            Text="Set EconomiconPackProject to the game project to pack, the one whose program a player starts." />
+    <PropertyGroup>
+      <!-- A path MSBuild resolves against this file would be read inside quality/, so a game repo naming its
+           own project the way it does in every other command - src/Game/Game.csproj, from the repo it is
+           standing in - would be told there is no project there. Resolved against the folder the step was
+           started in instead; an absolute path is left as it is. -->
+      <EconomiconPackProject>$([MSBuild]::NormalizePath('$(MSBuildStartupDirectory)', '$(EconomiconPackProject)'))</EconomiconPackProject>
+    </PropertyGroup>
     <Error Code="ECON0005" Condition="!Exists('$(EconomiconPackProject)')"
            Text="EconomiconPackProject names '$(EconomiconPackProject)', and there is no project there." />
     <PropertyGroup>
