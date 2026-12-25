@@ -14,8 +14,11 @@ namespace SampleScene.Run.Tests;
 [TestFixture]
 public sealed class CaptureClockTests
 {
-    // Long enough to measure against a real clock on a busy machine, short enough for the fast tier.
+    // Many of the milliseconds the clock counts in, and short enough for the fast tier.
     private static readonly TimeSpan AStretch = TimeSpan.FromMilliseconds(50);
+
+    // What the clock counts in.
+    private static readonly TimeSpan AMillisecond = TimeSpan.FromMilliseconds(1);
 
     [Test]
     public void GetTimestamp_WhileTheNextTickIsTheTarget_MovesOnByAWholeInterval()
@@ -53,20 +56,21 @@ public sealed class CaptureClockTests
         clock.GetTimestamp();
         clock.RunsOnRealTime();
 
-        var real = Stopwatch.StartNew();
+        // Each reading of this clock is taken between two of the real one, so however long a busy machine
+        // holds this thread up between any two lines, the stretch this clock measured lies between the
+        // shortest and the longest the real one can say it was.
+        var beforeFirst = Stopwatch.GetTimestamp();
         var first = clock.GetTimestamp();
-        var moved = SpinWait.SpinUntil(
-            () => clock.GetElapsedTime(first, clock.GetTimestamp()) >= AStretch, TimeSpan.FromSeconds(5));
-        var actually = real.Elapsed;
+        var afterFirst = Stopwatch.GetTimestamp();
+        SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(afterFirst) >= AStretch);
+        var beforeSecond = Stopwatch.GetTimestamp();
+        var second = clock.GetTimestamp();
+        var afterSecond = Stopwatch.GetTimestamp();
 
-        Assert.Multiple(() =>
-        {
-            // Held and past its target, this clock stands still, so the stretch would never be reached.
-            Assert.That(moved, Is.True, "time went on");
-
-            // And a held clock that still moved would cover the stretch in one jump, in no real time at all.
-            Assert.That(actually, Is.EqualTo(AStretch).Within(AStretch));
-        });
+        // Two readings in whole milliseconds put the time between them out by less than one.
+        var shortest = Stopwatch.GetElapsedTime(afterFirst, beforeSecond) - AMillisecond;
+        var longest = Stopwatch.GetElapsedTime(beforeFirst, afterSecond) + AMillisecond;
+        Assert.That(clock.GetElapsedTime(first, second), Is.InRange(shortest, longest));
     }
 
     [Test]
