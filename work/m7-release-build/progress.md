@@ -770,3 +770,56 @@ Follow-ups the adversary raised that the goal's own use does not reach (not task
   plus a matrix extension (already noted three times in earlier entries).
 - Nothing checks that a licence copy in `quality/licences/` still matches that package's current terms, the
   acknowledged cost of A2.
+
+## 2026-12-25 - T9: the packed-pack check follows the game, and two packs no longer publish at once
+
+`ThePackedFolder_HoldsTheGamesContentPacks` asserted the packed build held exactly four `pack.json`, which
+the `origin/main` merge turned red by giving the idle game a fifth pack. It is now
+`ThePackedFolder_HoldsEveryPackTheGameOpens`: `ThePacksTheGameOpens` names the five packs
+`samples/IdleGame.Run/IdleGameRun.cs`'s `OpenThePacks` opens under `IdleGameRun.BesideTheProgram`
+(`samples/economicon.ui/pack.json`, `samples/IdleGame/pack/pack.json`, and the look, screens and keys packs),
+and `PacksMissingFrom` reports which of them a packed folder's file list does not hold. A sixth pack the game
+gains no longer reddens the build; a pack the build is missing names itself.
+`APackedFolderWithOneOfThosePacksDropped_NamesTheOneThatIsGone` is the probe for that: it takes the real
+packed folder's own file list, drops the first pack out of it and asserts the check reports exactly that pack.
+Reverting the helper to count `pack.json` files would make the probe fail, because a count says nothing about
+which file is gone.
+
+The renamed test is the one guard note this change adds (tests/Economicon.Quality.Tests/PackedGameTests.cs):
+the task changes what that test asserts, from a number to the names, so the old name no longer describes it.
+
+**The slow tier was red for a second reason, and this fixed it too.** With the count fixed, five runs of
+`dotnet test tests/Economicon.Quality.Tests -c Release --filter TestCategory=Slow` failed 3, 13, 17 and 17
+tests with `The process cannot access the file ... because it is being used by another process` on
+`artifacts/Economicon.Analyzers.dll` and `src/Economicon.Platform/obj/Release/net10.0/Economicon.Platform.dll`,
+and with `TimeoutException` on builds that then took longer than their five minutes. The cause is
+`quality/TestAssemblyInfo.cs`: the test assemblies are `[Parallelizable(ParallelScope.Fixtures)]`, and this
+goal added two fixtures that each publish the engine for `win-x64` into this worktree's own `obj/` -
+`APackedWindowsBuild` (T1) and `ASecondGameFromItsOwnRepo` (T8). Run in the same shift, their two compilers
+write the same files. `PackedGameTests` alone was green (28 of 28, 1 m 30 s) because nothing else published
+beside it; the whole tier was red because `DesktopOnlySdlRuntimesTests` and `PublicApiGateTests` publish too.
+Both publishing fixtures are now `[NonParallelizable]`, the pattern the repository already uses for fixtures
+that cannot share (tests/Economicon.Audio.Tests, tests/Economicon.Cli.Rendering.Tests and others). This is in
+T9's scope because its fourth item is the slow tier green on this PC, and because a check that only holds on
+an idle PC is wrong (docs/agents/workflow.md).
+
+Chose `[NonParallelizable]` on the two fixtures over a build lock or a shared pre-published engine: it is two
+lines, it is how this repository already serializes fixtures that cannot share a resource, and it costs the
+tier nothing measurable (13 m 35 s with it, against runs of 10 m 17 s, 7 m 24 s and 19 m 51 s that failed).
+A shared published engine would be faster but is a change to the packing step itself, which no *Done when*
+item asks for; it stays the follow-up T8 already recorded.
+
+Evidence, both on this PC while the owner's own programs used part of it:
+
+- `dotnet test tests/Economicon.Quality.Tests -c Release --filter TestCategory=Slow`:
+  `Passed! - Failed: 0, Passed: 360, Skipped: 0, Total: 360, Duration: 13 m 35 s`.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 296.0s`.
+- The packed build itself: `APackedWindowsBuild` packs the idle game for `win-x64` and all 13 of its tests
+  pass, so the five packs named above are in a real folder and not only in a list.
+
+Follow-ups noticed, not done here: the pack names live in the test rather than in the game, so a pack the
+idle game gains has to be added here as well as to its load order - the test cannot read the load order
+without referencing the game's program, which the Quality tests do not do; and the two remaining heavy
+fixtures that build this repository (`DesktopOnlySdlRuntimesTests`, which builds `econ` for three systems,
+and `PublicApiGateTests`, which runs a whole nested check) are still parallel with each other, which is what
+the tier survived before this goal and what it survives now.

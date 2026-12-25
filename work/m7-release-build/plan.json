@@ -143,7 +143,7 @@
         "dotnet test tests/Economicon.Quality.Tests -c Release --filter TestCategory=Slow is green on this PC, and progress.md records the run"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

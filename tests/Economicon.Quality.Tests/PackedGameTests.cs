@@ -79,7 +79,11 @@ public class PackedGameTests
     private static string TheGameProject =>
         Path.Combine(Worktree.Root, "samples", "IdleGame.Run", "IdleGame.Run.csproj");
 
+    // Packing publishes the engine for win-x64 into this worktree's own obj folder, and so does the second
+    // game's pack below: run at the same time, the two compilers fight over the same files and one of them
+    // fails with the file in use. The fixtures that publish stand out of the parallel shift for that reason.
     [Category("Slow")]
+    [NonParallelizable]
     public class APackedWindowsBuild
     {
         private ScratchFolder _folder = null!;
@@ -269,6 +273,7 @@ public class PackedGameTests
     /// added leave a game repo's own build packable (goal.md, *Reusable*).
     /// </summary>
     [Category("Slow")]
+    [NonParallelizable]
     public class ASecondGameFromItsOwnRepo
     {
         private ScratchFolder _game = null!;
