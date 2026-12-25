@@ -50,6 +50,21 @@ public class PackedGameTests
 
         """;
 
+    /// <summary>
+    /// The packs the idle game opens beside the program, in the load order it opens them in
+    /// (samples/IdleGame.Run/IdleGameRun.cs, OpenThePacks), under the content folder the program looks in
+    /// (IdleGameRun.BesideTheProgram), named as the packed folder's own file list names them. A pack the
+    /// game gains belongs here beside the five, and the build has to carry it before the game can open it.
+    /// </summary>
+    private static readonly string[] ThePacksTheGameOpens =
+    [
+        "samples/economicon.ui/pack.json",
+        "samples/IdleGame/pack/pack.json",
+        "samples/IdleGameLook/pack.json",
+        "samples/IdleGameScreens/pack.json",
+        "samples/IdleGameKeys/pack.json",
+    ];
+
     // A publish of the whole game takes about 25 s warm; five minutes means something is stuck.
     private static readonly TimeSpan PackTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(5));
 
@@ -100,12 +115,33 @@ public class PackedGameTests
         public void ThePackedFolder_HoldsTheEnginesNativeLibrary() =>
             Assert.That(_files, Does.Contain(NativeLibrary));
 
+        /// <summary>
+        /// Every pack the game's load order opens beside the program is in the folder. Named rather than
+        /// counted, so a folder missing one says which pack, and a pack the game gains later leaves the
+        /// build it is not in the only thing that fails (samples/IdleGame.Run/IdleGameRun.cs, OpenThePacks).
+        /// </summary>
         [Test]
-        public void ThePackedFolder_HoldsTheGamesContentPacks() =>
-            Assert.That(
-                _files.Count(file => file.EndsWith("/pack.json", StringComparison.Ordinal)),
-                Is.EqualTo(4),
-                string.Join(", ", _files.Where(file => file.Contains("pack", StringComparison.Ordinal))));
+        public void ThePackedFolder_HoldsEveryPackTheGameOpens()
+        {
+            var missing = PacksMissingFrom(_files);
+
+            Assert.That(missing, Is.Empty, string.Join(", ", missing));
+        }
+
+        /// <summary>
+        /// The same real build with one of those packs taken out of it: the check still fails, and says
+        /// which pack is gone rather than that a count is one short.
+        /// </summary>
+        [Test]
+        public void APackedFolderWithOneOfThosePacksDropped_NamesTheOneThatIsGone()
+        {
+            var dropped = ThePacksTheGameOpens[0];
+
+            var missing = PacksMissingFrom(
+                [.. _files.Where(file => !string.Equals(file, dropped, StringComparison.Ordinal))]);
+
+            Assert.That(missing, Is.EqualTo(new[] { dropped }));
+        }
 
         /// <summary>
         /// A build for one system resolves that system's native assets alone, so the phone and tablet builds
@@ -345,6 +381,11 @@ public class PackedGameTests
 
         Assert.That(text, Does.Not.Contain("Economicon.Pack"));
     }
+
+    // Which of the packs the game opens a packed folder's file list does not hold. A pack the game gains
+    // that this list does not is no failure: what the build must hold is what the game opens.
+    private static string[] PacksMissingFrom(string[] files) =>
+        [.. ThePacksTheGameOpens.Where(pack => !files.Contains(pack, StringComparer.Ordinal))];
 
     /// <summary>The names of the idle game's own parts, as the folders they live in are named.</summary>
     private static string[] TheIdleGamesNames() =>
