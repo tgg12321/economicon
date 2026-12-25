@@ -377,6 +377,31 @@ public class FrameReportTests
     }
 
     [Test]
+    public void EndFrame_AfterAFrameOfSprites_ReportsWhatEachPassCostTheFrameThreadToRecord()
+    {
+        var report = FrameOfSpritesInEveryDrawingPass();
+
+        var passes = report.Passes.ToArray();
+        Assert.Multiple(() =>
+        {
+            // A pass costs the frame thread whatever beginning it, recording its draws and ending it took.
+            // An empty pass is still begun and ended, so no pass is negative and none is left unmeasured.
+            Assert.That(
+                passes.Select(pass => pass.CpuTimeToRecord),
+                Has.All.GreaterThanOrEqualTo(TimeSpan.Zero),
+                "every pass of the frame was timed");
+            Assert.That(
+                passes[(int)RenderPass.Ui].CpuTimeToRecord,
+                Is.GreaterThan(TimeSpan.Zero),
+                "the pass that drew three sprites cost the frame thread something");
+            Assert.That(
+                passes.Sum(pass => pass.CpuTimeToRecord.Ticks),
+                Is.LessThanOrEqualTo(report.CpuTimeToSubmit.Ticks),
+                "the passes are recorded inside the frame's own CPU time");
+        });
+    }
+
+    [Test]
     public void EndFrame_AfterAFrameOfSprites_ReportsTheFramesTotalsAndItsTargetsPixelSize()
     {
         var report = FrameOfSpritesInEveryDrawingPass();
@@ -647,6 +672,10 @@ public class FrameReportTests
             Assert.That(
                 root.GetProperty("passes").EnumerateArray().Select(pass => pass.GetProperty("spritesDrawn").GetInt32()),
                 Is.EqualTo(SpritesPerPass));
+            Assert.That(
+                root.GetProperty("passes").EnumerateArray()
+                    .Select(pass => pass.GetProperty("cpuTimeToRecordMilliseconds").GetDouble()),
+                Is.EqualTo(report.Passes.ToArray().Select(pass => pass.CpuTimeToRecord.TotalMilliseconds)));
         });
     }
 

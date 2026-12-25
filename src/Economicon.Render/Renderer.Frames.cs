@@ -290,16 +290,26 @@ public sealed unsafe partial class Renderer
         var drawn = Stopwatch.GetTimestamp();
         var beginning = 0L;
         var drawing = 0L;
+
+        // The reading that ends one pass is the reading that starts the next, so timing every pass in full -
+        // begun, drawn and ended - costs the frame one clock reading more than the trace's two already did
+        // (progress.md, T7, the decision record).
+        var before = drawn;
         for (var pass = 0; pass < SpriteQueue.PassCount; pass++)
         {
-            var before = Stopwatch.GetTimestamp();
             var recording = pass == (int)RenderPass.Scene ? target.BeginScene(commands) : target.BeginLoadedPass(commands);
             var begun = Stopwatch.GetTimestamp();
             passes[pass] = _sprites.Draw(recording, commands, (RenderPass)pass, _cameras.WorldToClip((RenderPass)pass));
             var drew = Stopwatch.GetTimestamp();
             SDL_EndGPURenderPass(recording);
+            var ended = Stopwatch.GetTimestamp();
+            passes[pass] = passes[pass] with
+            {
+                CpuTimeToRecord = Stopwatch.GetElapsedTime(before, ended),
+            };
             beginning += begun - before;
             drawing += drew - begun;
+            before = ended;
         }
 
         Fences?.Recording(_submitted + 1, queued, uploaded, drawn, beginning, drawing, _sprites.TakeDrawTicks());
