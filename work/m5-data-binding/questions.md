@@ -329,3 +329,13 @@ one line of each screen that binds a button.
 **Chosen:** refuse it, which is how every other misuse of the attribute is already handled (A6).
 
 **To change it later:** one method of `ViewModelMembers`, its diagnostic and the four test cases over it.
+
+## A17 (T9, 2026-12-25): The live table's half millisecond counts the engine's own work
+**Decision:** Should the limit leave out the time the graphics card takes to wake up?
+**Why it matters:** The card sleeps between two ticks and takes longer to wake than the engine takes to show the rows.
+**Choices:**
+- **Only the engine's own time** (recommended): the limit judges what the engine does and stays at half a millisecond
+- **The whole frame**: the limit is missed on a card that has nothing else to do
+**Recommendation:** The engine cannot shorten the card's wake-up, and in a real game the card never sleeps.
+**Answer:** The owner chose the recommendation on 2026-12-25. Only `presentation:bind-load`'s frame row changes; every
+other drawn row still counts the card, and the 0.5 ms is unchanged.

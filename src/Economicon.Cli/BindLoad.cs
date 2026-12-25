@@ -166,8 +166,15 @@ internal sealed class BindLoad : IDisposable
     /// </summary>
     internal void Frame()
     {
-        var render = _host.NextFrame(default);
+        this.FrameOfTheEnginesOwn();
         _host.WaitForFrame();
+    }
+
+    // What the engine itself does of a frame: everything up to and with handing the picture to the graphics
+    // card, and none of the card's own time over it.
+    private void FrameOfTheEnginesOwn()
+    {
+        var render = _host.NextFrame(default);
         _lastFrame = render.CompletedFrame;
         _frames++;
         _changes += _host.Report.BindingChanges;
@@ -180,21 +187,28 @@ internal sealed class BindLoad : IDisposable
     }
 
     /// <summary>
-    /// Waits until the simulation has published rows the last frame has not shown, so the next
-    /// <see cref="FrameThatTakesAPublication"/> takes them. The bench runs it between frames, outside the time
+    /// Waits until the graphics card has finished the last frame and the simulation has published rows that
+    /// frame has not shown, so the next <see cref="FrameThatTakesAPublication"/> takes them and finds the card
+    /// free. The bench runs it between frames, outside the time
     /// a frame is measured by: the budget is about the frame that takes a publication, and at the scene's
     /// speed most frames would find none.
     /// </summary>
-    internal void WaitForAPublication() => HostStart.Until(_aPublicationWaits);
+    internal void WaitForAPublication()
+    {
+        _host.WaitForFrame();
+        HostStart.Until(_aPublicationWaits);
+    }
 
     /// <summary>
-    /// <see cref="Frame"/>, held to having taken a publication, with the rows of the window its ticks changed
-    /// counted beside the rows the table laid out again.
+    /// The engine's own part of a frame, held to having taken a publication, with the rows of the window its
+    /// ticks changed counted beside the rows the table laid out again. The graphics card's part is waited for
+    /// before the next one (<see cref="WaitForAPublication"/>): a card that had nothing to do between two ticks
+    /// takes longer to wake than the engine takes to bind the rows.
     /// </summary>
     internal void FrameThatTakesAPublication()
     {
         var before = _shownTick;
-        Frame();
+        this.FrameOfTheEnginesOwn();
         _shownTick = _host.Report.PublicationTick ?? -1;
         if (_shownTick == before)
         {
