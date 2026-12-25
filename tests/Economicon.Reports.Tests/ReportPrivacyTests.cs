@@ -177,7 +177,7 @@ public class ReportPrivacyTests
             _reports, TimeProvider.System, () => 1309, recentLog: null, ReportTimeLimit.Default);
 
         var written = writer.Write(
-            new CrashedRun(new CrashFacts()) { LastGoodSave = save },
+            new CrashedRun(new RunFacts()) { LastGoodSave = save },
             "simulation",
             new InvalidOperationException("the till jammed"));
 
@@ -204,7 +204,7 @@ public class ReportPrivacyTests
         log.CreateLogger("tilly.tills").Write(LogLevel.Warning, "the till jammed");
         using var writer = new CrashReport(
             _reports, TimeProvider.System, () => 1309, recent, ReportTimeLimit.Default);
-        var run = new CrashedRun(new CrashFacts())
+        var run = new CrashedRun(new RunFacts())
         {
             LastGoodSave = save,
             CommandLog = new CommandLogBeingWritten(commands, () => { }),
@@ -278,7 +278,7 @@ public class ReportPrivacyTests
             writer.KeepOut(aSecretTheRunWasKeeping);
         }
 
-        var run = new CrashedRun(new CrashFacts())
+        var run = new CrashedRun(new RunFacts())
         {
             LastGoodSave = Path.Combine(_reports, "harvest.esav"),
             CommandLog = new CommandLogBeingWritten(commands, () => { }),

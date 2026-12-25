@@ -82,7 +82,7 @@ internal static class TheCrashGuardOfTheSample
         }
 
         ticks?.AskedOf(() => host.Tick);
-        guard.Facts = new CrashFacts
+        guard.Facts = new RunFacts
         {
             Game = VersionOfThisProgram,
             Packs = ThePacksInOrder(packs),

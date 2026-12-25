@@ -31,7 +31,7 @@ public class CrashGuardTests
     public void Facts_AfterTheRunPublishesWhatItLoaded_AreWhatItPublished()
     {
         using var guard = AGuard();
-        var loaded = new CrashFacts { Game = "1.2.0", Packs = [new VersionedId("base", "1.0.0")] };
+        var loaded = new RunFacts { Game = "1.2.0", Packs = [new VersionedId("base", "1.0.0")] };
 
         guard.Facts = loaded;
 

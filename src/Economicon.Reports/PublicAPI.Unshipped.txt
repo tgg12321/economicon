@@ -1,19 +1,19 @@
 #nullable enable
-Economicon.Reports.CrashFacts
-Economicon.Reports.CrashFacts.<Clone>$() -> Economicon.Reports.CrashFacts!
-Economicon.Reports.CrashFacts.ContentFingerprint.get -> string?
-Economicon.Reports.CrashFacts.ContentFingerprint.init -> void
-Economicon.Reports.CrashFacts.CrashFacts() -> void
-Economicon.Reports.CrashFacts.Equals(Economicon.Reports.CrashFacts? other) -> bool
-Economicon.Reports.CrashFacts.Game.get -> string?
-Economicon.Reports.CrashFacts.Game.init -> void
-Economicon.Reports.CrashFacts.Mods.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
-Economicon.Reports.CrashFacts.Mods.init -> void
-Economicon.Reports.CrashFacts.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
-Economicon.Reports.CrashFacts.Packs.init -> void
+Economicon.Reports.RunFacts
+Economicon.Reports.RunFacts.<Clone>$() -> Economicon.Reports.RunFacts!
+Economicon.Reports.RunFacts.ContentFingerprint.get -> string?
+Economicon.Reports.RunFacts.ContentFingerprint.init -> void
+Economicon.Reports.RunFacts.RunFacts() -> void
+Economicon.Reports.RunFacts.Equals(Economicon.Reports.RunFacts? other) -> bool
+Economicon.Reports.RunFacts.Game.get -> string?
+Economicon.Reports.RunFacts.Game.init -> void
+Economicon.Reports.RunFacts.Mods.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
+Economicon.Reports.RunFacts.Mods.init -> void
+Economicon.Reports.RunFacts.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Reports.VersionedId>
+Economicon.Reports.RunFacts.Packs.init -> void
 Economicon.Reports.CrashGuard
 Economicon.Reports.CrashGuard.Dispose() -> void
-Economicon.Reports.CrashGuard.Facts.get -> Economicon.Reports.CrashFacts!
+Economicon.Reports.CrashGuard.Facts.get -> Economicon.Reports.RunFacts!
 Economicon.Reports.CrashGuard.Facts.set -> void
 Economicon.Reports.CrashGuard.OnThread(Economicon.Reports.EngineThread kind, System.Action! body) -> void
 Economicon.Reports.EngineThread
@@ -33,12 +33,12 @@ Economicon.Reports.VersionedId.Version.init -> void
 Economicon.Reports.VersionedId.VersionedId() -> void
 Economicon.Reports.VersionedId.VersionedId(string! Id, string! Version) -> void
 const Economicon.Reports.CrashGuard.ExitCode = 3 -> int
-override Economicon.Reports.CrashFacts.Equals(object? obj) -> bool
-override Economicon.Reports.CrashFacts.GetHashCode() -> int
-override Economicon.Reports.CrashFacts.ToString() -> string!
+override Economicon.Reports.RunFacts.Equals(object? obj) -> bool
+override Economicon.Reports.RunFacts.GetHashCode() -> int
+override Economicon.Reports.RunFacts.ToString() -> string!
 override Economicon.Reports.VersionedId.GetHashCode() -> int
-static Economicon.Reports.CrashFacts.operator !=(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
-static Economicon.Reports.CrashFacts.operator ==(Economicon.Reports.CrashFacts? left, Economicon.Reports.CrashFacts? right) -> bool
+static Economicon.Reports.RunFacts.operator !=(Economicon.Reports.RunFacts? left, Economicon.Reports.RunFacts? right) -> bool
+static Economicon.Reports.RunFacts.operator ==(Economicon.Reports.RunFacts? left, Economicon.Reports.RunFacts? right) -> bool
 static Economicon.Reports.CrashGuard.Install(string! reportsFolder, System.TimeProvider! time, System.Func<long>! tickReached, Economicon.Core.RecentLines? recentLog = null) -> Economicon.Reports.CrashGuard!
 static Economicon.Reports.ReportsFolder.Default(string! game) -> string!
 static Economicon.Reports.ThreadAFailureCameFrom.Of(System.Exception! failure) -> Economicon.Reports.EngineThread?
