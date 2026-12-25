@@ -372,3 +372,12 @@ before, now on one line with main's crash guard argument beside this goal's answ
 **What unblocks this goal.** `m5-devtools-console` merging to `main`. The next session here merges
 `origin/main` again, clears the three `blocked_by` lines if `src/Economicon.DevTools` has arrived, and takes
 T4. Nothing else is needed from the owner.
+
+**Follow-up noticed (not a task, and not this goal's code).** `ProgramsLeftRunningTests`, which came in with
+`origin/main`, failed once here on a busy PC: `WaitAsync_OnAProgramThatEndedButLeftAnotherHoldingItsOutput_`
+`StopsTheOneItLeft` read `holding.pid` and got "the process cannot access the file because it is being used by
+another process" (`tests/Economicon.Quality.Tests/ProgramsLeftRunningTests.cs:117`). The fixture already
+renames the file into place rather than writing it where the reader looks
+(`ProgramsLeftRunningTests.cs:190-192`), so nothing is read half-written; a scanner holding the freshly
+renamed file is what is left. The class passed on its own (`Passed! 3` in 1 s) and the whole fast check was
+green twice afterwards (`GREEN in 313.1s`). It belongs to the goal that wrote it, not to this one.
