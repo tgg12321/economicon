@@ -86,7 +86,7 @@ public class IdleGameRunTests
             Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
             Assert.That(drawn.GetProperty("picture").GetString(), Is.EqualTo("idle:workshop"));
             Assert.That(drawn.GetProperty("yard").GetString(), Is.EqualTo("idle.look:yard"));
-            Assert.That(drawn.GetProperty("shownTick").GetInt64(), Is.GreaterThan(0));
+            Assert.That(drawn.GetProperty("shownTick").GetInt64(), Is.AtLeast(3), "the picture is older than the ticks asked for");
 
             // One of each kind of workshop is what a new game of the committed pack starts with.
             Assert.That(drawn.GetProperty("workshops").GetInt32(), Is.EqualTo(TheWorkshopsANewGameStandsWith));
