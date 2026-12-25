@@ -75,6 +75,11 @@
     <!-- Every committed pack, so the test that reads each layout pack with this tool finds a pack committed
          later without being told about it (work/m5-layout-files/plan.json, T15). -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The half of the sample's data mod that patches the tools, whose folder is itself the pack root, so
+         the line above does not carry it: the test that reads it with this tool is what holds a live edit of
+         it to naming its own file and line (work/m5-mod-dev-mode/plan.json, T7). -->
+    <Content Include="../../samples/SampleToolsModPack/**/*.json"
+             LinkBase="samplepacks/SampleToolsModPack" CopyToOutputDirectory="PreserveNewest" />
     <!-- The engine's own in-game tools pack, so the test that reads it with this tool proves an agent can
          list the tools' screens and their theme without a window (work/m5-devtools-console/plan.json, T5). -->
     <Content Include="../../packs/economicon.devtools/**/*"
