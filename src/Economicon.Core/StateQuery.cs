@@ -31,6 +31,12 @@ public readonly record struct StateQuery
     /// <summary>The shape that names the whole ID table, which is the word on its own.</summary>
     public const string IdsForm = IdsKind;
 
+    /// <summary>The shape that names every inspector view the world holds, which is the word on its own.</summary>
+    public const string ViewsForm = ViewsKind;
+
+    /// <summary>The shape that names one inspector view's rows.</summary>
+    public const string ViewForm = ViewKind + "/pack:name";
+
     // The words that make a first part a kind and not a store. No pack ID can be mistaken for one, since an
     // ID holds a colon and these do not: a pack really called "metric" still names its own stores.
     private const string SeriesKind = "metric";
@@ -38,6 +44,10 @@ public readonly record struct StateQuery
     private const string DefKind = "def";
 
     private const string IdsKind = "ids";
+
+    private const string ViewsKind = "views";
+
+    private const string ViewKind = "view";
 
     private const char Separator = '/';
 
@@ -70,6 +80,8 @@ public readonly record struct StateQuery
         SeriesForm,
         DefForm,
         IdsForm,
+        ViewsForm,
+        ViewForm,
     ];
 
     /// <summary>What the query names, and so what answering it reads.</summary>
@@ -157,6 +169,8 @@ public readonly record struct StateQuery
             SeriesKind => ASeries(parts, out query),
             DefKind => ADef(parts, out query),
             IdsKind => TheIdTable(parts, out query),
+            ViewsKind => EveryInspectorView(parts, out query),
+            ViewKind => AnInspectorView(parts, out query),
             _ => parts[0].Contains(ReuseMark, StringComparison.Ordinal)
                 ? AnEntityOnItsOwn(parts, out query)
                 : OfAStore(parts, out query),
@@ -174,6 +188,8 @@ public readonly record struct StateQuery
         StateQueryShape.Series => FormattableString.Invariant($"{SeriesKind}{Separator}{Id}"),
         StateQueryShape.Def => FormattableString.Invariant($"{DefKind}{Separator}{Id}"),
         StateQueryShape.Ids => IdsKind,
+        StateQueryShape.Views => ViewsKind,
+        StateQueryShape.View => FormattableString.Invariant($"{ViewKind}{Separator}{Id}"),
         _ => Entity.HasValue
             ? FormattableString.Invariant($"{Id}{Separator}{Entity.Value}{Separator}{Field}")
             : FormattableString.Invariant($"{Id}{Separator}{Row}{Separator}{Field}"),
@@ -213,6 +229,39 @@ public readonly record struct StateQuery
         }
 
         query = new StateQuery(StateQueryShape.Def, new NamespacedId(parts[1]), 0, null, 0);
+        return null;
+    }
+
+    // The views of the world it is asked of, so the word names them on its own: which views a world has is
+    // what a reader asks before it asks for the rows of one.
+    private static string? EveryInspectorView(string[] parts, out StateQuery query)
+    {
+        query = default;
+        if (parts.Length != 1)
+        {
+            return $"'{ViewsKind}' names every inspector view, '{ViewsForm}', and nothing more";
+        }
+
+        query = new StateQuery(StateQueryShape.Views, default, 0, null, 0);
+        return null;
+    }
+
+    // view/pack:name and nothing else: a view's rows are what its module writes, so there is no row or field
+    // of it to name.
+    private static string? AnInspectorView(string[] parts, out StateQuery query)
+    {
+        query = default;
+        if (parts.Length != 2)
+        {
+            return $"'{ViewKind}' names one inspector view, '{ViewForm}', and nothing more";
+        }
+
+        if (NamespacedId.ReasonItIsNotAnId(parts[1]) is { } reason)
+        {
+            return $"its inspector view '{parts[1]}' must be a 'pack:name' ID: {reason}";
+        }
+
+        query = new StateQuery(StateQueryShape.View, new NamespacedId(parts[1]), 0, null, 0);
         return null;
     }
 

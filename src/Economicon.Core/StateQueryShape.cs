@@ -25,4 +25,10 @@ public enum StateQueryShape
 
     /// <summary>The whole ID table: every dense ID of the run against the <c>pack:name</c> it stands for.</summary>
     Ids,
+
+    /// <summary>Every inspector view the world's modules registered, with the title of each.</summary>
+    Views,
+
+    /// <summary>One inspector view's rows, as the module that registered it writes them.</summary>
+    View,
 }

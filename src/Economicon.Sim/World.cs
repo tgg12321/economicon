@@ -43,6 +43,7 @@ public sealed partial class World
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
     private readonly WorldConsoleCommands _consoleCommands;
+    private readonly WorldInspectorViews _inspectorViews;
     private readonly Counter<long> _eventsPublished;
     private readonly TimeProvider _time;
     private readonly JobScheduler _jobs;
@@ -74,6 +75,7 @@ public sealed partial class World
         StoreVersions storeVersions, WorldPublications publications, SystemStoreAccess access,
         CommandQueue commandQueue, RegisteredCommands registeredCommands, RejectedCommands rejectedCommands,
         WorldEvents events, WorldTunables tunables, WorldConsoleCommands consoleCommands,
+        WorldInspectorViews inspectorViews,
         EntityTables entities, EntityIdStore entityIds,
         WorldRules rules, WorldContent content, RegisteredModule[] modules, WorldBuilder built)
     {
@@ -93,6 +95,7 @@ public sealed partial class World
         _events = events;
         _tunables = tunables;
         _consoleCommands = consoleCommands;
+        _inspectorViews = inspectorViews;
         _time = built.Time;
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
@@ -265,6 +268,34 @@ public sealed partial class World
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _consoleCommands.Count);
         return _consoleCommands.EntryAt(index);
+    }
+
+    /// <summary>How many inspector views the world's modules registered, the engine's own among them.</summary>
+    public int InspectorViewCount => _inspectorViews.Count;
+
+    /// <summary>
+    /// The world's <paramref name="index"/>th inspector view, with the code that writes its rows, in ordinal
+    /// ID order whatever order the modules registered them in.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="InspectorViewCount"/>.
+    /// </exception>
+    public InspectorView GetInspectorView(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _inspectorViews.Count);
+        return _inspectorViews.ViewAt(index);
+    }
+
+    /// <summary>Which module registered the world's <paramref name="index"/>th inspector view.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="InspectorViewCount"/>.
+    /// </exception>
+    public NamespacedId ModuleOfInspectorView(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _inspectorViews.Count);
+        return _inspectorViews.ModuleAt(index);
     }
 
     /// <summary>
