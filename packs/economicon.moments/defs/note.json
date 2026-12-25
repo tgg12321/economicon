@@ -19,14 +19,14 @@
   // theme sets and tall enough for the line it says, the field and the two controls.
   { "type": "engine:widget", "id": "economicon.moments:note-box",
     "screen": "economicon.moments:note", "kind": "engine:column", "styleClass": "box",
-    "width": { "pixels": 520 }, "height": { "pixels": 124 } },
+    "width": { "pixels": 520 }, "height": { "pixels": 160 } },
 
   // What the box says: the line asking for the note while one is being typed, and where the report went or
   // why there is none once it has ended. The box writes it; this only shows it.
   { "type": "engine:widget", "id": "economicon.moments:note-said",
     "screen": "economicon.moments:note", "kind": "engine:text",
     "holder": "economicon.moments:note-box", "binding": "said",
-    "height": { "pixels": 44 } },
+    "height": { "pixels": 72 } },
 
   // The one line the note is typed on. It holds exactly as many characters as a report's note does, so
   // nothing that can be typed here is cut when the report is written.

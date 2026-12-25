@@ -258,6 +258,69 @@ public class NoteOverTheGameTests
         });
     }
 
+    /// <summary>
+    /// The pointer's own way in: a click on the submit control finishes the report, and the button it was
+    /// clicked with reaches no action the game bound it to, because the box is what the pointer was over.
+    /// </summary>
+    [Test]
+    public void PressTheMouseOn_Submit_FinishesTheReportAndReachesNoActionTheGameBound()
+    {
+        using var game = new GameThatReportsAMoment(_reports, windowSize: WindowWideEnoughForTheBox);
+        game.Press(game.TheReportKey);
+        var folder = game.Reporting.Collecting!.Report.Folder;
+        game.Type("the mill stalled");
+
+        game.PressTheMouseOn(NoteBox.Submit);
+        var theGameSawTheButton = game.WasPressed(GameThatReportsAMoment.Selecting);
+        game.LetTheMouseGo();
+        game.FramesUntilTheReportEnds();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(theGameSawTheButton, Is.False, "the button the box was clicked with was the box's");
+            Assert.That(game.Reporting.TheReport!.Value.Ended, Is.EqualTo(HowAMomentEnded.Published));
+            Assert.That(TheNoteIn(folder), Is.EqualTo("the mill stalled"));
+        });
+    }
+
+    /// <summary>
+    /// The pointer away from the box is the game's, even while a note is being typed: the box takes the
+    /// pointer over its own widgets and nothing else, which is also what makes the test above say something.
+    /// </summary>
+    [Test]
+    public void PressTheMouse_AwayFromTheBox_ReachesTheActionTheGameBoundItTo()
+    {
+        using var game = new GameThatReportsAMoment(_reports, windowSize: WindowWideEnoughForTheBox);
+        game.Press(game.TheReportKey);
+
+        game.PressTheMouseAt(1, 1);
+
+        Assert.That(game.WasPressed(GameThatReportsAMoment.Selecting), Is.True);
+    }
+
+    /// <summary>
+    /// A note is bounded, and what is typed past the bound is refused rather than cutting a character in
+    /// half or making a bundle no reader will take (<see cref="MomentReport.MostNoteCharacters"/>).
+    /// </summary>
+    [Test]
+    public void TypedText_PastTheLengthANoteMayBe_IsKeptToTheBoundAndStillSubmitted()
+    {
+        var tooLong = new string('a', MomentReport.MostNoteCharacters + 64);
+        using var game = new GameThatReportsAMoment(_reports, windowSize: WindowWideEnoughForTheBox);
+        game.Press(game.TheReportKey);
+        var folder = game.Reporting.Collecting!.Report.Folder;
+
+        game.Type(tooLong);
+        game.ClickTheBoxsControl(NoteBox.Submit);
+        game.FramesUntilTheReportEnds();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Reporting.TheReport!.Value.Ended, Is.EqualTo(HowAMomentEnded.Published));
+            Assert.That(TheNoteIn(folder), Has.Length.EqualTo(MomentReport.MostNoteCharacters));
+        });
+    }
+
     private static string TheNoteIn(string folder)
     {
         using var read = File.OpenRead(Path.Combine(folder, "moment.json"));

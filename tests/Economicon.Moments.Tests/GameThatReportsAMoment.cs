@@ -41,6 +41,8 @@ internal sealed class GameThatReportsAMoment : IDisposable
     private readonly TheBoxDrawn? _drawn;
 
     private InputState? _input;
+    private float _mouseX;
+    private float _mouseY;
 
 
     /// <summary>
@@ -133,6 +135,9 @@ internal sealed class GameThatReportsAMoment : IDisposable
     /// <summary>An action the game's own pack binds to a key, which a report must leave to the game.</summary>
     internal static NamespacedId Walking => new("testpack.bindings:walk");
 
+    /// <summary>And one it binds to a mouse button, which a click on the box must leave to the game too.</summary>
+    internal static NamespacedId Selecting => new("testpack.bindings:select");
+
     /// <summary>The key the loaded packs bound the report to, which no test names itself.</summary>
     internal Key TheReportKey =>
         _host.Bindings.TryKey(MomentReporting.ReportAction, out var key) ? key : Key.Unknown;
@@ -180,19 +185,31 @@ internal sealed class GameThatReportsAMoment : IDisposable
     }
 
     /// <summary>
-    /// Presses and releases the mouse over the middle of the box's control <paramref name="id"/>, which is
-    /// the pointer's own way in: the frames are pumped around it as a player's clicking pumps them.
+    /// Puts the pointer over the middle of the box's control <paramref name="id"/> and presses it, leaving
+    /// the button down: the frames are pumped around it as a player's clicking pumps them, and the frame of
+    /// the press is the one a test reads what the game was told of it on.
     /// </summary>
-    internal void ClickWithTheMouseOn(string id)
+    internal void PressTheMouseOn(string id)
     {
-        var box = this.Box.Tree.RectangleOf(this.Box.Tree.WidgetOf(id));
-        var x = box.X + (box.Width / 2);
-        var y = box.Y + (box.Height / 2);
-        _host.Injection.MoveMouse(x, y, 0, 0);
+        var over = this.Box.Tree.RectangleOf(this.Box.Tree.WidgetOf(id));
+        this.PressTheMouseAt(over.X + (over.Width / 2), over.Y + (over.Height / 2));
+    }
+
+    /// <summary>The same, at one point of the window, for a press the box is nowhere near.</summary>
+    internal void PressTheMouseAt(int x, int y)
+    {
+        _mouseX = x;
+        _mouseY = y;
+        _host.Injection.MoveMouse(_mouseX, _mouseY, 0, 0);
         this.Frame();
-        _host.Injection.PressMouseButton(MouseButton.Left, x, y);
+        _host.Injection.PressMouseButton(MouseButton.Left, _mouseX, _mouseY);
         this.Frame();
-        _host.Injection.ReleaseMouseButton(MouseButton.Left, x, y);
+    }
+
+    /// <summary>Lets the button go where it went down, which is the frame a click lands on.</summary>
+    internal void LetTheMouseGo()
+    {
+        _host.Injection.ReleaseMouseButton(MouseButton.Left, _mouseX, _mouseY);
         this.Frame();
     }
 

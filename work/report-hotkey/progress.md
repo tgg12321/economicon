@@ -476,3 +476,93 @@ suites needing a GPU device, as the tools' own tests are.
   the engine should offer them.
 - `MomentReporting` drains the run's whole ended queue, so a run that began a request somewhere other than
   the key would have that request's time measured from this surface's last press. Nothing in the repo does.
+
+## 2026-12-25 - T5: the note is typed in a box the report key opens
+
+**What changed.** A moment's note is now typed in a real box, built out of the report pack's own layout files
+and drawn over whatever the game is drawing. `NoteBox` (src/Economicon.Moments) opens the
+`economicon.moments:note` screen into a widget tree of its own, in the `economicon.moments:plain` theme;
+`packs/economicon.moments/defs/note.json` is the layout (a panel holding the line it says, the field and the
+submit and cancel controls) and `defs/theme.json` its look. `MomentReporting` drives it: a press that begins a
+report selects the picture and then opens the box; what the system says was typed goes to the field, the
+navigation and editing actions the `economicon.ui` pack binds move the caret and press a control, and the
+pointer is reported against the box each frame. While a note is being typed the surface takes every key and
+the pointer over the box, so neither the letters of a note nor a click on a control reaches an action the game
+bound; the frame of the click that submits is still the box's and every frame after it is the game's again. On
+submit the box says the report is being written, and when the request ends it says where the bundle went, or
+why there is none, and stands for six seconds before closing itself. A press that gets no report at all opens
+the box to say the refusal.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 116.4s (build, fast tests, guard scan). New
+tests, `NoteBoxTests` (15): the pack's layout gives a field and two controls, the field holds the keyboard on
+opening, typing and editing leave what was typed, a note with characters outside the basic plane survives to
+the unit, each control asks once and only once, the focus moves to a control and activating it asks the same,
+a word with something coming after it leaves the box standing, a last word stands its time and closes it, one
+said with no box open opens one, and a box asked for a note again starts empty. `NoteOverTheGameTests` (16):
+the press opens the box, typed text reaches the field through the platform's own text events, a bounded note
+with astral characters is submitted exactly as typed, a note past the bound is kept to it and still submitted,
+the game's own key is left alone while the note is typed and reaches the game again after submit and after
+cancel, a click on submit publishes the bundle and shows its folder, cancel publishes nothing and says so, the
+box closes once its last word has stood, a refused press says the refusal in the box, a second press leaves
+what was typed standing, a press while the box still stands asks for a new note, a mouse click on submit
+finishes the report and reaches no action the game bound, and the pointer away from the box still reaches one.
+`NoteInThePictureTests` (1): two reports in one run, the first picture holding exactly one colour (the scene
+before the box was drawn) and the second more than one (the box in it), both decoded out of the PNG the report
+wrote.
+
+**Looked at, not only tested.** Drew the box over a real 640x640 host and read the published PNG back as a
+picture: the line saying where the report went, the field with the note standing in it, and the submit and
+cancel controls, laid out in the middle of the window, with the frame underneath drawn as it was. The
+bundle's own `moment.json` carried the note word for word, read back by the tests through the manifest.
+
+### Decision: how the player is shown where his report went (T5, 2026-12-25)
+
+**Question:** the box takes the note; what shows the folder the bundle went to, given that ordinary input
+routing has to come back the moment the note is submitted?
+
+**Options:**
+- *The box stays up and stands down by itself.* The note is submitted, the box gives the keyboard and the
+  pointer back at once and its field and controls go dead, and it goes on showing one line - first that the
+  report is being written, then where it went - for six seconds before closing itself. Nothing to dismiss,
+  nothing for the player to learn, and the one line is in the box he was just looking at.
+- *The box closes on submit and the game shows the outcome.* `MomentReporting.TheReport` already carries the
+  folder and the outcome, so a game could draw it. But then the engine's own feature is only half there: a
+  game that draws nothing shows the player nothing, and goal.md asks this surface to "show completion or a
+  clear failure with the report's location".
+- *The box stays up until the player dismisses it.* A third control, or a key, for a line he has already
+  read; and a box left standing over the game until he notices it.
+
+**Chosen:** the first. What it costs: the box has two states rather than one (taking a note, and only
+standing), which is why the frame step reads whether the note was being typed before it acts on the frame.
+The six seconds are a named constant (`NoteBox.HowLongItsLastWordStands`) measured off a `TimeProvider` the
+game hands in, so a test moves that clock by hand rather than waiting.
+
+**Routine choices, one line each.** The box's two moments are two calls rather than one with a flag
+(`Says` for a word with something coming after it, `ItsLastWord` for the last one), because only the last one
+may close the box and a word said in between must not. The wordings the box says are constants in code, as
+the development tools' are, rather than wordings in the pack: the two that matter carry a folder or a reason
+and so cannot be written down in data anyway. `NoteBox`'s input is internal and the tests see it through
+`InternalsVisibleTo`, because no game calls it - the report surface beside it does - and a public surface
+nothing would use is one the engine then has to keep. The font and its size are the box's own, taken once at
+construction rather than at every opening, so the frame step that opens it hands in nothing.
+
+**A defect this task found in the repo's own tests.** `MomentReportingTests` opened a game host without
+`[NonParallelizable]`, which worked only while it was the one fixture of its kind: a second host fixture made
+the two share one process's SDL event queue and a press injected by one was pumped by the other. Both now
+carry the attribute, as every host fixture in `Economicon.DevTools.Tests` does.
+
+**Notes for review.** `src/Economicon.Moments/PublicAPI.Unshipped.txt`: the declared public API, which had to
+record `NoteBox` and the one changed constructor of `MomentReporting` (it now takes the box). No other
+declared API changed in this task.
+
+**Follow-ups noticed (not tasks).**
+- A column and a row draw nothing of their own (`WidgetTypes` registers no type for them), so the box's panel
+  has no face behind it and its text stands directly over the game; the development tools' panel has the same
+  gap and its theme file expects a background too. One widget kind that paints its rectangle would fix both,
+  and that is an interface change this goal did not take.
+- A game that reports moments must register the screen, widget, view, theme and style def types itself, as
+  the sample already does for the tools. T9 does it for the sample; if a second game needs the same five
+  lines, the engine should offer them.
+- Glyphs converge over frames: a picture taken a frame or two after a long line changes can be missing the
+  characters the atlas had not rasterized yet. Nothing a player sees for longer than a frame, and no test
+  here depends on a glyph.

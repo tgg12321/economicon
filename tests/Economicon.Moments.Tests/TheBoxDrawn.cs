@@ -19,8 +19,8 @@ internal sealed class TheBoxDrawn : IDisposable
     /// <summary>The size the box's text is drawn at, which no test depends on.</summary>
     internal const int PixelSize = 13;
 
-    private const int AtlasPageSize = 512;
-    private const int AtlasPages = 2;
+    private const int AtlasPageSize = 1024;
+    private const int AtlasPages = 4;
     private const int GlyphPixelsPerPass = 256 * 1024;
     private const int LargestFontBytes = 4 * 1024 * 1024;
     private const int MostQuads = 64;

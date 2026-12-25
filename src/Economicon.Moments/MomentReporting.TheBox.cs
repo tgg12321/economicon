@@ -69,8 +69,11 @@ public sealed partial class MomentReporting
         switch (_box.TakeWhatWasAsked())
         {
             case WhatThePlayerAsked.ToSubmit:
+                // Read before the box is told to ask for no more, so what is submitted is what stood in the
+                // field and never what a box being closed down left in it.
+                var note = _box.TheNote();
                 _box.Says(TheReportIsBeingWritten);
-                this.Submit(_box.TheNote());
+                this.Submit(note);
                 break;
             case WhatThePlayerAsked.ToCancel:
                 _box.Says(TheMomentIsBeingGivenUp);

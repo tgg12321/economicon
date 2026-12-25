@@ -77,7 +77,7 @@
         "Submitting completes the report and shows its location; cancelling releases the retained evidence and publishes nothing"
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
