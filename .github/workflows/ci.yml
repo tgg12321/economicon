@@ -602,6 +602,38 @@ jobs:
           grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP"/core-load-aot/*/report.json > "$RUNNER_TEMP/core-load-trail-aot.txt"
           wc -c "$RUNNER_TEMP/core-load-trail-aot.txt"
           cmp "$RUNNER_TEMP/core-load-trail-jit.txt" "$RUNNER_TEMP/core-load-trail-aot.txt"
+      # The headless game itself under the build games ship as (work/m7-release-build/goal.md, Done when,
+      # "Native build checked"). The desktop download is JIT, because a C# mod needs a JIT, so this job is the
+      # only place the game is ever compiled ahead of time: a path the trimmer took away, or code generated
+      # differently ahead of time, would show up in a player's game and nowhere else. Two of the shipped
+      # scenarios, because they reach different parts of the game: one straight run of it with its data mod,
+      # and one that restarts the game, which clears and rebuilds every store a run has filled. Named here
+      # rather than globbed, so a scenario of another game added later does not silently join this check. Two
+      # worker threads and not the eight the files ask for, as every other scenario of this job: a hosted
+      # runner has four logical CPUs, and a thread count never reaches a result. Each scenario and build gets
+      # a runs folder of its own, so each folder holds exactly one run and the paths need no run id. No pipe
+      # after either command: the step must fail on the program's own exit code.
+      - name: Play the idle game's scenarios with both builds
+        run: |
+          for scenario in idle-mod idle-restart; do
+            dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll run "scenarios/$scenario.json" --runs "$RUNNER_TEMP/$scenario-jit" --threads 2 --json
+            "$RUNNER_TEMP/econ-aot/econ" run "$GITHUB_WORKSPACE/scenarios/$scenario.json" --runs "$RUNNER_TEMP/$scenario-aot" --threads 2 --json
+          done
+      # The state hashes alone, and not the whole report, which also carries the times the run measured. The
+      # trail is one flat array of a tick and a hash per entry, so the one line each grep writes is the whole
+      # of it; test -s refuses a trail that came out empty, because two reports a grep found no trail in are
+      # identical files and would otherwise be compared without comparing anything. A difference between the
+      # two builds of one commit reddens the job here.
+      - name: The two builds' idle hash trails are byte-identical
+        run: |
+          for scenario in idle-mod idle-restart; do
+            for build in jit aot; do
+              grep -o '"hashTrail":\[[^]]*\]' "$RUNNER_TEMP/$scenario-$build"/*/report.json > "$RUNNER_TEMP/$scenario-trail-$build.txt"
+              test -s "$RUNNER_TEMP/$scenario-trail-$build.txt"
+            done
+            cat "$RUNNER_TEMP/$scenario-trail-aot.txt"
+            cmp "$RUNNER_TEMP/$scenario-trail-jit.txt" "$RUNNER_TEMP/$scenario-trail-aot.txt"
+          done
       # Every scenario the engine ships, recorded by the regular build and played back by the build games
       # ship as (work/m2-replays/goal.md, Done when, "A recording plays back under the shipping build"). A
       # replay is only worth writing if another binary reads it, so the recording and the playback are two
