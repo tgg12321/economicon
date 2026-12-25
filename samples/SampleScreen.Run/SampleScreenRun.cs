@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Host;
+using Economicon.Net;
+using Economicon.Render;
+using Economicon.Session;
+using Economicon.Sim;
+using Economicon.UI;
+using SampleScreen.Presentation;
+using SampleScreenPack;
+
+namespace SampleScreen.Run;
+
+/// <summary>
+/// The sample game, composed the way a game's own executable composes one: the pack beside the program, a
+/// world holding the sample screen's module, a session the sim is advanced through, and a host whose view
+/// lays out the screen that pack declares and draws the list the view writes. One composition serves both
+/// ways of running it: a window, and a picture written to a file.
+/// </summary>
+internal static class SampleScreenRun
+{
+    /// <summary>Room for a font file of any size a pack beside this program ships.</summary>
+    public const int LargestFontBytes = 1 << 20;
+
+    /// <summary>How wide and tall one page of the glyph atlas is, in pixels: enough for a screen of labels.</summary>
+    public const int AtlasPageSize = 512;
+
+    /// <summary>How much glyph coverage one pass may rasterize, in pixels.</summary>
+    public const int GlyphPixelsPerFrame = 4096;
+
+    /// <summary>How tall the screen's text is laid out and drawn, in pixels.</summary>
+    public const int PixelSize = 16;
+
+    // A picture read back off the GPU is red, green, blue and the transparency the frame left behind.
+    private const int BytesAPixel = 4;
+
+    // The report a capture leaves beside its picture, under the picture's own name.
+    private const string ReportExtension = ".json";
+
+    // What the pack calls itself, which is how a load order names it.
+    private const string ScreenPackId = "samplescreen";
+
+    // The most characters any one widget of the screen shows, which sizes the glyphs a frame may write.
+    private const int MostCharactersAWidgetShows = 32;
+
+    /// <summary>What the picture is painted over where no widget stands.</summary>
+    public static Rgba Background => new(12, 12, 12, 255);
+
+    /// <summary>What the owner sees in the title bar of a shown run.</summary>
+    public static string WindowTitle => "Economicon sample screen";
+
+    /// <summary>The font the screen's text is set in, which the pack ships and a later pack may replace.</summary>
+    public static NamespacedId ScreenFont => new("samplescreen:syncopate");
+
+    /// <summary>
+    /// Where the program's content sits: beside the program itself, never relative to the folder it was
+    /// started from, so a run from anywhere finds the same pack.
+    /// </summary>
+    public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
+
+    /// <summary>
+    /// Runs the sample screen as <paramref name="arguments"/> asks for and says what it drew: the frames the
+    /// line asked for, and on until the screen shows a publication at or past the tick asked for, giving up
+    /// after <paramref name="longestWait"/>. A shown window then draws on until it is closed. The pack comes
+    /// out of <paramref name="content"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The pack in that folder could not be loaded, it publishes no screen of the name asked for, its font
+    /// could not be read, or a picture was asked for where one cannot be written; the message names which.
+    /// </exception>
+    public static SampleScreenReport Draw(SampleScreenArguments arguments, TimeSpan longestWait, string content)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (arguments.Capture is { } destination)
+        {
+            RefuseADestinationItCannotWrite(destination);
+        }
+
+        using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
+        using var metrics = new MetricSampler(8);
+        using var packs = OpenPacks(content);
+        var screens = TheScreensOf(packs);
+        var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));
+        var font = TheFontOf(packs, fonts);
+        var glyphs = new GlyphSupply(
+            new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1), fonts, GlyphPixelsPerFrame,
+            log.CreateLogger("engine:text"));
+        var view = new ScreenView(
+            screens,
+            TheScreenAsked(arguments, screens),
+            TheFaceOf(fonts, font),
+            PixelSize,
+            SampleScreenModule.DefaultLines,
+            PublicationHandover<PublishedLine>.MinimumBufferCount);
+        var list = new UiDrawList(
+            new DrawQuad[view.Widgets + 1],
+            new DrawGlyphRun[view.Widgets],
+            new LaidOutGlyph[view.Widgets * MostCharactersAWidgetShows]);
+
+        using var host = TheHost(log, arguments);
+        var screen = new DrawnScreen(view, list, glyphs, font);
+        host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs));
+        DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
+        if (arguments.Show)
+        {
+            DrawUntilClosed(host);
+        }
+
+        var report = ReportOf(arguments, content, packs, host, view);
+        if (arguments.Capture is { } file && report.Complete)
+        {
+            Write(host, file, arguments, report);
+        }
+
+        screen.Dispose();
+        return report;
+    }
+
+    // Every quad, line and glyph the interface pass may put on the GPU in one frame. The screen is small and
+    // the number is generous: a pass that ran out of room would drop what it drew rather than report it.
+    private static int MostSpritesAFrameDraws => 4096;
+
+    // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
+    // it can already tell it cannot write is refused before any of that, with no frame drawn and nothing
+    // touched on disk. What only the write itself can discover is reported there instead (Program).
+    private static void RefuseADestinationItCannotWrite(string file)
+    {
+        var full = Path.GetFullPath(file);
+        if (Directory.Exists(full))
+        {
+            throw new InvalidOperationException(
+                $"The sample cannot write its picture to '{file}': that path is a folder.");
+        }
+
+        if (File.Exists(full) && (File.GetAttributes(full) & FileAttributes.ReadOnly) != FileAttributes.None)
+        {
+            throw new InvalidOperationException(
+                $"The sample cannot write its picture to '{file}': that file is read-only.");
+        }
+    }
+
+    // The pack the run draws from, or a failure naming where it was looked for and what was wrong with it:
+    // nothing else the run does makes sense without its content.
+    private static PackSet OpenPacks(string content)
+    {
+        ImmutableArray<string> roots = [ContentRootOf(content)];
+        var packs = PackSet.Open(roots, playerOrder: [ScreenPackId]);
+        if (packs.Ok)
+        {
+            return packs;
+        }
+
+        var errors = string.Join("; ", packs.Errors.Select(error => error.Message));
+        packs.Dispose();
+        throw new InvalidOperationException(
+            $"The sample screen's pack under '{string.Join("', '", roots)}' could not be loaded: {errors}");
+    }
+
+    private static string ContentRootOf(string content) => Path.Combine(content, "SampleScreenPack", "pack");
+
+    // The host a run draws through: a window of the size that was asked for when one was, and an invisible
+    // one of that size when a picture was, so both draw the same frame through the same renderer. A window is
+    // hidden and unfocusable unless the line asked to see it: the owner plays on the machine agents work on.
+    private static GameHost TheHost(JsonLinesLog log, SampleScreenArguments arguments) =>
+        new(
+            log,
+            new RendererSettings(
+                FramesInFlight: 2,
+                SpritesPerFrame: MostSpritesAFrameDraws,
+                RendererSettings.DefaultUploadBytesPerFrame),
+            arguments.Width,
+            arguments.Height,
+            windowTitle: arguments.Window ? WindowTitle : null,
+            visible: arguments.Show,
+            focusable: arguments.Show);
+
+    // Reads the screens the packs declare, as any game reads its content: the defs are bound and checked here,
+    // on the thread that opened the packs, before any frame.
+    private static ScreenLibrary TheScreensOf(PackSet packs)
+    {
+        IModule[] modules = [new ScreenDefsModule()];
+        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var load = ContentLoad.Of(
+            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), screens.Load);
+        if (!load.Ok)
+        {
+            throw new InvalidOperationException(
+                "The sample screen's layout could not be read: "
+                + string.Join("; ", load.Errors.Select(error => error.Message)));
+        }
+
+        return screens;
+    }
+
+    // The screen the line asked for, refused here with the screens the packs do publish rather than left to
+    // fail inside the view: a name no pack declared is a mistake in the line or in the pack.
+    private static NamespacedId TheScreenAsked(SampleScreenArguments arguments, ScreenLibrary screens)
+    {
+        var asked = new NamespacedId(arguments.Screen);
+        if (screens.Screens.Any(screen => screen.Id.Equals(asked)))
+        {
+            return asked;
+        }
+
+        var published = screens.Screens.Select(screen => screen.Id.ToString()).Order(StringComparer.Ordinal);
+        throw new InvalidOperationException(
+            $"No pack beside the sample publishes a screen of ID '{asked}'. "
+            + $"Published: {string.Join(", ", published)}.");
+    }
+
+    // The font the screen's text is measured in, read from the packs here and never on a frame.
+    private static int TheFontOf(PackSet packs, FontLibrary fonts)
+    {
+        var registered = fonts.RegisterFromPacks(packs.Lookup, ScreenFont);
+        if (registered.Error is { } error)
+        {
+            throw new InvalidOperationException($"The sample screen's font could not be found: {error}.");
+        }
+
+        fonts.Load();
+        return registered.Font;
+    }
+
+    private static IFontFace TheFaceOf(FontLibrary fonts, int font) =>
+        fonts.TryFace(font, out var face)
+            ? face!
+            : throw new InvalidOperationException("The sample screen's font was registered but never read.");
+
+    // The world the sample's lines are simulated in, built on the thread that owns it, which is where the
+    // view is opened too: the subscription has to be in place before the world's first publish.
+    private static SessionPort Start(
+        GameHost host,
+        ScreenView view,
+        DrawnScreen screen,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        JobScheduler jobs)
+    {
+        var world = new WorldBuilder([new SampleScreenModule()])
+        {
+            // One seed: nothing the sample's lines do is drawn from the world's randomness, so a run of the
+            // same line reads the same values whatever seed it was given.
+            Seed = new WorldSeed(1),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Jobs = jobs,
+            Profiler = new Profiler(TimeProvider.System, 8),
+            ChunkSize = 16,
+            MaximumLiveEntityIds = SampleScreenModule.DefaultLines,
+            TimedTickCapacity = 1,
+        }.Build();
+        host.OpenView(
+            SampleScreenModule.Lines,
+            view.Handover,
+            () => view.Subscribe(world),
+            () => ScreenView.Unsubscribe(world),
+            screen.Draw);
+        var network = new LoopbackNetwork(
+            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+        var session = new PlaySessionBuilder(world, network.PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+            CommandTypes = [],
+        }.Build();
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+    }
+
+    // Draws the frames the line asked for and on until a publication at or past the tick asked for has
+    // reached the screen. No frame waits for one: each lays out and draws what has arrived (design section
+    // 4.2), which is the policy a shown window keeps too.
+    private static void DrawUntilTheScreenShowsTheTickAsked(
+        GameHost host, ScreenView view, SampleScreenArguments arguments, TimeSpan longestWait)
+    {
+        var waited = Stopwatch.StartNew();
+        var drawn = 0;
+        do
+        {
+            host.NextFrame(Background);
+            drawn++;
+        }
+        while ((drawn < arguments.Frames || view.ShownTick is not { } shown || shown < arguments.Tick)
+            && !host.StopRequested
+            && waited.Elapsed < longestWait);
+
+        // The picture is read back off the GPU after the last frame, so a capture waits for that frame to
+        // finish and its report describes a finished frame: the same frame the picture came from.
+        host.WaitForFrame();
+    }
+
+    // A shown window draws on until it is closed. NextFrame pumps the events, so closing and resizing are the
+    // host's own lifetime handling and nothing this program repeats.
+    private static void DrawUntilClosed(GameHost host)
+    {
+        while (!host.StopRequested)
+        {
+            host.NextFrame(Background);
+        }
+    }
+
+    private static SampleScreenReport ReportOf(
+        SampleScreenArguments arguments, string content, PackSet packs, GameHost host, ScreenView view) =>
+        new(ContentRootOf(content),
+            [.. packs.Packs.Select(pack => pack.Manifest.Id)],
+            view.Screen?.ToString() ?? arguments.Screen,
+            view.Widgets,
+            arguments.Capture,
+            arguments.Width,
+            arguments.Height,
+            (int)host.Report.HostFrame,
+            arguments.Tick,
+            view.ShownTick,
+            host.GpuBackend,
+            host.Report.ToJson());
+
+    // The picture, and the report beside it under the picture's own name, so a run leaves the two together
+    // while stdout still carries the report for whoever watches the program itself. Both are read off the GPU
+    // and written here, after the last frame, and never on the frame path.
+    private static void Write(
+        GameHost host, string file, SampleScreenArguments arguments, SampleScreenReport report)
+    {
+        var pixels = new byte[arguments.Width * arguments.Height * BytesAPixel];
+        host.ReadPixels(pixels);
+        if (Path.GetDirectoryName(Path.GetFullPath(file)) is { Length: > 0 } folder)
+        {
+            Directory.CreateDirectory(folder);
+        }
+
+        using (var destination = File.Create(file))
+        {
+            new PngEncoder().WriteRgba(destination, arguments.Width, arguments.Height, pixels);
+        }
+
+        File.WriteAllText(Path.ChangeExtension(file, ReportExtension), report.ToJson());
+    }
+}

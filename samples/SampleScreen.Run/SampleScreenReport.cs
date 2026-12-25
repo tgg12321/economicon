@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+
+namespace SampleScreen.Run;
+
+/// <summary>
+/// What one run of the sample screen did, as the only thing it writes: the packs it found, the screen it
+/// opened, the widgets it laid out, the publication tick those widgets showed and what its frames cost. An
+/// agent reads it to see the run worked without a window being opened (design principle 7), and matches it
+/// against the capture it asked for.
+/// </summary>
+/// <param name="ContentRoot">The folder the run looked for its packs in.</param>
+/// <param name="Packs">The packs it loaded, in load order.</param>
+/// <param name="Screen">The <c>pack:name</c> of the screen it opened.</param>
+/// <param name="Widgets">The widgets the last frame laid out, the tree's own root among them.</param>
+/// <param name="Capture">The picture the run wrote, or null for a run that opened a window instead.</param>
+/// <param name="Width">How wide the picture or the window is, in pixels.</param>
+/// <param name="Height">How tall it is, in pixels.</param>
+/// <param name="Frames">How many frames the run drew.</param>
+/// <param name="RequestedTick">The earliest tick the run was asked to show.</param>
+/// <param name="PublicationTick">The tick the last frame's lines came from, or null if none had arrived.</param>
+/// <param name="GpuBackend">The graphics API the frames were drawn with, or null without a renderer.</param>
+/// <param name="Host">
+/// The host's own frame report as it wrote it: pass order, submitted frames against completed-frame timing,
+/// draw, instance and glyph counts and the pumped and response frames of injected input. Nested whole so the
+/// run adds nothing to it and nothing of it is lost, which is where what a frame cost is read.
+/// </param>
+internal sealed record SampleScreenReport(
+    string ContentRoot,
+    IReadOnlyList<string> Packs,
+    string Screen,
+    int Widgets,
+    string? Capture,
+    int Width,
+    int Height,
+    int Frames,
+    long RequestedTick,
+    long? PublicationTick,
+    string? GpuBackend,
+    string Host)
+{
+    // The tree's own root and the one widget the smallest screen the packs can declare holds: a screen that
+    // opened with nothing of its own is a screen the run did not draw.
+    private const int SmallestScreen = 2;
+
+    /// <summary>
+    /// Whether the run drew the screen it was asked for: a screen with widgets of its own, showing a
+    /// publication at or past the tick the line asked to see. Only such a run writes a picture, so nothing
+    /// that failed to lay the screen out can be read as a screen that happened to be empty.
+    /// </summary>
+    public bool Complete => this.Widgets >= SmallestScreen && this.PublicationTick >= this.RequestedTick;
+
+    /// <summary>The report as one line of JSON, written by hand so no reflecting serializer is needed.</summary>
+    public string ToJson()
+    {
+        var bytes = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(bytes))
+        {
+            json.WriteStartObject();
+            json.WriteString("contentRoot", this.ContentRoot);
+            json.WriteStartArray("packs");
+            foreach (var pack in this.Packs)
+            {
+                json.WriteStringValue(pack);
+            }
+
+            json.WriteEndArray();
+            json.WriteString("screen", this.Screen);
+            json.WriteNumber("widgets", this.Widgets);
+            json.WriteString("capture", this.Capture);
+            json.WriteNumber("width", this.Width);
+            json.WriteNumber("height", this.Height);
+            json.WriteNumber("frames", this.Frames);
+            json.WriteNumber("requestedTick", this.RequestedTick);
+            if (this.PublicationTick is { } tick)
+            {
+                json.WriteNumber("publicationTick", tick);
+            }
+            else
+            {
+                json.WriteNull("publicationTick");
+            }
+
+            json.WriteString("gpuBackend", this.GpuBackend);
+
+            // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
+            json.WritePropertyName("host");
+            json.WriteRawValue(this.Host);
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+}

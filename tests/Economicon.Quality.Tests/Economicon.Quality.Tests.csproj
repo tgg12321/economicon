@@ -23,5 +23,10 @@
          SampleSceneContentTests starts the program this puts there, built in the same configuration. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
+    <!-- The sample screen's two sides, for the same reasons: the architecture tests read their tier stamps,
+         static fields and declared API, and SampleScreenContentTests starts the program this puts there,
+         built in the same configuration. -->
+    <ProjectReference Include="../../samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
+    <ProjectReference Include="../../samples/SampleScreen.Run/SampleScreen.Run.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The sample screen itself, as layout data and not as code: the screen and the one container every later
+// widget hangs under. The screen is written in 1920 by 1080 logical units, which every supported size is a
+// whole scale of. A mod patches a widget by its ID, adds one that names this holder, or moves one by
+// changing the holder it names.
+[
+  {
+    "type": "engine:screen",
+    "id": "samplescreen:main"
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:body",
+    "screen": "samplescreen:main",
+    "kind": "engine:column",
+    "width": { "pixels": 1920 },
+    "height": { "pixels": 1080 }
+  }
+]

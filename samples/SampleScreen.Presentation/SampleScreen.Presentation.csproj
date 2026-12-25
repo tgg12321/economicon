@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleScreen.Presentation</RootNamespace>
+    <!-- No EconomiconSimTier: this is the reader's side of the sample's screen, where the floating point a
+         frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100).
+         A game ships exactly this shape, so the architecture tests hold it to the engine's own rules. -->
+    <!-- The references below are the whole of what this assembly compiles against: a project the engine
+         reaches through one of them does not arrive here. That is what keeps the renderer out of the
+         sample's own interface code - the screen is laid out and written to a draw list here, and only the
+         program that composes the host draws that list (goal.md, "Only engine UI"). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project:
+         an undeclared, removed or changed public member fails the build. The sample declares its API as the
+         engine does, so what its own program and tests compile against is written down. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The engine assemblies a game's interface code sees, and only their public API: Core's numbers and
+         IDs, Sim's publications and world, the host's completed publication leases, the interface library
+         the screen is laid out and written through, and the content lookup a pack's files are found by. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <!-- The sample's own simulation side, for the IDs and columns of the publication it reads. The reference
+         runs this way only: a simulation assembly never reaches presentation (design section 3). -->
+    <ProjectReference Include="../SampleScreenPack/SampleScreenPack.csproj" />
+  </ItemGroup>
+</Project>

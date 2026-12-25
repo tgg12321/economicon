@@ -61,6 +61,10 @@ public class CommittedPackTests
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
 
+        // The sample screen's own base pack, which holds that screen as layout data and the def types its
+        // simulation side brings (work/m5-sample-screen/progress.md, T1).
+        "samplescreen IdTieBreak -",
+
         // The pack of the mod that carries code of its own, whose layout file names a widget kind that mod
         // registered (work/m5-layout-files/progress.md, T7). Its ID sorts ahead of every testpack.
         "testmod.floor IdTieBreak -",

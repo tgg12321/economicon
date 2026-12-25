@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Sim;
+using Economicon.UI;
+
+namespace SampleScreen.Run;
+
+/// <summary>
+/// The engine's screen and widget def types, registered here as a game's own host registers them: the
+/// engine's presentation assemblies hold no static field of their own, so the program that loads the content
+/// is what names them. It brings def types and nothing else.
+/// </summary>
+internal sealed class ScreenDefsModule : IModule
+{
+    /// <inheritdoc />
+    public NamespacedId Id { get; } = new("samplescreen:host");
+
+    /// <inheritdoc />
+    public ModuleVersion Version => new(1, 0, 0);
+
+    /// <inheritdoc />
+    public IReadOnlyList<NamespacedId> DependsOn => [];
+
+    /// <summary>The module brings def types and nothing else: no load of it builds a world.</summary>
+    public void Register(ModuleBuilder builder)
+    {
+    }
+
+    /// <inheritdoc />
+    public void RegisterDefTypes(DefTypeRegistry defTypes)
+    {
+        ArgumentNullException.ThrowIfNull(defTypes);
+        defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, ScreenDefs.Default);
+        defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ScreenDefs.Default);
+    }
+}
