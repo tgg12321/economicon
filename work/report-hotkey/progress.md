@@ -671,7 +671,8 @@ document a reader follows. A world is copied at a tick boundary as `WorldSnapsho
 report runs on its own thread writes it with `SaveWriter.Write` - the same two halves `econ run --save` is
 built of, which is what keeps the snapshot on the simulation's thread and the compressing off it.
 
-**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN (see the run below).
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 624.1s (build, fast tests, guard scan),
+with 77% of the PC another program's.
 `RestoredMomentTests` (new, 3): a world of the till taken to tick 3, its state hash recorded, its save
 written into a bundle and read back into a fresh world of the same modules - the restored world stands at the
 save's tick with the source's hash, and the same three takings then take both worlds to one hash; a save of a
