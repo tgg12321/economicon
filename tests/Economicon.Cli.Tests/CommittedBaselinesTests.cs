@@ -13,9 +13,10 @@ namespace Economicon.Cli.Tests;
 /// </summary>
 public class CommittedBaselinesTests
 {
-    // The entries recorded before a run's shape was part of a baseline's identity, engine:sound-frame the last
-    // of them. History is never written over or removed, so the count stays.
-    private const int RecordedWithNoShape = 68;
+    // The entries recorded before a run's shape was part of a baseline's identity, and the engine scenes
+    // recorded since, which draw nothing and so name no shape: engine:screen-open-under-load is the last of
+    // them. History is never written over or removed, so the count only grows with such a scene's first record.
+    private const int RecordedWithNoShape = 69;
 
     [Test]
     public void TheCommittedBaselines_EveryEntry_IsFoundUnderItsOwnNameMachineAndShape()
