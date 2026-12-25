@@ -239,3 +239,24 @@ the game, every setting is reachable by ID, and the rebindable actions - the par
 does add to - come from the loaded packs already.
 **To change it later:** the content load split so that one pass reads the defs a setting's range needs before
 the window opens.
+
+## A14 (T12, 2026-12-25): The live half of the time-away proof is stepped, not left to the clock
+**Question:** The hash equality behind *Time away* compares a caught-up game with the same game "played
+live". Holding the live world still to compare it at an exact tick means its ticks are asked for by a step
+rather than by the game's own twenty-a-second schedule. Does that weaken what the test proves?
+**Options:**
+- Hold it and step it (chosen): the comparison lands on its tick on any machine, however busy. What is lost
+  is that the live ticks no longer run under the wall-clock schedule.
+- Leave it free-running and keep asking: the live side plays exactly as a player's does, but the test misses
+  its tick whenever the frame thread is held longer than a tick, which is what reddened the reviewer's gate.
+- Let it run free and pause it a few ticks short, then step the rest: keeps most of the schedule, but the
+  pause still has to land before the compared tick, so the race is narrowed, not closed.
+**Chosen:** Held and stepped. A tick does the same work whoever asks for it: the schedule decides when a tick
+runs, never what it changes, and the wall clock is read on the frame thread and never inside the simulation
+(`samples/IdleGame.Run/IdleGameRun.cs`, `Frame`). What the test is for - that a catch-up takes no shortcut,
+runs no tick twice and loses no session - is carried entirely by the live side running those ticks outside a
+catch-up, which the test now asserts (`Away().TicksMissed` is zero). CI's driven game holds its worlds the
+same way for the same comparison (`.github/idle-control.ps1`), so the suite and CI now agree.
+**To change it later:** the live run would go back to drawing frames until it reached the tick, and the test
+would be load-dependent again; the third option above would need a slack constant chosen against the slowest
+machine the gate runs on.

@@ -19,20 +19,18 @@ namespace IdleGame.Rendering.Tests;
 [NonParallelizable]
 public class SettingsNeverReachTheWorldTests
 {
-    /// <summary>The tick both runs are compared at, which the game reaches in a fraction of a second.</summary>
-    private const long TheTickCompared = 6;
+    /// <summary>
+    /// The tick both runs are compared at. Each run is stopped the moment it opens and stepped to this tick,
+    /// which costs no wall clock at all, so the number is only headroom: it is far enough ahead that the
+    /// ticks a run gets through while it is being stopped cannot carry it past.
+    /// </summary>
+    private const long TheTickCompared = 40;
 
     /// <summary>How large one of the players asked for the interface, which is no size the engine opens at.</summary>
     private const int TheirScale = 175;
 
     /// <summary>The key nothing in the game's own pack binds, so the two runs really answer to different keys.</summary>
     private const Key TheirKey = Key.Z;
-
-    /// <summary>
-    /// How long a run may draw before a test gives up on the hash it asked for. Far past the fraction of a
-    /// second these ticks take, and there only so that a run that never answers fails rather than hangs.
-    /// </summary>
-    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(20);
 
     private readonly SavesOfItsOwn _saves = new();
 
@@ -66,7 +64,7 @@ public class SettingsNeverReachTheWorldTests
             game.Choices.Engine.InterfaceScalePercent,
             game.Choices.WindowSizeInForce,
             key,
-            TheStateHashAt(game));
+            TheWorldHeldStill.HashAt(game, TheTickCompared));
     }
 
     // A run that changes every setting of its own and draws one frame, which is where the host hands the
@@ -91,30 +89,4 @@ public class SettingsNeverReachTheWorldTests
             Saves: _saves.Folder,
             AutosaveSeconds: 0,
             PlayerFolder: playerFolder);
-
-    // The hash of the state the run stands in at the compared tick. The simulation answers it between ticks,
-    // asked for again after every answer so that no tick the game passes through goes by unasked.
-    private static ulong TheStateHashAt(IdleGameRun game)
-    {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        game.AskForTheStateHash();
-        while (waited.Elapsed < LongestWait)
-        {
-            game.Frame();
-            if (!game.TryReadTheStateHash(out var tick, out var hash))
-            {
-                continue;
-            }
-
-            if (tick == TheTickCompared)
-            {
-                return hash;
-            }
-
-            Assert.That(tick, Is.LessThan(TheTickCompared), "the game ran past the tick it was compared at");
-            game.AskForTheStateHash();
-        }
-
-        throw new InvalidOperationException("the game never reached the tick it was compared at");
-    }
 }

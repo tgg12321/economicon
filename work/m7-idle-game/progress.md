@@ -1461,3 +1461,63 @@ screens with their pack and no errors.
   Its gate therefore passes unchanged by construction, but the item has no run of its own recorded.
 - `.github/idle-control.ps1` gives the live run 1,200 ticks (60 s) of headroom over the tick the carried-on
   run was held at; a macOS runner slower than that would fail the step loudly rather than pass it silently.
+
+## 2026-12-25 - T12 Hold the world still where a test compares it at a tick
+
+Adversary round 1, finding 1: two fast-tier tests of this goal asked a world free-running at twenty ticks a
+second for its hash at a fixed tick. The loop asked, drew a frame, read the answer and asked again, so a
+frame thread held longer than one tick (50 ms) between reading an answer and posting the next ask skipped the
+wanted tick and `Assert.That(tick, Is.LessThan(...))` fired. It reddened the reviewer's gate on the reviewed
+commit and reproduced 2 times in 5 under 12 busy jobs. The construct also carried the goal's headline
+time-away hash equality, so the proof was as load-dependent as the test.
+
+**What is there now.** `tests/IdleGame.Rendering.Tests/TheWorldHeldStill.cs`, one helper both tests use:
+
+- `HashAt(game, wanted)` queues the host to speed 0, settles on the tick the world came to rest at, steps it
+  on by exactly `wanted - rest` ticks (`GameHost.QueueStep` / `TryReadStep`) and hashes it there
+  (`QueueStateHash` / `TryReadStateHash`, through `IdleGameRun`'s own two wrappers). A world at speed 0 runs
+  no tick of its own, so the step lands on the wanted tick however slow the frames are, and the world is left
+  standing on it.
+- `HashWhereItStands(game)` stops the world where it is and gives that tick with its hash.
+
+`SettingsNeverReachTheWorldTests.StateHash_OfTwoRunsOfOneWorldWhosePlayerSettingsDiffer_IsTheSame` and
+`CarryingOnFromASaveTests.CarryOn_ForTheTicksItMissed_ReachesTheHashOfTheSameGamePlayedLive` now go through
+it; their two private free-running helpers are gone. The compared tick in the settings test went from 6 to 40:
+it costs no wall clock now that it is reached by one step, so the number is only headroom for the ticks a run
+gets through between opening and being stopped. The carried-on test gained two assertions that hold the new
+construct honest: the live run took no catch-up of its own (`Away().TicksMissed` is zero) and was left exactly
+on the compared tick.
+
+**Evidence.**
+
+- The probe, `TheWorldHeldStillTests.HashAt_WithTheFrameThreadHeldFarLongerThanATick_AnswersFromThatTickWithTheWorldStillOnIt`,
+  holds the frame thread 150 ms after every frame the wait draws. Against the old construct, lifted verbatim
+  into the helper as its first shape, it failed every time with the gate's own message: `the game ran past the
+  tick the hash was wanted at / Expected: less than 20 / But was: 22`. Against the held-still shape it passes
+  in 1 s, inside the 3 s fast limit, so it stays in the fast tier where the bug lived. The hold spins rather
+  than sleeps: `Thread.Sleep` is banned (`quality/BannedSymbols.txt`), and burning the thread is nearer what
+  another program on this PC really does.
+- Fast tier of `tests/IdleGame.Rendering.Tests` under 24 busy jobs on this 32-core PC, three runs: 53 of 53
+  green in 58 s, 21 s and 13 s. The whole project, fast and slow together, twice: 60 of 60 green in 57 s and
+  1 m.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 170.5s` (build 91.1s, fast tests 74.2s, guard scan
+  5.2s), with no "Notes for review" line of this task's: the two helpers removed were private, not tests.
+- Looked at, not only tested. The same construct over the control API on a live run of the game, which is
+  what an agent sees: `world:pause` gave `{"tick":1132,"paused":true}`, two `world:state-hash` calls seconds
+  apart both gave `{"tick":1132,"stateHash":"5055842cd02d6581"}` - the world really standing still, not
+  racing - and `world:run-to --tick 1172` then `world:state-hash` gave tick 1172 exactly with
+  `d0b8fc920759fe5e`. `.github/idle-control.ps1` already drives CI's hash equality this way; the tests now
+  match it.
+
+**Decisions.** Two, both one-liners.
+
+Chose two agreeing state-hash answers over reading the speed acknowledgement (`GameHost.TryReadSpeed`) to
+tell that the world has stopped: that ring is FIFO and holds unread acknowledgements from the run's own
+opening speed and from a catch-up's pause and release, so a reader cannot tell which control an answer belongs
+to, while two hashes from one tick boundary are the world standing still by construction.
+
+Chose a step over a schedule for the live side of the headline hash test: see A14.
+
+**Follow-ups.** None new. A run started with `--control` and stopped with `host:stop` before it has played the
+ticks its line asked for exits 1, which is correct and is why the check above left its folder behind; noted
+only so the next agent to drive one by hand is not surprised.

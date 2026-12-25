@@ -205,10 +205,13 @@ public class CarryingOnFromASaveTests
     /// ran a tick twice or lost the session the save was taken in, these two hashes would differ.
     /// </summary>
     /// <remarks>
-    /// Slow: the live side really plays the ticks at the game's own rate, which is seconds of wall clock.
-    /// Both runs are asked for the hash through the simulation's own control, which answers between ticks and
-    /// says which tick it answered for, so the two are compared at the same tick and not at whatever tick
-    /// each happened to reach.
+    /// Slow: the save really is put down for seconds of wall clock before either run opens it. Both worlds
+    /// are stopped where they are compared rather than asked for a hash while they run on, so the comparison
+    /// cannot miss its tick however busy the PC is (work/m7-idle-game/plan.json, T12): the caught-up run is
+    /// held at the boundary its catch-up left it on, and the live run, which carries nothing on and so runs
+    /// these ticks as the game's own plain ticks, is held at its save and stepped to that same tick. What a
+    /// tick does is no business of the schedule that asks for it, so holding the live side changes none of
+    /// the state being compared; that it took no catch-up of its own is asserted here.
     /// </remarks>
     [Test]
     [Category("Slow")]
@@ -226,19 +229,26 @@ public class CarryingOnFromASaveTests
         using (var caughtUp = ARunCarryingItOn(TimeAway.DefaultCapSeconds))
         {
             CatchUpOf(caughtUp);
-            (tick, hash) = TheNextStateHashOf(caughtUp);
+            (tick, hash) = TheWorldHeldStill.HashWhereItStands(caughtUp);
             (ran, slices) = (caughtUp.Away().TicksRun, caughtUp.Away().Slices);
         }
 
-        // The same slot again with no cap, so this run carries nothing on and plays the missed ticks at the
-        // game's own rate instead, which is what "live" means here.
+        // The same slot again with no cap, so this run carries nothing on: the ticks between the save and
+        // the compared tick are plain ticks of the game here, run through no catch-up at all, which is what
+        // "live" means. They are asked for as one step of a world held still, so the tick they end on is
+        // exactly the tick the caught-up run was hashed at.
         using var live = IdleGameRun.Open(ALine(capSeconds: 0) with { LoadSlot = TheSavedSlot }, Content);
-        var played = TheStateHashAt(live, tick);
+        var played = TheWorldHeldStill.HashAt(live, tick);
 
         TestContext.Out.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
             $"caught up {ran} ticks in {slices} slices to tick {tick}: {hash:x16} against {played:x16} played live"));
-        Assert.That(hash, Is.EqualTo(played));
+        Assert.Multiple(() =>
+        {
+            Assert.That(live.Away().TicksMissed, Is.Zero, "the live run carried a catch-up on of its own");
+            Assert.That(live.Tick, Is.EqualTo(tick), "the live run was not left on the tick it was compared at");
+            Assert.That(hash, Is.EqualTo(played));
+        });
     }
 
     /// <summary>
@@ -349,41 +359,4 @@ public class CarryingOnFromASaveTests
         CatchUpOf(game);
     }
 
-    // The hash of the state the run stands in at its next tick boundary, and the tick it was taken at. The
-    // simulation answers it between ticks, so nothing here reads a store a tick is changing.
-    private static (long Tick, ulong Hash) TheNextStateHashOf(IdleGameRun game)
-    {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        game.AskForTheStateHash();
-        while (waited.Elapsed < LongestCatchUp)
-        {
-            game.Frame();
-            if (game.TryReadTheStateHash(out var tick, out var hash))
-            {
-                return (tick, hash);
-            }
-        }
-
-        throw new InvalidOperationException("the simulation answered no state hash");
-    }
-
-    // The hash of the state the run stands in at one named tick, asked for again after every answer so that
-    // every tick the game passes through is offered. The game plays at twenty ticks a second and the frames
-    // come far faster, so no tick goes by unasked.
-    private static ulong TheStateHashAt(IdleGameRun game, long wanted)
-    {
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (waited.Elapsed < LongestCatchUp)
-        {
-            var (tick, hash) = TheNextStateHashOf(game);
-            if (tick == wanted)
-            {
-                return hash;
-            }
-
-            Assert.That(tick, Is.LessThan(wanted), "the game ran past the tick the hash was wanted at");
-        }
-
-        throw new InvalidOperationException("the game never reached the tick the hash was wanted at");
-    }
 }
