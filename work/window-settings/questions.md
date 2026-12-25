@@ -285,3 +285,24 @@ undoing a change made meanwhile by `econ settings set` or the control API.
 percentage in force shown in the text widget beside it.
 **To change it later:** showing the value in the field as well would need an input that selects a field's
 text, which the control API has no method for.
+
+## A19 (T10, 2026-12-24): A kept value goes into its setting as the setting is declared, with no call to make
+**Question:** How does a value the file was holding reach a setting declared after the file was read, now
+that writing every kept value back unconditionally has been found to write such an ID twice?
+**Options:**
+- The registry hands each new declaration to the file that was opened over it, and the file puts the kept
+  value in there and then. Nothing in the game has to call anything at the right moment, the kept value is
+  gone from the file's hand before any save can write it, and a value the player sets later in the run is the
+  one that is written. `SettingsFile.ReadWhatIsNowDeclared()` and the settings-file argument of
+  `TextLibrary.UseTheLanguageSetting` have nothing left to do and are deleted.
+- The write skips an ID the registry now declares, and the explicit call stays. One line, but a mod's saved
+  value still only arrives if the game remembers to make that call after its mods are in, and the engine's
+  only caller of it (the text library) never does for a mod declared after the texts load, which is the
+  composition the goal's own example mod uses.
+- The file read again after the content loads. Two reads of one file, and a value the player changed in
+  between would be overwritten by the one on disk (A11 turned this down once already).
+**Chosen:** the registry hands each declaration to the file. It is the only option that meets both halves of
+the goal's "a missing mod's settings are kept" at once - the value in force in the run that declares it, and
+one entry per setting in the file - without asking a game to call anything in the right order.
+**To change it later:** the hook on the registry would go back to a method on the file for a game to call,
+and the settings-file argument of the language setting would come back; both are unreleased API.

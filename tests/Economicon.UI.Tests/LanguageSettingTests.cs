@@ -65,7 +65,7 @@ public class LanguageSettingTests
         TextPacks.Loaded(texts, TextPacks.CommittedPack);
         var settings = new PlayerSettings();
         using var file = new SettingsFile(where, settings);
-        var language = texts.UseTheLanguageSetting(settings, file);
+        var language = texts.UseTheLanguageSetting(settings);
 
         Assert.Multiple(() =>
         {
@@ -110,7 +110,7 @@ public class LanguageSettingTests
         TextPacks.Loaded(texts, TextPacks.CommittedPack);
         var settings = new PlayerSettings();
         using var file = new SettingsFile(where, settings);
-        texts.UseTheLanguageSetting(settings, file);
+        texts.UseTheLanguageSetting(settings);
         settings.SetChoice(TextLibrary.LanguageSettingId, language);
         file.SaveAnyChange();
         file.WaitForTheSave();

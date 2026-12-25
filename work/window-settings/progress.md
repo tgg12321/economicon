@@ -844,3 +844,76 @@ thread at 3 / 30 / 300 / 3000 declared settings - median 0.001 / 0.006 / 0.032 /
 0.048 / 7.451 ms, bytes per save 1 236 / 7 227 / 36 264 / 434 354. At a hundred times the engine's own three
 settings the 99th is 0.048 ms against a 13.9 ms budget. 10 000 `SaveAnyChange` calls with nothing changed
 allocate 0 bytes. These do not replace T9: they come from a loaded machine inside the test harness.
+
+---
+
+## 2026-12-25 — T10: write every setting's ID once, whatever order it was declared in
+
+**What changed.** A value the file was holding for a setting nothing had declared now goes into that setting
+the moment something declares it, instead of waiting for a call the game had to make at the right moment.
+`PlayerSettings` hands each new declaration to the file opened over it
+(`PlayerSettings.WhenOneIsDeclared`, invoked at the end of `Add` once a declaration has passed every check);
+`SettingsFile.PlaceWhatWasKeptFor` takes the kept value out of `_notDeclaredYet` and puts it in through the
+same `NowThatItIsDeclared` that reports a value of the wrong kind. Because the kept value is gone from the
+file's hand as the setting appears, `WriteWhateverIsDeclaredNowhere` can no longer write an ID the registry
+also writes: one ID, one entry, and a value the player sets later in the run is the one that is written.
+`SettingsFile.ReadWhatIsNowDeclared()` and the settings-file argument of
+`TextLibrary.UseTheLanguageSetting` had nothing left to do and are gone (decision record below, A19).
+Disposing a file takes its own hook off the registry and leaves a later file's alone.
+
+**The bug it fixes** (adversary round 1, blocking finding 1): a mod's setting declared after the file was
+read was written twice - once from the registry, once from the kept value - and the kept value, coming last,
+won on the next read, so the player's change that run was silently reverted and the file broke its own
+one-entry-per-setting format.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN (summary line in the commit's session log).
+- Red first: with the hook absent the three tests below failed, the save test showing
+  `"testmod:colours": 7,\n    "testmod:colours": 3` in the written file and a fresh registry reading 3 where
+  the player had set 7 - the adversary's probe, reproduced.
+- New: `SettingsFileTests.Save_AfterTheSettingOfAKeptValueWasDeclared_WritesItsIdOnceWithWhatThePlayerSetThisRun`
+  (the whole written file compared, plus a fresh registry that declares the ID after its own read).
+- Renamed, because the task moves the behaviour from a call to the declaration itself:
+  `ReadWhatIsNowDeclared_ASettingDeclaredAfterTheFileWasRead_TakesWhatTheFileWasHoldingForIt` ->
+  `Declare_AfterTheFileWasRead_PutsWhatTheFileWasHoldingIntoEachSettingAsItIsDeclared`, and
+  `ReadWhatIsNowDeclared_AKeptValueOfTheWrongKindForTheSetting_...` -> `Declare_AKeptValueOfTheWrongKind...`.
+  Both now declare and assert with no call in between, and both are red without the hook.
+- Still green, untouched: `Save_WithAModsSettingsStillDeclaredNowhere_WritesThemBackSoTheyAreThereWhenTheModReturns`
+  (a setting nothing declares even now is still kept and written back).
+- The mod's own path: `FloorSettingsTests.Start_WithoutTheMod_KeepsItsSettingsAndHasThemInForceWhenTheModReturns`
+  now asserts the mod reads 2 rows and the trend column straight out of its constructor, with nothing called
+  between the file being opened and the mod declaring its settings.
+
+**What I looked at, not only the tests.** `econ settings set --id economicon:interface-scale --value 175
+--folder <scratch>` over a hand-written file holding `"testmod:colours": 3`, an ID nothing in the CLI
+declares: the written file came back with `economicon:window-mode`, `economicon:interface-scale` at 175 and
+`testmod:colours` at 3, each exactly once, and `econ settings list --json` over the same folder listed the two
+the binary declares. The CLI declares its settings before it opens the file, so it cannot show the
+declare-after-read half itself; that half is driven by the mod test above.
+
+### Decision: how a kept value reaches a setting declared after the file was read (T10, 2026-12-25)
+**Options:** (1) the registry hands each new declaration to the file, which places the kept value there and
+then - nothing to call, the kept value cannot be written twice, and the player's later change wins;
+(2) the write skips an ID the registry now declares and the explicit call stays - one line, but a mod's saved
+value arrives only if the game makes that call after its mods are in, and the engine's only caller of it
+(`TextLibrary.UseTheLanguageSetting`) does not for a mod that declares after the texts load, which is the
+composition the goal's example mod uses; (3) read the file again after the content loads - two reads, and a
+value the player changed in between loses to the one on disk.
+**Sources:** the repo itself, read this session: `SettingsFile.cs:330` (the unconditional write-back),
+`src/Economicon.UI/TextLibrary.cs:117` (the only caller of the call), `PlayerSettings.Add` (the one place a
+declaration lands, after every check), and the three-run probe the adversary recorded in round 1, reproduced
+here as a failing test before the fix.
+**Chosen:** (1). It is the only option that meets both halves of the goal's *A missing mod's settings are
+kept* at once - the saved value in force in the run that declares it, and one entry per setting in the file -
+without asking a game to call anything in a particular order. Reversing it is cheap: both members it deletes
+are unreleased.
+
+**Notes for review:** `src/Economicon.Platform/PublicAPI.Unshipped.txt` loses
+`SettingsFile.ReadWhatIsNowDeclared()` and `src/Economicon.UI/PublicAPI.Unshipped.txt` loses the settings-file
+argument of `TextLibrary.UseTheLanguageSetting`, because the declaration hook leaves both with nothing to do;
+the two renamed tests above are renamed because the task moves that behaviour from a call to the declaration.
+
+**Follow-ups (not tasks):** nothing in a runnable binary declares a setting after the file is read - the CLI
+and the render smoke check both declare first - so the path a mod uses is driven by tests and by a mod, not by
+`econ`. A scenario that loads a pack and then declares the pack's settings would let an agent see it from the
+CLI.

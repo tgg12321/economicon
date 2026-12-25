@@ -204,6 +204,25 @@ public sealed partial class SettingsFile
         _ => null,
     };
 
+    // What the registry calls the moment a setting is declared: the value the file was holding for that ID
+    // goes into it there and then, and is no longer held. Placing it as it is declared, rather than at some
+    // later moment the game picks, is what keeps one ID to one entry in the file: whatever the registry
+    // declares is written from the registry, and a value the player sets afterwards is not overwritten by
+    // the one the file came in with (work/window-settings/plan.json, T10).
+    private void PlaceWhatWasKeptFor(SettingSlot slot)
+    {
+        if (!_notDeclaredYet.Remove(slot.Id, out var kept))
+        {
+            return;
+        }
+
+        var refusal = NowThatItIsDeclared(slot, kept);
+        if (refusal is not null)
+        {
+            SayTheSettingWasNotRead(refusal);
+        }
+    }
+
     // A value the file was holding put into the setting something has now declared. The kind is checked
     // again here, because the run that wrote the file may have declared the ID as the other kind.
     private string? NowThatItIsDeclared(SettingSlot slot, KeptValue kept)

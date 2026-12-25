@@ -17,6 +17,11 @@ internal sealed class SettingsFileTests
 {
     private static readonly NamespacedId Scale = new("engine:interface-scale");
     private static readonly NamespacedId WindowMode = new("engine:window-mode");
+
+    // A mod's two settings, which nothing declares until the mod's module registers.
+    private static readonly NamespacedId Colours = new("testmod:colours");
+    private static readonly NamespacedId Palette = new("testmod:palette");
+
     private static readonly ImmutableArray<string> WindowModes = ["windowed", "borderless", "maximized"];
 
     private string _folderPath = null!;
@@ -93,23 +98,57 @@ internal sealed class SettingsFileTests
     }
 
     [Test]
-    public void ReadWhatIsNowDeclared_ASettingDeclaredAfterTheFileWasRead_TakesWhatTheFileWasHoldingForIt()
+    public void Declare_AfterTheFileWasRead_PutsWhatTheFileWasHoldingIntoEachSettingAsItIsDeclared()
     {
         WriteTheFile(
             """{"formatVersion": 1, "settings": {"testmod:colours": 3, "testmod:palette": "warm"}}""");
         var settings = Declared();
         using var file = new SettingsFile(_folder, settings, _logger);
-        var colours = settings.DeclareWhole(new NamespacedId("testmod:colours"), 1, 8, 1);
-        var palette = settings.DeclareChoice(
-            new NamespacedId("testmod:palette"), ["cold", "warm"], @default: "cold");
 
-        var placed = file.ReadWhatIsNowDeclared();
+        var colours = settings.DeclareWhole(Colours, 1, 8, 1);
+        var palette = settings.DeclareChoice(Palette, ["cold", "warm"], @default: "cold");
 
         Assert.Multiple(() =>
         {
-            Assert.That(placed, Is.EqualTo(2));
-            Assert.That(colours.Value, Is.EqualTo(3));
+            Assert.That(colours.Value, Is.EqualTo(3), "the mod reads the player's own value, not the default");
             Assert.That(palette.Chosen, Is.EqualTo("warm"));
+        });
+    }
+
+    [Test]
+    public void Save_AfterTheSettingOfAKeptValueWasDeclared_WritesItsIdOnceWithWhatThePlayerSetThisRun()
+    {
+        WriteTheFile("""{"formatVersion": 1, "settings": {"testmod:colours": 3}}""");
+        var settings = Declared();
+        using (var file = new SettingsFile(_folder, settings, _logger))
+        {
+            _ = settings.DeclareWhole(Colours, 1, 8, 1);
+            settings.SetWhole(Colours, 7);
+            file.SaveAnyChange();
+            file.WaitForTheSave();
+        }
+
+        var returned = new PlayerSettings();
+        using var next = new SettingsFile(_folder, returned, _logger);
+        var colours = returned.DeclareWhole(Colours, 1, 8, 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                File.ReadAllText(FilePath).ReplaceLineEndings("\n"),
+                Is.EqualTo(
+                    """
+                    {
+                      "formatVersion": 1,
+                      "settings": {
+                        "engine:interface-scale": 125,
+                        "engine:window-mode": "windowed",
+                        "testmod:colours": 7
+                      }
+                    }
+                    """.ReplaceLineEndings("\n")),
+                "the ID the registry declares is written from the registry alone, once");
+            Assert.That(colours.Value, Is.EqualTo(7), "what the player set that run is what the next run reads");
         });
     }
 
@@ -142,18 +181,16 @@ internal sealed class SettingsFileTests
     }
 
     [Test]
-    public void ReadWhatIsNowDeclared_AKeptValueOfTheWrongKindForTheSetting_LeavesItAtItsDefaultAndSaysWhy()
+    public void Declare_AKeptValueOfTheWrongKindForTheSetting_LeavesItAtItsDefaultAndSaysWhy()
     {
         WriteTheFile("""{"formatVersion": 1, "settings": {"testmod:colours": "lots"}}""");
         var settings = Declared();
         using var file = new SettingsFile(_folder, settings, _logger);
-        var colours = settings.DeclareWhole(new NamespacedId("testmod:colours"), 1, 8, 1);
 
-        var placed = file.ReadWhatIsNowDeclared();
+        var colours = settings.DeclareWhole(Colours, 1, 8, 1);
 
         Assert.Multiple(() =>
         {
-            Assert.That(placed, Is.Zero);
             Assert.That(colours.Value, Is.EqualTo(1));
             Assert.That(Logged(), Does.Contain("is a whole number, but the file holds the text"));
         });

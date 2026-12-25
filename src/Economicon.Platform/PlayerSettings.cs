@@ -229,6 +229,14 @@ public sealed class PlayerSettings
     internal IEnumerable<KeyValuePair<NamespacedId, Key>> ReboundKeys =>
         _reboundKeys.OrderBy(static rebound => rebound.Key);
 
+    /// <summary>
+    /// What the player's settings file does with a setting the moment it is declared: a value the file was
+    /// holding for that ID goes into the setting there and then. A mod's saved value is therefore in force in
+    /// the run that declares it, whenever in the load that happens, and the file never writes the same ID
+    /// twice (work/window-settings/goal.md, *A missing mod's settings are kept*).
+    /// </summary>
+    internal Action<SettingSlot>? WhenOneIsDeclared { get; set; }
+
     /// <summary>What the setting in <paramref name="row"/> stands at: a whole setting's number, a choice's
     /// option index. The read a frame makes.</summary>
     internal long ValueAt(int row) => _values[row];
@@ -306,6 +314,7 @@ public sealed class PlayerSettings
         _values.Add(@default);
         _rows.Add(slot);
         _declared.Add(id, slot);
+        WhenOneIsDeclared?.Invoke(slot);
         return slot;
     }
 

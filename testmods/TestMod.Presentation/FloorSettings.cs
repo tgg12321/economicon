@@ -25,8 +25,8 @@ public sealed class FloorSettings
 
     /// <summary>
     /// Declares the mod's settings in <paramref name="settings"/>, the run's registry. A mod does this as its
-    /// presentation side is built, which is after the file has been read, so the game calls
-    /// <see cref="SettingsFile.ReadWhatIsNowDeclared"/> once its mods are in.
+    /// presentation side is built, which is after the file has been read, and each setting takes whatever the
+    /// file was holding for its ID as it is declared.
     /// </summary>
     /// <exception cref="ArgumentException">Something has already declared one of these IDs.</exception>
     public FloorSettings(PlayerSettings settings)

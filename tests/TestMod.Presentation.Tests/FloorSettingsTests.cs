@@ -136,12 +136,10 @@ internal sealed class FloorSettingsTests
         var returned = new PlayerSettings();
         using var reread = new SettingsFile(where, returned);
         var floor = new FloorSettings(returned);
-        var placed = reread.ReadWhatIsNowDeclared();
 
         Assert.Multiple(() =>
         {
-            Assert.That(placed, Is.EqualTo(2), "both of the mod's settings took the value the file kept");
-            Assert.That(floor.RowsShown, Is.EqualTo(2));
+            Assert.That(floor.RowsShown, Is.EqualTo(2), "the mod's settings took the value the file kept");
             Assert.That(floor.Column, Is.EqualTo(Trend));
         });
     }

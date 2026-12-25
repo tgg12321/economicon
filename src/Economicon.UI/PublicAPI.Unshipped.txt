@@ -1666,7 +1666,7 @@ static Economicon.UI.NeutralLook.PlotBackground.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.PlotGrid.get -> Economicon.Render.Rgba
 static Economicon.UI.NeutralLook.PlotLabels.get -> Economicon.Render.Rgba
 virtual Economicon.UI.WidgetType.BlocksPointer(Economicon.UI.WidgetTree! tree, int widget) -> bool
-Economicon.UI.TextLibrary.UseTheLanguageSetting(Economicon.Platform.PlayerSettings! settings, Economicon.Platform.SettingsFile? file = null) -> Economicon.Platform.ChoiceSetting!
+Economicon.UI.TextLibrary.UseTheLanguageSetting(Economicon.Platform.PlayerSettings! settings) -> Economicon.Platform.ChoiceSetting!
 static Economicon.UI.TextLibrary.LanguageSettingId.get -> Economicon.Core.NamespacedId
 Economicon.UI.BarChartWidget.Show(System.ReadOnlySpan<double> values, Economicon.Render.Rgba? colour) -> void
 Economicon.UI.BoundValues<TView>.Charts(Economicon.UI.BarChartWidget! chart, string! name, int column, Economicon.Render.Rgba? colour, Economicon.UI.BoundRows! rows) -> void

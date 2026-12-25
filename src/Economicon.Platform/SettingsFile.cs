@@ -52,9 +52,13 @@ public sealed partial class SettingsFile : IDisposable
 
     // What the file held for settings nothing had declared when it was read: a mod's that is not loaded, and
     // the engine's own language, which cannot be declared before the packs are. Each is put into its setting
-    // by ReadWhatIsNowDeclared and written back out meanwhile, so a run without the mod does not take the
-    // player's choice with it (work/window-settings/goal.md, *A missing mod's settings are kept*).
+    // the moment something declares it and dropped from here, and written back out until then, so a run
+    // without the mod does not take the player's choice with it and no ID is written twice
+    // (work/window-settings/goal.md, *A missing mod's settings are kept*).
     private readonly Dictionary<NamespacedId, KeptValue> _notDeclaredYet = [];
+
+    // Held so that disposing this file takes its own hook off the registry and leaves a later file's alone.
+    private readonly Action<SettingSlot> _placeWhatWasKept;
 
     private readonly PlayerFolder _folder;
     private readonly JsonLinesLogger? _log;
@@ -80,8 +84,9 @@ public sealed partial class SettingsFile : IDisposable
     /// </summary>
     /// <param name="folder">The player's own folder for this game, made by the first save.</param>
     /// <param name="settings">
-    /// The registry the file is read into and written out of. Every setting the file may carry must already
-    /// be declared: one it does not know is left as the file has it and reported.
+    /// The registry the file is read into and written out of. A setting the file carries that nothing has
+    /// declared yet takes its kept value the moment something declares it, so a mod may declare its settings
+    /// whenever in the load it likes.
     /// </param>
     /// <param name="log">Where the reasons a file could not be read go, if anywhere.</param>
     public SettingsFile(PlayerFolder folder, PlayerSettings settings, JsonLinesLogger? log = null)
@@ -97,6 +102,8 @@ public sealed partial class SettingsFile : IDisposable
         _keptAside = folder.File(NameWhenItIsKeptAside);
 
         ReadWhatTheFileHolds();
+        _placeWhatWasKept = PlaceWhatWasKeptFor;
+        settings.WhenOneIsDeclared = _placeWhatWasKept;
 
         _thread = new Thread(WriteSavesUntilStopped)
         {
@@ -146,38 +153,6 @@ public sealed partial class SettingsFile : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// Puts what the file held into every setting declared since it was read, and says how many it reached.
-    /// A game calls this once its content has loaded: a mod declares its settings as its module registers,
-    /// and the engine's own language setting is declared over the languages the packs brought, so neither
-    /// exists while the file is being read. What still belongs to nothing is left in the file.
-    /// </summary>
-    /// <returns>How many settings took a value the file was holding for them.</returns>
-    public int ReadWhatIsNowDeclared()
-    {
-        var placed = 0;
-        foreach (var (id, kept) in _notDeclaredYet.OrderBy(static held => held.Key).ToArray())
-        {
-            if (!_settings.TryFind(id, out var slot))
-            {
-                continue;
-            }
-
-            _notDeclaredYet.Remove(id);
-            var refusal = NowThatItIsDeclared(slot, kept);
-            if (refusal is null)
-            {
-                placed++;
-            }
-            else
-            {
-                SayTheSettingWasNotRead(refusal);
-            }
-        }
-
-        return placed;
-    }
-
     /// <summary>Waits until the save in flight is on disk.</summary>
     /// <exception cref="IOException">The save could not be written.</exception>
     public void WaitForTheSave()
@@ -196,6 +171,11 @@ public sealed partial class SettingsFile : IDisposable
     /// <summary>Finishes the save in flight, so no file is left half written, and stops the thread.</summary>
     public void Dispose()
     {
+        if (_settings.WhenOneIsDeclared == _placeWhatWasKept)
+        {
+            _settings.WhenOneIsDeclared = null;
+        }
+
         lock (_gate)
         {
             while (_pending is not null && _failure is null)

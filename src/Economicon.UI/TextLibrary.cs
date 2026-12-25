@@ -87,18 +87,15 @@ public sealed partial class TextLibrary
     /// Declares the language as one of the player's own settings, over the languages the loaded packs
     /// brought, and puts the one the player chose in use. A game calls this once its content has loaded,
     /// because the options are the loaded languages, which is also why the language cannot be declared
-    /// before the player's file is read: <paramref name="file"/> is asked for what it was holding for this
-    /// setting first, so the language in use is the one the last run was left in.
+    /// before the player's file is read. A settings file opened over <paramref name="settings"/> hands the
+    /// language the last run was left in to the setting as it is declared here, so that is the one in use;
+    /// with no file, it is the one every text falls back to.
     /// </summary>
     /// <param name="settings">The run's player settings, which must not have the language declared already.</param>
-    /// <param name="file">
-    /// The player's settings file, if there is one. With none, the language in use is the one every text
-    /// falls back to, which is what a tool and a test that have no file want.
-    /// </param>
     /// <returns>The setting, for whoever shows the player the languages there are.</returns>
     /// <exception cref="InvalidOperationException">No loaded pack declares a language to choose from.</exception>
     /// <exception cref="ArgumentException">Something has already declared the language setting.</exception>
-    public ChoiceSetting UseTheLanguageSetting(PlayerSettings settings, SettingsFile? file = null)
+    public ChoiceSetting UseTheLanguageSetting(PlayerSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var loaded = Volatile.Read(ref _loaded);
@@ -114,7 +111,6 @@ public sealed partial class TextLibrary
             [.. loaded.Languages.Select(static each => each.Code)],
             CodeOf(loaded, loaded.Default),
             SettingEffect.AtTheNextStart);
-        file?.ReadWhatIsNowDeclared();
         Choose(language.Chosen);
         return language;
     }
