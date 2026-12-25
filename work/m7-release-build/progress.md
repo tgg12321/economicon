@@ -547,3 +547,8 @@ which says a view "left 1 sprites out of its picture in 8 tries" and only report
 are using most of the PC - it was green on its own immediately after and in every run since. Nothing in this
 change touches rendering. This is the same follow-up T4 left the owner: until `check.ps1` keeps its results
 folder when a run is not green, a red of this kind says only that something failed.
+
+The crash above came back twice in the stop hook's own runs of the gate at the end of this session, then went
+green twice. Both halves of the fast tier were run on their own here with their results kept - engine 2,983
+tests, quality 363 - and both passed, so it is in the combined run and not in this goal's change. Parked as
+Q1: the fix is in `scripts/check.ps1`, which is the owner's. No task is blocked by it.

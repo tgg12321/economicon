@@ -52,3 +52,27 @@ minutes and its queue are worth moving, and this repository already moved every 
 those two reasons. The engine's own Mac gate still runs nightly over the same code.
 **To change it later:** one line of `.github/ci-machines.ps1` moves the Mac row out of the nightly branch,
 and two expected lists in `CiMachinesTests` and `ReleaseBuildStepsTests`.
+
+## Q1 (T5, 2026-12-25): Should a failed check keep what it recorded, so the next one can be read?
+**Decision:** Should a check that fails keep the files it recorded instead of deleting them?
+**Why it matters:** Three times now a check has failed saying only that something crashed, with no test
+named. Each time an agent spent a session re-running it instead of fixing it.
+**Choices:**
+- **Keep them when the check fails** (recommended): a failure can be read the first time. A failed check
+  leaves a folder of files behind, which the next green check deletes.
+- **Leave it as it is**: nothing changes, and the next failure of this kind again says only that something
+  crashed.
+**Recommendation:** The files are already written during every check and thrown away a moment later; keeping
+them only when something went wrong costs nothing and is the difference between a reason and a guess.
+**Question:** Should `scripts/check.ps1` keep its results folder (or copy the blame output out of it) when
+the run was not green, instead of removing it unconditionally in its `finally`?
+**Context:** `scripts/check.ps1:181-185`: the `finally` runs `Remove-Item -LiteralPath $resultsDir -Recurse
+-Force` whatever happened, so the `--blame-hang-timeout` evidence and the per-project `.trx` files are gone
+before anything is printed. What survives is the pattern match at line 188, which prints "Test host process
+crashed" with no test name. Seen on T3, on T4 and twice in this session; both halves of the fast tier were
+run on their own here with their results kept and came back green (engine 2,983 tests, quality 363), so the
+crash is in the combined run and nothing in the goal's own change.
+**Options:** Keep the folder when `$problems.Count -gt 0` and print its path; or copy only the blame files
+out before removing it, which keeps the folder's size off the disk between runs. Either is a few lines in the
+`finally`. `scripts/` is the owner's, so neither is an agent's to make.
+**Answer:** _(owner)_
