@@ -67,7 +67,7 @@ Economicon.Mods.PackAssemblyResult.Tier.get -> Economicon.Core.SimTier?
 Economicon.Mods.PackAssemblyResult.Tier.init -> void
 Economicon.Mods.PackCode
 Economicon.Mods.PackCode.Declared(Economicon.Mods.PackAssemblyResult loaded) -> Economicon.Mods.PackModuleDeclaration
-Economicon.Mods.PackCode.Load(string! path) -> Economicon.Mods.PackAssemblyResult
+Economicon.Mods.PackCode.Load(string! path, Economicon.Content.PackAssemblyRuns runs = Economicon.Content.PackAssemblyRuns.Simulation) -> Economicon.Mods.PackAssemblyResult
 Economicon.Mods.PackCode.PackCode(Economicon.Content.ContentPack! pack) -> void
 Economicon.Mods.PackModule
 Economicon.Mods.PackModule.Deconstruct(out string! Pack, out Economicon.Core.NamespacedId Id, out System.Func<Economicon.Sim.IModule!>! New) -> void
@@ -109,7 +109,7 @@ static Economicon.Mods.DeclaredModule.operator !=(Economicon.Mods.DeclaredModule
 static Economicon.Mods.DeclaredModule.operator ==(Economicon.Mods.DeclaredModule left, Economicon.Mods.DeclaredModule right) -> bool
 static Economicon.Mods.HashedAssembly.operator !=(Economicon.Mods.HashedAssembly left, Economicon.Mods.HashedAssembly right) -> bool
 static Economicon.Mods.HashedAssembly.operator ==(Economicon.Mods.HashedAssembly left, Economicon.Mods.HashedAssembly right) -> bool
-static Economicon.Mods.LoadedCode.Of(Economicon.Content.PackSet! packs, System.Collections.Immutable.ImmutableArray<string!> without = default(System.Collections.Immutable.ImmutableArray<string!>)) -> Economicon.Mods.LoadedCode!
+static Economicon.Mods.LoadedCode.Of(Economicon.Content.PackSet! packs, System.Collections.Immutable.ImmutableArray<string!> without = default(System.Collections.Immutable.ImmutableArray<string!>), bool draws = false) -> Economicon.Mods.LoadedCode!
 static Economicon.Mods.PackAssemblyResult.operator !=(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
 static Economicon.Mods.PackAssemblyResult.operator ==(Economicon.Mods.PackAssemblyResult left, Economicon.Mods.PackAssemblyResult right) -> bool
 static Economicon.Mods.PackModule.operator !=(Economicon.Mods.PackModule left, Economicon.Mods.PackModule right) -> bool

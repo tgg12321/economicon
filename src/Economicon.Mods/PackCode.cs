@@ -46,7 +46,12 @@ public sealed class PackCode
     /// <summary>
     /// Loads the assembly at <paramref name="path"/> inside the pack, from the bytes the pack reads.
     /// </summary>
-    public PackAssemblyResult Load(string path)
+    /// <param name="path">The assembly's path inside the pack, as its manifest names it.</param>
+    /// <param name="runs">
+    /// Which half of the engine the manifest says it runs in. Only a simulation assembly is held to the tier
+    /// stamp: the sim never ticks a presentation assembly, so the mod kit stamps none on it (tier P).
+    /// </param>
+    public PackAssemblyResult Load(string path, PackAssemblyRuns runs = PackAssemblyRuns.Simulation)
     {
         ArgumentNullException.ThrowIfNull(path);
 
@@ -81,15 +86,26 @@ public sealed class PackCode
                     + refusedByTheRuntime.Message);
         }
 
-        return WhatItWasBuiltUnder(path, assembly, file.Bytes);
+        return WhatItWasBuiltUnder(path, assembly, file.Bytes, runs);
     }
 
     // What the loaded assembly's own metadata says about how it was built, read before a line of it runs.
-    private PackAssemblyResult WhatItWasBuiltUnder(string path, Assembly assembly, ReadOnlyMemory<byte> bytes)
+    private PackAssemblyResult WhatItWasBuiltUnder(
+        string path,
+        Assembly assembly,
+        ReadOnlyMemory<byte> bytes,
+        PackAssemblyRuns runs)
     {
         // The tier comes from the stamp the build wrote and from nowhere else: a manifest saying "simulation"
         // is a claim, a stamp is what the assembly was compiled under (design section 5). An assembly with no
         // stamp is not a simulation assembly at all, so it is refused before its modules matter.
+        if (runs is PackAssemblyRuns.Presentation)
+        {
+            return _set.CannotBeBuiltOn(_pack.Pack, path, assembly) is { } beyondItsPacks
+                ? new PackAssemblyResult(path, null, default, null, beyondItsPacks)
+                : new PackAssemblyResult(path, assembly, bytes, null, null);
+        }
+
         if (assembly.GetCustomAttribute<SimAssemblyAttribute>() is not { } stamp)
         {
             return Refused(

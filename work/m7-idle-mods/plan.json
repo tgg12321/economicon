@@ -116,6 +116,20 @@
     },
     {
       "id": "T8",
+      "title": "A pack's presentation side: loaded by a host that draws, and what it declares resolved",
+      "acceptance": [
+        "A pack's presentation assembly is loaded by a host that draws and left closed by a headless run, with what became of it listed either way",
+        "What a presentation assembly declares is resolved into the screens its pack brings, and a declaration that cannot be used is refused naming the pack, the file and the reason",
+        "The mod kit ships what a mod's presentation side compiles against, and a mod's presentation assembly built from it loads into a world the engine draws"
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
       "title": "Give the C# mod a screen of its own and drive both mods' widgets by ID",
       "acceptance": [
         "The C# mod adds a screen bound to its own view model, opened from the game's own screens, showing the mod's store",
@@ -123,7 +137,8 @@
         "A warmed frame with both mods on and the mod's screen open allocates 0 bytes, with the number and the machine recorded in progress.md"
       ],
       "depends": [
-        "T3"
+        "T3",
+        "T8"
       ],
       "passes": false,
       "blocked_by": null

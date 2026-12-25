@@ -59,6 +59,13 @@ public sealed class PackModules
         var strangers = ImmutableArray.CreateBuilder<ContentError>();
         foreach (var loaded in code.Assemblies)
         {
+            // A presentation assembly declares screens and no module (PackScreens), so its declaration is not
+            // read here: a host that draws loads both halves of a pack and only one of them brings modules.
+            if (loaded.Runs is PackAssemblyRuns.Presentation)
+            {
+                continue;
+            }
+
             // A declaration that cannot be used says nothing about the next assembly's, so the first one
             // refuses the whole set rather than gathering faults a modder would read as separate problems.
             var declared = loaded.Code.Declared(loaded.Assembly);
