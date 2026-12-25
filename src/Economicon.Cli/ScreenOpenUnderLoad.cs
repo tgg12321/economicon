@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
-using System.Globalization;
-using System.Text;
-using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.DrivenHost;
 using Economicon.Sim;
 using Economicon.UI;
 
@@ -18,11 +16,12 @@ namespace Economicon.Cli;
 /// work/m5-layout-files, <c>Performance</c>).
 ///
 /// Everything a frame does not have to do happens off it: the reading, the parsing, every check of the pack's
-/// widgets, bindings and references, and the building of the widgets run on the reading thread, and the frame
-/// thread takes the built tree only once it is there. A frame never waits for it, which is what the frames run
-/// between the request and the screen's first frame say.
+/// widgets, bindings and references, and the building of the widgets run on the reading thread. The frame
+/// thread binds the built screen to the view model its frames are changing, only once it is there, and shows it
+/// in the same frame. A frame never waits for it, which is what the frames run between the request and the
+/// screen's first frame say.
 /// </summary>
-internal sealed class ScreenOpenUnderLoad : IDisposable
+internal sealed partial class ScreenOpenUnderLoad : IDisposable
 {
     /// <summary>The widgets the screen the goal names holds, the column and its rows included.</summary>
     public const int Widgets = 5_000;
@@ -50,7 +49,16 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
     private readonly TableLoad _tableLoad;
     private readonly ScreenLibrary _screens;
     private readonly UiDrawList _list;
-    private readonly IFontFace _face;
+
+    // The live values the frames change and the widgets show, and the bindings between the two. All of it is
+    // the frame thread's: the reading thread builds the widgets without it.
+    private readonly ScreenOpenView _view = new();
+    private readonly BoundValues<ScreenOpenView> _bound;
+    private readonly ScreenBindings _bindings;
+
+    // A face of the screen's own: the table load lays its text out in another on the frame thread while the
+    // reading thread builds with this one, and one face may not be used from two threads at once.
+    private readonly FixedAdvanceFace _face = new();
     private readonly DefTypeRegistry _defTypes;
     private readonly ImmutableArray<string> _sources;
     private readonly Thread _reader;
@@ -67,7 +75,7 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
     // once and read through Volatile, so neither thread waits for the other at any point.
     private volatile bool _requested;
     private volatile bool _stopping;
-    private volatile WidgetTree? _built;
+    private volatile BuiltScreen? _built;
     private volatile int _readerThread;
     private volatile int _faults;
 
@@ -75,6 +83,8 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
     private long _readFrom;
     private long _readTo;
     private long _builtAt;
+    private long _bindFrom;
+    private long _boundAt;
     private long _openingFrameFrom;
     private long _openedAt;
     private long _framesWhileReading;
@@ -96,7 +106,7 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
     /// <param name="time">The clock the pass measures with, which a test may hold still.</param>
     /// <param name="widgets">The widgets the screen's layout file declares.</param>
     /// <param name="size">The table load the screen opens over.</param>
-    /// <param name="face">The font the screen's text is measured and drawn in.</param>
+    /// <param name="face">The font the table load is drawn in; the screen has a face of its own.</param>
     /// <param name="warmUpFrames">The frames before the measured ones, the last of which requests nothing.</param>
     /// <param name="measuredFrames">The frames the bench times.</param>
     /// <param name="sortEveryFrames">How often the table load underneath re-sorts.</param>
@@ -122,11 +132,15 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
         _frameSlot = TimeProvider.System.TimestampFrequency / FramesASecond;
         _slotIsOver = () => TimeProvider.System.GetTimestamp() >= _nextFrameAt;
         _widgets = widgets;
-        _face = face;
         _requestsOnFrame = warmUpFrames;
         _area = (size.AreaWidth, size.AreaHeight);
         _tableLoad = new TableLoad(time, size, face, warmUpFrames, measuredFrames, sortEveryFrames);
-        _screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var type = ViewModelType.Of<ScreenOpenView>(new NamespacedId(ScreenOpenView.Id));
+        var views = new ViewModelTypes();
+        views.Register(new NamespacedId($"{ScreenOpenPack.PackId}:bench"), type);
+        _screens = new ScreenLibrary(new WidgetTypes(), views);
+        _bound = new BoundValues<ScreenOpenView>(_view);
+        _bindings = ScreenBindings.Of(type, _bound, text: _view.Text);
 
         // Room for a background and a run of text per widget, and every glyph the screen shows: the screen is
         // taller than the area it is laid out in, and a container clips nothing, so a frame may write every
@@ -179,18 +193,16 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
     /// <summary>What building the widgets took on that same thread, or zero while unfinished.</summary>
     public TimeSpan Build => _builtAt == 0 ? TimeSpan.Zero : _time.GetElapsedTime(_readTo, _builtAt);
 
+    /// <summary>What binding the widgets took of the frame the screen opened on, or zero while none has.</summary>
+    public TimeSpan Bind => _boundAt == 0 ? TimeSpan.Zero : _time.GetElapsedTime(_bindFrom, _boundAt);
+
     /// <summary>What the frame the screen opened on took, table load included, or zero while none has.</summary>
     public TimeSpan OpeningFrame =>
         _openedAt == 0 ? TimeSpan.Zero : _time.GetElapsedTime(_openingFrameFrom, _openedAt);
 
-    /// <summary>What the pass measured, for the report's one line.</summary>
-    public string Produced => string.Create(
-        CultureInfo.InvariantCulture,
-        $"{_widgetsBuilt} widgets open {OpenedAfter.TotalMilliseconds:F0} ms after the request, {_framesWhileReading} frames drawn while the pack was read, {_framesOfTheScreen} frames of the screen{(WrotePack ? ", pack written by this pass" : string.Empty)}");
-
     /// <summary>
-    /// One frame: the table load underneath, the built screen taken where the reading thread has just finished
-    /// it, and the screen laid out and written to a draw list wherever it is open. Frames are numbered from the
+    /// One frame: a live value moved, the table load underneath, the built screen bound where the reading thread
+    /// has just finished it, and the screen refreshed, laid out and written to a draw list wherever it is open. Frames are numbered from the
     /// first warm-up frame, as the bench numbers its ticks.
     /// </summary>
     public void RunFrame(long frame)
@@ -202,14 +214,18 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
         }
 
         var frameFrom = _time.GetTimestamp();
+        _view.Move(frame);
         _tableLoad.RunFrame(frame);
 
         if (_widgetsBuilt == 0 && _requested)
         {
             if (_built is { } built)
             {
-                _tree = built;
-                _widgetsBuilt = built.Count - 1;
+                _bindFrom = _time.GetTimestamp();
+                built.Bind(_bindings);
+                _boundAt = _time.GetTimestamp();
+                _tree = built.Tree;
+                _widgetsBuilt = _tree.Count - 1;
             }
             else
             {
@@ -219,6 +235,8 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
 
         if (_widgetsBuilt > 0)
         {
+            // No world publishes here, so there is no tick to refresh to: only the values have moved.
+            _bound.Refresh(-1);
             _tree.LayOut(_area.Width, _area.Height);
             _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
             _tree.WriteDrawList(_list);
@@ -244,96 +262,6 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
         PaceTheFrame();
     }
 
-    /// <summary>What the pass got wrong, each in one line, or nothing where it held every requirement.</summary>
-    public IReadOnlyList<string> Faults()
-    {
-        var faults = new List<string>();
-        if (_faults != 0)
-        {
-            faults.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The scenario's own pack under '{PackFolder}' did not load: {_faults} faults."));
-        }
-
-        if (_widgetsBuilt != _widgets)
-        {
-            faults.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The screen holds {_widgets} widgets and the pass built {_widgetsBuilt} of them."));
-        }
-
-        if (OpenedAfter > OpenLimit)
-        {
-            faults.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The screen's first frame came {OpenedAfter.TotalMilliseconds:F0} ms after the request, past the {OpenLimit.TotalMilliseconds:F0} ms the goal allows."));
-        }
-
-        if (_readerThread == Environment.CurrentManagedThreadId)
-        {
-            faults.Add("The pack was read and checked on the frame thread.");
-        }
-
-        return faults;
-    }
-
-    /// <summary>
-    /// What the screen and the last frame of the pass hold, as one JSON object: the screen that is open, the
-    /// widgets it holds, what the opening cost and what the frame under it laid out and drew
-    /// (.claude/rules/visibility.md). Built here and nowhere else, so no measured frame pays for it.
-    /// </summary>
-    public string LastFrameJson
-    {
-        get
-        {
-            var bytes = new MemoryStream();
-            using (var json = new Utf8JsonWriter(bytes))
-            {
-                json.WriteStartObject();
-                json.WriteString("screen", _tree.Screen?.ToString());
-                json.WriteNumber("widgets", _widgetsBuilt);
-                json.WriteNumber("openNanoseconds", (long)OpenedAfter.TotalNanoseconds);
-                json.WriteNumber("readNanoseconds", (long)Read.TotalNanoseconds);
-                json.WriteNumber("buildNanoseconds", (long)Build.TotalNanoseconds);
-                json.WriteNumber("framesWhileReading", _framesWhileReading);
-                json.WriteNumber("framesOfTheScreen", _framesOfTheScreen);
-                json.WriteNumber("quads", _list.Quads.Length);
-                json.WriteNumber("glyphRuns", _list.GlyphRuns.Length);
-                json.WriteNumber("glyphs", _list.Glyphs.Length);
-                json.WritePropertyName("under");
-                json.WriteRawValue(_tableLoad.LastFrameJson);
-                json.WriteEndObject();
-            }
-
-            return Encoding.UTF8.GetString(bytes.ToArray());
-        }
-    }
-
-    /// <summary>
-    /// The whole numbers the pass leaves behind: what the opening cost, what the reading took beside the
-    /// frames, the widgets built, and the frames of each sort, beside the table load's own
-    /// (.claude/rules/visibility.md). Read after a pass, never by a frame.
-    /// </summary>
-    public IReadOnlyDictionary<string, long> Counts()
-    {
-        var counts = new Dictionary<string, long>(StringComparer.Ordinal)
-        {
-            ["openNanoseconds"] = (long)OpenedAfter.TotalNanoseconds,
-            ["readNanoseconds"] = (long)Read.TotalNanoseconds,
-            ["buildNanoseconds"] = (long)Build.TotalNanoseconds,
-            ["openingFrameNanoseconds"] = (long)OpeningFrame.TotalNanoseconds,
-            ["widgetsBuilt"] = _widgetsBuilt,
-            ["framesWhileReading"] = _framesWhileReading,
-            ["framesOfTheScreen"] = _framesOfTheScreen,
-        };
-        foreach (var count in _tableLoad.Counts())
-        {
-            counts[count.Key] = count.Value;
-        }
-
-        return counts;
-    }
-
     public void Dispose()
     {
         // The reader is waiting for a request that is not coming if the pass never reached its first measured
@@ -353,8 +281,8 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
     }
 
     // The reading thread: it waits for the request, then opens the pack, parses its layout file, runs every
-    // check of the screen library's own stage and builds the widgets. None of this touches the tree the frames
-    // draw, so a frame runs beside all of it. Building was most of the frame the screen opened on, 13 of 18 ms
+    // check of the screen library's own stage and builds the widgets. None of this touches the view model or the
+    // tree the frames draw, so a frame runs beside all of it. Building was most of the frame the screen opened on, 13 of 18 ms
     // with the first run's compiling in it, which is why no frame does it
     // (work/m5-layout-files/progress.md, T10).
     private void ReadCheckAndBuild()
@@ -377,9 +305,9 @@ internal sealed class ScreenOpenUnderLoad : IDisposable
             return;
         }
 
-        var tree = new WidgetTree();
-        _screens.Open(tree, new NamespacedId(ScreenOpenPack.Screen), _face, PixelSize);
+        var built = _screens.Build(
+            new WidgetTree(), new NamespacedId(ScreenOpenPack.Screen), _face, PixelSize);
         _builtAt = _time.GetTimestamp();
-        _built = tree;
+        _built = built;
     }
 }

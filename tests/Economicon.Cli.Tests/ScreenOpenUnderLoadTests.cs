@@ -24,9 +24,13 @@ public class ScreenOpenUnderLoadTests
 
     private const int SortEveryFrames = 64;
 
-    // What the frame thread may allocate on the frame the screen opens on: the tree's own scratch for its first
-    // layout, and nothing per widget, which at 5,000 widgets is megabytes.
-    private const long MostTheOpeningFrameAllocates = 64 * 1024;
+    // What the frame thread may allocate on the frame the screen opens on: room in each bound widget for the
+    // characters and the glyphs of the value it takes, 1.1 MB over the screen. Building the widgets there too
+    // would add their states and the tree, another 5 MB.
+    private const long MostTheOpeningFrameAllocates = 2 * 1024 * 1024;
+
+    // The 5,000 widgets less the column and the 239 rows of 20 that hold the others.
+    private const int TextWidgets = 4_760;
 
     /// <summary>The frames of the screen the pass runs: its first and two after it.</summary>
     private const int FramesOfTheScreen = 3;
@@ -41,6 +45,7 @@ public class ScreenOpenUnderLoadTests
     private string _shared = null!;
     private long _frames;
     private long _allocatedByTheOpeningFrame;
+    private int _staleOnTheOpeningFrame = -1;
 
     [OneTimeSetUp]
     public void RunThePass()
@@ -57,7 +62,12 @@ public class ScreenOpenUnderLoadTests
             _frames++;
             if (_scene.WidgetsBuilt > 0)
             {
-                _allocatedByTheOpeningFrame = afterTheScreen == 0 ? allocated : _allocatedByTheOpeningFrame;
+                if (afterTheScreen == 0)
+                {
+                    _allocatedByTheOpeningFrame = allocated;
+                    _staleOnTheOpeningFrame = _scene.WidgetsShowingAnotherValue();
+                }
+
                 afterTheScreen++;
             }
         }
@@ -102,6 +112,14 @@ public class ScreenOpenUnderLoadTests
             "a frame that built the widgets itself would allocate the state of every one of them");
 
     [Test]
+    public void RunFrame_TheFrameTheScreenOpensOn_ShowsTheValuesOfThatFrameInEveryBoundWidget() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(_scene.WidgetsBound(), Is.EqualTo(TextWidgets), "every text widget shows a live value");
+            Assert.That(_staleOnTheOpeningFrame, Is.Zero, "though a value moved on every frame the build ran beside");
+        });
+
+    [Test]
     public void LastFrameJson_AfterTheScreenOpened_ReportsTheScreenItsWidgetsAndWhatTheOpeningCost()
     {
         var reported = JsonDocument.Parse(_scene.LastFrameJson).RootElement;
@@ -130,7 +148,9 @@ public class ScreenOpenUnderLoadTests
             Assert.That(counts["widgetsBuilt"], Is.EqualTo(ScreenOpenUnderLoad.Widgets));
             Assert.That(counts["openNanoseconds"], Is.GreaterThan(0));
             Assert.That(counts["buildNanoseconds"], Is.GreaterThan(0), "what the frames no longer pay is still reported");
-            Assert.That(counts["openingFrameNanoseconds"], Is.GreaterThan(0));
+            Assert.That(counts["bindNanoseconds"], Is.GreaterThan(0));
+            Assert.That(counts["bindNanoseconds"], Is.LessThan(counts["openingFrameNanoseconds"]));
+            Assert.That(counts["widgetsBound"], Is.EqualTo(TextWidgets));
             Assert.That(counts["openingFrameNanoseconds"], Is.LessThan(counts["openNanoseconds"]));
             Assert.That(counts["framesOfTheScreen"], Is.EqualTo(FramesOfTheScreen));
             Assert.That(counts["framesRun"], Is.EqualTo(_frames), "the table load ran under every frame");
