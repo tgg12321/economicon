@@ -3092,3 +3092,9 @@ the fix was reverted.
   binary passes, so the engine's own acceptance is unchanged.
 
 The adversary's worktree was removed; this branch was untouched by the round.
+
+## 2026-12-24 - Quiet window 9: the merged build meets every budget too (orchestrator)
+
+23:36 to 23:43, owner away, every agent paused, 3 % of the PC in use, inside the agent job (16 logical processors). This
+branch with `main` merged in (sound, player settings, crash reports), the whole acceptance three times: exit 0 each time.
+`frame-load` read a median of 3.928 / 3.928 / 3.936 ms and a 99th percentile of 5.602 / 5.687 / 5.689 ms, against 6.9 ms.
