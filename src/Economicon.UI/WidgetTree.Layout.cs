@@ -21,6 +21,14 @@ public sealed partial class WidgetTree
     public int GlyphRunsRebuilt { get; private set; }
 
     /// <summary>
+    /// How many rows the last layout laid out again, added up over every widget whose content is rows that
+    /// it reached: a table of ten thousand rows counts the few dozen its area shows, and a screen nothing
+    /// changed in counts none. A screen reports this beside <see cref="RowsDrawn"/> to show that a long
+    /// table costs a frame only the rows on show.
+    /// </summary>
+    public int RowsLaidOut { get; private set; }
+
+    /// <summary>
     /// How many times a change of display scale has made the whole screen stale. A scene reports this to
     /// show that a scale is swept once and then laid out from the cache like any other screen.
     /// </summary>
@@ -91,6 +99,7 @@ public sealed partial class WidgetTree
 
         WidgetsLaidOutAgain = 0;
         GlyphRunsRebuilt = 0;
+        RowsLaidOut = 0;
 
         // A tree laid out at another scale keeps its logical rectangles, so nothing below can tell that the
         // pixels they come out as, and the glyphs drawn in them, are all of the last scale.
@@ -225,6 +234,7 @@ public sealed partial class WidgetTree
         if (_types.TypeOf(_widgets[widget].Kind) is { } type)
         {
             GlyphRunsRebuilt += type.LayOut(this, widget, clip);
+            RowsLaidOut += type.RowsOf(this, widget).LaidOut;
         }
 
         var holder = _widgets[widget];

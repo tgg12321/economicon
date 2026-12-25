@@ -1111,7 +1111,7 @@ Economicon.UI.UiDrawer
 Economicon.UI.UiDrawer.Draw(Economicon.UI.UiDrawList! list, Economicon.UI.UiScale scale, int font) -> void
 Economicon.UI.UiDrawer.UiDrawer(Economicon.Render.IRenderer! renderer, Economicon.UI.TextDrawer! text) -> void
 Economicon.UI.UiFrameReport
-Economicon.UI.UiFrameReport.Deconstruct(out int WidgetsLaidOut, out int GlyphRunsRebuilt, out int UiDrawCalls, out int HitTests, out int FocusedWidget) -> void
+Economicon.UI.UiFrameReport.Deconstruct(out int WidgetsLaidOut, out int GlyphRunsRebuilt, out int RowsLaidOut, out int RowsDrawn, out int UiDrawCalls, out int HitTests, out int FocusedWidget) -> void
 Economicon.UI.UiFrameReport.Equals(Economicon.UI.UiFrameReport other) -> bool
 Economicon.UI.UiFrameReport.FocusedWidget.get -> int
 Economicon.UI.UiFrameReport.FocusedWidget.init -> void
@@ -1119,10 +1119,14 @@ Economicon.UI.UiFrameReport.GlyphRunsRebuilt.get -> int
 Economicon.UI.UiFrameReport.GlyphRunsRebuilt.init -> void
 Economicon.UI.UiFrameReport.HitTests.get -> int
 Economicon.UI.UiFrameReport.HitTests.init -> void
+Economicon.UI.UiFrameReport.RowsDrawn.get -> int
+Economicon.UI.UiFrameReport.RowsDrawn.init -> void
+Economicon.UI.UiFrameReport.RowsLaidOut.get -> int
+Economicon.UI.UiFrameReport.RowsLaidOut.init -> void
 Economicon.UI.UiFrameReport.UiDrawCalls.get -> int
 Economicon.UI.UiFrameReport.UiDrawCalls.init -> void
 Economicon.UI.UiFrameReport.UiFrameReport() -> void
-Economicon.UI.UiFrameReport.UiFrameReport(int WidgetsLaidOut, int GlyphRunsRebuilt, int UiDrawCalls, int HitTests, int FocusedWidget) -> void
+Economicon.UI.UiFrameReport.UiFrameReport(int WidgetsLaidOut, int GlyphRunsRebuilt, int RowsLaidOut, int RowsDrawn, int UiDrawCalls, int HitTests, int FocusedWidget) -> void
 Economicon.UI.UiFrameReport.WidgetsLaidOut.get -> int
 Economicon.UI.UiFrameReport.WidgetsLaidOut.init -> void
 Economicon.UI.UiFrameReportJson
@@ -1287,6 +1291,8 @@ Economicon.UI.WidgetTree.ReportChanged(int widget) -> void
 Economicon.UI.WidgetTree.ReportPointer(Economicon.UI.PointerFrame frame) -> int
 Economicon.UI.WidgetTree.ReportThePointerLeft() -> void
 Economicon.UI.WidgetTree.Restyle(Economicon.UI.ResolvedTheme! theme) -> void
+Economicon.UI.WidgetTree.RowsDrawn.get -> int
+Economicon.UI.WidgetTree.RowsLaidOut.get -> int
 Economicon.UI.WidgetTree.Screen.get -> Economicon.Core.NamespacedId?
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
 Economicon.UI.WidgetTree.ScrollOffsetOf(int widget) -> int

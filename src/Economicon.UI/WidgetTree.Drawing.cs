@@ -10,6 +10,13 @@ public sealed partial class WidgetTree
     private const int EdgesOfTheFocusMark = 4;
 
     /// <summary>
+    /// How many rows the last draw list written from this screen holds, added up over every widget whose
+    /// content is rows: the rows the last layout laid out and no others, however many the sources hold. A
+    /// screen that stood still lays no row out again (<see cref="RowsLaidOut"/>) and still draws these.
+    /// </summary>
+    public int RowsDrawn { get; private set; }
+
+    /// <summary>
     /// Writes this screen into a frame of a draw list: every widget whose kind draws, in the order the
     /// widgets were added, each under the clip of the scroll containers above it, so a child is drawn over
     /// its parent. Every colour and size comes from the style the theme in use resolved for each widget's
@@ -18,6 +25,7 @@ public sealed partial class WidgetTree
     public void WriteDrawList(UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(list);
+        RowsDrawn = 0;
         var waiting = 0;
         _descent[waiting] = Root;
         _descentClips[waiting++] = _widgets[Root].Rectangle;
@@ -31,6 +39,7 @@ public sealed partial class WidgetTree
             {
                 list.ClipTo(clip);
                 type.WriteDrawList(this, widget, list);
+                RowsDrawn += type.RowsOf(this, widget).LaidOut;
             }
 
             waiting = WithTheChildrenOf(widget, waiting, ClipForTheChildrenOf(widget, clip));
@@ -93,6 +102,7 @@ public sealed partial class WidgetTree
             {
                 list.ClipTo(_widgets[Root].Rectangle);
                 type.WriteDrawList(this, widget, list);
+                RowsDrawn += type.RowsOf(this, widget).LaidOut;
             }
         }
     }
