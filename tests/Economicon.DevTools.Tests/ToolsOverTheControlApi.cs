@@ -20,10 +20,10 @@ namespace Economicon.DevTools.Tests;
 internal sealed class ToolsOverTheControlApi : IDisposable
 {
     /// <summary>The size the tools' own panel asks for, so a click by ID lands on the widget it names.</summary>
-    internal const int PanelWidth = 900;
+    internal const int PanelWidth = 1520;
 
     /// <summary>The height of that panel.</summary>
-    internal const int PanelHeight = 700;
+    internal const int PanelHeight = 740;
 
     private readonly JsonLinesLog _log;
     private readonly Economicon.Host.GameHost _host;
@@ -49,7 +49,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
         this.Tunables = tunables;
         _time = new TimeControls(host);
         this.Screen = new ToolsScreen(
-            loaded.Screens, loaded.Themes, _time, console.Run, tunables.Change);
+            loaded.Screens, loaded.Themes, _time, console.Run, tunables.Change, new StateQueries(host));
         this.Screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
         this.Screen.Tree.LayOut(PanelWidth, PanelHeight);
         _methods = ScreenControl.MethodsFor(

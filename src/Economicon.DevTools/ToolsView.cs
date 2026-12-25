@@ -60,12 +60,14 @@ internal sealed partial class ToolsView
     private int _next;
     private int _transcriptLength;
 
-    internal ToolsView(TimeControls time, ConsoleRun run, TunableChange change)
+    internal ToolsView(TimeControls time, ConsoleRun run, TunableChange change, StateQueries state)
     {
         _time = time;
         _run = run;
         _change = change;
+        _inspector = new Inspector(state);
         ShowTheTime(0);
+        ShowTheInspectorBeforeAnythingIsAsked();
     }
 
     /// <summary>Where the run stands: the tick it is at, whether it is held, and the speed it goes on at.</summary>

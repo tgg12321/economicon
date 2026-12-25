@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Core.Jobs;
+using Economicon.Host;
+using Economicon.Sim;
+using Economicon.UI;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.DevTools.Tests;
+
+/// <summary>
+/// The tools over a game whose world holds something to look at: a table store of a million rows, one live
+/// entity in a component of its own, and the defs of whatever packs were loaded. The host answers the
+/// inspector's queries through the world's own writer, bound the way a game's composition code binds it
+/// (<see cref="SessionPort"/>), so what these tests drive is the one path a game or a mod has.
+/// </summary>
+/// <remarks>
+/// The run's ticks are counted and not the world's (<see cref="HostOfCountedTicks"/>): the world is advanced
+/// once here, before the host is started, and nothing advances it afterwards, so every answer is of that one
+/// state. That a query is answered between two ticks of a running world, on the simulation thread alone, is
+/// the host's own and is held to it there (<c>tests/Economicon.Host.Tests/GameHostTests.StateQueries.cs</c>).
+/// </remarks>
+internal sealed class WorldUnderTheTools : IDisposable
+{
+    /// <summary>The table store the inspector pages through, as many rows as the goal names.</summary>
+    internal const int RowsOfTheLedger = 1_000_000;
+
+    /// <summary>What the world's one entity holds in its component, which the inspector shows.</summary>
+    internal const long WhatTheEntityHolds = 7;
+
+    /// <summary>What the ledger's first row holds in its first column, so a page shows a value of its own.</summary>
+    internal const long WhatTheFirstRowHolds = 11;
+
+    private readonly JsonLinesLog _log;
+    private readonly MetricSampler _metrics;
+    private readonly Profiler _profiler;
+    private readonly JobScheduler _jobs;
+    private readonly MemoryStream _written = new();
+    private readonly GameHost _host;
+    private readonly World _world;
+
+    private WorldUnderTheTools(params string[] mods)
+    {
+        _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
+        _metrics = new MetricSampler(capacity: 8);
+        _profiler = new Profiler(TimeProvider.System, capacity: 8);
+        _jobs = new JobScheduler(1);
+        try
+        {
+            var loaded = LoadedTools.Read(mods);
+            Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
+            _world = TheWorldOf(loaded);
+
+            // One tick, so the entity the world's own system spawns is live and in the component: the
+            // inspector reads what a world holds, never what a tick is in the middle of changing.
+            _world.Advance();
+            _host = TheHostOver(_world);
+            this.Queries = new StateQueries(_host);
+            this.Screen = new ToolsScreen(
+                loaded.Screens,
+                loaded.Themes,
+                new TimeControls(_host),
+                new ConsoleOfKnownLines().Run,
+                new ListedTunables().Change,
+                this.Queries);
+            this.Screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
+            this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
+        }
+        catch
+        {
+            this.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The store the inspector pages through, by the ID its module registered it under.</summary>
+    internal static string Ledger => "testinspect:ledger";
+
+    /// <summary>The component the world's one entity is in.</summary>
+    internal static string Coin => "testinspect:coin";
+
+    /// <summary>The one entity the world holds, as a state query names it.</summary>
+    internal static string TheEntity => "0#1";
+
+    /// <summary>The tools' screen itself, open and laid out.</summary>
+    internal ToolsScreen Screen { get; } = null!;
+
+    /// <summary>The inspector's own way of asking the run, which a test reads the refusals off.</summary>
+    internal StateQueries Queries { get; } = null!;
+
+    /// <summary>The tools with nothing loaded beside their own pack.</summary>
+    internal static WorldUnderTheTools Started() => new();
+
+    /// <summary>The same, with <paramref name="mods"/> loaded after the tools' own pack.</summary>
+    internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods);
+
+    /// <summary>
+    /// Clicks one of the tools' widgets by its ID and draws frames until the run has answered whatever the
+    /// click asked it for, which is what a game's own frames do while a developer waits.
+    /// </summary>
+    /// <param name="id">The <c>pack:name</c> of the widget to click.</param>
+    internal void ClickAndWaitForTheAnswer(string id)
+    {
+        Assert.That(
+            this.Screen.ClickAndGiveWhatIsBound(id, atMilliseconds: 0),
+            Is.EqualTo(InputRefusal.None),
+            id);
+        for (var frame = 0; frame < 1_000 && this.Queries.Waiting; frame++)
+        {
+            this.Frame();
+        }
+
+        Assert.That(this.Queries.Waiting, Is.False, "the run answered nothing in a thousand frames");
+
+        // One more frame, so what the answer moved is in the widgets a test reads.
+        this.Frame();
+    }
+
+    /// <summary>Types <paramref name="query"/> into the inspector's own field, as a developer would.</summary>
+    internal void TypeTheQuery(string query)
+    {
+        var field = this.Screen.Tree.WidgetOf("economicon.devtools:inspector-query");
+        Assert.That(field, Is.Not.EqualTo(WidgetTree.NoWidget));
+        _ = this.Screen.Tree.StateOf<TextFieldWidget>(field).Editable.Show(query);
+    }
+
+    /// <summary>What one of the tools' text widgets is showing, by its ID.</summary>
+    internal string WhatItShows(string id)
+    {
+        var widget = this.Screen.Tree.WidgetOf(id);
+        Assert.That(widget, Is.Not.EqualTo(WidgetTree.NoWidget), id);
+        return this.Screen.Tree.StateOf<TextWidget>(widget).Text;
+    }
+
+    /// <summary>What one of its text widgets laid out, which says how much of it was drawn.</summary>
+    internal LaidOutText WhatItLaidOut(string id) =>
+        this.Screen.Tree.StateOf<TextWidget>(this.Screen.Tree.WidgetOf(id)).LaidOut;
+
+    /// <summary>One frame of the tools: the run's answers read and the screen laid out again.</summary>
+    internal void Frame()
+    {
+        _ = this.Screen.Refresh(_host.Tick);
+        this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
+        _host.NextFrame(default);
+    }
+
+    public void Dispose()
+    {
+        _host?.Dispose();
+        _jobs.Dispose();
+        _metrics.Dispose();
+        _log.Dispose();
+        _written.Dispose();
+    }
+
+    // The host the tools open over, with the world bound to it the way a game's composition code binds it:
+    // its own writer answers a query, and the tick it reports is the world's. A held clock, so no tick runs
+    // unasked and every answer is of the boundary the world was left at.
+    private GameHost TheHostOver(World world)
+    {
+        var host = new GameHost(
+            _log,
+            new Render.RendererSettings(2, 1, Render.RendererSettings.DefaultUploadBytesPerFrame),
+            ToolsOverTheControlApi.PanelWidth,
+            ToolsOverTheControlApi.PanelHeight);
+        try
+        {
+            host.StartSimulation(
+                1,
+                4,
+                1,
+                _ => new SessionPort(
+                    () => { world.Advance(); return true; },
+                    static (_, _, _) => 0,
+                    () => world.Tick,
+                    static () => 0ul,
+                    writeState: (query, page, output) => WorldStateJson.Write(world, query, page, output)),
+                new HeldClock());
+            return host;
+        }
+        catch
+        {
+            host.Dispose();
+            throw;
+        }
+    }
+
+    // The world the tools look at: the big table, the component its one entity is in, and a system that
+    // fills both on the first tick, which is how anything reaches a store that checks its access.
+    private World TheWorldOf(LoadedTools loaded)
+    {
+        TableStore ledger = null!;
+        Component<long> coin = null!;
+        var module = new RegisteringModule("testinspect:module", builder =>
+        {
+            ledger = builder.AddTableStore(new NamespacedId(Ledger), RowsOfTheLedger, typeof(long), typeof(long));
+            coin = builder.AddComponent<long>(new NamespacedId(Coin));
+            var shape = builder.AddArchetype(coin);
+            builder.AddSystem(
+                new SystemDeclaration(
+                    new NamespacedId("testinspect:fill"),
+                    SystemPhase.Update,
+                    new ContextSystem((in SystemContext context) =>
+                    {
+                        if (context.Tick > 0)
+                        {
+                            return;
+                        }
+
+                        ledger.Write<long>(0)[0] = WhatTheFirstRowHolds;
+                        context.Spawn(shape).Set(coin, WhatTheEntityHolds);
+                    }))
+                {
+                    Writes = [new NamespacedId(Ledger), new NamespacedId(Coin)],
+                });
+        });
+
+        return new WorldBuilder([module])
+        {
+            Seed = new WorldSeed(20_261_225),
+            Time = TimeProvider.System,
+            Log = _log,
+            Metrics = _metrics,
+            Profiler = _profiler,
+            Jobs = _jobs,
+            Defs = loaded.Load.Database ?? Content.DefDatabase.None(),
+            ChunkSize = 16,
+            MaximumLiveEntityIds = 64,
+            TimedTickCapacity = 8,
+        }.Build();
+    }
+}

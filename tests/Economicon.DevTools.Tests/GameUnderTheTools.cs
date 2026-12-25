@@ -67,7 +67,8 @@ internal sealed class GameUnderTheTools : IDisposable
                 loaded.Themes,
                 this.Time,
                 this.Console.Run,
-                this.Tunables.Change);
+                this.Tunables.Change,
+                new StateQueries(_host));
             _tools = new DevelopmentTools(this.Screen, _host, LoadedTools.Face, LoadedTools.PixelSize);
             _host.InputStep = input =>
             {

@@ -159,7 +159,8 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
         var tunables = new SampleTunables(() => host.Commands);
         var screen = new ToolsScreen(
-            screens, themes, new TimeControls(host), TheConsole(host), tunables.Change);
+            screens, themes, new TimeControls(host), TheConsole(host), tunables.Change,
+            new StateQueries(host));
         var tools = new DevelopmentToolsOverTheScene(
             host,
             screen,

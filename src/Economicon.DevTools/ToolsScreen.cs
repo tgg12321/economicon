@@ -46,6 +46,7 @@ public sealed class ToolsScreen
     private const string ConsoleTranscript = "economicon.devtools:console-transcript";
     private const string TunableName = "economicon.devtools:tunable-name";
     private const string TunableValue = "economicon.devtools:tunable-value";
+    private const string InspectorQuery = "economicon.devtools:inspector-query";
 
     // Read once, in this instance's own fields: reading an ID from its text splits the text in two and
     // looking a kind up takes an ID, and a frame of the tools pays for neither (progress.md, T7). A
@@ -70,17 +71,24 @@ public sealed class ToolsScreen
     /// <param name="time">The time controls the tools' buttons go through.</param>
     /// <param name="run">What a line typed into the console is run by.</param>
     /// <param name="change">What a tunable changed from the panel is submitted through.</param>
+    /// <param name="state">What the inspector asks the run for the state it shows through.</param>
     public ToolsScreen(
-        ScreenLibrary screens, ThemeLibrary themes, TimeControls time, ConsoleRun run, TunableChange change)
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        TimeControls time,
+        ConsoleRun run,
+        TunableChange change,
+        StateQueries state)
     {
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(themes);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(state);
         _screens = screens;
         _themes = themes;
-        _view = new ToolsView(time, run, change);
+        _view = new ToolsView(time, run, change, state);
         _bound = new BoundValues<ToolsView>(_view);
         _textKind = this.Tree.KindFor(WidgetTree.Text);
         _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
@@ -143,6 +151,7 @@ public sealed class ToolsScreen
     public int Refresh(long tick)
     {
         _view.ReadWhatTheRunAnswered();
+        _view.ReadWhatTheInspectorWasAnswered();
         return _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
     }
 
@@ -200,6 +209,7 @@ public sealed class ToolsScreen
         _view.TypedIntoTheConsole(WhatIsStandingIn(ConsoleEntry));
         _view.TypedAsTheTunable(WhatIsStandingIn(TunableName));
         _view.TypedAsTheValue(WhatIsStandingIn(TunableValue));
+        _view.TypedAsTheQuery(WhatIsStandingIn(InspectorQuery));
     }
 
     // A pack that removed one of the three fields, or made it another kind, leaves nothing standing in it
