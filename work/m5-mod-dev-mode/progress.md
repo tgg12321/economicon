@@ -596,3 +596,86 @@ to wait.
 - The two tests that assert nothing is reported for a moment pass by waiting rather than by a signal, so on a
   PC too busy to settle a burst in that time they prove less than they say. The fast test with the driven clock
   is the exact one; the slow test is the wiring.
+
+## 2026-12-25 - T7: Edit a data mod's layout live, on all three systems
+
+**What changed.** The sample's modded run in mod-development mode now loads a data-only pack of its own,
+`samples/SampleToolsModPack` (`sample.tools.mod`, no code, depends on the tools' pack), which patches the text
+of the tools' console heading. The run watches every pack folder it opened and feeds what was saved to the
+engine's presentation reload: `samples/SampleScene.Run/PresentationReloadOverTheScene.cs` holds one
+`PackWatch` per root, a `PresentationSwitch` reading on a thread of its own, and the one per-frame step
+(`TakeWhateverWasSaved`) the tools' input step calls. The tools also answer the control API's screen methods
+now (`ui:tree`, `ui:click`, …), so an agent reads what a saved edit did to a running screen without a window,
+and the run's report carries the engine's own reload numbers under `presentationReloads`. A run can be pointed
+at a copy of its packs with `--content <folder>`, so nothing that edits pack files has to write into the build
+output.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1` → `GREEN in 221.6s` (build 90.3s, fast tests 115.3s, guard 15.9s).
+- `DataModReloadedOverTheSampleTests`: `SavedLayoutOfADataMod_WhileTheSampleRuns_ShowsOnTheScreenItPatches`
+  and `SavedMistakeInADataMod_WhileTheSampleRuns_NamesThatModsOwnPackFileAndLine`, both passing (slow tier).
+- `ContentValidateSampleToolsModTests`: the mod loads clean beside the tools' pack, and a broken edit of it is
+  reported as `sample.tools.mod`, `defs/tools.json`, line 5, `wrong-field-type` - the mod's own file, not the
+  pack it patches (acceptance 3).
+- `ToolsOverTheSampleTests`: the data mod is last in the load order of a modded run in the mode, absent from a
+  modded run without it, and `Capture_WithTheToolsOpenInTheMode_AllocatesNothingOverItsSteadyFrames` holds the
+  mode's per-frame step to 0 bytes.
+- `.github/sample-reload.ps1`, run here against the Release build: `held: a data mod's layout edited live`,
+  with the saved layout at 1269 ms, the saved mistake at 2114 ms and the file saved fixed at 1461 ms, each
+  number including a whole `econ` client process per poll (acceptance 2's step; it runs on every machine with
+  `captures` set, which is Windows, Linux and macOS).
+- Acceptance 4: the game repo's full gate against this branch, `EngineRoot` pointed at this worktree by
+  environment variable, `GREEN in 44.6s`, with `git status` in `tradegame-game` clean.
+- Looked at, not only tested: a run with `--mod-development --variant modded --open-the-tools --control`
+  answered `ui:tree` with `economicon.devtools:console-heading | Console, from the sample's mod`; after a save
+  of the pack file it answered the new words; after a save of `"text": 7` the fault strip read
+  `sample.tools.mod/defs/tools.json:9:24: wrong-field-type: text was wanted, a number is here` while the
+  heading kept the content in use; a save that fixed it cleared the message.
+
+**Timings.** The live edit took 1029, 1665 and 2645 ms over three Release runs of the test on this PC (and
+1510 ms in Debug), and 1269 / 1461 ms over the CI script. The goal's budget is 1 second and goal.md's
+*Performance* section measures every timing of this goal on the owner's own PC, which T8 does and which is
+held by his 2026-12-22 pause; what the test and the script print is the number of the machine that ran them,
+with no limit attached. A quarter of that second is the watcher's own quiet window; the read of the ten pack
+folders a modded run in the mode opens is most of the rest (`econ content validate` over ten folders takes
+about 0.8 s of wall clock on this PC, process start included), and every reading of the screen here is a whole
+client process.
+
+**Decisions.**
+- *Where the live-edited pack lives.* Its own shipped sample pack, loaded only when the run is both modded and
+  in mod-development mode, rather than a test pack under `testmods/`: the sample's pack list is closed, and the
+  pack this patches - the tools' own - exists only in that mode. Its folder is the pack root (like the scene's
+  look pack), so the CLI's `samples/*/pack` discovery cannot pick it up with the simulation modules alone.
+- *Which pack declares the language.* `packs/economicon.devtools/defs/texts.json`. A presentation switch
+  refuses a language no loaded pack declares (`PresentationSwitch.RefuseALanguageNoPackDeclares`), and no
+  shipped pack declared one. The tools' pack is loaded only by a run that composes the tools, which registers
+  the UI def types itself, and by the CLI, which registers everything - so nothing else had to change but the
+  engine's own tools tests, which now register the language and text def types as a game's host does.
+- *How the three systems are covered.* `.github/sample-reload.ps1` drives the same live edit against the
+  sample as a child process over `econ call`, under `matrix.captures`. The suite's own case starts the run
+  inside the test process, which macOS cannot do: a device is made on the main thread there, which is why
+  `SampleScene.Control.Tests` is not in `.github/macos-gate.slnf`.
+- *The theme id is read once.* `ToolsScreen.Theme` builds a fresh `NamespacedId`, which allocates two
+  substrings; reading it every frame cost the steady frame 384 bytes over 4 frames against a budget of 0. It is a
+  field now, and the allocation case above fails if that is reverted.
+
+**Notes for review (reasons).**
+- `samples/SampleScene.Run/SampleScene.Run.csproj:33` - the new reload wiring reaches the tools, so a release
+  build of the program (`EconomiconDevelopmentTools` off) compiles no line of it, as it compiles none of the
+  other four files that do. `SampleScene.Run.WithoutTheTools.Tests` is that build and excludes it the same way.
+- `.github/sample-reload.ps1`, `.github/workflows/ci.yml` - the new step and its script: the live edit on
+  Windows, Linux and macOS (acceptance 2).
+- `samples/SampleScene.Presentation/PublicAPI.Unshipped.txt` - `SamplePacks.ToolsModId` and `ToolsModIn`, the
+  name and folder of the new sample pack, which the run and the tests both name.
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt` - `DevelopmentTools.AtMilliseconds`, which the control
+  API's screen methods need to answer a click at the time the tools measure.
+
+**Follow-ups (not tasks).**
+- Every reading of the screen in the CI script is a whole `econ` process, so the milliseconds it prints are
+  the save's own time plus a poll. A control method that waits for the next reload would measure the save
+  itself.
+- The sample starts a thread per read (`OnAThreadOfItsOwn`). A modder saving over and over in one second
+  starts one per save; nothing pools them, which is fine for a development run and would not be for a game.
+- `SampleTunables.cs` is left out of a release build by the project but not by
+  `SampleScene.Run.WithoutTheTools.Tests`, which excludes four files where the project removes five. It
+  compiles either way today.
