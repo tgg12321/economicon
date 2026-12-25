@@ -112,7 +112,7 @@
         "T11"
       ],
       "passes": false,
-      "blocked_by": "Q1"
+      "blocked_by": null
     },
     {
       "id": "T8",
@@ -154,7 +154,8 @@
         "The NativeAOT job publishes and runs it with warnings as errors and no pipe after the command, and a test over the workflow proves those steps are there."
       ],
       "depends": [
-        "T8"
+        "T6",
+        "T11"
       ],
       "passes": false,
       "blocked_by": null

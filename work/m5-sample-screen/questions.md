@@ -177,7 +177,10 @@ need was met in `work/m4-sample-ci/progress.md:525` by the orchestrator starting
 exists sooner than `finish-goal` would make it); the owner or an orchestrating session starting a run by hand
 on this branch, which is what `m4-sample-ci` did; or leaving every reference and the deliberate-red proof to
 one session after a run exists, with T8 and T10 reordered in front of them.
-**Answer:** _(owner)_
+**Answer:** Settled by the orchestrating session on 2026-12-25 under the owner's standing word to take the recommendation at a
+blocker; the owner may reverse it. No early pull request: a pull request's run has no Mac. The orchestrator starts
+the runs by hand instead. Run 51755783928, on 7360e7b9, drew all four cases on Windows and Linux; its Mac was still
+queued. The orchestrator also starts the run for the deliberate move, on a throwaway branch a session pushes.
 
 ## A7 (T7, 2026-12-25): Owner review: a captured picture is now of one tick, with the chart's whole history
 **Question:** A capture of the screen gave a different picture nearly every time it was taken, because the

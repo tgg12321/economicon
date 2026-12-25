@@ -1261,3 +1261,18 @@ no audio def type.
 
 **Evidence.** Release, slow tests included: the quality project's sample and crash tests 190/190,
 `SampleScene.Control.Tests` 9/9, `SampleScene.Run.Tests` 63/63, `SampleScreen.Run.Tests` 96/96.
+
+## 2026-12-25 - Orchestrator: the hosted pictures for T7
+
+Run 51755783928 (by hand, revision 7360e7b9) drew the four cases on Windows x64 and Linux x64. The two systems' pictures
+are the same bytes: fullhd `61d61788...` (87,291 bytes), quadhd `e312d8dd...` (105,647), ultrahd `55e49882...` (151,365),
+playerscaled `8e51e188...` (65,164). They differ from this PC's four, which has a graphics card, so the references to
+commit are the hosted ones. The pictures, frame reports and streams are in `tmp/ci-51755783928/`, one folder per
+artifact, already downloaded; the capture times are in the reports and in the run's log.
+
+- **Commit the Windows and Linux references with their provenance now.** The Mac's picture comes from the same run once a
+  Mac is free; the orchestrator puts it beside the others. Until then T7 stays open with only that left.
+- **For the deliberate move**, push a throwaway branch `try/m5-sample-screen-moved` holding it and say so in questions.md;
+  the orchestrator starts the run and records its number here.
+- **T10 no longer waits for T8** (its acceptance names nothing of the mod's), so work T10 while a picture is missing. T8's
+  mod, validation and tree tests need no hosted picture either.
