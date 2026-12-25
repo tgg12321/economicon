@@ -24,10 +24,10 @@ internal sealed class ControlledRun : IDisposable
     private readonly StringWriter _complained = new();
     private int _code = -1;
 
-    private ControlledRun(string[] line, string runFolder)
+    private ControlledRun(string[] line, string runFolder, string? content)
     {
         _runFolder = runFolder;
-        _thread = new Thread(() => _code = Program.Run(line, _printed, _complained))
+        _thread = new Thread(() => _code = Program.Run(line, _printed, _complained, content))
         {
             IsBackground = true,
             Name = "sample control run",
@@ -54,9 +54,9 @@ internal sealed class ControlledRun : IDisposable
         return Started(press ? [.. line, "--press"] : line, runFolder);
     }
 
-    private static ControlledRun Started(string[] line, string runFolder)
+    private static ControlledRun Started(string[] line, string runFolder, string? content = null)
     {
-        var run = new ControlledRun(line, runFolder);
+        var run = new ControlledRun(line, runFolder, content);
         run._thread.Start();
         if (!SpinWait.SpinUntil(
             () => ConnectionFile.ReadFrom(runFolder) is not null || run._thread.Join(0), Patience))
@@ -77,14 +77,22 @@ internal sealed class ControlledRun : IDisposable
     /// the window path a developer runs: the host owns a real window, hidden because no line asked to see
     /// one, and the tools are drawn into its frames.
     /// </summary>
-    public static ControlledRun StartWithTheToolsOpen(string runFolder, int width, int height, long tick) =>
+    public static ControlledRun StartWithTheToolsOpen(
+        string runFolder,
+        int width,
+        int height,
+        long tick,
+        bool modded = false,
+        string? content = null) =>
         Started(
             [
                 "--control", runFolder, "--seed", "1", "--size", $"{width}x{height}",
                 "--tick", tick.ToString(CultureInfo.InvariantCulture),
+                "--variant", modded ? "modded" : "base",
                 Economicon.Platform.ModDevelopmentMode.LaunchOption, "--open-the-tools",
             ],
-            runFolder);
+            runFolder,
+            content);
 
     /// <summary>The one line of JSON the run wrote about what it drew, which it writes as it leaves.</summary>
     public string Reported => _printed.ToString();

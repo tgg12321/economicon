@@ -38,6 +38,9 @@ public sealed class ToolsOverTheSampleTests
     /// <summary>What the tools' own pack calls itself, which a development build's load order holds.</summary>
     private const string TheToolsPack = "economicon.devtools";
 
+    /// <summary>And what the sample's data mod over that pack calls itself, which a modded run loads too.</summary>
+    private const string TheToolsDataMod = "sample.tools.mod";
+
     private string _folder = null!;
 
     [SetUp]
@@ -91,6 +94,22 @@ public sealed class ToolsOverTheSampleTests
     }
 
     [Test]
+    public void Capture_WithTheToolsOpenInTheMode_AllocatesNothingOverItsSteadyFrames()
+    {
+        var report = Captured(openTheTools: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("steadyFrames").GetInt32(), Is.GreaterThan(0), "frames to count");
+            Assert.That(
+                report.GetProperty("steadyFrameBytes").GetInt64(),
+                Is.EqualTo(SampleSceneReport.BytesSteadyFramesAllocate),
+                "the step the mode adds to every frame - the watches polled, the read a save starts and the "
+                + "screen a finished read puts on view - allocates nothing when nothing was saved");
+        });
+    }
+
+    [Test]
     public void Capture_WithThatKeyLeftAlone_DrawsTheSceneAlone()
     {
         var report = Captured(openTheTools: false);
@@ -117,6 +136,36 @@ public sealed class ToolsOverTheSampleTests
                 Has.Member(TheToolsPack),
                 "a run in the mode reads the tools' screens out of their own pack");
         });
+    }
+
+    [Test]
+    public void Capture_InModDevelopmentModeOfTheModdedVariant_HoldsTheToolsDataModAfterTheirOwnPack()
+    {
+        var report = Captured(openTheTools: false, modded: true);
+
+        var packs = report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                packs,
+                Has.Member(TheToolsDataMod),
+                "a modded run in the mode loads the data mod that patches the tools' own widgets");
+            Assert.That(
+                Array.IndexOf(packs, TheToolsDataMod),
+                Is.GreaterThan(Array.IndexOf(packs, TheToolsPack)),
+                "and loads it after the pack it patches, or it would patch defs no load has");
+        });
+    }
+
+    [Test]
+    public void Capture_OfTheModdedVariantWithoutTheMode_LoadsNoPackThatPatchesTheTools()
+    {
+        var report = Captured(openTheTools: false, inModDevelopment: false, modded: true);
+
+        Assert.That(
+            report.GetProperty("packs").EnumerateArray().Select(pack => pack.GetString()),
+            Has.No.Member(TheToolsDataMod),
+            "the tools' own pack is not read either, so there is nothing of theirs for a mod to patch");
     }
 
     [Test]
@@ -167,7 +216,7 @@ public sealed class ToolsOverTheSampleTests
     // One capture of the sample, run as the owner runs it and read as an agent reads it: the one line of
     // JSON the program writes about what it drew. In mod-development mode unless the case is about a run
     // that was not started in it, because the tools are what every case here is about.
-    private JsonElement Captured(bool openTheTools, bool inModDevelopment = true)
+    private JsonElement Captured(bool openTheTools, bool inModDevelopment = true, bool modded = false)
     {
         string[] line =
         [
@@ -175,6 +224,7 @@ public sealed class ToolsOverTheSampleTests
             "--seed", "1",
             "--tick", Tick.ToString(CultureInfo.InvariantCulture),
             "--size", $"{Width}x{Height}",
+            .. modded ? new[] { "--variant", "modded" } : [],
             .. inModDevelopment ? new[] { ModDevelopmentMode.LaunchOption } : [],
             .. openTheTools ? new[] { "--open-the-tools" } : [],
         ];
