@@ -85,6 +85,14 @@ public class ContentValidateLayoutPackTests
             ],
             Fault: null),
 
+        // The example settings screen, a pack of its own that a game ships as it stands or copies from.
+        new(
+            "samplepacks/SettingsScreenPack",
+            ["samplepacks/SettingsScreenPack"],
+            Ok,
+            ["sample.settings:options"],
+            Fault: null),
+
         // The C# mod's own pack: its widget's properties are written under a def type its own assembly
         // declares, and a verb that reads content runs no game, so the tool stops at that def type and never
         // reaches the layout. A pack whose kinds come from its own code is read by the game that loads it.
