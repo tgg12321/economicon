@@ -42,4 +42,29 @@ public sealed class SampleScreenWithoutSdlTests
             Assert.That(output.ToString(), Is.Empty);
         });
     }
+
+    /// <summary>
+    /// A name no pack publishes is a mistake in the command line, not in the machine, so a run has to name it
+    /// even where nothing can be drawn: on macOS a test holds no main thread and so no device, and a run that
+    /// asked for a device first would report rendering as what failed and hide the mistake (CI run
+    /// 51765688128, macOS gate).
+    /// </summary>
+    [Test]
+    public void Run_WithAScreenNameNoPackPublishes_SaysSoWhereNoDeviceCanBeMade()
+    {
+        var capture = SampleScreenFailureTests.CaptureFile();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(["--capture", capture, "--screen", "samplescreen:nowhere"], output, error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.CheckFailed));
+            Assert.That(error.ToString(), Does.Contain("samplescreen:nowhere"));
+            Assert.That(error.ToString(), Does.Contain(SampleScreenArguments.DefaultScreen));
+            Assert.That(File.Exists(capture), Is.False, "A run with no screen to open wrote a picture.");
+            Assert.That(output.ToString(), Is.Empty);
+        });
+    }
 }

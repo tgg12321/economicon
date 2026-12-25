@@ -117,18 +117,18 @@ internal static class SampleScreenRun
     {
         ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(arguments);
-        if (arguments.Capture is { } destination)
-        {
-            RefuseADestinationItCannotWrite(destination);
-        }
+        RefuseADestinationItCannotWrite(arguments.Capture);
 
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(content);
         var screens = TheScreensOf(packs);
+        // Before the host: a name no pack publishes is a mistake in the line, and a machine that can make
+        // no device would otherwise report rendering as what failed and hide it.
+        var screenId = TheScreenAsked(arguments, screens);
         var (fonts, font, glyphs) = TheTextOf(packs, log);
         using var host = TheHost(log, arguments);
-        var view = TheViewOf(screens, arguments, fonts, font, host);
+        var view = TheViewOf(screens, screenId, fonts, font, host);
         var list = TheDrawList(view, arguments.Width, arguments.Scale.LogicalAt(arguments.Height));
 
         // After the host, so its atlas pages go before the renderer whose textures they are, however the
@@ -172,12 +172,12 @@ internal static class SampleScreenRun
     // map is there whenever the delegate runs.
     private static ScreenView TheViewOf(
         ScreenLibrary screens,
-        SampleScreenArguments arguments,
+        NamespacedId screenId,
         FontLibrary fonts,
         int font,
         GameHost host) =>
         new(screens,
-            TheScreenAsked(arguments, screens),
+            screenId,
             TheFaceOf(fonts, font),
             PixelSize,
             SampleScreenModule.DefaultLines,
@@ -222,9 +222,15 @@ internal static class SampleScreenRun
 
     // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
     // it can already tell it cannot write is refused before any of that, with no frame drawn and nothing
-    // touched on disk. What only the write itself can discover is reported there instead (Program).
-    private static void RefuseADestinationItCannotWrite(string file)
+    // touched on disk. What only the write itself can discover is reported there instead (Program). A run
+    // asked for no picture has no destination to refuse.
+    private static void RefuseADestinationItCannotWrite(string? file)
     {
+        if (file is null)
+        {
+            return;
+        }
+
         var full = Path.GetFullPath(file);
         if (Directory.Exists(full))
         {
