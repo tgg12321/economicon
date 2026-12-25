@@ -45,7 +45,7 @@ public sealed class BuiltScreen
     /// also makes the state of every widget whose kind reads the view model for it
     /// (<see cref="WidgetType.StateReadsTheViewModel"/>), so it uses the font face the screen was built with,
     /// which no other thread may be using then. A theme put in use since the build reaches the tree as it reaches
-    /// any other, through <see cref="WidgetTree.Restyle"/>, before this call or after it.
+    /// any other, through <see cref="WidgetTree.Restyle(ResolvedTheme, IFontFace)"/>, before this call or after it.
     /// </remarks>
     /// <param name="bindings">
     /// What the widgets are bound through, of the view model the screen's file names, or null for a screen that
