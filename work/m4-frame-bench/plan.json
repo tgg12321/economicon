@@ -249,7 +249,7 @@
         "T16",
         "T17"
       ],
-      "passes": false,
+      "passes": true,
       "notes": "Found by adversary round 1 (finding 1). goal.md *Done when* item 1 (goal.md:90) names the presentation-mod scene in the inventory that runs beside the heaviest simulation, and the owner's check step 6 (goal.md:405) asks for its scene and baseline. PresentationAcceptance.TheDrawnInventory (src/Economicon.Cli/PresentationAcceptance.cs:66-78) holds exactly 8 engine rows and Scenarios() builds only from _engine and _presentation; BenchSuites.BenchTheAcceptance has no seam for a caller-supplied scene, so the mod's scene can only join by editing engine C#, which goal.md forbids. HeaviestSimulation is internal and reachable only from the acceptance's TurnTheHeaviestWorldBeside, so nothing runs the heaviest world beside a mod scene; testmods/TestMod.Presentation/FloorBenchmark.cs turns its own light FloorModule world at 40 ticks a second instead. benchmarks/baselines.jsonl adds 8 `presentation-acceptance:*` entries and none for testmod:floor-frame. T7's progress entry records this as a deferred follow-up ('If a later goal gives the acceptance suite a way to be handed extra drawn scenes by its caller, the mod's row belongs in that inventory'); it is a Done when item, so it is a task. Baseline runs are exclusive across epics (goal.md, *Dependencies*): coordinate the window as T10 did. Keep the seam the smallest thing that works, not a mod discovery or callback framework (goal.md:208).",
       "blocked_by": null
     },

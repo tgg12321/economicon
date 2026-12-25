@@ -3038,3 +3038,16 @@ This answers Q20. Next is T15's last line, the full check, on this branch with `
 **The merge of `main` (same day).** Sound, player settings and crash reports came in. `SamplePacks` now lists the sound
 packs too, so the sample program and `frame-load` go on opening one and the same list; the frame's submission is a method
 of its own because the merged one passed the length limit.
+
+## 2026-12-24 - T15 passes: the full check is green with `main` merged in (orchestrator)
+
+`check.ps1 -Full` on `goal/m4-frame-bench` with `main` (`cb31560b`) merged: GREEN in 915.7 s, run with
+`ECONOMICON_CI_TIMEOUT_SCALE=3` because five other agents were building. The run before it was red twice over: the
+combined scene read the sample's sound packs without the audio defs' types (`FrameLoad.Setup` now registers
+`AudioDefsModule`), and three two-minute Release builds inside tests ran out of time on the busy PC; all pass alone.
+
+Quiet window 8's timings are of this branch before the merge. The merged build is timed again in the next quiet window
+and its numbers are added here.
+
+Notes for review: `RecordedWithNoShape` went from 67 to 68 because `main` recorded `engine:sound-frame` without a shape;
+no baseline was changed. The two "skips a test" notes are the assembly list gaining `Economicon.Audio`, not a skip.
