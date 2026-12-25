@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core.Jobs;
 using NUnit.Framework;
 
 namespace Economicon.Reports.Tests;
@@ -7,7 +8,9 @@ namespace Economicon.Reports.Tests;
 /// <summary>
 /// What a guard holds about the run while nothing is wrong. What it does when something is - write the report
 /// and end the process - is seen in a process of its own (<c>Economicon.Quality.Tests.CrashSmokeTests</c>),
-/// because a guard that reported here would take the test run down with it.
+/// because a guard that reported here would take the test run down with it. Which thread such a report would
+/// name is settled by <see cref="CrashGuard.ThreadAReportNames"/> and so is proved here, with no process to
+/// lose.
 /// </summary>
 public class CrashGuardTests
 {
@@ -107,5 +110,66 @@ public class CrashGuardTests
         using var guard = AGuard();
 
         Assert.Throws<ArgumentNullException>(() => guard.Facts = null!);
+    }
+
+    // The thread a report names is the one the failure came from, not the one that happened to catch it: the
+    // simulation thread keeps its fault for the frame to find (SimulationDriver), and a report made on the
+    // frame would otherwise say the simulation was well. Dropping this reading of the mark once survived the
+    // whole fast check (progress.md, T15).
+    [Test]
+    public void ThreadAReportNames_ForAFailureTheThreadItCameFromMarked_IsThatThreadAndNotTheCatchingOne()
+    {
+        var failure = new InvalidOperationException("the simulation broke");
+        ThreadAFailureCameFrom.Was(failure, EngineThread.Simulation);
+
+        Assert.That(
+            CrashGuard.ThreadAReportNames(failure, caughtOn: CrashGuard.NameOf(EngineThread.Frame)),
+            Is.EqualTo("simulation"));
+    }
+
+    // Nothing marked means the failure came from whichever thread is holding it, which is the one that caught
+    // it: a frame that throws on its own is a frame crash.
+    [Test]
+    public void ThreadAReportNames_ForAFailureNoThreadMarked_IsTheThreadThatCaughtIt() =>
+        Assert.That(
+            CrashGuard.ThreadAReportNames(
+                new InvalidOperationException("the frame broke"),
+                caughtOn: CrashGuard.NameOf(EngineThread.Frame)),
+            Is.EqualTo("frame"));
+
+    // A chunk that threw on a worker had its failure thrown again on the thread that made the parallel call,
+    // and that thread marks it with its own kind on the way up. The worker is the nearer thread of the two to
+    // the failure, so it is the one the report names.
+    [Test]
+    public void ThreadAReportNames_ForAChunkThatFailedOnAWorkerAndWasMarkedToo_IsTheWorker()
+    {
+        var failure = AChunkThatFailedOn(thread: 1);
+        ThreadAFailureCameFrom.Was(failure, EngineThread.Simulation);
+
+        Assert.That(
+            CrashGuard.ThreadAReportNames(failure, caughtOn: CrashGuard.NameOf(EngineThread.Frame)),
+            Is.EqualTo("job worker"));
+    }
+
+    // Thread 0 of a parallel call is the thread that made it, which ran the chunk itself: no worker was
+    // nearer the failure than the thread that marked it, so the mark stands.
+    [Test]
+    public void ThreadAReportNames_ForAChunkThatFailedOnTheThreadThatCalled_IsTheMarkedThread()
+    {
+        var failure = AChunkThatFailedOn(thread: 0);
+        ThreadAFailureCameFrom.Was(failure, EngineThread.Simulation);
+
+        Assert.That(
+            CrashGuard.ThreadAReportNames(failure, caughtOn: CrashGuard.NameOf(EngineThread.Frame)),
+            Is.EqualTo("simulation"));
+    }
+
+    // A chunk's failure as the caller gets it back from the scheduler: thrown again on the calling thread,
+    // with the number of the thread that ran the chunk kept on it (Economicon.Core.Jobs.ChunkCall).
+    private static InvalidOperationException AChunkThatFailedOn(int thread)
+    {
+        var failure = new InvalidOperationException("a chunk threw");
+        failure.Data[JobScheduler.FailingThreadKey] = thread;
+        return failure;
     }
 }

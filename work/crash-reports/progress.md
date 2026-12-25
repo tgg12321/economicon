@@ -1445,3 +1445,35 @@ is about a client rather than about serving, and nothing outside the server name
 is, so its report would name no packs and tick 0: peers write no run folder and `RunTheScenarioAsPeers` has no
 run to ask. And the thread a crashed `econ run` reports is "thread 2", because econ's main thread has no name;
 a game's host names its threads, so only econ's reads this way.
+
+## 2026-12-25 - T15: a fast test for the thread a report names
+
+The thread a crash report names was decided in two places - `ThreadItCameFrom` answered the thread a failure
+was marked with or nothing, and `Crashed` fell back to the thread that caught it with `raisedOn ?? caughtOn` -
+and neither could be asked without a process ending, so only the slow `SampleSceneCrashTests("simulation")`
+covered it. The decision is now one internal function, `CrashGuard.ThreadAReportNames(error, caughtOn)`,
+which answers the name the report gets; `Crashed` takes that one name and chooses nothing. Four fast tests
+over it: a failure the simulation thread marked and the frame caught is named "simulation"; an unmarked
+failure is named after the thread that caught it; a chunk that failed on a worker and was marked on its way
+up is named "job worker", the worker being nearer the failure; and a chunk that failed on the thread that made
+the call (thread 0) leaves the mark standing, since no worker was nearer.
+
+**Evidence.** `scripts/check.ps1` GREEN in 148.6s (build, fast tests, guard scan); no new "Notes for review"
+(the eleven listed are this branch's earlier ones, each already reasoned above). `CrashGuardTests` 11/11 in
+59ms. Each test was checked against its own revert: dropping the reading of the kept mark fails
+`ThreadAReportNames_ForAFailureTheThreadItCameFromMarked_IsThatThreadAndNotTheCatchingOne` and
+`..._ForAChunkThatFailedOnTheThreadThatCalled_IsTheMarkedThread` - the mutation that survived the whole fast
+check before this task - and making the worker branch unreachable fails
+`..._ForAChunkThatFailedOnAWorkerAndWasMarkedToo_IsTheWorker`.
+
+**Looked at, not only tested.** Crashed the sample for real on the simulation thread
+(`--capture ... --reports ... --crash simulation`) and read what it left with `econ report list --json` and
+`crash.json`: thread `simulation` at tick 2, although the frame is what caught the fault, with the error
+"Simulation failed at tick 2." Exit code 3 and one report in the folder, as before.
+
+**One project-file change, with its reason.** `src/Economicon.Core/Economicon.Core.csproj` makes its internals
+visible to `Economicon.Reports.Tests`: the thread a failing chunk ran on is kept on the exception under
+`JobScheduler.FailingThreadKey`, an internal constant of Core, and a test of which thread a report names has to
+mark a failure the way `ChunkCall` does. The alternative - running a real scheduler until a worker's chunk
+throws - is not deterministic (which thread runs which chunk is not fixed) and would be a flaky test on a PC
+the owner is gaming on.

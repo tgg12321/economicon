@@ -249,7 +249,7 @@ public sealed class CrashGuard : IDisposable
         {
             // The top of an engine thread: there is no caller above this to hand the error to, and letting
             // it out would end the process through the runtime with no report (see the remarks).
-            Crashed(error, NameOf(kind), ThreadItCameFrom(error));
+            Crashed(error, ThreadAReportNames(error, caughtOn: NameOf(kind)));
         }
     }
 
@@ -278,14 +278,15 @@ public sealed class CrashGuard : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The engine starts no such thread."),
     };
 
-    // The thread a failure really came from, where that is not the one that caught it: a chunk that threw on
-    // a worker has its failure thrown again on the thread that made the parallel call, and a thread that
-    // keeps its failure for another to find marks it with its own kind (ThreadAFailureCameFrom). A chunk's
-    // worker wins, being the nearest thread of the two to the failure.
-    private static string? ThreadItCameFrom(Exception error) =>
+    // The thread a report of this failure names, which is not always the one it was caught on. A chunk that
+    // threw on a worker has its failure thrown again on the thread that made the parallel call, and a thread
+    // that keeps its failure for another to find marks it with its own kind (ThreadAFailureCameFrom). A
+    // chunk's worker wins, being the nearest of the three to the failure; the thread that caught it is the
+    // answer only where nothing nearer is known.
+    internal static string ThreadAReportNames(Exception error, string caughtOn) =>
         JobScheduler.ThreadOfTheFailingChunk(error) > 0 ? NameOf(EngineThread.JobWorker)
         : ThreadAFailureCameFrom.Of(error) is { } kind ? NameOf(kind)
-        : null;
+        : caughtOn;
 
     // The backstop: the runtime raises this for an error that escaped a thread nobody wrapped - a mod's own
     // thread, a library's - and then ends the process itself, so the report has to be written here. It never
@@ -295,7 +296,7 @@ public sealed class CrashGuard : IDisposable
     {
         if (e.ExceptionObject is Exception error)
         {
-            Crashed(error, ThreadNowRunning(), ThreadItCameFrom(error));
+            Crashed(error, ThreadAReportNames(error, caughtOn: ThreadNowRunning()));
         }
     }
 
@@ -303,7 +304,7 @@ public sealed class CrashGuard : IDisposable
         Thread.CurrentThread.Name
         ?? FormattableString.Invariant($"thread {Environment.CurrentManagedThreadId}");
 
-    private void Crashed(Exception error, string caughtOn, string? raisedOn)
+    private void Crashed(Exception error, string thread)
     {
         if (Interlocked.Exchange(ref _reported, 1) != 0)
         {
@@ -316,7 +317,7 @@ public sealed class CrashGuard : IDisposable
 
         var say = Console.Error;
         LastWords.SayTheRunStoppedOn(say, error);
-        SayWhatBecameOfTheReport(say, error, raisedOn ?? caughtOn);
+        SayWhatBecameOfTheReport(say, error, thread);
         Environment.Exit(ExitCode);
     }
 

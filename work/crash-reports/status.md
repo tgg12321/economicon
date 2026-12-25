@@ -1,3 +1,3 @@
-**Now:** The engine's own tool now leaves a crash report too; one check left
+**Now:** A fast check now proves which thread a report blames; one timing check left
 **Health:** on-track
-**Updated:** 2026-12-25T01:20:55Z
+**Updated:** 2026-12-25T01:36:00Z
