@@ -876,6 +876,124 @@ jobs:
             ${{ runner.temp }}/sample-captures/sample-linux-x64-modded.*
           if-no-files-found: error
 
+  # The download itself: the game packed into a self-contained folder by the shared packing step, archived,
+  # expanded somewhere else, and started and played there with no .NET SDK on the path
+  # (work/m7-release-build/goal.md, *Three builds from CI* and *Each one runs*). Every other job of this
+  # workflow runs the game where the SDK that built it is still on the path and the project's own build
+  # folders are still beside it, so this is the only one that says anything about what a player gets.
+  release:
+    strategy:
+      # One system's failure hides no other's: a build that cannot start is a finding about that system.
+      fail-fast: false
+      matrix:
+        include: [{ os: windows-latest, system: win-x64, program: IdleGame.Run.exe, client: econ.exe }]
+    runs-on: ${{ matrix.os }}
+    # Two self-contained publishes, an archive of 90 MB and four runs of the game: about ten minutes. The
+    # limit only stops a job that hangs.
+    timeout-minutes: 60
+    defaults:
+      run:
+        # The same steps on every system this packs for, so a row added to the matrix needs no shell of its own.
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The shared packing step, handed the game's project and the system and nothing else: this job knows no
+      # more about this game than a game repo's own job would (work/m7-release-build/questions.md, A1). The
+      # project's whole path, because a relative one is read against the targets file's own folder and not the
+      # folder msbuild was started in.
+      - name: Pack the game
+        run: >
+          dotnet msbuild quality/Economicon.Pack.targets
+          -p:EconomiconPackProject="${{ github.workspace }}/samples/IdleGame.Run/IdleGame.Run.csproj"
+          -p:EconomiconPackSystem=${{ matrix.system }}
+          -p:EconomiconPackFolder="$env:RUNNER_TEMP/release"
+      # The client the driven play goes through, self-contained for the same reason the game is: the steps
+      # below have no SDK on the path, and a framework-dependent econ could not start there at all.
+      - name: Publish the control client
+        run: >
+          dotnet publish src/Economicon.Cli -c Release -r ${{ matrix.system }} --self-contained
+          -o "$env:RUNNER_TEMP/release-econ"
+      # What a player downloads and unpacks. The archive stays inside the job: the artifact upload zips the
+      # folder itself, so the owner unpacks once (the decision record in work/m7-release-build/progress.md,
+      # T1). tar and not Compress-Archive, because the same line has to carry the executable bit on the other
+      # two systems, which neither a zip nor a GitHub artifact does.
+      #
+      # Both tar steps run in the runner's temp folder and name nothing outside it, because a Windows runner
+      # may resolve tar to either the system's own or the one Git ships, and the second reads a path beginning
+      # with a drive letter as a machine to connect to.
+      - name: Archive the build
+        working-directory: ${{ runner.temp }}
+        run: tar -czf release.tar.gz -C release .
+      # Into a folder of its own, which must be empty: a build expanded over anything else would be read as
+      # carrying whatever was already there.
+      - name: Unpack the archive into an empty folder
+        working-directory: ${{ runner.temp }}
+        run: |
+          $null = New-Item -ItemType Directory -Force -Path unpacked
+          if (Get-ChildItem -LiteralPath unpacked -Force) {
+            throw "The folder the build is unpacked into already holds something."
+          }
+          tar -xzf release.tar.gz -C unpacked
+      # Everything after this step runs the way a player's machine does. The path the runner starts with
+      # cannot be filtered in one step's own env:, so the job's environment is what carries it; the folders
+      # that go are the ones a dotnet on the path was found in, and the step that starts the build refuses to
+      # run if one is within reach even so.
+      - name: Take the .NET SDK off the path
+        run: |
+          $sdkFolders = @(Get-Command dotnet -CommandType Application -All -ErrorAction SilentlyContinue |
+            ForEach-Object { Split-Path -Parent $_.Source })
+          $kept = $env:PATH -split [IO.Path]::PathSeparator | Where-Object { $_ -and $sdkFolders -notcontains $_ }
+          "PATH=$($kept -join [IO.Path]::PathSeparator)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "DOTNET_ROOT=" | Out-File -FilePath $env:GITHUB_ENV -Append
+      # The build started where the archive was expanded, which is what says the folder carries everything it
+      # needs: how big the download is and how long it took from being started to the frame it drew are
+      # printed here and left beside the driven runs.
+      - name: Start the unpacked build
+        run: >
+          pwsh -NoProfile -File .github/release-start.ps1
+          -Build "$env:RUNNER_TEMP/unpacked"
+          -Program "${{ matrix.program }}"
+          -Into "$env:RUNNER_TEMP/release-run"
+          -Saves "$env:RUNNER_TEMP/release-start-saves"
+          -PlayerFolder "$env:RUNNER_TEMP/release-start-player"
+      # The same three runs the gate drives on a built game, driven here on the unpacked build by the packed
+      # client: a new game played by widget ID, the slot it saved carried on by a program of its own, and the
+      # same slot played live to the tick the carried-on run was held at. The helper stops a run that hangs
+      # after five minutes; the step bound ends a job that never got that far.
+      - name: Play the unpacked build over the control API
+        timeout-minutes: 30
+        run: >
+          pwsh -NoProfile -File .github/idle-control.ps1
+          -Game "$env:RUNNER_TEMP/unpacked/${{ matrix.program }}"
+          -Econ "$env:RUNNER_TEMP/release-econ/${{ matrix.client }}"
+          -Into "$env:RUNNER_TEMP/release-run"
+          -RunFolder "$env:RUNNER_TEMP/release-runs"
+          -Saves "$env:RUNNER_TEMP/release-saves"
+          -PlayerFolder "$env:RUNNER_TEMP/release-player"
+      # The download the owner checks the goal with, uploaded after a failed run too: a build nobody can
+      # download is a goal item nobody can check. The folder and not the archive, so unpacking the artifact
+      # leaves a folder ready to run.
+      - name: Upload the build
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+      # The numbers the start printed and everything the driven runs left: a picture of the frame each run was
+      # holding, the report each printed, every request with the reply it got, and both streams. This is where
+      # a failure on a system the owner has no copy of is read.
+      - name: Upload what the release build played
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}-run
+          path: ${{ runner.temp }}/release-run
+          if-no-files-found: error
+
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.
   compare-trails:

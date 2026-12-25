@@ -137,3 +137,66 @@ Added after reading the diff: nothing proved that packing runs its own check - t
 `PackingAProjectWithNoEngineAndNoContent_NamesWhatThePlayerWouldBeMissing` packs a one-file program that is
 not a game (no engine beneath it, no content of its own) and asserts the step names the native library and
 the content it is missing; it is slow, and takes 2 s because the program is tiny.
+
+## 2026-12-25 - T2: the Windows build run in CI from an empty folder with no SDK
+
+The `release` job of `.github/workflows/ci.yml` packs the win-x64 build with the shared packing step, archives
+it, expands the archive into an empty folder, takes every folder a `dotnet` was found in off the job's path,
+and starts and plays the build there. `.github/release-start.ps1` is the step that starts it: it refuses to
+run at all while an SDK is reachable or `DOTNET_ROOT` is set, times a one-tick run of the program, and prints
+and writes the download's size and that time. The driven play is `.github/idle-control.ps1`, the same script
+the gate's three machines already use, handed the packed program and a self-contained `econ` instead of a
+runtime and two dlls - a new game by widget ID, a save, a restart, the save carried on, and the carried-on and
+live hashes compared. Both artifacts are uploaded after a failed run too: the build itself and everything the
+runs left.
+
+Evidence: `pwsh scripts/check.ps1` GREEN. `ReleaseBuildStepsTests` (9 fast tests over the job: the shared
+packing step and no publish of its own, an archive expanded into a folder it did not pack into, the SDK taken
+off the path before anything runs, the packed program played with a client that needs no SDK, no pipe out of
+either running step, both uploads after a failure, every system from the matrix) and `ReleaseStartTests` (4,
+slow because each starts pwsh: an SDK on the path refused before the folder is even read, `DOTNET_ROOT`
+refused, a folder the packing step never wrote, a build whose program is missing).
+
+Looked at it myself, the whole job by hand on this PC with the SDK folder taken off `PATH` and `DOTNET_ROOT`
+emptied: packed, archived to 37.2 MB, expanded into an empty folder (263 files), published `econ` self-
+contained, and then `release-start.ps1` printed "The win-x64 build of version 1.0.0 is 86.7 MB in 262 files"
+and "It took 6.19 seconds from being started to the frame it drew, on direct3d12", writing
+`{"system":"win-x64","version":"1.0.0","files":262,"bytes":90925053,"startupSeconds":6.19,"frames":9,"tick":6}`.
+`idle-control.ps1` then played the unpacked build through: the workshop bought at tick 726, the played run to
+tick 1428, the saved slot carried on to tick 2682, and the carried-on and live runs hashing alike at
+`06ff6c2ece2d9244`. Both scripts exited 0 with no SDK anywhere in reach.
+
+Two bugs the hand run caught, neither of which any test would have:
+- MSBuild reads a relative `EconomiconPackProject` against the targets file's own folder, not the folder
+  msbuild was started in, so the obvious `-p:EconomiconPackProject=samples/...` fails with the project sitting
+  right where it says. The step now passes `${{ github.workspace }}/samples/...`, and a test holds it to that.
+- A Windows runner may resolve `tar` to the system's own or to the one Git ships, and the second reads
+  `C:\...` as a machine to connect to. Both tar steps run in the runner's temp folder and name nothing outside
+  it, which both tars read alike.
+
+Chose a one-tick run over a field in the game's own report for the start-up time: the game draws its first
+frame before its world can reach tick one, so that run is the program started, its content loaded, its device
+made and a frame drawn; a report field would have cost the sample game's declared public API and every place
+its report is built, for a number only CI reads.
+
+Chose the job's environment over one step's `env:` for taking the SDK off the path: a step's own `env:` cannot
+be computed from the path the runner starts with, and the start script refuses loudly if an SDK is in reach
+even so, which is the check the goal item asks for rather than the filter.
+
+The job runs on every pull request, push to main, nightly and dispatch, as the rest of this workflow does, for
+one system and about ten minutes. goal.md's *Risks* asks for main and nightly only if the three-system packing
+costs more than a few minutes per push; T5 decides that when it adds the other two rows to the matrix.
+
+Notes for review added by this change: `.github/workflows/ci.yml` and `.github/release-start.ps1` (both CI,
+marked `open`) - the job and the script this task is, which goal.md's *Risks* says to keep out of `scripts/`.
+
+One red check to watch: of four runs of `scripts/check.ps1` over exactly this change, the second came back
+RED and the other three GREEN, and its reason was not captured before the run's results folder was removed.
+Nothing in the repo changed between that run and the greens around it, and the PC was 54 to 69 per cent busy
+with the owner's own programs through all of them. Worth watching rather than explained; if it comes back,
+capture the whole output.
+
+Follow-ups noticed, not done here: the packing step could resolve a relative `EconomiconPackProject` against
+`$(MSBuildStartupDirectory)`, which would spare every caller the trap above (T8 packs a second project and
+will meet it); `release-start.ps1` names the program it starts, which `release.json` could carry instead so a
+packed folder said what to double-click.

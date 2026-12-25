@@ -35,7 +35,7 @@
         "A test over the workflow asserts the pack, unpack, no-SDK and driven-play steps of that job"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
