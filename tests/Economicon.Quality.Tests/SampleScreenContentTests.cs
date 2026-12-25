@@ -37,9 +37,10 @@ public class SampleScreenContentTests
     /// <summary>A run draws a handful of frames in about a second; half a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(30));
 
-    // The pack the sample screen is made of. Its layout file is the screen, so a run that reports the screen
-    // reported a screen read from this pack.
-    private static readonly string[] TheScreensOwnPacks = ["samplescreen"];
+    // The packs the sample screen is made of, in load order: the engine's own navigation keys, which ship as
+    // an ordinary data pack so the screen can be walked by the keyboard, and the screen's own pack, whose
+    // layout file is the screen - so a run that reports the screen reported a screen read from that pack.
+    private static readonly string[] TheScreensOwnPacks = ["economicon.ui", "samplescreen"];
 
     // The sample screen's pack as it is beside a built program: this test project references the program, so
     // the pack reached this folder the same way it reaches the program's own.
@@ -105,6 +106,10 @@ public class SampleScreenContentTests
                     screen.GetProperty("host").GetProperty("hostFrame").GetInt64(),
                     Is.GreaterThanOrEqualTo(CaptureFrames),
                     "the host's own report of what the frames cost did not come through");
+                Assert.That(
+                    screen.GetProperty("takesTheWindowsInput").GetBoolean(),
+                    Is.False,
+                    "a run drawing a picture reported a pointer and a keyboard reaching the screen");
                 Assert.That(screen.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));
                 Assert.That(screen.GetProperty("height").GetInt32(), Is.EqualTo(CaptureHeight));
                 Assert.That(File.Exists(picture), Is.True, "the run wrote no picture");
@@ -149,6 +154,13 @@ public class SampleScreenContentTests
                     screen.GetProperty("capture").ValueKind,
                     Is.EqualTo(JsonValueKind.Null),
                     "a windowed run wrote a picture");
+
+                // The bug this catches: a window a person could sit at whose mouse and keyboard never reach
+                // the screen, which no picture and no report of what was drawn would show.
+                Assert.That(
+                    screen.GetProperty("takesTheWindowsInput").GetBoolean(),
+                    Is.True,
+                    "the window's own input does not reach the screen");
             });
         }
         finally

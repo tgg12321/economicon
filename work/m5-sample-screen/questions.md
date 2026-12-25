@@ -277,3 +277,39 @@ hold spins rather than sleeps, because sleeping is banned here (`quality/BannedS
 before the run's own wait starts, so lateness asked for on purpose never eats the wait budget.
 **To change it later:** one option in `SampleScreenArguments`, one method in `SampleScreenRun` and the slow
 test that uses it. Nothing in the engine, no pack and no committed picture depends on it.
+
+## A11 (T12, 2026-12-25): The engine's navigation keys load as a pack beside the sample's own
+**Question:** The screen is walked by the keyboard only where something says which key means what. Where do
+those keys come from for a sample whose packs, until now, were its own screen and its data mod?
+**Options:**
+- *The engine's navigation pack, named in the sample's load order* (chosen). `packs/economicon.ui` ships the
+  engine's own moves and edits as an ordinary data pack with no code in it, which is exactly how the idle game
+  on `main` takes them (`samples/IdleGame.Run/IdleGameRun.cs`, `TheNavigationRootUnder`). It travels beside the
+  program through the presentation project, as the data mod's files already do, and sits first in the order,
+  under everything, so the sample's own packs and a player's rebinding both land over it.
+- *Keys written in the sample's C#*. Nothing to copy or ship, but then no mod and no player could move a key,
+  and the engine's own rule is that no file it ships names one of these keys in code.
+- *A keys pack of the sample's own*. The sample would then declare moves the engine already declares, and a
+  pack of its own saying the same thing twice is content a mod would have to patch in two places.
+**Chosen:** the engine's pack. It is the one path a game has, it needed no new content, and the picture it
+draws is unchanged: this PC's full HD capture is `0cce79f0...3c09a64d` with the pack loaded, byte for byte the
+hash T13 recorded without it, because the pack declares keys and nothing that is drawn.
+**To change it later:** one folder in `SampleScreenPacks.RootsFor`, one ID in `LoadOrderFor`, the copy in
+`SampleScreen.Presentation.csproj`, and the three expectations of the loaded pack list.
+
+## A12 (T12, 2026-12-25): The window's keys are read into the load's own bindings, not the host's
+**Question:** The engine's connection from a window to a screen reads a player's bindings, and a game usually
+hands it the host's. The sample reads its content before it builds its host, because a screen name no pack
+publishes must be refused before a machine that can make no device reports rendering as what failed. Which
+bindings does the connection get?
+**Options:**
+- *The bindings the load read, built beside the screens* (chosen). One content load reads the keys, the look
+  and the screens together, as every other stage of this run does, and the order of the run is unchanged. The
+  sample keeps no player settings, so the host's own bindings hold nothing and refuse a rebinding anyway.
+- *The host's bindings, with the host built first*. What a game with a settings screen does, and what the idle
+  game does. It would move the screen-name check behind the host, so a machine with no graphics device would
+  report rendering as what failed and hide a mistake in the command line, which T1 deliberately put first.
+**Chosen:** the load's own bindings. It keeps the run's order and its failure messages as they are, and it
+costs nothing a run of this sample can reach, because this sample has no settings screen and no player file.
+**To change it later:** build the host before `WhatThePacksSay` and pass `host.Bindings` to it, which is two
+lines and a reordering; nothing in the engine and no pack changes.

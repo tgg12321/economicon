@@ -1,3 +1,3 @@
-**Now:** Building the last step: a real mouse and keyboard on the shown screen
+**Now:** The screen answers a real mouse and keyboard; all 13 steps done, the full check runs next
 **Health:** on-track
-**Updated:** 2026-12-25T19:10:00Z
+**Updated:** 2026-12-25T20:15:00Z

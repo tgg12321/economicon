@@ -1946,3 +1946,105 @@ opening mechanism, then set `ScreenInput` for the shown window), and `finish-goa
   when that connection is cut.
 - On main since: a closing renderer waits for meshes in preparation, builds are capped at eight helpers, and a text that
   gains a character takes no memory in a frame.
+
+## 2026-12-25 - T12: a person uses the shown screen with a real mouse and keyboard
+
+**`origin/main` is merged in, main's design kept.** The branch was 143 commits behind. All 13 conflicts were
+resolved to main's side wherever both branches had built the same thing, and this goal's own additions were
+carried onto it:
+
+- **A button that opens a screen.** Both sides had built it. Main's names are kept throughout
+  (`WidgetType.ScreenOpenedBy`, which both sides had already called `WidgetTree.ScreenOpenedBy` on the tree);
+  this goal's `WidgetType.ScreenItOpens` and its duplicate `WidgetTree.ScreenOpenedBy` are gone, and so is its
+  `ReportAKindNoPressReaches`, replaced by main's `ReportAKindThatOpensNoScreen` with main's wording. The
+  sample already read the screen off the button through `WidgetTree.ScreenOpenedBy`
+  (`samples/SampleScreen.Presentation/ScreenView.cs`), so nothing of the sample's own remains - T12's third
+  item.
+- **Kept of ours, because main has none of it and the pack needs it:** `WidgetType.CanBeTurnedOff`,
+  `ButtonType`'s `Enabled` from `WidgetDef.TurnedOff`, and the loader's
+  `ReportAWidgetThatCannotBeTurnedOff`. The sample's layout turns a button off
+  (`samples/SampleScreenPack/pack/defs/screens.json:75`), which T3 built and T7's pictures show.
+- **Both sides' lines kept where both belong:** every capture, comparison and upload step of `ci.yml` beside
+  the idle game's own; the sample screen's two projects beside the idle game's in
+  `PresentationArchitectureTests` and in the Quality tests' project; `WidgetTree.Drawing`'s
+  `ThrowIfWaitingToBeBound()` before `RowsDrawn = 0`.
+- **`CaptureClockTests`** took main's rewrite of the real-time test: it holds the clock to having moved and to
+  having taken real time to move, with no upper bound at all, where ours bounded the stretch between two
+  readings. Main's is the one that cannot be made flaky by a busy PC, which is the machine this runs on.
+- **`PublicAPI.Unshipped.txt`** is the union of both sides minus `ScreenItOpens`, less three lines main's
+  version carried that this goal's code has widened (`UiFrameReport`'s rows, `PresentationSwitch.Begin`'s
+  screens).
+- **The merge made one test fail, and it was right to.** Main's `ContentValidateLayoutPackTests` sweeps every
+  committed layout pack under `samplepacks`, and this goal's base pack and data mod are two of them now. The
+  base pack is listed there like any other. The data mod could not be: it is a pack of files alone, which no
+  test file but its own may name (`Economicon.Quality.Tests/SamplePackNamesTests`). So the sweep now leaves out
+  a sample pack with no project of its own, read off the checkout and named nowhere, and the mod is held to the
+  same verb in `tests/Economicon.Cli.Tests/SampleScreenModPackValidateTests.cs` - the shape this repo already
+  uses for `SampleDataMod`. `tests/Economicon.Cli.Tests/Checkout.cs` finds the checkout the way
+  `Economicon.Quality.Tests/Worktree.cs` does.
+
+**The window's input reaches the screen, over the engine's own connection and nothing else.** A windowed run
+builds one `WindowInput` (`samples/SampleScreen.Run/WindowInput.cs`, 85 lines), which is an `ScreenInput` and
+two things the engine leaves to a screen's owner: hand the frame's input over, and run what a press asked the
+game for between frames. What a press asks for is `ScreenView.Press(widget)`, which is what `Click(id, ...)`
+already did, so a press by pointer, by key and by widget ID all do one thing. The screen is laid out once
+before the first frame, which `ScreenInput` asks its owner to see to. A picture and a driven run build none of
+this: a pointer reported into a picture would hover whatever the window says it sits over before any mouse has
+moved, and no reference picture may depend on that.
+
+**The keys come from the engine's pack** (decision A11): `packs/economicon.ui` is first in the sample's load
+order, its `InputBindingDef` type is registered beside the presentation def types, and a windowed run reads it
+into bindings of its own (decision A12). The capture this PC draws is unchanged by it, byte for byte.
+
+**An agent can see the connection** (`.claude/rules/visibility.md`): the report says
+`"takesTheWindowsInput": true` for a windowed run and `false` for a picture or a driven one. Without it a
+window a person could sit at whose input reached nothing would read exactly like one that worked.
+
+**Evidence.**
+- `scripts/check.ps1` GREEN in 223.9s.
+- `SampleScreenWindowInputTests` (7 fast tests, `tests/SampleScreen.Run.Tests`): chooses the second tab by
+  clicking its header's own pixels, sorts the table by clicking a header's pixels, scrolls it with the wheel,
+  gives the step button's command by clicking its pixels, types into the field after clicking it, gives the
+  step button the keyboard with the key the packs bind to the next-widget move, and presses it with the key
+  they bind to activate. Nothing names a widget to the screen: every press is a position in the window's own
+  pixels and every key is a key, read off the loaded bindings rather than written down.
+  **All 7 go red when the connection is cut:** with `WhatTheScreenTookOfTheWindowsInput` returning a default
+  `TakenInput` instead of handing the frame to `ScreenInput`, 7 failed and 0 passed.
+- `SampleScreenProgram_BehindAHiddenWindow_DrawsTheScreenAndExitsZero` (slow,
+  `tests/Economicon.Quality.Tests`): the program really started with `--window` reports the connection set.
+  The capture test beside it reports it unset.
+- `tests/SampleScreen.Run.Tests`: 130 tests green. `SampleScreenControlTests` (slow): 2 green, so the control
+  API's own click by widget ID still gives its command through the same press.
+- `tests/Economicon.Cli.Tests` `ContentValidateLayoutPackTests` + `SampleScreenModPackValidateTests`: 13 green.
+
+**No automated test shows or focuses a window** - T12's fourth item. The fast tests make
+`new App(createGpuDevice: false)` and `new Window(..., visible: false, focusable: false)`: real SDL events, no
+graphics device, nothing on screen. The windowed program run is `--window` without `--show`, which the host
+already builds hidden and unfocusable.
+
+**What was looked at, not only the tests.** Three runs of the program, each read as JSON:
+`--window --tick 3 --size 640x360` reports packs `economicon.ui, samplescreen`, screen `samplescreen:main`, 16
+widgets and `takesTheWindowsInput: true`; the same with `--capture` reports the same packs and `false`; the
+same with `--variant modded` reports `economicon.ui, samplescreen, samplescreen.mod` and 18 widgets, so the
+data mod still lands on top. The full HD capture was taken and its sha256 is
+`0cce79f0d0a2db3f5dcd4a4967ef6b703b54044fb4287c2b3247153b3c09a64d`, the same hash T13 recorded for this PC,
+and against the committed `screen-windows-x64-fullhd.png` the comparator reports `1368 of 2073600 pixels
+differ, largest channel difference 1` - the antialiasing-only difference T10 recorded for this PC against a
+reference the hosted runner drew in software, unchanged. A framework-dependent publish was taken and carries
+`samples/economicon.ui/defs/navigation.json`, so the keys travel with the build games ship as.
+
+**Notes for review this change added:**
+- `tests : test removed or renamed: Take_ALineChartHoldingPoints_ReportsItsSeriesAndThePointsTheyHoldBetweenThem`
+  - renamed by this goal (T5) to `Take_ALineChartHoldingPointsItHasNotDrawnYet_...`, which says which of the
+  two chart states it is about; the note appeared once the merge made `main` the base it is compared against.
+- The CI, settings, golden and declared-API files the check lists as changed are the merge bringing `main`'s
+  own versions of them in, plus this task's three declared-API lines
+  (`SampleScreenPacks.NavigationPackId`, `NavigationPackIn`, `ScreenView.Press`).
+
+**Follow-ups noticed** (not tasks):
+- `Economicon.Audio.Tests.MusicTrackTests.Ready_OverATrackFarLongerThanItsRing_HoldsItsRingRatherThanTheTrack`
+  failed once in a gate run on this PC while other programs used 71% of it, and passed on its own and in the
+  next gate run. It is main's test over main's code, untouched here; its measurement looks sensitive to a busy
+  machine. Worth a look in the engine, not in this goal.
+- A game with a settings screen wants the host's own bindings behind the connection rather than the load's
+  (A12). The sample has no settings screen, so nothing here reaches it.
