@@ -1,3 +1,3 @@
-**Now:** The sample has a number you can change from the panel; the speed check is the last step
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-25T07:05:00Z
+**Updated:** 2026-12-25T08:05:00Z
