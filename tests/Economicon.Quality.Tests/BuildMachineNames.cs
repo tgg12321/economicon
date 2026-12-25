@@ -17,25 +17,47 @@ internal static class BuildMachineNames
     private static readonly Encoding[] AsWritten = [Encoding.UTF8, Encoding.Unicode];
 
     /// <summary>
-    /// The name this repository signs its own work with. Every build carries it on purpose, in the same
-    /// words on every machine, so it is not the logged-in name even where the two read alike. Read from the
-    /// repository rather than written down a second time here.
-    /// </summary>
-    private static readonly string TheAuthor = DeclaredAuthor();
-
-    /// <summary>
     /// Every file under <paramref name="folder"/> that names the machine it was packed on, as
     /// "&lt;file&gt;: &lt;what it names&gt;". Empty is a build that could have come from anywhere.
     /// </summary>
     internal static IReadOnlyList<string> NamedUnder(string folder) =>
-        [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
-            .SelectMany(file => NamedIn(File.ReadAllBytes(file))
+        NamedUnder(folder, Environment.UserName);
+
+    /// <summary>
+    /// The same, reading <paramref name="login"/> as the account that packed, so a test can scan a real
+    /// build for the account name a machine other than this one would have been packed by.
+    /// </summary>
+    internal static IReadOnlyList<string> NamedUnder(string folder, string login) =>
+        [.. WhatThePublishWrote(folder)
+            .SelectMany(file => NamedIn(File.ReadAllBytes(file), login)
                 .Select(name => $"{Path.GetRelativePath(folder, file).Replace('\\', '/')}: {name}"))];
 
-    private static string[] NamedIn(byte[] bytes) => [.. Names().Where(name => Holds(bytes, name))];
+    /// <summary>
+    /// The files of the build this machine's compiler and the packing step wrote, which are the only ones a
+    /// name of this machine can have reached: the publish copies a package's assemblies and native libraries
+    /// byte for byte out of the package cache, so they hold the same bytes whoever packs. What they do hold
+    /// is the machine the package itself was built on - the library .NET ships its regular expressions in
+    /// names a field <c>_runner</c>, and SDL3-CS carries <c>/home/runner/work/SDL3-CS</c>, the hosted runner
+    /// that built it - which is nothing this build can fix and nothing it leaks.
+    /// </summary>
+    internal static IEnumerable<string> WhatThePublishWrote(string folder)
+    {
+        var dependencies = ShippedDependencies.Of(folder);
+        return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Where(file => !dependencies.APackageBrought(Path.GetFileName(file)));
+    }
 
-    private static IEnumerable<string> Names() =>
-        [Worktree.Root, Environment.UserName, Environment.MachineName];
+    private static string[] NamedIn(byte[] bytes, string login) =>
+        [.. Names(login).Where(name => Holds(bytes, name))];
+
+    /// <summary>
+    /// The account name is looked for as a folder of its own, between separators, and not as a bare word:
+    /// every leak of it is a path through a folder it names - the home folder, or the checkout under it -
+    /// while the word on its own is an ordinary identifier that an account called <c>runner</c> or
+    /// <c>build</c> would find in half of what a build ships.
+    /// </summary>
+    private static IEnumerable<string> Names(string login) =>
+        [Worktree.Root, Environment.MachineName, $"/{login}/"];
 
     /// <summary>
     /// Whether <paramref name="bytes"/> holds <paramref name="name"/> however it was written: in either
@@ -44,7 +66,7 @@ internal static class BuildMachineNames
     /// </summary>
     private static bool Holds(byte[] bytes, string name) =>
         Separations(name).Any(written => AsWritten.Any(
-            encoding => Holds(bytes, encoding.GetBytes(written), encoding.GetBytes(TheAuthor))));
+            encoding => bytes.AsSpan().IndexOf(encoding.GetBytes(written)) >= 0));
 
     private static IEnumerable<string> Separations(string name) =>
         new[]
@@ -53,54 +75,4 @@ internal static class BuildMachineNames
             name.Replace('/', '\\'),
             name.Replace('/', '\\').Replace("\\", @"\\", StringComparison.Ordinal),
         }.Distinct(StringComparer.Ordinal);
-
-    // A hit the author's name covers is the signature, not the machine: the two read alike when the person
-    // logged in is the person the work is signed by, so every hit is read in the text around it.
-    private static bool Holds(byte[] bytes, byte[] needle, byte[] author)
-    {
-        var from = 0;
-        while (from <= bytes.Length - needle.Length)
-        {
-            var at = bytes.AsSpan(from).IndexOf(needle);
-            if (at < 0)
-            {
-                return false;
-            }
-
-            at += from;
-            if (!CoveredBy(author, bytes, at, needle.Length))
-            {
-                return true;
-            }
-
-            from = at + 1;
-        }
-
-        return false;
-    }
-
-    private static bool CoveredBy(byte[] author, byte[] bytes, int at, int length)
-    {
-        if (author.Length < length)
-        {
-            return false;
-        }
-
-        var from = Math.Max(0, at + length - author.Length);
-        var until = Math.Min(bytes.Length, at + author.Length);
-        return bytes.AsSpan(from, until - from).IndexOf(author) >= 0;
-    }
-
-    private static string DeclaredAuthor()
-    {
-        const string Opening = "<Authors>";
-        const string Closing = "</Authors>";
-        var props = File.ReadAllText(Path.Combine(Worktree.Root, "Directory.Build.props"));
-        var from = props.IndexOf(Opening, StringComparison.Ordinal);
-        var until = props.IndexOf(Closing, StringComparison.Ordinal);
-        return from >= 0 && until > from
-            ? props[(from + Opening.Length)..until]
-            : throw new InvalidOperationException(
-                "Directory.Build.props declares no Authors to tell a signature from a logged-in name.");
-    }
 }

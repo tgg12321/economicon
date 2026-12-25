@@ -823,3 +823,91 @@ without referencing the game's program, which the Quality tests do not do; and t
 fixtures that build this repository (`DesktopOnlySdlRuntimesTests`, which builds `econ` for three systems,
 and `PublicApiGateTests`, which runs a whole nested check) are still parallel with each other, which is what
 the tier survived before this goal and what it survives now.
+
+## 2026-12-25 - T10: the leak scan reads what this machine wrote, and the account name as a folder
+
+The scan over a packed build (`tests/Economicon.Quality.Tests/BuildMachineNames.cs`) read the account name as
+a bare word over every one of the 264 files a build ships. On a hosted Linux or macOS runner that word is
+`runner`, and two of the files hold it: `System.Text.RegularExpressions.dll` names a field `_runner`, and
+SDL3-CS carries `/home/runner/work/SDL3-CS/SDL3-CS`, the path of the hosted runner that built *that package*.
+Two false hits, and the Quality tier is `-Full` on `ubuntu-latest` on every push and on `macos-latest`
+nightly, so the goal's "green on all three systems" could not hold. Both were read out of the real files
+first (`ppy.sdl3-cs/2026.1002.1/lib/net8.0/SDL3-CS.dll` and
+`microsoft.netcore.app.runtime.win-x64/10.0.16/.../System.Text.RegularExpressions.dll`), not taken from the
+review on trust.
+
+The needle changed shape twice over, because the two hits are two different mistakes:
+
+- **It reads only what this build wrote.** The publish copies a package's assemblies and native libraries
+  byte for byte out of the package cache, so those files hold the same bytes whoever packs and cannot have
+  reached a name of this machine; what they do hold is the machine that built the package, which is nothing
+  this build can fix. `WhatThePublishWrote` drops them, by asking the build's own dependency file which
+  dependency brought each file - the same reading the licence check already does, now in
+  `ShippedDependencies` so both use one copy of it. Over a real pack that is 68 of 264 files: the 13 engine
+  assemblies and their documentation, the game's three, the program, the report, the readme, the licence
+  texts and the five content packs. The 196 it no longer opens are the .NET runtime and the libraries.
+- **The account name is a folder, not a word.** `Names` looks for `/<account>/` between separators (in both
+  encodings, and with the separator written the three ways `Separations` already covered), because every leak
+  of an account name is a path through a folder it names. `_runner` is not that, and neither is any of the
+  ordinary identifiers an account called `runner` or `build` would otherwise find.
+
+The author's name is no longer a special case. It was one because the bare word `Trenton` hit the company
+name every assembly carries on purpose; `/Trenton/` does not, so `DeclaredAuthor`, `CoveredBy` and the
+hit-by-hit scan that read around each match are gone (37 lines). This makes the scan stricter, not looser: it
+no longer accepts any hit.
+
+What the scan still catches, each as a test that is red without the fix it covers
+(`tests/Economicon.Quality.Tests/BuildMachineNamesTests.cs`, fast, 6 tests, 137 ms):
+
+- `NamedUnder_AnAssemblyHoldingThePathOfItsOwnSymbolFile_NamesThatFile` and
+  `NamedUnder_ASymbolFilesSourceLinkMapOfTheCheckout_NamesThatFile`: the two leaks T3 found, in the shapes it
+  found them in - the debug directory's path to the symbol file, and the source-link map with its separators
+  doubled the way JSON writes them. Both name the file they are in.
+- `NamedUnder_APathThroughTheHomeFolderOfTheAccountThatPacked_NamesThatFile`: a path through the home folder
+  with nothing of the checkout in it, which is what the account-name needle alone catches (the package cache
+  the compiler read).
+- `NamedUnder_TheAccountNameAsAWordInsideAnAssembly_NamesNothing` and
+  `NamedUnder_APathInsideAFileAPackageBrought_NamesNothing`: the two false hits, one per half of the fix.
+  Each half was proved load-bearing by reverting it and running the six: the bare-word needle reddens the
+  first of these and the home-folder test; dropping the file filter reddens the second.
+- `NamedUnder_TheCheckoutWrittenAsTwoBytesACharacter_NamesThatFile`: the Windows version resource's encoding,
+  which is what the first version of this scan was still red on after the plain-text hits were gone.
+
+Over the real packed build (`PackedGameTests.APackedWindowsBuild`, 15 tests green):
+`ThePackedFolder_NamesNothingOfAHostedRunnerAsTheAccountThatPackedIt` scans the whole pack as if the account
+were `runner` - the probe the review asked for, green where it was two hits - and
+`TheScan_ReadsWhatThisMachineCompiled_AndNotTheCopiesOfAPackage` holds the file filter to naming
+`Economicon.Core.dll` and `IdleGame.Run.exe` and not the runtime or `SDL3.dll`, because a filter that
+excluded everything would pass the leak scan silently.
+
+Looked at it myself rather than only at the tests: packed the idle game by hand into `tmp/` and listed the 68
+files the scan now reads (above), then read the bytes of `Economicon.Core.dll` out of that pack and out of an
+ordinary build of the same project. The packed one holds neither the checkout path nor the account folder;
+the ordinary one holds both. That is the needle matching a real leak and a real build in the same pair of
+files.
+
+Evidence: `pwsh -NoProfile -File scripts/check.ps1` GREEN in 399.1s (other programs used 67% of this PC).
+`dotnet test tests/Economicon.Quality.Tests --filter` over the scan, the packed fixture and the licence
+tests: `Passed! - Failed: 0, Passed: 26`.
+
+No settings, CI, golden or public-API file changed, so this task adds no "Notes for review" line.
+
+Chose one shared `ShippedDependencies` over reading the dependency file a second time in the scan: the
+licence check already reads it, and two readers of one file shape is the near-duplicate the code rules name.
+Nothing about its behaviour changed - the licence tests pass unchanged - and `ShippedLicences` now holds only
+what licences are about.
+
+Follow-ups noticed, not done here:
+
+- The scan matches a package's files by name alone, so a file the build itself wrote under the name of one a
+  package brought would be skipped. Nothing in the repo writes such a file.
+- `quality/Economicon.Pack.targets` resolves a relative `EconomiconPackFolder` against its own folder, not
+  the working directory: packing by hand with a relative folder published into `samples/IdleGame.Run/tmp/`,
+  where a second copy of the sample packs read as a duplicate pack ID and reddened `CommittedPackTests`. The
+  tests always pass an absolute path. A relative one could be refused by name, or
+  `CommittedPackTests.IsNotCommitted` could skip any `tmp/` folder and not only the repository's own.
+- The fast tier failed once at the start of this session on
+  `MixerMusicTests.Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers` (405048 bytes
+  held against a 262144 bound) while other programs used 77% of this PC, and passed on its own and in the two
+  later full runs. An allocation bound that moves with what else the PC is doing is worth a look, in the audio
+  goal rather than this one.

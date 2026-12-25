@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text.Json;
-
 namespace Economicon.Quality.Tests;
 
 /// <summary>
@@ -31,13 +29,13 @@ internal static class ShippedLicences
     /// </summary>
     internal static IReadOnlyList<string> UncoveredUnder(string build)
     {
-        var brought = BroughtBy(build, out var theRuntime);
+        var dependencies = ShippedDependencies.Of(build);
         return
         [
             .. Directory.EnumerateFiles(build, "*", SearchOption.AllDirectories)
                 .Where(file => Binaries.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
                 .Select(file => (File: Path.GetRelativePath(build, file).Replace('\\', '/'),
-                                 Missing: MissingFor(build, brought, theRuntime, Path.GetFileName(file))))
+                                 Missing: MissingFor(build, dependencies, Path.GetFileName(file))))
                 .Where(uncovered => uncovered.Missing is not null)
                 .Select(uncovered => $"{uncovered.File}: {uncovered.Missing}"),
         ];
@@ -49,11 +47,10 @@ internal static class ShippedLicences
     /// apphost renamed to the game: it needs the licence of the repository's own code, whose program it
     /// became, and the .NET runtime's, whose file it is.
     /// </summary>
-    private static string? MissingFor(
-        string build, Dictionary<string, string?> brought, string theRuntime, string binary) =>
-        brought.TryGetValue(binary, out var dependency)
+    private static string? MissingFor(string build, ShippedDependencies dependencies, string binary) =>
+        dependencies.TryWhatBrought(binary, out var dependency)
             ? dependency is null ? MissingOwnLicence(build) : MissingRecord(build, dependency)
-            : MissingOwnLicence(build) ?? MissingRecord(build, theRuntime);
+            : MissingOwnLicence(build) ?? MissingRecord(build, dependencies.TheRuntime);
 
     private static string? MissingOwnLicence(string build) =>
         Holds(Path.Combine(build, Folder, OwnLicence))
@@ -69,80 +66,4 @@ internal static class ShippedLicences
     }
 
     private static bool Holds(string file) => File.Exists(file) && new FileInfo(file).Length > 0;
-
-    /// <summary>
-    /// Every assembly and native library the build's dependency file names, against the dependency that
-    /// brought it: the name of its package, or null for the build's own projects. <paramref name="theRuntime"/>
-    /// comes back as the name the .NET runtime is recorded under, which is the licence of the program file.
-    /// </summary>
-    private static Dictionary<string, string?> BroughtBy(string build, out string theRuntime)
-    {
-        var deps = Directory.EnumerateFiles(build, "*.deps.json").Single();
-        using var document = JsonDocument.Parse(File.ReadAllText(deps));
-        var libraries = document.RootElement.GetProperty("libraries");
-        var brought = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        var system = SystemOf(build);
-        theRuntime = "";
-
-        foreach (var target in document.RootElement.GetProperty("targets").EnumerateObject())
-        {
-            foreach (var library in target.Value.EnumerateObject())
-            {
-                var type = TypeOf(libraries, library.Name);
-                var dependency = string.Equals(type, "project", StringComparison.Ordinal)
-                    ? null
-                    : RecordedAs(library.Name, system);
-                if (string.Equals(type, "runtimepack", StringComparison.Ordinal))
-                {
-                    theRuntime = dependency!;
-                }
-
-                foreach (var file in FilesOf(library.Value))
-                {
-                    brought[file] = dependency;
-                }
-            }
-        }
-
-        return brought;
-    }
-
-    private static string? TypeOf(JsonElement libraries, string library) =>
-        libraries.TryGetProperty(library, out var entry) ? entry.GetProperty("type").GetString() : null;
-
-    /// <summary>
-    /// The folder a dependency's licence is recorded under: its package name, without the version the
-    /// dependency file appends, without the "runtimepack" the runtime's entry is prefixed with, and without
-    /// the system a per-system package is named after, because one licence covers every system's build.
-    /// </summary>
-    private static string RecordedAs(string library, string system)
-    {
-        var name = library.Split('/')[0];
-        name = name.StartsWith("runtimepack.", StringComparison.Ordinal) ? name["runtimepack.".Length..] : name;
-        return name.EndsWith($".{system}", StringComparison.OrdinalIgnoreCase)
-            ? name[..^(system.Length + 1)]
-            : name;
-    }
-
-    private static string SystemOf(string build)
-    {
-        using var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(build, "release.json")));
-        return report.RootElement.GetProperty("system").GetString()!;
-    }
-
-    private static IEnumerable<string> FilesOf(JsonElement library)
-    {
-        foreach (var section in new[] { "runtime", "native" })
-        {
-            if (!library.TryGetProperty(section, out var files))
-            {
-                continue;
-            }
-
-            foreach (var file in files.EnumerateObject())
-            {
-                yield return Path.GetFileName(file.Name.Replace('\\', '/'));
-            }
-        }
-    }
 }

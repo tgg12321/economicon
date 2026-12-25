@@ -175,7 +175,7 @@ public class PackedGameTests
 
         /// <summary>
         /// A download tells nobody where it was built: not the folder it came out of, not who was logged in
-        /// there, not what the machine is called. Every file of the build is read, because the paths the
+        /// there, not what the machine is called. Every file the publish wrote is read, because the paths the
         /// compiler stores sit inside the assemblies and not in any file a list of names would single out.
         /// </summary>
         [Test]
@@ -184,6 +184,40 @@ public class PackedGameTests
             var named = BuildMachineNames.NamedUnder(_folder.Root);
 
             Assert.That(named, Is.Empty, string.Join(Environment.NewLine, named));
+        }
+
+        /// <summary>
+        /// The same build read as if the account that packed it were the one a hosted Linux or macOS runner
+        /// is logged in as, which is what the Quality job and the nightly macOS check pack under. A scan
+        /// that read the account name as a bare word found it twice in files the publish only copied.
+        /// </summary>
+        [Test]
+        public void ThePackedFolder_NamesNothingOfAHostedRunnerAsTheAccountThatPackedIt()
+        {
+            var named = BuildMachineNames.NamedUnder(_folder.Root, "runner");
+
+            Assert.That(named, Is.Empty, string.Join(Environment.NewLine, named));
+        }
+
+        /// <summary>
+        /// What that scan reads: the assemblies this machine compiled and the program the step wrote, which
+        /// are where a path of this machine could be, and not the copies of a package, which the publish
+        /// takes byte for byte out of the package cache. A scan that read nothing at all would pass too.
+        /// </summary>
+        [Test]
+        public void TheScan_ReadsWhatThisMachineCompiled_AndNotTheCopiesOfAPackage()
+        {
+            var read = BuildMachineNames.WhatThePublishWrote(_folder.Root)
+                .Select(Path.GetFileName)
+                .ToArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(read, Does.Contain("Economicon.Core.dll"));
+                Assert.That(read, Does.Contain("IdleGame.Run.exe"));
+                Assert.That(read, Does.Not.Contain(Runtime));
+                Assert.That(read, Does.Not.Contain(NativeLibrary));
+            });
         }
 
         /// <summary>
