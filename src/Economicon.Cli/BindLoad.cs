@@ -36,6 +36,10 @@ internal sealed class BindLoad : IDisposable
     // The columns a row shows: the entity it is, and every value it carries.
     private const int Columns = BindLoadModule.ValuesPerEntity + 1;
 
+    // Long enough that only a session that never gets there runs it out: 10 seconds ran out once on a slow
+    // hosted Windows machine. Nothing is measured over this wait, so it is no budget.
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(60);
+
     private readonly JsonLinesLog _log = new(Stream.Null, 0, LogLevel.Information);
     private readonly MetricSampler _metrics = new(8);
     private readonly BindLoadModule _module;
@@ -227,9 +231,10 @@ internal sealed class BindLoad : IDisposable
 
     private static void Until(Func<bool> done)
     {
-        if (!SpinWait.SpinUntil(done, 10000))
+        if (!SpinWait.SpinUntil(done, GiveUpAfter))
         {
-            throw new TimeoutException("The bind-load session failed to reach the requested state.");
+            throw new TimeoutException(FormattableString.Invariant(
+                $"The bind-load session failed to reach the requested state within {GiveUpAfter}."));
         }
     }
 
