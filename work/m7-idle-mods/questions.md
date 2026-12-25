@@ -162,3 +162,35 @@ a follow-up and is a small piece of work; it was left out because it adds to a s
 
 **To change it later:** The row reads the same setting this already declares, so nothing here is undone: a
 reading, a command and a widget in the screens pack are added beside it.
+
+## A9 (T8, 2026-12-25): Owner review: the mod kit now hands every mod the drawing half of the engine too
+**Question:** Where can the contract between a game and the screens a mod's code brings live, and what does
+shipping it cost?
+
+**Options:**
+
+- *In `Economicon.Mods`, the mod loader, which gains a reference to `Economicon.UI` (chosen).* The contract
+  has to name a view model registry (`Economicon.UI.ViewModelTypes`) and a world
+  (`Economicon.Sim.World`) in one interface, because a mod's screens register the first and read their numbers
+  out of the second. The loader is the only engine project that may: an engine presentation project is checked
+  against reaching the simulation at all (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:264`,
+  `PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState`), and no headless project references the
+  loader (only `Economicon.Cli` and the loader's own tests do), so nothing headless gains the interface library.
+- *In `Economicon.UI`, which would gain a reference to `Economicon.Sim`.* One fewer project reference, and the
+  contract would sit beside the bindings it hands back. Rejected: it fails the rule above, whose reason is
+  that a type of presentation then cannot name the world or one of its stores however the code is written.
+- *A new engine project referencing both.* Clean on paper, but it would be a presentation project in `src/`
+  and so held to the same rule, which it would fail for the same reason.
+
+**Chosen:** the loader. The cost is in the package: `Economicon.ModSdk` is one package, so the four
+presentation assemblies it now carries (`Economicon.Mods`, `Economicon.UI`, `Economicon.Render`,
+`Economicon.Platform`, and `Economicon.Audio` beneath them) are handed to every mod, a mod the simulation
+ticks included. Compile only, as the simulation half already is, so nothing of the engine travels beside a mod
+and a mod's own output is unchanged. What keeps a simulation mod out of presentation is then what its code
+names rather than what it may reference, which is now a test on the built file
+(`ModTheSimTicks_NamesNoPresentationAssemblyOfTheEngine`).
+
+**To change it later:** splitting the kit into two packages (a simulation kit and a drawing kit) would move
+the reference list without touching a line of the contract or of any mod that uses it; a mod's project file
+would name the second package. Moving the contract itself out of the loader would need a project that may
+name both halves, which the architecture rule currently forbids.

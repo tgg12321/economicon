@@ -43,6 +43,11 @@ public class ModOutsideTheRepositoryTests
     // carries the contract for a pack's screens, and the interface library its types come from.
     private static readonly string[] TheInterfaceLibraryAndTheLoader = ["Economicon.Mods", "Economicon.UI"];
 
+    // The engine's presentation assemblies, which a mod the sim ticks may not name however the kit ships
+    // them: the simulation reaches no window (design section 3).
+    private static readonly string[] ThePresentationAssembliesOfTheEngine =
+        ["Economicon.Audio", "Economicon.Platform", "Economicon.Render", "Economicon.UI"];
+
     // Two calls off the list every assembly is held to, each reported under the same rule.
     private static readonly string[] TheBannedSymbolErrorTwice = ["RS0030", "RS0030"];
 
@@ -357,6 +362,22 @@ public class ModOutsideTheRepositoryTests
             EngineAssembliesReferencedBy(PresentationProject),
             Is.SupersetOf(TheInterfaceLibraryAndTheLoader),
             _presentation.Output);
+    }
+
+    /// <summary>
+    /// And that shipping both halves in one package leaves a mod the sim ticks reaching neither: the kit
+    /// hands every mod the same reference list, so what keeps a simulation assembly out of presentation is
+    /// what its own code names. The architecture rule reads project references
+    /// (<see cref="PresentationArchitectureTests"/>) and a mod has none, so a tier L mod is held to it here,
+    /// on the metadata of the file its build produced.
+    /// </summary>
+    [Test]
+    public void ModTheSimTicks_NamesNoPresentationAssemblyOfTheEngine()
+    {
+        Assert.That(
+            EngineAssembliesReferencedBy(ModProject),
+            Has.None.AnyOf(ThePresentationAssembliesOfTheEngine),
+            _mod.Output);
     }
 
     [Test]

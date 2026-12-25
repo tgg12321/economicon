@@ -815,3 +815,108 @@ of its own now that the game holds none.
 - `Run_WithAModFolderThatHoldsNoPack_NamesThatFolderAndWritesNothing` passed the first time it ran: the pack
   loader already answered a folder with no pack in it, and the option only adds folders to its list. It is kept
   as the proof that a player's own typed path is refused before a window is opened.
+
+## 2026-12-25, T8: a pack's presentation side, loaded and resolved
+
+**The task was split.** T8 was planned as "give the C# mod a screen of its own and drive both mods' widgets by
+ID". Nothing of that was reachable: the engine listed a pack's presentation assembly and never opened it
+("only simulation assemblies are read", docs/formats/pack-code.md), there was no way for an assembly to say
+what interface it brings, and `Economicon.ModSdk` shipped the simulation half alone, so a mod could not
+compile a presentation assembly at all. The *Done when* item "a screen bound to its own view model" cannot be
+met without that groundwork, so it is this T8 and the screen itself is the new T9, with the driven test by
+widget ID and the warmed-frame allocation count. No item of goal.md was dropped.
+
+**What changed.**
+
+- `LoadedCode.Of(packs, without, draws: true)` loads a pack's presentation assemblies beside its simulation
+  ones; a headless run still leaves every one of them closed and lists the reason. A presentation assembly is
+  held to no tier stamp, because the simulation never ticks it (the mod kit's tier P).
+- `PackScreens.Of(code)` is the presentation half of `PackModules.Of(code)`: it reads
+  `[assembly: DeclaredScreens(typeof(YourScreens))]` and makes exactly those types, in load order, refusing a
+  declaration that cannot be used with the pack, the file and the reason. Four refusal kinds, each with a
+  scenario in `LoaderRefusalsTests`: `assembly-declares-no-screens`, `declared-screens-unusable`,
+  `screens-id-outside-its-pack`, `screens-threw-when-made`.
+- `IPackScreens` is what a declared type implements: its own ID under its pack, `Register(ViewModelTypes)`,
+  `Subscribe(World)`, `TakeTheNewest()` and `Bindings(TextLibrary)`. Every one of those is a call the idle
+  game already makes for its own screens (`TheViewModelsTheScreensRead`, `GameReadings.Subscribe`,
+  `ScreenBindings.Of`), so a mod's screens go the way the game's do.
+- `Economicon.ModSdk` now carries `Economicon.Mods` beside `Economicon.Sim`, compile only, which brings the
+  interface library, the renderer, the window and the engine's sound with it. `Economicon.Audio`,
+  `Economicon.Platform`, `Economicon.Render`, `Economicon.UI` and `Economicon.Mods` are packed packages now,
+  each with its own description.
+- A presentation assembly is in no content fingerprint, even where the host loaded one (see the bug below).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 122.9s. Slow tests of the kit, run here
+because they are what the kit change is about: `ShippedPackagesTests`, `HouseStyleStaysOutOfAModsBuildTests`,
+`IdleGameCodeModBuildTests`, `ModOutsideTheRepositoryTests`, `IdleGameCodeModProjectTests`,
+`CommittedPackTests` - 126 passed in 50s. New tests: `PackScreensTests` (6), `LoadedCodeTests`
+(`Of_APackNamingAPresentationAssembly_LoadsItForAHostThatDrawsAndReportsNoTierForIt`), `PackModulesTests`
+(`Of_ALoadAHostThatDrawsTook_BringsTheModulesOfItsSimulationAssembliesAlone`), `CodeFingerprintTests`
+(`Fingerprinted_OfAPackWhosePresentationHalfAHostThatDrawsLoaded_IsWhatAHeadlessRunHashes`),
+`LoaderRefusalsTests` (4 scenarios), `ModOutsideTheRepositoryTests`
+(`ModOfThePresentationTier_CompilesAgainstTheInterfaceForAPacksScreens`,
+`ModTheSimTicks_NamesNoPresentationAssemblyOfTheEngine`).
+
+**A bug this task introduced and fixed.** Loading a presentation assembly put its bytes in the pack's hashed
+files, so a game window and `econ run` over the same packs took two different content fingerprints: a save
+made in the window would have refused to load in econ, and two players could not have shared a session
+because one of them drew it. `LoadedCode.Fingerprinted` now leaves out every file the manifest names as
+presentation (a private library a pack carries is in no manifest and is still hashed, because the simulation's
+own assembly may be built on it). The test above fails when the filter is reverted.
+
+**What I looked at, not only the tests.** `econ content code` over a pack carrying both halves, built by hand
+from the stand-in mods: it reports `code/TestMod.dll@simulation L loaded`, `code/TestMod.Presentation.dll@
+presentation skipped: this assembly runs in the presentation, and a run loads only the code the simulation
+runs`, and one hashed file - the simulation assembly. That is the headless answer, unchanged, which is what
+the fingerprint fix is about.
+
+### Decision: where the contract between a game and a pack's screens lives (T8, 2026-12-25)
+**Options:**
+
+- *`Economicon.Mods`, the mod loader, with a reference to `Economicon.UI` added (chosen).* The contract names
+  `ViewModelTypes` (presentation) and `World` (simulation) in one interface, because a mod's screens register
+  the first and read their numbers out of the second.
+- *`Economicon.UI`, with a reference to `Economicon.Sim` added.* Fails
+  `PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState`, whose reason is that no type of
+  presentation may name the world or its stores however the code is written.
+- *A new engine project referencing both.* A presentation project in `src/`, so held to the same rule and
+  failing it for the same reason.
+
+**Sources:** `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:88-92` and `:264-271` for the
+rule and its reason; `tests/Economicon.Session.Tests/LayerDependencyTests.cs:19-23` for the headless stack the
+loader is not part of; `src/Economicon.UI/ViewModelTypes.cs:7-10`, which already says a mod's own code
+registers its view models through the same call; `testmods/TestMod.Presentation/TestMod.Presentation.csproj`
+for the halves a mod's presentation side already references. All read in this session.
+
+**Chosen:** the loader. Nothing headless references it (`Economicon.Cli` and its own tests only), so no
+headless host gains the interface library, and it is the one engine project the rules allow to name both
+halves. Recorded for the owner as A9, because the one package the kit is now hands the drawing half to every
+mod, a mod the simulation ticks included.
+
+**Decisions.** Chose to return `IPackScreens` instances from `PackScreens.Of` rather than makers as
+`PackModules.Of` does: the identity has to be read off the made object either way, so making it twice would
+run a mod's constructor twice. Chose to keep `testmods/TestMod.BadScreens` and `testmods/TestMod.ScreensThrow`
+out of `PresentationProjects` in the architecture test, with the reason in that file: those rules load an
+assembly by name, and referencing a stand-in mod would put it in the default context, which is what the
+loader's own tests go to lengths to avoid. Chose to have the packed feed read `Economicon.Mods`'s resolved
+restore rather than `Economicon.Sim`'s, since the kit's graph now runs from there.
+
+**Notes for review, with their reasons.** `src/Economicon.Mods/PackCode.cs:274` and `:291`: two
+`UnconditionalSuppressMessage` for trimming, the same pair the module half already carries two files above,
+because a type declared by an assembly loaded at run time from a pack was never seen by a trimmer. The
+`.github/gate-*.slnf` and `macos-gate.slnf` changes add the two new stand-in mod projects, which
+`GateSolutionTests` requires of every project of the solution. `Directory.Build.props`,
+`ShippedPackagesTests` and `HouseStyleStaysOutOfAModsBuildTests` record the five newly packed packages and the
+kit's second dependency. The public API files of `Economicon.Content`, `Economicon.Mods` and
+`TestMod.Presentation` declare the new members; the other lines the check lists are earlier tasks'.
+
+**Follow-ups noticed (not tasks).**
+
+- `econ content validate` still reads a pack's screens against the engine's view models alone
+  (`src/Economicon.Cli/ContentCommand.cs:107`), so a mod's own view model is not among them and a layout file
+  binding to it is reported as naming a view model nothing registered. The loader can now resolve those view
+  models; wiring them into the verb means loading a set's code before its defs, which is a reordering of that
+  command. Until then a mod's screen bindings are checked by a game's own load, not by the tool.
+- A pack's presentation assembly is not listed with what it declares anywhere on the CLI: `econ content code`
+  says it was skipped, because that verb is headless. A verb that lists the screens a pack brings would need
+  the same code-before-defs ordering.
