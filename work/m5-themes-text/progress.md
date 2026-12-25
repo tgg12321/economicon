@@ -1305,9 +1305,8 @@ with glyphs missing, and when a frame that neither starts nor applies a switch a
 **T10 stays open** until the team lead has measured it on the owner's PC: no quiet-PC number and no baseline
 exists yet, and the row exits 1 while its baseline is missing.
 
-**Both looks share one font file**, Syncopate at 8 and at 14 pixels, until the two-font fix (branch
-`goal/theme-font`) is merged: a widget keeps the face it was made with, so a look naming another font file
-would draw the wrong glyphs. The row therefore does not measure a change of font.
+**Both looks shared one font file** when the scene was added, Syncopate at 8 and at 14 pixels, because a widget
+kept the face it was made with. Since the fix on `goal/theme-font` each has its own (last entry below).
 
 ## 2026-12-25 - T10: measured on the quiet PC, still open
 
@@ -1315,3 +1314,21 @@ Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 1
 with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
 
 `presentation:theme-switch`, ten switches a pass: slowest frame 0.906, 0.925, 0.914 ms against 13.9; median 0.22; 99th 0.29 to 0.30. No baseline yet: the second look gets a font file of its own once the two-font fix is on `main`, which changes the scene.
+
+## 2026-12-25: the switch scene changes its font file (T10 stays open)
+The second look of `presentation:theme-switch` draws in Ultra at 14 pixels, the first still in Syncopate at 8.
+Ultra is the Apache-2.0 file the font tests already hold, committed a second time (52 KB) under
+`src/Economicon.Cli/fonts/ultra` with its licence: no file under `src` may name a test pack, so it cannot be
+linked from there. It has every character the scene shows, and no printable ASCII character has the same
+glyph number in both files. The scene hands `Begin` the screen it draws and `Restyle` the look's face.
+
+**One check more:** a pass faults when a frame draws text laid out in a face other than the font it is drawn in.
+It holds the glyph numbers in the draw list against that font's own for the same characters: one row of cells
+every frame, and the line of text in the frame that puts a look in use. With the old `Restyle(theme)` it was
+red: "12 frames drew text laid out in a face other than the font drawn", every frame of the second look. The
+other checks are as they were, and none needed a change in the engine.
+
+**The numbers taken at `86876e76` are of the scene before this change**, so they are no baseline for it. One
+Release run on a PC in use, for information only: slowest frame 2.12 ms against 13.9, median 0.23, 99th 0.55,
+69 glyphs warmed, at most 3 frames a switch, 0 bytes on the frames between switches. The quiet-PC numbers and
+the baseline are still to be taken. Pictures of both looks after a switch were looked at: every letter right.

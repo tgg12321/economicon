@@ -22,7 +22,9 @@ namespace Economicon.Cli;
 /// </remarks>
 public sealed class UiScene : IDisposable
 {
-    /// <summary>The one font a scene draws in: every scene here draws its text in the same face.</summary>
+    /// <summary>
+    /// The font a scene draws in unless its content brings fonts of its own, as the theme-switch scene's does.
+    /// </summary>
     public const int Font = 0;
 
     /// <summary>
