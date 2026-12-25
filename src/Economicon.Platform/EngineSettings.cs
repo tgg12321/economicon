@@ -33,9 +33,12 @@ public sealed class EngineSettings
     public const int InterfaceScaleWhenUnchanged = 100;
 
     private readonly ChoiceSetting _mode;
-    private readonly ChoiceSetting _display;
     private readonly WholeSetting _interfaceScale;
     private readonly Display[] _displays;
+
+    // Null where the run has no screen to offer: such a run declares the display setting on purpose not at
+    // all, so a player's saved choice of screen is kept as it stands (see WhereThereIsNoScreen).
+    private readonly ChoiceSetting? _display;
 
     // What the window was last put in and on. A change is the difference between these and what the player
     // has now, so a frame that changed nothing asks the system for nothing.
@@ -70,19 +73,29 @@ public sealed class EngineSettings
             DisplayId, [.. _displays.Select(display => display.Id)], _displays[0].Id);
     }
 
+    // A run with no screen: the two settings a window is not needed for, and no display at all.
+    private EngineSettings(PlayerSettings settings)
+    {
+        (_mode, _interfaceScale) = DeclareTheWindowAndTheInterface(settings);
+        _displays = [];
+    }
+
     /// <summary>
     /// Declares the engine's settings a window is not needed to hold - the window mode and the interface
-    /// scale - into <paramref name="settings"/>, for a tool that has no screen to offer: <c>econ</c> and a
-    /// served run. The display is left undeclared on purpose, so a player's saved choice of screen is kept
-    /// as it stands and written back untouched rather than falling back to a stand-in a screenless process
-    /// made up (work/window-settings/goal.md, *Agents can see and set them*).
+    /// scale - into <paramref name="settings"/>, for a run that has no screen to offer: <c>econ</c>, a served
+    /// run and a game drawing offscreen. The display is left undeclared on purpose, so a player's saved
+    /// choice of screen is kept as it stands and written back untouched rather than falling back to a
+    /// stand-in a screenless process made up (work/window-settings/goal.md, *Agents can see and set them*).
+    /// Reading <see cref="Display"/> of what comes back is refused for that reason; the mode and the scale
+    /// are read as any other run reads them, which is what carries the player's interface scale onto the
+    /// frames of a game that draws into no window (work/m7-idle-game/plan.json, T8).
     /// </summary>
     /// <param name="settings">The run's registry, which must not have these settings already.</param>
     /// <exception cref="ArgumentException">Something has already declared one of these IDs.</exception>
-    public static void DeclareWhereThereIsNoScreen(PlayerSettings settings)
+    public static EngineSettings WhereThereIsNoScreen(PlayerSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        _ = DeclareTheWindowAndTheInterface(settings);
+        return new EngineSettings(settings);
     }
 
     /// <summary>How the window fills the screen: windowed, borderless fullscreen or maximized.</summary>
@@ -98,7 +111,15 @@ public sealed class EngineSettings
     public WindowMode Mode => (WindowMode)_mode.ChosenIndex;
 
     /// <summary>The display the player has the window on. Reading it costs nothing on a frame.</summary>
-    public Display Display => _displays[_display.ChosenIndex];
+    /// <exception cref="InvalidOperationException">
+    /// This run has no screen to offer, so nothing declared the display setting
+    /// (<see cref="WhereThereIsNoScreen"/>).
+    /// </exception>
+    public Display Display => _display is null
+        ? throw new InvalidOperationException(
+            "This run has no screen of its own, so nothing declared the display setting and there is no "
+            + "display to answer. Declare the engine's settings over the displays the system lists to get one.")
+        : _displays[_display.ChosenIndex];
 
     /// <summary>
     /// How large the player wants the interface, as a percentage: what a layout multiplies the display's own
@@ -122,7 +143,7 @@ public sealed class EngineSettings
 
         // The display first: a fullscreen window fills whichever display it is on, so a player who changes
         // both at once gets the mode he asked for on the display he asked for.
-        if (_display.ChosenIndex != _displayInForce)
+        if (_display is not null && _display.ChosenIndex != _displayInForce)
         {
             _displayInForce = _display.ChosenIndex;
             window.MoveTo(_displays[_displayInForce]);
