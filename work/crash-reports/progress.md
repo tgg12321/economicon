@@ -1586,8 +1586,8 @@ printed and not judged: a busy PC moves it by more than the guard could. That a 
 `NextFrame_FrameAfterFrameWithAGuardInstalled_AllocatesNothing`. A wait put into `RecentLines.LineEnded` turned it red
 2 of 2 (0.178 and 0.150 ms added). It does not cover the simulation's guard, which is one null check on a failure.
 
-**Not quiet-PC numbers.** Seven Release runs and one Debug run with other agents working, all passing: added median -0.001 to
-0.023 ms on medians of 0.038 to 0.054 ms without a guard; added 99th percentile -0.36 to 10.6 ms, which is the PC's load.
+**Not quiet-PC numbers.** Seven Release runs and two Debug runs with other agents working, all passing: added median -0.001 to
+0.023 ms on medians of 0.031 to 0.054 ms without a guard; added 99th percentile -0.36 to 10.6 ms, which is the PC's load.
 
 **To run on the quiet PC** (T10 stays open), three times:
 `dotnet test tests/Economicon.Host.Tests -c Release --filter "FullyQualifiedName~NextFrame_WithACrashGuardItsMarkerAndItsRing" --logger "console;verbosity=detailed"`.

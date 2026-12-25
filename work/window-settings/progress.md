@@ -1013,3 +1013,32 @@ the PC in use, inside the agent job (16 logical processors), Direct3D 12.
 - Saving a change on every frame, 1,000 frames a run, three runs: median 0.031 ms in each, 99th percentile 0.136 / 0.110 /
   0.111 ms, maximum 0.757 / 0.655 / 0.499 ms, against 13.9 ms. Drawing alone read 0.103 ms at the 99th percentile.
 - Changing window mode within 1 second: **not measured**, because nothing times it. T9 stays open on it.
+
+## 2026-12-25 - T9: changing window mode is timed automatically (held-measurements)
+
+The host check (`Economicon.RenderSmoke --host`) times each change and prints a line for it: from setting the player's
+choice until the first picture at the new size has been drawn, submitted to the window and read back whole. It goes
+windowed, borderless fullscreen, windowed, maximized, windowed; the maximized pair is new. With `--visible` it fails where a
+change takes over 1 second, keeps the old size, goes on to another size afterwards, or shows wrong pixels
+(`WindowModeChange`, `WindowModeChangeTests`). A hidden run, which is what CI does, prints the times and does not judge them:
+the system need not resize a window it has not shown, and it is not a change a player waits for. A 1.1 s sleep put into
+`Window.FillTheDisplay` failed the visible run at 1,117.6 ms.
+
+What the time leaves out: what Windows and the display add after the frame is submitted, a refresh or so. What it includes
+that a player does not wait for: reading the picture back.
+
+`CheckThePlayersWindowSettings` moved to `HostSmoke.WindowSettings.cs`, since `HostSmoke.cs` was at 391 of 400 lines.
+
+**Not quiet-PC numbers.** Five visible Release runs with other agents working, all passing, 640x360 on the 2560x1440 display:
+
+| Change | ms |
+|---|---|
+| to borderless fullscreen | 17.8 to 31.4 |
+| back to windowed | 17.4 to 34.3 |
+| to maximized | 17.4 to 67.9 |
+| back to windowed | 8.4 to 23.0 |
+
+Six runs before the maximized pair was added read at most 118.1 ms.
+
+**To run on the quiet PC** (T9 stays open), three times, with nobody at the PC because it opens a window for a few seconds:
+`dotnet run -c Release --project src/Economicon.RenderSmoke -- --host --visible`; read the four `window mode:` lines.
