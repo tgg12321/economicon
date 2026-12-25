@@ -82,6 +82,8 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
             "A tabs widget keeps each header's label this far from the sides of its own header.");
     }
 
+    protected internal override bool StateReadsTheViewModel => false;
+
     protected internal override object StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {

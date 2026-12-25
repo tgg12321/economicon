@@ -55,6 +55,8 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 
     protected internal override bool GivesACommand => true;
 
+    protected internal override bool StateReadsTheViewModel => false;
+
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {

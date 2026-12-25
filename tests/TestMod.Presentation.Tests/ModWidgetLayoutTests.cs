@@ -72,6 +72,32 @@ public class ModWidgetLayoutTests
     }
 
     /// <summary>
+    /// A mod builds its screen off the frame through the same two calls a game does, and its own kind has its
+    /// bar made there too, because the kind says it reads no view model.
+    /// </summary>
+    [Test]
+    public void Build_TheModsScreenOnAnotherThread_MakesItsOwnBarThereAndTheFrameOnlyBindsIt()
+    {
+        var screens = Library();
+        Assert.That(Load(screens).Errors, Is.Empty);
+        BuiltScreen? built = null;
+        var loading = new Thread(
+            () => built = screens.Build(_tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize));
+        loading.Start();
+        loading.Join();
+        var bar = _tree.StateOf<WarmthBar>(TheBar());
+
+        built!.Bind();
+        _tree.LayOut(400, 200);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.StateOf<WarmthBar>(TheBar()), Is.SameAs(bar), "the bar the other thread made");
+            Assert.That(_tree.Screen, Is.EqualTo(new NamespacedId(Screen)));
+        });
+    }
+
+    /// <summary>
     /// The property the engine has no name for reaches the kind through the same member an engine kind's
     /// properties arrive in (<c>WidgetType.StateFrom</c>): the bar is full at the warmth its own def type
     /// wrote and at no other, which a click at the bar's right-hand end reads back.

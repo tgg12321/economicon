@@ -76,6 +76,8 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
 
     protected internal override BoundKind? ShowsBoundValue => BoundKind.Truth;
 
+    protected internal override bool StateReadsTheViewModel => false;
+
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {

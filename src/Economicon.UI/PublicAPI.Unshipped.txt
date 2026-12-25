@@ -1712,6 +1712,12 @@ Economicon.UI.ScreenDef.View.get -> string?
 Economicon.UI.ScreenDef.View.init -> void
 Economicon.UI.ScreenLibrary
 Economicon.UI.ScreenLibrary.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+Economicon.UI.BuiltScreen
+Economicon.UI.BuiltScreen.Bind(Economicon.UI.ScreenBindings? bindings = null) -> void
+Economicon.UI.BuiltScreen.Screen.get -> Economicon.Core.NamespacedId
+Economicon.UI.BuiltScreen.Tree.get -> Economicon.UI.WidgetTree!
+Economicon.UI.ScreenLibrary.Build(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize) -> Economicon.UI.BuiltScreen!
+virtual Economicon.UI.WidgetType.StateReadsTheViewModel.get -> bool
 Economicon.UI.ScreenLibrary.Open(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize, Economicon.UI.ScreenBindings? bindings = null) -> void
 Economicon.UI.ScreenLibrary.ScreenLibrary(Economicon.UI.WidgetTypes! types, Economicon.UI.ViewModelTypes! views) -> void
 Economicon.UI.ScreenLibrary.Screens.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackScreen!>
