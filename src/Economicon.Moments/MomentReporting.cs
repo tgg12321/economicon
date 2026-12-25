@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
 using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Platform;
-using Economicon.Render;
 using Economicon.Reports;
 using Microsoft.Extensions.Logging;
 
@@ -13,9 +11,9 @@ namespace Economicon.Moments;
 
 /// <summary>
 /// A moment report on the key its pack binds it to: what a game's program hands its host as the interface
-/// step, which on one press of that key selects the picture, asks the simulation for a copy of its world and
-/// begins collecting one report. The player's note is submitted or the request cancelled from whatever is
-/// showing him the box (<see cref="Submit"/> and <see cref="Cancel"/>).
+/// step, which on one press of that key selects the picture, asks the simulation for a copy of its world,
+/// begins collecting one report and opens the note box over whatever the game is drawing. The note is
+/// submitted or the request given up from that box, or from <see cref="Submit"/> and <see cref="Cancel"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,8 +35,14 @@ namespace Economicon.Moments;
 /// queued: a second report of the same moment is the same report, and the note the player is typing belongs
 /// to the request that is already open (<see cref="Refused"/>).
 /// </para>
+/// <para>
+/// <b>Whose keyboard it is.</b> While a note is being typed, every key and the pointer over the box are the
+/// box's: the host is told so and leaves the game's own bindings unresolved for them, which is why the
+/// letters of a note never also walk a player across his map. The frame the note is submitted or given up in
+/// is still the box's - it is the frame of its own click - and every frame after it is the game's again.
+/// </para>
 /// </remarks>
-public sealed class MomentReporting
+public sealed partial class MomentReporting
 {
     /// <summary>What a press is told while the report before it is still being collected.</summary>
     private const string OneReportAtATime =
@@ -57,13 +61,32 @@ public sealed class MomentReporting
     private const string TheLastCopyHadNotComeBack =
         "the copy of the world the report before this one asked for had not come back yet";
 
+    /// <summary>What the box says between the note being submitted and the bundle being closed.</summary>
+    private const string TheReportIsBeingWritten = "Writing your report.";
+
+    /// <summary>What it says between the moment being given up and the last of it being let go.</summary>
+    private const string TheMomentIsBeingGivenUp = "Giving this moment up.";
+
+    /// <summary>What it says of a report that was given up, which published nothing.</summary>
+    private const string NothingWasKept = "This moment was given up. No report was kept.";
+
     private readonly GameHost _host;
     private readonly MomentRequests _requests;
+    private readonly NoteBox _box;
     private readonly RunFacts _run;
     private readonly MachineFacts _machine;
     private readonly CopyTheState _copyTheWorld;
     private readonly JsonLinesLogger _log;
     private readonly KeySet _keysTaken = new();
+
+    // The box's own clipboard. A player cutting and pasting inside his note is cutting and pasting inside the
+    // box, and reaching the system's would make a game's program hand one in for a window a report may not
+    // even have (Economicon.DevTools.DevelopmentTools keeps its own for the same reason).
+    private readonly InMemoryClipboard _clipboard = new();
+
+    // The clock the box's pointer frames are timed by, which is what a hover and a double click are measured
+    // against. Monotonic and the report's own, so nothing of a game's or a world's time reaches a screen.
+    private readonly Stopwatch _since = Stopwatch.StartNew();
 
     // Read once, because reading an id from its text splits the text in two and a frame may allocate nothing.
     private readonly NamespacedId _reportAction = ReportAction;
@@ -74,12 +97,14 @@ public sealed class MomentReporting
     private bool _theWorldIsBeingCopied;
 
     /// <summary>
-    /// Reports of moments in <paramref name="host"/>, collected as <paramref name="requests"/> allows, for a
-    /// run of <paramref name="run"/> on <paramref name="machine"/>, whose world
-    /// <paramref name="copyTheWorld"/> copies and whose diagnostics go to <paramref name="log"/>.
+    /// Reports of moments in <paramref name="host"/>, collected as <paramref name="requests"/> allows and
+    /// noted in <paramref name="box"/>, for a run of <paramref name="run"/> on <paramref name="machine"/>,
+    /// whose world <paramref name="copyTheWorld"/> copies and whose diagnostics go to
+    /// <paramref name="log"/>.
     /// </summary>
     /// <param name="host">The host the key is read in and the picture taken from.</param>
     /// <param name="requests">The reports the run has outstanding, which the game owns and disposes.</param>
+    /// <param name="box">The box the note is typed in, which the game draws and this opens.</param>
     /// <param name="run">What the run has loaded, as the run itself publishes it.</param>
     /// <param name="machine">The machine the run is on, read once by the game rather than once a press.</param>
     /// <param name="copyTheWorld">
@@ -89,6 +114,7 @@ public sealed class MomentReporting
     public MomentReporting(
         GameHost host,
         MomentRequests requests,
+        NoteBox box,
         RunFacts run,
         MachineFacts machine,
         CopyTheState copyTheWorld,
@@ -96,6 +122,7 @@ public sealed class MomentReporting
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(box);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(machine);
         ArgumentNullException.ThrowIfNull(copyTheWorld);
@@ -103,6 +130,7 @@ public sealed class MomentReporting
 
         _host = host;
         _requests = requests;
+        _box = box;
         _run = run;
         _machine = machine;
         _copyTheWorld = copyTheWorld;
@@ -155,10 +183,36 @@ public sealed class MomentReporting
     {
         ArgumentNullException.ThrowIfNull(input);
         _keysTaken.Clear();
+
+        // Read before anything of this frame is acted on: the frame a note is submitted or given up in is
+        // the frame of the box's own click, so the box keeps that frame's keys and pointer and the game has
+        // every frame after it (goal.md, "One ordinary bound action starts a report in a hosted game").
+        var thisFrameIsTheBoxs = _box.TheNoteIsBeingTyped;
+        LayOutTheBoxIfItIsUp();
         WhatTheKeyboardDid(input);
+        if (_box.TheNoteIsBeingTyped)
+        {
+            _ = _box.ReportPointerAndGiveWhatIsBound(WhatThePointerDid(input));
+            WhateverThePlayerAsked();
+        }
+
         TakeTheCopyOfTheWorldIfItCameBack();
         TakeWhateverEnded();
-        return new TakenInput { KeysTaken = _keysTaken };
+        _box.CloseWhenItsLastWordHasStood();
+        if (!thisFrameIsTheBoxs && !_box.TheNoteIsBeingTyped)
+        {
+            return new TakenInput { KeysTaken = _keysTaken };
+        }
+
+        // Every key, because the box holds a field a letter belongs to: the one the report is bound to was
+        // added as it was read, and the rest would otherwise reach whatever the game bound them to.
+        _keysTaken.AddEveryKey();
+        return new TakenInput
+        {
+            KeysTaken = _keysTaken,
+            PointerIsTaken = _box.Tree.PointerIsTaken,
+            TextIsBeingTyped = _box.Tree.KeyboardIsTaken,
+        };
     }
 
     /// <summary>
@@ -194,19 +248,27 @@ public sealed class MomentReporting
         for (var at = 0; at < input.EventCount; at++)
         {
             var happened = input.EventAt(at);
-            if (happened.Kind != InputEventKind.KeyPress
-                || !_host.Bindings.TryAction(happened.Key, input, out var action)
-                || action != _reportAction)
+            switch (happened.Kind)
             {
-                continue;
-            }
+                case InputEventKind.KeyPress or InputEventKind.KeyRepeat:
+                    WhatAKeyDid(input, happened);
+                    break;
 
-            // Taken whether or not a report is begun: the key belongs to the report either way, so a refused
-            // press does not also act on the game.
-            _keysTaken.Add(happened.Key);
-            BeginAReport();
+                // What the system says was typed, which is the only place a note's characters come from: the
+                // physical keys the bindings name say nothing about the letter a layout puts on them
+                // (goal.md, "One ordinary bound action starts a report in a hosted game").
+                case InputEventKind.TypedText when _box.Tree.KeyboardIsTaken:
+                    _box.Type(happened.Text);
+                    break;
+                case InputEventKind.Composition when _box.Tree.KeyboardIsTaken:
+                    _box.Compose(happened.Text, happened.CompositionCaret);
+                    break;
+                default:
+                    break;
+            }
         }
     }
+
 
     private void BeginAReport()
     {
@@ -234,7 +296,13 @@ public sealed class MomentReporting
         _pressedAt = Stopwatch.GetTimestamp();
         Collecting = request;
         Refused = null;
+
+        // The picture is selected before the box is opened, so what the window last showed is what the file
+        // gets and the box the player is about to type in is in no frame of it (goal.md, "Capture the
+        // selected current window picture before the note interface obscures it").
         request.PictureSelected(TheFrameTheWindowLastShowed(request));
+        _box.AskForANote();
+        LayOutTheBoxIfItIsUp();
         AskTheSimulationForACopy(request);
         TheReport = new HowTheReportIsGoing(
             request.Report.Id, request.Report.Folder, Ended: null, Stage: null, TimeSpan.Zero, Why: null);
@@ -245,101 +313,19 @@ public sealed class MomentReporting
             request.Report.Folder);
     }
 
+    // A press that got no report, with the reason. The box says it, so a player who pressed the key and saw
+    // nothing happen learns why - unless a note is already being typed, where the box standing in front of
+    // him is the answer and saying anything in it would take the note he has written so far.
     private void Refuse(string why)
     {
         Refused = why;
+        if (!_box.TheNoteIsBeingTyped)
+        {
+            _box.ItsLastWord(why);
+            LayOutTheBoxIfItIsUp();
+        }
+
         _log.Write(LogLevel.Information, "a moment report was refused: {Why}", why);
     }
 
-    // The picture is selected here, on the press, and never after the player has typed: what the window last
-    // showed is what the file gets. The capture itself reads the pixels and writes the PNG on its own thread
-    // (GameHost.TryCaptureFrame), so no frame waits for it.
-    private PictureOfTheMoment TheFrameTheWindowLastShowed(MomentBeingCollected request)
-    {
-        if (!_host.AFrameHasBeenShown)
-        {
-            return new PictureOfTheMoment(Frame: 0, ShownTick: null, Views: [], NothingHadBeenDrawn);
-        }
-
-        var views = TheViewsThatFrameDrew();
-        return _host.TryCaptureFrame(request.Report.Picture, WhatBecameOfThePicture(request), out var frame)
-            ? new PictureOfTheMoment(frame, _host.Report.PublicationTick, views, NotWritten: null)
-            : new PictureOfTheMoment(Frame: frame, ShownTick: null, Views: [], NoCaptureWasFree);
-    }
-
-    // Every view the frame drew with the publication each showed, so a reader of the manifest can explain
-    // why the save's tick is not the one in the picture. Taken on the press and not on a frame.
-    private ImmutableArray<ViewInThePicture> TheViewsThatFrameDrew()
-    {
-        var drawn = _host.Report.ViewsShown;
-        var views = ImmutableArray.CreateBuilder<ViewInThePicture>(drawn);
-        for (var at = 0; at < drawn; at++)
-        {
-            views.Add(_host.Report.ViewShownAt(at));
-        }
-
-        return views.MoveToImmutable();
-    }
-
-    private static FrameCaptured WhatBecameOfThePicture(MomentBeingCollected request) =>
-        captured => request.PictureWritten(captured.Failure?.Message);
-
-    // The copy is asked for on the press and answered on the simulation's own thread between two ticks. One
-    // copy is in flight at a time: a request whose own copy was still coming when it was given up leaves it
-    // to be read and dropped by a later frame, and the press that lands meanwhile gets no save rather than a
-    // frame that throws.
-    private void AskTheSimulationForACopy(MomentBeingCollected request)
-    {
-        if (_theWorldIsBeingCopied)
-        {
-            // Nothing is coming for this request, so its state stage is finished here and it is published
-            // with the picture, the log and the note, saying why there is no save.
-            request.StateCopied(new StateOfTheMoment(_host.Tick, Write: null, TheLastCopyHadNotComeBack));
-            return;
-        }
-
-        _host.QueueStateCopy(_copyTheWorld);
-        _theWorldIsBeingCopied = true;
-    }
-
-    private void TakeTheCopyOfTheWorldIfItCameBack()
-    {
-        if (!_theWorldIsBeingCopied || !_host.TryReadStateCopy(out var copied))
-        {
-            return;
-        }
-
-        _theWorldIsBeingCopied = false;
-
-        // A request that was given up while its copy was still being taken is gone, and the copy goes with
-        // this frame rather than being held for a report nobody will read.
-        Collecting?.StateCopied(copied);
-    }
-
-    // Whatever the run's requests have finished with, oldest first. The time is measured from the last press
-    // this surface read, which is the request's own for as long as this surface is the only thing that begins
-    // one - which it is for a run whose reports all come from the key.
-    private void TakeWhateverEnded()
-    {
-        while (_requests.TryTakeWhatEnded(out var ended))
-        {
-            if (Collecting is { } mine && string.Equals(mine.Report.Id, ended.Id, StringComparison.Ordinal))
-            {
-                Collecting = null;
-            }
-
-            var took = Stopwatch.GetElapsedTime(_pressedAt);
-            TheReport = new HowTheReportIsGoing(
-                ended.Id, ended.Folder, ended.How, ended.Stage, took, ended.Why);
-            _log.Write(
-                LogLevel.Information,
-                "a moment report ended: {Report} {Outcome} at stage {Stage} ({Why}) in {Folder} after {Milliseconds} ms",
-                ended.Id,
-                ended.How.ToString(),
-                ended.Stage ?? "-",
-                ended.Why ?? "-",
-                ended.Folder,
-                (long)took.TotalMilliseconds);
-        }
-    }
 }

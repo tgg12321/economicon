@@ -12,6 +12,11 @@ namespace Economicon.Moments.Tests;
 /// reason rather than queued, and that the key the report is on never also acts on the game (goal.md, "One
 /// ordinary bound action starts a report in a hosted game").
 /// </summary>
+/// <remarks>
+/// Not run beside another fixture: these tests open a game host and inject input into it, and one process
+/// holds one SDL app, whose event queue every host in it reads.
+/// </remarks>
+[NonParallelizable]
 public class MomentReportingTests
 {
     private string _reports = string.Empty;

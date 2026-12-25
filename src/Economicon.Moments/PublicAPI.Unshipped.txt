@@ -19,14 +19,14 @@ Economicon.Moments.HowTheReportIsGoing.Why.init -> void
 Economicon.Moments.MomentReporting
 Economicon.Moments.MomentReporting.Cancel() -> void
 Economicon.Moments.MomentReporting.Collecting.get -> Economicon.Reports.MomentBeingCollected?
-Economicon.Moments.MomentReporting.MomentReporting(Economicon.Host.GameHost! host, Economicon.Reports.MomentRequests! requests, Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, Economicon.Host.CopyTheState! copyTheWorld, Economicon.Core.JsonLinesLogger! log) -> void
+Economicon.Moments.MomentReporting.MomentReporting(Economicon.Host.GameHost! host, Economicon.Reports.MomentRequests! requests, Economicon.Moments.NoteBox! box, Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, Economicon.Host.CopyTheState! copyTheWorld, Economicon.Core.JsonLinesLogger! log) -> void
 Economicon.Moments.MomentReporting.Refused.get -> string?
 Economicon.Moments.MomentReporting.Submit(string! note) -> void
 Economicon.Moments.MomentReporting.TheReport.get -> Economicon.Moments.HowTheReportIsGoing?
 Economicon.Moments.MomentReporting.WhatTheReportTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 Economicon.Moments.NoteBox
 Economicon.Moments.NoteBox.IsOpen.get -> bool
-Economicon.Moments.NoteBox.NoteBox(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, System.TimeProvider! clock) -> void
+Economicon.Moments.NoteBox.NoteBox(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, System.TimeProvider! clock, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.Moments.NoteBox.Tree.get -> Economicon.UI.WidgetTree!
 const Economicon.Moments.NoteBox.Cancel = "economicon.moments:note-cancel" -> string!
 const Economicon.Moments.NoteBox.Field = "economicon.moments:note-field" -> string!

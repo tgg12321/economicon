@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Content;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Reports;
-using Economicon.Sim;
+using Economicon.UI;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -15,13 +14,14 @@ namespace Economicon.Moments.Tests;
 /// <summary>
 /// A game a moment can be reported from, composed the way a game's program composes it and through nothing
 /// but the engine's public surface: a host with a started run, the report's own pack and the game's own pack
-/// loaded into that host's bindings, the run's reports bounded by <see cref="MomentRequests"/>, and
+/// loaded into that host's bindings and into its screen and theme libraries, the run's reports bounded by
+/// <see cref="MomentRequests"/>, the note box built out of what that load published, and
 /// <see cref="MomentReporting"/> handed to the host as its interface step.
 /// </summary>
 internal sealed class GameThatReportsAMoment : IDisposable
 {
-    /// <summary>How large the window is. Small, because no test here looks at the pixels.</summary>
-    private const int WindowSize = 16;
+    /// <summary>How large the window is where a test does not ask for a size of its own.</summary>
+    private const int SmallWindow = 16;
 
     private readonly MemoryStream _written = new(new byte[1024 * 1024], 0, 1024 * 1024, writable: true, publiclyVisible: true);
     private readonly JsonLinesLog _log;
@@ -37,10 +37,16 @@ internal sealed class GameThatReportsAMoment : IDisposable
 
     /// <summary>
     /// A started game whose reports go under <paramref name="reportsFolder"/>, within
-    /// <paramref name="limits"/>, with <paramref name="mods"/> loaded after the report's own pack.
+    /// <paramref name="limits"/>, drawn in a window <paramref name="windowSize"/> pixels each way, its note
+    /// box standing by <paramref name="clock"/>, with <paramref name="mods"/> loaded after the report's own
+    /// pack.
     /// </summary>
     internal GameThatReportsAMoment(
-        string reportsFolder, MomentReportLimits? limits = null, params string[] mods)
+        string reportsFolder,
+        MomentReportLimits? limits = null,
+        int windowSize = SmallWindow,
+        MovingClock? clock = null,
+        params string[] mods)
     {
         var within = limits ?? new MomentReportLimits();
         this.RecentLog = within.NewRecentLog();
@@ -49,17 +55,21 @@ internal sealed class GameThatReportsAMoment : IDisposable
         {
             _host = new GameHost(
                 _log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame),
-                WindowSize, WindowSize);
+                windowSize, windowSize);
             _host.StartSimulation(
                 1, 4, 1,
                 _ => new SessionPort(_ticks.Advance, static (_, _, _) => 0, () => _ticks.Tick, static () => 0ul));
-            var load = LoadThePacks(_host.Bindings, mods);
-            Assert.That(
-                load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.Message)));
+            // The game's own pack after the report's, as a game's load order holds it: the action it binds
+            // is the one a report must leave to the game.
+            var load = LoadedReportPack.Into(_host.Bindings, [TestPackFolder.GameBindings, .. mods]);
+            Assert.That(load.Load.Errors, Is.Empty, load.Faults());
+            this.Clock = clock ?? new MovingClock();
+            this.Box = load.Box(this.Clock);
             this.Requests = new MomentRequests(reportsFolder, TimeProvider.System, within, this.RecentLog);
             this.Reporting = new MomentReporting(
                 _host,
                 this.Requests,
+                this.Box,
                 new RunFacts { Game = "the till 1.4.0", Packs = [new VersionedId("sample", "1.0.0")] },
                 new MachineFacts { System = "a test machine" },
                 this.CopyTheWorld,
@@ -88,6 +98,12 @@ internal sealed class GameThatReportsAMoment : IDisposable
     /// <summary>The run's outstanding reports, which the game owns and the surface asks for one from.</summary>
     internal MomentRequests Requests { get; } = null!;
 
+    /// <summary>The box the note is typed in, which the game's program builds and the report opens.</summary>
+    internal NoteBox Box { get; } = null!;
+
+    /// <summary>The clock the box's last word stands by, which a test moves to let it close.</summary>
+    internal MovingClock Clock { get; } = null!;
+
     /// <summary>The ring the run's log appends to, which a report copies its recent lines out of.</summary>
     internal RecentLines RecentLog { get; } = null!;
 
@@ -113,6 +129,44 @@ internal sealed class GameThatReportsAMoment : IDisposable
         var before = _host.Report.HostFrame;
         _host.NextFrame(default);
         Assert.That(_host.Report.HostFrame, Is.GreaterThan(before), "the frame pumped");
+    }
+
+    /// <summary>
+    /// Sends <paramref name="text"/> the way the system sends what was typed, and pumps the frame that
+    /// answers it. Nothing here presses a key: typed text is its own kind of event (<see cref="InputEvent"/>)
+    /// and a window that never asked for text is sent none, which is what the box has to have asked for.
+    /// </summary>
+    internal void Type(string text)
+    {
+        _host.Injection.TypeText(text);
+        this.Frame();
+    }
+
+    /// <summary>
+    /// Clicks one of the box's controls by its widget ID and pumps the frame the report reads it on, which
+    /// is the step a game's own frame takes with the widget the pointer landed on.
+    /// </summary>
+    internal void ClickTheBoxsControl(string id)
+    {
+        Assert.That(this.Box.ClickAndGiveWhatIsBound(id), Is.EqualTo(InputRefusal.None), id);
+        this.Frame();
+    }
+
+    /// <summary>
+    /// Presses and releases the mouse over the middle of the box's control <paramref name="id"/>, which is
+    /// the pointer's own way in: the frames are pumped around it as a player's clicking pumps them.
+    /// </summary>
+    internal void ClickWithTheMouseOn(string id)
+    {
+        var box = this.Box.Tree.RectangleOf(this.Box.Tree.WidgetOf(id));
+        var x = box.X + (box.Width / 2);
+        var y = box.Y + (box.Height / 2);
+        _host.Injection.MoveMouse(x, y, 0, 0);
+        this.Frame();
+        _host.Injection.PressMouseButton(MouseButton.Left, x, y);
+        this.Frame();
+        _host.Injection.ReleaseMouseButton(MouseButton.Left, x, y);
+        this.Frame();
     }
 
     /// <summary>Presses one key, pumps the frame that answers it, and lets the key go again.</summary>
@@ -190,16 +244,6 @@ internal sealed class GameThatReportsAMoment : IDisposable
     {
         _log.Flush();
         return System.Text.Encoding.UTF8.GetString(_written.GetBuffer(), 0, (int)_written.Position);
-    }
-
-    // The report's own pack and the game's, read through the one public loading call with the def type a
-    // game's host registers: what these tests load is what a game's load order gets.
-    private static ContentLoad LoadThePacks(InputBindings bindings, string[] mods)
-    {
-        using var packs = PackSet.Open(
-            [MomentReporting.PackFolder, TestPackFolder.GameBindings, .. mods]);
-        return ContentLoad.Of(
-            packs, ModuleDefTypes.Of(new ReportDefsModule()), new RuleValueCatalogue([]), bindings.Load);
     }
 
     // The game's own copy of its world, taken on the simulation's thread between two ticks. A real game

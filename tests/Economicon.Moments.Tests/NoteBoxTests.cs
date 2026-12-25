@@ -31,7 +31,7 @@ public class NoteBoxTests
     {
         var box = _pack.Box();
 
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
+        box.AskForANote();
 
         Assert.Multiple(() =>
         {
@@ -47,7 +47,7 @@ public class NoteBoxTests
     {
         var box = _pack.Box();
 
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
+        box.AskForANote();
 
         Assert.That(box.Tree.Focused, Is.EqualTo(box.Tree.WidgetOf(NoteBox.Field)));
     }
@@ -56,7 +56,7 @@ public class NoteBoxTests
     public void TheNote_AfterTypingAndEditingInTheBox_IsWhatStandsInTheField()
     {
         var box = _pack.Box();
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
+        box.AskForANote();
 
         box.Type("the mill stalled");
         box.Type("!");
@@ -71,7 +71,7 @@ public class NoteBoxTests
     public void TheNote_WithCharactersOutsideTheBasicPlane_IsWhatWasTypedToTheUnit()
     {
         var box = _pack.Box();
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
+        box.AskForANote();
         const string outsideTheBasicPlane = "the \U0001F3ED stalled \U0001D11E";
 
         box.Type(outsideTheBasicPlane);
@@ -127,13 +127,13 @@ public class NoteBoxTests
         var box = this.OpenAndLaidOut();
         box.Type("the mill stalled");
 
-        box.Says("Your report is in moments/moment-1.");
+        box.Says("Writing your report.");
 
         Assert.Multiple(() =>
         {
             Assert.That(box.TheNoteIsBeingTyped, Is.False);
             Assert.That(box.IsOpen, Is.True, "the box still shows what it said");
-            Assert.That(box.WhatItSaid(), Is.EqualTo("Your report is in moments/moment-1."));
+            Assert.That(box.WhatItSaid(), Is.EqualTo("Writing your report."));
         });
     }
 
@@ -142,8 +142,8 @@ public class NoteBoxTests
     {
         var clock = new MovingClock();
         var box = _pack.Box(clock);
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
-        box.Says("Your report is in moments/moment-1.");
+        box.AskForANote();
+        box.ItsLastWord("Your report is in moments/moment-1.");
 
         clock.Move(NoteBox.HowLongItsLastWordStands - TimeSpan.FromMilliseconds(1));
         box.CloseWhenItsLastWordHasStood();
@@ -156,8 +156,8 @@ public class NoteBoxTests
     {
         var clock = new MovingClock();
         var box = _pack.Box(clock);
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
-        box.Says("Your report is in moments/moment-1.");
+        box.AskForANote();
+        box.ItsLastWord("Your report is in moments/moment-1.");
 
         clock.Move(NoteBox.HowLongItsLastWordStands);
         box.CloseWhenItsLastWordHasStood();
@@ -172,7 +172,7 @@ public class NoteBoxTests
     {
         var clock = new MovingClock();
         var box = _pack.Box(clock);
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
+        box.AskForANote();
 
         clock.Move(NoteBox.HowLongItsLastWordStands * 10);
         box.CloseWhenItsLastWordHasStood();
@@ -189,9 +189,9 @@ public class NoteBoxTests
     {
         var box = this.OpenAndLaidOut();
         box.Type("the mill stalled");
-        box.Says("Your report is in moments/moment-1.");
+        box.ItsLastWord("Your report is in moments/moment-1.");
 
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
+        box.AskForANote();
 
         Assert.Multiple(() =>
         {
@@ -200,10 +200,57 @@ public class NoteBoxTests
         });
     }
 
+    // Nothing is coming after a word the box said while it was being typed in, so a box that only said one
+    // would stand on the screen for the rest of the run.
+    [Test]
+    public void CloseWhenItsLastWordHasStood_AfterAWordWithSomethingComingAfterIt_LeavesTheBoxShowing()
+    {
+        var clock = new MovingClock();
+        var box = _pack.Box(clock);
+        box.AskForANote();
+        box.Says("Writing your report.");
+
+        clock.Move(NoteBox.HowLongItsLastWordStands * 10);
+        box.CloseWhenItsLastWordHasStood();
+
+        Assert.That(box.IsOpen, Is.True);
+    }
+
+    // A press that got no report at all has no box open to be told why, so the box opens to say it and
+    // stands its time like any last word.
+    [Test]
+    public void ItsLastWord_WithNoBoxOpen_OpensOneToSayItAndStandsItsTime()
+    {
+        var clock = new MovingClock();
+        var box = _pack.Box(clock);
+
+        box.ItsLastWord("A report of this moment is already being collected.");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(box.IsOpen, Is.True);
+            Assert.That(box.TheNoteIsBeingTyped, Is.False);
+            Assert.That(box.WhatItSaid(), Is.EqualTo("A report of this moment is already being collected."));
+        });
+        clock.Move(NoteBox.HowLongItsLastWordStands);
+        box.CloseWhenItsLastWordHasStood();
+        Assert.That(box.IsOpen, Is.False, "it stood its time and closed");
+    }
+
+    [Test]
+    public void Says_WithNoBoxOpen_OpensNone()
+    {
+        var box = _pack.Box();
+
+        box.Says("Writing your report.");
+
+        Assert.That(box.IsOpen, Is.False);
+    }
+
     private NoteBox OpenAndLaidOut()
     {
         var box = _pack.Box();
-        box.AskForANote(LoadedReportPack.Face, LoadedReportPack.PixelSize);
+        box.AskForANote();
 
         // A click is tested against the boxes of a laid-out screen, as a host lays the box out in its
         // interface step before it reports the pointer.

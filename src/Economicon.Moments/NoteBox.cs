@@ -51,6 +51,8 @@ public sealed class NoteBox
     private readonly ScreenLibrary _screens;
     private readonly ThemeLibrary _themes;
     private readonly TimeProvider _clock;
+    private readonly IFontFace _face;
+    private readonly int _pixelSize;
     private readonly NoteView _view = new();
 
     // Read once, in this instance's own fields: a presentation assembly keeps no static state of its own, so
@@ -62,24 +64,35 @@ public sealed class NoteBox
     private readonly int _buttonKind;
 
     private BoundValues<NoteView> _bound;
-    private long _saidAt;
+
+    // When the box's last word was said, and nothing while it is being typed in or while what it says has
+    // something still coming after it: only a last word stands its time and then closes the box.
+    private long? _standingSince;
 
     /// <summary>
     /// A box read from the screens and the theme <paramref name="screens"/> and <paramref name="themes"/>
-    /// loaded, standing for as long as <paramref name="clock"/> measures. It is closed until
-    /// <see cref="AskForANote"/>.
+    /// loaded, measured and drawn in <paramref name="face"/> at <paramref name="pixelSize"/> logical pixels
+    /// and standing for as long as <paramref name="clock"/> measures. It is closed until a report asks it
+    /// for a note.
     /// </summary>
     /// <param name="screens">The library the report pack's layout file loaded into.</param>
     /// <param name="themes">The library its theme file loaded into.</param>
     /// <param name="clock">What how long the box's last word has stood is measured by.</param>
-    public NoteBox(ScreenLibrary screens, ThemeLibrary themes, TimeProvider clock)
+    /// <param name="face">The font the box is measured and drawn in.</param>
+    /// <param name="pixelSize">How large that font is, in logical pixels.</param>
+    public NoteBox(
+        ScreenLibrary screens, ThemeLibrary themes, TimeProvider clock, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(themes);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(face);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
         _screens = screens;
         _themes = themes;
         _clock = clock;
+        _face = face;
+        _pixelSize = pixelSize;
         _bound = new BoundValues<NoteView>(_view);
         _textKind = this.Tree.KindFor(WidgetTree.Text);
         _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
@@ -128,52 +141,63 @@ public sealed class NoteBox
     }
 
     /// <summary>
-    /// Opens the box over whatever is being drawn and asks for a note, in the theme the report pack gave it,
-    /// measured and drawn in <paramref name="face"/> at <paramref name="pixelSize"/> logical pixels. The
-    /// field starts empty and holds the keyboard, so the player types without reaching for the pointer.
+    /// Opens the box over whatever is being drawn and asks for a note, in the theme the report pack gave it.
+    /// The field starts empty and holds the keyboard, so the player types without reaching for the pointer.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// No load published the box's screen or its theme, which means the report pack was not in the load order.
     /// </exception>
-    internal void AskForANote(IFontFace face, int pixelSize)
+    internal void AskForANote()
     {
         _view.Said = WhatItAsksFor;
-        _bound = new BoundValues<NoteView>(_view);
-        _screens.Open(Tree, Screen, face, pixelSize, Bindings());
-        Tree.Restyle(_themes.Resolve(Theme));
+        Build();
         Tree.Focus(Field);
         TheNoteIsBeingTyped = true;
+        _standingSince = null;
         _ = _view.TakeWhatWasAsked();
     }
 
     /// <summary>
-    /// Says <paramref name="said"/> and asks for no more: the field and the controls go dead, the keyboard
-    /// and the pointer are the game's again, and the box stands for
-    /// <see cref="HowLongItsLastWordStands"/> before <see cref="CloseWhenItsLastWordHasStood"/> closes it.
+    /// Says <paramref name="said"/> and asks for no more: the field and the controls go dead and the keyboard
+    /// and the pointer are the game's again. The box goes on standing, because what it says has something
+    /// coming after it; a box that is closed is left closed, there being nothing to show it for.
     /// </summary>
     internal void Says(string said)
     {
-        _view.Said = said;
-        _ = _bound.Refresh(NoChartsToRecord);
-        TheNoteIsBeingTyped = false;
-        _saidAt = _clock.GetTimestamp();
-
-        // Nothing of the box answers while it only stands, so the keyboard goes back to the game rather than
-        // staying on a field nothing reads.
-        Tree.FocusNothing();
-        WhateverIsTypedIn(dead: true);
+        if (this.IsOpen)
+        {
+            SaysAndAsksNoMore(said);
+        }
     }
 
     /// <summary>
-    /// Closes the box once its last word has stood its time. Called once a frame; a box being typed in and a
-    /// box already closed are both left alone.
+    /// Says the last thing the box has to say about this report - where it went, or why there is none - and
+    /// begins standing down: the box shows it for <see cref="HowLongItsLastWordStands"/> and
+    /// <see cref="CloseWhenItsLastWordHasStood"/> closes it. A box that has already closed opens again to
+    /// say it, which is how a press that got no report at all is answered.
+    /// </summary>
+    internal void ItsLastWord(string said)
+    {
+        if (!this.IsOpen)
+        {
+            Build();
+        }
+
+        SaysAndAsksNoMore(said);
+        _standingSince = _clock.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Closes the box once its last word has stood its time. Called once a frame; a box being typed in, one
+    /// whose word has something coming after it, and one already closed are all left alone.
     /// </summary>
     internal void CloseWhenItsLastWordHasStood()
     {
-        if (this.IsOpen && !TheNoteIsBeingTyped
-            && _clock.GetElapsedTime(_saidAt) >= HowLongItsLastWordStands)
+        if (this.IsOpen && _standingSince is { } since
+            && _clock.GetElapsedTime(since) >= HowLongItsLastWordStands)
         {
             ScreenLibrary.Close(Tree, Screen);
+            _standingSince = null;
         }
     }
 
@@ -229,6 +253,27 @@ public sealed class NoteBox
         }
 
         return refusal;
+    }
+
+    // The screen built out of the pack's defs, in its theme. Opening a box that is open is building it
+    // again, which is what a report asked for while the one before it is still being shown wants: the field
+    // comes back empty and both controls come back live.
+    private void Build()
+    {
+        _bound = new BoundValues<NoteView>(_view);
+        _screens.Open(Tree, Screen, _face, _pixelSize, Bindings());
+        Tree.Restyle(_themes.Resolve(Theme));
+    }
+
+    // What the box says from here on, with nothing of it answering any more: the keyboard goes back to the
+    // game rather than staying on a field nothing reads.
+    private void SaysAndAsksNoMore(string said)
+    {
+        _view.Said = said;
+        _ = _bound.Refresh(NoChartsToRecord);
+        TheNoteIsBeingTyped = false;
+        Tree.FocusNothing();
+        WhateverIsTypedIn(dead: true);
     }
 
     private int WhatWasClicked(int widget)

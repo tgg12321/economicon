@@ -75,7 +75,7 @@ internal sealed class LoadedReportPack
 
     /// <summary>A note box built over this load, closed until it is asked for a note.</summary>
     internal NoteBox Box(TimeProvider? clock = null) =>
-        new(this.Screens, this.Themes, clock ?? TimeProvider.System);
+        new(this.Screens, this.Themes, clock ?? TimeProvider.System, Face, PixelSize);
 
     /// <summary>The faults of the load as one line, for a failing assertion to name them.</summary>
     internal string Faults() => string.Join("; ", this.Load.Errors.Select(fault => fault.Message));
