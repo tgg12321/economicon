@@ -40,6 +40,28 @@ public partial class GameHostTests
         Assert.That((rate, boundary), Is.EqualTo((expected, tick)));
     }
 
+    /// <summary>
+    /// The rates the schedule can keep: the simulation thread waits in whole milliseconds, so one tick a
+    /// millisecond is as fast as a rate can be paced, and the tools' speeds are read out of that range
+    /// (work/m5-devtools-console/progress.md, T4).
+    /// </summary>
+    [Test]
+    public void QueueSpeed_OfARateTheScheduleCannotKeep_IsRefusedWithThatRate()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = new GameHost(log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+        host.StartSimulation(1, 2, 1, static _ => new SessionPort(
+            static () => false, static (_, _, _) => 0, static () => 0, static () => 0ul), new Clock());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => host.QueueSpeed(1001))!.Message,
+                Does.Contain("1001"));
+            Assert.That(() => host.QueueSpeed(1000), Throws.Nothing);
+            Assert.That(() => host.QueueSpeed(80), Throws.Nothing);
+        });
+    }
+
     [TestCase("close")]
     [TestCase("stop")]
     [TestCase("draw fault")]

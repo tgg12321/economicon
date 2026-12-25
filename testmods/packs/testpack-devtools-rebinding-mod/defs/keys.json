@@ -1,0 +1,9 @@
+[
+  // The tools move onto another key: a patch writes the one field it names over the binding the tools' own
+  // pack declared and leaves the action and the device alone.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.devtools:open-the-tools-on-f1",
+    "patch": { "input": "F4" }
+  }
+]

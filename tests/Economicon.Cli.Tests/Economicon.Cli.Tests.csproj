@@ -78,6 +78,10 @@
     <!-- Every committed pack, so the test that reads each layout pack with this tool finds a pack committed
          later without being told about it (work/m5-layout-files/plan.json, T15). -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own in-game tools pack, so the test that reads it with this tool proves an agent can
+         list the tools' screens and their theme without a window (work/m5-devtools-console/plan.json, T5). -->
+    <Content Include="../../packs/economicon.devtools/**/*"
+             LinkBase="packs/economicon.devtools" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="PutTheLateLibraryModWhereOnlyAPackCanReachIt" AfterTargets="Build">
     <MSBuild Projects="../../testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" Targets="GetTargetPath"

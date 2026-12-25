@@ -1948,3 +1948,4 @@ override Economicon.UI.ColumnCountDef.GetHashCode() -> int
 override Economicon.UI.ColumnCountDef.ToString() -> string!
 static Economicon.UI.ColumnCountDef.operator !=(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
 static Economicon.UI.ColumnCountDef.operator ==(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
+Economicon.UI.TextWidget.Say(System.ReadOnlySpan<char> characters) -> bool

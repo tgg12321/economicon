@@ -280,7 +280,7 @@ public sealed partial class WorldBuilder
         var refused = new RejectedCommands(CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         var rules = new WorldRules(Rules, RuleFailureCapacity);
-        RegisterEveryModule(
+        var console = RegisterEveryModule(
             ordered, systems, parts, invariants, stores, publications, hashIntervals, storeVersions,
             storeMigrations, commands, events, tunables, entities, rules);
         tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
@@ -303,7 +303,7 @@ public sealed partial class WorldBuilder
             schedule, worldStores, worldPublications, commands, checks, ChecksStoreAccess);
         return new World(
             schedule, checks, worldStores, storeHashes, versions, worldPublications, access, queue, commands,
-            refused, events, tunables, entities, entityIds, rules, content, Remembered(ordered), this);
+            refused, events, tunables, console, entities, entityIds, rules, content, Remembered(ordered), this);
     }
     // What the world remembers of the modules it was built from, taken while they are in hand: their own
     // properties are never read again, so nothing a module does later changes what the world was built from.

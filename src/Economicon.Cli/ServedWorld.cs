@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Net;
 using Economicon.Session;
 
@@ -38,14 +39,27 @@ internal sealed partial class ServedWorld : IDisposable
         // Opened before the methods are gathered, because whether a screen was handed in is what decides
         // which of them this world answers, and over the run itself, which is what a click submits through.
         _screen = screen?.Invoke(TheCommandsAClickGives(), run.World);
+
+        // The one list of what may be run against this run: the host's own methods together with the console
+        // commands the world's modules registered (work/m5-devtools-console/goal.md, One registry). The
+        // server answers out of it, so a client reaches a mod's console command by name as it reaches a
+        // method of the engine's, and an in-game console offers exactly what a client can ask.
+        Registry = new ConsoleRegistry(TheMethodsOverTheRun(), run.World);
         _server = new ControlServer(
             run.Folder.Path,
             run.Folder.RunId,
             error,
-            TheMethodsOverTheRun(),
+            TheTableOf(Registry),
             ControlServer.DefaultRequestCapacity,
             listener);
     }
+
+    /// <summary>
+    /// Everything that may be run against this run, in one list. The serve answers out of it, and an in-game
+    /// console runs typed lines through it (<see cref="DeveloperConsole"/>), so the two front ends can never
+    /// offer different entries.
+    /// </summary>
+    public ConsoleRegistry Registry { get; }
 
     /// <summary>Where clients reach this world, as the connection file says it.</summary>
     public string Endpoint => _server.Endpoint;
@@ -78,6 +92,18 @@ internal sealed partial class ServedWorld : IDisposable
     /// </summary>
     /// <exception cref="IOException">The connection file cannot be written.</exception>
     public void OpenTheServe() => _server.OpenTheServe();
+
+    // What the server dispatches by: the registry's entries, each with the code running it reaches.
+    private static (string Name, ControlMethod Method)[] TheTableOf(ConsoleRegistry registry)
+    {
+        var table = new (string Name, ControlMethod Method)[registry.Entries.Count];
+        for (var i = 0; i < table.Length; i++)
+        {
+            table[i] = (registry.Entries[i].Name, registry.Runs(i));
+        }
+
+        return table;
+    }
 
     public void Dispose()
     {

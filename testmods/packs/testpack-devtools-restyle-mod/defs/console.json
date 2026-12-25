@@ -1,0 +1,10 @@
+[
+  // What the console calls itself, reworded by the mod. A patch over one widget of one of the tools' layout
+  // files changes that widget alone: every other widget of the console, and the two tools beside it, are the
+  // ones the tools' own pack declared.
+  {
+    "type": "engine:widget",
+    "id": "economicon.devtools:console-heading",
+    "patch": { "text": "Console, restyled by a mod" }
+  }
+]

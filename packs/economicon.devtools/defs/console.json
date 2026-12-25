@@ -1,0 +1,28 @@
+[
+  // The console: the lines run so far with what each was answered, then the line being typed and the button
+  // that runs it. A line runs through the one registry the control API runs its own methods through, so the
+  // console and an agent reach the same entries.
+  { "type": "engine:widget", "id": "economicon.devtools:console-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:console", "text": "Console", "styleClass": "heading",
+    "height": { "pixels": 20 } },
+  // The transcript is written with the text it starts on and names no binding: its lines move every frame
+  // while an agent drives the console, and a bound text value is a string, so the screen tells this widget
+  // its characters by the ID written here instead and the frame allocates nothing
+  // (work/m5-devtools-console/progress.md, T7).
+  { "type": "engine:widget", "id": "economicon.devtools:console-transcript",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:console", "text": "",
+    "height": { "pixels": 300 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-line",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:console", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-entry",
+    "screen": "economicon.devtools:tools", "kind": "engine:text-field",
+    "holder": "economicon.devtools:console-line",
+    "width": { "pixels": 780 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-run",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:console-line", "text": "Run", "command": "run",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } }
+]

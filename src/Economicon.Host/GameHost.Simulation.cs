@@ -43,7 +43,7 @@ public sealed partial class GameHost
         _commands = commands;
     }
 
-    /// <summary>Queue 10, 20 (default), 40 ticks per second or zero to pause at the next session boundary.</summary>
+    /// <summary>Queue 1 to 1000 ticks per second (20 by default) or zero to pause at the next session boundary.</summary>
     public void QueueSpeed(int ticksPerSecond)
     {
         RequireOwner(true);

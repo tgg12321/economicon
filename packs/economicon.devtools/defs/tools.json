@@ -1,0 +1,40 @@
+[
+  // What the tools' screen reads, said in data so `econ content validate` checks every binding of the three
+  // layout files beside this one without a game behind them. The running tools register the same view model
+  // in code and that registration is what their own load goes by; this says the same shape for whoever only
+  // reads the files.
+  { "type": "engine:view", "id": "economicon.devtools:tools-view",
+    "shows": [
+      { "name": "state", "holds": "text" },
+      { "name": "tunables", "holds": "text" },
+      { "name": "answer", "holds": "text" }
+    ],
+    "gives": [
+      "pause", "resume", "step",
+      "speed-1", "speed-2", "speed-3", "speed-4", "speed-5",
+      "run", "set"
+    ] },
+
+  // One screen for all three tools, so they open as one view over the running screen and close again in one
+  // step. Each tool's widgets are a layout file of its own under this screen: a widget is a def that names
+  // its screen, so three files fill one screen and a mod patches one tool without reading the others
+  // (work/m5-devtools-console/progress.md, T5, the decision record).
+  { "type": "engine:screen", "id": "economicon.devtools:tools",
+    "view": "economicon.devtools:tools-view" },
+
+  // The panel the three tools sit in and the strip each of them fills, top to bottom. The three are
+  // declared here rather than each in its own file because widgets under one holder are laid out in the
+  // order they were declared, and the order the tools are read in belongs in one place.
+  { "type": "engine:widget", "id": "economicon.devtools:panel",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "width": { "pixels": 900 }, "height": { "pixels": 700 } },
+  { "type": "engine:widget", "id": "economicon.devtools:time",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:panel", "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "economicon.devtools:tunables",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:panel", "height": { "pixels": 280 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:panel", "height": { "pixels": 380 } }
+]

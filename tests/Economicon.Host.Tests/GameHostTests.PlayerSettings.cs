@@ -30,9 +30,12 @@ public partial class GameHostTests
     // The two kinds of frame take turns this many at a time, so a busy spell on the machine lands in both.
     private const int FramesInATurn = 50;
 
-    // A hosted machine can stop for tens of milliseconds in the turns of one kind and not the other's. A save
-    // that a frame waited for is slow in every round; a machine that stopped is not.
-    private const int Rounds = 3;
+    // A hosted machine can stop for tens of milliseconds in the turns of one kind and not the other's, so each
+    // kind is judged by its own quietest round: a save that a frame waited for is slow in every round, and a
+    // machine that stopped is not. Never fewer than three, or a stop in the frames that only draw would hide
+    // a slow save (work/m4-frame-bench/progress.md).
+    private const int FewestRounds = 3;
+    private const int MostRounds = 10;
 
     private static readonly Display OneScreen = new("A screen", new WindowPlace(0, 0, 1920, 1080));
 
@@ -218,9 +221,14 @@ public partial class GameHostTests
         DrawFrames(host, settings, FramesWarmedUp, into: null);
 
         var (saving, drawingOnly) = DrawByTurns(host, settings, engine, file);
-        for (var round = 1; round < Rounds && Added(saving, drawingOnly, 99) >= LongestFrameInMilliseconds; round++)
+        for (var round = 1;
+            round < FewestRounds
+                || (round < MostRounds && Added(saving, drawingOnly, 99) >= LongestFrameInMilliseconds);
+            round++)
         {
-            (saving, drawingOnly) = DrawByTurns(host, settings, engine, file);
+            var (savingAgain, drawingAgain) = DrawByTurns(host, settings, engine, file);
+            saving = Quieter(saving, savingAgain, 99);
+            drawingOnly = Quieter(drawingOnly, drawingAgain, 99);
         }
 
         var addedToTheMiddlingFrame = Added(saving, drawingOnly, 50);
@@ -244,6 +252,9 @@ public partial class GameHostTests
 
     private static double Added(FrameTimes saving, FrameTimes drawingOnly, int percent) =>
         saving.AtPercent(percent) - drawingOnly.AtPercent(percent);
+
+    private static FrameTimes Quieter(FrameTimes one, FrameTimes other, int percent) =>
+        other.AtPercent(percent) < one.AtPercent(percent) ? other : one;
 
     // One round: as many frames that save as frames that do not, a turn of each at a time. The last save of a
     // turn is finished before the next begins, so none of it lands in frames that save nothing.
