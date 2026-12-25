@@ -27,6 +27,9 @@ public class PackedGameTests
     /// <summary>What the step writes among the symbols, saying which build they belong to.</summary>
     private const string SymbolsReport = "symbols.json";
 
+    /// <summary>What the step writes for the player to read before starting anything.</summary>
+    private const string Readme = "README.txt";
+
     /// <summary>The file every self-contained .NET build carries, and no framework-dependent one does.</summary>
     private const string Runtime = "System.Private.CoreLib.dll";
 
@@ -152,6 +155,49 @@ public class PackedGameTests
                 Is.Empty);
 
         /// <summary>
+        /// The engine and the game are the build's own code, and the licence they are under travels with
+        /// every copy a player keeps. Read against the repository's own file, so a build cannot ship an
+        /// older copy of it.
+        /// </summary>
+        [Test]
+        public void ThePackedFolder_HoldsTheLicenceOfTheGameAndTheEngine() =>
+            Assert.That(
+                File.ReadAllText(
+                    Path.Combine(_folder.Root, ShippedLicences.Folder, ShippedLicences.OwnLicence)),
+                Is.EqualTo(File.ReadAllText(Path.Combine(Worktree.Root, "LICENSE"))));
+
+        /// <summary>
+        /// Every library in the folder carries terms saying the licence must travel with the copy, so a
+        /// build that ships one without its licence is a build nobody may legally hand on. Each file is
+        /// traced back through the build's own dependency file to the package that brought it.
+        /// </summary>
+        [Test]
+        public void EveryAssemblyAndNativeLibrary_HasItsLicenceTextInTheBuild()
+        {
+            var uncovered = ShippedLicences.UncoveredUnder(_folder.Root);
+
+            Assert.That(uncovered, Is.Empty, string.Join(Environment.NewLine, uncovered));
+        }
+
+        /// <summary>
+        /// The one file a player reads before starting anything: what to run, and why Windows will warn
+        /// about a build nobody paid to sign.
+        /// </summary>
+        [Test]
+        public void TheReadme_SaysHowToStartTheGameAndThatWindowsWarnsAboutAnUnsignedBuild()
+        {
+            var readme = File.ReadAllText(Path.Combine(_folder.Root, Readme));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(readme, Does.Contain("IdleGame.Run.exe"));
+                Assert.That(readme, Does.Contain("not signed"));
+                Assert.That(readme, Does.Contain("SmartScreen"));
+                Assert.That(readme, Does.Contain(ShippedLicences.Folder));
+            });
+        }
+
+        /// <summary>
         /// The symbols of that same build, kept so a crash report from a player can still be read, in a
         /// folder of their own saying which build they belong to.
         /// </summary>
@@ -182,7 +228,7 @@ public class PackedGameTests
     /// half of itself says so rather than failing later on a player's machine.
     /// </summary>
     [Test]
-    public async Task CheckingAnEmptyFolder_NamesTheProgramTheRuntimeTheNativeLibraryAndThePacks()
+    public async Task CheckingAnEmptyFolder_NamesEveryPieceThePlayerWouldBeMissing()
     {
         using var folder = ScratchFolder.Create();
 
@@ -195,6 +241,8 @@ public class PackedGameTests
             Assert.That(check.Output, Does.Contain(Runtime));
             Assert.That(check.Output, Does.Contain(NativeLibrary));
             Assert.That(check.Output, Does.Contain("pack.json"));
+            Assert.That(check.Output, Does.Contain(ShippedLicences.Folder));
+            Assert.That(check.Output, Does.Contain(Readme));
         });
     }
 
@@ -203,10 +251,7 @@ public class PackedGameTests
     public async Task CheckingAFolderHoldingEveryPiece_Passes()
     {
         using var folder = ScratchFolder.Create();
-        folder.Write("Game.exe", "");
-        folder.Write(Runtime, "");
-        folder.Write(NativeLibrary, "");
-        folder.Write("content/game/pack.json", "{}");
+        WriteEveryPiece(folder);
 
         var check = await CheckAsync(folder.Root, Windows, "Game.exe", CheckTimeout);
 
@@ -222,16 +267,73 @@ public class PackedGameTests
     public async Task CheckingAFolderWithDebugSymbolsStillInIt_IsRefusedByName()
     {
         using var folder = ScratchFolder.Create();
-        folder.Write("Game.exe", "");
-        folder.Write(Runtime, "");
-        folder.Write(NativeLibrary, "");
-        folder.Write("content/game/pack.json", "{}");
+        WriteEveryPiece(folder);
         folder.Write("Game.pdb", "");
 
         var check = await CheckAsync(folder.Root, Windows, "Game.exe", CheckTimeout);
 
         Assert.That(check.ExitCode, Is.Not.Zero, check.Output);
         Assert.That(check.Output, Does.Contain("Game.pdb"));
+    }
+
+    /// <summary>
+    /// A build may not ship a library whose licence nobody recorded: the step stops at the dependency,
+    /// naming it, rather than leaving a player with a copy they are not licensed to keep.
+    /// </summary>
+    [Test]
+    public async Task PackingADependencyWithNoLicenceOnRecord_IsRefusedByName()
+    {
+        using var folder = ScratchFolder.Create();
+        using var record = ScratchFolder.Create();
+        record.Write("NVorbis/LICENSE.txt", "MIT");
+
+        var collected = await CollectLicencesAsync(
+            folder.Root, Windows, ["NVorbis", "ppy.SDL3-CS"], record.Root, CheckTimeout);
+
+        Assert.That(collected.ExitCode, Is.Not.Zero, collected.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(collected.Output, Does.Contain("ppy.SDL3-CS"));
+            Assert.That(collected.Output, Does.Not.Contain("NVorbis"));
+        });
+    }
+
+    /// <summary>
+    /// The readme is written for the system the build is for: nobody signs these builds, and Windows and
+    /// macOS both stop an unsigned one with a warning the player has to click past.
+    /// </summary>
+    [TestCase(Windows, "Game.exe", "SmartScreen")]
+    [TestCase("osx-arm64", "Game", "Privacy & Security")]
+    [TestCase("linux-x64", "Game", "./Game")]
+    public async Task TheReadme_SaysHowToStartTheBuildAndWhatTheSystemWarns(
+        string system, string program, string warning)
+    {
+        using var folder = ScratchFolder.Create();
+
+        var written = await WriteReadmeAsync(folder.Root, system, program, CheckTimeout);
+
+        Assert.That(written.ExitCode, Is.Zero, written.Output);
+        var readme = File.ReadAllText(Path.Combine(folder.Root, Readme));
+        Assert.Multiple(() =>
+        {
+            Assert.That(readme, Does.Contain(program));
+            Assert.That(readme, Does.Contain(warning));
+            Assert.That(readme, Does.Contain(ShippedLicences.Folder));
+        });
+    }
+
+    /// <summary>
+    /// A build the step would accept: the pieces its check names, so a test about one of them is not also
+    /// a test about the rest.
+    /// </summary>
+    private static void WriteEveryPiece(ScratchFolder folder)
+    {
+        folder.Write("Game.exe", "");
+        folder.Write(Runtime, "");
+        folder.Write(NativeLibrary, "");
+        folder.Write("content/game/pack.json", "{}");
+        folder.Write($"{ShippedLicences.Folder}/{ShippedLicences.OwnLicence}", "The licence.");
+        folder.Write(Readme, "How to start it.");
     }
 
     /// <summary>
@@ -315,6 +417,29 @@ public class PackedGameTests
             timeout,
             "dotnet",
             ["msbuild", PackTargets, "--nologo", "-verbosity:quiet", "-target:EconomiconPackCheck",
+             $"-p:EconomiconPackFolder={folder}", $"-p:EconomiconPackSystem={system}",
+             $"-p:EconomiconPackProgram={program}"]);
+
+    private static Task<CommandResult> CollectLicencesAsync(
+        string folder, string system, string[] dependencies, string record, TimeSpan timeout) =>
+        Command.RunAsync(
+            Worktree.Root,
+            timeout,
+            "dotnet",
+            ["msbuild", PackTargets, "--nologo", "-verbosity:quiet", "-target:EconomiconPackLicences",
+             $"-p:EconomiconPackFolder={folder}", $"-p:EconomiconPackSystem={system}",
+             // MSBuild reads a semicolon on its command line as the end of one property, so the list of
+             // dependencies travels as the escape for one.
+             $"-p:EconomiconPackDependencies={string.Join("%3B", dependencies)}",
+             $"-p:EconomiconPackLicencesFolder={record}"]);
+
+    private static Task<CommandResult> WriteReadmeAsync(
+        string folder, string system, string program, TimeSpan timeout) =>
+        Command.RunAsync(
+            Worktree.Root,
+            timeout,
+            "dotnet",
+            ["msbuild", PackTargets, "--nologo", "-verbosity:quiet", "-target:EconomiconPackReadme",
              $"-p:EconomiconPackFolder={folder}", $"-p:EconomiconPackSystem={system}",
              $"-p:EconomiconPackProgram={program}"]);
 }
