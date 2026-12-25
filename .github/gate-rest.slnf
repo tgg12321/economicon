@@ -17,6 +17,7 @@
       "src/Economicon.Session/Economicon.Session.csproj",
       "src/Economicon.Host/Economicon.Host.csproj",
       "src/Economicon.UI/Economicon.UI.csproj",
+      "src/Economicon.Audio/Economicon.Audio.csproj",
       "src/Economicon.Authority/Economicon.Authority.csproj",
       "src/Economicon.HotReload/Economicon.HotReload.csproj",
       "src/Economicon.ModSdk/Economicon.ModSdk.csproj",
@@ -45,6 +46,7 @@
       "tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj",
       "tests/Economicon.Cli.UnoptimisedBuild.Tests/Economicon.Cli.UnoptimisedBuild.Tests.csproj",
       "tests/Economicon.Cli.WithoutSdl.Tests/Economicon.Cli.WithoutSdl.Tests.csproj",
+      "tests/Economicon.Cli.WithoutAudio.Tests/Economicon.Cli.WithoutAudio.Tests.csproj",
       "tests/Economicon.Cli.Rendering.Tests/Economicon.Cli.Rendering.Tests.csproj",
       "tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj",
       "tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj",
@@ -65,6 +67,7 @@
       "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",
       "tests/IdleGame.Tests/IdleGame.Tests.csproj",
       "tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj",
+      "tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj",
       "tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj"
     ]
   }

@@ -27,6 +27,10 @@ public sealed class SceneView
     private readonly Publication<PublishedSceneFigure> _reader;
     private readonly SceneLook _look;
 
+    // What the scene plays, or null on a run that was not asked for sound. A run with no sound never calls a
+    // line of the audio assembly, so a host built without a device draws exactly as it did before.
+    private readonly SceneSounds? _sounds;
+
     // Read once: an ID keeps the text it was read from in pieces, so naming the def on every frame would
     // allocate a frame's worth of strings for an answer that never changes.
     private readonly NamespacedId _groundMaterial = GroundMaterial;
@@ -48,17 +52,19 @@ public sealed class SceneView
     /// </summary>
     /// <paramref name="look"/> is what the packs give the scene to draw with, read off the frame thread and
     /// handed over: the view prepares the pictures its materials name and builds its text drawer on the first
-    /// frame, and reads nothing from a file itself.
+    /// frame, and reads nothing from a file itself. <paramref name="sounds"/> is what the scene plays, or
+    /// null for a run that makes none, in which case no frame reaches a sound at all.
     /// <exception cref="ArgumentNullException"><paramref name="look"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Fewer buffers than the hand-over needs (<see cref="PublicationHandover{T}.MinimumBufferCount"/>), or
     /// fewer than one figure.
     /// </exception>
-    public SceneView(int figures, int bufferCount, SceneLook look)
+    public SceneView(int figures, int bufferCount, SceneLook look, SceneSounds? sounds = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(figures, 1);
         ArgumentNullException.ThrowIfNull(look);
         _look = look;
+        _sounds = sounds;
         this.Handover = new PublicationHandover<PublishedSceneFigure>(bufferCount, figures, previousValues: true);
         _reader = new Publication<PublishedSceneFigure>(this.Handover, new PublishedSceneWriter());
     }
@@ -323,6 +329,20 @@ public sealed class SceneView
 
         this.DrawTheTick(frame, lease.Tick, tickOrigin);
         this.MarkWhatWasPressed(frame, _figure, pressOrigin);
+        this.PlayWhatWasPressed(frame);
+    }
+
+    /// <summary>
+    /// Plays the scene's chime for a press of its recolour, from the frame that saw the press. The host
+    /// pumps its sound after the views have drawn, so a chime started here is in the block this frame mixes
+    /// and not the next one's. Nothing is read back: the simulation never learns a sound was played.
+    /// </summary>
+    private void PlayWhatWasPressed(ViewFrame frame)
+    {
+        if (_sounds is not null && frame.Bindings.Action(SampleSceneModule.Recolour).WasPressed)
+        {
+            _sounds.PlayTheChime();
+        }
     }
 
     /// <summary>

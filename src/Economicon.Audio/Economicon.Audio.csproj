@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Audio</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Audio are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- The Ogg Vorbis decoder. Only this project sees its types: the public API files below name none of
+         them, so a different decoder is a change to OggVorbis.cs alone. -->
+    <PackageReference Include="NVorbis" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A sound's file comes out of the packs a load has, through the layered lookup every mod goes through
+         (PackSounds), and its def is bound and faulted like every other def. Presentation sits above
+         content, so design section 3's dependency rule allows it. -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
+    <!-- Namespaced IDs and the fixed-point numbers a def's fields are bound to. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- A test reads the WAVE reader's refusals, which no public member carries: a caller that found the
+         file turns them into a content fault instead. -->
+    <InternalsVisibleTo Include="Economicon.Audio.Tests" />
+  </ItemGroup>
+</Project>

@@ -23,6 +23,10 @@
     <!-- The text side of the same renderer: the font library a pack's font is registered with, the glyph
          atlas it fills and the drawer a frame lays glyphs down through. -->
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <!-- The engine's public audio API: the mixer a frame hands its device, the sounds and the tracks a pack
+         holds, and the voices they play on (SceneSounds). A game plays sound from its presentation side and
+         nowhere else, which is why the reference sits here and in no simulation project. -->
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample's own simulation side, for the IDs and columns of the publication it reads. The reference
          runs this way only: a simulation assembly never reaches presentation (design section 3). -->
     <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
@@ -36,7 +40,16 @@
          opens that screen finds the pack next to itself exactly as it finds the scene's. -->
     <Content Include="../SettingsScreenPack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/SettingsScreenPack/%(RecursiveDir)%(Filename)%(Extension)" />
-    <!-- The two halves of the data mod a modded run loads over those packs. They carry no code, so no project
+    <!-- The pack that holds what the scene sounds like, and the mod pack that changes it: the def files, the
+         sound files on the paths the sound loader derives from their IDs, and the note beside them saying how
+         each was made and under what licence. -->
+    <Content Include="../SampleSoundPack/**/*.json;../SampleSoundPack/**/*.wav;../SampleSoundPack/**/*.ogg;../SampleSoundPack/audio/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleSoundPack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../SampleSoundModPack/**/*.json;../SampleSoundModPack/**/*.wav;../SampleSoundModPack/audio/README.md"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="samples/SampleSoundModPack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The halves of the data mod a modded run loads over those packs. They carry no code, so no project
          builds them and nothing else would put them beside the program. They ship from here, with the code that
          draws the scene, because everything that draws it needs them: the program and the pixel tests alike. -->
     <Content Include="../SampleDataMod/pack/**/*.json;../SampleDataMod/pack/**/*.png"
@@ -44,6 +57,10 @@
              Link="samples/SampleDataMod/pack/%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="../SampleSceneModPack/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/SampleSceneModPack/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The engine's own audio pack, which holds the volume buses the scene's sounds name, where a game puts
+         it in its load order: beside its own content, read off disk exactly as a mod's pack is. -->
+    <Content Include="../../packs/economicon.audio/**/*" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/economicon.audio/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The font the mod puts at the base pack's font path, so the scene's text is laid out with other metrics
          while the scene goes on asking for the same font by name. These are the Ultra bytes the font tests
          already replace a base font with: linked rather than copied so the bytes exist once, and the Apache-2.0

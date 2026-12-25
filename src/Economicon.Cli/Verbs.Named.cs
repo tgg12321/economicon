@@ -35,6 +35,9 @@ internal static partial class Verbs
     /// <summary>The verb <c>econ info</c>, which is what the binary runs when it is given no verb at all.</summary>
     public static CommandVerb Info => Named("info")!;
 
+    /// <summary>The verb <c>econ audio</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Audio => Named("audio")!;
+
     /// <summary>The verb <c>econ inspect</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Inspect => Named("inspect")!;
 

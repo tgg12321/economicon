@@ -37,6 +37,30 @@ internal static partial class Verbs
     private static IReadOnlyList<CommandVerb> TheVerbsThatAnswerAboutTheEngine { get; } =
     [
         new(
+            "audio",
+            "Loads a set of content packs' sounds, music and buses through the API a game uses, plays the "
+                + "sounds and tracks named, and says what is playing: every voice with its sound, its bus, "
+                + "its volume, its pitch and whether it loops, every bus with its volume and mute, and every "
+                + "sound that was turned away with the reason. No audio device is opened unless --device asks for one.",
+            "<pack>...",
+            [
+                VerbOption.Alone("--json", "Print what is playing as JSON instead of as text."),
+                new("--play", "pack:name", "Start this sound playing; named more than once, each in turn."),
+                new("--music", "pack:name", "Start this music track; a second one cross-fades from the first."),
+                new("--render", "frames", "Mix this many frames before answering, so a decoder's work shows."),
+                new("--voices", "count", "How many sounds the mixer plays at once, 64 by default."),
+                new("--device", "[backend]", "Play the mix on the machine's own device; name \"dummy\" for a silent one."),
+                new("--from", "n", "Which refusal the printed page of them starts at."),
+                new("--limit", "n", "How many refusals to print before the total."),
+            ],
+            [
+                VerbExit.Ok("the packs loaded and what is playing was printed"),
+                new(ExitCode.ContentFaults, "a pack has a fault; nothing was played and nothing was printed"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("a pack could not be read at all"),
+            ],
+            (options, host) => AudioCommand.Run(options, host.Output, host.Error, host.Catalog.DefTypes())),
+        new(
             "content",
             "Loads a set of content packs through the API a game uses and shows what it found: the load "
                 + "order, the code the packs carry, where one path comes from, the rules the defs carry, one "

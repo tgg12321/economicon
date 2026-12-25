@@ -10,7 +10,6 @@ Economicon.Host.GameHost.Dispose() -> void
 Economicon.Host.GameHost.Fences.get -> Economicon.Render.FenceTrace?
 Economicon.Host.GameHost.Fences.set -> void
 Economicon.Host.GameHost.FramesInFlight.get -> int
-Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1) -> void
 Economicon.Host.GameHost.GpuBackend.get -> string?
 Economicon.Host.GameHost.GpuDevice.get -> string?
 Economicon.Host.GameHost.Injection.get -> Economicon.Platform.InjectedInput!
@@ -87,3 +86,29 @@ Economicon.Host.GameHost.UsePlayerSettings(Economicon.Platform.EngineSettings! s
 Economicon.Host.ViewFrame.InterfaceScalePercent.get -> int
 Economicon.Host.ViewFrame.SizeInWindowUnits.get -> (int Width, int Height)
 Economicon.Host.GameHost.ListDisplays() -> Economicon.Platform.Display[]!
+Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false) -> void
+Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer) -> bool
+Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer, Economicon.Audio.SoundDevice! device) -> bool
+Economicon.Host.HostFrameReport.Sound.get -> Economicon.Host.SoundFrame?
+Economicon.Host.SoundFrame
+Economicon.Host.SoundFrame.BlocksMixed.get -> long
+Economicon.Host.SoundFrame.BlocksMixed.init -> void
+Economicon.Host.SoundFrame.Deconstruct(out int VoicesPlaying, out long VoicesRefused, out long BlocksMixed, out long FramesPlayed, out int FramesAhead, out long Underruns) -> void
+Economicon.Host.SoundFrame.Equals(Economicon.Host.SoundFrame other) -> bool
+Economicon.Host.SoundFrame.FramesAhead.get -> int
+Economicon.Host.SoundFrame.FramesAhead.init -> void
+Economicon.Host.SoundFrame.FramesPlayed.get -> long
+Economicon.Host.SoundFrame.FramesPlayed.init -> void
+Economicon.Host.SoundFrame.SoundFrame() -> void
+Economicon.Host.SoundFrame.SoundFrame(int VoicesPlaying, long VoicesRefused, long BlocksMixed, long FramesPlayed, int FramesAhead, long Underruns) -> void
+Economicon.Host.SoundFrame.Underruns.get -> long
+Economicon.Host.SoundFrame.Underruns.init -> void
+Economicon.Host.SoundFrame.VoicesPlaying.get -> int
+Economicon.Host.SoundFrame.VoicesPlaying.init -> void
+Economicon.Host.SoundFrame.VoicesRefused.get -> long
+Economicon.Host.SoundFrame.VoicesRefused.init -> void
+override Economicon.Host.SoundFrame.GetHashCode() -> int
+static Economicon.Host.SoundFrame.operator !=(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
+static Economicon.Host.SoundFrame.operator ==(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
+~override Economicon.Host.SoundFrame.Equals(object obj) -> bool
+~override Economicon.Host.SoundFrame.ToString() -> string

@@ -42,6 +42,16 @@ public class EveryExitCodeTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
 
+    // The engine's own audio pack, which ships beside the binary: it holds the bus a sound that names none
+    // plays on, so a sound def loads at all.
+    private static string TheEnginesAudioPack =>
+        Path.Combine(AppContext.BaseDirectory, "packs", "economicon.audio");
+
+    // One sound def asking for a file nothing in the load order holds, which is a content fault.
+    private const string AnAudioDefNamingAFileNoPackHolds = """
+        [{"type":"engine:sound","id":"sounds:gone","file":"gone.wav","volume":1,"pitch":1,"loops":false}]
+        """;
+
     /// <summary>Every row of the table whose verb answers in well under a second.</summary>
     public static IEnumerable<TestCaseData> QuickReaches() =>
         TheReaches().Where(static reach => !reach.Slow).Select(AsACase);
@@ -105,6 +115,32 @@ public class EveryExitCodeTests
                         TestBench.Budget,
                         static _ => throw new InvalidOperationException("cannot run the scenario")),
                 ]).ExitCode;
+        });
+
+        yield return Reaches("audio", ExitCode.Ok, "a pack set whose sounds all load", static () =>
+        {
+            using var packs = PackFolder.Create();
+            return TheBinary(["audio", packs.Pack("base", PackFolder.Manifest("base")), "--json"]);
+        });
+
+        yield return Reaches("audio", ExitCode.ContentFaults, "a sound whose file no pack holds", static () =>
+        {
+            using var packs = PackFolder.Create();
+            return TheBinary(["audio", TheEnginesAudioPack, packs.Pack(
+                "sounds",
+                PackFolder.Manifest("sounds"),
+                ("defs/audio.json", AnAudioDefNamingAFileNoPackHolds)), "--json"]);
+        });
+
+        yield return Reaches(
+            "audio", ExitCode.UsageError, "no pack whose sounds to load", static () => TheBinary(["audio"]));
+
+        yield return Reaches("audio", ExitCode.EngineError, "an archive another process holds open", static () =>
+        {
+            using var packs = PackFolder.Create();
+            var archive = packs.Zip("mod", PackFolder.Manifest("mod"));
+            using var held = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None);
+            return TheBinary(["audio", archive, "--json"]);
         });
 
         yield return Reaches("bisect", ExitCode.Ok, "two recordings of the same run", static () =>

@@ -46,6 +46,10 @@
          keys through it exactly as a game's load order does, so no file here names a key (goal.md of
          m5-keyboard-text-entry, *Approach*, "Default keys"). -->
     <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own volume buses, which ship as an ordinary data pack too: econ content validate reads
+         them over a game's load order exactly as a mod's pack is read, so no file here names a bus
+         (work/engine-audio/progress.md, T4). -->
+    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
@@ -122,6 +126,11 @@
          code calls nothing, so a verb that does not draw loads no rasterizer. -->
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The sound and bus def types econ content validate checks a pack's audio defs against, and the check
+         that reads every sound file and builds the bus tree: a def type reaches a load through a module of
+         the catalog and nowhere else (AudioDefsModule). The audio assembly names no device and no SDL, so
+         the verbs that make no sound load none (work/engine-audio/progress.md, T4). -->
+    <ProjectReference Include="../Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample base pack's module, so the shipped binary knows the def types its pack declares: a pack's
          def types come from a module in the catalog and nowhere else (m3-world-content T1), and until the mod
          loader reads a pack's own assembly the only catalog the owner's command line has is this one

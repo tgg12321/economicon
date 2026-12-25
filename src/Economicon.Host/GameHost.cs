@@ -66,14 +66,17 @@ public sealed partial class GameHost : IDisposable
     /// Use a null title for offscreen rendering. Windows start hidden unless requested. A game hands
     /// <paramref name="art"/> so the pictures its views name come out of its packs; with none, a view can
     /// only draw textures it made itself. A window reports its own display scale, so
-    /// <paramref name="displayScale"/> is for offscreen hosts alone.
+    /// <paramref name="displayScale"/> is for offscreen hosts alone. A host that is to open the machine's
+    /// own sound device is built with <paramref name="playsSound"/> set, which starts the audio side of the
+    /// platform with the rest of it; a host that makes no sound should not pay for that and does not
+    /// (<see cref="OpenSound(Economicon.Audio.Mixer)"/>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The display scale is not a positive number.</exception>
     /// <exception cref="ArgumentException">A window was asked for with a display scale of its own.</exception>
     public GameHost(
         JsonLinesLog log, RendererSettings settings, int width, int height,
         string? windowTitle = null, bool visible = false, bool focusable = true, ArtSource? art = null,
-        float displayScale = 1)
+        float displayScale = 1, bool playsSound = false)
     {
         ArgumentNullException.ThrowIfNull(log);
         // Not ThrowIfNegativeOrZero: a scale of "not a number" would pass or fail by the sign bit alone.
@@ -92,7 +95,9 @@ public sealed partial class GameHost : IDisposable
         _displayScale = displayScale;
         _logger = log.CreateLogger("Host");
         // App defaults to offscreen on Windows and Linux, which cannot supply a swapchain.
-        _app = new App(videoDriver: windowTitle is null ? null : "windows,cocoa,wayland,x11");
+        _app = new App(
+            videoDriver: windowTitle is null ? null : "windows,cocoa,wayland,x11", playSound: playsSound);
+        _playsSound = playsSound;
         try
         {
             _events = new EventPump(_app, _logger);
@@ -282,6 +287,15 @@ public sealed partial class GameHost : IDisposable
         _offscreen?.Dispose();
         _viewPicture?.Dispose();
         _window?.Dispose();
+
+        // Before the App, which owns the SDL the device was opened through. Only a host that opened one of
+        // its own has anything to close, and the call is kept out of this body so that releasing a host that
+        // made no sound names no type of the audio assembly (PumpTheSound says why).
+        if (_sounding)
+        {
+            CloseWhateverDeviceItOpened();
+        }
+
         _app.Dispose();
     }
 }

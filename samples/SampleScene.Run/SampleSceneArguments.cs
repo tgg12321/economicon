@@ -21,6 +21,11 @@ namespace SampleScene.Run;
 /// listened on, written or started unless the line names one.
 /// </param>
 /// <param name="Window">Whether the run's window is shown. A serve is hidden unless this was asked for.</param>
+/// <param name="Sound">
+/// Whether the run opens the machine's own sound device and plays what the packs hold. It is off unless the
+/// line asks for it: a capture is made on build servers and on the owner's PC while he is listening to
+/// something else, and neither should hear this program.
+/// </param>
 internal sealed record SampleSceneArguments(
     string? Capture,
     int Seed,
@@ -30,13 +35,14 @@ internal sealed record SampleSceneArguments(
     bool Modded,
     bool Press,
     string? Control = null,
-    bool Window = false)
+    bool Window = false,
+    bool Sound = false)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
         + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
-        + " [--variant base|modded] [--press]";
+        + " [--variant base|modded] [--press] [--sound]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
@@ -75,16 +81,8 @@ internal sealed record SampleSceneArguments(
             Capture: null, DefaultSeed, Tick: 0, DefaultWidth, DefaultHeight, Modded: false, Press: false);
         while (args.Length > 0)
         {
-            if (string.Equals(args[0], "--window", StringComparison.Ordinal))
+            if (ReadSwitch(args[0], ref arguments))
             {
-                arguments = arguments with { Window = true };
-                args = args[1..];
-                continue;
-            }
-
-            if (string.Equals(args[0], "--press", StringComparison.Ordinal))
-            {
-                arguments = arguments with { Press = true };
                 args = args[1..];
                 continue;
             }
@@ -123,6 +121,25 @@ internal sealed record SampleSceneArguments(
 
     /// <summary>The variant's own word, as the line names it, for a report a reader has to match to a run.</summary>
     public string Variant => this.Modded ? ModdedVariant : BaseVariant;
+
+    // The options that carry no value of their own, each read into arguments. False when this is not one of them.
+    private static bool ReadSwitch(string option, ref SampleSceneArguments arguments)
+    {
+        switch (option)
+        {
+            case "--window":
+                arguments = arguments with { Window = true };
+                return true;
+            case "--press":
+                arguments = arguments with { Press = true };
+                return true;
+            case "--sound":
+                arguments = arguments with { Sound = true };
+                return true;
+            default:
+                return false;
+        }
+    }
 
     // What was wrong with one option and its value, or null when it was read into arguments.
     private static string? Read(string option, string value, ref SampleSceneArguments arguments)

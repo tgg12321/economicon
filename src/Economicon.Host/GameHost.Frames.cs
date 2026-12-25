@@ -15,7 +15,8 @@ public sealed partial class GameHost
         _driver?.CheckFault();
         PutAnyPlayerSettingChangeIntoForce();
         ForgetTheLastFrame();
-        PumpThisFramesInput();
+        _pumpStart = Stopwatch.GetTimestamp();
+        PumpTheInterface();
         BeginPicture(clear);
         _drawing = true;
         FrameReport report;
@@ -44,14 +45,21 @@ public sealed partial class GameHost
             _frameShown = report.SubmittedFrame;
         }
 
+        // After the views, so a sound a view started in answer to this frame's events is in the samples this
+        // frame mixes, and after the picture was submitted, so the GPU works while the frame thread mixes.
+        if (_sounding)
+        {
+            PumpTheSound();
+        }
+
         AttributeCompletedResponse(report);
         return report;
     }
 
-    // One pump, what the interface took of it, and the actions and orders the rest of it resolved to.
-    private void PumpThisFramesInput()
+    // Everything the frame reads before a view draws: the system's events, the input state they make, the
+    // bindings they resolve and the orders a press submits.
+    private void PumpTheInterface()
     {
-        _pumpStart = Stopwatch.GetTimestamp();
         _events.NextFrame();
         var taken = WhatTheInterfaceTook();
         AskTheSystemForText(taken.TextIsBeingTyped);

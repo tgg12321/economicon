@@ -42,6 +42,9 @@ internal static class SampleSceneRun
     private const string ReportExtension = ".json";
 
     // What the packs call themselves, which is how a load order names them.
+    private const string EngineAudioPackId = "economicon.audio";
+    private const string SoundPackId = "sample.sound";
+    private const string SoundModId = "sample.sound.mod";
     private const string SamplePackId = "sample";
     private const string SceneLookPackId = "sample.scene";
     private const string DataModId = "sample.mod";
@@ -60,20 +63,25 @@ internal static class SampleSceneRun
     public static string BesideTheProgram => Path.Combine(AppContext.BaseDirectory, "samples");
 
     /// <summary>
-    /// The packs a run loads, in load order: the sample's own, then the one holding the look of the scene,
-    /// which patches nothing of the first and only says how the ground under a figure is drawn. A modded run
-    /// loads the sample's data mod last, so what it changes lands over both. The mod comes in two folders
-    /// because the scene's look does: each half changes the defs and files of the pack beside it.
+    /// The packs a run loads, in load order: the engine's own audio pack, which holds the volume buses the
+    /// scene's sounds play on, the pack holding those sounds, then the sample's own, then the one holding the
+    /// look of the scene, which patches nothing of the first and only says how the ground under a figure is
+    /// drawn. A modded run loads the sample's data mod last, so what it changes lands over all of them. The
+    /// mod comes in three folders because the scene's own content does: each part changes the defs and files
+    /// of the pack beside it.
     /// </summary>
     private static ImmutableArray<string> ContentRootsFor(bool modded, string content)
     {
+        var engineAudio = Path.Combine(content, EngineAudioPackId);
+        var sound = Path.Combine(content, "SampleSoundPack");
         var sceneLook = Path.Combine(content, "SampleScenePack");
         return modded
             ? [
-                ContentRootOf(content), sceneLook, Path.Combine(content, "SampleDataMod", "pack"),
-                Path.Combine(content, "SampleSceneModPack"),
+                engineAudio, sound, ContentRootOf(content), sceneLook,
+                Path.Combine(content, "SampleDataMod", "pack"), Path.Combine(content, "SampleSceneModPack"),
+                Path.Combine(content, "SampleSoundModPack"),
             ]
-            : [ContentRootOf(content), sceneLook];
+            : [engineAudio, sound, ContentRootOf(content), sceneLook];
     }
 
     private static string ContentRootOf(string content) => Path.Combine(content, "SampleBasePack", "pack");
@@ -84,8 +92,8 @@ internal static class SampleSceneRun
     /// </summary>
     private static ImmutableArray<string> LoadOrderFor(bool modded) =>
         modded
-            ? [SamplePackId, SceneLookPackId, DataModId, SceneModId]
-            : [SamplePackId, SceneLookPackId];
+            ? [EngineAudioPackId, SoundPackId, SamplePackId, SceneLookPackId, DataModId, SceneModId, SoundModId]
+            : [EngineAudioPackId, SoundPackId, SamplePackId, SceneLookPackId];
 
     /// <summary>
     /// Runs the sample as <paramref name="arguments"/> asks for and says what it drew. It draws at least
@@ -106,14 +114,16 @@ internal static class SampleSceneRun
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(error);
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
-        if (arguments.Capture is { } destination)
-        {
-            RefuseADestinationItCannotWrite(destination);
-        }
+        RefuseADestinationItCannotWrite(arguments.Capture);
 
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(arguments.Modded, content);
+
+        // Before the host, so the host goes first and its device stops taking samples before the files the
+        // track streams from are closed. Null unless the line asked for sound, and then nothing is loaded,
+        // no device is opened and no frame plays anything.
+        using var sounds = arguments.Sound ? new SceneSounds(packs.Lookup) : null;
         var windowed = arguments.Capture is null;
         using var host = TheHost(log, arguments, packs, windowed);
 
@@ -122,20 +132,18 @@ internal static class SampleSceneRun
         var view = new SceneView(
             SampleSceneModule.DefaultFigures,
             PublicationHandover<PublishedSceneFigure>.MinimumBufferCount,
-            TheLookOfTheScene(packs, log, host.Bindings));
+            TheLookOfTheScene(packs, log, host.Bindings, sounds),
+            sounds);
 
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
-        // A capture and a controlled run are both taken at one named tick: the clock stops the simulation
-        // on it, so a client reaches a run that is where its line said and goes nowhere until it is driven.
-        var clock = arguments.Capture is null && arguments.Control is null
-            ? null
-            : new CaptureClock(arguments.Tick);
+        var clock = TheClockThatStopsAtTheTick(arguments);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, arguments.Seed, clock), clock);
 
         // The scene's recolour goes on the action the packs bound, so pressing that key plays the sample
         // the way a game would, in a window or on the one frame a capture presses it for.
         SceneView.MapTheRecolour(host.Commands);
+        StartTheSound(host, sounds);
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
         frame = clock is not { } held
             ? DrawUntilClosed(host, loading, frame)
@@ -153,11 +161,34 @@ internal static class SampleSceneRun
         return report;
     }
 
+    // A capture and a controlled run are both taken at one named tick: the clock stops the simulation
+    // on it, so a client reaches a run that is where its line said and goes nowhere until it is driven.
+    private static CaptureClock? TheClockThatStopsAtTheTick(SampleSceneArguments arguments) =>
+        arguments.Capture is null && arguments.Control is null ? null : new CaptureClock(arguments.Tick);
+
+    // Opens the machine's own sound device and starts the track, for a run whose line asked for sound. No
+    // device is not a failure: the log says so once and the run goes on drawing in silence.
+    private static void StartTheSound(GameHost host, SceneSounds? sounds)
+    {
+        if (sounds is null)
+        {
+            return;
+        }
+
+        host.OpenSound(sounds.Mixer);
+        sounds.PlayTheTheme();
+    }
+
     // A run spends a device, a simulation and a few seconds before it has a picture to write, so a destination
     // it can already tell it cannot write is refused before any of that, with no frame drawn and nothing
     // touched on disk. What only the write itself can discover is reported there instead (Program).
-    private static void RefuseADestinationItCannotWrite(string file)
+    private static void RefuseADestinationItCannotWrite(string? file)
     {
+        if (file is null)
+        {
+            return;
+        }
+
         var full = Path.GetFullPath(file);
         if (Directory.Exists(full))
         {
@@ -187,11 +218,12 @@ internal static class SampleSceneRun
             arguments.Height,
             windowTitle: windowed ? WindowTitle : null,
             visible: arguments.Window,
-            art: new PackArt(packs.Lookup).Open);
+            art: new PackArt(packs.Lookup).Open,
+            playsSound: arguments.Sound);
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
-    private static PackSet OpenPacks(bool modded, string content)
+    internal static PackSet OpenPacks(bool modded, string content)
     {
         var roots = ContentRootsFor(modded, content);
         var packs = PackSet.Open(roots, playerOrder: LoadOrderFor(modded));
@@ -276,12 +308,17 @@ internal static class SampleSceneRun
     // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
     // out of that. The pictures a def names are asked for later, on the view's first frame; the font file is
     // read now, because the layout cannot measure the tick without the face it gives.
-    private static SceneLook TheLookOfTheScene(PackSet packs, JsonLinesLog log, InputBindings bindings)
+    private static SceneLook TheLookOfTheScene(
+        PackSet packs, JsonLinesLog log, InputBindings bindings, SceneSounds? sounds)
     {
         IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
         var materials = new PackMaterials();
-        var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load);
+        var load = sounds is null
+            ? ContentLoad.Of(
+                packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load)
+            : ContentLoad.Of(
+                packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), materials.Load, bindings.Load,
+                sounds.Load);
         if (!load.Ok)
         {
             throw new InvalidOperationException(

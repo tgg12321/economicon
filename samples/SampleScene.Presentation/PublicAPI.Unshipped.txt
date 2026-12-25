@@ -44,7 +44,7 @@ SampleScene.Presentation.SceneView.Handover.get -> Economicon.Sim.PublicationHan
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
 SampleScene.Presentation.SceneView.Open(Economicon.Host.GameHost! host, System.Action! subscribe, System.Action! unsubscribe) -> void
 SampleScene.Presentation.SceneView.Readiness.get -> SampleScene.Presentation.SceneReadiness
-SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look) -> void
+SampleScene.Presentation.SceneView.SceneView(int figures, int bufferCount, SampleScene.Presentation.SceneLook! look, SampleScene.Presentation.SceneSounds? sounds = null) -> void
 SampleScene.Presentation.SceneView.SendGlyphsToTheGpu() -> int
 SampleScene.Presentation.SceneView.ShownTick.get -> long?
 SampleScene.Presentation.SceneView.Subscribe(Economicon.Sim.World! world) -> void
@@ -106,3 +106,13 @@ static SampleScene.Presentation.SettingsScreenView.TryCommandNamed(string! name,
 static SampleScene.Presentation.SettingsScreenView.TryPropertyNamed(string! name, out int property) -> bool
 ~override SampleScene.Presentation.SceneReadiness.Equals(object obj) -> bool
 ~override SampleScene.Presentation.SceneReadiness.ToString() -> string
+SampleScene.Presentation.SceneSounds
+SampleScene.Presentation.SceneSounds.Dispose() -> void
+SampleScene.Presentation.SceneSounds.Load(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+SampleScene.Presentation.SceneSounds.Mixer.get -> Economicon.Audio.Mixer!
+SampleScene.Presentation.SceneSounds.PlayTheChime() -> Economicon.Audio.Voice
+SampleScene.Presentation.SceneSounds.PlayTheTheme() -> Economicon.Audio.Voice
+SampleScene.Presentation.SceneSounds.SceneSounds(Economicon.Content.ContentLookup! packs) -> void
+const SampleScene.Presentation.SceneSounds.Voices = 8 -> int
+static SampleScene.Presentation.SceneSounds.Chime.get -> Economicon.Core.NamespacedId
+static SampleScene.Presentation.SceneSounds.Theme.get -> Economicon.Core.NamespacedId

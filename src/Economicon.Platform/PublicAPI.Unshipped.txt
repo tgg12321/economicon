@@ -1,6 +1,5 @@
 #nullable enable
 Economicon.Platform.App
-Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false) -> void
 Economicon.Platform.App.Dispose() -> void
 Economicon.Platform.App.GpuBackend.get -> string?
 Economicon.Platform.App.GpuDevice.get -> string?
@@ -541,3 +540,7 @@ Economicon.Platform.SettingKind.Whole = 0 -> Economicon.Platform.SettingKind
 Economicon.Platform.PlayerSettings.List() -> System.Collections.Immutable.ImmutableArray<Economicon.Platform.DeclaredSetting!>
 Economicon.Platform.PlayerSettings.Reset(Economicon.Core.NamespacedId id) -> Economicon.Platform.SettingEffect
 static Economicon.Platform.EngineSettings.DeclareWhereThereIsNoScreen(Economicon.Platform.PlayerSettings! settings) -> void
+Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false, bool playSound = false, string? audioDriver = null) -> void
+Economicon.Platform.SystemSoundDevice
+Economicon.Platform.SystemSoundDevice.SystemSoundDevice(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
+static Economicon.Platform.SystemSoundDevice.Backend.get -> string?

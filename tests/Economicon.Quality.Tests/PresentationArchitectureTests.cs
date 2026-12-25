@@ -38,6 +38,7 @@ public class PresentationArchitectureTests
         "testmods/TestMod.Presentation",
         "src/Economicon.Host",
         "src/Economicon.UI",
+        "src/Economicon.Audio",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
     ];
@@ -205,12 +206,15 @@ public class PresentationArchitectureTests
 
         // Economicon.Platform is reached only through Economicon.Render, which draws on its GPU device, and
         // Economicon.Content only through Economicon.Platform, which loads its input bindings through it;
-        // Economicon.Core, whose structured log both write to, through either; the allocation helper
-        // directly. The stand-in presentation mod is reached from its own test project and from nothing else.
+        // Economicon.Audio through Economicon.Platform too, which answers the audio assembly's sound device
+        // seam with SDL's own device (work/engine-audio/progress.md, T7); Economicon.Core, whose structured
+        // log they all write to, through any of them; the allocation helper directly. The stand-in
+        // presentation mod is reached from its own test project and from nothing else.
         Assert.That(reached, Is.EquivalentTo(
         [
             "Economicon.Render",
             "Economicon.Platform",
+            "Economicon.Audio",
             "Economicon.Core",
             "Economicon.Content",
             "Economicon.Testing",

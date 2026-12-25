@@ -348,9 +348,15 @@ public partial class GameHostTests
     /// <summary>The colour the look pack's tile def declares, read back from the picture unchanged.</summary>
     private static Rgba SampleSceneGround => new(40, 90, 200, 255);
 
-    /// <summary>The sample's own pack and the pack that holds its look, both shipped beside the binaries.</summary>
+    /// <summary>
+    /// The sample's own pack and the packs that hold its look and its sound, all shipped beside the binaries,
+    /// with the engine's own audio pack under them where the sample's program puts it: the sound pack's defs
+    /// name that pack's volume buses, so a load without it is a load the sample never makes.
+    /// </summary>
     private static ImmutableArray<string> SampleScenePacks =>
     [
+        Path.Combine(AppContext.BaseDirectory, "packs", "economicon.audio"),
+        Path.Combine(AppContext.BaseDirectory, "samples", "SampleSoundPack"),
         Path.Combine(AppContext.BaseDirectory, "samples", "SampleBasePack", "pack"),
         Path.Combine(AppContext.BaseDirectory, "samples", "SampleScenePack"),
     ];

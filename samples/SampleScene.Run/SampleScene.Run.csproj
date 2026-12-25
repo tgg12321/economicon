@@ -37,6 +37,9 @@
     <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
     <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <!-- The engine's public audio API, for the sound, music and bus def types this program registers and the
+         mixer it hands the host when its sound switch is on. -->
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <ProjectReference Include="../SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>
