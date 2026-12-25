@@ -17,6 +17,12 @@
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- A font that reports metrics and rasterizes nothing: the note box is measured in these tests and only
+         the picture tests draw a glyph. Compiled in, as the other programs that need it do
+         (src/DrivenHost/DrivenTicks.cs says why a source project cannot reference a test one). -->
+    <Compile Include="../../src/DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The pack a game's own input bindings stand in as, beside the test binary as a game's load order
          holds them, so the action the report must leave to the game comes out of data. -->
     <Content Include="../../testmods/packs/testpack-bindings-base/**/*" LinkBase="testpacks/testpack-bindings-base" CopyToOutputDirectory="PreserveNewest" />

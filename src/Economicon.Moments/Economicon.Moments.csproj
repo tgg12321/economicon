@@ -20,5 +20,14 @@
          simulation's copy of its world all come from the host. The host never references this: the game's
          own program is what puts the two together, which PresentationArchitectureTests holds it to. -->
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
+    <!-- The note box is built out of the engine's own widgets and the layout files of the report pack, so
+         this surface sits above the interface as it sits above the host: a game that reports no moments
+         carries neither (work/report-hotkey/progress.md, T4, the decision record). -->
+    <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The box's own input, which the report surface beside it drives and no game calls: the tests reach it
+         where MomentReporting reaches it rather than through a public surface nothing would use. -->
+    <InternalsVisibleTo Include="Economicon.Moments.Tests" />
   </ItemGroup>
 </Project>
