@@ -116,6 +116,14 @@ public class ScreensFromThePackTests
             // The purse is the pack's own wording with the game's number put in its place.
             Assert.That(TextOf(tree, "idle.screens:workshops-purse"), Is.EqualTo("Coins: 0"));
 
+            // So is how far the game has got carrying on the time it was away, and the button that stops it:
+            // a player who loads a save sees both on the screen the game opens on, worded by the pack
+            // (work/m7-idle-game/plan.json, T13). A new game was away no time at all, so both numbers are nil.
+            Assert.That(
+                TextOf(tree, "idle.screens:carrying-on"),
+                Is.EqualTo("Carrying on from where you left off: 0 of 0 seconds"));
+            Assert.That(TextOf(tree, "idle.screens:stop-carrying-on"), Is.EqualTo("Stop carrying on"));
+
             // The rows are the simulation's, one per kind of workshop the pack declares.
             Assert.That(RowsOf(tree, "idle.screens:kinds"), Is.EqualTo(TheRowsOfThePack));
 

@@ -405,6 +405,8 @@ public sealed class GameScreens : IDisposable
         FillWithACount(bound, tree, "idle.screens:market-purse", nameof(GameReadings.Purse), readings);
         FillWithACount(bound, tree, "idle.screens:upgrades-purse", nameof(GameReadings.Purse), readings);
         FillWithAPrice(bound, tree, "idle.screens:market-price", nameof(GameReadings.ShownPrice), readings);
+        FillWithACount(bound, tree, "idle.screens:carrying-on", nameof(GameReadings.SecondsCaughtUp), readings);
+        FillWithACount(bound, tree, "idle.screens:carrying-on", nameof(GameReadings.SecondsAway), readings);
         FillWithAText(bound, tree, "idle.screens:interface-scale", nameof(GameReadings.InterfaceScaleInForce), readings);
         FillWithAText(bound, tree, "idle.screens:window-size", nameof(GameReadings.WindowSizeInForce), readings);
         FillWithAText(bound, tree, "idle.screens:window-mode", nameof(GameReadings.WindowModeInForce), readings);

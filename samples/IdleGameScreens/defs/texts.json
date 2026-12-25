@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 // Every line the idle game's screens say. A widget names one of these by ID and this file words it, so a
 // mod that patches a wording, or a pack that adds a language, changes what the player reads.
 //
@@ -19,6 +19,11 @@
     "text": "idle.screens:buy-workshop", "language": "en", "value": "Build a workshop" },
   { "type": "engine:ui-text", "id": "idle.screens:save-game.en",
     "text": "idle.screens:save-game", "language": "en", "value": "Save the game" },
+  { "type": "engine:ui-text", "id": "idle.screens:carrying-on.en",
+    "text": "idle.screens:carrying-on", "language": "en",
+    "value": "Carrying on from where you left off: {SecondsCaughtUp} of {SecondsAway} seconds" },
+  { "type": "engine:ui-text", "id": "idle.screens:stop-carrying-on.en",
+    "text": "idle.screens:stop-carrying-on", "language": "en", "value": "Stop carrying on" },
   { "type": "engine:ui-text", "id": "idle.screens:buy-upgrade.en",
     "text": "idle.screens:buy-upgrade", "language": "en", "value": "Buy the upgrade" },
   { "type": "engine:ui-text", "id": "idle.screens:restart.en",

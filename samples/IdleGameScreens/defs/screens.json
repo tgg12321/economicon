@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 // The five screens of the idle game, each as one screen entry and one entry per widget naming the widget
 // that holds it. Nothing here is built in code: the program opens a screen by its ID and the widgets, their
 // bindings, the commands their buttons give and the screens those buttons open all come from this file.
@@ -21,6 +21,8 @@
       { "name": "Kinds", "holds": "rows", "columns": { "count": 2 } },
       { "name": "Upgrades", "holds": "rows", "columns": { "count": 2 } },
       { "name": "ShownPrice", "holds": "fixedPoint" },
+      { "name": "SecondsCaughtUp", "holds": "whole" },
+      { "name": "SecondsAway", "holds": "whole" },
       { "name": "WindowSizeInForce", "holds": "text" },
       { "name": "WindowModeInForce", "holds": "text" },
       { "name": "InterfaceScaleInForce", "holds": "text" },
@@ -31,7 +33,7 @@
     "gives": [
       "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart", "SaveGame",
       "ChooseTheNextWindowSize", "ChooseTheNextWindowMode", "ShowTheNextAction", "UseTheNextKey",
-      "PutTheKeyBack"
+      "PutTheKeyBack", "StopCatchingUp"
     ]
   },
 
@@ -47,6 +49,15 @@
   { "type": "engine:widget", "id": "idle.screens:workshops-purse",
     "screen": "idle.screens:workshops", "kind": "engine:text", "holder": "idle.screens:workshops-panel",
     "says": "idle.screens:purse", "height": { "pixels": 28 } },
+  // How far the game has got carrying on the time it was away, and the button that stops it. They sit on the
+  // screen the game opens on, which is the screen a player who loads a save is looking at while those ticks
+  // run; a new game was away no time at all and reads nil of nil seconds.
+  { "type": "engine:widget", "id": "idle.screens:carrying-on",
+    "screen": "idle.screens:workshops", "kind": "engine:text", "holder": "idle.screens:workshops-panel",
+    "says": "idle.screens:carrying-on", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.screens:stop-carrying-on",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
+    "says": "idle.screens:stop-carrying-on", "command": "StopCatchingUp", "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:kinds",
     "screen": "idle.screens:workshops", "kind": "engine:table", "holder": "idle.screens:workshops-panel",
     "binding": "Kinds", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
