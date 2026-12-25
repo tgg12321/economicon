@@ -1390,3 +1390,9 @@ own: a capture with `--sound --open-the-tools` of the base and the modded scene,
 threads with `--reports`. All ten runs did what they should: the development build loads the sound packs and the
 tools' two packs and draws the tools, the release build loads the sound packs and neither the tools nor their packs,
 and every crash left its report, its log and the save to go back to.
+
+## 2026-12-25 - After the goal: the click-frame test takes up to five rounds
+`HoldAndGoOn_ClickedOverAndOver...` judged the one longest of 40 frames, and hosted machines went over 13.9 ms once in 40 (16.0 ms on
+Linux ARM64 and 19.4 ms on Windows, run 51767945175). It now passes on one clean round of 40 out of at most five. The limit is
+unchanged. A control that waits on the tick in flight is slow on about half of every round's clicks: with each frame made to wait on
+it the test was red, at 31 and 33 ms. **For review: more tries, same limit.**
