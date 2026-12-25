@@ -10,9 +10,21 @@ namespace Economicon.Core;
 /// change costs the instrument's call and nothing more, and a tick that publishes nothing costs a count
 /// (work/m1-jobs/progress.md, T7). It samples the instruments of the meters made through it and no others, so
 /// many samplers can run in one process. One sampler is written by one thread.
+///
+/// <para>A series' latest samples are one sample a point; its older ones are merged into the levels above,
+/// each point of which keeps the least, greatest and average of ten points of the level below and the ticks
+/// they span. A series therefore costs the same memory after a million samples as after a thousand
+/// (<see cref="LevelCount"/>).</para>
 /// </summary>
 public sealed class MetricSampler : IDisposable
 {
+    // How many points of a level merge into one of the level above, and how many merged levels there are.
+    // Ten and three, the finest level's capacity at every level: a series' oldest points then cover a
+    // thousand samples each and reach back more than a thousand times the samples the finest level holds,
+    // for the memory of four of it (progress.md, T1).
+    private const int PointsMerged = 10;
+    private const int MergedLevels = 3;
+
     private readonly MeterListener _listener = new();
 
     // The runtime keeps every meter in a process-wide list until it is disposed, so the sampler disposes the
@@ -27,6 +39,13 @@ public sealed class MetricSampler : IDisposable
     private readonly long[] _ticks;
     private int _next;
     private long _ticksSampled;
+
+    // The merged levels above the samples. A level's points are the same ticks for every series and close at
+    // the same samples, so the spans and the ring bookkeeping are the sampler's; the values are each series'.
+    private readonly MergedTicks[] _spans = new MergedTicks[MergedLevels];
+    private readonly long[] _pointsClosed = new long[MergedLevels];
+    private readonly int[] _nextPoint = new int[MergedLevels];
+    private readonly int[] _closingSlots = new int[MergedLevels];
 
     private readonly int _ticksPerSample;
     private int _ticksSinceASample;
@@ -49,6 +68,11 @@ public sealed class MetricSampler : IDisposable
 
         _ticksPerSample = ticksPerSample;
         _ticks = new long[capacity];
+        for (var level = 0; level < _spans.Length; level++)
+        {
+            _spans[level] = new MergedTicks(capacity);
+        }
+
         _listener.InstrumentPublished = Publish;
         _listener.SetMeasurementEventCallback<long>(Record);
         _listener.Start();
@@ -57,6 +81,14 @@ public sealed class MetricSampler : IDisposable
     public int SeriesCount => _series.Count;
 
     public int SampleCount => _ticksSampled < _ticks.Length ? (int)_ticksSampled : _ticks.Length;
+
+    /// <summary>
+    /// How many levels of points a series holds. Level 0 is the samples themselves, one a sample, and each
+    /// level above it merges ten points of the level below into one, so a point of level 1 covers ten
+    /// samples, one of level 2 a hundred and one of level 3 a thousand. Every level holds as many points as
+    /// the sampler's capacity, so a series costs the same memory however long the run.
+    /// </summary>
+    public int LevelCount => _spans.Length + 1;
 
     private int Oldest => _ticksSampled < _ticks.Length ? 0 : _next;
 
@@ -82,13 +114,72 @@ public sealed class MetricSampler : IDisposable
 
         _ticksSinceASample = 0;
         _ticks[_next] = tick;
+
+        var levelsClosing = LevelsClosing(_ticksSampled + 1);
+        for (var level = 0; level < levelsClosing; level++)
+        {
+            _closingSlots[level] = _nextPoint[level];
+            _nextPoint[level] = _nextPoint[level] + 1 == _ticks.Length ? 0 : _nextPoint[level] + 1;
+            _pointsClosed[level]++;
+        }
+
+        _spans[0].Fold(tick, tick);
+        for (var level = 0; level < levelsClosing; level++)
+        {
+            var (firstTick, lastTick) = _spans[level].Close(_closingSlots[level]);
+            if (level + 1 < _spans.Length)
+            {
+                _spans[level + 1].Fold(firstTick, lastTick);
+            }
+        }
+
         for (var i = 0; i < _series.Count; i++)
         {
-            _series[i].Sample(_next);
+            _series[i].Sample(_next, levelsClosing, _closingSlots);
         }
 
         _next = _next + 1 == _ticks.Length ? 0 : _next + 1;
         _ticksSampled++;
+    }
+
+    /// <summary>How many points of the series <paramref name="level"/> holds, the oldest first.</summary>
+    public int SampleCountAt(int level)
+    {
+        RefuseALevelItHasNot(level);
+
+        if (level == 0)
+        {
+            return SampleCount;
+        }
+
+        var closed = _pointsClosed[level - 1];
+        return closed < _ticks.Length ? (int)closed : _ticks.Length;
+    }
+
+    /// <summary>
+    /// The point at <paramref name="sample"/> of <paramref name="level"/>, counted from the oldest point
+    /// that level holds: the ticks it spans and the least, greatest and average value sampled over them.
+    /// </summary>
+    public MergedSample GetSampleAt(int level, int series, int sample)
+    {
+        var held = SampleCountAt(level);
+        var values = SeriesAt(series);
+        ArgumentOutOfRangeException.ThrowIfNegative(sample);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(sample, held);
+
+        if (level == 0)
+        {
+            var slot = SlotOf(sample);
+            var value = values[slot];
+            return new MergedSample(_ticks[slot], _ticks[slot], value, value, value);
+        }
+
+        var merged = level - 1;
+        var point = PointSlotOf(merged, sample);
+        var (firstTick, lastTick) = _spans[merged].At(point);
+        var (least, greatest, sum) = values.MergedAt(merged, point);
+        // The average of values that each fit in a long fits in one too, however wide their sum is.
+        return new MergedSample(firstTick, lastTick, least, greatest, (long)(sum / SamplesPerPoint(level)));
     }
 
     public string GetSeriesName(int series) => SeriesAt(series).Name;
@@ -121,6 +212,44 @@ public sealed class MetricSampler : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(sample, SampleCount);
 
         return (Oldest + sample) % _ticks.Length;
+    }
+
+    // Level 1 closes a point every ten samples, level 2 every hundred and level 3 every thousand, so the
+    // levels closing at a sample are as many times as ten divides the number of samples taken, at most all
+    // of them. They close from the finest up: each hands its point to the level above.
+    private static int LevelsClosing(long samplesTaken)
+    {
+        var closing = 0;
+        while (closing < MergedLevels && samplesTaken % PointsMerged == 0)
+        {
+            samplesTaken /= PointsMerged;
+            closing++;
+        }
+
+        return closing;
+    }
+
+    private static long SamplesPerPoint(int level)
+    {
+        var samples = 1L;
+        for (var merged = 0; merged < level; merged++)
+        {
+            samples *= PointsMerged;
+        }
+
+        return samples;
+    }
+
+    private void RefuseALevelItHasNot(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(level);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(level, LevelCount);
+    }
+
+    private int PointSlotOf(int merged, int sample)
+    {
+        var oldest = _pointsClosed[merged] < _ticks.Length ? 0 : _nextPoint[merged];
+        return (oldest + sample) % _ticks.Length;
     }
 
     private static void Record(
@@ -169,8 +298,8 @@ public sealed class MetricSampler : IDisposable
 
         return instrument switch
         {
-            Counter<long> => new MetricSeries(instrument.Name, isCounter: true, _ticks.Length),
-            Gauge<long> => new MetricSeries(instrument.Name, isCounter: false, _ticks.Length),
+            Counter<long> => new MetricSeries(instrument.Name, isCounter: true, _ticks.Length, MergedLevels),
+            Gauge<long> => new MetricSeries(instrument.Name, isCounter: false, _ticks.Length, MergedLevels),
             _ => throw new NotSupportedException(
                 $"{metric} is not a Counter<long> or a Gauge<long>; nothing else is sampled."),
         };

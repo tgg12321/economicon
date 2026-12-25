@@ -258,17 +258,35 @@ Economicon.Core.MedianLimit.OfScenario.get -> string!
 Economicon.Core.MedianLimit.OfScenario.init -> void
 Economicon.Core.MedianLimit.Percent.get -> int
 Economicon.Core.MedianLimit.Percent.init -> void
+Economicon.Core.MergedSample
+Economicon.Core.MergedSample.Average.get -> long
+Economicon.Core.MergedSample.Average.init -> void
+Economicon.Core.MergedSample.Deconstruct(out long FirstTick, out long LastTick, out long Least, out long Greatest, out long Average) -> void
+Economicon.Core.MergedSample.Equals(Economicon.Core.MergedSample other) -> bool
+Economicon.Core.MergedSample.FirstTick.get -> long
+Economicon.Core.MergedSample.FirstTick.init -> void
+Economicon.Core.MergedSample.Greatest.get -> long
+Economicon.Core.MergedSample.Greatest.init -> void
+Economicon.Core.MergedSample.LastTick.get -> long
+Economicon.Core.MergedSample.LastTick.init -> void
+Economicon.Core.MergedSample.Least.get -> long
+Economicon.Core.MergedSample.Least.init -> void
+Economicon.Core.MergedSample.MergedSample() -> void
+Economicon.Core.MergedSample.MergedSample(long FirstTick, long LastTick, long Least, long Greatest, long Average) -> void
 Economicon.Core.MetricJson
 Economicon.Core.MetricSampler
 Economicon.Core.MetricSampler.CreateMeter(string! name) -> System.Diagnostics.Metrics.Meter!
 Economicon.Core.MetricSampler.Dispose() -> void
 Economicon.Core.MetricSampler.EndTick(long tick) -> void
+Economicon.Core.MetricSampler.GetSampleAt(int level, int series, int sample) -> Economicon.Core.MergedSample
 Economicon.Core.MetricSampler.GetSeriesName(int series) -> string!
 Economicon.Core.MetricSampler.GetTick(int sample) -> long
 Economicon.Core.MetricSampler.GetValue(int series, int sample) -> long
+Economicon.Core.MetricSampler.LevelCount.get -> int
 Economicon.Core.MetricSampler.MetricSampler(int capacity) -> void
 Economicon.Core.MetricSampler.MetricSampler(int capacity, int ticksPerSample) -> void
 Economicon.Core.MetricSampler.SampleCount.get -> int
+Economicon.Core.MetricSampler.SampleCountAt(int level) -> int
 Economicon.Core.MetricSampler.SeriesCount.get -> int
 Economicon.Core.NamespacedId
 Economicon.Core.NamespacedId.CompareTo(Economicon.Core.NamespacedId other) -> int
@@ -515,6 +533,7 @@ override Economicon.Core.Fixed64.ToString() -> string!
 override Economicon.Core.MedianLimit.Equals(object? obj) -> bool
 override Economicon.Core.MedianLimit.GetHashCode() -> int
 override Economicon.Core.MedianLimit.ToString() -> string!
+override Economicon.Core.MergedSample.GetHashCode() -> int
 override Economicon.Core.NamespacedId.Equals(object? obj) -> bool
 override Economicon.Core.NamespacedId.GetHashCode() -> int
 override Economicon.Core.NamespacedId.ToString() -> string!
@@ -628,6 +647,8 @@ static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long 
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
 static Economicon.Core.MedianLimit.operator !=(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
 static Economicon.Core.MedianLimit.operator ==(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
+static Economicon.Core.MergedSample.operator !=(Economicon.Core.MergedSample left, Economicon.Core.MergedSample right) -> bool
+static Economicon.Core.MergedSample.operator ==(Economicon.Core.MergedSample left, Economicon.Core.MergedSample right) -> bool
 static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, System.IO.Stream! output) -> void
 static Economicon.Core.NamespacedId.ReasonItIsNotAPackId(string! text) -> string?
 static Economicon.Core.NamespacedId.ReasonItIsNotAnId(System.ReadOnlySpan<char> text) -> string?
@@ -685,6 +706,8 @@ virtual Economicon.Core.DecimalNumberText.Invoke(Economicon.Core.StoredValueKind
 ~override Economicon.Core.FieldColour.ToString() -> string
 ~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
 ~override Economicon.Core.FieldImageDescription.ToString() -> string
+~override Economicon.Core.MergedSample.Equals(object obj) -> bool
+~override Economicon.Core.MergedSample.ToString() -> string
 ~override Economicon.Core.ParallelWork.Equals(object obj) -> bool
 ~override Economicon.Core.ParallelWork.ToString() -> string
 ~override Economicon.Core.PngImage.Equals(object obj) -> bool

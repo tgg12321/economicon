@@ -312,6 +312,180 @@ public class MetricSamplerTests
                 "Metric 'testmod:widgets' was recorded with tags; a series has none."));
     }
 
+    // The merged levels: level 1 merges ten samples, level 2 ten of those and level 3 ten of those, so the
+    // oldest samples a sampler holds cost ten, a hundred and a thousand times less memory than the latest.
+    [Test]
+    public void EndTick_AsManySamplesAsALevelMerges_MergesThemIntoOnePointOverTheirTicks()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, [3, 9, 1, 4, 4, 4, 4, 4, 4, 13]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sampler.LevelCount, Is.EqualTo(4));
+            Assert.That(sampler.SampleCountAt(level: 1), Is.EqualTo(1));
+
+            // The ten values sum to 50, so their average is 5.
+            Assert.That(
+                sampler.GetSampleAt(level: 1, series: 0, sample: 0),
+                Is.EqualTo(new MergedSample(FirstTick: 1, LastTick: 10, Least: 1, Greatest: 13, Average: 5)));
+        });
+    }
+
+    [Test]
+    public void EndTick_FewerSamplesThanALevelMerges_HoldsNoPointOfThatLevelYet()
+    {
+        using var sampler = new MetricSampler(capacity: 16);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sampler.SampleCountAt(level: 0), Is.EqualTo(9));
+            Assert.That(sampler.SampleCountAt(level: 1), Is.Zero);
+        });
+    }
+
+    // A point of level 2 is ten points of level 1 merged, not the hundred samples read again: its average is
+    // the average of all hundred samples, which an average of ten averages would not always be.
+    [Test]
+    public void EndTick_AHundredSamples_MergesTenPointsOfALevelIntoOneOfTheLevelAbove()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, ValuesCountingUpTo(100));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sampler.SampleCountAt(level: 2), Is.EqualTo(1));
+
+            // The values 1 to 100 sum to 5,050, so their average of 50.5 is kept as the whole number 50.
+            Assert.That(
+                sampler.GetSampleAt(level: 2, series: 0, sample: 0),
+                Is.EqualTo(new MergedSample(FirstTick: 1, LastTick: 100, Least: 1, Greatest: 100, Average: 50)));
+            Assert.That(sampler.SampleCountAt(level: 3), Is.Zero);
+        });
+    }
+
+    [Test]
+    public void EndTick_MoreMergedPointsThanALevelHolds_KeepsTheLatestOfThem()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, ValuesCountingUpTo(60));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sampler.SampleCountAt(level: 1), Is.EqualTo(4));
+
+            // Six points of ten samples closed, of which a level of four holds the last four: ticks 21 on.
+            Assert.That(
+                sampler.GetSampleAt(level: 1, series: 0, sample: 0),
+                Is.EqualTo(new MergedSample(FirstTick: 21, LastTick: 30, Least: 21, Greatest: 30, Average: 25)));
+            Assert.That(
+                sampler.GetSampleAt(level: 1, series: 0, sample: 3),
+                Is.EqualTo(new MergedSample(FirstTick: 51, LastTick: 60, Least: 51, Greatest: 60, Average: 55)));
+        });
+    }
+
+    // A sample is any long a gauge was recorded at, so merging must hold the sum of a thousand of the
+    // greatest of them: a series that refused the values an idle game's coins reach would be no series.
+    [Test]
+    public void EndTick_AThousandSamplesOfTheGreatestValueALongHolds_MergesThemWithoutOverflowing()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, TheGreatestValue(1_000));
+
+        Assert.That(
+            sampler.GetSampleAt(level: 3, series: 0, sample: 0),
+            Is.EqualTo(new MergedSample(
+                FirstTick: 1,
+                LastTick: 1_000,
+                Least: long.MaxValue,
+                Greatest: long.MaxValue,
+                Average: long.MaxValue)));
+    }
+
+    // What the goal asks of the merging: a series' memory does not grow with the run.
+    [Test]
+    public void EndTick_AThousandSamplesAndAMillion_CostASeriesTheSameBytes()
+    {
+        var afterAThousand = BytesOfOneSeriesOver(samples: 1_000);
+        var afterAMillion = BytesOfOneSeriesOver(samples: 1_000_000);
+
+        Assert.That(afterAMillion, Is.EqualTo(afterAThousand));
+    }
+
+    // No float, no clock and no unordered iteration take part in a merge, so the same samples merge the same
+    // way in every run and on every machine.
+    [Test]
+    public void EndTick_TheSameSamplesInTwoSamplers_GiveTheSameMergedPoints()
+    {
+        var first = MergedPointsOver(ValuesCountingUpTo(1_000));
+        var second = MergedPointsOver(ValuesCountingUpTo(1_000));
+
+        Assert.That(second, Is.EqualTo(first));
+    }
+
+    [Test]
+    public void GetSampleAt_LevelZero_GivesTheSamplesOwnValueAsItsLeastGreatestAndAverage()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 7, [3, 9]);
+
+        Assert.That(
+            sampler.GetSampleAt(level: 0, series: 0, sample: 1),
+            Is.EqualTo(new MergedSample(FirstTick: 8, LastTick: 8, Least: 9, Greatest: 9, Average: 9)));
+    }
+
+    [TestCase(-1, 0, 0, "level")]
+    [TestCase(4, 0, 0, "level")]
+    [TestCase(0, 1, 0, "series")]
+    [TestCase(0, 0, 2, "sample")]
+    [TestCase(1, 0, 0, "sample")]
+    public void GetSampleAt_NoSuchLevelSeriesOrSample_ThrowsNamingIt(
+        int level, int series, int sample, string parameter)
+    {
+        using var sampler = SamplerWithOneSeriesAndTwoSamples();
+
+        Assert.That(
+            () => sampler.GetSampleAt(level, series, sample),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo(parameter));
+    }
+
+    [TestCase(-1)]
+    [TestCase(4)]
+    public void SampleCountAt_NoSuchLevel_ThrowsNamingLevel(int level)
+    {
+        using var sampler = SamplerWithOneSeriesAndTwoSamples();
+
+        Assert.That(
+            () => sampler.SampleCountAt(level),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("level"));
+    }
+
+    // What a run report reads of every series as each tick closes: merging the older samples must leave the
+    // sample of the tick that just closed where it was (Economicon.Cli, RunMetrics).
+    [Test]
+    public void GetValue_OfASamplerHoldingTheLatestTickAlone_GivesEachTicksOwnSampleWhileLevelsMerge()
+    {
+        using var sampler = new MetricSampler(capacity: 1);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        var valueAfterEachTick = ValueAfterEachTick(sampler, stock, ValuesCountingUpTo(1_000));
+
+        Assert.That(valueAfterEachTick, Is.EqualTo(ValuesCountingUpTo(1_000)));
+    }
+
     /// <summary>Adds to the counter ten times, records the tick's number on the gauge ten times, and samples.</summary>
     private static void RecordAndSampleATick(
         MetricSampler sampler, Counter<long> counter, Gauge<long> gauge, long tick)
@@ -399,5 +573,70 @@ public class MetricSamplerTests
         }
 
         return samples;
+    }
+
+    /// <summary>The greatest value a long holds, <paramref name="samples"/> times.</summary>
+    private static long[] TheGreatestValue(int samples) => [.. Enumerable.Repeat(long.MaxValue, samples)];
+
+    /// <summary>The values 1 to <paramref name="last"/>, a sample each.</summary>
+    private static long[] ValuesCountingUpTo(int last) => [.. Enumerable.Range(1, last).Select(value => (long)value)];
+
+    /// <summary>Records each value on the gauge and closes a tick of its own for it.</summary>
+    private static void SampleValues(MetricSampler sampler, Gauge<long> gauge, long firstTick, long[] values)
+    {
+        for (var i = 0; i < values.Length; i++)
+        {
+            gauge.Record(values[i]);
+            sampler.EndTick(firstTick + i);
+        }
+    }
+
+    /// <summary>The latest sample of the series after each of the ticks the values were sampled at.</summary>
+    private static long[] ValueAfterEachTick(MetricSampler sampler, Gauge<long> gauge, long[] values)
+    {
+        var sampled = new long[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            gauge.Record(values[i]);
+            sampler.EndTick(tick: i + 1);
+            sampled[i] = sampler.GetValue(series: 0, sample: sampler.SampleCount - 1);
+        }
+
+        return sampled;
+    }
+
+    /// <summary>Every merged point of every level above the samples, the oldest level and point first.</summary>
+    private static List<MergedSample> MergedPointsOver(long[] values)
+    {
+        using var sampler = new MetricSampler(capacity: 16);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+        SampleValues(sampler, stock, firstTick: 1, values);
+
+        var points = new List<MergedSample>();
+        for (var level = 1; level < sampler.LevelCount; level++)
+        {
+            for (var sample = 0; sample < sampler.SampleCountAt(level); sample++)
+            {
+                points.Add(sampler.GetSampleAt(level, series: 0, sample));
+            }
+        }
+
+        return points;
+    }
+
+    // The whole cost of one series over a run: the sampler, its meter and instrument and every level's
+    // storage. Nothing is allocated per tick, so a run of a million samples must count what a run of a
+    // thousand does.
+    private static long BytesOfOneSeriesOver(int samples) =>
+        Allocation.Measure(warmUpRuns: 1, measuredRuns: 1, _ => SampleOneSeries(samples));
+
+    private static void SampleOneSeries(int samples)
+    {
+        using var sampler = new MetricSampler(capacity: 64);
+        sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+        for (var tick = 0; tick < samples; tick++)
+        {
+            sampler.EndTick(tick);
+        }
     }
 }
