@@ -66,6 +66,9 @@ internal static class SampleScreenRun
     // points of each reduced to the pixel columns of its plot.
     private const int ChartSeriesOnTheScreen = 2;
 
+    // The tick a capture's simulation is held on before its frames begin, which is the first one it runs.
+    private const long FirstTick = 0;
+
     // The most rows the table can lay out: as many as the whole screen holds at the table's row height, plus
     // the part-row at each end. Counted against the screen and not against the table's own box, so a mod
     // that makes the table taller (T8) needs no new number here, and against the screen's own logical height
@@ -140,11 +143,7 @@ internal static class SampleScreenRun
         // drives serves nothing and pays for nothing.
         using var served = arguments.Control is null ? null : new ServedScreen(view);
 
-        // A capture is one picture of one tick, so its simulation stands still on the tick the line named:
-        // without that the frames go on while the world ticks past, and which state the chart and the table
-        // had reached when the words settled is a matter of how busy the machine was. A window and a served
-        // run keep real time, which is what a player and a client drive.
-        var clock = arguments.Capture is null ? null : new CaptureClock(arguments.Tick);
+        var clock = TheClockFor(arguments);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs, clock), clock);
 
         // After the simulation has started, which is what gives the host a command map at all: the one action
@@ -161,6 +160,19 @@ internal static class SampleScreenRun
 
         return report;
     }
+
+    // A capture is one picture of one tick, so its simulation stands still on the tick the line named:
+    // without that the frames go on while the world ticks past, and which state the chart and the table had
+    // reached when the words settled is a matter of how busy the machine was. A window and a served run keep
+    // real time, which is what a player and a client drive.
+    //
+    // Held on the first tick and not on the tick asked for, because the frames let it through one tick at a
+    // time and the hold has to be in place before the simulation's own thread exists: a clock whose target is
+    // the last tick lets that thread run the whole way there while this one is still starting the frames, and
+    // the chart then holds only the publications a frame landed on, because a hand-over keeps the newest
+    // publication and never a queue of them (work/m5-sample-screen/progress.md, T13).
+    private static CaptureClock? TheClockFor(SampleScreenArguments arguments) =>
+        arguments.Capture is null ? null : new CaptureClock(FirstTick);
 
     // The screen as a frame lays it out, bound to the view model the simulation publishes into. The step it
     // orders goes through the host's own map of a click to a command, which the host has only once the
@@ -432,6 +444,7 @@ internal static class SampleScreenRun
         CaptureClock? clock,
         TimeSpan longestWait)
     {
+        HoldTheFirstFrameBack(arguments.LateFirstFrame);
         var waited = Stopwatch.StartNew();
 
         // A capture is let through the ticks one at a time, because the chart's history is the publications
@@ -454,6 +467,21 @@ internal static class SampleScreenRun
         // finish and its report describes a finished frame: the same frame the picture came from.
         host.WaitForFrame();
         return ui;
+    }
+
+    // Holds the run before its first frame, the way a cold machine's first frame is held by the device, the
+    // pipeline and the first page of glyphs it has to make. Spun rather than slept, because nothing in this
+    // repository sleeps (quality/BannedSymbols.txt) and a frame a slow machine is busy with burns the
+    // processor the same way. Before the wait above starts: lateness asked for on purpose is not the run
+    // waiting for its screen.
+    private static void HoldTheFirstFrameBack(TimeSpan lateness)
+    {
+        var spin = default(SpinWait);
+        var late = Stopwatch.StartNew();
+        while (late.Elapsed < lateness)
+        {
+            spin.SpinOnce();
+        }
     }
 
     // Frames until the screen shows <paramref name="tick"/> on all three of its publications with every word

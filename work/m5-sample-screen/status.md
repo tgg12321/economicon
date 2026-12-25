@@ -1,3 +1,3 @@
-**Now:** The screen runs as the build games ship as; 11 of 13 steps done
+**Now:** The chart keeps every reading on any machine; 12 of 13 steps done, 1 waiting
 **Health:** on-track
-**Updated:** 2026-12-25T18:01:00Z
+**Updated:** 2026-12-25T18:40:00Z

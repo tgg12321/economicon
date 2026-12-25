@@ -110,6 +110,35 @@ public class SampleScreenArgumentsTests
         });
     }
 
+    /// <summary>
+    /// A capture can be asked to begin drawing late, which is how a machine that draws fast is held to what a
+    /// slow one sees: the simulation must still be where the frames left it, however long they were away.
+    /// </summary>
+    [Test]
+    public void Parse_WithTheFirstFrameAskedToBeLate_HoldsThatLongBeforeTheFramesBegin()
+    {
+        var arguments = SampleScreenArguments.Parse(
+            ["--capture", "screen.png", "--late-first-frame", "750"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.LateFirstFrame, Is.EqualTo(TimeSpan.FromMilliseconds(750)));
+        });
+    }
+
+    [Test]
+    public void Parse_WithNoLatenessAsked_BeginsDrawingAtOnce()
+    {
+        var arguments = SampleScreenArguments.Parse(["--capture", "screen.png"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.LateFirstFrame, Is.EqualTo(TimeSpan.Zero));
+        });
+    }
+
     [TestCase(new string[0], "exactly one")]
     [TestCase(new[] { "--window", "--capture", "screen.png" }, "exactly one")]
     [TestCase(new[] { "--capture", "screen.png", "--control", "runs" }, "exactly one")]
@@ -133,6 +162,8 @@ public class SampleScreenArgumentsTests
     [TestCase(new[] { "--window", "--player-scale", "301" }, "--player-scale")]
     [TestCase(new[] { "--window", "--player-scale", "half" }, "--player-scale")]
     [TestCase(new[] { "--window", "--size", "1x1", "--display-scale", "2" }, "logical unit")]
+    [TestCase(new[] { "--window", "--late-first-frame", "-1" }, "--late-first-frame")]
+    [TestCase(new[] { "--window", "--late-first-frame", "soon" }, "--late-first-frame")]
     [TestCase(new[] { "--window", "--jump", "high" }, "not one a run takes")]
     public void Parse_OfALineARunDoesNotTake_IsRefused_AndSaysWhatWasWrong(string[] line, string says)
     {

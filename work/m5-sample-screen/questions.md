@@ -254,3 +254,26 @@ font's file to the mod's pack at the base pack's path, so the replacement is pro
 **To change it later:** nothing is in the way. Styling a font per widget would be a new engine capability on
 top of this one; the mod would then name a face instead of shipping a file, and the theme patch would grow a
 field. The mod's own `.ttf` and its licence files would be removed.
+
+## A10 (T13, 2026-12-25): A capture can be told to start drawing late, so a fast machine draws as a slow one
+**Question:** The hold that keeps a capture's chart whole only matters on a machine whose frames fall behind
+the simulation. How should a test make frames fall behind, on a machine that draws fast and without waiting
+on luck?
+**Options:**
+- *An option on the sample's own program* (`--late-first-frame <milliseconds>`, chosen). The run holds before
+  its first frame for as long as the line asks, which is what a cold machine's first frame costs it anyway.
+  The sample already carries a deliberate-fault option of this kind in the scene's `--crash`, and the test
+  then reads the same way a person would check it by hand: take one picture, take another with the frames
+  started late, and hold the two together.
+- *Load the machine instead* (run the capture while something else keeps the processor busy). Nothing to add
+  to the program, but a test that depends on how busy a machine is passes or fails by luck, and the owner's
+  PC is never quiet.
+- *Drive it from a test harness in the process* (call the run's frame loop directly and starve it). The
+  capture's picture comes from a real device and a real program; a loop driven from a test is no longer the
+  thing CI runs.
+**Chosen:** the option on the program. It costs one option and one small hold, it is reachable from the
+command line like everything else an agent needs to see, and it makes the check exact rather than likely. The
+hold spins rather than sleeps, because sleeping is banned here (`quality/BannedSymbols.txt`), and it runs
+before the run's own wait starts, so lateness asked for on purpose never eats the wait budget.
+**To change it later:** one option in `SampleScreenArguments`, one method in `SampleScreenRun` and the slow
+test that uses it. Nothing in the engine, no pack and no committed picture depends on it.

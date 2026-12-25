@@ -33,6 +33,13 @@ public class SampleScreenPictureTests
     /// <summary>How many captures are held against one another: two show a difference, three show a drift.</summary>
     private const int Repeats = 3;
 
+    /// <summary>
+    /// How long a capture's frames are held back on purpose: far longer than the simulation needs to run the
+    /// whole way to <see cref="RunTick"/>, so a run whose hold on it is not in place before the frames begin
+    /// loses the publications of every tick in between.
+    /// </summary>
+    private static readonly TimeSpan LateFirstFrame = TimeSpan.FromSeconds(1);
+
     /// <summary>A device, a pack and a few seconds of frames; two minutes means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromSeconds(120));
 
@@ -83,25 +90,60 @@ public class SampleScreenPictureTests
         });
     }
 
+    /// <summary>
+    /// And a capture whose frames begin long after the simulation could have run the whole way to the tick
+    /// asked for draws that same picture, with every point of the chart on it. The hand-over keeps only the
+    /// newest publication, so a run that let the world tick on while nothing drew would plot the few
+    /// publications its frames happened to land on: two points where there should be a hundred and twenty-one.
+    /// </summary>
+    [Test]
+    public async Task SampleScreenPicture_CapturedWithItsFirstFrameFarBehind_HoldsTheSameChartAsAnUndisturbedRun()
+    {
+        using var folder = ScratchFolder.Create();
+
+        var undisturbed = await TheCaptureAsync(folder, "undisturbed.png", late: TimeSpan.Zero);
+        var behind = await TheCaptureAsync(folder, "behind.png", LateFirstFrame);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                SegmentsOf(behind),
+                Is.EqualTo(SegmentsOf(undisturbed)),
+                $"the chart lost points to frames that began late: {Described([undisturbed, behind])}");
+            Assert.That(
+                behind.Sha256,
+                Is.EqualTo(undisturbed.Sha256),
+                $"the pictures came apart: {Described([undisturbed, behind])}");
+        });
+    }
+
     private static async Task<Capture[]> TheCapturesAsync(ScratchFolder folder, int count)
     {
         var taken = new List<Capture>(count);
         for (var repeat = 0; repeat < count; repeat++)
         {
-            var picture = folder.PathOf(
-                FormattableString.Invariant($"screen-{repeat.ToString(CultureInfo.InvariantCulture)}.png"));
-            var run = await CaptureAsync(picture);
-            Assert.That(run.ExitCode, Is.Zero, run.Output);
-            taken.Add(new Capture(
-                Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(picture))),
-                JsonDocument.Parse(run.StandardOutput)));
+            taken.Add(await TheCaptureAsync(
+                folder,
+                FormattableString.Invariant($"screen-{repeat.ToString(CultureInfo.InvariantCulture)}.png"),
+                late: TimeSpan.Zero));
         }
 
         return [.. taken];
     }
 
-    // One run of the program written to a picture, as a player's own machine would run it.
-    private static Task<CommandResult> CaptureAsync(string picture) =>
+    private static async Task<Capture> TheCaptureAsync(ScratchFolder folder, string name, TimeSpan late)
+    {
+        var picture = folder.PathOf(name);
+        var run = await CaptureAsync(picture, late);
+        Assert.That(run.ExitCode, Is.Zero, run.Output);
+        return new Capture(
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(picture))),
+            JsonDocument.Parse(run.StandardOutput));
+    }
+
+    // One run of the program written to a picture, as a player's own machine would run it, held back from its
+    // first frame for as long as the caller asked.
+    private static Task<CommandResult> CaptureAsync(string picture, TimeSpan late) =>
         Command.RunAsync(
             Worktree.Root,
             RunTimeout,
@@ -114,7 +156,13 @@ public class SampleScreenPictureTests
                 RunTick.ToString(CultureInfo.InvariantCulture),
                 "--size",
                 FormattableString.Invariant($"{Width}x{Height}"),
+                "--late-first-frame",
+                ((long)late.TotalMilliseconds).ToString(CultureInfo.InvariantCulture),
             ]);
+
+    private static int SegmentsOf(Capture capture) =>
+        capture.Report.RootElement.GetProperty("host").GetProperty("render")
+            .GetProperty("lineSegmentsDrawn").GetInt32();
 
     // What a failure reads: the fingerprint of each picture beside the tick and the line segments the frame
     // it came from drew, which is where two captures of this screen come apart.
@@ -124,10 +172,8 @@ public class SampleScreenPictureTests
             taken.Select(capture =>
             {
                 var report = capture.Report.RootElement;
-                var lines = report.GetProperty("host").GetProperty("render")
-                    .GetProperty("lineSegmentsDrawn").GetInt32();
                 return FormattableString.Invariant(
-                    $"{capture.Sha256[..16]} at tick {report.GetProperty("publicationTick")} with {lines} line segments");
+                    $"{capture.Sha256[..16]} at tick {report.GetProperty("publicationTick")} with {SegmentsOf(capture)} line segments");
             }));
 
     private sealed record Capture(string Sha256, JsonDocument Report);

@@ -1813,3 +1813,99 @@ hand with the real helpers:
   45-minute bound, and each capture has a 15-minute step bound of its own, so there is room; if the job ever
   crowds that bound, the regular-runtime capture is the one to drop, because the committed reference already
   says what the regular runtime draws.
+
+## 2026-12-25 - T13 done: a capture's chart holds every tick, however late its frames are
+
+**The cause of run 51786546928's Mac failure.** `SampleScreenPicture_CapturedThreeTimesAtOneSpecification_IsTheSameBytesEveryTime`
+reported `cd99d8748c1ea765 at tick 120 with 240 line segments, e3277fa9c1535bbd at tick 120 with 2 line
+segments, e3277fa9c1535bbd at tick 120 with 2 line segments`: all three captures were of tick 120 on all three
+publications, and two of them had drawn the chart with one segment a series instead of a hundred and twenty.
+
+The capture's hold on the simulation (T7, `A7`) was not in place when the simulation's own thread started.
+`SampleScreenRun` built the clock as `new CaptureClock(arguments.Tick)` - holding the *last* tick - and only
+then entered the frame loop that lets the world through one tick at a time with `RunOnTo`. Between
+`host.StartSimulation` returning and that loop's first `RunOnTo(0)`, the simulation thread was free to run
+every tick to the target, and `RunOnTo` cannot take back a tick already run. A hand-over keeps only the newest
+publication and never a queue of them (`src/Economicon.Sim/PublicationHandover{T}.cs:20-23`), and a chart
+records a point per publication the frame was handed (`src/Economicon.UI/BoundValues.Charts.cs:112`), so every
+publication the frames were not there for was lost. Which of the two threads won the race is the machine's:
+this PC wins it every time, the hosted Mac won it once in three.
+
+**Reproduced here, and measured.** With the first frame held back 500 ms on purpose (and nothing else
+changed), two captures at `--tick 120 --size 1920x1080` gave `a217439cec674e12` with **2 line segments**,
+while an undisturbed capture gave `0cce79f0d0a2db3f` with **240**. The report still said tick 120 on all three
+publications in both, which is why the run that failed on the Mac passed every check but the picture's.
+
+**The fix: the run holds the simulation on its first tick, not its last.** `TheClockFor` now builds
+`new CaptureClock(FirstTick)`, so the hold is in place before the thread that reads the clock exists and the
+frame loop steps the world on one tick at a time from there. With the same 500 ms lateness the capture is
+`0cce79f0d0a2db3f` with 240 segments again - byte for byte the undisturbed picture. No wait was lengthened:
+`Program.LongestWait` is the 30 seconds it was.
+
+**The sample can be made to draw late on purpose.** A capture takes `--late-first-frame <milliseconds>`, which
+holds the run before its first frame the way a cold machine's first frame is held by the device, the pipeline
+and its first page of glyphs. It spins rather than sleeps, because nothing here sleeps
+(`quality/BannedSymbols.txt`), and it is held before the run's own wait starts, so lateness asked for does not
+eat the wait budget. Without it, a machine that draws fast cannot be held to what a slow one sees.
+
+### Decision: should the chart keep what the frames missed, or should the run not let the world past them? (T13, 2026-12-25)
+**Options:** *keep the history* - have the publication carry every tick since the last one taken, or have the
+view model hold the series itself. The hand-over's own design is the opposite of this by choice: three buffers
+swapped with one atomic exchange, "a reader that falls behind loses the publications it did not take: the
+hand-over keeps the newest, never a queue of them"
+(`src/Economicon.Sim/PublicationHandover{T}.cs:5-24`), so a queue would be a new engine mechanism with its own
+bound, its own loss policy when the bound is reached, and a cost on every publication every game makes.
+*Step the simulation* - a capture already exists to draw one picture of one tick and already lets the world
+through one tick at a time (A7); the bug was that its hold started on the wrong tick. One constant, no engine
+change, and the frames may then be as slow as they like, because the world cannot be anywhere but where they
+left it.
+**Sources:** the hand-over's own documented policy, cited above; `BoundValues.Charts.cs:108-145`, where a point
+is recorded per publication taken; the measurements above (2 segments against 240, and the same picture back
+once the hold was moved).
+**Chosen:** step the simulation. It is where the goal's own capture already decided this belongs, it needs
+nothing new in the engine, and it makes the picture independent of how fast the machine draws rather than
+merely likelier to be right. Keeping a history would not have fixed a capture anyway: the chart would hold the
+points, but the table and the list still show one publication, so the picture would still depend on which one
+the frames landed on.
+
+**Does a player's own game lose chart points the same way?** Yes, and the fix is deliberately not there. A
+game whose frames fall behind its publications (a fast-forward, a catch-up, a hitch) loses the publications
+its frames did not take, and a chart bound to one of them loses those points - that is the hand-over's stated
+policy, not a defect in this goal. A capture is the one run that must not depend on it, because its whole
+purpose is one repeatable picture, and it is the one run that can hold the world still. **Follow-up for the
+engine (not this goal):** a game that must chart every tick needs the series filled from the simulation's own
+history rather than from what a frame was handed - `ChartSeries.Fill` already exists for exactly that, so the
+missing piece is a published history to fill it from, not a change to the hand-over.
+
+**No committed reference changed.** The capture this PC draws is `0cce79f0...3c09a64d` before the change and
+the same after it, with 240 line segments both times, and against the committed
+`screen-windows-x64-fullhd.png` the repo's own comparator reports `1368 of 2073600 pixels differ, largest
+channel difference 1` - the same antialiasing-only difference T10 recorded for this PC against a reference the
+hosted runner drew in software. The references already hold the whole chart; nothing about what CI draws
+moves.
+
+**Evidence.**
+- `scripts/check.ps1` GREEN.
+- `SampleScreenPicture_CapturedWithItsFirstFrameFarBehind_HoldsTheSameChartAsAnUndisturbedRun`
+  (`tests/Economicon.Quality.Tests/SampleScreenPictureTests.cs`, slow): captures once undisturbed and once
+  with `--late-first-frame 1000`, and holds the two to the same line-segment count and the same bytes. Red
+  before the fix with both of its assertions (2 segments against 240, and two different pictures), green
+  after. Reverting the one constant turns it red again, because the lateness is longer than the world takes
+  to run the whole way to tick 120.
+- `SampleScreenPictureTests` (4 slow tests, run together): green, 43 s - the three-captures test and the
+  every-publication-stopped test are untouched by the change.
+- `SampleScreenArgumentsTests` (37 fast tests): `--late-first-frame` is read as milliseconds, defaults to
+  nothing at all, and is refused with its own name for a negative or non-numeric value.
+
+**What was looked at, not only the tests.** The picture the fixed run draws was opened: both chart series run
+from tick 0 to tick 120 across the plot, on an axis marked to 150, with their saw-teeth whole, the table shows its four columns and
+sixteen rows, and the toolbar, tabs and list are as T2 to T6 left them. The two reports were read side by
+side: `publicationTicks` is `{entries: 120, range: 120, lines: 120}` in both the undisturbed and the late run,
+and `host.render.lineSegmentsDrawn` is 240 in both.
+
+**Notes for review this change added:** none. No setting, golden, CI file or declared API moved.
+
+**Follow-ups noticed** (not tasks):
+- The scene sample builds its clock the same way (`samples/SampleScene.Run/SampleSceneRun.cs:326`) and is not
+  affected: its picture is the state of one tick, not a history of publications, so a publication its frames
+  missed costs it nothing. Left as it is rather than changed for symmetry.

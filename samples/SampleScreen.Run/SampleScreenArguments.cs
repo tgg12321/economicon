@@ -52,7 +52,8 @@ internal sealed record SampleScreenArguments(
         "Usage: SampleScreen.Run (--window [--show] | --capture <file.png> | --control <run folder>)"
         + " [--screen <pack:name>] [--tick <whole number>] [--size <width>x<height>]"
         + " [--frames <whole number>] [--display-scale <whole number or numerator/denominator>]"
-        + " [--player-scale <percentage>] [--variant base|modded]";
+        + " [--player-scale <percentage>] [--variant base|modded]"
+        + " [--late-first-frame <milliseconds>]";
 
     /// <summary>
     /// What a display of this picture's size reports its own scale as, as an exact ratio. A ratio and not a
@@ -63,6 +64,14 @@ internal sealed record SampleScreenArguments(
 
     /// <summary>What the player asked the interface to be scaled by, as a percentage of its own size.</summary>
     public int PlayerScalePercent { get; init; } = NoPlayerScaling;
+
+    /// <summary>
+    /// How long the run holds before it draws its first frame, which is how a machine that draws fast is run
+    /// as a slow one: a cold machine's first frame costs a device, a pipeline and a page of glyphs, and the
+    /// simulation must still be where the frames left it however long they were away. Zero for a run that
+    /// draws as soon as it can, which is every run but one checking that hold.
+    /// </summary>
+    public TimeSpan LateFirstFrame { get; init; }
 
     /// <summary>
     /// The one scale a frame lays the screen out and draws it at: the display's times the player's, in its
@@ -237,6 +246,11 @@ internal sealed record SampleScreenArguments(
                 return null;
             case "--frames":
                 return $"--frames needs a whole number of 1 or more. Got: '{value}'.";
+            case "--late-first-frame" when TryReadWholeNumber(value, out var late):
+                arguments = arguments with { LateFirstFrame = TimeSpan.FromMilliseconds(late) };
+                return null;
+            case "--late-first-frame":
+                return $"--late-first-frame needs a whole number of milliseconds of 0 or more. Got: '{value}'.";
             case "--size" when TryReadSize(value, out var width, out var height):
                 arguments = arguments with { Width = width, Height = height };
                 return null;
