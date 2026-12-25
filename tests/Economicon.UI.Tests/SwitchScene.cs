@@ -48,6 +48,10 @@ internal sealed class SwitchScene : IDisposable
     /// <param name="lines">Where the log's lines go, or null to keep none.</param>
     /// <param name="pageSize">How wide one atlas page is, which is how much the warming has room for.</param>
     /// <param name="mostFramesAWarmingTakes">The bound the switch goes ahead at.</param>
+    /// <param name="screenDefs">
+    /// The screen and widget defs of a layout file written beside them, or null for a scene with no screen:
+    /// what a reload of a layout is read out of again.
+    /// </param>
     /// <param name="modThemeDefs">
     /// A second pack's theme and style defs, loaded beside the first, or null for no second pack. The player
     /// order these two are opened under puts it <em>first</em>, so the first pack's styles are the ones that
@@ -60,14 +64,23 @@ internal sealed class SwitchScene : IDisposable
         Stream? lines = null,
         int pageSize = 256,
         int mostFramesAWarmingTakes = 60,
+        string? screenDefs = null,
         string? modThemeDefs = null)
     {
         ArgumentNullException.ThrowIfNull(fonts);
 
         _folder = TestFolder.Create();
         _log = new JsonLinesLog(lines ?? Stream.Null, world: 1, LogLevel.Information);
-        PackFolder = TestPacks.PackAt(
-            _folder, Pack, null, ("defs/themes.json", themeDefs), ("defs/texts.json", textDefs));
+        PackFolder = screenDefs is null
+            ? TestPacks.PackAt(
+                _folder, Pack, null, ("defs/themes.json", themeDefs), ("defs/texts.json", textDefs))
+            : TestPacks.PackAt(
+                _folder,
+                Pack,
+                null,
+                ("defs/themes.json", themeDefs),
+                ("defs/texts.json", textDefs),
+                ("defs/screens.json", screenDefs));
         Folders = modThemeDefs is null
             ? [PackFolder]
             : [PackFolder, TestPacks.PackAt(_folder, ModPack, null, ("defs/themes.json", modThemeDefs))];
@@ -75,9 +88,10 @@ internal sealed class SwitchScene : IDisposable
         Packs = PackSet.Open(Folders, playerOrder: PlayerOrder);
         Themes = new ThemeLibrary();
         Texts = new TextLibrary(_log.CreateLogger("engine:text"));
-        DefTypes = ModuleDefTypes.Of(new ThemeModule());
+        Screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        DefTypes = ModuleDefTypes.Of(new ThemeModule(), new ScreenModule());
         Values = new RuleValueCatalogue([]);
-        Load = ContentLoad.Of(Packs, DefTypes, Values, Themes.Load, Texts.Load);
+        Load = ContentLoad.Of(Packs, DefTypes, Values, Themes.Load, Texts.Load, Screens.Load);
         Fonts = new FontLibrary(_files.Read, BoxFonts.LargestFontBytes, _log.CreateLogger("engine:text"));
         foreach (var (id, face) in fonts)
         {
@@ -121,6 +135,9 @@ internal sealed class SwitchScene : IDisposable
 
     internal ContentLoad Load { get; }
 
+    /// <summary>The library the screens and widgets are read into, and read into again by a reload.</summary>
+    internal ScreenLibrary Screens { get; }
+
     internal ThemeLibrary Themes { get; }
 
     internal TextLibrary Texts { get; }
@@ -152,7 +169,7 @@ internal sealed class SwitchScene : IDisposable
     /// game in mod-development mode holds while a modder edits the pack it loaded.
     /// </summary>
     internal PresentationReload Reloading() => PresentationReload.Of(
-        Folders, PlayerOrder, DefTypes, Values, Themes, Texts, Fonts, NoIconIsAsked, Switching);
+        Folders, PlayerOrder, DefTypes, Values, Themes, Texts, Fonts, NoIconIsAsked, Switching, Screens.Load);
 
     /// <summary>Writes a def file of the pack again, which is what a modder's editor does on save.</summary>
     internal void Save(string relativePath, string text) => _folder.Write($"{Pack}/{relativePath}", text);

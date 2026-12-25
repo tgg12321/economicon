@@ -139,6 +139,20 @@ public sealed partial class EditableText
     public void TakeTheChange() => Changed = false;
 
     /// <summary>
+    /// Puts back the line a field was holding when its screen was built again from a layout read again: the
+    /// characters, where the caret stood in them, and whether the game's view has yet to take the change.
+    /// What <see cref="Show"/> does for a value the view shows, this does for one the player typed, which is
+    /// why it keeps the change rather than clearing it.
+    /// </summary>
+    internal void PutBackWhatWasTyped(ReadOnlySpan<char> text, int caret, bool changed)
+    {
+        Show(text);
+        _caret = Math.Min(caret, _length);
+        _anchor = _caret;
+        Changed = changed;
+    }
+
+    /// <summary>
     /// Puts <paramref name="text"/> in where the caret stands, in place of whatever is selected, and answers
     /// how many of its UTF-16 units the field had no room for. What fits goes in and the rest is refused
     /// whole: once one character is refused so is everything after it, so the text never arrives scrambled.

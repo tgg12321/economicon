@@ -115,4 +115,72 @@ internal static class ReloadDefs
           }
         ]
         """;
+
+    /// <summary>
+    /// The screen a reload test keeps open: a scroll holder with a label too tall to fit in it, so there is
+    /// somewhere to be scrolled to, and a field beside it to hold the focus and the typed line. The label
+    /// says <paramref name="label"/>, which is the widget a saved layout changes.
+    /// </summary>
+    internal static string ScreensSaying(string label) => $$"""
+        [
+          { "type": "engine:screen", "id": "testpack.themes:panel" },
+          { "type": "engine:widget", "id": "testpack.themes:scroll",
+            "screen": "testpack.themes:panel", "kind": "engine:scroll",
+            "width": { "pixels": 80 }, "height": { "pixels": 40 } },
+          { "type": "engine:widget", "id": "testpack.themes:label",
+            "screen": "testpack.themes:panel", "kind": "engine:text",
+            "holder": "testpack.themes:scroll", "text": "{{label}}",
+            "width": { "pixels": 80 }, "height": { "pixels": 400 } },
+          { "type": "engine:widget", "id": "testpack.themes:entry",
+            "screen": "testpack.themes:panel", "kind": "engine:text-field",
+            "width": { "pixels": 80 }, "height": { "pixels": 10 } }
+        ]
+        """;
+
+    /// <summary>
+    /// The same screen with the field taken out of it, which is a widget an edit removed: what it was keeping
+    /// has nowhere to go back to.
+    /// </summary>
+    internal static string ScreensWithNoField => """
+        [
+          { "type": "engine:screen", "id": "testpack.themes:panel" },
+          { "type": "engine:widget", "id": "testpack.themes:scroll",
+            "screen": "testpack.themes:panel", "kind": "engine:scroll",
+            "width": { "pixels": 80 }, "height": { "pixels": 40 } },
+          { "type": "engine:widget", "id": "testpack.themes:label",
+            "screen": "testpack.themes:panel", "kind": "engine:text",
+            "holder": "testpack.themes:scroll", "text": "kept",
+            "width": { "pixels": 80 }, "height": { "pixels": 400 } }
+        ]
+        """;
+
+    /// <summary>
+    /// The same screen with a widget of a kind nothing registered, which is the mistake a saved layout makes
+    /// that the load refuses: the screens already in use stay in use.
+    /// </summary>
+    internal static string ScreensNamingAKindNothingHas => """
+        [
+          { "type": "engine:screen", "id": "testpack.themes:panel" },
+          { "type": "engine:widget", "id": "testpack.themes:scroll",
+            "screen": "testpack.themes:panel", "kind": "engine:no-such-kind",
+            "width": { "pixels": 80 }, "height": { "pixels": 40 } }
+        ]
+        """;
+
+    /// <summary>
+    /// The same widgets under a screen of another ID, which is what saving the open screen away looks like:
+    /// there is nothing of that ID left to build again.
+    /// </summary>
+    internal static string ScreensUnderAnotherId => """
+        [
+          { "type": "engine:screen", "id": "testpack.themes:renamed-panel" },
+          { "type": "engine:widget", "id": "testpack.themes:scroll",
+            "screen": "testpack.themes:renamed-panel", "kind": "engine:scroll",
+            "width": { "pixels": 80 }, "height": { "pixels": 40 } },
+          { "type": "engine:widget", "id": "testpack.themes:label",
+            "screen": "testpack.themes:renamed-panel", "kind": "engine:text",
+            "holder": "testpack.themes:scroll", "text": "renamed",
+            "width": { "pixels": 80 }, "height": { "pixels": 400 } }
+        ]
+        """;
 }

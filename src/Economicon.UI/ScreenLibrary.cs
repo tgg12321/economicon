@@ -32,6 +32,13 @@ public sealed partial class ScreenLibrary
         _views = views;
     }
 
+    /// <summary>
+    /// The widget kinds this library checks its layouts against, which is what a tree one of its screens is
+    /// built in must be made with: the kind a screen's widget holds is an index into these and means nothing
+    /// in another set, so a game whose packs registered a kind of their own builds its trees from here.
+    /// </summary>
+    public WidgetTypes Kinds => _types;
+
     /// <summary>Register <see cref="ScreenDef"/> under this ID with the host's generated JSON metadata.</summary>
     public static NamespacedId ScreenDefType => new("engine:screen");
 
@@ -86,7 +93,7 @@ public sealed partial class ScreenLibrary
         // and read once, so the screen that is checked is the screen that opens though a load publishes meanwhile.
         var loaded = Volatile.Read(ref _loaded);
         PublishedScreen(loaded, screen).ThrowIfTheBindingsAreOfAnotherViewModel(bindings);
-        Built(loaded, tree, screen, face, pixelSize).Bind(bindings);
+        Built(loaded, tree, screen, face, pixelSize, kept: null).Bind(bindings);
     }
 
     /// <summary>
