@@ -29,6 +29,14 @@ internal sealed class GameThatReportsAMoment : IDisposable
     /// </summary>
     private const int SpritesTheBoxDraws = 4_096;
 
+    /// <summary>
+    /// How many frames the glyphs the box asked for are given to reach the GPU before a fixture is taken
+    /// down (<see cref="FramesUntilTheGlyphsAreAllOnTheGpu"/>). A box of text takes a pass or two of the
+    /// rasterizer; this is many times that, and an atlas still carrying a write after it is the renderer's
+    /// own refusal to answer for.
+    /// </summary>
+    private const int MostFramesTheGlyphsTake = 64;
+
     private readonly MemoryStream _written = new(new byte[1024 * 1024], 0, 1024 * 1024, writable: true, publiclyVisible: true);
     private readonly JsonLinesLog _log;
     private readonly GameHost _host;
@@ -286,12 +294,39 @@ internal sealed class GameThatReportsAMoment : IDisposable
 
     public void Dispose()
     {
+        // A frame asks for glyphs, the carry between frames gives the atlas page a write, and the frame
+        // after it is what submits that write (see Frame). An atlas released with a write still outstanding
+        // would free pixels the GPU is about to read, which the renderer refuses, so the glyphs are run out
+        // first: frames until the carry asks for nothing more, each one submitting what the last gave.
+        FramesUntilTheGlyphsAreAllOnTheGpu();
+
         // Before the host, whose renderer owns the atlas pages the box's text drew from.
         _drawn?.Dispose();
         this.Requests?.Dispose();
         _host?.Dispose();
         _log?.Dispose();
         _written.Dispose();
+    }
+
+    // The glyphs of one box of text take a pass or two of the rasterizer, and a PC with little left to give
+    // takes more: enough frames that the last of them is always a carry that asked for nothing.
+    private void FramesUntilTheGlyphsAreAllOnTheGpu()
+    {
+        if (_drawn is null)
+        {
+            return;
+        }
+
+        for (var more = 0; more < MostFramesTheGlyphsTake; more++)
+        {
+            // Not through Frame(), which asserts: a fixture is disposed after its assertions have been made,
+            // and one that failed must not be lost behind a second failure from its own teardown.
+            _host.NextFrame(default);
+            if (_drawn.SendGlyphsToTheGpu() == 0)
+            {
+                return;
+            }
+        }
     }
 
     /// <summary>What the run has written to its log, which is where the report's diagnostics land.</summary>

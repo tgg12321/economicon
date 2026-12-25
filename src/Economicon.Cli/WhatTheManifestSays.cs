@@ -5,18 +5,21 @@ using System.Text.Json;
 namespace Economicon.Cli;
 
 /// <summary>
-/// The few things <c>econ report</c> reads out of a crash report's manifest itself: its shape, how the run
-/// ended, the error in short, the mod it was raised in and the file the run's log went to. Everything else a
-/// manifest holds is passed on word for word (<see cref="ReportInFull.Manifest"/>), so this is the one place
-/// the verb knows a field of it by name.
+/// The few things <c>econ report</c> reads out of a report's manifest itself, so that a listing says what
+/// each report is about without printing the whole of it: the manifest's shape, which game and content the
+/// run had, the file the run's log went to, and then what each kind of report alone holds - how a crashed
+/// run ended, its error in short and the mod it was raised in; a moment's note and the ticks its picture and
+/// its save stand at. Everything else a manifest holds is passed on word for word
+/// (<see cref="ReportInFull.Manifest"/>), so this is the one place the verb knows a field of it by name.
 /// </summary>
 internal static class WhatTheManifestSays
 {
     /// <summary>
-    /// How much of an error a listing holds. A line each: the type and the message's first line, cut at this
-    /// to keep a page of twenty reports a page, with the whole of it in the report itself.
+    /// How much of an error or a note a listing holds. A line each: of an error its type and the message's
+    /// first line, of a moment the first line of the note, cut at this to keep a page of twenty reports a
+    /// page, with the whole of it in the report itself.
     /// </summary>
-    private const int MostOfAnErrorListed = 160;
+    internal const int MostOfANoteOrErrorListed = 160;
 
     /// <summary>The shape of the manifest, or null where it says none.</summary>
     public static int? Shape(JsonElement manifest) =>
@@ -61,7 +64,58 @@ internal static class WhatTheManifestSays
             ({ } named, { } said) => $"{named}: {said}",
         };
 
-        return both is { Length: > MostOfAnErrorListed } long_ ? long_[..MostOfAnErrorListed] : both;
+        return AtMostAPreview(both);
+    }
+
+    /// <summary>
+    /// The first line of the note the player typed, bounded, or null where the manifest holds none - which
+    /// every crash report is, because nobody typed one.
+    /// </summary>
+    public static string? Note(JsonElement manifest) => AtMostAPreview(FirstLineOf(Text(manifest, "note")));
+
+    /// <summary>
+    /// The publication tick the picture in the report drew, or null where it drew none, the capture failed
+    /// to select a frame, or the report holds no picture at all.
+    /// </summary>
+    public static long? PictureTick(JsonElement manifest) => Tick(manifest, "picture", "shownTick");
+
+    /// <summary>
+    /// The tick the world had reached when the save in the report was copied, which stands past the
+    /// picture's own (docs/formats/moment-report-file.md). Null where the report holds no save.
+    /// </summary>
+    public static long? SaveTick(JsonElement manifest) => Tick(manifest, "save", "tick");
+
+    /// <summary>The game that was running, as it published its own name and version.</summary>
+    public static string? Game(JsonElement manifest) => Text(manifest, "game");
+
+    /// <summary>
+    /// The one number that says two runs had loaded the same content, which is what matches a report to its
+    /// own save or to a replay, or null where the run had loaded none.
+    /// </summary>
+    public static string? ContentFingerprint(JsonElement manifest) => Text(manifest, "contentFingerprint");
+
+    private static long? Tick(JsonElement manifest, string evidence, string name) =>
+        manifest.TryGetProperty(evidence, out var found)
+        && found.ValueKind is JsonValueKind.Object
+        && found.TryGetProperty(name, out var tick)
+        && tick.ValueKind is JsonValueKind.Number
+        && tick.TryGetInt64(out var reached)
+            ? reached
+            : null;
+
+    // Cut to the bound, and never in the middle of a character: a note holds whatever the player could type,
+    // characters outside the basic plane among them, which are two UTF-16 units and must not be halved.
+    private static string? AtMostAPreview(string? line)
+    {
+        if (line is not { Length: > MostOfANoteOrErrorListed })
+        {
+            return line;
+        }
+
+        var units = char.IsHighSurrogate(line[MostOfANoteOrErrorListed - 1])
+            ? MostOfANoteOrErrorListed - 1
+            : MostOfANoteOrErrorListed;
+        return line[..units];
     }
 
     /// <summary>The mod the error was raised in, or null where no mod's code was in its stack.</summary>

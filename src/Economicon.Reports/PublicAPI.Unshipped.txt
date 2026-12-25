@@ -359,3 +359,4 @@ static Economicon.Reports.MomentReportLimits.operator ==(Economicon.Reports.Mome
 static Economicon.Reports.MomentThatEnded.operator !=(Economicon.Reports.MomentThatEnded? left, Economicon.Reports.MomentThatEnded? right) -> bool
 static Economicon.Reports.MomentThatEnded.operator ==(Economicon.Reports.MomentThatEnded? left, Economicon.Reports.MomentThatEnded? right) -> bool
 Economicon.Reports.MomentBeingCollected.HoldsTheCopyOfTheWorld.get -> bool
+static Economicon.Reports.ReportOnDisk.WordFor(Economicon.Reports.ReportKind kind) -> string!

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using System.Text.Json;
 using NUnit.Framework;
 
@@ -34,6 +35,32 @@ public class ReportCommandTests
     private const string TheInnerError = "The drawer is stuck.";
 
     private const string TheMod = "testthrows";
+
+    private const string MomentManifestFile = "moment.json";
+
+    private const string Picture = "picture.png";
+
+    private const string Save = "save.esav";
+
+    private const string TheMomentReport = "moment-20261201-000002-0a1b2c";
+
+    /// <summary>What the player typed, in two lines, so that a listing's preview is the first of them.</summary>
+    private const string TheNote = "the till jammed when I clicked twice\nand the price went to 0";
+
+    /// <summary>The publication the picture drew, which the save stands two ticks past.</summary>
+    private const int ThePictureTick = 7;
+
+    private const int TheSaveTick = 9;
+
+    /// <summary>
+    /// The ASCII a note is made of here: one unit short of the bound a preview is cut to, so that the
+    /// character after it - one outside the basic plane, which is two UTF-16 units - straddles that bound.
+    /// </summary>
+    private static readonly string TheAsciiPartOfThatNote =
+        new('a', WhatTheManifestSays.MostOfANoteOrErrorListed - 1);
+
+    /// <summary>A note the bound a preview is cut to falls in the middle of a character of.</summary>
+    private static readonly string ALongNoteEndingInAnAstralCharacter = TheAsciiPartOfThatNote + "\U0001D11E";
 
     private string _reports = string.Empty;
 
@@ -340,6 +367,117 @@ public class ReportCommandTests
         });
     }
 
+    /// <summary>
+    /// A moment the player asked a report of, listed beside a crash: both kinds sit in one reports folder
+    /// and a reader of the listing is told which each is, what the player wrote and which ticks its picture
+    /// and its save stand at (docs/formats/moment-report-file.md, "Reading one").
+    /// </summary>
+    [Test]
+    public void ReportList_WithAMomentBesideACrash_SaysWhichKindEachIsWithTheNoteAndTheTicks()
+    {
+        AFinishedReport(TheFirstReport);
+        AFinishedMomentReport(TheMomentReport);
+
+        var run = Run("report", "list", "--reports", _reports, "--json");
+
+        using var listed = JsonDocument.Parse(run.Output);
+        var reports = listed.RootElement.GetProperty("shown");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(listed.RootElement.GetProperty("total").GetInt32(), Is.EqualTo(2));
+            Assert.That(reports[0].GetProperty("id").GetString(), Is.EqualTo(TheMomentReport));
+            Assert.That(reports[0].GetProperty("kind").GetString(), Is.EqualTo("moment"));
+            Assert.That(reports[0].GetProperty("note").GetString(),
+                Is.EqualTo("the till jammed when I clicked twice"),
+                "the first line of the note, with the whole of it in the report itself");
+            Assert.That(reports[0].GetProperty("pictureTick").GetInt64(), Is.EqualTo(ThePictureTick));
+            Assert.That(reports[0].GetProperty("saveTick").GetInt64(), Is.EqualTo(TheSaveTick));
+            Assert.That(reports[0].GetProperty("game").GetString(), Is.EqualTo("the till 1.4.0"));
+            Assert.That(reports[0].GetProperty("contentFingerprint").GetString(), Is.EqualTo("9f3ac1d2e4b60718"));
+            Assert.That(reports[1].GetProperty("kind").GetString(), Is.EqualTo("crash"));
+            Assert.That(reports[1].GetProperty("note").ValueKind, Is.EqualTo(JsonValueKind.Null),
+                "a crash report holds no note: nobody typed one");
+            Assert.That(reports[1].GetProperty("error").GetString(), Does.Contain(TheError));
+        });
+    }
+
+    /// <summary>
+    /// A note longer than a listing holds is cut to a preview, and never in the middle of a character: a
+    /// note may hold anything the player could type, characters outside the basic plane among them
+    /// (goal.md, "One ordinary bound action").
+    /// </summary>
+    [Test]
+    public void ReportList_WithANoteLongerThanAPreview_CutsItWithoutSplittingACharacter()
+    {
+        AFinishedMomentReport(TheMomentReport, note: ALongNoteEndingInAnAstralCharacter);
+
+        var run = Run("report", "list", "--reports", _reports, "--json");
+
+        using var listed = JsonDocument.Parse(run.Output);
+        var preview = listed.RootElement.GetProperty("shown")[0].GetProperty("note").GetString()!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(preview, Is.EqualTo(TheAsciiPartOfThatNote));
+            Assert.That(char.IsSurrogate(preview[^1]), Is.False, "no half a character ends the preview");
+        });
+    }
+
+    /// <summary>
+    /// One moment report whole: the manifest word for word - the note as the player submitted it, the two
+    /// ticks and how far apart they stand - the records of the run's log, and the picture and the save named
+    /// by their paths and never printed (goal.md, "Agents find, list and read reports").
+    /// </summary>
+    [Test]
+    public void ReportRead_ByTheIdOfAMomentReport_GivesTheWholeNoteTheTicksAndThePathsOfThePictureAndSave()
+    {
+        AFinishedMomentReport(TheMomentReport);
+
+        var run = Run("report", "read", TheMomentReport, "--reports", _reports, "--json");
+
+        using var read = JsonDocument.Parse(run.Output);
+        var report = read.RootElement;
+        var manifest = report.GetProperty("manifest");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(report.GetProperty("finished").GetBoolean(), Is.True);
+            Assert.That(manifest.GetProperty("kind").GetString(), Is.EqualTo("moment"));
+            Assert.That(manifest.GetProperty("note").GetString(), Is.EqualTo(TheNote),
+                "the whole note, both its lines, exactly as it was submitted");
+            Assert.That(manifest.GetProperty("picture").GetProperty("shownTick").GetInt64(),
+                Is.EqualTo(ThePictureTick));
+            Assert.That(manifest.GetProperty("save").GetProperty("tick").GetInt64(), Is.EqualTo(TheSaveTick));
+            Assert.That(manifest.GetProperty("save").GetProperty("ticksAfterThePicture").GetInt64(),
+                Is.EqualTo(TheSaveTick - ThePictureTick));
+            Assert.That(
+                report.GetProperty("recentLog").GetProperty("shown")[0].GetProperty("tick").GetInt64(),
+                Is.EqualTo(1),
+                "the log beside the manifest, read as records");
+            Assert.That(ArtifactsIn(report), Is.EqualTo(new[] { Log, Picture, Save }));
+            Assert.That(
+                PathsIn(report),
+                Has.All.StartsWith(Path.Combine(_reports, TheMomentReport)),
+                "the picture and the save are named by their paths and never printed");
+        });
+    }
+
+    [Test]
+    public void ReportList_AsTextWithAMomentReport_NamesTheMomentAndTheNoteThePlayerTyped()
+    {
+        AFinishedMomentReport(TheMomentReport);
+
+        var run = Run("report", "list", "--reports", _reports);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
+            Assert.That(run.Output, Does.Contain(TheMomentReport));
+            Assert.That(run.Output, Does.Contain("the till jammed when I clicked twice"));
+        });
+    }
+
     /// <summary>Three records of a run's own log, as the engine's log writer writes them: JSON a line.</summary>
     private static string TheRunsLog =>
         string.Join('\n', Enumerable.Range(1, 3).Select(static tick =>
@@ -426,6 +564,56 @@ public class ReportCommandTests
             }
             """);
         return folder;
+    }
+
+    /// <summary>
+    /// A complete moment report as a press leaves it: the manifest, the picture of the frame the player was
+    /// looking at, the save of the state behind it and the run's recent log. Written by hand for the same
+    /// reason the crash report above is - what writes one is the engine's own and is tested where it lives;
+    /// what is tested here is the reading (EconMomentReportProcessTests reads reports the engine wrote).
+    /// </summary>
+    private string AFinishedMomentReport(string id, string? note = null)
+    {
+        var folder = AFolderFor(id);
+        File.WriteAllText(Path.Combine(folder, Log), TheRunsLog);
+        File.WriteAllText(Path.Combine(folder, Picture), "not a picture, and never read as one");
+        File.WriteAllText(Path.Combine(folder, Save), "not a save, and never read as one");
+        File.WriteAllText(Path.Combine(folder, MomentManifestFile), $$"""
+            {
+              "formatVersion": {{Reports.ReportOnDisk.FormatVersionOf(Reports.ReportKind.Moment)}},
+              "kind": "moment",
+              "engine": { "name": "Economicon", "build": "0.1.0" },
+              "game": "the till 1.4.0",
+              "mods": [ { "id": "{{TheMod}}", "version": "1.4.0" } ],
+              "packs": [ { "id": "sample", "version": "1.0.0" } ],
+              "contentFingerprint": "9f3ac1d2e4b60718",
+              "machine": { "system": "Windows", "processor": "8 logical processors" },
+              "note": {{AsAJsonString(note ?? TheNote)}},
+              "picture": { "file": "{{Picture}}", "bytes": 36, "notWritten": null, "frame": 91,
+                           "shownTick": {{ThePictureTick}}, "views": [] },
+              "save": { "file": "{{Save}}", "bytes": 33, "notWritten": null, "tick": {{TheSaveTick}},
+                        "ticksAfterThePicture": {{TheSaveTick - ThePictureTick}} },
+              "recentLog": { "file": "{{Log}}", "bytes": 120, "notWritten": null,
+                             "firstLine": 1, "lastLine": 3, "linesNotKept": 0 }
+            }
+            """);
+        return folder;
+    }
+
+    /// <summary>
+    /// <paramref name="note"/> as a JSON string, written by the writer the engine writes a manifest with:
+    /// a note holds line breaks and characters outside the basic plane, and a test that writes a manifest
+    /// by hand must escape them as the engine does.
+    /// </summary>
+    private static string AsAJsonString(string note)
+    {
+        using var written = new MemoryStream();
+        using (var json = new Utf8JsonWriter(written))
+        {
+            json.WriteStringValue(note);
+        }
+
+        return Encoding.UTF8.GetString(written.ToArray());
     }
 
     private static (int ExitCode, string Output, string Error) Run(params string[] arguments)

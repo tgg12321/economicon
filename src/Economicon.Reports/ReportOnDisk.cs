@@ -33,6 +33,13 @@ public sealed record ReportOnDisk(string Id, string Folder, DateTimeOffset? Writ
     public string? Manifest => Kind is { } kind ? Path.Combine(Folder, FileNameOf(kind)) : null;
 
     /// <summary>
+    /// The one word this engine calls a report of <paramref name="kind"/> by: what its folder's name starts
+    /// with, and what a manifest that names its own kind says. A reader outside the engine says which kind
+    /// of report it has in this word and no other.
+    /// </summary>
+    public static string WordFor(ReportKind kind) => ReportFolderName.WordFor(kind);
+
+    /// <summary>
     /// The shape of manifest this build writes and reads for <paramref name="kind"/>. A reader checks a
     /// report's own against it and leaves alone what another build wrote, as a start leaves alone a marker
     /// it cannot read.

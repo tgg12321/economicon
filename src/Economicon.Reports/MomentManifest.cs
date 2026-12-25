@@ -25,9 +25,6 @@ internal sealed class MomentManifest : IDisposable
     /// </summary>
     public const int Format = 1;
 
-    /// <summary>What the manifest calls this kind of report, which is also its folder name's first word.</summary>
-    private const string Moment = "moment";
-
     // Enough for a manifest with a long pack list and a note of the length a note box holds. The buffer
     // grows if a report needs more, which allocates: the size is here so that the usual report never has to.
     private const int BufferBytes = 8 * 1024;
@@ -58,7 +55,7 @@ internal sealed class MomentManifest : IDisposable
         _json.Reset();
         _json.WriteStartObject();
         _json.WriteNumber("formatVersion", Format);
-        _json.WriteString("kind", Moment);
+        _json.WriteString("kind", ReportFolderName.WordFor(ReportKind.Moment));
         EngineBuild.OfThisEngine().WriteTo(_json, "engine", _private);
         ReportJson.WriteFacts(_json, evidence.Run, _private);
         ReportJson.WriteMachine(_json, evidence.Machine, _private);
