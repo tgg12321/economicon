@@ -194,3 +194,46 @@ names rather than what it may reference, which is now a test on the built file
 the reference list without touching a line of the contract or of any mod that uses it; a mod's project file
 would name the second package. Moving the contract itself out of the loader would need a project that may
 name both halves, which the architecture rule currently forbids.
+
+## A10 (T8, 2026-12-25): A mod that adds a screen ships two packs, and a player installs both
+**Question:** Where do a code mod's screen, wording and style files live, given that the pack carrying its
+code must stay loadable by a run that draws nothing?
+
+**Options:**
+
+- *A second pack of files alone, beside the one the build lays out (chosen).* The pack a mod's build produces
+  carries its code and its simulation content; its layout, wordings and styles go in a second pack folder the
+  modder commits and a player copies. A run that plays the simulation and draws nothing registers no screen
+  def type, so a layout def in the first pack makes every headless run of that mod refuse the whole load - 14
+  `unknown-def-type` faults when it was tried this way, one per def.
+- *One pack with everything in it, read only by a game that draws.* One folder for a player to install. It
+  would take the mod's own headless tools away: `econ run`, `econ inspect`, the scenario the mod ships and
+  every bot and save case of this goal read the mod's pack without a window.
+- *Registering the screen def types in every run.* Would put the interface library in every headless host,
+  which the engine's own layering forbids.
+
+**Chosen:** two packs. It is what the game's own content already does (`samples/IdleGameScreens`) and what the
+data mod does (`samples/IdleGameMod/screens`), so a modder reading either example finds the same shape, and
+the mod stays readable by the tools an agent checks it with.
+
+**To change it later:** merging the two would need the content loader to be told which defs a headless run may
+skip, which is a change to how every pack is read, not to this mod.
+
+## A11 (T8, 2026-12-25): A game drives a pack's screen through the bindings alone
+**Question:** How does a game refresh, reword and click the screen a pack brought, without knowing that
+pack's view model type?
+
+**Options:**
+
+- *Three members on the handle a screen is already opened with (chosen).* `ScreenBindings` is the type-erased
+  handle `ScreenLibrary.Open` takes, so `Refresh`, `Reword` and `Clicked` on it let a game keep one field for
+  whatever screen is on view and no branch on whose view model it reads.
+- *Asking the pack to do it.* The pack hands back a fresh set of bindings each time it is asked, so a screen
+  opened twice would bind its widgets twice; and the game would hold both the pack and the bindings and keep
+  them in step.
+- *A field per view model type.* The game would have to know every view model a pack might bring.
+
+**Chosen:** the handle. Three one-line forwards in the engine and three declared public API lines.
+
+**To change it later:** the calls would move back behind a generic field in the game, and the three members
+would come off the engine's public API - a day at most, and no mod sees them either way.

@@ -925,3 +925,115 @@ kit's second dependency. The public API files of `Economicon.Content`, `Economic
 The session split T8 and wrote the new half under T8's number, which edits an existing task and stops the autopilot. The original task,
 word for word, is T8 again and open; the half that was built (a pack's presentation side, loaded and shipped in the kit) is **T9** and
 passes. Entries and commits of 2026-12-25 that say T8 mean T9. A split adds a new number and leaves the old text alone.
+
+## 2026-12-25 - T8: the C# mod's own screen, and both mods' widgets driven by ID
+
+**What changed.** The C# mod now brings a screen of its own, and a game drives a pack's screen through the
+bindings that pack handed it. Three parts:
+
+- *The engine.* `ScreenBindings` gained `Refresh`, `Reword` and `Clicked`, forwarding to the `BoundValues`
+  inside it. A game holds one handle per screen on view, whatever view model it reads, so the same three calls
+  drive its own screens and a pack's.
+- *The mod.* `samples/IdleGameCodeMod.Screens` is the mod's drawing half (tier `P`, the kit's own word for
+  presentation): a publication `idle.code:the-heap` on the ticked half, a view model `SalvageReadings` that
+  subscribes to it, `SalvageScreens` handing the game the view model and fresh bindings of it, and
+  `DeclaredScreens.cs` naming it. The pack the build lays out carries both assemblies; the layout the screen
+  is read from is a **second pack**, `idle.code.screens`, committed as files beside it.
+- *The game.* `IdleGame.Run` loads the code its packs carry (`LoadedCode.Of(packs, draws: true)`), registers
+  each pack's view models through `ViewModelTypes`, subscribes each pack's screens to the world, takes their
+  newest publication once a frame, and reads the session's command types off the world instead of listing the
+  game's own - so a mod's order is carried by the session that was built for it. `GameScreens` opens a screen
+  with a pack's bindings when the view the layout names is a pack's.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 184.1s`. New tests:
+`BothModsOnTheGamesScreensTests` (3, slow, in the rendering project), `ScreenBindingTests` (2),
+`ScreenLookTests` (1), `IdleGameCodeModProjectTests` (tier of each half, both halves' sources and manifest),
+`IdleGameCodeModBuildTests` (the pack's four files, both assemblies in `econ content code`, the mod's screen in
+`econ content validate`), `ContentValidateLayoutPackTests` (the screens pack on disk). Slow suites run here:
+`Economicon.Quality.Tests` slow (390, green after the fixes below), `IdleGame.Rendering.Tests` slow (11).
+
+**The allocation number.** 0 bytes over 32 measured frames after 32 warm-up frames, on the frame thread, with
+both mods loaded and the mod's own screen in front of the player
+(`Frame_WithBothModsOnAndTheCodeModsScreenOpen_AllocatesNoBytesOnTheFrameThread`). Machine: AMD Ryzen 9
+9950X3D (16 cores), 32 GB, NVIDIA GeForce RTX 3090, Windows 11 10.0.26300, Debug build, Direct3D 12.
+
+**What I looked at, not only the tests.** I built the mod by hand from a packed feed, in `tmp/t8` with the
+repository's own build settings cut off, and ran the game's own tools and then the game over it:
+
+- `econ content validate` over the game's two packs and the mod's two: 4 packs in load order (`idle`,
+  `idle.code`, `idle.screens`, `idle.code.screens`), 6 screens, the last of them `idle.code:salvage at
+  idle.code.screens defs/screens.json:21 view idle.code:salvage-view`, and "no faults".
+- `econ content code` over the same: `code/IdleGameCodeMod.dll@simulation L loaded`,
+  `code/IdleGameCodeMod.Screens.dll@presentation skipped`, one hashed file - the ticked assembly alone.
+- The game's own program, 40 ticks on the mod's screen with both mods installed: 9 packs, `screen
+  idle.code:salvage`, 7 widgets, 64 glyphs drawn and 0 pending, the heap table one row reading `117 0` at tick
+  39 - three units a tick and nothing taken - and the two buttons leading to the game's workshops and to the
+  market screen the data mod restyled.
+- The same program on the game's own workshops screen: 16 widgets, among them
+  `idle.code:workshops-to-salvage engine:button 'The salvage yard' opens idle.code:salvage`. The mod's button
+  sits on the game's screen and leads to the mod's.
+
+**A bug this task found and fixed.** The mod's first shape put its screen and wording defs in the pack that
+carries its code. Every headless run of that pack then refused the whole load with 14 `unknown-def-type`
+faults: a run that plays the simulation and draws nothing registers no screen def type. The layout moved to a
+second pack, `idle.code.screens`, exactly as the data mod's screens already are
+(`samples/IdleGameMod/screens/pack.json` says the same), and the readme now tells a modder to do that. The
+bot, command and scenario cases over the built pack fail again if the defs are moved back.
+
+**Notes for review this change adds.** `src/Economicon.UI/PublicAPI.Unshipped.txt` and
+`samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: the three new `ScreenBindings` members, the new
+`GameScreens` constructor and `ScreensOfAPack`, declared because the build checks every public member against
+those files. No test was removed, skipped or loosened.
+
+**Flake seen twice, not reproduced.** Two runs of the fast tier (one standalone, one inside
+`PublicApiGateTests`) died with "test host process crashed" while the PC was running a packed-feed build
+beside them; both fixtures pass on their own and the gate has been green four times since, including that
+nested one. Nothing in this change touches the crashed tier; recorded here in case it returns.
+
+**Follow-ups (not tasks).** `GameScreens` refreshes a pack's screen only once the game's own readings have
+published (`_readings.ShownTick > NothingPublished`), which is right for this game, where every publication
+follows the same world tick, but a game whose packs publish before it does would want the gate per bindings.
+`tests/IdleGame.Rendering.Tests` now links 17 helper files from `Economicon.Quality.Tests` so it can build a
+mod from the packed feed; if a third project needs them they belong in a shared test project.
+
+### Decision: how a game drives the screen a pack brought (T8, 2026-12-25)
+**Options:**
+
+- *Three forwarding members on `ScreenBindings` (chosen).* `ScreenBindings` is already the type-erased handle a
+  screen is opened with, and `ScreenLibrary.Open` takes one; adding `Refresh`, `Reword` and `Clicked` lets a
+  game keep exactly one field for the screen on view, with no branch on whose view model it is.
+- *More members on `IPackScreens`.* The pack would have to be asked to refresh the screen, which means the
+  game holds the pack and the bindings and keeps them in step; and `Bindings` makes a fresh `BoundValues` per
+  opening, so a second opening through the pack would double-bind the widgets of the first.
+- *A generic `BoundValues<TView>` field per view model.* Needs the game to know every view model type a pack
+  might bring, which is the opposite of what a pack is.
+
+**Sources:** `src/Economicon.UI/ScreenBindings.cs:18-74` (the handle and what it already erases),
+`src/Economicon.UI/BoundValues.cs` (`Refresh`, `Reword`, `Clicked`), `src/Economicon.Mods/IPackScreens.cs`
+(`Bindings` returning a fresh set), `samples/IdleGame.Presentation/GameScreens.cs:201-240` (the one field a
+screen is opened and driven through). All read in this session.
+
+**Chosen:** the three members. The widest part of it is three one-line forwards and three declared public API
+lines; reversing it means moving the calls back behind a generic field, which is a day's work at most.
+
+### Decision: where a two-project mod's pack and its layout live (T8, 2026-12-25)
+**Options:**
+
+- *The pack in the project at the end of the reference chain, the layout in a second pack beside it (chosen).*
+  The kit lays out `$(MSBuildProjectDirectory)/pack/` with `$(OutDir)*.dll` under `code/`, and only the
+  drawing half's output holds both assemblies, so that is the project that can lay out a pack naming both. The
+  layout cannot ride in it, because a headless load of that pack registers no screen def type and refuses
+  every def of one.
+- *The pack in the ticked half, with a content-only reference the other way.* A circular project reference:
+  the drawing half already names the ticked one for its publication ID.
+- *One pack with the layout in it, loaded only by a game that draws.* Would make the mod's pack unloadable by
+  `econ run`, `econ inspect` and every bot and save case of this goal - the headless half of the mod's own
+  tests.
+
+**Sources:** `src/Economicon.ModSdk/build/Economicon.ModSdk.targets:17-28` (the tier the kit demands and the
+pack it lays out), `samples/IdleGameMod/screens/pack.json` (the data mod's reason for two packs, in the file),
+`samples/IdleGameScreens/pack.json` (the game's own), and the 14 faults the one-pack shape produced in
+`IdleGameCodeModBuildTests` this session. All read or run in this session.
+
+**Chosen:** two packs. It is what the game and the data mod already do, it keeps the headless tools working on
+the mod, and a player installs two folders instead of one - which the readme now says.
