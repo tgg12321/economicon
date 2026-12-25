@@ -7,14 +7,27 @@ namespace Economicon.Host;
 
 public sealed partial class GameHost
 {
-    /// <summary>Start a session using the supplied scheduler for the world.</summary>
+    /// <summary>
+    /// The state answer buffer a host starts with when it asks for no size of its own: room for a page of
+    /// some hundreds of rows of the stores the engine's own tools page over, which is what an inspector
+    /// reads at once.
+    /// </summary>
+    public const int DefaultStateAnswerBytes = 64 * 1_024;
+
+    /// <summary>
+    /// Start a session using the supplied scheduler for the world. <paramref name="stateAnswerBytes"/> sizes
+    /// the one buffer every state answer is written into (<see cref="QueueStateQuery"/>): a host that pages
+    /// over wider stores starts with a larger one, and an answer above it is refused rather than growing the
+    /// buffer a frame reads.
+    /// </summary>
     public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build,
-        TimeProvider? clock = null, int playerSlot = 0)
+        TimeProvider? clock = null, int playerSlot = 0, int stateAnswerBytes = DefaultStateAnswerBytes)
     {
         RequireOwner();
         ArgumentNullException.ThrowIfNull(build);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(payloadBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stateAnswerBytes);
         if (StopRequested)
         {
             throw new InvalidOperationException("Host is stopping.");
@@ -34,7 +47,8 @@ public sealed partial class GameHost
                 Report.RefusedOrders++;
             }
         }, payloadBytes);
-        _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System);
+        _driver = new SimulationDriver(
+            _logger, workers, capacity, payloadBytes, stateAnswerBytes, build, clock ?? TimeProvider.System);
         _commands = commands;
     }
 

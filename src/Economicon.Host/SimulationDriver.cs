@@ -17,6 +17,12 @@ internal sealed partial class SimulationDriver : IDisposable
     private volatile bool _stopping;
     private readonly TimeProvider _clock;
     private readonly (int Rate, long Tick)[] _controls;
+
+    // The one buffer every state answer is written into, sized once: a query asked every frame would
+    // otherwise grow a buffer per answer (performance rule). An answer longer than the size asked for is
+    // refused rather than handed over, so the buffer stays the size the host started with.
+    private readonly MemoryStream _answer;
+    private readonly int _answerBytes;
     private long _requested;
     private long _applied;
     private long _collected;
@@ -37,9 +43,11 @@ internal sealed partial class SimulationDriver : IDisposable
     private int _refused;
 
     internal SimulationDriver(JsonLinesLogger logger, int workers, int capacity, int payloadBytes,
-        Func<JobScheduler, SessionPort> build, TimeProvider clock)
+        int answerBytes, Func<JobScheduler, SessionPort> build, TimeProvider clock)
     {
         _clock = clock;
+        _answerBytes = answerBytes;
+        _answer = new MemoryStream(answerBytes);
         _controls = new (int, long)[capacity];
         _orders = new Order[capacity];
         for (var i = 0; i < capacity; i++)
@@ -209,6 +217,7 @@ internal sealed partial class SimulationDriver : IDisposable
     {
         RequestStop();
         _thread.Join();
+        _answer.Dispose();
         _wake.Dispose();
         _jobs.Dispose();
         LogRefusals();
@@ -302,6 +311,7 @@ internal sealed partial class SimulationDriver : IDisposable
 
                 ApplyPending(ref rate, ref start);
                 AnswerStateHash();
+                AnswerTheStateQuery();
                 if (Volatile.Read(ref _stepping) > 0)
                 {
                     RunAStep(ref start);

@@ -48,6 +48,13 @@ public sealed class HostFrameReport
         }
     }
 
+    /// <summary>
+    /// The boundary the state answer being shown came from, null until a frame has read one. Unlike the
+    /// per-frame numbers it stays until another answer is read, because the interface goes on showing that
+    /// answer while the simulation runs on: it is what ties what a tool displays to the tick it is of.
+    /// </summary>
+    public long? StateAnswerTick { get; internal set; }
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
@@ -110,6 +117,7 @@ public sealed class HostFrameReport
 
             json.WriteEndObject();
             WriteFrame(json, "publicationTick", PublicationTick);
+            WriteFrame(json, "stateAnswerTick", StateAnswerTick);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
             WriteFrame(json, "responseSubmission", ResponseSubmission);
