@@ -87,8 +87,10 @@ econ report list --reports <folder> --json
 econ report read <id or folder> --reports <folder> --json --log-records 50
 ```
 
-`list` gives each report its id, the time and what it is about, newest first, bounded with a total and
-paging. `read` gives the manifest word for word, the records of the log up to the count asked for, and the
-paths of the picture and the save rather than their bytes. The save in a report is an ordinary save
+`list` gives each report its id, which kind of report it is, the time it was written, the game and the
+content fingerprint of the run it came from, the first line of the note and the ticks the picture and the
+save stand at - newest first, bounded with a total and paging, and a damaged or unfinished bundle listed with
+the reason instead. `read` gives the manifest word for word, the records of the log up to the count asked
+for, and the paths of the picture and the save rather than their bytes. The save in a report is an ordinary save
 (docs/formats/save-file.md), so the state behind the picture is read through the same path as any other
 save, with the content the manifest names loaded.

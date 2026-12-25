@@ -91,7 +91,7 @@
         "No control credential or per-run authentication token appears anywhere in a bundle, proved by a test that scans a complete bundle for the run's token"
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -463,10 +463,17 @@ public class ReportCommandTests
         });
     }
 
-    [Test]
-    public void ReportList_AsTextWithAMomentReport_NamesTheMomentAndTheNoteThePlayerTyped()
+    /// <summary>
+    /// The one line a listing gives a moment is the note the player typed, and - for a moment he submitted
+    /// with nothing typed, which the box allows - a line saying it was a moment all the same, so that it
+    /// never reads as a crash report with an error nobody named.
+    /// </summary>
+    [TestCase("the till jammed when I clicked twice", "the till jammed when I clicked twice")]
+    [TestCase("", "a moment, with no note typed")]
+    public void ReportList_AsTextWithAMomentReport_NamesTheMomentAndTheNoteThePlayerTyped(
+        string note, string said)
     {
-        AFinishedMomentReport(TheMomentReport);
+        AFinishedMomentReport(TheMomentReport, note);
 
         var run = Run("report", "list", "--reports", _reports);
 
@@ -474,7 +481,8 @@ public class ReportCommandTests
         {
             Assert.That(run.ExitCode, Is.EqualTo(Ok), run.Error);
             Assert.That(run.Output, Does.Contain(TheMomentReport));
-            Assert.That(run.Output, Does.Contain("the till jammed when I clicked twice"));
+            Assert.That(run.Output, Does.Contain(said));
+            Assert.That(run.Output, Does.Not.Contain("an error the report does not name"));
         });
     }
 

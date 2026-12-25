@@ -102,3 +102,34 @@ asks for one from somewhere other than the key. Proved by
 `WhatTheReportTook_WithARequestAlreadyCollecting_IsRefusedWithAReasonAndQueuesNothing`.
 **To change it later:** `MomentReporting` would have to hold more than one request and decide which one a
 submitted note belongs to, and the note box would have to say which moment it is for.
+
+## A7 (T6, 2026-12-25): One listing shows reports you asked for and reports a crash left, side by side
+**Question:** Does the listing of reports keep one shape for both kinds, or give each kind a shape of its own?
+**Options:**
+- *One shape, each kind filling its own fields.* Every report is listed with its id, kind, time, game and
+  content fingerprint, and then either what a crashed run came to or the note and the two ticks of a moment,
+  with the other kind's fields empty. Nothing that already reads a listing of crashes has to change, and a
+  tool reads one list whatever is in the folder.
+- *A shape per kind, each kind's fields nested under its own name.* Tidier to read by eye, but it would move
+  the fields a crash listing already has, so every reader of one would have to be changed, and a tool asking
+  "what reports are there" would have to know both shapes before it could read either.
+**Chosen:** the first. The kind is said in the one word the folder's name and the manifest both use, so a
+reader can tell the two apart without opening anything. Proved by
+`ReportList_WithAMomentBesideACrash_SaysWhichKindEachIsWithTheNoteAndTheTicks`.
+**To change it later:** the two process test suites and the command's own tests read the fields where they
+are now; moving them would mean changing each, and any tool outside the repo that reads a listing.
+
+## A8 (T6, 2026-12-25): A run hands its control token to its moment reports as it does to its crash reports
+**Question:** How does a token the run holds stay out of a moment bundle, when the run comes by it long after
+the first press could have happened?
+**Options:**
+- *The run hands the secret to its moment requests, which hold one filter for the whole run.* The same shape
+  the crash guard already has, so a game hands the same token to both; every report written after the
+  handover knows it, including the copy of the run's own log, which is the way a token could reach a bundle
+  at all.
+- *Leave it.* Nothing in the engine writes the token into a log today, so a bundle holds none by luck rather
+  than by design, and the format document already promises otherwise.
+**Chosen:** the first. Proved by `Submit_ForARunHoldingAControlToken_WritesNoFileOfTheBundleHoldingIt`, with
+a second test showing the same bundle does hold the token when nothing was handed over.
+**To change it later:** the filter would go back to being made once a report rather than once a run, and the
+promise in the format document would have to come out.

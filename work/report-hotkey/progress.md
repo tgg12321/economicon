@@ -566,3 +566,82 @@ declared API changed in this task.
 - Glyphs converge over frames: a picture taken a frame or two after a long line changes can be missing the
   characters the atlas had not rasterized yet. Nothing a player sees for longer than a frame, and no test
   here depends on a glyph.
+
+## 2026-12-25 — T6: list and read moment reports through econ as JSON
+
+**What changed.** `econ report list` and `econ report read` now cover the reports a player asked for beside
+the ones a crash left, in one folder and one shape. A listing gives each report its id, which kind it is in
+the one word the engine calls it by, when it was written, the game and the content fingerprint of the run it
+came from, and then what its own kind holds: for a crash how the run ended, the error in short and the mod it
+was raised in; for a moment the first line of the note and the ticks the picture and the save stand at. The
+note preview is cut to the same bound an error's is and never in the middle of a character, because a note
+holds whatever the player could type. As text, the one line a listing gives a moment is the note itself. A
+read needed no new field: the manifest is passed on word for word, so the whole note, both ticks, how far the
+save stands past the picture and the log's own records all reach a reader already, with the picture and the
+save named by their paths and never printed. The verb's help now names both kinds, the folder reports sit in
+when nothing names one, how a listing pages, and the two format documents.
+
+Two things that were not right were found on the way and fixed. A run's control token was kept out of its
+crash reports and not out of its moment bundles: `MomentReport` made a privacy filter of its own for each
+report, so a secret handed to the run after the guard was installed - a control server's token is made long
+after the first press could happen - reached the copy of the run's log in a bundle. `MomentRequests` now
+holds one filter for the run and `KeepOutOfReports` hands a secret to it, as `CrashGuard.KeepOutOfReports`
+does for a crash. The format document already promised this; now the code does it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 187.3s (build, fast tests, guard scan).
+`ReportCommandTests` (+5, 28 in all): a moment listed beside a crash says which kind each is with the note,
+the ticks, the game and the fingerprint, and the crash's note is null; a note longer than a preview is cut
+without splitting a character; one moment read whole gives the note as submitted, both ticks, the distance
+between them, the log's records and the picture and save as paths; the text listing names the note, and a
+moment submitted with nothing typed still reads as a moment and never as an error nobody named.
+`HelpCommandTests` (+1): the verb's help names both format documents, the default reports folder and how a
+listing pages. `ReportPrivacyTests` (+2): a complete bundle of a run holding a control token holds it in no
+file - manifest, note, picture, save, log - and, with no handover, the same bundle does hold it, which is the
+negative control. `EconMomentReportProcessTests` (new, 8, slow): the built `econ` as a process over an empty
+folder, two bundles, one page of them, a bundle moved elsewhere and read by its folder, an id no report has,
+a bundle whose manifest was overwritten and one the game never finished - each parsed from stdout as JSON,
+with the exit codes and error shapes the other report tests already hold (0, 2, 4). `WithoutSdlTests` (+1):
+the same listing and read of a real bundle on a process where SDL cannot be loaded at all.
+
+**Looked at, not only tested.** Ran `econ report list` and `econ report read` by hand over a folder holding
+one moment bundle and one crash bundle, as text and as JSON. The text listing gives one line each, the
+moment's being the note the player typed and the crash's its error. The JSON listing carries both kinds in
+one shape with each filling its own fields; the read carries the manifest word for word and names the
+picture, the save and the log by their full paths with their sizes, and prints no bytes of any of them.
+
+**Decisions and routine choices, one line each.** The listing keeps the crash fields where they were and
+adds the moment's beside them rather than nesting each kind in an object of its own: the shape stays additive,
+so nothing that already reads a crash listing has to change, and each field is one fact. `kind` is the
+lowercase word the folder's name and the manifest both use, not the enum's own name, so a reader sees one
+word for a kind wherever it meets it; `ReportFolderName` had that word twice and now has it once, answered
+by `ReportOnDisk.WordFor`. The note preview shares the bound an error preview already had rather than taking
+one of its own. A listing says nothing a read does not: everything new here is read off the manifest the read
+passes on whole, so no field of the listing is a field only the listing knows.
+
+**Notes for review.** `src/Economicon.Reports/PublicAPI.Unshipped.txt`: the declared public API, which had to
+record `ReportOnDisk.WordFor` (the one word a kind is called by, so the CLI need not keep its own copy) and
+`MomentRequests.KeepOutOfReports` (how a run hands over a secret its reports may not carry). No other
+declared API changed in this task.
+
+**A flake in this goal's own tests, fixed.** The gate came up red twice on a PC the owner was gaming on, from
+`NoteInThePictureTests`: a fixture that draws the box was disposed while the glyph atlas still carried a
+write no frame had submitted, which the renderer refuses, and that one failure then took every later host
+fixture in the process with it ("SDL is already running in this process"). `GameThatReportsAMoment` now runs
+its glyphs out to the GPU before it is taken down - frames until the carry between them asks for nothing more
+- and does it without the assertion `Frame()` makes, so a fixture that already failed is not lost behind a
+second failure from its own teardown. Beside it, the wait `FramesUntilTheReportEnds` gives a report before
+calling it a hang went from 10 to 30 seconds: a report is collected on a thread below normal priority and off
+the cores the owner's game is on, so how long it takes is the PC's to decide; the wait is how a hang is told
+from a busy PC and is no budget anything is measured against.
+
+**Follow-ups noticed (not tasks).**
+- `TestMod.Presentation.Tests.WidgetSignTests` failed once under the same load, giving up after 200 frames
+  waiting for a widget's pixels to reach the GPU. Nothing to do with this goal, and it passes on its own; the
+  budget looks tight for a PC whose cores are mostly a game's.
+- A game that serves a control connection and reports moments has to hand its token to both the crash guard
+  and the moment requests. T9 wires the sample; if a second game needs the same two lines, the engine should
+  offer one place to hand a secret over.
+- `econ report read` prints the manifest of a bundle whose kind the folder's name does not say by reading
+  whichever manifest file is in it. A folder renamed by hand that holds both a crash manifest and a moment
+  manifest is read as a crash. Nothing writes such a folder, and a reader given the folder itself is told its
+  id either way.
