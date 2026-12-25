@@ -38,16 +38,21 @@ public class EconProcessTests
     [Test]
     public async Task InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError()
     {
-        var econ = await RunEconAsync("info", "--json");
+        // The job threads are the one fact about the machine in the line, and the processors a process may
+        // use are fixed as it starts: the agent job confines agent work to a set of them, and the set a job
+        // made now would hold is not the set the job holding this process was made with (scripts/agent-job.ps1),
+        // so this process and an econ it starts need not read the same count. So the econ started here is
+        // given the count this process read, and reports the default for the processors it may use -- that
+        // count (work/m1-jobs/goal.md, *Done when*, "Visible").
+        var logicalProcessors = Environment.ProcessorCount;
+
+        var econ = await RunEconSeeingAsync(logicalProcessors, "info", "--json");
 
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
-        // The job threads are the one fact about the machine in the line: the process started here may use
-        // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
-        // when*, "Visible").
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"Economicon.Audio","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.DefaultFor(logicalProcessors)}}}
             """;
         // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
         // between the JIT and the native build.
@@ -187,6 +192,22 @@ public class EconProcessTests
 
     private static Task<CommandResult> RunEconAsync(params string[] arguments) =>
         RunEconInAsync(AppContext.BaseDirectory, arguments);
+
+    // econ is started knowing how many logical processors it may use: the runtime answers
+    // Environment.ProcessorCount with this count and leaves affinity and any CPU quota out of it
+    // (dotnet/runtime src/coreclr/inc/clrconfigvalues.h, EXTERNAL_ProcessorCount W("PROCESSOR_COUNT"),
+    // "the number of processors available for the process, which is returned by Environment.ProcessorCount";
+    // src/coreclr/vm/util.cpp takes a value of 1 to 65535 ahead of both). Measured here: inside the agent job,
+    // which allows 24, an econ given 32 reports 31 job threads (progress.md, T13).
+    private static async Task<CommandResult> RunEconSeeingAsync(int logicalProcessors, params string[] arguments)
+    {
+        var processors = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["DOTNET_PROCESSOR_COUNT"] = $"{logicalProcessors}",
+        };
+        using var econ = RunningCommand.Start(AppContext.BaseDirectory, "dotnet", [Econ, .. arguments], processors);
+        return await econ.WaitAsync(RunTimeout);
+    }
 
     // Started through dotnet, as CI's NativeAOT job starts the JIT build: econ's own launcher looks for a
     // global .NET install, not for the dotnet on the path.

@@ -269,4 +269,46 @@ public enum ContentErrorKind
     /// nothing the code filling that text hands it would fill the placeholder.
     /// </summary>
     PlaceholderTheFallbackLacks = 75,
+
+    /// <summary>A widget of a layout names a kind of widget nothing this game registered.</summary>
+    UnknownWidgetKind = 76,
+
+    /// <summary>A screen of a layout names a view model nothing this game registered, so its widgets have
+    /// nothing to be bound to.</summary>
+    UnknownViewModel = 77,
+
+    /// <summary>A widget of a layout is on a screen no pack of the load declares, so no screen anything can
+    /// open holds it.</summary>
+    ScreenNotDeclared = 78,
+
+    /// <summary>A widget of a layout names a widget that no pack of the load declares, or one of another
+    /// screen: a widget is held by, and is about, a widget of its own screen.</summary>
+    WidgetNotOnTheScreen = 79,
+
+    /// <summary>Widgets of a layout hold each other in a circle, so no screen's root holds any of them.</summary>
+    WidgetsHoldEachOther = 80,
+
+    /// <summary>A widget of a layout is held more widgets deep than a screen may nest.</summary>
+    WidgetNestedTooDeep = 81,
+
+    /// <summary>A widget of a layout names a bound property or a command its screen's view model has none
+    /// of, so the widget would show or give nothing.</summary>
+    UnknownBinding = 82,
+
+    /// <summary>A widget of a layout shows a kind of value, or a number of columns, that the bound property
+    /// it names does not hold.</summary>
+    BindingOfAnotherKind = 83,
+
+    /// <summary>A layout writes a field for a widget whose kind has nothing to read it with: a binding on a
+    /// kind that shows no bound value, a command on one that gives none, a range on one that reads no
+    /// number, or another widget it is said to be about.</summary>
+    FieldTheWidgetKindHasNot = 84,
+
+    /// <summary>A widget of a layout carries a style class no style of any theme of the load sets on that
+    /// kind of widget, so nothing would ever style the widget by it.</summary>
+    StyleClassNothingStyles = 85,
+
+    /// <summary>A widget of a layout names a text no pack of the load words, so the widget would show the
+    /// ID itself rather than a line of the game.</summary>
+    TextNothingWords = 86,
 }

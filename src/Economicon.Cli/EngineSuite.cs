@@ -151,6 +151,8 @@ public sealed partial class EngineSuite : IDisposable
         .. CoreLoadWorldsVariants(), CoreLoadWorldsFromContentScenario(), .. PeersLoadPair(), .. SweepLoadPair(), .. PublishLoadPair(),
         AutosaveLoadScenario(), .. QueryAndWatchScenarios(), SaveLoadScenario(), SaveRemapScenario(),
         SpritesLoadScenario(), ArtLoadScenario(), .. CoreLoadInvariantsVariants(), TableLoadScenario(),
+        SoundFrameScenario(),
+        ScreenOpenScenario(),
 
         // Last of all: a comparison allocates about 269 MB of buffers and the pass holds the two worlds it
         // restored into until the next pass replaces them, so the heap it leaves behind is paid for by
@@ -227,6 +229,7 @@ public sealed partial class EngineSuite : IDisposable
         DisposeReloadUnderLoad();
         DisposeCoreLoadInSession();
         _fieldImage?.Dispose();
+        DisposeSoundFrame();
         DisposeCoreLoadReplay();
         _runReport?.Dispose();
         DisposeCoreLoadServed();
@@ -246,6 +249,7 @@ public sealed partial class EngineSuite : IDisposable
         this.DisposeSnapshotDiff();
         this.DisposeSaveLoad();
         this.DisposeSaveRemap();
+        this.DisposeScreenOpen();
         _worldJobs.Dispose();
 
         // Last: the run folders of every pass that wrote any are in it, and their files are closed above.

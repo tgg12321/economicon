@@ -1,0 +1,35 @@
+[
+  // What the screens of this pack read, said in data so a tool with no game behind it checks their bindings
+  // too. A game registers the view model itself and that registration is what its own load goes by; this
+  // says the same shape for whoever only reads the files.
+  { "type": "engine:view", "id": "testpack.floor:warmth",
+    "shows": [
+      { "name": "Place", "holds": "text" },
+      { "name": "Warmth", "holds": "whole" },
+      { "name": "average", "holds": "fixedPoint" },
+      { "name": "Freezing", "holds": "truth" },
+      { "name": "Readings", "holds": "rows", "columns": { "count": 2 } },
+      { "name": "Stations", "holds": "rows", "columns": { "count": 1 } }
+    ],
+    "gives": [ "Cool", "warm" ] },
+  { "type": "engine:screen", "id": "testpack.floor:ledger", "view": "testpack.floor:warmth" },
+  { "type": "engine:widget", "id": "testpack.floor:body",
+    "screen": "testpack.floor:ledger", "kind": "engine:column",
+    "width": { "pixels": 1200 }, "height": { "pixels": 800 } },
+  { "type": "engine:widget", "id": "testpack.floor:heading",
+    "screen": "testpack.floor:ledger", "kind": "engine:text", "holder": "testpack.floor:body",
+    "text": "The floor", "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "testpack.floor:top-row",
+    "screen": "testpack.floor:ledger", "kind": "engine:row", "holder": "testpack.floor:body",
+    "height": { "pixels": 400 } },
+  { "type": "engine:widget", "id": "testpack.floor:left",
+    "screen": "testpack.floor:ledger", "kind": "engine:column", "holder": "testpack.floor:top-row",
+    "width": { "pixels": 600 } },
+  // Four levels under the screen's root, which is the widget a mod reaches by its ID alone.
+  { "type": "engine:widget", "id": "testpack.floor:reading",
+    "screen": "testpack.floor:ledger", "kind": "engine:text", "holder": "testpack.floor:left",
+    "binding": "Place", "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "testpack.floor:footer",
+    "screen": "testpack.floor:ledger", "kind": "engine:text", "holder": "testpack.floor:body",
+    "text": "Nothing yet", "height": { "pixels": 24 } }
+]

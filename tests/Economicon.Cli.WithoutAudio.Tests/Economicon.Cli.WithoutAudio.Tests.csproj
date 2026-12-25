@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Cli.WithoutAudio.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The verbs under test. A project of its own because the audio assembly is taken out of this one's
+         output folder below, which makes it unloadable for the whole test process: every test that plays a
+         sound would fail beside these (Economicon.Cli.WithoutSdl.Tests does the same with SDL). -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+  </ItemGroup>
+  <!-- What makes the audio assembly unloadable: the runtime probes the folder a process started from, so with
+       the file gone every reference to a type of Economicon.Audio throws. The build copies it here because
+       econ holds the sound def types and the host pumps a mixer; what this fixture asks is whether a verb
+       that makes no sound ever reaches one (goal.md of engine-audio, *The simulation never knows*). -->
+  <Target Name="HideTheAudioAssembly" AfterTargets="Build">
+    <Delete Files="$(OutDir)Economicon.Audio.dll" />
+  </Target>
+</Project>

@@ -649,22 +649,12 @@ public class CrashSmokeTests
     private RunningCommand ARunWaitingToBeKilled(string save) => RunningCommand.Start(
         AppContext.BaseDirectory,
         "dotnet",
-        CrashSmoke,
-        Economicon.CrashSmoke.Program.WaitToBeKilled,
-        "--reports",
-        _reports,
-        "--save",
-        save);
+        [CrashSmoke, Economicon.CrashSmoke.Program.WaitToBeKilled, "--reports", _reports, "--save", save]);
 
     private RunningCommand ARunPublishingAWayBackWhenItIsTold(string save) => RunningCommand.Start(
         AppContext.BaseDirectory,
         "dotnet",
-        CrashSmoke,
-        Economicon.CrashSmoke.Program.PublishWhenTold,
-        "--reports",
-        _reports,
-        "--save",
-        save);
+        [CrashSmoke, Economicon.CrashSmoke.Program.PublishWhenTold, "--reports", _reports, "--save", save]);
 
     private string ASaveNamed(string name) => Path.Combine(_reports, name + ".esav");
 

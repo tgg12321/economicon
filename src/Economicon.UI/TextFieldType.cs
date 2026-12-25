@@ -20,8 +20,13 @@ namespace Economicon.UI;
 /// (<see cref="NumberFieldWidget"/>), whose refused number this paints the field's face by.
 /// </remarks>
 /// <param name="id">Which of the two field kinds this instance is registered as.</param>
-internal sealed class TextFieldType(NamespacedId id) : WidgetType(id)
+internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
 {
+    // The fields a fault about a number field's range points at, as a layout file writes them.
+    private const string WholeRangeField = "wholeRange";
+
+    private const string StepRangeField = "stepRange";
+
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var field = tree.StateOf<TextFieldWidget>(widget);

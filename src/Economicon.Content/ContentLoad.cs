@@ -11,7 +11,10 @@ namespace Economicon.Content;
 /// stage runs only when every stage before it found nothing, so no fault is ever a follow-on of another
 /// (design section 7). The stage that works out what each pack did and what each def inherits and the stage
 /// that looks up the references are the two lanes of one stage: they run together, so one run lists every
-/// kind of fault of that stage, and the reference lane says nothing about a def the other refused.
+/// kind of fault of that stage, and the reference lane says nothing about a def the other refused. The one
+/// fault a later stage still runs after is a name one pack mentioned twice, where the repeat was never
+/// applied: a check is told only that every def it is handed is whole and resolved and that every ID answers
+/// one of them, and that stays true (work/engine-audio/questions.md, A4).
 /// </summary>
 public sealed class ContentLoad
 {
@@ -164,45 +167,61 @@ public sealed class ContentLoad
         // rather than in a second index built beside it.
         var database = DefDatabase.Of(defs.Defs, defs.Slots, defTypes);
         var resolved = DefReferences.Of(defs.Defs, database, defs.Removed, defs.Unresolved, faults);
-        if (faults.Count > 0)
+        if (!ContentError.NothingButANameTwice(faults))
         {
             // Both lanes reported into the one builder, so the two together are put into the order every
             // stage reports in: pack by pack in load order, file by file, and down each file.
             return Refused(defs.InReadOrder(faults), values);
         }
 
-        watch?.Invoke(ContentStage.References);
+        return Checked(new TheDefsBound(defs.Defs, rules, database, resolved), values, watch, later, faults);
+    }
 
-        var across = AcrossTheDefs(defs.Defs, later, faults);
-        if (across.IsEmpty)
+    /// <summary>
+    /// The checks the caller attached, run across the defs, and the load they leave behind. They run over a
+    /// set every def of which is whole and resolved and every ID of which answers one of them, which is all a
+    /// check is told it may assume: a name a pack mentioned twice leaves that true, so the checks still run
+    /// and one validate run reports every kind of fault a pack has, while any other fault leaves an ID
+    /// answering nothing and has already stopped the load (work/engine-audio/questions.md, A4). Each check
+    /// runs only when every stage before it, that one's own included, found nothing beyond what the stages
+    /// before them left in <paramref name="faults"/>.
+    /// </summary>
+    private static ContentLoad Checked(
+        TheDefsBound bound,
+        RuleValueCatalogue values,
+        ContentStageWatch? watch,
+        ReadOnlySpan<ContentCheck> later,
+        ImmutableArray<ContentError>.Builder faults)
+    {
+        var told = faults.Count;
+        if (told == 0)
+        {
+            watch?.Invoke(ContentStage.References);
+        }
+
+        foreach (var check in later)
+        {
+            check(bound.Defs, faults);
+            if (faults.Count > told)
+            {
+                break;
+            }
+        }
+
+        if (faults.Count == 0)
         {
             watch?.Invoke(ContentStage.Checks);
         }
 
         // The defs are content a world can be built from only when every stage found nothing.
-        return across.IsEmpty
-            ? new ContentLoad(defs.Defs, rules, database, resolved, [], defsChecked: true)
-            : Refused(across, values);
+        return faults.Count == 0
+            ? new ContentLoad(bound.Defs, bound.Rules, bound.Database, bound.ReferencesResolved, [], defsChecked: true)
+            : Refused(faults.DrainToImmutable(), values);
     }
 
-    // Each check the caller attached runs only when every stage before it, that one's own included, found
-    // nothing.
-    private static ImmutableArray<ContentError> AcrossTheDefs(
-        ImmutableArray<BoundDef> defs,
-        ReadOnlySpan<ContentCheck> later,
-        ImmutableArray<ContentError>.Builder faults)
-    {
-        foreach (var check in later)
-        {
-            check(defs, faults);
-            if (faults.Count > 0)
-            {
-                return faults.DrainToImmutable();
-            }
-        }
-
-        return [];
-    }
+    /// <summary>What the stages up to the references leave for the checks after them to run over.</summary>
+    private readonly record struct TheDefsBound(
+        ImmutableArray<BoundDef> Defs, CompiledRules Rules, DefDatabase Database, int ReferencesResolved);
 
     // Nothing loads from content a stage refused: no def, no rule and no database at all rather than an
     // empty one.

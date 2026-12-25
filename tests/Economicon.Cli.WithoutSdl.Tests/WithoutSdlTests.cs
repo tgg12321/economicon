@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Benchmarks;
 using Economicon.Platform;
@@ -81,6 +81,33 @@ public class WithoutSdlTests
         finally
         {
             Directory.Delete(reports, recursive: true);
+        }
+    }
+
+    // The settings verb reaches the player settings registry, which lives in the presentation assembly SDL
+    // is in: an agent must still be able to read and change a player's settings on a machine with no GPU
+    // driver, which is what makes the display setting one a screenless tool leaves alone
+    // (work/window-settings/progress.md, T7).
+    [Test]
+    public void SettingsList_WithSdlUnloadable_ListsTheSettingsAWindowIsNotNeededFor()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var folder = Directory.CreateTempSubdirectory("econ-settings-without-sdl-");
+
+        try
+        {
+            var exitCode = Program.Run(
+                ["settings", "list", "--folder", folder.FullName, "--json"], output, error, TimeProvider.System);
+
+            Assert.That(error.ToString(), Is.Empty);
+            Assert.That(exitCode, Is.EqualTo(Ok));
+            Assert.That(output.ToString(), Does.Contain("economicon:window-mode"));
+            Assert.That(output.ToString(), Does.Not.Contain("economicon:display"));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
     }
 

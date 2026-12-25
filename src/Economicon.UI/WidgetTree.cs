@@ -145,6 +145,7 @@ public sealed partial class WidgetTree
 
     public int Count { get; private set; }
 
+
     /// <summary>The kinds this screen can show, which a mod registers its own into.</summary>
     public WidgetTypes Types => _types;
 
@@ -318,35 +319,6 @@ public sealed partial class WidgetTree
         Array.Resize(ref _widgets, _widgets.Length * 2);
         Array.Resize(ref _states, _widgets.Length);
         Array.Resize(ref _ids, _widgets.Length);
-    }
-
-    /// <summary>
-    /// Empties the screen back to its root, so the next frame can build it again. The indexes are handed out
-    /// again from the start; the numbers behind <see cref="WidgetHandle"/> are not, so what the pointer was
-    /// over, what was pressed and what was selected before the rebuild hold nothing afterwards rather than
-    /// holding whichever widget took the index.
-    /// </summary>
-    public void Clear()
-    {
-        Array.Clear(_states, 0, Count);
-        Array.Clear(_ids, 0, Count);
-        _named.Clear();
-        _widgets[Root] = new Widget
-        {
-            Kind = ColumnKind,
-            Parent = NoParent,
-            Serial = _widgets[Root].Serial,
-            Rectangle = _widgets[Root].Rectangle,
-            ShownChild = EveryChild,
-            Changed = true,
-        };
-        Count = 1;
-        _drawnCount = 0;
-
-        // The root is built afresh above, so its style and the layout its style fills in are resolved again:
-        // a screen rebuilt under a theme is drawn in that theme, not in none.
-        _widgets[Root].Style = StyleFor(ColumnKind, null);
-        _widgets[Root].Layout = LaidOutUnderItsStyle(Root);
     }
 
     private void TakeIntoTheDrawn(int widget)

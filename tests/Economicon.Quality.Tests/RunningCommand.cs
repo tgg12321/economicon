@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 
 namespace Economicon.Quality.Tests;
@@ -27,9 +28,17 @@ internal sealed class RunningCommand : IDisposable
         _standardError = process.StandardError.ReadToEndAsync();
     }
 
-    public static RunningCommand Start(string workingDirectory, string program, params string[] arguments)
+    /// <summary>
+    /// Starts <paramref name="program"/>, with <paramref name="environment"/> set in it on top of what this
+    /// process passes on, for a test that has to tell the program something about the machine it will read.
+    /// </summary>
+    public static RunningCommand Start(
+        string workingDirectory,
+        string program,
+        string[] arguments,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
-        var process = Process.Start(StartInfoFor(workingDirectory, program, arguments))
+        var process = Process.Start(StartInfoFor(workingDirectory, program, arguments, environment))
             ?? throw new InvalidOperationException($"{program} did not start.");
         return new RunningCommand(process, $"{program} {string.Join(' ', arguments)}");
     }
@@ -92,7 +101,11 @@ internal sealed class RunningCommand : IDisposable
         kill.WaitForExit();
     }
 
-    private static ProcessStartInfo StartInfoFor(string workingDirectory, string program, string[] arguments)
+    private static ProcessStartInfo StartInfoFor(
+        string workingDirectory,
+        string program,
+        string[] arguments,
+        IReadOnlyDictionary<string, string>? environment)
     {
         var startInfo = new ProcessStartInfo(OperatingSystem.IsWindows() ? program : "perl")
         {
@@ -126,6 +139,12 @@ internal sealed class RunningCommand : IDisposable
         // Unix it stays in the program's process group, which is what is killed, and that was not run); a
         // build that was using it then compiles by itself.
         startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+
+        foreach (var (name, value) in environment ?? ReadOnlyDictionary<string, string>.Empty)
+        {
+            startInfo.Environment[name] = value;
+        }
+
         return startInfo;
     }
 }

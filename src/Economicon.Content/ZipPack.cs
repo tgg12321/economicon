@@ -119,6 +119,22 @@ public sealed class ZipPack : ContentPack
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The entry's bytes, read through every limit and handed over as a stream over them. An entry inside a
+    /// deflated archive cannot be seeked where it lies, and a compressed format's decoder reads its file's
+    /// end to learn how long the track is, so there is nothing to stream from here; what the caller is
+    /// spared is the samples, which are several times what the entry holds.
+    /// </remarks>
+    protected override PackFileOpen OpenWithinTheLimits(string path)
+    {
+        var read = ReadWithinTheLimits(path);
+
+        return read.Ok
+            ? new PackFileOpen(new MemoryStream(read.Bytes.ToArray(), writable: false), null)
+            : new PackFileOpen(null, read.Error);
+    }
+
+    /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
         if (disposing)

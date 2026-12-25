@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Persistence;
+using Economicon.Platform;
 using Economicon.Reports;
 using Economicon.Session;
 
@@ -23,6 +24,7 @@ internal static partial class Verbs
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+        new("settings.json", SettingsFile.Format, "docs/formats/settings-file.md"),
         new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
     ];
 }

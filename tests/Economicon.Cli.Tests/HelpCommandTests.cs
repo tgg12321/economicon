@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Persistence;
+using Economicon.Platform;
 using Economicon.Session;
 using NUnit.Framework;
 
@@ -251,6 +252,7 @@ public class HelpCommandTests
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+            ("settings.json", SettingsFile.Format, "docs/formats/settings-file.md"),
             ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
         }));
     }
