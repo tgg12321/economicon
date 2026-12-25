@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using System.Text.Json;
@@ -98,6 +98,9 @@ public sealed class DrawnTableLoad : IDisposable
     /// <summary>The bytes the upload and glyph threads have allocated since the scene started.</summary>
     public long BytesTheOtherThreadsAllocated => _scene.BytesTheOtherThreadsAllocated;
 
+    /// <inheritdoc cref="TableLoad.Counts"/>
+    internal IReadOnlyDictionary<string, long> Counts() => _load.Counts();
+
     /// <summary>What a pass leaves behind, in words, for a scenario to report.</summary>
     public string Produced => FormattableString.Invariant(
         $"{_load.Produced}, {_scene.LastText.GlyphsDrawn} glyphs drawn in {UiDrawCalls} interface draw calls");
@@ -149,6 +152,12 @@ public sealed class DrawnTableLoad : IDisposable
         _scene.DrawOneFrame(_load.DrawList, UiScale.One);
         _frame++;
     }
+
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
 
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();

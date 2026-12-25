@@ -19,7 +19,7 @@ public class PresentationSuiteTests
     private const string InputFrame = "presentation:input-frame";
 
     [Test]
-    public void Scenarios_OfThePresentationSuite_IncludeInputMeshesTextAllHostRatesTheHeaviestWorldAndTheCombinedFrame()
+    public void Scenarios_OfThePresentationSuite_AreEveryDrawnSceneInTheOrderAPassRunsThem()
     {
         using var presentation = new PresentationSuite();
 
@@ -27,7 +27,10 @@ public class PresentationSuiteTests
             presentation.Scenarios().Select(scenario => scenario.Name),
             Is.EqualTo([InputFrame, "presentation:mesh-load", "presentation:mesh-upload", PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName,
                 "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused",
-                PresentationSuite.HeaviestWorldName, PresentationSuite.FrameLoadName]));
+                PresentationSuite.HeaviestWorldName, PresentationSuite.FrameLoadName,
+                PresentationSuite.LayoutLoadName, PresentationSuite.LayoutLoadFrameName, PresentationSuite.TableLoadName,
+                PresentationSuite.BindLoadTickNoViewName, PresentationSuite.BindLoadTickName, PresentationSuite.BindLoadName,
+                PresentationSuite.WidgetsLoadName, PresentationSuite.TypingLoadName, PresentationSuite.ChartLoadName]));
     }
 
     // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's

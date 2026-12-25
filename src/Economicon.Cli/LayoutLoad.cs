@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
 using System.Text.Json;
@@ -217,13 +217,31 @@ public sealed class LayoutLoad : IDisposable
     /// <summary>One frame: the screen is laid out at the frame's scale, written to a draw list and drawn.</summary>
     public void RunTick()
     {
+        LayOutTheFrame();
+        DrawTheFrame();
+    }
+
+    /// <summary>
+    /// The frame's layout and draw list alone, which is the part of it the goal states a budget of its own
+    /// for (goal.md, <c>Performance</c>). <see cref="DrawTheFrame"/> draws what it wrote.
+    /// </summary>
+    internal void LayOutTheFrame()
+    {
         _tree.LayOut(_widthInPixels, _heightInPixels, _scale);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _tree.WriteDrawList(_list);
-        _scene.DrawOneFrame(_list, _scale);
         _frame++;
         _framesRun++;
     }
+
+    /// <summary>Draws the list the last <see cref="LayOutTheFrame"/> wrote, at the scale it was laid out at.</summary>
+    internal void DrawTheFrame() => _scene.DrawOneFrame(_list, _scale);
+
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
 
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();

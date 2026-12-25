@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Platform;
@@ -178,6 +178,20 @@ public sealed class UiScene : IDisposable
     /// </summary>
     public long BytesTheOtherThreadsAllocated =>
         _renderer.BytesTheUploadThreadAllocated + _work.BytesAllocated;
+
+    /// <summary>
+    /// What a measured pass of a scene was drawn under: the backend, the target's size and the frames left in
+    /// flight, which the row's baseline is stored under (<see cref="DrawnUnder"/>).
+    /// </summary>
+    internal string MeasuredUnder =>
+        DrawnUnder.Line(GpuBackend, _width, _height, RendererSettings.DefaultFramesInFlight);
+
+    /// <summary>
+    /// The tick a bench row runs: <paramref name="draw"/>, which draws one frame of this scene, timed by the
+    /// intervals between its frames' completions on the GPU (<see cref="FramePass"/>).
+    /// </summary>
+    internal Action<long> FrameTick(Action draw, TimeProvider time) =>
+        FramePass.Bind(draw, () => _lastFrame!, _renderer, time);
 
     /// <summary>Draws one frame of <paramref name="list"/> at <paramref name="scale"/> and waits for the GPU.</summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>

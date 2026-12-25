@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Sim;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The interface scenes' rows of <c>econ bench presentation</c>, each held to the budget and the window its
+/// goal states. A row that asked for more than its goal allows would pass the owner's measurement while the
+/// goal's own budget was broken, and nothing in the report would say so.
+/// </summary>
+public class InterfaceSceneBudgetTests
+{
+    private const double FrameAt144Fps = 6.9;
+    private const double TwiceThatFrame = 13.9;
+
+    // The times each goal's Performance section states. Where it states none, the frame every drawn scene has
+    // (design section 9) or the one limit it does give, as the row's own comment says.
+    [TestCase(PresentationSuite.WidgetsLoadName, 1, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.ChartLoadName, 1, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.TableLoadName, 2, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.LayoutLoadName, 0.3, TwiceThatFrame, TwiceThatFrame)]
+    [TestCase(PresentationSuite.LayoutLoadFrameName, TwiceThatFrame, TwiceThatFrame, TwiceThatFrame)]
+    [TestCase(PresentationSuite.TypingLoadName, FrameAt144Fps, FrameAt144Fps, TwiceThatFrame)]
+    [TestCase(PresentationSuite.BindLoadName, 0.5, FrameAt144Fps, TwiceThatFrame)]
+    public void Scenario_OfAnInterfaceScene_IsHeldToItsGoalsTimesAndToNoByte(
+        string name, double median, double percentile99, double maximum)
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(median));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(percentile99));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(maximum));
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+            Assert.That(scenario.MayAllocate, Is.False);
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
+        });
+    }
+
+    // goal.md of work/m5-layout-tree asks for at least 10,000 frames of the drawn table.
+    [Test]
+    public void TableLoad_MeasuresTheTenThousandFramesItsGoalAsksFor()
+    {
+        using var presentation = new PresentationSuite();
+
+        Assert.That(
+            ScenarioNamed(presentation, PresentationSuite.TableLoadName).MeasuredTicks,
+            Is.GreaterThanOrEqualTo(10_000));
+    }
+
+    // The simulation's half of bind-load: what publishing adds to a tick, over the same tick unwatched, which
+    // has to have run before it for the allowance to be read against anything.
+    [Test]
+    public void BindLoadTick_MayAddHalfAMillisecondOverTheUnwatchedTickRunBeforeIt()
+    {
+        using var presentation = new PresentationSuite();
+
+        var names = presentation.Scenarios().Select(scenario => scenario.Name).ToList();
+        var watched = ScenarioNamed(presentation, PresentationSuite.BindLoadTickName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(watched.AddedCostLimit?.OfScenario, Is.EqualTo(PresentationSuite.BindLoadTickNoViewName));
+            Assert.That(
+                watched.AddedCostLimit?.AtMostOnItsMedian,
+                Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(0.5)));
+            Assert.That(watched.BytesAllowedPerTick, Is.Zero);
+            Assert.That(
+                names.IndexOf(PresentationSuite.BindLoadTickNoViewName),
+                Is.LessThan(names.IndexOf(PresentationSuite.BindLoadTickName)));
+        });
+    }
+
+    /// <summary>
+    /// The two tick rows at a small size, measured as the bench measures them: the watched world publishes
+    /// every tick to a reader that takes each one, neither side waits, and neither row allocates.
+    /// </summary>
+    [TestCase(false, 0)]
+    [TestCase(true, 11)]
+    public void BindLoadTick_AtASmallSize_RunsEveryTickAndAllocatesNothing(bool watched, int publicationsTaken)
+    {
+        using var presentation = new PresentationSuite();
+        var scenario = presentation.BindLoadTickScenarioOf(
+            rows: 64, changedPerTick: 16, watched, warmUpTicks: 4, measuredTicks: 8);
+
+        var measurement = ScenarioMeasurement.Of(scenario, TimeProvider.System);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(measurement.AllocatedBytes, Is.Zero);
+            Assert.That(scenario.Faults!(), Is.Empty);
+            Assert.That(
+                scenario.Produced!(),
+                Is.EqualTo(FormattableString.Invariant($"12 ticks, {publicationsTaken} publications taken")));
+        });
+    }
+
+    // The scene itself, at the size its goal names; the other scenes hold theirs beside their own code.
+    [Test]
+    public void BindLoad_IsTheSizeItsGoalNames()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(BindLoadModule.ScenarioRows, Is.EqualTo(10_000));
+            Assert.That(BindLoadModule.ScenarioChangedPerTick, Is.EqualTo(1_000));
+            Assert.That(BindLoadModule.ValuesPerEntity + 1, Is.EqualTo(8));
+            Assert.That(BindLoad.SceneWidth, Is.EqualTo(2_560));
+            Assert.That(BindLoad.SceneHeight, Is.EqualTo(1_440));
+        });
+    }
+
+    private static BenchmarkScenario ScenarioNamed(PresentationSuite suite, string name) =>
+        suite.Scenarios().Single(scenario => string.Equals(scenario.Name, name, StringComparison.Ordinal));
+}

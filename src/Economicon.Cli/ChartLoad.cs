@@ -124,6 +124,10 @@ public sealed class ChartLoad : IDisposable
     // Both axes of both charts may keep a label at every tick they have, and each label is one glyph run.
     private static int LabelsPerChart => 2 * ChartAxis.LargestTickCount;
 
+    /// <summary>What a pass leaves behind, in words, for a scenario to report.</summary>
+    public string Produced => FormattableString.Invariant(
+        $"{_frame} frames of {SeriesCount} series and {BarCount} bars, {_pointsAppended} points appended, {_scene.LastText.GlyphsDrawn} glyphs drawn in {_scene.UiDrawCalls} interface draw calls");
+
     /// <summary>
     /// What the last frame held, read and drew, as one JSON object, or the JSON <c>null</c> before the first
     /// frame: the points both charts hold, how many of them the frame read and drew, the busiest series, the
@@ -187,6 +191,12 @@ public sealed class ChartLoad : IDisposable
         _scene.DrawOneFrame(_list, UiScale.One);
         _frame++;
     }
+
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
 
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();

@@ -41,7 +41,16 @@ public sealed partial class PresentationSuite : IDisposable
         Percentile99: TimeSpan.FromMilliseconds(0.05),
         Maximum: TimeSpan.FromMilliseconds(6.9));
 
+    // The run length of the interface scenes, which is the text scene's for the same reasons: an odd count of
+    // at least a thousand frames, after sixty that let the GPU's clocks climb (PresentationSuite.TextLoad.cs).
+    private const int InterfaceWarmUpFrames = TextLoadWarmUpFrames;
+    private const int InterfaceMeasuredFrames = TextLoadMeasuredFrames;
+
     private InputFrameLoad? _inputFrame;
+
+    // Whichever interface scene ran last (widgets, typing, charts, layout, the drawn table and binding): only
+    // one of them can exist at a time, so one place holds the one there is.
+    private IDisposable? _interfaceLoad;
 
     /// <summary>
     /// The events the frame scenario injects before every frame, for a test and a report to read the number
@@ -65,7 +74,9 @@ public sealed partial class PresentationSuite : IDisposable
     public BenchmarkScenario[] Scenarios() =>
         [InputFrameScenario(), MeshLoadScenario(false), MeshLoadScenario(true), TextLoadScenario(), TextLoadRefillScenario(),
          HostScenario(10), HostScenario(20), HostScenario(40), HostScenario(0), HeaviestWorldScenario(),
-         FrameLoadScenario()];
+         FrameLoadScenario(), LayoutLoadScenario(), LayoutLoadFrameScenario(), TableLoadScenario(),
+         BindLoadTickScenario(watched: false), BindLoadTickScenario(watched: true), BindLoadScenario(),
+         WidgetsLoadScenario(), TypingLoadScenario(), ChartLoadScenario()];
 
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
     public void Dispose()
@@ -94,6 +105,18 @@ public sealed partial class PresentationSuite : IDisposable
         _heaviestWorld = null;
         _frameLoad?.Dispose();
         _frameLoad = null;
+        _interfaceLoad?.Dispose();
+        _interfaceLoad = null;
+    }
+
+    // A scene of its own for every start, made only once the pass before it has let SDL go.
+    private T StartInterfaceLoad<T>(Func<T> scene)
+        where T : IDisposable
+    {
+        ReleaseTheLatestPass();
+        var load = scene();
+        _interfaceLoad = load;
+        return load;
     }
 
     private BenchmarkScenario InputFrameScenario() =>
