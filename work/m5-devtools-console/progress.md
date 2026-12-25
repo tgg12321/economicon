@@ -1006,3 +1006,18 @@ buttons and 3 text fields with none for the panel. The cause is in the UI, not t
 gives them no type, and `WriteDrawList` only calls a widget's type, so no container ever paints its style's
 background. Nothing in this goal's *Done when* depends on it, and whether containers draw is a UI change
 rather than a tools change, so it is a follow-up: the tools are legible but transparent.
+
+## 2026-12-25, finish: the full gate's two slow sample-scene tests
+
+The first full gate of the finished branch was red on
+`Economicon.Quality.Tests.SampleSceneContentTests.SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheScene`,
+both variants: it asserts the exact number of packs the sample loads, and T10 added two to a development
+build of it (`economicon.devtools` and `economicon.ui`, the tools' own screens and the interface pack their
+bindings come out of). The test is `[Category("Slow")]`, so no fast check between the T10 steps ran it.
+
+**Test change, with its reason (tests rule, "a legitimate test change"):** T10 changed what the sample loads,
+so this test's expectation had to change with it. The counted expectation now adds
+`ThePacksTheToolsAdd.Length`, and rather than only bumping a number the test now also asserts those two packs
+are the last two in the load order, so it still fails if the sample loads them in the wrong place or stops
+loading them at all. Verified in Release: both variants pass, and reverting either half of the change fails
+them again. Not a new task: the behavior the test now records is the behavior T10 was accepted for.
