@@ -496,3 +496,9 @@ its reload tests pass unchanged.
   has nothing to poll (sleeping in a test is banned) and would have to edit packs in the build output. T7
   needs that query anyway - it edits a data mod's layout live - so the test lands with it.
 - The restyle mod patches the tools' panel but not the new strip, as it did not patch T4's either.
+- `PatchedContentLoadTests.Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling`, a slow test of the
+  CLI, fails on this branch (peak live 46,969,872 bytes against a ceiling of 33,400,000) **and on `origin/main`
+  at the same size** (46,969,296 bytes, run from a temporary worktree of main this session). Nothing of this
+  goal touches `src/Economicon.Content`, the loader it measures, and the number is the same on two runs, so it
+  is not load on the PC. It is a memory budget, so only the owner re-records it: the full check and CI will be
+  red on this until he decides. Everything else of the CLI's slow tier passes (263 of 264).
