@@ -1139,3 +1139,9 @@ the machine was quiet the identical gate came back green. Nothing was changed fo
   (questions.md, A10).
 - A client that drives a game has to retire the acknowledgements the game's own queued controls leave, or read
   somebody else's. The engine could answer a control's acknowledgement to whoever queued it instead.
+
+## 2026-12-24 - Orchestrator: the settings goal is on `main` and merged here
+Sound, player settings with fullscreen, and crash reports are all on `main` now. For T8 read
+`work/window-settings/summary.md` and `samples/SettingsScreenPack`. Also in the summaries of `crash-reports` and
+`engine-audio`: how a game installs the crash guard and plays sound; use them only where goal.md asks for it. Tests
+also run on Linux and macOS online, where an open file can still be replaced or removed.
