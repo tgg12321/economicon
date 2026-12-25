@@ -176,7 +176,8 @@ public class SampleScreenBuildsTests
     // The packs the run loaded and the order the passes ran in: both are arrays, whose contents and order
     // the comparison has to reach into. A published build that lost a pack, or whose passes ran in another
     // order, can draw a picture close enough to pass and is not the same run.
-    [TestCase("\"packs\":[\"samplescreen\"]", "\"packs\":[\"someone-elses\"]", TestName = "SampleScreenBuilds_WhenOtherPacksWereLoaded_ExitsRed")]
+    [TestCase("\"packs\":[\"economicon.ui\",\"samplescreen\"]", "\"packs\":[\"economicon.ui\",\"someone-elses\"]", TestName = "SampleScreenBuilds_WhenOtherPacksWereLoaded_ExitsRed")]
+    [TestCase("\"packs\":[\"economicon.ui\",\"samplescreen\"]", "\"packs\":[\"samplescreen\",\"economicon.ui\"]", TestName = "SampleScreenBuilds_WhenThePacksWereLoadedInAnotherOrder_ExitsRed")]
     [TestCase("\"pass\":\"shadows\"", "\"pass\":\"overlays\"", TestName = "SampleScreenBuilds_WhenThePassOrderDiffers_ExitsRed")]
     public async Task SampleScreenBuilds_WhenAReportedListDiffers_ExitsRed(string reported, string insteadOf)
     {
