@@ -609,3 +609,101 @@ have to either reach a filled text through that path or park a question; nothing
 either way, because the widget IDs stay. `ToolsScreen` reads the three entry fields by ID, so a pack that
 renames one of them renames what the tools type into; that is what a stable ID is for, but T8's restyling pack
 should leave those three IDs alone.
+
+## 2026-12-25, T6: the tools open on the key their own pack binds, and a release build has neither
+
+`packs/economicon.devtools/defs/keys.json` is the one place a key of the tools is written down: it binds
+`economicon.devtools:open-the-tools` to F1, and `src/Economicon.DevTools/DevelopmentTools.cs` is what a game's
+program hands its host as the interface step. A frame of it walks the frame's key events, asks the bindings
+what each key means with the modifiers that frame held, and opens or closes the tools when the answer is that
+action. While they are open it takes the whole keyboard, so no key reaches an action the game bound; the press
+that opened or closed them is taken too, so the game never acts on it either. No file under `src/` names a key:
+`grep -rn "Key\.F1\|Key\.Grave\|\"F1\"" --include=*.cs src/` finds nothing.
+
+### Decision: what counts as a development build, and what the default key is (T6, 2026-12-25)
+**Options:** *(a) The program composes the tools; the engine decides nothing.* An assembly is loaded on the
+first execution of a method that uses one of its types, and nothing of the engine references
+`Economicon.DevTools` (`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:85` holds it to that),
+so a program that does not compose the tools loads neither their assembly nor their pack, and therefore has
+neither their key. Nothing to build, nothing to configure, and it is what every game on the engine can already
+do. *(b) A compile-time switch, as the engines do.* Unreal compiles its console out of a Shipping build and
+Unity's non-development build drops its debug paths; in C# that is `#if`, which every game would then have to
+carry in its own program, and which the engine cannot test from outside. *(c) A .NET runtime feature switch*
+(`AppContext.TryGetSwitch` with `RuntimeHostConfigurationOption ... Trim="true"`), the way `EventSource` and
+`Debugger` are switched off: this is what one build serving both ways needs, and it is also what the trimmer
+needs to drop the assembly from a published release. The goal's *Scope* puts "the release-build switch" in
+`m5-mod-dev-mode`, so it is not this goal's to build.
+**Sources:** read this session: the Unreal console's key and what it costs on other layouts - its default is
+the grave/tilde key, that key is missing or elsewhere on the German, Japanese and Korean layouts, and the
+common fix is a function key
+(forums.unrealengine.com/t/bug-console-opens-on-o-instead-of-tilde-on-german-layout,
+forums.unrealengine.com/t/how-to-use-console-command-with-jp-keyboard/276921,
+issues.unrealengine.com/issue/UE-4948). The experiment that settled (a): `Economicon.Host.Tests` loads the
+packs a release build ships and neither finds a key on `economicon.devtools:open-the-tools` nor finds
+`Economicon.DevTools` among the assemblies the process holds.
+**Chosen:** (a) for what a development build is - one whose own program builds a `DevelopmentTools` - because
+the goal's scope leaves the switch to `m5-mod-dev-mode` and (a) costs nothing now and is what (c) would be
+built on top of. **F1** for the default key, over the grave key the Quake lineage made usual: a function key
+is in the same place on every layout, and it is not a character key, so it never competes with what the
+console's own entry field is being typed with. Either is one patched line in a pack to change.
+
+**A visibility gap this closed on the way.** `econ content validate` knew no `engine:input-binding` def type,
+so the engine's own `packs/economicon.ui` did not validate at all: 28 faults, exit 2. The tools' pack now
+carries a binding too, so `src/Economicon.Cli/PresentationDefsModule.cs` registers that def type beside the
+other seven presentation ones. Both engine packs now read with no faults, and every binding is listed with the
+file and line it was written in.
+
+**Routine choices (one line each).** Chose to walk the frame's key events over reading the action's state after
+the frame: the host asks its interface what it took *before* it resolves its bindings, so the action's state is
+the previous frame's, and an event walk is also what `src/Economicon.Cli/TypingLoad.cs:192` already does for
+navigation. Chose to take the whole keyboard while the tools are open over taking only the keys they used: the
+tools hold entry fields, so every letter is theirs. Chose to read the open action's ID once into an instance
+field over reading it per frame: reading an ID from its text splits the text in two, and the frame may allocate
+nothing. Chose a separate `DevelopmentTools` over another method on `ToolsScreen`: the screen knows nothing of
+input, and this is the one type a game's program touches, which is where what a development build is belongs.
+
+**What I looked at, not only the tests.** `econ content validate packs/economicon.devtools` (text and
+`--json`): 36 engine defs, among them `economicon.devtools:open-the-tools-on-f1` at `defs/keys.json:11` with
+its action, device and key; one screen, one theme, no faults, exit 0. `econ content validate packs/economicon.ui`:
+every one of its 28 bindings listed with its action, device and key, no faults, exit 0 - before this change the
+same command printed 28 faults and exited 2.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 138.6s (build 7.2s, fast tests 109.0s, guard
+scan 22.3s); the 3s fast-test limit went unjudged because other programs held 81% of this PC. The nine of
+`DevelopmentToolsTests`, among them `Read_TheEnginesOwnToolsPack_BindsOpeningTheToolsToOneKey`,
+`WhatTheToolsTook_TheOpenKeyPressed_OpensTheToolsAndLeavesTheRunningScreenAsItWas`,
+`WhatTheToolsTook_TheOpenKeyPressedTwice_ClosesTheToolsAgain`,
+`WhatTheToolsTook_WhileTheToolsAreOpen_KeepsThatKeyFromTheActionTheGameBoundItTo`,
+`WhatTheToolsTook_OnceTheToolsAreClosedAgain_LetsThatKeyReachTheGamesOwnAction` and the two that load the
+rebinding mod. Confirmed red rather than assumed: with `defs/keys.json` moved out of the pack, seven of the
+nine fail (the two that pass are the two whose expectation is that nothing happens).
+`Economicon.Host.Tests.ReleaseBuildWithoutTheToolsTests` holds the fourth acceptance item, and
+`Economicon.Cli.Tests.ContentValidateToolsPackTests.ContentValidate_TheEnginesOwnToolsPack_ListsTheKeyTheToolsOpenOnWithTheFileItWasWrittenIn`
+holds that an agent can read which key opens them without a window.
+
+**Notes for review this change added (one line each).** The check lists one of them:
+`src/Economicon.DevTools/PublicAPI.Unshipped.txt` changed, because `DevelopmentTools` and its three public
+members are new and every public member is declared there. Four changes the check does not note and that
+belong here anyway: `tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj` copies the two packs the
+key tests load beside the binary, as a game's load order holds them;
+`tests/Economicon.Quality.Tests/TestPackNamesTests.cs` and `CommittedPackTests.cs` gain the new test pack's
+folder name and ID, which is what those two lists are for; and `src/Economicon.Cli/PresentationDefs.cs` and
+`PresentationDefsModule.cs` gain the binding def type, for the reason above.
+
+**Follow-ups (not tasks).** `DevelopmentTools` leaves the pointer to the game while the tools are open
+(`TakenInput.PointerIsTaken` stays false), because the tools' panel is 900 by 700 pixels and not the whole
+screen, so the honest answer is whether the pointer is over one of their widgets - which is the tools' tree
+reporting the pointer, part of the frame wiring no task of this goal covers. Until then a click on a tools
+button also reaches whatever the game bound to that button. Two of the three fixtures in
+`Economicon.DevTools.Tests` were already `[NonParallelizable]` because one process holds one SDL app; the new
+one is too, and `ToolsScreenTests` still is not, which is the same latent race the T4 entry noted in
+`Economicon.Cli.Rendering.Tests`.
+
+**A new task, T10.** goal.md's *How the owner will check it* is "run the sample in a development build, press
+the key from the summary, type a command and change a tunable", and no task of the plan puts the tools into a
+program with a window: T6 proves the mechanism headlessly, T7 drives the tools without graphics, T8 restyles
+them from a pack and T9 measures them. So `samples/SampleScene.Run`, the program whose own comment says it is
+"what a game's own executable composes", gets the tools in a development build: its load order gains the tools'
+pack, its frame draws their tree over the scene's and hands their keyboard and pointer in. Added as T10 at the
+end of the plan, after T9's measurement, because it is the owner's own check and cannot be dropped without
+dropping that line of the goal.

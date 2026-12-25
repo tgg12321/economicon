@@ -100,7 +100,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -146,6 +146,22 @@
       ],
       "passes": false,
       "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance) and on a quiet window the orchestrator arranges"
+    },
+    {
+      "id": "T10",
+      "title": "Open the tools in the sample program the owner runs",
+      "acceptance": [
+        "The sample's load order holds the tools' pack and its program builds the tools only in a development build; a release build of it composes neither.",
+        "Running the sample with a window and pressing the key the tools' pack binds opens them over the scene and closes them again, with the scene still drawing underneath.",
+        "While the tools are open the keyboard and the pointer are theirs: typing goes into their entry fields and a click on one of their buttons gives no order to the game.",
+        "A test of the sample drives that: a run that presses the open key reports the tools' widgets drawn over the scene's, and one that does not reports the scene alone."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
