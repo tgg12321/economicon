@@ -221,6 +221,51 @@ public class MomentReportingTests
     }
 
     /// <summary>
+    /// A press after the game has been asked to close is refused, not collected: the simulation has been
+    /// told to stop, so there is no boundary left for it to copy its world at, and the frame that read the
+    /// press goes on drawing as it was.
+    /// </summary>
+    [Test]
+    public void WhatTheReportTook_AfterTheGameWasAskedToClose_IsRefusedAndCollectsNothing()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+        game.Host.RequestStop();
+
+        game.Press(game.TheReportKey);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Reporting.Refused, Is.Not.Null.And.Not.Empty);
+            Assert.That(game.Reporting.Collecting, Is.Null);
+            Assert.That(Directory.GetDirectories(_reports), Is.Empty, "and no folder was made for it");
+        });
+    }
+
+    /// <summary>
+    /// A request whose evidence never arrives inside the wait the run allows is reported as failed, with the
+    /// stage it failed at, and leaves nothing behind. A later press still gets a report, so one stage that
+    /// stopped answering does not end reporting for the run.
+    /// </summary>
+    [Test]
+    public void TheReport_OfARequestWhoseEvidenceNeverCame_IsFailedNamingTheStage()
+    {
+        using var game = new GameThatReportsAMoment(
+            _reports, new MomentReportLimits { EvidenceWait = TimeSpan.FromMilliseconds(1) });
+
+        game.Press(game.TheReportKey);
+        game.FramesUntilTheReportEnds();
+
+        var failed = game.Reporting.TheReport;
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed!.Value.Ended, Is.EqualTo(HowAMomentEnded.Failed));
+            Assert.That(failed.Value.Stage, Is.Not.Null.And.Not.Empty, "which stage did not answer");
+            Assert.That(Directory.Exists(failed.Value.Folder), Is.False, "a failed request leaves nothing");
+            Assert.That(game.TheLog(), Does.Contain(failed.Value.Stage!), "the stage is in the diagnostic");
+        });
+    }
+
+    /// <summary>
     /// What the run reports of a request: pending while it collects, then how it ended, with the stage, the
     /// time it took and the folder - and never the note the player typed, which is his and not a
     /// diagnostic's (goal.md, <i>Visibility</i>).

@@ -74,3 +74,31 @@ manifest never names bytes a reader would find no picture in.
 **To change it later:** `MomentRequests.Take` would have to treat `PictureOfTheMoment.NotWritten` and
 `SaveOfTheMoment.NotWritten` as failures of the request, and the `picture`/`save` rows of
 `docs/formats/moment-report-file.md` would have to stop describing a published report that names neither.
+
+## A5 (T4, 2026-12-25): Alt-tabbing away while a report is gathered still gets you the report
+**Question:** What becomes of a report being collected when the window loses the keyboard focus?
+**Options:**
+- *Nothing: the request goes on collecting.* The picture is written by the capture's own thread and the copy
+  of the world taken by the simulation's, and neither needs the window to be in front. The keys the system
+  lets go of on focus loss arrive as releases, and only a press starts a report, so nothing is begun either.
+- *Give the request up.* Would throw away a moment a player went to look something up about, which is the
+  common reason to alt-tab in the middle of reporting one, and would need a rule for what counts as away.
+**Chosen:** the first. A report keeps collecting across focus loss, and a player who comes back finds it
+where he left it. Proved by
+`WhatTheReportTook_WhenTheWindowLosesFocusWhileCollecting_KeepsTheRequestAndStartsNoOther`.
+**To change it later:** `MomentReporting.WhatTheReportTook` would have to read `InputState.WindowFocused` and
+cancel, and the goal would have to say what a player gets back when he returns.
+
+## A6 (T4, 2026-12-25): A second press while a report is open tells you one is already being collected
+**Question:** Does a press while a report is still open start a second report, queue one, or get refused?
+**Options:**
+- *Refused with the reason, and nothing queued.* There is one note being typed, so a second request from the
+  key would report the same moment with nowhere to put its note; no folder is made for the refused press and
+  the request already open is untouched.
+- *Queued behind the open one.* A player holding the key would fill a disk with reports of one moment, and
+  the note he is typing would belong to whichever request happened to be first.
+**Chosen:** the first. The run's own bound on outstanding reports still stands behind it, for a game that
+asks for one from somewhere other than the key. Proved by
+`WhatTheReportTook_WithARequestAlreadyCollecting_IsRefusedWithAReasonAndQueuesNothing`.
+**To change it later:** `MomentReporting` would have to hold more than one request and decide which one a
+submitted note belongs to, and the note box would have to say which moment it is for.

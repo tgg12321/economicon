@@ -44,6 +44,9 @@ public sealed class MomentReporting
     private const string OneReportAtATime =
         "a report of this moment is already being collected; submit or cancel it first";
 
+    /// <summary>What a press is told once the game has been asked to close.</summary>
+    private const string TheGameIsClosing = "the game is closing, so no report can be collected now";
+
     /// <summary>What a report that was asked for before anything had been drawn says of its picture.</summary>
     private const string NothingHadBeenDrawn = "no frame had been drawn to take a picture of";
 
@@ -207,6 +210,15 @@ public sealed class MomentReporting
 
     private void BeginAReport()
     {
+        // A host that has been asked to close has told its simulation to stop, and asking a stopping
+        // simulation for a copy of its world throws: a press in that frame is refused instead, as a press
+        // beyond the run's bound is (GameHost.RequestStop, MomentRequests.TryBegin).
+        if (_host.StopRequested)
+        {
+            Refuse(TheGameIsClosing);
+            return;
+        }
+
         if (Collecting is not null)
         {
             Refuse(OneReportAtATime);
@@ -304,6 +316,9 @@ public sealed class MomentReporting
         Collecting?.StateCopied(copied);
     }
 
+    // Whatever the run's requests have finished with, oldest first. The time is measured from the last press
+    // this surface read, which is the request's own for as long as this surface is the only thing that begins
+    // one - which it is for a run whose reports all come from the key.
     private void TakeWhateverEnded()
     {
         while (_requests.TryTakeWhatEnded(out var ended))

@@ -63,7 +63,7 @@
         "An allocation test proves the warmed idle report path allocates exactly 0 managed bytes per frame, and the existing warmed logging path still allocates nothing with bounded retention installed"
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

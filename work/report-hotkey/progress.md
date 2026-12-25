@@ -347,3 +347,132 @@ had to record `MomentRequests`, `MomentReportLimits`, `MomentThatEnded`, `HowAMo
   do it.
 - `MomentRequests.TryBegin` makes the report's folder on the thread that calls it, which is still one
   directory on the frame thread if T4 calls it from a press. T4 decides where that call goes.
+
+## 2026-12-25 - T4: one rebindable key starts a report in a hosted game
+
+The key is now an ordinary binding of an engine pack. `packs/economicon.moments` declares
+`economicon.moments:report-a-moment` on F12 and nothing else, so a player's or a mod's pack moves the report
+by patching that one def and no file the engine ships names a key. `MomentReporting` (new assembly
+`Economicon.Moments`) is what a game's program hands its host as the interface step: it walks the frame's key
+events, asks the host's own bindings what each key means, and on a press of that action selects the picture,
+asks the simulation for a copy of its world and begins one request. A repeat is not a press, so a hand
+resting on the key collects one moment rather than one a frame. The key is taken out of the frame whether or
+not a report is begun, so the press that asked for a report never also acts on the game.
+
+The surface knows no game: it is handed the run's facts, the machine's facts, the game's own
+`CopyTheState` and the game's own logger, and it reaches the host through nothing but the public API. The
+host does not reference it - the game's program is what puts the two together - which
+`PresentationArchitectureTests` now holds, together with a rule that none of the three assemblies a moment
+report is made by (`Economicon.Moments`, `Economicon.Reports`, `Economicon.Host`) names a game, sample or
+stand-in mod of this repo.
+
+A press while a report is already open is refused with its reason and queues nothing: no folder is made and
+the request already collecting is untouched. A press after the game has been asked to close is refused the
+same way, because a host that is closing has told its simulation to stop and asking a stopping simulation
+for a copy of its world throws. **On focus loss** nothing is given up: the capture and the copy need no
+focus, so a player who alt-tabs away while his report is gathered still gets it, and the keys the system
+lets go of on focus loss are releases, which start nothing.
+
+What the run reports of each request is `HowTheReportIsGoing` - the id, the folder, how it ended (null while
+it is pending), the stage a failure was at, how long it took and what the system said - and one log line per
+request beside it: begun, refused and ended, with the stage, the reason and the milliseconds. The note the
+player typed is in none of them.
+
+`GameHost` gained three small readings the surface needs: `AFrameHasBeenShown` (a key pressed in the very
+first frame is read before anything has been drawn, and that is an answer about the moment rather than a
+fault), `HostFrameReport.ViewsShown`/`ViewShownAt` (every view the frame drew with the publication each
+showed, read without allocating, which fills the manifest's `views`), and `PicturesHeldAtOnce`, which
+replaces the hard-coded `capacity: 1` so that `MomentReportLimits.PicturesHeldAtOnce` is the one place the
+memory a run's captures hold is set (the decision in T3 said T4 would hand it over).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN (see the line below the run at the end of this
+entry). New tests, `MomentReportingTests` (11): the key bound by the pack alone, one press one request, a
+held key starting no more, the report's own key taken and the game's left alone, a second press refused and
+queued nowhere, focus loss keeping the request, the frame the window last showed selected on the press, the
+whole bundle published on submit, cancelling publishing nothing and letting a later press through, a press
+after the close refused, a request whose evidence never came reported as failed with its stage, and the
+pending-then-ended report carrying no note. `ReportFrameAllocationTests` (3): a frame with nothing pressed, a
+frame with a key the game bound pressed in it, and the ring the report limits make costing a warmed log
+nothing per line.
+
+**Looked at, not only tested.** Drove a real 320x180 host in a scratch program through nothing but the public
+surface: the pack loaded with no faults, `econ` said the report key is F12, one press began
+`moment-20261225-153315-56e5c8`, a second press came back "a report of this moment is already being
+collected; submit or cancel it first", and submitting a note published the bundle in 21 ms.
+`econ report list --reports <folder> --json` found it (`"total":1`) and the folder held `moment.json`,
+`picture.png` (a real 320x180 PNG), `save.esav` and `log.jsonl`. The manifest named `frame` 5 beside the
+save's own `tick` 3, the note word for word, and the run's pack; the bundle's own log held both diagnostics
+with the home folder replaced by `<home>`. The scratch folder was removed afterwards.
+
+### Decision: where the surface a game collects a report through lives (T4, 2026-12-25)
+
+**Surfaces opened this session:** `DevelopmentTools` (src/Economicon.DevTools/DevelopmentTools.cs:34, :79,
+:85 - a game's program composes it, its action is a static id read once, and `WhatTheToolsTook` is the
+`TakeInput` step), `DevelopmentToolsOverTheScene` (samples/SampleScene.Run, the whole of what a game writes
+to have them) and `Economicon.DevTools.csproj` (references UI and Host, pack content travelling beside the
+assembly); `PresentationArchitectureTests.TheDevelopmentTools_AreReachedByNoHeadlessOrSimulationProject_AndNotByTheGameHost`
+(tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:165); the project graph -
+`Economicon.Host` references Render, Reports and Audio, and `Economicon.UI` references Core, Content,
+Platform and Render, so neither reaches the other.
+
+**Options:**
+- *A new assembly above both, as the tools are.* The press is read against the host's bindings and the note
+  box (T5) is built out of the interface's widgets and layout files, so the surface needs Host and UI, which
+  is exactly the pair the tools already sit above. A game that reports no moments then does not carry it, and
+  the host stays what it is.
+- *In `Economicon.Host`.* The host already references Reports, so the request and the capture would be in one
+  place - but the note box would then need the interface, and giving the host a reference to
+  `Economicon.UI` would put the whole widget system into every hosted game for one feature. It would also
+  make the report the host's rather than the game's, so a game could not leave it out.
+- *In `Economicon.DevTools`.* The reference set is already right, but a report is a thing a player presses
+  in a shipped game and the tools are compiled only into a development build: a release build would have no
+  report at all.
+
+**Chosen:** the first. What it costs: a game's program composes one more thing, as it already composes the
+tools, and the two interface steps have to be chained by the game, because a host takes one
+(`GameHost.InputStep`). The sample does that in T9.
+
+**Routine choices, one line each.** The assembly is `Economicon.Moments` and the pack `economicon.moments`,
+not `.Reports`: `Economicon.Reports` is the bundle on disk and its reader, and this is the moment being
+reported out of a running game, so a maintainer reading either name knows which side he is on. One report at
+a time from the key, refused with its own reason rather than counted against
+`MomentReportLimits.Outstanding`: there is one note being typed, so a second request from the key would be a
+report of the same moment with nowhere to put its note, and the run's bound still bounds a run that drives
+requests from more than one place. `HowTheReportIsGoing.Ended` is a nullable `HowAMomentEnded` rather than a
+fourth case of its own, so "pending" is the absence of an ending and no second enum can disagree with the
+first. `HostFrameReport.ViewShownAt` answers `Economicon.Reports.ViewInThePicture` rather than a tuple or a
+near-duplicate record: the host already references that assembly and that type is exactly a view with the
+publication it showed. The elapsed time is measured from the press and so includes the typing, which is why
+the stages are measured separately (T10) and why the field is documented as the request's own time.
+
+**Why a press while the game is closing is refused.** `GameHost.RequestStop` tells the simulation to stop,
+and `QueueStateCopy` throws on a stopping simulation: without the refusal, a key pressed in the frame after a
+window close would throw out of `NextFrame`. A window close is handled after the interface step in the same
+frame (`GameHost.Frames.cs`), so the frame that throws is the next one - reachable by any player who presses
+the key as he quits.
+
+**A defect this task found and fixed.** Cancelling a request whose capture was still writing left a folder
+behind: the report thread removed the folder, then the capture closed its PNG and made the folder again, so
+the player was left with a stray `picture.png` in a folder no listing counts as a report.
+`MomentBeingCollected.PictureWritten` now removes the folder when the request has been given up, which is the
+only thread that knows the file is finished. `Cancel_TheRequestThePressBegan_PublishesNothingAndLetsAnotherPressThrough`
+fails when that is reverted. The race was unreachable before this task, because no real capture wrote into a
+report's folder.
+
+**Notes for review.** `src/Economicon.Host/PublicAPI.Unshipped.txt` changed: the declared public API, which
+had to record `AFrameHasBeenShown`, `PicturesHeldAtOnce` and `HostFrameReport`'s `ViewsShown` and
+`ViewShownAt`. `src/Economicon.Moments/PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` are new: a new
+public assembly declares its API, and everything in them is this task's own surface.
+`src/Economicon.Reports/PublicAPI.Unshipped.txt` is unchanged by this task (it carries T3's entries).
+`.github/macos-gate.slnf`, `gate-cli.slnf`, `gate-values.slnf` and `gate-rest.slnf` changed: CI builds from
+solution filters and two new projects had to be in them, with the test project in the one part that holds the
+suites needing a GPU device, as the tools' own tests are.
+
+**Follow-ups noticed (not tasks).**
+- `Refused` stays set until the next press that gets a report, so whatever shows it decides how long the
+  player sees it. T5 shows it with the box.
+- A game with both the tools and the report has to chain two `TakeInput` steps and merge their `TakenInput`,
+  because a host takes one. T9 writes that for the sample; if more than one game needs the same three lines,
+  the engine should offer them.
+- `MomentReporting` drains the run's whole ended queue, so a run that began a request somewhere other than
+  the key would have that request's time measured from this surface's last press. Nothing in the repo does.
