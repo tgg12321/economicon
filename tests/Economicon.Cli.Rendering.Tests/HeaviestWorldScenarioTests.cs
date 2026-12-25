@@ -105,13 +105,18 @@ public class HeaviestWorldScenarioTests
     [Category("Slow")]
     public void HeaviestWorld_WhileATickIsHeldOpen_KeepsDrawingThePublicationWithoutWaiting()
     {
-        // Long enough that no machine finishes the frames below before the hold ends, so nothing here races.
+        // Long enough that no machine finishes the frames below before the hold ends, so nothing here races: a
+        // hosted machine that draws in software took over a minute for them. Disposing the load ends the hold.
         using var load = new HeaviestWorldLoad(
-            PresentationSuite.HostFramesInFlight, HeaviestWorldLoad.HeavyEveryTicks, TimeSpan.FromMinutes(1));
+            PresentationSuite.HostFramesInFlight, HeaviestWorldLoad.HeavyEveryTicks, TimeSpan.FromMinutes(30));
         var run = load.Start(TimeProvider.System);
 
         var framesBeforeTheHold = DriveUntil(run, () => load.HeavyTicksStarted > 0);
         var tickWhenHeld = load.SessionTick;
+
+        // The tick can be held before a frame has read the publication it follows, or before the warm-up is over
+        // and a frame's tick is kept at all, so what is on screen is read after a warm-up's worth of frames more.
+        framesBeforeTheHold = DriveFrames(run, framesBeforeTheHold, HeaviestWorldLoad.Warmup + 1);
         var shownWhenHeld = load.LastShownTick;
         var framesDrawn = DriveFrames(run, framesBeforeTheHold, FramesInsideTheHeldTick);
 
@@ -131,6 +136,7 @@ public class HeaviestWorldScenarioTests
             // The frames went on through it, each one reading the publication of the tick before the hold,
             // and none of them waited for the simulation or for its own submission.
             Assert.That(framesDrawn, Is.EqualTo(framesBeforeTheHold + FramesInsideTheHeldTick));
+            Assert.That(shownWhenHeld, Is.Positive);
             Assert.That(load.LastShownTick, Is.EqualTo(shownWhenHeld));
             Assert.That(load.FramesWithNoPublicationTick, Is.Zero);
             Assert.That(load.FrameWaits, Is.Zero);

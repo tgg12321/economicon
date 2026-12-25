@@ -88,11 +88,11 @@ public class FrameLoadScenarioTests
         // The resource work is asked for on the first measured frame, and the refill it starts empties the
         // atlas: until its glyphs are back the readouts' own counts are the refill's and not the screen's
         // (FrameLoad.Frames), so the frames here run on until a measured frame has drawn the whole atlas
-        // again. The count the refill is allowed is the bound; how many frames it really takes is the glyph
-        // thread's against a frame loop driven by hand, which a busy PC moves (progress.md, T18).
+        // again. How many frames that takes is the glyph thread's against a frame loop driven by hand, which a
+        // busy or a hosted PC moves (progress.md, T18), so the bound only stops a refill that never ends.
         var frames = DriveFramesUntil(
             run,
-            WarmupDrivenByHand + MeasuredFramesDrivenByHand + FrameLoad.MostFramesARefillMayCost,
+            MostFramesWaitingForTheResourceWork,
             () => load.MeasuredFrames >= MeasuredFramesDrivenByHand
                 && load.AMeasuredFrameHasSeenTheWholeAtlas);
 
@@ -173,7 +173,9 @@ public class FrameLoadScenarioTests
         var frames = DriveFramesUntil(
             run,
             MostFramesWaitingForTheResourceWork,
-            () => load.ArtTexturesOnTheGpu == load.ArtTextures && load.MeasuredFrames > 0);
+            () => load.ArtTexturesOnTheGpu == load.ArtTextures
+                && load.FramesWhileTheGlyphsCameBack > 0
+                && !load.GlyphsAreComingBack);
 
         using var json = JsonDocument.Parse(load.Report());
         var work = json.RootElement.GetProperty("resourceWorkInTheMeasuredWindow");
@@ -192,11 +194,14 @@ public class FrameLoadScenarioTests
             // A real font file read on the glyph thread, past the readouts' own two.
             Assert.That(work.GetProperty("fontsRead").GetInt32(), Is.GreaterThan(2));
 
-            // The atlas emptied and filled again, and the frames it cost bounded.
+            // The atlas emptied and filled again, over measured frames. How many frames that may cost is the
+            // scene's own fault to find, at its own size and pace (FrameLoad.WhatTheResourceWorkSays): the
+            // frames of this small scene are far shorter than those, and the glyph thread's work is not.
             Assert.That(work.GetProperty("atlasRefills").GetInt32(), Is.Positive);
             Assert.That(
                 work.GetProperty("framesWhileTheGlyphsCameBack").GetInt32(),
-                Is.InRange(1, FrameLoad.MostFramesARefillMayCost));
+                Is.Positive);
+            Assert.That(load.GlyphsAreComingBack, Is.False, $"after {frames} frames");
 
             // The merged mesh-update shape, carried over and drawn.
             Assert.That(work.GetProperty("meshUpdateFinished").GetBoolean(), Is.True);

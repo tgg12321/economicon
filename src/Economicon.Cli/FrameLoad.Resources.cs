@@ -56,6 +56,10 @@ internal sealed partial class FrameLoad
     /// </summary>
     internal bool AMeasuredFrameHasSeenTheWholeAtlas => _leastGlyphsDrawn != int.MaxValue;
 
+    /// <summary>Whether the last frame was drawn while a refilled atlas's glyphs were still coming back.</summary>
+    internal bool GlyphsAreComingBack =>
+        _text is { Report: var text } && (text.Atlas.Pending > 0 || text.PagesWaitingForTheGpu > 0);
+
     /// <summary>The fonts the glyph thread has read, which is three once the one read while drawing is in.</summary>
     internal int FontsRead => Volatile.Read(ref _fontsRead);
 
@@ -186,7 +190,7 @@ internal sealed partial class FrameLoad
         }
 
         var text = _text!.Report;
-        if (text.Atlas.Pending > 0 || text.PagesWaitingForTheGpu > 0)
+        if (this.GlyphsAreComingBack)
         {
             _framesWhileTheGlyphsCameBack++;
         }
