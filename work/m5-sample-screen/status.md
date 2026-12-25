@@ -1,3 +1,3 @@
-**Now:** Two machines' pictures are stored and proved; the Mac has drawn its four and they need fetching
+**Now:** The Mac's pictures are stored; the deliberate-move check needs starting by hand
 **Health:** slowed
-**Updated:** 2026-12-25T09:34:20Z
+**Updated:** 2026-12-25T09:49:02Z

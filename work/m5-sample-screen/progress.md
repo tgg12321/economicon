@@ -1410,3 +1410,70 @@ in the entry above. Next for T7: commit them with their provenance and the stric
 into `try/m5-sample-screen-moved` and push it. **A run starts by itself on each new head of that branch** (the
 orchestrator watches it) and takes 30 to 60 minutes, so do not wait for it in a session: say in `blocked_by` that T7 waits
 on that run only.
+
+## 2026-12-25 - T7: the Mac's four references are committed, and the move waits on a dispatched run
+
+**What changed.** The four `macos-arm64` reference pictures from run 51755783928 are committed with their
+provenance, and the coverage test is now the strict one.
+
+- `screen-macos-arm64-{fullhd,quadhd,ultrahd,playerscaled}.png`, taken from that run's own uploaded
+  artifacts in `tmp/ci-51755783928/`. Their sha256 are the four the run's log printed, recomputed here:
+  `cd99d874` / 87,439 bytes, `bac3fa79` / 105,743, `3d6a4e09` / 151,704, `9fec03ff` / 65,260.
+- A provenance beside each, in the same shape as the other eight: the system, the architecture, the case, the
+  backend (`metal`) and the card (the Apple Paravirtual device, the macos-latest runner's virtualised Apple
+  GPU, the only one of the three runners that is a real card and not a software rasterizer), the revision
+  `7360e7b9`, the capture arguments written out, the sha256 and the byte count. Each says it came from job
+  160007795569, the second attempt at that job after the first was refused a hosted runner.
+- `SampleScreenReferences_AreCommittedForEveryCase_OfEveryMachineTheCheckCapturesOn` (was
+  `...OfEveryMachineTheyCover`) reads its machines from `CiMachines.TrailsThatCaptureAsync()` instead of from
+  the folder. The old form could only catch a machine missing *some* of its four; the new one catches a
+  machine missing all four, which is exactly the hole the Mac sat in.
+
+**Evidence.** Red first, for that reason alone: `macos-arm64 ... Missing (4): < "fullhd", "quadhd",
+"ultrahd", "playerscaled" >`. Green after the pictures went in: `SampleScreenReferenceTests` 5/5.
+`pwsh -NoProfile -File scripts/check.ps1` GREEN in 77.0s.
+
+**What was looked at, not only the tests.** The Mac's full-HD reference was opened: heading, both buttons,
+both tab headers, the list, the table's four headers and rows, and the chart's two series over labelled axes
+- the same screen the Windows and Linux references show. Then the real comparator was pointed at the Windows
+and the Mac full-HD references: `exact-pixels`, tolerance 0, `11984 of 2073600 pixels differ, largest channel
+difference 1`, verdict `PixelsDiffer`. A real GPU and the two software rasterizers agree on this screen to within one
+channel step on half a percent of the pixels, and at tolerance 0 that is still a different picture. That is
+the whole case for a reference per system, measured rather than asserted.
+
+**Why a per-system reference and not one shared picture.** The alternative to three references is one
+reference and a tolerance wide enough to absorb the Mac's one-step difference. That would be raising the
+scene sample's exact-pixel rule, which this task's first acceptance item forbids and which only the owner may
+do; and a tolerance of 1 per channel over 1 in 170 pixels is wide enough to hide a real one-pixel shift in a
+hairline or a glyph edge. Three committed pictures cost 410 KB and hide nothing.
+
+**The deliberate-move branch is pushed, and the run has to be dispatched by hand.**
+`try/m5-sample-screen-moved` is now `60f9e879`, this branch merged into `fbe78f1c` (the four-pixel move)
+with no conflict; the move survives the merge, the layout golden still reads `samplescreen:lines 0,184
+436x896`, and all twelve references are in that tree.
+
+**Correcting the note in the entry above: no run starts by itself on that branch.** `.github/workflows/ci.yml`
+line 7 triggers on `push` only for `main`, plus `pull_request`, `schedule` and `workflow_dispatch`, and that
+branch has no pull request. `gh run list --branch try/m5-sample-screen-moved` is empty after the push, which
+confirms it. The Mac is a further reason: `.github/ci-machines.ps1:45` adds `macos-latest` only for
+`schedule` and `workflow_dispatch`, so a pull request on that branch would still check two machines, not
+three. Run 51755783928, the one that drew every reference, was itself a `workflow_dispatch`.
+
+So the last acceptance item needs a `workflow_dispatch` of `check` on `try/m5-sample-screen-moved` at
+`60f9e879`, which a session may not start: `gh workflow run` is outside the read-and-create-PR set. Expected
+of it: twelve capture steps, and all twelve comparison steps red, each with the moved picture against its own
+machine's committed reference, exit 1 and a difference picture uploaded. On this PC the same move was already
+measured red by 88,715 pixels, largest channel difference 190 (entry above).
+
+**Everything else T7 asks for is in and proved.** What is left is that one recorded run.
+
+**Notes for review the change added**, with the reason for each:
+- `.github/sample-screen-references/screen-macos-arm64-*` (8 files): the macos-arm64 half of the third
+  acceptance item's reference-per-system-per-case. The scan calls anything under `.github` a CI change.
+- `SampleScreenReferences_AreCommittedForEveryCase_OfEveryMachineTheyCover` renamed: it now reads the
+  machines that capture rather than the machines the folder covers, so its old name was wrong. Same test,
+  strictly stronger.
+
+**Follow-ups noticed** (not tasks):
+- The references folder is 410 KB of PNG over twelve files and grows with every machine and case. Nothing
+  needs doing at this size; worth remembering before a fifth case or a fourth capturing machine.
