@@ -29,10 +29,16 @@ internal static class TreeJson
             new Vector2[4 * WidestFrame]);
 
     /// <summary>One copy of <paramref name="tree"/>, as the JSON <c>ui:tree</c> answers with.</summary>
-    internal static JsonDocument Of(WidgetTree tree)
+    internal static JsonDocument Of(WidgetTree tree) => Of(tree, Frame);
+
+    /// <summary>
+    /// The same, taken at <paramref name="frame"/>: a test that says which frame an effect landed in takes
+    /// its copies at the frames it drew, as a run's own serve does.
+    /// </summary>
+    internal static JsonDocument Of(WidgetTree tree, long frame)
     {
         var copy = new ScreenCopy();
-        copy.Take(tree, Frame);
+        copy.Take(tree, frame);
         using var written = new MemoryStream();
         ScreenCopyJson.Write(copy, written);
         written.Position = 0;
@@ -63,8 +69,15 @@ internal static class TreeJson
 
     internal static bool Disabled(JsonElement widget) => widget.GetProperty("disabled").GetBoolean();
 
+    /// <summary>Whether the widget is holding the keyboard.</summary>
+    internal static bool Focused(JsonElement widget) => widget.GetProperty("focused").GetBoolean();
+
     internal static int State(JsonElement widget, string field) =>
         widget.GetProperty("state").GetProperty(field).GetInt32();
+
+    /// <summary>One of the widget kind's own state fields that is a yes or a no, such as a button's press.</summary>
+    internal static bool Truth(JsonElement widget, string field) =>
+        widget.GetProperty("state").GetProperty(field).GetBoolean();
 
     internal static string? StateText(JsonElement widget, string field) =>
         widget.GetProperty("state").GetProperty(field).GetString();
