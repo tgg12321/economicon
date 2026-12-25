@@ -1,0 +1,24 @@
+{
+  "picture": "screen-linux-x64-quadhd.png",
+  "system": "linux",
+  "architecture": "x64",
+  "case": "quadhd",
+  "gpuBackend": "vulkan",
+  "gpu": "llvmpipe (LLVM 22.1.2, 256 bits), Mesa's software Vulkan driver on the ubuntu-latest runner, which has no graphics card.",
+  "revision": "7360e7b9445bf8b5a3c4aee61bd1db620571d569",
+  "capture": {
+    "helper": ".github/sample-screen-capture.ps1",
+    "arguments": "--tick 120 --size 2560x1440 --display-scale 4/3 --player-scale 100",
+    "tick": 120,
+    "width": 2560,
+    "height": 1440,
+    "displayScale": "4/3",
+    "playerScale": 100,
+    "scale": "4/3",
+    "publicationTick": 120
+  },
+  "sha256": "e312d8dd8c92323e6934deeacb6b99b97b5369a89f7a00c8dab1eb2444c5ee4f",
+  "bytes": 105647,
+  "obtained": "The ubuntu-latest runner drew this picture in the quadhd capture step of run 51755783928 at revision 7360e7b9, and the file committed here is that step's own uploaded artifact, sha256 e312d8dd8c92323e6934deeacb6b99b97b5369a89f7a00c8dab1eb2444c5ee4f of 105647 bytes. The windows-latest and ubuntu-latest runners drew byte-identical pictures of this case on two different backends, Direct3D 12's WARP and Vulkan's llvmpipe, so these pixels are not one backend's rounding.",
+  "reason": "The committed picture the linux-x64 check compares its quadhd capture with. The picture is read and never written by a run, so a changed picture is a red step in CI and a reviewed change to this file and its reason, never a quiet update."
+}
