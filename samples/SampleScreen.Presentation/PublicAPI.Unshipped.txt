@@ -1,20 +1,17 @@
 #nullable enable
 SampleScreen.Presentation.PublishedLine
-SampleScreen.Presentation.PublishedLine.Entity -> Economicon.Core.EntityId
-SampleScreen.Presentation.PublishedLine.Number -> long
 SampleScreen.Presentation.PublishedLine.PublishedLine() -> void
-SampleScreen.Presentation.PublishedLine.Reading -> float
-SampleScreen.Presentation.PublishedLineWriter
-SampleScreen.Presentation.PublishedLineWriter.PublishedLineWriter() -> void
-SampleScreen.Presentation.PublishedLineWriter.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<SampleScreen.Presentation.PublishedLine> rows) -> void
-SampleScreen.Presentation.PublishedLineWriter.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<SampleScreen.Presentation.PublishedLine> rows) -> void
-SampleScreen.Presentation.PublishedLineWriter.Write(int column, System.ReadOnlySpan<long> values, System.Span<SampleScreen.Presentation.PublishedLine> rows) -> void
+SampleScreen.Presentation.PublishedLine.Reading -> Economicon.Core.Fixed64
 SampleScreen.Presentation.ScreenView
+SampleScreen.Presentation.ScreenView.Draw(int widthInPixels, int heightInPixels, Economicon.UI.UiDrawList! list) -> void
 SampleScreen.Presentation.ScreenView.Frame(Economicon.Host.ViewLease<SampleScreen.Presentation.PublishedLine> lease, int widthInPixels, int heightInPixels, Economicon.UI.UiDrawList! list) -> void
 SampleScreen.Presentation.ScreenView.Handover.get -> Economicon.Sim.PublicationHandover<SampleScreen.Presentation.PublishedLine>!
 SampleScreen.Presentation.ScreenView.Screen.get -> Economicon.Core.NamespacedId?
 SampleScreen.Presentation.ScreenView.ScreenView(Economicon.UI.ScreenLibrary! screens, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize, int lines, int bufferCount) -> void
+SampleScreen.Presentation.ScreenView.Show(long tick, System.ReadOnlySpan<SampleScreen.Presentation.PublishedLine> lines) -> void
 SampleScreen.Presentation.ScreenView.ShownTick.get -> long?
 SampleScreen.Presentation.ScreenView.Subscribe(Economicon.Sim.World! world) -> void
+SampleScreen.Presentation.ScreenView.Tree.get -> Economicon.UI.WidgetTree!
 SampleScreen.Presentation.ScreenView.Widgets.get -> int
 static SampleScreen.Presentation.ScreenView.Unsubscribe(Economicon.Sim.World! world) -> void
+static SampleScreen.Presentation.ScreenView.ViewModels() -> Economicon.UI.ViewModelTypes!

@@ -8,7 +8,7 @@ using Economicon.UI;
 namespace SampleScreen.Run;
 
 /// <summary>
-/// The engine's screen and widget def types, registered here as a game's own host registers them: the
+/// The engine's view, screen and widget def types, registered here as a game's own host registers them: the
 /// engine's presentation assemblies hold no static field of their own, so the program that loads the content
 /// is what names them. It brings def types and nothing else.
 /// </summary>
@@ -32,6 +32,7 @@ internal sealed class ScreenDefsModule : IModule
     public void RegisterDefTypes(DefTypeRegistry defTypes)
     {
         ArgumentNullException.ThrowIfNull(defTypes);
+        defTypes.Add<ViewDef>(ScreenLibrary.ViewDefType, ScreenDefs.Default);
         defTypes.Add<ScreenDef>(ScreenLibrary.ScreenDefType, ScreenDefs.Default);
         defTypes.Add<WidgetDef>(ScreenLibrary.WidgetDefType, ScreenDefs.Default);
     }

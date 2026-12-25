@@ -144,3 +144,121 @@ The task's own tests: `SampleScreenArgumentsTests` (13), `SampleScreenReportTest
   scale comes in.
 - A frame of this screen has no allocation test yet; goal.md's zero-allocation item is T4's, where the table
   gives it something to measure.
+
+## 2026-12-25 - T2: tabs, a heading and a list of published rows on the screen
+
+**What changed.**
+
+- `samples/SampleScreenPack/pack/defs/screens.json` now declares the view model the screen reads
+  (`engine:view samplescreen:screen`, one bound list of one column), the screen bound to it, and six widgets
+  under the body column: a heading (`engine:text`), a strip of two tabs (`engine:tabs`) holding a column per
+  tab, the list of published lines (`engine:list`, bound to `Lines`) in the first, and a label in the second.
+  Every size is written at scale 1 of 1920x1080, as T1 settled.
+- `samples/SampleScreenPack/SampleScreenModule.cs`: the publication carries one column, the reading. The line
+  number is what the reading is built from and never moves, so it stays a component and is not published - a
+  list shows one column, and the one worth showing is the one that moves. `ModuleId` is now a static, which is
+  what registers the sample's view model as a registrant.
+- `samples/SampleScreen.Presentation/SampleScreenView.cs` (new): the sample's view model. It is the
+  publication's own writer (the shape `src/Economicon.Cli/BindLoadView.cs` already uses) and holds the one
+  `[Bound] RowsOf<PublishedLine> Lines`. `PublishedLineWriter.cs` is gone; `PublishedLine` is now one field,
+  the reading in `Fixed64`, because a bound row's fields are its columns and a row of a bound list holds only
+  the engine's two exact numbers.
+- `ScreenView` opens the screen against those bindings, exposes the `WidgetTree` an agent reads and drives,
+  and splits `Frame(lease, ...)` into `Show(tick, rows)` and `Draw(width, height, list)`. The lease is
+  unwrapped in one place, so what a frame does with a publication is drivable without a GPU behind it.
+- `samples/SampleScreen.Run`: the load registers the sample's view models (`ScreenView.ViewModels()`) and the
+  `engine:view` def type, and the draw list is sized for what a frame of this screen can write (a background
+  and a run per widget, one more of each per tab header and per row the list lays out).
+- Engine: `TabsType` answers the header seam `WidgetTree.SortBy` presses, so a tab is chosen by widget ID.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 141.4s`, with the same four `.slnf` and
+four `PublicAPI` notes T1 left and no new ones. Tests: `SampleScreenTreeTests` (4) in
+`tests/SampleScreen.Run.Tests` - the tree holds the heading's text, the tabs with their chosen tab and tab
+count, and the list with its rows, row total and selected row; a screen handed no publication holds no row at
+all; a second tick's readings differ from the first's; pressing the second tab's header by ID shows it chosen
+and the first tab's widgets `shown: false`. `ScrollingAndSortingByIdTests` grew two (a tab strip's second
+header pressed by ID, and a tab the strip has not), 18 in the class, 1,682 in `Economicon.UI.Tests`.
+`SampleScreenContentTests` grew one (every widget and binding named with its file and line), 10 in the class.
+
+**The tests are load-bearing.** Two probes, each reverted: making the publication writer store `Fixed64.Zero`
+instead of the tick's reading failed `Tree_AfterAPublicationWhoseValuesMoved_HoldsTheMovedValues`, and
+changing the heading's text in the layout file failed `Tree_TheSampleScreen_HoldsTheTabsTheHeadingAndTheList`.
+The two engine tests were written red first and the `TabsType` override is what turned them green.
+
+**Looked at, not only tested** (CLAUDE.md, *Agents must be able to see everything*):
+- The screen's whole tree, taken through `ScreenCopy` and written with `ScreenCopyJson` - the JSON the control
+  API answers `ui:tree` with - printed from a throwaway test since deleted: 8 widgets,
+  `samplescreen:heading` saying "Sample lines", `samplescreen:sheets` `chosen=0 tabCount=2`,
+  `samplescreen:lines` with `rowCount=16`, `selectedRow=-1` and 16 rows reading `0.0000000000` to
+  `15.0000000000` at tick 0, and `samplescreen:notes-tab` and `samplescreen:notes` `shown: false` under the
+  tab nothing chose.
+- `dotnet run --project src/Economicon.Cli -- content validate samples/SampleScreenPack/pack` exits 0 and
+  prints 9 engine defs, every widget as `<id> engine:widget slot <n> at samplescreen defs/screens.json:<line>`
+  and the list's `binding text Lines at samplescreen defs/screens.json:68`.
+- `SampleScreen.Run --capture ... --size 1920x1080 --tick 3` exits 0, reports `widgets: 8`,
+  `publicationTick: 3` and 20 sprites in the interface pass (the tab strip, its two headers, the list's
+  background and its sixteen rows), with a frame time of 0.149 ms on an RTX 3090. The picture shows those
+  boxes and no text: nothing rasterizes glyphs yet, which is T1's own follow-up and is listed again below.
+
+### Decision: how a tab is chosen by widget ID (T2, 2026-12-25)
+
+**Question:** The second acceptance item needs a click on the second tab *by ID*, and a tabs widget is one
+widget with a strip of headers inside it: `WidgetTree.Click` puts the pointer at the middle of the widget,
+which is below the strip, so no header is chosen. What reaches a header by index?
+
+**Options:**
+- *Answer the seam the engine already has.* `WidgetTree.SortBy(id, column, at)` presses the header at an index
+  through the pointer; which headers a kind has comes from `WidgetType.SortableColumns` and
+  `HeaderOfColumn`, which only `TableType` answers. A tabs widget answering them makes a press choose that
+  tab, because `TabsType.Clicked` already does. No public API added or changed, so `tradegame-game`, whose
+  gate must pass unchanged, cannot be broken by it. The cost is the name: `SortBy` and `ui:sort` say sort,
+  and a tab strip sorts nothing.
+- *Rename the mechanism* (`WidgetTree.SortBy` to `PressHeader`, the two seam members with it). Honest, and
+  `WidgetTree.SortBy` is still in `PublicAPI.Unshipped.txt`, so renaming it breaks no shipped surface. But
+  `WidgetType` is the class a mod derives a widget kind from and both seam members are declared public API, and
+  the control method `ui:sort` and its `column` argument are already served, tested and driven by CI. A rename
+  touches `src/DrivenHost/ScreenControl.cs`, `src/Economicon.Cli/ServedScreen.cs`, nine test call sites and the
+  CI steps that drive a screen - for a naming gain, in a task whose job is to put widgets on a screen.
+- *A second public input beside it* (`PressHeader` added, `SortBy` left alone). Two public names for one
+  mechanism, which the code-quality rule refuses.
+
+**Sources:** the engine's own code read this session: `src/Economicon.UI/WidgetTree.Driving.cs:139` (`SortBy`
+and `WhyTheHeaderCannotBePressed`, which is already kind-neutral: it asks the kind for its headers and presses
+the middle of one through the pointer), `src/Economicon.UI/WidgetType.cs:200` (the two seam members),
+`src/Economicon.UI/TabsType.cs:110` (`Clicked` chooses the header under the pointer), and
+`src/Economicon.UI/PublicAPI.Unshipped.txt:1876,1892`. A search of `tradegame-game` found no use of `SortBy`
+or either seam member, so only the engine's own callers are at stake.
+
+**Chosen:** the first. `TabsType` answers `SortableColumns` with its tab count and `HeaderOfColumn` with that
+header's box, and the docs and the out-of-range message are reworded to say *header* rather than *column*, so
+the mechanism reads as what it is. The rename is a follow-up for the engine, not this goal's work.
+
+**Routine choices**, one line each:
+- *The heading's words are a `text` field in the layout file, not a wording by ID.* Chose it over `says` with
+  a text def because a mod patches that field by widget ID just as it patches a colour, and no *Done when*
+  item asks for the screen to be reworded. A wording library costs a text load the run does not have yet.
+- *The sample's screen tests live in `tests/SampleScreen.Run.Tests`.* Chose it over a test project per sample
+  project: they reach no GPU, so the SDL resolver that fixture sets cannot bite them, and the alternative is a
+  fifth project in `Economicon.slnx` and in two `.slnf` files for four tests. `OpenPacks`, `ContentRootOf`,
+  `TheScreensOf`, `TheFontOf` and `TheFaceOf` went from private to internal so the tests compose what the
+  program composes rather than a copy of it.
+- *The tests drive a real world.* A `WorldBuilder` over `SampleScreenModule`, `world.Advance()`, and
+  `Handover.TryTake` into `ScreenView.Show`: the rows reach the screen the way a run's do, with no host and no
+  GPU, which is what proves the rows are the simulation's.
+
+**Notes for review the change added:** none beyond T1's. `samples/SampleScreen.Presentation/PublicAPI.*.txt`
+changed again (the view model's row type lost two fields, `ScreenView` gained `Tree`, `Show`, `Draw` and
+`ViewModels`); `src/Economicon.UI/PublicAPI.*.txt` did not change at all, which is the point of the decision
+above.
+
+**Follow-ups noticed** (not tasks: no *Done when* item is unmet without them):
+- Still nothing rasterizes glyphs off the frame thread, so the screen draws its boxes and no text. T1 named
+  this and named `samples/SampleScene.Run/SceneLoadingThread.cs` as the shape. T7 is where a picture has to
+  match a reference, so it is where the thread belongs; `src/Economicon.Cli/TextWorkThread.cs` is a second copy
+  of the same thread already, so T7 should share one rather than write a third.
+- `WidgetTree.SortBy` and the control method `ui:sort` are the engine's press-a-header input and are named
+  after the one thing a table does with it. `PressHeader` would read right for both kinds.
+- `DrawnScreen` does not call `frame.ReportBinding`, so the run's report says `rowsCompared: 0` however many
+  rows the frame took. T4 measures exactly that and is where it belongs.
+- The screen is laid out at the target's pixel size, so a run at 960x540 lays a 1920x1080 screen out inside it
+  and clips. T6 brings the scale in.

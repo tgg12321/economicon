@@ -45,8 +45,12 @@ internal static class SampleScreenRun
     // What the pack calls itself, which is how a load order names it.
     private const string ScreenPackId = "samplescreen";
 
-    // The most characters any one widget of the screen shows, which sizes the glyphs a frame may write.
-    private const int MostCharactersAWidgetShows = 32;
+    // The most characters any one widget of the screen shows, which sizes the glyphs a frame may write. The
+    // same stride a table or a list keeps per cell, which is the widest of them.
+    private static int MostCharactersAWidgetShows => TableWidget.CharactersPerCell;
+
+    // The most headers one strip of tabs on the screen shows, each of which is a quad and a run of its own.
+    private const int MostHeadersAStripShows = 8;
 
     /// <summary>What the picture is painted over where no widget stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
@@ -97,10 +101,7 @@ internal static class SampleScreenRun
             PixelSize,
             SampleScreenModule.DefaultLines,
             PublicationHandover<PublishedLine>.MinimumBufferCount);
-        var list = new UiDrawList(
-            new DrawQuad[view.Widgets + 1],
-            new DrawGlyphRun[view.Widgets],
-            new LaidOutGlyph[view.Widgets * MostCharactersAWidgetShows]);
+        var list = TheDrawList(view);
 
         using var host = TheHost(log, arguments);
 
@@ -121,6 +122,21 @@ internal static class SampleScreenRun
         }
 
         return report;
+    }
+
+    // Room for everything one frame of this screen can write. A widget writes a background of its own and a
+    // run of text in it; a strip of tabs writes one more quad and one more run per header; a list writes one
+    // more quad and one more run per row it lays out, which is never more rows than the publication holds plus
+    // the part-row at each end. Counted at the most each can be rather than at what the screen holds now, so a
+    // widget a mod adds (T8) needs no new number here.
+    private static UiDrawList TheDrawList(ScreenView view)
+    {
+        var rows = SampleScreenModule.DefaultLines + 2;
+        var slots = view.Widgets + MostHeadersAStripShows + rows;
+        return new UiDrawList(
+            new DrawQuad[slots + 1],
+            new DrawGlyphRun[slots],
+            new LaidOutGlyph[slots * MostCharactersAWidgetShows]);
     }
 
     // Every quad, line and glyph the interface pass may put on the GPU in one frame. The screen is small and
@@ -148,7 +164,7 @@ internal static class SampleScreenRun
 
     // The pack the run draws from, or a failure naming where it was looked for and what was wrong with it:
     // nothing else the run does makes sense without its content.
-    private static PackSet OpenPacks(string content)
+    internal static PackSet OpenPacks(string content)
     {
         ImmutableArray<string> roots = [ContentRootOf(content)];
         var packs = PackSet.Open(roots, playerOrder: [ScreenPackId]);
@@ -163,7 +179,7 @@ internal static class SampleScreenRun
             $"The sample screen's pack under '{string.Join("', '", roots)}' could not be loaded: {errors}");
     }
 
-    private static string ContentRootOf(string content) => Path.Combine(content, "SampleScreenPack", "pack");
+    internal static string ContentRootOf(string content) => Path.Combine(content, "SampleScreenPack", "pack");
 
     // The host a run draws through: a window of the size that was asked for when one was, and an invisible
     // one of that size when a picture was, so both draw the same frame through the same renderer. A window is
@@ -183,10 +199,10 @@ internal static class SampleScreenRun
 
     // Reads the screens the packs declare, as any game reads its content: the defs are bound and checked here,
     // on the thread that opened the packs, before any frame.
-    private static ScreenLibrary TheScreensOf(PackSet packs)
+    internal static ScreenLibrary TheScreensOf(PackSet packs)
     {
         IModule[] modules = [new ScreenDefsModule()];
-        var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenView.ViewModels());
         var load = ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), screens.Load);
         if (!load.Ok)
@@ -216,7 +232,7 @@ internal static class SampleScreenRun
     }
 
     // The font the screen's text is measured in, read from the packs here and never on a frame.
-    private static int TheFontOf(PackSet packs, FontLibrary fonts)
+    internal static int TheFontOf(PackSet packs, FontLibrary fonts)
     {
         var registered = fonts.RegisterFromPacks(packs.Lookup, ScreenFont);
         if (registered.Error is { } error)
@@ -228,7 +244,7 @@ internal static class SampleScreenRun
         return registered.Font;
     }
 
-    private static IFontFace TheFaceOf(FontLibrary fonts, int font) =>
+    internal static IFontFace TheFaceOf(FontLibrary fonts, int font) =>
         fonts.TryFace(font, out var face)
             ? face!
             : throw new InvalidOperationException("The sample screen's font was registered but never read.");

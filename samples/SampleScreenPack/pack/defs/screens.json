@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The sample screen itself, as layout data and not as code: the screen and the one container every later
-// widget hangs under. The screen is written in 1920 by 1080 logical units, which every supported size is a
-// whole scale of. A mod patches a widget by its ID, adds one that names this holder, or moves one by
-// changing the holder it names.
+// The sample screen itself, as layout data and not as code: the view model its widgets read, the screen, and
+// every widget of it under the widget that holds it. The screen is written in 1920 by 1080 logical units,
+// which every supported size is a whole scale of, so each widget carries the size it has at scale 1. A mod
+// patches a widget by its ID, adds one that names this holder, or moves one by changing the holder it names.
 [
+  // What the screen reads, as the pack itself says it: the one list of published lines. A running game
+  // registers the view model and that registration is what its screens are checked against; this is what
+  // lets `econ content validate` check the same bindings with no game behind it.
+  {
+    "type": "engine:view",
+    "id": "samplescreen:screen",
+    "shows": [
+      { "name": "Lines", "holds": "rows", "columns": { "count": 1 } }
+    ]
+  },
   {
     "type": "engine:screen",
-    "id": "samplescreen:main"
+    "id": "samplescreen:main",
+    "view": "samplescreen:screen"
   },
   {
     "type": "engine:widget",
@@ -15,5 +26,64 @@
     "kind": "engine:column",
     "width": { "pixels": 1920 },
     "height": { "pixels": 1080 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:heading",
+    "screen": "samplescreen:main",
+    "kind": "engine:text",
+    "holder": "samplescreen:body",
+    "text": "Sample lines",
+    "height": { "pixels": 120 }
+  },
+  // The strip of tabs holds the content of each tab as one child, in header order: the first shows the
+  // published lines, the second a label, so choosing a tab visibly swaps what the screen shows.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:sheets",
+    "screen": "samplescreen:main",
+    "kind": "engine:tabs",
+    "holder": "samplescreen:body",
+    "headers": ["Lines", "Notes"],
+    "headerHeight": { "pixels": 64 },
+    "headerPadding": { "pixels": 24 },
+    "height": { "pixels": 960 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:lines-tab",
+    "screen": "samplescreen:main",
+    "kind": "engine:column",
+    "holder": "samplescreen:sheets",
+    "height": { "pixels": 896 }
+  },
+  // Every row the sample's simulation publishes, at a row height that fits all sixteen of them in the tab:
+  // the rows are the view model's and the list copies none of them.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:lines",
+    "screen": "samplescreen:main",
+    "kind": "engine:list",
+    "holder": "samplescreen:lines-tab",
+    "binding": "Lines",
+    "rowHeight": { "pixels": 56 },
+    "height": { "pixels": 896 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:notes-tab",
+    "screen": "samplescreen:main",
+    "kind": "engine:column",
+    "holder": "samplescreen:sheets",
+    "height": { "pixels": 896 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:notes",
+    "screen": "samplescreen:main",
+    "kind": "engine:text",
+    "holder": "samplescreen:notes-tab",
+    "text": "Nothing is noted yet",
+    "height": { "pixels": 120 }
   }
 ]

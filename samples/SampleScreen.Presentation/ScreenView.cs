@@ -9,10 +9,10 @@ using SampleScreenPack;
 namespace SampleScreen.Presentation;
 
 /// <summary>
-/// The sample's screen as a frame lays it out: the widget tree the pack's layout file declares, laid out at
-/// the size of the picture being drawn and written to the draw list the frame hands it. It reads the host's
-/// completed publication leases and never the live stores the sim writes, which is what lets it lay out
-/// while a tick runs.
+/// The sample's screen as a frame lays it out: the widget tree the pack's layout file declares, bound to the
+/// view model the simulation publishes into, laid out at the size of the picture being drawn and written to
+/// the draw list the frame hands it. It reads the host's completed publication leases and never the live
+/// stores the sim writes, which is what lets it lay out while a tick runs.
 /// </summary>
 /// <remarks>
 /// Nothing here draws. The screen is written to a draw list and the program that composes the host is what
@@ -21,8 +21,7 @@ namespace SampleScreen.Presentation;
 /// </remarks>
 public sealed class ScreenView
 {
-    private readonly WidgetTree _tree = new();
-    private readonly Publication<PublishedLine> _reader;
+    private readonly SampleScreenView _view;
 
     /// <summary>
     /// Opens <paramref name="screen"/> out of <paramref name="screens"/> into a tree of its own and keeps
@@ -36,7 +35,9 @@ public sealed class ScreenView
     /// <param name="lines">How many lines the sample's publication holds.</param>
     /// <param name="bufferCount">How many buffers the hand-over keeps.</param>
     /// <exception cref="ArgumentNullException"><paramref name="screens"/> or <paramref name="face"/> is null.</exception>
-    /// <exception cref="ArgumentException">No loaded pack published a screen of that ID.</exception>
+    /// <exception cref="ArgumentException">
+    /// No loaded pack published a screen of that ID, or that screen is not bound to the sample's view model.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Fewer buffers than the hand-over needs, or fewer than one line.
     /// </exception>
@@ -44,20 +45,27 @@ public sealed class ScreenView
         ScreenLibrary screens, NamespacedId screen, IFontFace face, int pixelSize, int lines, int bufferCount)
     {
         ArgumentNullException.ThrowIfNull(screens);
-        ArgumentOutOfRangeException.ThrowIfLessThan(lines, 1);
-        this.Handover = new PublicationHandover<PublishedLine>(bufferCount, lines, previousValues: false);
-        _reader = new Publication<PublishedLine>(this.Handover, new PublishedLineWriter());
-        screens.Open(_tree, screen, face, pixelSize);
+        _view = new SampleScreenView(bufferCount, lines);
+        screens.Open(this.Tree, screen, face, pixelSize, TheBindingsOf(_view));
     }
 
+    // The ID the sample's layout files name its view model by, which is the one its pack declares.
+    private static NamespacedId ViewModel => new("samplescreen:screen");
+
+    /// <summary>
+    /// The screen as the last frame laid it out: what an agent reads as a widget tree and drives by widget
+    /// ID, and what the frame writes to its draw list.
+    /// </summary>
+    public WidgetTree Tree { get; } = new();
+
     /// <summary>The buffers a frame takes the sample's lines from and gives back once it has read them.</summary>
-    public PublicationHandover<PublishedLine> Handover { get; }
+    public PublicationHandover<PublishedLine> Handover => _view.Handover;
 
     /// <summary>The screen the tree is showing, which is the one the run was asked for.</summary>
-    public NamespacedId? Screen => _tree.Screen;
+    public NamespacedId? Screen => this.Tree.Screen;
 
     /// <summary>The widgets the screen holds, the tree's own root among them.</summary>
-    public int Widgets => _tree.Count;
+    public int Widgets => this.Tree.Count;
 
     /// <summary>
     /// The tick whose lines the last frame read, or null while none has arrived. A run reports it so what a
@@ -66,16 +74,23 @@ public sealed class ScreenView
     public long? ShownTick { get; private set; }
 
     /// <summary>
-    /// Subscribes to the sample's lines by the ID its module registered, from the calling thread: from the
-    /// world's next publish on, each tick's lines are copied into these buffers.
+    /// The view models the sample's screens bind to, registered the way a game registers its own, for the
+    /// content load that checks every binding its layout files wrote.
+    /// </summary>
+    public static ViewModelTypes ViewModels()
+    {
+        var views = new ViewModelTypes();
+        views.Register(SampleScreenModule.ModuleId, ViewModelType.Of<SampleScreenView>(ViewModel));
+        return views;
+    }
+
+    /// <summary>
+    /// Subscribes to the sample's lines by the ID its module registered, from the thread that owns
+    /// <paramref name="world"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
     /// <exception cref="ArgumentException">No module of the world registered the sample's lines.</exception>
-    public void Subscribe(World world)
-    {
-        ArgumentNullException.ThrowIfNull(world);
-        world.Subscribe(SampleScreenModule.Lines, _reader);
-    }
+    public void Subscribe(World world) => _view.Subscribe(world);
 
     /// <summary>Drops that subscription, from the thread that owns the world.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
@@ -97,11 +112,41 @@ public sealed class ScreenView
     public void Frame(ViewLease<PublishedLine> lease, int widthInPixels, int heightInPixels, UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(list);
-
-        // Before the first publication a lease's tick is -1, which is no tick a run can report having drawn.
-        this.ShownTick = lease.Tick < 0 ? null : lease.Tick;
-        _tree.LayOut(widthInPixels, heightInPixels);
-        list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(list);
+        this.Show(lease.Tick, lease.Rows);
+        this.Draw(widthInPixels, heightInPixels, list);
     }
+
+    /// <summary>
+    /// Takes the rows of one publication into the view model the screen's widgets read. The lease is unwrapped
+    /// here and nowhere else, so what a frame does with a publication can be driven without a host behind it.
+    /// </summary>
+    /// <param name="tick">The tick those rows were published at, or below zero for no publication yet.</param>
+    /// <param name="lines">The lines of that publication, which are copied into the bound list.</param>
+    public void Show(long tick, ReadOnlySpan<PublishedLine> lines)
+    {
+        // Before the first publication a lease's tick is -1, which is no tick a run can report having drawn.
+        this.ShownTick = tick < 0 ? null : tick;
+        _view.Lines.Take(lines);
+    }
+
+    /// <summary>Lays the screen out at one size and writes what it draws to <paramref name="list"/>.</summary>
+    /// <param name="widthInPixels">How wide the picture being drawn is.</param>
+    /// <param name="heightInPixels">How tall it is.</param>
+    /// <param name="list">What the frame draws, which the caller gives the renderer.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="list"/> is null.</exception>
+    public void Draw(int widthInPixels, int heightInPixels, UiDrawList list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        this.Tree.LayOut(widthInPixels, heightInPixels);
+        list.StartFrame(this.Tree.RectangleOf(WidgetTree.Root));
+        this.Tree.WriteDrawList(list);
+    }
+
+    // What the screen's widgets read through: the view model's own readers, of the kinds it holds and no
+    // others. A list is all it holds, so a widget bound to text or a command could not be wired up at all.
+    private static ScreenBindings TheBindingsOf(SampleScreenView view) =>
+        ScreenBindings.Of(
+            ViewModelType.Of<SampleScreenView>(ViewModel),
+            new BoundValues<SampleScreenView>(view),
+            rows: view.Rows);
 }

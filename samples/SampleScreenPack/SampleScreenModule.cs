@@ -15,11 +15,12 @@ public sealed class SampleScreenModule : IModule
     /// <summary>How many lines the set holds when nothing says otherwise.</summary>
     public const int DefaultLines = 16;
 
-    /// <summary>The publication column holding a line's own number.</summary>
-    public const int NumberColumn = 0;
-
-    /// <summary>The publication column holding a line's reading.</summary>
-    public const int ReadingColumn = 1;
+    /// <summary>
+    /// The publication's one column, which holds a line's reading. The line's own number is what the reading
+    /// is built from and never moves, so it stays a component of the entity and is not published: a list on
+    /// the screen shows one column, and the one worth showing is the one that moves.
+    /// </summary>
+    public const int ReadingColumn = 0;
 
     private readonly int _lines;
 
@@ -50,8 +51,14 @@ public sealed class SampleScreenModule : IModule
     /// <summary>The publication a view subscribes to for everything the screen shows.</summary>
     public static NamespacedId Lines => new("samplescreen:lines");
 
+    /// <summary>
+    /// The ID this module registers itself under, which a registry of view models names as the registrant of
+    /// the sample's own.
+    /// </summary>
+    public static NamespacedId ModuleId => new("samplescreen:base");
+
     /// <inheritdoc />
-    public NamespacedId Id { get; } = new("samplescreen:base");
+    public NamespacedId Id => ModuleId;
 
     /// <inheritdoc />
     public ModuleVersion Version { get; } = new(1, 0, 0);
@@ -78,8 +85,8 @@ public sealed class SampleScreenModule : IModule
         builder.AddPublication(
             new PublicationDeclaration(Lines)
             {
-                Components = [NumberId, ReadingId],
-                Reads = [NumberId, ReadingId],
+                Components = [ReadingId],
+                Reads = [ReadingId],
             });
     }
 

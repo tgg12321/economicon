@@ -34,7 +34,7 @@
         "`econ content validate` on the pack exits 0 and names every widget and binding the file added, with its file and line."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

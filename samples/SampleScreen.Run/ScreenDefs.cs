@@ -10,6 +10,7 @@ namespace SampleScreen.Run;
 /// Whoever loads content declares it, because a presentation assembly holds no static field of its own and a
 /// serializer context is made of them; this is the game-side half the engine's command line writes for itself.
 /// </summary>
+[JsonSerializable(typeof(ViewDef))]
 [JsonSerializable(typeof(ScreenDef))]
 [JsonSerializable(typeof(WidgetDef))]
 internal sealed partial class ScreenDefs : JsonSerializerContext;

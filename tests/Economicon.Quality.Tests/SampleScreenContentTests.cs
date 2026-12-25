@@ -180,6 +180,40 @@ public class SampleScreenContentTests
     }
 
     /// <summary>
+    /// Every widget and every binding the layout file holds is named by the check with its own file and
+    /// line, so an agent that cannot open a window still sees what a pack would draw and what it reads
+    /// (.claude/rules/visibility.md). A widget added to the file and left unnamed by the check fails here.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public async Task ContentValidate_OverTheSampleScreensPack_NamesEveryWidgetAndBindingWithItsFileAndLine()
+    {
+        var validate = await ValidateAsync(PackInTheCheckout);
+
+        Assert.That(validate.ExitCode, Is.Zero, validate.Output);
+        var widgets = TheWidgetIdsIn(PackInTheCheckout);
+        Assert.That(widgets, Is.Not.Empty, "the layout file holds no widget at all");
+        Assert.Multiple(() =>
+        {
+            foreach (var widget in widgets)
+            {
+                Assert.That(
+                    validate.StandardOutput,
+                    Does.Match($@"{widget} engine:widget slot \d+ at samplescreen {LayoutFile}:\d+"),
+                    $"the check did not name widget {widget} with its file and line");
+            }
+
+            foreach (var binding in TheBindingsIn(PackInTheCheckout))
+            {
+                Assert.That(
+                    validate.StandardOutput,
+                    Does.Match($@"binding text {binding} at samplescreen {LayoutFile}:\d+"),
+                    $"the check did not name binding {binding} with its file and line");
+            }
+        });
+    }
+
+    /// <summary>
     /// And the other way about: a name in that file no game registered is a fault of the pack, reported
     /// against the line it was written on rather than against the pack as a whole.
     /// </summary>
@@ -201,6 +235,29 @@ public class SampleScreenContentTests
                 Does.Match($@"{LayoutFile}:{TheLineTheKindIsWrittenOnIn(PackInTheCheckout)}:\d+"),
                 "the fault did not name the line the broken name was written on");
         });
+    }
+
+    // Every widget the committed layout file declares, and every view-model value one of them is bound to,
+    // read out of the file itself so that a widget or a binding added to it is checked here without this
+    // test being rewritten.
+    private static string[] TheWidgetIdsIn(string pack) =>
+        [.. DefsOf(pack)
+            .Where(def => string.Equals(def.GetProperty("type").GetString(), "engine:widget", StringComparison.Ordinal))
+            .Select(def => def.GetProperty("id").GetString()!)];
+
+    private static string[] TheBindingsIn(string pack) =>
+        [.. DefsOf(pack)
+            .Where(def => def.TryGetProperty("binding", out _))
+            .Select(def => def.GetProperty("binding").GetString()!)
+            .Distinct(StringComparer.Ordinal)];
+
+    // The layout file as the content reader takes it: a def file may hold comments and trailing commas.
+    private static JsonElement[] DefsOf(string pack)
+    {
+        using var defs = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(pack, "defs", "screens.json")),
+            new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        return [.. defs.RootElement.EnumerateArray().Select(def => def.Clone())];
     }
 
     // The line of the committed layout file the widget's kind is written on, which a fault over that name
