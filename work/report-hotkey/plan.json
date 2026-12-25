@@ -117,7 +117,7 @@
         "Two independently configured hosted worlds each produce a complete report through the public APIs, with neither named inside engine implementation"
       ],
       "depends": ["T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -760,3 +760,100 @@ Proven rather than argued, by making the carry slow on purpose: with the fixture
 2 MiB a frame to 64 KiB, the teardown needs 13 frames, and the new condition passes while the old one fails
 with the gate's own message, word for word. The budget is back at the default; nothing in the fixture keeps
 it low.
+
+## 2026-12-25 - the gate came up red before T8: the log's own thread had not run
+
+**What changed.** `ReportFrameAllocationTests.Log_ToALogKeepingTheRecentLinesAReportWouldCopy_AllocatesNothingPerLine`
+failed the fast check on `Assert.That(output.Position, Is.GreaterThan(0))` with 83% of the PC another
+program's. The line it asserted is not one the log promises: the stream is written by a thread of the log's
+own, when a buffer fills and on `Flush`, which `JsonLinesLog` says in its own first line. The test now
+flushes after the measurement and before the assertion, so what it reads is every line it wrote.
+
+**Evidence.** The value the old assertion read is whatever the writing thread had managed by then: printed
+from the same place on this PC it was 524,208 bytes, and on the gate it was 0. The flush is outside the
+measured region, so the allocation half is untouched; the test ends in 39 ms.
+
+## 2026-12-25 - T8: rebind, extend and reach the report from mods and a second game
+
+**What changed.** Four things, one per acceptance item.
+
+*The key moves with a pack.* `testmods/packs/testpack-moment-key-mod` patches the one binding def the
+engine's report pack holds and changes nothing else. It depends on `economicon.moments`, so it loads after
+it whatever order the sources arrive in, and the patch writes its own `input` over the pack's.
+
+*A game's code and a mod's can ask for a report.* `MomentReporting.AskForAReport` is what the bound key
+already did, made public: it selects the picture, asks the simulation for the copy and opens the box, and is
+refused for the same reasons a press is. The key's own path now calls it. This is the whole of the engine
+change in this task.
+
+*The mod asks for one of its own.* `TestMod.Presentation.FloorMoment` watches the warmth its floor view
+draws and, once a cell passes the mark the mod was built with, writes a line of its own under
+`testmod.floor` saying why and asks the engine for a report, with a note in the mod's words. The line goes
+first, so it stands in the recent log the report carries. `FloorView.Open` takes the watch where a game gives
+the mod one; the mod now references `Economicon.Moments` and reaches nothing of it but that call,
+`Submit` and `Collecting`.
+
+*A second game, composed around the mod.* `GameOnTheModsFloor` (in the mod's own test project) shares
+nothing with the engine's report fixture: its world is the mod's floor and stockroom modules, the only view
+it opens is the mod's, its save is `WorldSnapshot.Of` plus `SaveWriter.Write` as a game's program writes one,
+its note box is the engine's report pack loaded through `PackSet.Open`, and its report is asked for by the
+mod rather than by a key. Its simulation is paused on a clock that never moves and stepped, so the warmth a
+picture holds is exactly the mod's own arithmetic for the ticks that were asked for.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 250.1s (build, fast tests, guard scan),
+with 89% of the PC another program's.
+
+`ReportKeyAModMovedTests.WhatTheReportTook_WithAModsPackPatchingTheBinding_IsOnTheModsKeyAndNoLongerOnThePacksOwn`
+(new): the key the engine's pack binds on its own is read through a load with no mod over it, and in a game
+with the mod loaded that key starts nothing while the mod's own key starts one report in one folder.
+
+`MomentReportingTests.AskForAReport_WithNoKeyPressed_BeginsOneRequestAndAsksForTheNote` (new): one request,
+one folder, no refusal and the box up, with no key pressed at all.
+
+`ModsMomentTests` (new, 5): the picture of the moment the mod reported holds the stove's own cell, the
+floor's far corner and a cell two away, each in the red the mod's `WarmthAfter(3)` says that cell had
+reached - three different reds, so a cleared window or a picture of the wrong frame cannot pass; the note in
+the manifest is the mod's own words and the manifest names the mod a reader needs; the save restores into a
+world of the mod's own modules with the stockroom holding exactly the crates the reporting world's held, at
+the tick the copy was taken at; the log in the bundle holds the mod's own lines; and the bundle holds the
+manifest, picture, save and log and nothing else, in one folder, with the run reporting it published.
+
+**Looked at, not only tested.** Kept one of the mod's bundles and read it with the built `econ`:
+`econ report list --reports <folder> --json` gives
+`{"id":"moment-20261225-230026-27fc50","kind":"moment","game":"the mod's floor 1.0.0","note":"the floor
+reached 39 warmth at the stove","pictureTick":2,"saveTick":3,...}`. That is the mod's own note and the mod's
+own warmth coming back through the agents' path, and `pictureTick` 2 beside `saveTick` 3 is the engine
+saying the picture shows the publication of the tick before the save's - which is also why the pixels are
+read against three ticks of heating.
+
+**Two acceptance halves were already held.** Restoring without the mod a report was made with is
+`RestoredMomentTests.TheSave_RestoredWithoutTheModTheMomentWasMadeWith_IsRefusedNamingTheModuleItNeeds`
+(T7), and that no engine assembly names either game is
+`PresentationArchitectureTests`' own rule, added in T4. Neither is tested again here.
+
+**Decisions and routine choices, one line each.** Chose a public `AskForAReport` over a mod-facing interface
+or an event: the acceptance item needs one caller that is not the key, the surface already does the work,
+and a method a game and a mod call the same way is what *Moddability* asks for. The second game lives in the
+mod's own test project rather than beside the engine's, because that is the only project allowed to reach
+the mod and it already has a GPU device and the pixel helpers. Its simulation is paused on a standing clock
+rather than paced, because a picture read pixel by pixel needs the tick it was drawn at to be the fixture's
+and not the PC's - the first attempt, which paused a paced simulation, came up red at the pause landing on
+tick 3 under load. The mod's note and log line carry the warmth as a whole number, because that is what the
+floor publishes and what a reader can compare with the mod's own arithmetic.
+
+**Notes for review.** `testmods/TestMod.Presentation/PublicAPI.Unshipped.txt` changed because the mod gained
+`FloorMoment` and `FloorView.Open` gained the watch a game may give it: a mod declares its public API as the
+engine does. `tests/Economicon.Quality.Tests/CommittedPackTests.cs` and `TestPackNamesTests.cs` list the new
+test pack, which both read off disk and hold against a committed list. `tests/Economicon.Cli.Rendering.Tests/ServedScreenshotTests.cs`
+passes `floor.Open` as a lambda rather than as the method itself, because a method with an optional
+parameter is no longer the two-argument delegate that call wants. No setting, analyzer, golden file or CI
+step changed; the `.github/*.slnf` and other declared-API notes the check lists are earlier tasks'.
+
+**Follow-ups noticed (not tasks).**
+- `FloorMoment` asks again on a later frame when a request is refused, and writes its line each time it
+  tries. Nothing in this goal's use reaches a refusal there (the mod asks once, from a game that is not
+  closing), so the branch is untested; a mod that meant to report under load would want the line written
+  once.
+- The copy of the world this game hands over carries no content fingerprint in the save's own head, as
+  `econ run --save` does. Same follow-up T7 left: the worlds here are built from modules with no packs, and
+  T9 is where the sample wires it.

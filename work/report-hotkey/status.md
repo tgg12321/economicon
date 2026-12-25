@@ -1,3 +1,3 @@
-**Now:** A reported moment can be put back and played on from; 7 of 10 steps done
+**Now:** The report works from a mod and in a second game; the timing pass is the last step
 **Health:** on-track
-**Updated:** 2026-12-25T21:02:00Z
+**Updated:** 2026-12-25T23:20:45Z
