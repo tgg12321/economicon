@@ -115,6 +115,12 @@ internal sealed class SpriteField : IDisposable
     internal ReadOnlySpan<Sprite> Drawn => _drawn;
 
     /// <summary>
+    /// The sprites drawn from one texture, which is what the field hands the renderer in one call. The runs
+    /// of the eight textures together are every sprite the field holds, each in exactly one of them.
+    /// </summary>
+    internal ReadOnlySpan<Sprite> RunOf(int texture) => _drawn.AsSpan(_runFrom[texture], _runLength[texture]);
+
+    /// <summary>
     /// Whether every texture's pixels have reached the GPU. A sprite of a texture that has not arrived is
     /// skipped and counted, so a pass that measured before this holds would draw less than the field says.
     /// </summary>
@@ -151,7 +157,7 @@ internal sealed class SpriteField : IDisposable
                 RenderPass.Scene,
                 _textures[texture],
                 SpriteMaterial,
-                _drawn.AsSpan(_runFrom[texture], _runLength[texture]));
+                RunOf(texture));
         }
     }
 

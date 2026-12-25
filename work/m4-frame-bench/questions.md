@@ -552,3 +552,84 @@ asked for again like any the frame thread did not keep up with. A test covers th
 **To change it later:** the number is worked out in one place (the atlas's constructor) and read in one
 (`GlyphSupply`'s constructor and its intake), so a different bound is a line each. A scene that wanted less
 memory would need a smaller atlas, not a smaller map.
+
+## A18 (T16, 2026-12-24): Owner review: a view may hand the renderer a run of sprites of one texture at once
+
+**Question:** The combined picture's frame thread spends about 43 % of its time on the 100,000 moving
+sprites, and the engine's share of that is the seven things `Renderer.DrawSprite` checks on every single
+sprite (a frame is running, the pass draws sprites, the filter is one of the engine's, the texture is alive,
+the pass has a camera, the texture's pixels have arrived) plus the sprite's own part of its texture. All but
+the last are the same for every sprite of one texture. Should the renderer gain a second way to be given
+sprites - a whole run of one pass, texture and material at once - so a view pays those checks once a run
+instead of once a sprite?
+
+**Options:**
+1. **A span of sprites (`DrawSprites`), one call a texture** (chosen). The engine's public drawing surface
+   gains one method. Measured in a scratch fixture in `Economicon.Render.Tests` (Release, direct3d12, RTX
+   3090, 2560x1440, 100,000 sprites over 8 textures, 40 alternating pairs, the median of the pair ratios):
+   moving the sprites and handing them over in 8 runs against moving them and handing them over one at a
+   time, **ratio 0.724** (1,916 us a frame down to 1,400 us), lowest ratio 0.696, highest 0.805. Reordering
+   alone, without the runs, bought almost nothing (**ratio 0.964**), so the gain is the checks and not the
+   memory order.
+2. **A run the caller opens and closes** (a `BeginSprites` scope, each sprite drawn through it). The same
+   checks hoisted, with no array of sprites for the caller to keep. It needs a ref struct in the public API
+   and leaves the caller's loop a call a sprite; the field would still have to walk its sprites in texture
+   order, which is where its own arrays would then be strided and cache-hostile.
+3. **Leave it as it is.** No public API grows, and the combined picture keeps paying 100,000 sets of the same
+   seven checks a frame. The picture misses its frame budget, and the measurements name no other single cost
+   in the engine's frame path of this size.
+
+**Chosen:** the span. It is the smallest addition that removes the cost (one method, no new type), it reads
+like `DrawLine`, which already takes a span, and a view that keeps its sprites as records rather than as
+positions is both the natural shape for it and no more expensive to move: the whole-record move measured no
+worse than moving positions alone. The per-sprite check that is really per sprite - the sprite's own part of
+its texture - stays inside the loop, with a test that fails if it is hoisted out.
+
+**To change it later:** the method would come out of `IRenderer`, `Renderer` and
+`Economicon.Render/PublicAPI.Unshipped.txt`, and `SpriteField` would go back to a call a sprite with its
+positions in one array and its sprites built in the draw loop. Nothing outside the engine's own benchmark
+scenes uses it yet, so removing it costs one file in the engine and one in the bench. It is additive: no
+existing caller changes, and `DrawSprite` behaves exactly as it did.
+
+## Q20 (T16, 2026-12-24): Can the PC be left alone once more to time the combined picture?
+
+**Decision:** May the combined picture be timed in a quiet hour, so it can be said whether it now keeps its
+speed limit?
+**Why it matters:** The combined picture is the only one of the nine that misses its limit. A third of the
+work its frame does for the moving sprites has been taken out, and only a quiet machine can say whether that
+is enough.
+**Choices:**
+- **A quiet hour, nothing else running** (recommended): the one run that says whether the whole set passes,
+  and the comparison with the old build that says how much was bought.
+- **Keep timing it while other work runs**: no waiting, but on a PC in use the same picture read anywhere
+  from 4 to 9 at the middle frame and 9 to 98 at the worst, against a limit of about 7 - the machine's own
+  noise is bigger than the change.
+- **Hand it over as it is**: everything that can be built, tested and measured without a quiet machine is
+  done, and the speed question stays open until somebody holds the hour.
+**Recommendation:** The change is proven on a measurement of the drawing alone, repeated 40 times against the
+old shape: a bit over a quarter of that work is gone. Whether that clears the limit is a question about this
+picture's worst frames, and those can only be read on a quiet machine.
+**Question:** When can an exclusive, quiet window of about 90 minutes be held so that
+`presentation:frame-load` can be compared against `06120295` and the nine-row acceptance run judged?
+**Context:** The change is built, tested and pushed (progress.md, this session's T16 entry): the renderer
+takes a whole run of sprites of one texture in one call and judges the run once instead of once a sprite, and
+the sprite field hands over 8 runs instead of 100,000 single sprites. The fast check is green in 91.5 s. The
+scene draws every count it drew before and its picture moves less between the two builds than between two
+runs of the same build. In a scratch fixture of the move and the submission alone, 40 alternating pairs, the
+median pair ratio is 0.724 (1,916 us a frame down to 1,400 us). What a busy PC cannot settle is the 99th
+percentile of a whole run: the built-in 12-pair comparison stopped in pair 10 when a pass ran past its
+allowance, and five pairs run by hand read a median pair ratio of 0.853 with two of five going the other way.
+Baseline-quality runs are exclusive across epics (goal.md, *Dependencies*), so the other lanes stop first.
+**Options:** The window, in order. Run every command from this worktree, **inside the agent job** (16 logical
+processors), Release.
+
+1. `dotnet run --project src/Economicon.Cli -c Release -- bench presentation --only presentation:frame-load --against 06120295 --json > tmp/window-6/against.json`
+   - about 90 minutes, 12 alternating pairs. **What must be true:** `medianRatio` below 1, and the head
+   build's 99th percentiles lower than the base build's, pair by pair. If a pass runs past its allowance
+   again, the five-pairs-by-hand shape in progress.md is the fallback and its numbers go in the entry.
+2. `dotnet testmods/TestMod.Presentation.Bench/bin/Release/net10.0/TestMod.Presentation.Bench.dll bench presentation-acceptance --pictures tmp/window-6/pictures --json > tmp/window-6/acceptance.json`
+   - about 4 minutes, repeated a few times. **What must be true:** it exits 0, with `presentation:frame-load`
+   under 6.9 ms at the 99th percentile in **every** pass and no other row beyond its tolerance.
+3. If the combined picture still misses, the window's numbers go in progress.md, the task stays open and
+   nothing is loosened or re-recorded (goal.md, *Performance*).
+**Answer:** _(owner)_

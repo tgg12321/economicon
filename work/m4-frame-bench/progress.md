@@ -2722,3 +2722,122 @@ times, and each test passed on its own (`MethodsFor_Pause...` 3 of 3).
 
 **Evidence.** `Economicon.RenderSmoke.Tests` 82 of 82 after the fix; the fast check **GREEN in 128.3s** with
 other programs using 42 % of this PC. No new notes for review.
+
+## 2026-12-24 — T16: the sprites of one texture handed over in one call, and what a busy PC cannot measure
+
+**Conditions.** Release, `direct3d12`, RTX 3090, 2560x1440, 2 frames in flight, **the PC in heavy use
+throughout** (the owner's own programs; between two runs of the same unchanged build the number of frames
+over budget moved from 612 to 1,934), and outside the agent job. Every absolute whole-run number below is
+this machine busy; only the paired scratch ratios say anything on their own.
+
+**What was taken out (Done when item 2).** The renderer judged seven things on **every single sprite** -
+a frame is running, the pass draws sprites, the material's filter is one of the engine's, the texture is
+alive, the pass has a camera, the texture's pixels have arrived - and only the eighth, the sprite's own part
+of its texture, really differs from sprite to sprite. The combined frame makes 120,121 of those calls.
+
+`IRenderer.DrawSprites(pass, texture, material, ReadOnlySpan<Sprite>)` takes a whole run of one pass, one
+texture and one material: the seven are judged once for the run, the eighth stays inside the loop. A run of a
+texture whose pixels have not arrived draws nothing and counts every sprite it held skipped, as one sprite at
+a time would. `SpriteField` now keeps its sprites as records grouped by texture instead of as positions in
+the order it numbers them, moves the records in place, and hands the scene pass 8 runs instead of 100,000
+single sprites. Within a texture the sprites are still given in the field's own order, and a sprite's sort
+key *is* its texture, so the renderer's own rule - equal keys drawn in the order they were given - leaves the
+batches, the draw calls and the picture exactly where they were.
+
+**Red first.** `SpriteTests.DrawSprites_OfARunOfOneTexture_DrawsThemWhereDrawSpriteOneByOneWould` reads the
+target back twice, once drawn one at a time and once as a run, and asserts the pixels are the same bytes.
+`..._WithOneSpritesSubRectangleOutsideTheTexture_ThrowsNamingItAndTheTexturesSize` fails if the per-sprite
+test is hoisted out of the loop; `..._IntoAPassWithNoCamera_...`, `..._WithADisposedTexture_...` and
+`..._WithNoFrameRunning_...` fail if a run-level refusal is dropped;
+`TextureUploadTests.DrawSprites_OfATextureWhoseUploadHasNotFinished_DrawNothingAndCountEveryOneOfThemSkipped`
+fails if the skipped count is not the run's length; `DrawSprites_FrameAfterFrame_AllocatesNothing` holds the
+frame path to 0 bytes. `SpriteFieldTests.RunOf_OfAFieldWhoseSpritesDoNotDivideByItsTextures_GivesEveryOneOfThemExactlyOnce`
+takes a field of 29 sprites over 8 textures - a count the scenes themselves never draw - and fails if a run
+is one sprite short or long, holds a sprite of another texture, or is empty.
+
+**How much it bought (the measurement that resolves it).** A scratch fixture in `Economicon.Render.Tests`
+drove a real renderer at 2560x1440 with the composition's own sprite load (100,000 sprites over 8 textures),
+timing the move and the submission alone inside each frame, **40 alternating pairs** in one process so the
+drift of a machine in use falls out of the ratio. Medians of the per-pair ratios:
+
+| against today's shape (positions moved, textures interleaved, one call a sprite) | ratio | lowest | highest |
+|---|---|---|---|
+| the same, but the sprites walked texture by texture, still one call a sprite | 0.964 | 0.605 | 1.060 |
+| records moved in place, texture by texture, **one run a texture** | **0.724** | 0.696 | 0.805 |
+
+1,916 us a frame down to 1,400 us: **516 us off a frame of 100,000 sprites**, and the gain is the refusals
+and not the memory order, since reordering alone bought 3.6 %. Moving whole 40-byte records rather than
+8-byte positions costs nothing net: it is one walk over two arrays instead of one walk over two arrays and a
+second read in the draw loop. A prebuilt-records control measured 0.765 the same way. The scratch fixture was
+deleted; benchmarks do not live in the test suite.
+
+**It draws the same frame (Done when item 2).** The pre-change build (06120295, from the base-build cache)
+and this build were each run over the whole scenario and their reports compared field by field. Every count
+is the same number: 100,000 moving sprites over 8 textures, 10,008 mesh instances over 4 materials, 20,000
+glyphs, 100,009 scene-pass sprites, 8 overlay sprites, 134 draw calls in 134 batches, 120,121 sprites and
+10,024 mesh instances drawn, 0 frames short of the whole scene, 0 sprites skipped in the frame, 1 atlas
+refill, 100 of 100 art textures on the GPU, 3 fonts read, 2,097,152 bytes the most any frame carried, **0
+bytes on the frame thread**. One count differs by one - `uiPassSprites` 20,003 against 20,002 - and it is not
+the change: the readouts print the tick the window's art finished on, which was 255 in the one run and 83 in
+the other, and a two-digit number is one glyph fewer than a three-digit one. Two runs of the *unchanged*
+build differ the same way.
+
+*The picture.* `econ compare-pictures` over the two saved pictures: 2,677 of 3,686,400 pixels differ, all of
+them inside the three readouts (the difference picture was opened: the sprite field, the mesh tiles and
+everything else are black). Two runs of the **unchanged** build differ in **3,184** pixels, in the same
+readouts - this scene's picture is not byte-stable across runs, because the number of setup frames the art
+needs decides what the readouts say. The change moves the picture less than running the same build twice
+does, and moves nothing outside the text.
+
+**What a busy PC could not settle (Done when items 3 and 4).** The built-in comparison
+(`bench presentation --only presentation:frame-load --against 06120295 --json`, 12 pairs) ran for 1 h 45 m
+and then **stopped in pair 10 of 12**: a pass did not finish inside its 9 m 28 s allowance because the PC was
+in use, and the report is only written at the end, so the nine pairs it had already run were lost. Five
+alternating pairs run by hand afterwards (each pass a whole 10,240-frame run):
+
+| pair | base median ms | head median ms | ratio | base 99th ms | head 99th ms | ratio |
+|---|---|---|---|---|---|---|
+| 1 | 8.325 | 6.747 | 0.810 | 30.54 | 25.11 | 0.822 |
+| 2 | 7.086 | 7.484 | 1.056 | 50.13 | 38.98 | 0.778 |
+| 3 | 8.394 | 4.197 | 0.500 | 60.66 | 8.94 | 0.147 |
+| 4 | 6.166 | 8.207 | 1.331 | 20.80 | 49.96 | 2.402 |
+| 5 | 9.466 | 8.071 | 0.853 | 89.89 | 97.83 | 1.088 |
+
+Median pair ratio 0.853 on the median and 0.822 on the 99th, but two pairs of five went the other way and the
+run-to-run spread is a factor of four: a busy PC cannot resolve a change of this size over a whole run, which
+is why the scratch fixture is where it was measured. The one run that happened to fall in a quiet stretch
+read a **median of 3.98 ms and a 99th percentile of 7.13 ms** against a 6.9 ms budget, with 2 frames over
+budget in 10,240; the pre-change build never read better than 7.42 ms at the median in four runs.
+
+Items 3 and 4 need the quiet machine. Parked as Q20; the task stays open and nothing was loosened,
+re-recorded or made smaller in the workload.
+
+**Decision: how a view hands many sprites of one texture to the renderer.** Recorded as an assumption for the
+owner's review, A18 in questions.md: the span, against a run the caller opens and closes, against leaving it
+alone, with the measurements above.
+
+**Why no second cut in this session.** The other cost the earlier measurements name is the 16 bytes
+`SpriteQueue.Add` writes per sprite to say what it is batched by - a texture reference with its material,
+whose write barrier and twelve extra bytes measured 182 us over a frame's 130,130 items. Writing a small
+integer into a table of the frame's distinct batches instead would save about that, but the drawing walk
+merges two batches by comparing what they are batched by, so two runs of one texture submitted apart would
+stop merging and the frame's draw-call count would change - which is exactly what this task may not do.
+Resolving an index by searching the table costs more per sprite than the barrier it saves. Left as a
+follow-up.
+
+**Evidence.**
+- The fast check: **GREEN in 91.5s**, no new notes for review beyond the declared public API file.
+- `Economicon.Render.Tests` 315 of 315; `Economicon.Cli.Rendering.Tests` 102 of 102;
+  `SpriteFieldTests` 1 of 1.
+- Looked at the scene: the whole scenario run above, and the saved picture and the difference picture opened.
+- One line for the notes: `src/Economicon.Render/PublicAPI.Unshipped.txt` gained the two lines that declare
+  `DrawSprites` on `IRenderer` and on `Renderer`; the file is `open` and the API addition is A18.
+
+**Follow-ups noticed.**
+- The branch has had no CI run since 2026-12-23T07:31Z (commit 11d0d744) although every session since has
+  pushed; other branches ran today. The last run on this branch failed in the era T11 fixed. Worth checking
+  before the pull request, which triggers a run of its own.
+- `SpriteQueue` could hold a small integer per sprite instead of a texture reference and its material, if the
+  frame's distinct batches were kept in a table the drawing walk reads (above).
+- `TextDrawer.Draw` reads an atlas page's texture and whether it may be drawn from through two volatile
+  reads per glyph, 20,000 times a frame, though a run of text is nearly always all on one page.
