@@ -1332,3 +1332,9 @@ other checks are as they were, and none needed a change in the engine.
 Release run on a PC in use, for information only: slowest frame 2.12 ms against 13.9, median 0.23, 99th 0.55,
 69 glyphs warmed, at most 3 frames a switch, 0 bytes on the frames between switches. The quiet-PC numbers and
 the baseline are still to be taken. Pictures of both looks after a switch were looked at: every letter right.
+
+**A look that changes between building a screen and binding it** (`ScreenLibrary.Build`, then
+`Restyle(theme, face)`, then `BuiltScreen.Bind`) needed no fix: a widget takes its screen's face when it is laid
+out, whichever face its state was made with. `ScreenBuildFaceTests` holds text, button, checkbox, list, table and
+both charts to it, against the same screen bound first and against one built in the new face; all 8 cases were
+red with the face dropped at the bind.
