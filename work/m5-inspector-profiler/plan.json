@@ -203,7 +203,7 @@
         "No file of tradegame-game is changed. If its gate cannot be run from here, the reason is recorded and the item is parked as a question for the owner rather than marked passed."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     }
   ]

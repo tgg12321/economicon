@@ -1267,3 +1267,61 @@ the tools' own host, which sizes its sampler for history, is where this behaviou
 - `econ serve` keeps one sample per series, so an agent cannot see a merged point through the CLI at all. The
   control API answers merged points (its own tests do), but no scenario setting asks the served world for a
   sampler with history.
+
+## 2026-12-25, T13: tradegame-game's gate passes against this branch, zones on and zones off
+
+This goal's only change to shared build settings is `quality/Economicon.props`, which every game repo imports
+through its own `Directory.Build.props`, so the game had to be built against this worktree both ways.
+
+**The commands and their results.** All run with the `tradegame-game` checkout as the working directory,
+`<worktree>` standing for this goal's worktree path:
+
+| What | Command | Result |
+|------|---------|--------|
+| the game's own gate, zones at their default | `EngineRoot=<worktree>/ pwsh -NoProfile -File scripts/check.ps1 -Full` | `GREEN in 44.9s` (build 22.5s, tests (all) 21.9s, guard scan 0.3s), exit 0 |
+| the game's own gate, zones off | the same with `EconomiconZones=false` also in the environment | `GREEN in 10.8s`, exit 0 |
+| a clean Release rebuild, zones off, `EngineRoot` as a global property | `dotnet build TradeGame.Game.slnx -c Release -p:EngineRoot=<worktree>/ -p:EconomiconZones=false -t:Rebuild` | `Build succeeded. 0 Warning(s) 0 Error(s)`, 19.4s, exit 0 |
+| the same rebuild at the default | without `-p:EconomiconZones=false` | `Build succeeded. 0 Warning(s) 0 Error(s)`, 26.1s, exit 0 |
+
+`scripts/check.ps1` in the game repo forwards to the engine checkout's copy of the same script; this branch
+changes nothing under `scripts/` (`git diff main --stat -- scripts/ quality/ .editorconfig Directory.Build.*
+global.json` lists `quality/Economicon.props` alone), so the gate script is `main`'s either way and the engine
+that matters is the one `EngineRoot` names. The gate takes no `-p:` arguments, so the zones-off gate run
+passes the property through the environment; the game's props guards both properties with
+`Condition="'$(X)' == ''"`, so an environment value wins there, which is the table `work/build-modes/progress.md`
+records (guarded props + `EngineRoot` in the environment -> the environment's engine is used).
+
+**The props change really reached the game, and neither run was vacuous.**
+`dotnet msbuild src/Game/Game.csproj -p:Configuration=Release -getProperty:EngineRoot -getProperty:EconomiconZones
+-getProperty:DefineConstants` answers `EngineRoot` = this worktree, `EconomiconZones` = `true`,
+`DefineConstants` = `;ECONOMICON_ZONES;TRACE;RELEASE`; with `-p:EconomiconZones=false` it answers `false` and
+`TRACE;RELEASE`. So the new property does what its comment says for a game's own code, not only for the
+engine's: a game's zones go out of its retail build under the one symbol.
+
+The engine assembly the game copied is byte for byte the one this worktree built, in both modes, and the two
+modes differ: md5 of the game's `src/Game/bin/Release/net10.0/Economicon.Core.dll` equals md5 of this
+worktree's `src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll`, at
+`B55048987039307A67B34940BF76B324` with zones off and at `AD9F3BA9C33C4B1893637F7576A833F1` at the default.
+The 2.7s build in the zones-off gate run is incremental on the rebuild before it, not a build that skipped the
+symbol.
+
+**No file of tradegame-game changed.** `git status --porcelain` in that repo was empty before the first
+command and after every one of them, and `HEAD` is still `ea0ed96`. One side effect to know, the same one
+`work/build-modes/progress.md` records: that repo's git-ignored `src/Game/bin/Release` now holds an engine
+compiled from this worktree. Nothing tracked changed and any rebuild replaces it.
+
+**The engine's own gate after the game runs.** `-p:EngineRoot=` is a global property, so the game's rebuilds
+re-key this worktree's engine `obj`; `pwsh -NoProfile -File scripts/check.ps1` afterwards is `GREEN in 179.3s`
+(build 6.9s, fast tests 162.9s, guard scan 9.4s) with the worktree clean, so nothing the game did left the
+engine needing repair. The gate before the task started was `GREEN in 340.9s`.
+
+**Notes for review.** This task added none: outside this entry, plan.json and status.md it changed no file.
+
+**Follow-ups noticed.**
+- `DefineConstants` reaches a game as `;ECONOMICON_ZONES;TRACE;RELEASE`, with a leading empty entry, because
+  the props appends to a `DefineConstants` that is still empty when `Economicon.props` is imported. Roslyn
+  ignores the empty entry and every build above is clean, so nothing is wrong; a `Condition` or a trim would
+  only make the property read better.
+- The game's gate takes no `-p:` arguments, so a shared property can only be exercised from the environment or
+  by a direct `dotnet build`. If more of these properties appear, a `-Properties` pass-through on
+  `scripts/check.ps1` would be worth one line.
