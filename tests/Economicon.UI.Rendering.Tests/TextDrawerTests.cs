@@ -390,6 +390,41 @@ public class TextDrawerTests
         });
     }
 
+    // A run whose glyphs change page and back: each glyph is drawn from its own page, in the run's order. A
+    // glyph drawn from its neighbour's page would show whatever that page holds in the same place.
+    [Test]
+    public void Draw_ARunThatCrossesPagesAndBack_DrawsEachGlyphFromItsOwnPage()
+    {
+        // More letters than one page has room for, so the last of them is on the second.
+        var alphabet = new LaidOutGlyph['z' - 'A' + 1];
+        for (var letter = 0; letter < alphabet.Length; letter++)
+        {
+            alphabet[letter] = new LaidOutGlyph(_face.GlyphFor('A' + letter), 0, 12);
+        }
+
+        DrawUntilThePagesHaveTheGlyphs(alphabet.Length, () => DrawOneFrame(alphabet, Tint));
+        var first = _face.GlyphFor('A');
+        var last = _face.GlyphFor('z');
+        _supply.TryGet(Font, Size, first, out var onTheFirstPage);
+        _supply.TryGet(Font, Size, last, out var onTheSecondPage);
+
+        LaidOutGlyph[] run = [new(first, 0, 12), new(last, 12, 12), new(first, 0, 30)];
+        var frame = DrawOneFrame(run, Tint);
+        _target.ReadPixels(_pixels);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(onTheSecondPage.Page, Is.Not.EqualTo(onTheFirstPage.Page), "the pages of the two letters");
+            Assert.That(_drawer.Report.GlyphsDrawn, Is.EqualTo(run.Length));
+            Assert.That(frame.Batches, Is.EqualTo(run.Length), "one batch each time the page changes");
+            foreach (var box in BoxesOf(run, _face))
+            {
+                Assert.That(TopRowFurthestFromTheTint(box), Is.LessThanOrEqualTo(1), $"the top row of {box}");
+                Assert.That(PixelsChangedIn(box), Is.EqualTo(Area(box)), $"the pixels changed in {box}");
+            }
+        });
+    }
+
     // Laying a frame's text into sprites runs on the frame thread every frame, so it must take no memory
     // at all.
     [Test]
@@ -464,7 +499,7 @@ public class TextDrawerTests
     {
         var glyphs = new LaidOutGlyph[2];
         var text = TextLayout.Of(TwoRealLetters, _realFace, Size, TargetWidth, glyphs);
-        var boxes = BoxesOf(glyphs);
+        var boxes = BoxesOf(glyphs, _realFace);
 
         var report = DrawUntilThePagesHaveTheGlyphs(
             glyphs.Length, () => DrawOneFrame(glyphs, White, font: RealFont));
@@ -490,12 +525,12 @@ public class TextDrawerTests
 
     // Where the layout and the font's own metrics say each glyph's coverage goes, which is where the drawing
     // must put it: the pen and the baseline the layout gave, plus the glyph's bearings, from the origin.
-    private PixelBlock[] BoxesOf(LaidOutGlyph[] glyphs)
+    private static PixelBlock[] BoxesOf(LaidOutGlyph[] glyphs, IFontFace face)
     {
         var boxes = new PixelBlock[glyphs.Length];
         for (var index = 0; index < glyphs.Length; index++)
         {
-            var metrics = _realFace.MetricsOf(glyphs[index].Glyph, Size);
+            var metrics = face.MetricsOf(glyphs[index].Glyph, Size);
             boxes[index] = new PixelBlock(
                 (int)Origin.X + glyphs[index].X + metrics.Left,
                 (int)Origin.Y + glyphs[index].Y + metrics.Top,
