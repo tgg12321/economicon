@@ -1692,3 +1692,19 @@ that put in by hand, 1,089,704 as written.
 
 **Follow-up, not done:** about 390 KB of that is the list of bound texts doubling as it fills, of which about 115 KB is needed. Sizing
 it up front needs a count passed through `ScreenBindings`, which hides the view model's type, so it is more than one line.
+
+## 2026-12-25 - T10: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+Three passes a build, a screen whose 4,760 values are bound to a live view model, built off the frame thread and bound on it:
+
+| Build | Slowest frame (at most 13.9 ms) | Screen open after the request (at most 250 ms) |
+|---|---|---|
+| Development | 9.65, 11.67, 9.25 ms | 200, 186, 199 ms |
+| The one games ship as | 1.64, 2.07, 1.59 ms | 50, 51, 50 ms |
+
+First baseline recorded over five quiet runs (`benchmarks/baselines.jsonl`: one new line a scenario, nothing stored before was changed), and the pass after it exited 0.
+The figures hold for a screen built with `ScreenLibrary.Build` off the frame thread. One opened whole on the frame thread with
+`Open` was 13.92, 12.84 and 11.94 ms in the window before (unbound), so a very big screen should use the split.

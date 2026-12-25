@@ -900,3 +900,10 @@ command set and the guard refused it, which is why no run exists for the heads b
 The pull request's body is `summary.md` as it stood when the request was opened, which still named CI as the
 open verdict. Editing a pull request's body is also outside the allowed set, so the body was left as it is and
 the repository's own `summary.md` carries the green result; the owner sees it on the board and in the diff.
+
+## 2026-12-25 - T9: measured on the quiet PC, still open
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+`presentation:widgets-load`: median 1.006, 1.009, 1.006 ms against 1 ms; 99th 1.44, 1.14, 1.38; maximum 1.81, 1.65, 2.58; 0 bytes. **The median misses by under 1%, so the task stays open and no baseline is recorded.**

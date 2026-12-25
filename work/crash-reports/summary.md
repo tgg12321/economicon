@@ -8,9 +8,11 @@
 
 **Before you merge:**
 - Crash the sample on purpose with its new switch, open the folder, then start it again
-- One small speed check is still open: what crash reporting costs per frame
 
 ## Details
+
+**T10 is done (2026-12-25): measured on the quiet PC, inside every budget; the numbers are the last entry of progress.md. What this
+summary says below about T10 being open is from before that.**
 
 ### What was built
 

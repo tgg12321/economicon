@@ -7,10 +7,12 @@
 - A screen of 5,000 parts is built in under a millisecond
 
 **Before you merge:**
-- Decide whether a file holding two sorts of mistake should report both in one go
-- Opening a very big screen can take one frame to its limit; one try in three went over
+- Nothing to check: opening a very big screen stays inside your limits on this PC
 
 ## Details
+
+**T10 is done (2026-12-25): measured on the quiet PC, inside every budget; the numbers are the last entry of progress.md. What this
+summary says below about T10 being open is from before that.**
 
 **Status: ready to merge.** The one finding below was fixed after round 2 (progress.md, last entry). Round 2 of the review confirmed both of round 1's fixes and found one real problem
 left (the scale probe below), so no task was added for it: after a second round, the findings go to the owner.

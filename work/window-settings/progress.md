@@ -1042,3 +1042,12 @@ Six runs before the maximized pair was added read at most 118.1 ms.
 
 **To run on the quiet PC** (T9 stays open), three times, with nobody at the PC because it opens a window for a few seconds:
 `dotnet run -c Release --project src/Economicon.RenderSmoke -- --host --visible`; read the four `window mode:` lines.
+
+## 2026-12-25 - T9: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+Request to the first right picture at the new size, three visible runs, at most 1,000 ms: borderless fullscreen 20.5, 20.6, 20.5 ms;
+back 19.3, 17.1, 12.3; maximized 21.3, 19.5, 18.5; back 6.8, 6.8, 6.7. The time the display itself adds is not in it. The other two
+budgets were met in the window before (reading a setting 0 bytes; saving one 0.76 ms at most in a frame).

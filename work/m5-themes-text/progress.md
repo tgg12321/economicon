@@ -1275,3 +1275,10 @@ exists yet, and the row exits 1 while its baseline is missing.
 **Both looks share one font file**, Syncopate at 8 and at 14 pixels, until the two-font fix (branch
 `goal/theme-font`) is merged: a widget keeps the face it was made with, so a look naming another font file
 would draw the wrong glyphs. The row therefore does not measure a change of font.
+
+## 2026-12-25 - T10: measured on the quiet PC, still open
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+`presentation:theme-switch`, ten switches a pass: slowest frame 0.906, 0.925, 0.914 ms against 13.9; median 0.22; 99th 0.29 to 0.30. No baseline yet: the second look gets a font file of its own once the two-font fix is on `main`, which changes the scene.

@@ -165,8 +165,8 @@
       "depends": [
         "T9"
       ],
-      "passes": false,
-      "blocked_by": "waits on a quiet window the orchestrator arranges"
+      "passes": true,
+      "blocked_by": null
     },
     {
       "id": "T11",

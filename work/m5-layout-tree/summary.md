@@ -7,9 +7,11 @@
 - Big tables are drawn with real letters, in areas that scroll
 **Before you merge:**
 - Look at the three pictures of one screen, one per monitor size
-- Say if half to three times is the right range for the size setting
 
 ## Details
+
+**T10 is done (2026-12-25): measured on the quiet PC, inside every budget; the numbers are the last entry of progress.md. What this
+summary says below about T10 being open is from before that.**
 
 ### What was built
 

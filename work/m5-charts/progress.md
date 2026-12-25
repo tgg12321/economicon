@@ -1292,3 +1292,10 @@ in `../tradegame-game` with `EngineRoot=C:/Users/Trenton/source/repos/economicon
 with the same variable answering this worktree's path, so it really built against this branch. It matters even
 though that repo references only `Economicon.Core`: it imports `quality/Economicon.props`, which wires the
 analyzers into every project it builds.
+
+## 2026-12-25 - T10: measured on the quiet PC, still open
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+`presentation:chart-load`: median 3.166, 3.165, 3.164 ms against 1 ms; 99th 3.32, 3.25, 3.27 against 6.9; maximum 4.19, 3.77, 3.75 against 13.9; 0 bytes. **The median misses, so the task stays open and no baseline is recorded.**

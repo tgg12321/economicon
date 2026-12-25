@@ -1591,3 +1591,13 @@ printed and not judged: a busy PC moves it by more than the guard could. That a 
 
 **To run on the quiet PC** (T10 stays open), three times:
 `dotnet test tests/Economicon.Host.Tests -c Release --filter "FullyQualifiedName~NextFrame_WithACrashGuardItsMarkerAndItsRing" --logger "console;verbosity=detailed"`.
+
+## 2026-12-25 - T10: measured on the quiet PC, done
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+The guard, its marker and its log ring against the same frames without them, 1,000 frames each, three runs: -0.002, -0.002 and
+0.000 ms at the median and 0.057 to 0.076 ms at the 99th percentile (0.14 ms against 0.065 to 0.09 ms). The report itself was
+timed in the window before: 20 to 33 ms for each kind of thread, against 5 seconds. The presentation bench before and after the
+guard is in that entry too; it never installs a guard, which is why this test exists.
