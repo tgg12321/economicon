@@ -1756,3 +1756,73 @@ the red the full gate found; the change measures that tick's earnings in the run
 - The note the run prints now carries the tick the buy landed on and what a tick earns there. A CI run that
   ever does fire the purse check will say both in the same log, which is what this session had to drive the
   game three times to learn.
+
+## 2026-12-25 - Adversary round 2
+
+**Verdict: SHIP.** Reviewed `3c3adecb`, the branch as it stands. Round 2's remit is round 1's fixes alone, so
+the reviewer swept nothing new; it confirmed each of the three and tried to break each by reverting it. **No
+findings.** All three hold, each with a revert probe that reddens.
+
+**Its own runs.** `scripts/check.ps1` in a throwaway worktree three times: `RED in 193.3s`, then `GREEN in
+84.4s` and `GREEN in 88.8s`. The red is the unnamed "Test host process crashed" under external load that this
+file already records twice (57% of the PC in other programs, no case named, gone in two further runs, and
+nothing in the three fixes touches a host path) - not a finding, and the third entry under RISKS below. Slow
+tiers of what the fixes touch: `IdleGame.Rendering.Tests` Slow in Release 7 of 7 in 1m3s, the headline
+time-away hash equality among them, and `IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn` in
+Release four times green, three of them under 16 busy spinner jobs (15s, 16s, 19s).
+
+**1. Round 1 finding 1 / T12 - confirmed.** A grep for the two state-hash wrappers across the repo leaves only
+`IdleGameRun.cs:348,351` and `TheWorldHeldStill.cs:106,112`: no free-running ask survives anywhere in the idle
+tests, and both private helpers are gone. Putting the old free-running loop back into `HashAt` reddens the
+helper's own probe every time with the gate's old message ("the game ran past the tick the hash was wanted at
+/ Expected: less than 20 / But was: 22"); restored, it passes. The two formerly racy tests ran green three
+times in a row under 16 busy jobs, where round 1 reproduced the race 2 in 5 under 12. The headline test still
+proves what it claims: the live side is one plain step from the same save in a separate process with
+`capSeconds: 0`, `TicksMissed` zero and the tick asserted, against 360 slices of 200 on the caught-up side, so
+the step did not make it trivial.
+
+**2. Round 1 finding 2 / T13 - confirmed.** Four reverts, each reddening a test of its own: removing the stop
+button's `screens.json` entry reddens five cases; removing `StopsTheCatchUpWith` from the run's constructor
+throws out of `GameReadings.StopCatchingUp()`; freezing `SecondsCaughtUp` at nil reddens the progress test, so
+the number really climbs on screen while the catch-up runs, read out of the widget tree an agent sees and
+checked against the report's own `TicksRun`; and putting `_stopped = true` back reddens the finished-catch-up
+case. The *Done when* item is met for a player and for an agent, and nothing of it is written in code.
+
+**3. T14, the driven game's purse check - confirmed, and it keeps its teeth.** Reverting the condition
+reddens the new probe with the full gate's own message. With the fix in, charging a workshop one coin less
+than it shows still fires the check, so an undercharge is caught and not only a free workshop. The allowance
+is one tick's income by construction - `Measure-ATicksEarnings` reads the purse across exactly one
+`world:step`, bounded at 20 steps, over a world `Wait-ForAStill` is holding - so a slow or busy run cannot
+stretch it. The task's claim about the other numbers read across a playing tick checks out by grep:
+`WorkshopsOwned` is written only by `Workshops.Buy` and `Open`, `UpgradeOwned` only by `Upgrades.Buy` and
+`Forget`.
+
+**No weakened check** in `27ba4f6c..HEAD`: no test removed, skipped or loosened, no budget raised, no
+suppression. The two allocation tests kept `Is.Zero` and only gained a warm-up for the new digits, which can
+flake them but cannot hide a regression. The one note the fixes added
+(`.github/idle-control.ps1 : changed (CI)`) has its reason above.
+
+**T10** was re-checked, as the brief asked: nothing in the goal's files claims a measured budget it does not
+have.
+
+**Notes the reviewer raised, none blocking, all recorded as follow-ups rather than tasks** (the goal's own use
+does not reach them, and two are the trade-off A15 already records):
+
+- The purse allowance bounds "charged roughly the cost", not "charged exactly the cost": income arrives as 2
+  coins every fourth tick, so where the measured step earned 2 and the buy tick earns nil, an undercharge of 1
+  or 2 coins out of 17 passes. A15 records the trade-off and the alternatives were worse.
+- The headline hash test takes its comparison tick from the caught-up run itself, so a catch-up that ran the
+  wrong *number* of ticks is caught by the sibling count assertions (`TicksRun == TicksMissed`, the cap test's
+  exact 100), not by the hash. Unchanged by the fix - the old construct compared at the same tick.
+- `HashAt` still has a wall-clock margin: the speed-0 pause must land before the compared tick, about 2
+  seconds of headroom at tick 40 against 50 ms before, which is why the margin was widened from 6 to 40.
+- `screens.json` and `texts.json` gained a UTF-8 BOM in `01a9dcd2`, like the `PublicAPI` files round 1 noted.
+  The packs load and validate, so cosmetic only.
+- `IdleGameRun.Dispose` now gives up on the atlas pages silently after 10 seconds instead of throwing (the
+  orchestrator's busy-PC entry above, not one of the three fixes).
+- The unnamed "Test host process crashed" red under heavy external load has now appeared in three separate
+  sessions and names no case, so it cannot be attributed. If it ever lands on CI it will read as an
+  unexplained red. It is the engine's to chase, not this goal's.
+
+The reviewer did not re-run `-Full` (green in 833.4s on `9c42c7dd`, docs only since); CI runs it on the pull
+request.
