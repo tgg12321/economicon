@@ -4,7 +4,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Economicon.Cli.Tests;
-using Economicon.Session;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.RenderSmoke.Tests;

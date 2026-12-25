@@ -5,7 +5,6 @@ using Economicon.Core;
 using Economicon.Host;
 using Economicon.Platform;
 using Economicon.Render;
-using Economicon.Session;
 
 namespace Economicon.Cli;
 
@@ -134,7 +133,7 @@ internal sealed partial class ServedWorld
 
     // The renderer refuses a side it cannot make a target for, and that refusal names the pixels asked for;
     // this one is for the sizes no renderer could be asked about, which would not survive the narrowing.
-    private static int PixelsOnASide(in ControlRequest request, ServedArgument side, NamespacedId view)
+    private static int PixelsOnASide(in ControlRequest request, ConsoleArgument side, NamespacedId view)
     {
         var pixels = ControlArguments.WholeNumber(request, side);
         return pixels is > 0 and <= int.MaxValue

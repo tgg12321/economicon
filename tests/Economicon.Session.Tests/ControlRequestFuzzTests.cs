@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using CsCheck;
 using Economicon.Core.Tests;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Session.Tests;

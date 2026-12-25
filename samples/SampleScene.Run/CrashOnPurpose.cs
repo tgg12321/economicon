@@ -50,7 +50,7 @@ internal sealed class CrashOnPurpose(string where)
     /// <summary>
     /// The failure itself, marked with the engine thread it came from. The mark is what tells the program's
     /// own catches that this is no refusal of theirs to turn into a message and a code, but a crash
-    /// (<see cref="Program"/>).
+    /// (<c>Program</c>).
     /// </summary>
     public static InvalidOperationException TheFailureOn(string thread, EngineThread kind)
     {

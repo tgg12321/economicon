@@ -17,6 +17,7 @@
       "src/Economicon.Session/Economicon.Session.csproj",
       "src/Economicon.Host/Economicon.Host.csproj",
       "src/Economicon.UI/Economicon.UI.csproj",
+      "src/Economicon.DevTools/Economicon.DevTools.csproj",
       "src/Economicon.Audio/Economicon.Audio.csproj",
       "src/Economicon.Authority/Economicon.Authority.csproj",
       "src/Economicon.HotReload/Economicon.HotReload.csproj",

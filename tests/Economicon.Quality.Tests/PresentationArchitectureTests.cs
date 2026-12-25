@@ -38,6 +38,7 @@ public class PresentationArchitectureTests
         "testmods/TestMod.Presentation",
         "src/Economicon.Host",
         "src/Economicon.UI",
+        "src/Economicon.DevTools",
         "src/Economicon.Audio",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
@@ -53,6 +54,9 @@ public class PresentationArchitectureTests
         ["SampleScene.Run", "TestMod.Presentation"];
 
     private const string ThisAssembly = "Economicon.Quality.Tests";
+
+    // The in-game development tools, named here because the rule below is about what may reach them.
+    private const string TheDevelopmentTools = "Economicon.DevTools";
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
     private static readonly string[] HeadlessProjects =
@@ -148,6 +152,28 @@ public class PresentationArchitectureTests
         Assert.That(
             ProjectsHeldApartFromPresentation().Select(Path.GetFileNameWithoutExtension),
             Contains.Item(holdingTheServer));
+    }
+
+    /// <summary>
+    /// The in-game development tools are their own assembly, which the game's own program adds to the host
+    /// it built: the game host never reaches them, so a release program that leaves that line out loads
+    /// neither the tools nor the key that opens them (work/m5-devtools-console/questions.md, A1). Nothing
+    /// headless and no simulation assembly reaches them either, which the rule above holds every presentation
+    /// project to; this names the tools, so the goal's own layering is one test and not a list entry.
+    /// </summary>
+    [Test]
+    public void TheDevelopmentTools_AreReachedByNoHeadlessOrSimulationProject_AndNotByTheGameHost()
+    {
+        string[] mustNotReachTheTools =
+        [
+            .. ProjectsHeldApartFromPresentation(),
+            "src/Economicon.Host/Economicon.Host.csproj",
+        ];
+
+        Assert.That(
+            mustNotReachTheTools.Select(
+                project => ProjectReferences.ReachedFrom(Path.Combine(Worktree.Root, project))),
+            Has.All.Not.Contains(TheDevelopmentTools));
     }
 
     /// <summary>

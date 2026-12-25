@@ -16,6 +16,11 @@ namespace SampleScene.Run;
 /// <param name="Height">How tall the picture is, in pixels.</param>
 /// <param name="Modded">Whether the sample's data mod is loaded over its base pack.</param>
 /// <param name="Press">Whether the key the packs bind to the scene's recolour is pressed on the last frame.</param>
+/// <param name="OpenTheTools">
+/// Whether the key the tools' own pack binds is pressed, which opens the engine's development tools over the
+/// scene and leaves them open. A release build of the program composes none, so a run of one that asks for
+/// them reports that it holds none and draws the scene alone.
+/// </param>
 /// <param name="Control">
 /// The run folder a control client finds this run through, or null for no control at all: nothing is
 /// listened on, written or started unless the line names one.
@@ -39,6 +44,7 @@ internal sealed record SampleSceneArguments(
     int Height,
     bool Modded,
     bool Press,
+    bool OpenTheTools = false,
     string? Control = null,
     bool Window = false,
     string? Reports = null,
@@ -49,7 +55,7 @@ internal sealed record SampleSceneArguments(
     public const string Usage =
         "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
         + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
-        + " [--variant base|modded] [--press] [--sound]"
+        + " [--variant base|modded] [--press] [--open-the-tools] [--sound]"
         + " [--reports <folder> [--crash frame|simulation|job-worker]]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
@@ -110,7 +116,7 @@ internal sealed record SampleSceneArguments(
             args = args[2..];
         }
 
-        if (WhatTheLineAsksForTogether(arguments) is { } wrong)
+        if (WhatIsWrongWithTheWholeLine(arguments) is { } wrong)
         {
             error = $"{wrong} {Usage}";
             return null;
@@ -120,9 +126,17 @@ internal sealed record SampleSceneArguments(
         return arguments;
     }
 
-    // What is wrong with the options read together, or null where they go together.
-    private static string? WhatTheLineAsksForTogether(SampleSceneArguments arguments)
+    // What no single option can be wrong about: the ways of running the sample are one each, and two of the
+    // options ask for input that cannot both reach the run.
+    private static string? WhatIsWrongWithTheWholeLine(SampleSceneArguments arguments)
     {
+        // The open tools hold the whole keyboard, so the key the scene is bound to would never reach it and
+        // the run would wait out its patience for a tick that was never scheduled.
+        if (arguments.Press && arguments.OpenTheTools)
+        {
+            return "A run presses the scene's own key with --press or opens the tools with --open-the-tools, not both.";
+        }
+
         if (arguments.Capture is not null && arguments.Control is not null)
         {
             return "A run writes a picture with --capture or serves control with --control, not both.";
@@ -152,6 +166,9 @@ internal sealed record SampleSceneArguments(
                 return true;
             case "--press":
                 arguments = arguments with { Press = true };
+                return true;
+            case "--open-the-tools":
+                arguments = arguments with { OpenTheTools = true };
                 return true;
             case "--sound":
                 arguments = arguments with { Sound = true };
