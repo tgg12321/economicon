@@ -31,4 +31,7 @@ public enum StateQueryShape
 
     /// <summary>One inspector view's rows, as the module that registered it writes them.</summary>
     View,
+
+    /// <summary>Every metric series the world holds, with how much history each of them holds.</summary>
+    Metrics,
 }

@@ -29,7 +29,7 @@ public static class WorldState
     {
         ArgumentNullException.ThrowIfNull(world);
         if (query.Shape is StateQueryShape.Entity or StateQueryShape.Series
-            or StateQueryShape.Def or StateQueryShape.Ids
+            or StateQueryShape.Def or StateQueryShape.Ids or StateQueryShape.Metrics
             or StateQueryShape.Views or StateQueryShape.View)
         {
             throw new ArgumentException(

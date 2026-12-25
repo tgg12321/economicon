@@ -47,36 +47,9 @@ public static partial class WorldStateJson
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(output);
 
-        // The shapes that are of no one store: the sampler's series, the content's defs and ID table, the
-        // modules' inspector views, and an entity, which is every component it is in.
-        switch (query.Shape)
+        if (WrittenOfNoOneStore(world, query, page, output, asText))
         {
-            case StateQueryShape.Series:
-                WriteTheSamplesOf(world, query, page, output);
-
-                return;
-            case StateQueryShape.Def:
-                WriteTheFieldsOfTheDef(world, query, page, output);
-
-                return;
-            case StateQueryShape.Ids:
-                WriteTheIdTable(world, query, page, output);
-
-                return;
-            case StateQueryShape.Views:
-                WriteTheInspectorViews(world, query, page, output);
-
-                return;
-            case StateQueryShape.View:
-                WriteTheRowsOfTheInspectorView(world, query, page, output);
-
-                return;
-            case StateQueryShape.Entity:
-                WriteTheComponentsOf(world, TheLiveEntityOf(world, query), query, page, output, asText);
-
-                return;
-            default:
-                break;
+            return;
         }
 
         // The same answer to "what reads this" a scenario claim and a watch get, so all three refuse a query
@@ -91,6 +64,42 @@ public static partial class WorldStateJson
         }
 
         WriteTheRowsOf((TableStore)store, query, page, output, asText);
+    }
+
+    // The shapes that are of no one store: the sampler's series and its listing, the content's defs and ID
+    // table, the modules' inspector views, and an entity, which is every component it is in. Answers whether
+    // the query was one of them and has been written.
+    private static bool WrittenOfNoOneStore(
+        World world, StateQuery query, StatePage page, Stream output, DecimalNumberText? asText)
+    {
+        switch (query.Shape)
+        {
+            case StateQueryShape.Series:
+                WriteTheSamplesOf(world, query, page, output);
+                break;
+            case StateQueryShape.Metrics:
+                WriteTheMetricSeriesOf(world, query, page, output);
+                break;
+            case StateQueryShape.Def:
+                WriteTheFieldsOfTheDef(world, query, page, output);
+                break;
+            case StateQueryShape.Ids:
+                WriteTheIdTable(world, query, page, output);
+                break;
+            case StateQueryShape.Views:
+                WriteTheInspectorViews(world, query, page, output);
+                break;
+            case StateQueryShape.View:
+                WriteTheRowsOfTheInspectorView(world, query, page, output);
+                break;
+            case StateQueryShape.Entity:
+                WriteTheComponentsOf(world, TheLiveEntityOf(world, query), query, page, output, asText);
+                break;
+            default:
+                return false;
+        }
+
+        return true;
     }
 
     private static void WriteTheRowsOf(
@@ -321,6 +330,7 @@ public static partial class WorldStateJson
         StateQueryShape.Series => "series",
         StateQueryShape.Def => "def",
         StateQueryShape.Ids => "ids",
+        StateQueryShape.Metrics => "metrics",
         StateQueryShape.Views => "views",
         StateQueryShape.View => "view",
         _ => "field",

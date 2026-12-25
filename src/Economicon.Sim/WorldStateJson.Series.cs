@@ -35,6 +35,34 @@ public static partial class WorldStateJson
         writer.WriteEndObject();
     }
 
+    // Every series the world's modules registered, by the name the instrument was created under, in the
+    // order they were created. How long a history there is to read is said once, not per series: the
+    // sampler holds the same ticks for every series, so every one of them has that many samples.
+    private static void WriteTheMetricSeriesOf(World world, StateQuery query, StatePage page, Stream output)
+    {
+        var sampler = world.Metrics;
+        var total = sampler.SeriesCount;
+        var pageEnd = ThePageEndAmong(total, page, "The world's metric series", "series");
+
+        using var writer = new Utf8JsonWriter(output);
+        writer.WriteStartObject();
+        WriteTheQuery(writer, query);
+        writer.WriteNumber("total", total);
+        writer.WriteNumber("from", page.From);
+        writer.WriteNumber("samples", sampler.HistoryLength);
+        writer.WriteStartArray("metrics");
+        for (var series = page.From; series < pageEnd; series++)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("series", sampler.GetSeriesName(series));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        WriteTheNext(writer, pageEnd, total);
+        writer.WriteEndObject();
+    }
+
     // A sample of one tick carries that tick and the value it was sampled at. A merged one is the samples
     // over a span of ticks and has no one value of its own, so it carries the span and what those samples
     // came to instead: a reader tells the two apart by which names the object holds.

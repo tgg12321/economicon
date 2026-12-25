@@ -30,6 +30,7 @@ public class StateQueryTests
         "metric/pack:name",
         "def/pack:name",
         "ids",
+        "metrics",
         "views",
         "view/pack:name",
     ];
@@ -44,6 +45,7 @@ public class StateQueryTests
     private const string OneMetricSeries = "metric/engine:tick-count";
     private const string OneDef = "def/testmod:iron";
     private const string TheIdTable = "ids";
+    private const string EveryMetricSeries = "metrics";
     private const string EveryInspectorView = "views";
     private const string OneInspectorView = "view/testmod:catalogue";
 
@@ -56,6 +58,7 @@ public class StateQueryTests
     [TestCase(OneMetricSeries, StateQueryShape.Series)]
     [TestCase(OneDef, StateQueryShape.Def)]
     [TestCase(TheIdTable, StateQueryShape.Ids)]
+    [TestCase(EveryMetricSeries, StateQueryShape.Metrics)]
     [TestCase(EveryInspectorView, StateQueryShape.Views)]
     [TestCase(OneInspectorView, StateQueryShape.View)]
     public void ReasonItIsNotAQuery_OfAShapeOfTheForm_IsNoReason_AndTheQueryIsOfThatShape(
@@ -81,6 +84,7 @@ public class StateQueryTests
     [TestCase(OneMetricSeries)]
     [TestCase(OneDef)]
     [TestCase(TheIdTable)]
+    [TestCase(EveryMetricSeries)]
     [TestCase(EveryInspectorView)]
     [TestCase(OneInspectorView)]
     public void ToString_OfEveryShapeOfTheForm_IsTheTextItWasWrittenIn(string text)
@@ -199,6 +203,7 @@ public class StateQueryTests
     [TestCase("def", "def", TestName = "ReasonItIsNotAQuery_OfTheWordDefOnItsOwn_NamesTheDefForm")]
     [TestCase("def/testmod:iron/0", "def", TestName = "ReasonItIsNotAQuery_OfADefWithAnExtraPart_NamesTheDefForm")]
     [TestCase("ids/engine:content", "ids", TestName = "ReasonItIsNotAQuery_OfTheIdTableWithAnExtraPart_NamesTheIdsForm")]
+    [TestCase("metrics/engine:ticks", "metrics", TestName = "ReasonItIsNotAQuery_OfTheMetricListWithAnExtraPart_NamesTheMetricsForm")]
     [TestCase("views/testmod:catalogue", "views", TestName = "ReasonItIsNotAQuery_OfTheViewListWithAnExtraPart_NamesTheViewsForm")]
     [TestCase("view", "view", TestName = "ReasonItIsNotAQuery_OfTheWordViewOnItsOwn_NamesTheViewForm")]
     [TestCase("view/catalogue", "view", "'pack:name'", TestName = "ReasonItIsNotAQuery_OfAnInspectorViewThatIsNoId_NamesTheForm")]

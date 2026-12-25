@@ -31,6 +31,9 @@ public readonly record struct StateQuery
     /// <summary>The shape that names the whole ID table, which is the word on its own.</summary>
     public const string IdsForm = IdsKind;
 
+    /// <summary>The shape that names every metric series the world holds, which is the word on its own.</summary>
+    public const string MetricsForm = MetricsKind;
+
     /// <summary>The shape that names every inspector view the world holds, which is the word on its own.</summary>
     public const string ViewsForm = ViewsKind;
 
@@ -40,6 +43,8 @@ public readonly record struct StateQuery
     // The words that make a first part a kind and not a store. No pack ID can be mistaken for one, since an
     // ID holds a colon and these do not: a pack really called "metric" still names its own stores.
     private const string SeriesKind = "metric";
+
+    private const string MetricsKind = "metrics";
 
     private const string DefKind = "def";
 
@@ -80,6 +85,7 @@ public readonly record struct StateQuery
         SeriesForm,
         DefForm,
         IdsForm,
+        MetricsForm,
         ViewsForm,
         ViewForm,
     ];
@@ -169,6 +175,7 @@ public readonly record struct StateQuery
             SeriesKind => ASeries(parts, out query),
             DefKind => ADef(parts, out query),
             IdsKind => TheIdTable(parts, out query),
+            MetricsKind => EveryMetricSeries(parts, out query),
             ViewsKind => EveryInspectorView(parts, out query),
             ViewKind => AnInspectorView(parts, out query),
             _ => parts[0].Contains(ReuseMark, StringComparison.Ordinal)
@@ -188,6 +195,7 @@ public readonly record struct StateQuery
         StateQueryShape.Series => FormattableString.Invariant($"{SeriesKind}{Separator}{Id}"),
         StateQueryShape.Def => FormattableString.Invariant($"{DefKind}{Separator}{Id}"),
         StateQueryShape.Ids => IdsKind,
+        StateQueryShape.Metrics => MetricsKind,
         StateQueryShape.Views => ViewsKind,
         StateQueryShape.View => FormattableString.Invariant($"{ViewKind}{Separator}{Id}"),
         _ => Entity.HasValue
@@ -234,6 +242,20 @@ public readonly record struct StateQuery
 
     // The views of the world it is asked of, so the word names them on its own: which views a world has is
     // what a reader asks before it asks for the rows of one.
+    // metrics and nothing else: the listing is of every series the world holds, so there is nothing of one
+    // series to name after it.
+    private static string? EveryMetricSeries(string[] parts, out StateQuery query)
+    {
+        query = default;
+        if (parts.Length != 1)
+        {
+            return $"'{MetricsKind}' names every metric series, '{MetricsForm}', and nothing more";
+        }
+
+        query = new StateQuery(StateQueryShape.Metrics, default, 0, null, 0);
+        return null;
+    }
+
     private static string? EveryInspectorView(string[] parts, out StateQuery query)
     {
         query = default;

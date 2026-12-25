@@ -116,6 +116,12 @@ public class WorldStateJsonTests
         {"query":"1#1","shape":"entity","entity":"1#1","total":2,"from":0,"components":[{"store":"test:cargo","columns":["long","Fixed64","ContentRef","EntityId"],"values":[3,3.5000000000,-1,"0#1"]},{"store":"test:coin","columns":["long"],"values":[7]}],"next":null}
         """;
 
+    // Every series of the world the ledger is in: the module's own and the three the engine registers, in
+    // the order the instruments were created, with the samples each of them holds said once.
+    private const string EveryMetricSeries = """
+        {"query":"metrics","shape":"metrics","total":4,"from":0,"samples":2,"metrics":[{"series":"test:hauls"},{"series":"engine:commands.applied"},{"series":"engine:commands.rejected"},{"series":"engine:events.published"}],"next":null}
+        """;
+
     private const string TheHauls = """
         {"query":"metric/test:hauls","shape":"series","series":"test:hauls","total":2,"from":0,"samples":[{"tick":0,"value":1},{"tick":1,"value":2}],"next":null}
         """;
@@ -432,6 +438,36 @@ public class WorldStateJsonTests
         var world = ALedgerOf(host, Rows);
 
         Assert.That(JsonOf(world, "metric/" + Hauls, Limits.FirstPage), Is.EqualTo(TheHauls));
+    }
+
+    // goal.md, Plots: a reader has to know which series there are before it can plot one, and the listing is
+    // read at a tick boundary like every other answer. The engine's own series and a module's stand in it
+    // side by side, in the order the instruments were created.
+    [Test]
+    public void Write_EveryMetricSeriesOfAWorld_ListsThemWithHowLongAHistoryEachHolds()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        Assert.That(
+            JsonOf(world, "metrics", StatePage.Of(Limits, from: 0, limit: 8)),
+            Is.EqualTo(EveryMetricSeries));
+    }
+
+    [Test]
+    public void Write_ACallersOwnLimitOnTheMetricSeriesListing_WritesThatManyAndTheOneToAskNextFor()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        using var page = JsonDocument.Parse(
+            JsonOf(world, "metrics", StatePage.Of(Limits, from: 0, limit: 1)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.RootElement.GetProperty("metrics").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(page.RootElement.GetProperty("next").GetInt32(), Is.EqualTo(1));
+        });
     }
 
     [Test]

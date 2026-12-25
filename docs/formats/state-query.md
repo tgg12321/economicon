@@ -1,9 +1,9 @@
 # The state query
 
 A state query is one line of text that names state of a world: a whole store, one row of it, one field of
-one row, one entity in every component it is in, one metric series, one def of the content the world was
-built from, the table of every dense ID the run gave out, or the inspector views the world's modules
-registered and the rows of one. Every verb that reads state is given
+one row, one entity in every component it is in, one metric series or every one the world holds, one def of the
+content the world was built from, the table of every dense ID the run gave out, or the inspector views the
+world's modules registered and the rows of one. Every verb that reads state is given
 one of these, and a scenario file's claims are written in the same text (`docs/formats/scenario-file.md`), so
 one text means the same state wherever it is written down.
 
@@ -24,6 +24,7 @@ appear in an ID: what a part is never depends on what a store is called.
 | `metric/pack:name` | One metric series, over the ticks that were sampled. |
 | `def/pack:name` | One def of the world's content, every field of it. |
 | `ids` | The whole ID table: every dense ID the run gave, and the `pack:name` it stands for. |
+| `metrics` | Every metric series the world holds, with how long a history each of them holds. |
 | `views` | Every inspector view the world's modules registered, with the title of each. |
 | `view/pack:name` | One inspector view's rows, as the module that registered it writes them. |
 
@@ -48,6 +49,9 @@ reads the forms off the binary it is about to run.
 - **A def** is named after `def/`, by the `pack:name` it was loaded under, the same ID a mod patches it by.
   `def` is a word, not an ID, as `metric` is, and nothing follows the def: its fields are named by the path
   they have in the def, not by a number, so they are in the answer rather than in the query.
+- **Every metric series** is the word `metrics` on its own, the plural of the word one series is named
+  after: a reader asks which series there are before it asks for the samples of one, as it does with the
+  inspector views below.
 - **The ID table** is the word `ids` on its own. It is of the whole run, not of one store or one pack, so it
   takes no second part.
 - **The inspector views** are the word `views` on its own, as the ID table is: a reader asks which views the
@@ -58,8 +62,8 @@ reads the forms off the binary it is about to run.
 ## The answers
 
 Every answer is one JSON object, bounded: it never holds a whole store, every component of an entity or a
-whole series. It opens with `query`, the text that was asked, and `shape`, which of the eleven forms it
-was read as (`store`, `row`, `field`, `entity`, `series`, `def`, `ids`, `views`, `view`). A listing then carries `total`,
+whole series. It opens with `query`, the text that was asked, and `shape`, which of the twelve forms it
+was read as (`store`, `row`, `field`, `entity`, `series`, `metrics`, `def`, `ids`, `views`, `view`). A listing then carries `total`,
 `from` where the page started, its rows under their own name, and `next`, where the next page starts, or
 null when the page reached the end. What a page may hold comes from the host's limits, not from the query.
 
@@ -71,6 +75,7 @@ null when the page reached the end. What a page may hold comes from the host's l
 | `entity` | `entity`, then `components`, a page of them, each with its `store`, its `columns` and its `values`. |
 | `series` | `series`, then `samples`, a page of them: a sample of one tick carries that `tick` and its `value`, a merged one the `firstTick` and `lastTick` it spans with the `least`, `greatest` and `average` sampled over them. |
 | `def` | `def`, its `slot`, then `fields`, a page of them, each a `path`, a `kind`, a `value` and the `pack` that value was written in. |
+| `metrics` | `samples`, how long a history each series holds, then `metrics`, a page of them, each the `series` it is named by. |
 | `ids` | `ids`, a page of entries, each a `section`, the `dense` number inside it and the `name` it stands for. |
 | `views` | `views`, a page of them, each the `view` it is named by and its `title`. |
 | `view` | `view`, its `title`, then `rows`, a page of them, each a `label` and a `value`. |
@@ -168,6 +173,7 @@ message names the part that is wrong and the form that was expected. Examples, a
 - `metric` - `'metric' names a metric series, 'metric/pack:name', and nothing more`
 - `def/iron` - `its def 'iron' must be a 'pack:name' ID: ...`
 - `ids/engine:content` - `'ids' names the whole ID table, 'ids', and nothing more`
+- `metrics/engine:ticks` - `'metrics' names every metric series, 'metrics', and nothing more`
 - `views/engine:tunables` - `'views' names every inspector view, 'views', and nothing more`
 - `view` - `'view' names one inspector view, 'view/pack:name', and nothing more`
 
