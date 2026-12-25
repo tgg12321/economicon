@@ -1962,7 +1962,9 @@ proof: before it, `NextFrame_WhenTheWindowLosesTheFocusWhileAWidgetIsHeld_LandsN
 `Expected: -1, But was: 1` - alt-tabbing while holding a button ran what the button was bound to.
 
 **Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **`GREEN in 265.6s`** (build 157.4s, fast tests
-98.8s, guard scan 9.1s). `dotnet test tests/IdleGame.Rendering.Tests` (fast and slow): **74 of 74**.
+98.8s, guard scan 9.1s). `pwsh -NoProfile -File scripts/check.ps1 -Full` (acceptance 8, and run here because
+the goal changed what the graphics card draws): **`GREEN in 1,044.0s`** (Release build 111.4s, all tests
+925.3s, guard scan 7.3s). `dotnet test tests/IdleGame.Rendering.Tests` (fast and slow): **74 of 74**.
 `dotnet test tests/Economicon.Host.Tests`: **184 of 184**. `dotnet test tests/Economicon.UI.Tests`:
 **1753 of 1753**. `dotnet test tests/IdleGame.Run.Tests --filter IdleGameArgumentsTests`: **29 of 29**.
 The tests that carry the task: `Play_FromANewGameToTheFirstRestart_ByThePointerAlone` and
