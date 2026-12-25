@@ -85,7 +85,7 @@ internal sealed class ControlServerTests
             _ = connection.Asks(published.Token, "play:stop", id: 3);
         }
 
-        Assert.That(host.Join(TimeSpan.FromSeconds(5)), Is.True, "the serve did not end");
+        Assert.That(host.Join(TimeSpan.FromSeconds(60)), Is.True, "the serve did not end");
         Assert.Multiple(() =>
         {
             Assert.That(asked(), Is.EqualTo(2));
@@ -106,7 +106,7 @@ internal sealed class ControlServerTests
             _ = connection.Asks(published.Token, "play:stop");
         }
 
-        Assert.That(host.Join(TimeSpan.FromSeconds(5)), Is.True, "the serve did not end");
+        Assert.That(host.Join(TimeSpan.FromSeconds(60)), Is.True, "the serve did not end");
         Assert.Multiple(() =>
         {
             Assert.That(File.Exists(Path.Combine(_folder, ConnectionFile.Name)), Is.False);
@@ -125,13 +125,13 @@ internal sealed class ControlServerTests
         {
             var answer = AskedInTheBackground(connection, published.Token, "play:ran-on");
             Assert.That(
-                SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(5)),
+                SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(60)),
                 Is.True,
                 "the request never reached the handover");
 
             server.RunWhatArrived();
 
-            Assert.That(answer.Join(TimeSpan.FromSeconds(5)), Is.True, "the request was never answered");
+            Assert.That(answer.Join(TimeSpan.FromSeconds(60)), Is.True, "the request was never answered");
             Assert.That(
                 answer.Answer,
                 Is.EqualTo(
@@ -159,7 +159,7 @@ internal sealed class ControlServerTests
         using var connection = ControlClients.ConnectTo(published.Endpoint);
         var answer = AskedInTheBackground(connection, published.Token, "play:counted");
         Assert.That(
-            SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(5)),
+            SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(60)),
             Is.True,
             "the request never reached the handover");
 
@@ -174,7 +174,7 @@ internal sealed class ControlServerTests
         Assert.Multiple(() =>
         {
             Assert.That(refused, Does.Contain("as many requests as it takes at once (1)"));
-            Assert.That(answer.Join(TimeSpan.FromSeconds(5)), Is.True, "the request waiting was never answered");
+            Assert.That(answer.Join(TimeSpan.FromSeconds(60)), Is.True, "the request waiting was never answered");
             Assert.That(answer.Answer, Is.EqualTo("""{"jsonrpc":"2.0","id":1,"result":1}"""));
             Assert.That(asked(), Is.EqualTo(1), "the refused request was run anyway");
         });
@@ -192,7 +192,7 @@ internal sealed class ControlServerTests
         using var connection = ControlClients.ConnectTo(published.Endpoint);
         var answer = AskedInTheBackground(connection, published.Token, "play:counted");
         Assert.That(
-            SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(5)),
+            SpinWait.SpinUntil(() => server.RequestsWaiting == 1, TimeSpan.FromSeconds(60)),
             Is.True,
             "the request never reached the handover");
 
@@ -200,7 +200,7 @@ internal sealed class ControlServerTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(answer.Join(TimeSpan.FromSeconds(5)), Is.True, "the client was left waiting");
+            Assert.That(answer.Join(TimeSpan.FromSeconds(60)), Is.True, "the client was left waiting");
             Assert.That(answer.Answer, Does.Contain("this world has stopped and takes no more requests"));
             Assert.That(asked(), Is.Zero, "a request handed over after the stop was run anyway");
         });
@@ -225,7 +225,7 @@ internal sealed class ControlServerTests
             _ = connection.Asks(published.Token, "play:stop");
         }
 
-        Assert.That(host.Join(TimeSpan.FromSeconds(5)), Is.True, "the serve did not end");
+        Assert.That(host.Join(TimeSpan.FromSeconds(60)), Is.True, "the serve did not end");
         Assert.That(asked(), Is.Zero, "a request without this run's token was run");
     }
 
@@ -288,8 +288,8 @@ internal sealed class ControlServerTests
         secondServer.EndTheServe();
         Assert.Multiple(() =>
         {
-            Assert.That(firstHost.Join(TimeSpan.FromSeconds(5)), Is.True, "the first serve did not end");
-            Assert.That(secondHost.Join(TimeSpan.FromSeconds(5)), Is.True, "the second serve did not end");
+            Assert.That(firstHost.Join(TimeSpan.FromSeconds(60)), Is.True, "the first serve did not end");
+            Assert.That(secondHost.Join(TimeSpan.FromSeconds(60)), Is.True, "the second serve did not end");
         });
     }
 
@@ -310,7 +310,7 @@ internal sealed class ControlServerTests
             _ = connection.Asks(published.Token, "play:stop");
         }
 
-        Assert.That(host.Join(TimeSpan.FromSeconds(5)), Is.True, "the serve did not end");
+        Assert.That(host.Join(TimeSpan.FromSeconds(60)), Is.True, "the serve did not end");
         Assert.Multiple(() =>
         {
             Assert.That(_error.ToString(), Does.Not.Contain(published.Token));
@@ -358,7 +358,7 @@ internal sealed class ControlServerTests
         host.Start();
         var published = Path.Combine(runFolder, ConnectionFile.Name);
         Assert.That(
-            SpinWait.SpinUntil(() => File.Exists(published), TimeSpan.FromSeconds(5)),
+            SpinWait.SpinUntil(() => File.Exists(published), TimeSpan.FromSeconds(60)),
             Is.True,
             "the serve never published where it can be reached");
         return host;

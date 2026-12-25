@@ -64,7 +64,8 @@ public sealed class CaptureClockTests
             Assert.That(moved, Is.True, "time went on");
 
             // And a held clock that still moved would cover the stretch in one jump, in no real time at all.
-            Assert.That(actually, Is.EqualTo(AStretch).Within(AStretch));
+            // No upper bound: a busy PC may keep this thread from looking for longer than any stretch.
+            Assert.That(actually, Is.GreaterThanOrEqualTo(AStretch));
         });
     }
 

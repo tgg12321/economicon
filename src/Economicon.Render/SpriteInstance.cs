@@ -31,22 +31,26 @@ internal struct SpriteInstance
     private byte _blue;
     private byte _alpha;
 
-    /// <summary>The record for one sprite of a texture, whose size turns its texels into texture coordinates.</summary>
-    internal static SpriteInstance Of(in Sprite sprite, Texture texture) => new()
+    /// <summary>
+    /// Becomes the record for one sprite of a texture, whose size turns its texels into texture coordinates.
+    /// Written where it is kept rather than built and copied there: over the 22,000 sprites of widgets-load that
+    /// takes 0.52 ms of queueing against 0.54 (work/m5-widgets/progress.md, 2026-12-25).
+    /// </summary>
+    internal void Take(in Sprite sprite, Texture texture)
     {
-        _left = sprite.Position.X,
-        _top = sprite.Position.Y,
-        _width = sprite.Size.X,
-        _height = sprite.Size.Y,
-        _texCoordLeft = sprite.Source.Left * texture.TexelsAcross,
-        _texCoordTop = sprite.Source.Top * texture.TexelsDown,
-        _texCoordRight = (sprite.Source.Left + sprite.Source.Width) * texture.TexelsAcross,
-        _texCoordBottom = (sprite.Source.Top + sprite.Source.Height) * texture.TexelsDown,
-        _red = sprite.Tint.Red,
-        _green = sprite.Tint.Green,
-        _blue = sprite.Tint.Blue,
-        _alpha = sprite.Tint.Alpha,
-    };
+        _left = sprite.Position.X;
+        _top = sprite.Position.Y;
+        _width = sprite.Size.X;
+        _height = sprite.Size.Y;
+        _texCoordLeft = sprite.Source.Left * texture.TexelsAcross;
+        _texCoordTop = sprite.Source.Top * texture.TexelsDown;
+        _texCoordRight = (sprite.Source.Left + sprite.Source.Width) * texture.TexelsAcross;
+        _texCoordBottom = (sprite.Source.Top + sprite.Source.Height) * texture.TexelsDown;
+        _red = sprite.Tint.Red;
+        _green = sprite.Tint.Green;
+        _blue = sprite.Tint.Blue;
+        _alpha = sprite.Tint.Alpha;
+    }
 
     /// <summary>
     /// The record for one sprite cut to a clip's edges, which the caller has judged to cross it: the part

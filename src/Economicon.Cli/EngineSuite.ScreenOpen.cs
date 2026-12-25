@@ -40,8 +40,8 @@ public sealed partial class EngineSuite
             time => StartScreenOpen(
                 time, widgets, size, warmUpFrames, measuredFrames, sortEveryFrames, folder))
         {
-            // The frame that builds the screen allocates it - the widget state of 5,000 widgets and the tree's
-            // own arrays - and the reading thread allocates the defs it parses. Every frame after it allocates
+            // The reading thread allocates the defs it parses and the widgets it builds, and the frame that
+            // binds them the room for the values they then show. Every frame after it allocates
             // nothing, which the engine's own allocation test proves (ScreenBindingAllocationTests).
             MayAllocate = true,
             Produced = () => _screenOpen?.Produced ?? "no pass",

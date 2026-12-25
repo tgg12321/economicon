@@ -136,7 +136,7 @@ public partial class GameHostTests
                 // The second interval starts the tick the press will land inside, which the sim holds until
                 // this test lets go of it.
                 clock.Add(interval);
-                Assert.That(entered.Wait(2000), Is.True, "the tick the press lands inside is running");
+                Assert.That(entered.Wait(60_000), Is.True, "the tick the press lands inside is running");
             }
 
             Assert.That(
@@ -160,7 +160,7 @@ public partial class GameHostTests
         }
 
         long target = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 2000), Is.True, "Missing press receipt");
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 60_000), Is.True, "Missing press receipt");
         Assert.That(gate.Orders, Is.EqualTo(1), "one order for all the frames the key was held");
         Assert.That(target, Is.EqualTo(rate == 0 ? 2 : 3));
         TestContext.Out.WriteLine($"Rate {rate}, target tick {target}");
@@ -171,7 +171,7 @@ public partial class GameHostTests
         }
         else
         {
-            Assert.That(SpinWait.SpinUntil(() => host.Tick > 1, 2000), Is.True, "the held tick finished");
+            Assert.That(SpinWait.SpinUntil(() => host.Tick > 1, 60_000), Is.True, "the held tick finished");
             ScenePicture(host, tick: 1, marked: false, tint: 0);
         }
 

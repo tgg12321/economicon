@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A key for each order a player gives the game, so the whole game is playable from the keyboard without
+// first reaching a button. The action each names is the game's own command, which the program maps to a
+// command once its simulation has started, so a press here and a click on the button bound to the same
+// action give one order with one payload.
+//
+// These are the keys the settings screen lets a player move: a player's own key acts over every key named
+// here, and putting the binding back gives this file's key back (work/m7-idle-game/plan.json, T8).
+[
+  { "type": "engine:input-binding", "id": "idle.keys:sell",
+    "action": "idle:sell", "device": "keyboard", "input": "S" },
+  { "type": "engine:input-binding", "id": "idle.keys:switch-auto-sell",
+    "action": "idle:switch-auto-sell", "device": "keyboard", "input": "A" },
+  { "type": "engine:input-binding", "id": "idle.keys:buy-workshop",
+    "action": "idle:buy-workshop", "device": "keyboard", "input": "B" },
+  { "type": "engine:input-binding", "id": "idle.keys:buy-upgrade",
+    "action": "idle:buy-upgrade", "device": "keyboard", "input": "U" },
+  { "type": "engine:input-binding", "id": "idle.keys:restart",
+    "action": "idle:restart", "device": "keyboard", "input": "R" }
+]

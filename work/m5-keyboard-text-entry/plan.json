@@ -166,8 +166,8 @@
       "depends": [
         "T9"
       ],
-      "passes": false,
-      "blocked_by": "Held by goal.md, *Performance*: waits on the owner lifting the pause on heavy performance work and on m4-frame-bench reaching main. Never counted as passed; the goal merges with these listed as open measurements."
+      "passes": true,
+      "blocked_by": null
     },
     {
       "id": "T11",

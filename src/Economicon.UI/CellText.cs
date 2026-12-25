@@ -29,9 +29,13 @@ internal sealed class CellText
     /// <summary>What a slot of rows holds before any row has been read into it.</summary>
     private const int NoRow = -1;
 
+    /// <summary>The width of a slot whose text has to be laid out again, whatever characters it holds.</summary>
+    private const int NotLaidOut = -1;
+
     private readonly RowSource _rows;
-    private readonly IFontFace _face;
+    private readonly IFontFace _ownFace;
     private readonly int _ownPixelSize;
+    private IFontFace _face;
     private int _pixelSize;
     private readonly int _columns;
 
@@ -59,6 +63,7 @@ internal sealed class CellText
     internal CellText(RowSource rows, IFontFace face, int pixelSize)
     {
         _rows = rows;
+        _ownFace = face;
         _face = face;
         _ownPixelSize = pixelSize;
         _pixelSize = pixelSize;
@@ -72,19 +77,24 @@ internal sealed class CellText
     /// <summary>The pixel size the glyphs were laid out at, which whoever draws them looks them up by.</summary>
     internal int PixelSize => _pixelSize;
 
+    /// <summary>The size they are laid out at where no style sets one.</summary>
+    internal int OwnPixelSize => _ownPixelSize;
+
     /// <summary>
-    /// Lays the cells out at that size, or at the table's own where a style sets none, and answers whether
-    /// the size moved, which is when every cell has to be read again.
+    /// Lays the cells out at that size and in that face, or at the table's own where there is none, and
+    /// answers whether either moved, which is when every cell has to be read again.
     /// </summary>
-    internal bool DrawAt(int? pixelSize)
+    internal bool DrawAt(int? pixelSize, IFontFace? face)
     {
         var size = pixelSize ?? _ownPixelSize;
-        if (size == _pixelSize)
+        var drawnIn = face ?? _ownFace;
+        if (size == _pixelSize && ReferenceEquals(drawnIn, _face))
         {
             return false;
         }
 
         _pixelSize = size;
+        _face = drawnIn;
         Ascent = _face.Metrics(size).Ascent;
         return true;
     }
@@ -131,8 +141,10 @@ internal sealed class CellText
     {
         _slotRows.AsSpan().Fill(NoRow);
 
-        // No run of characters is of a length below zero, so every cell's text comes out other than its slot's.
-        _lengths.AsSpan().Fill(-1);
+        // No text is of a width below zero, so this marks a slot whose glyphs have to be laid out again. The
+        // characters stay readable meanwhile: a switch of the look reads what the cells of a table still show,
+        // and a table in a tab the player left may wait long for its next layout.
+        _widths.AsSpan().Fill(NotLaidOut);
     }
 
     /// <summary>Starts a layout: what it rebuilt is counted and stamped from here.</summary>
@@ -173,7 +185,9 @@ internal sealed class CellText
         var slot = SlotOf(position, column);
         var length = Written(_rows, row, column, _scratch);
         var characters = _characters.AsSpan(slot * CharactersPerCell, CharactersPerCell);
-        if (length == _lengths[slot] && _scratch.AsSpan(0, length).SequenceEqual(characters[..length]))
+        if (_widths[slot] != NotLaidOut
+            && length == _lengths[slot]
+            && _scratch.AsSpan(0, length).SequenceEqual(characters[..length]))
         {
             return _widths[slot];
         }

@@ -22,7 +22,7 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     {
         var table = tree.StateOf<TableWidget>(widget);
         ref readonly var style = ref tree.StyleOf(widget);
-        table.DrawAt(style.Height, style.FontSize);
+        table.DrawAt(style.Height, style.FontSize, tree.Face);
         table.LayOut(tree.RectangleOf(widget), clip);
         return table.CellTextsRebuilt;
     }
@@ -96,7 +96,9 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     // letting the click fall through to the container behind it, wherever on the table it lands.
     /// <summary>
     /// Reports the row the table has picked, as a row of its source and not a place on the screen, how many
-    /// rows that source holds, where the rows are scrolled to, and the column and direction it is sorted by.
+    /// rows that source holds, where the rows are scrolled to, the column and direction it is sorted by, and
+    /// where on screen the topmost row it shows is drawn, so a pointer can be aimed at a row by its pixels
+    /// (<see cref="TableWidget.TheTopmostRowShown"/>).
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
@@ -106,6 +108,12 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
         state.Write("scrollOffset", table.ScrollOffset);
         state.Write("sortedColumn", table.SortedColumn);
         state.Write("sortedDirection", table.SortedDirection == SortDirection.Ascending ? "ascending" : "descending");
+        var (firstRow, box) = table.TheTopmostRowShown(tree);
+        state.Write("firstRowShown", firstRow);
+        state.Write("firstRowXInPixels", box.X);
+        state.Write("firstRowYInPixels", box.Y);
+        state.Write("rowWidthInPixels", box.Width);
+        state.Write("rowHeightInPixels", box.Height);
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
@@ -159,6 +167,9 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
                 $"A table's column is this wide, and this one is column {column} of it.");
         }
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TableWidget>(widget).WriteShownText(into, theStyleSizesIt: true);
 
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<TableWidget>(widget).MakeEverythingStale();

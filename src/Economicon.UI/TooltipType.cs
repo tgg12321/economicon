@@ -23,6 +23,7 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var tooltip = tree.StateOf<TooltipWidget>(widget);
+        tooltip.Text.DrawAt(pixelSize: null, tree.Face);
         tooltip.LayOut(tree.RectangleOf(WidgetTree.Root), tooltip.OwnerBoxIn(tree));
         return 1;
     }
@@ -58,6 +59,9 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
                 tooltip.Text.Glyphs);
         }
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TooltipWidget>(widget).Text.WriteShownText(into, theStyleSizesIt: false);
 
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<TooltipWidget>(widget).Text.Text;
@@ -101,6 +105,8 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
                 + "its note may run.");
         ReportThePaddingItCannotUse(written, note.Padding);
     }
+
+    protected internal override bool StateReadsTheViewModel => false;
 
     protected internal override object StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)

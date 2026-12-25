@@ -9,7 +9,7 @@ namespace Economicon.Cli;
 /// <summary>
 /// The verb <c>econ settings</c>: lists the player settings this binary declares, reads one, changes one and
 /// puts one back to its default, over the player's own file. It has no window, so it declares the engine's
-/// settings a window is not needed for (<see cref="EngineSettings.DeclareWhereThereIsNoScreen"/>); a setting
+/// settings a window is not needed for (<see cref="EngineSettings.WhereThereIsNoScreen"/>); a setting
 /// the file holds that nothing here declares - the display a run with a screen chose, a mod's - is left as it
 /// stands and written back untouched.
 /// </summary>
@@ -27,7 +27,7 @@ internal static class SettingsCommand
         }
 
         var settings = new PlayerSettings();
-        EngineSettings.DeclareWhereThereIsNoScreen(settings);
+        _ = EngineSettings.WhereThereIsNoScreen(settings);
 
         // The file is read by opening it, so a list and a read answer what the player has, not the defaults.
         try

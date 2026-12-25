@@ -8,9 +8,11 @@
 
 **Before you merge:**
 - Crash the sample on purpose with its new switch, open the folder, then start it again
-- One speed check on your PC is still open; it waits for a quiet window
 
 ## Details
+
+**T10 is done (2026-12-25): measured on the quiet PC, inside every budget; the numbers are the last entry of progress.md. What this
+summary says below about T10 being open is from before that.**
 
 ### What was built
 
@@ -30,7 +32,7 @@ through `IModule.WriteCrashReportLines`. `econ run` and `econ serve` install the
 ### How to see it working
 
 - The sample, crashed on purpose and started again:
-  `dotnet run --project samples/SampleScene.Run -- --reports <folder> --crash simulation`
+  `dotnet run --project samples/SampleScene.Run -- --window --reports <folder> --crash simulation`
   (kinds: `frame`, `simulation`, `job-worker`), then the same command without `--crash`: it prints that
   the last run crashed, the report's folder and the last good save.
 - The report, read as JSON: `dotnet run --project src/Economicon.Cli -- report list --reports <folder> --json`

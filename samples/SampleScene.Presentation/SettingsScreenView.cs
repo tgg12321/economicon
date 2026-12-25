@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using System.Globalization;
@@ -44,7 +44,7 @@ public sealed partial class SettingsScreenView
     /// <exception cref="ArgumentException">
     /// The registry has no window mode or no display setting. A process with no screen of its own declares
     /// the window mode and the interface scale and no display
-    /// (<see cref="EngineSettings.DeclareWhereThereIsNoScreen"/>), and has no display for a player to pick.
+    /// (<see cref="EngineSettings.WhereThereIsNoScreen"/>), and has no display for a player to pick.
     /// </exception>
     public SettingsScreenView(PlayerSettings settings, EngineSettings engine)
     {

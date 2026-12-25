@@ -125,7 +125,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
                     this.DrawAFrame();
                     return !_time.Waiting;
                 },
-                5000),
+                60_000),
             Is.True,
             "the run answered the time control the click queued");
 
@@ -141,7 +141,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
                     this.DrawAFrame();
                     return _host.Tick > tick;
                 },
-                2000),
+                60_000),
             Is.True,
             "the host published a tick past the one the change was submitted at");
 

@@ -44,7 +44,7 @@ public sealed partial class GameHost : IDisposable
     public bool TextInputStarted => _window?.TextInputStarted ?? false;
 
     /// <summary>Load game bindings between frames. The host resolves them after every pump.</summary>
-    public InputBindings Bindings { get; } = new();
+    public InputBindings Bindings { get; }
 
     /// <summary>
     /// The interface's one say over input, set between frames, run on every frame after the pump and before
@@ -69,16 +69,20 @@ public sealed partial class GameHost : IDisposable
     /// <paramref name="displayScale"/> is for offscreen hosts alone. A host that is to open the machine's
     /// own sound device is built with <paramref name="playsSound"/> set, which starts the audio side of the
     /// platform with the rest of it; a host that makes no sound should not pay for that and does not
-    /// (<see cref="OpenSound(Economicon.Audio.Mixer)"/>).
+    /// (<see cref="OpenSound(Economicon.Audio.Mixer)"/>). A game whose player may move an action onto a key
+    /// of their own hands over the run's registry as <paramref name="playerSettings"/>, which is where
+    /// <see cref="InputBindings.Rebind"/> keeps the change; a host given none has the packs' bindings and
+    /// refuses a rebinding.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The display scale is not a positive number.</exception>
     /// <exception cref="ArgumentException">A window was asked for with a display scale of its own.</exception>
     public GameHost(
         JsonLinesLog log, RendererSettings settings, int width, int height,
         string? windowTitle = null, bool visible = false, bool focusable = true, ArtSource? art = null,
-        float displayScale = 1, bool playsSound = false)
+        float displayScale = 1, bool playsSound = false, PlayerSettings? playerSettings = null)
     {
         ArgumentNullException.ThrowIfNull(log);
+        Bindings = new InputBindings(playerSettings);
         // Not ThrowIfNegativeOrZero: a scale of "not a number" would pass or fail by the sign bit alone.
         if (!(displayScale > 0))
         {

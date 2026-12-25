@@ -15,6 +15,12 @@ namespace Economicon.UI;
 /// The reader of each kind comes in as a method of the view model (<c>view.Text</c>, <c>view.Truth</c>,
 /// <c>view.Rows</c>): a view model holding no property of a kind has no reader of it, so binding a widget to
 /// a kind it could never hold does not compile.
+/// <para>
+/// One of these serves one building of one screen. It keeps every widget bound through it, so a screen built
+/// again, in a tree of its own or in the same one, is bound through a new one and the old one is let go with
+/// the old widgets: bound through the old one too, both screens' widgets would be kept and refreshed every
+/// frame.
+/// </para>
 /// </remarks>
 public sealed partial class BoundValues<TView>
     where TView : class, IBoundView
@@ -92,7 +98,7 @@ public sealed partial class BoundValues<TView>
         }
 
         Room(ref _commands, _commandCount);
-        _commands[_commandCount++] = new GivenCommand(tree.HandleOf(widget), give, index);
+        _commands[_commandCount++] = new GivenCommand(tree, tree.HandleOf(widget), give, index);
         // Only a button reports what it submits, and a command bound to another kind is left as it was
         // rather than refused: binding is not what says which kinds a click reaches.
         if (tree.StateIfItHolds<ButtonWidget>(widget) is { } button)
@@ -117,7 +123,10 @@ public sealed partial class BoundValues<TView>
         for (var given = 0; given < _commandCount; given++)
         {
             ref var bound = ref _commands[given];
-            if (tree.WidgetOf(bound.Widget) != widget)
+
+            // A handle is one tree's: another tree numbers its widgets from the start too, so the same handle
+            // is some widget of its own there.
+            if (!ReferenceEquals(tree, bound.Tree) || tree.WidgetOf(bound.Widget) != widget)
             {
                 continue;
             }
@@ -244,8 +253,9 @@ public sealed partial class BoundValues<TView>
         internal int Version = version;
     }
 
-    private readonly struct GivenCommand(WidgetHandle widget, BoundCommand give, int index)
+    private readonly struct GivenCommand(WidgetTree tree, WidgetHandle widget, BoundCommand give, int index)
     {
+        internal readonly WidgetTree Tree = tree;
         internal readonly WidgetHandle Widget = widget;
         internal readonly BoundCommand Give = give;
         internal readonly int Index = index;

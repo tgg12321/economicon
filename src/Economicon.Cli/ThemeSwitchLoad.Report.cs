@@ -17,6 +17,7 @@ internal sealed partial class ThemeSwitchLoad
     private int _mostGlyphsWarmed;
     private int _atlasRefills;
     private long _framesMissingGlyphs;
+    private long _framesInAnotherFace;
     private long _linesFilled;
     private long _bytesBefore;
     private long _bytesOfSwitchFrames;
@@ -41,6 +42,7 @@ internal sealed partial class ThemeSwitchLoad
         ["mostFramesASwitchTook"] = _mostFramesASwitchTook,
         ["mostGlyphsWarmed"] = _mostGlyphsWarmed,
         ["framesMissingGlyphs"] = _framesMissingGlyphs,
+        ["framesInAnotherFace"] = _framesInAnotherFace,
         ["bytesTheLoadsAllocated"] = Interlocked.Read(ref _bytesTheLoadsAllocated),
         ["frameThreadBytesOfSwitchFrames"] = _bytesOfSwitchFrames,
         ["frameThreadBytesOfOtherFrames"] = _bytesOfOtherFrames,
@@ -80,7 +82,7 @@ internal sealed partial class ThemeSwitchLoad
     /// What broke a promise the goal makes about switching that no time shows
     /// (work/m5-themes-text/goal.md, <c>Performance</c>): every switch reached the screen
     /// and changed both the look and the language, no load ran on the frame thread, no frame drew with glyphs
-    /// missing, and a frame that neither started a switch nor put one in use allocated nothing, its text read
+    /// missing or with text laid out in a face other than the font it was drawn in, and a frame that neither started a switch nor put one in use allocated nothing, its text read
     /// by ID among the rest.
     /// </summary>
     internal IReadOnlyList<string> Faults()
@@ -94,6 +96,9 @@ internal sealed partial class ThemeSwitchLoad
             $"{_switchesLeavingALookOrLanguage} switches left the look or the language as it was");
         AddIf(_loadsOnTheFrameThread > 0, $"{_loadsOnTheFrameThread} loads ran on the frame thread");
         AddIf(_framesMissingGlyphs > 0, $"{_framesMissingGlyphs} frames drew with glyphs missing");
+        AddIf(
+            _framesInAnotherFace > 0,
+            $"{_framesInAnotherFace} frames drew text laid out in a face other than the font drawn");
         AddIf(_atlasRefills > 0, $"switching refilled the atlas {_atlasRefills} times");
         AddIf(
             _bytesOfOtherFrames > 0,
@@ -160,6 +165,7 @@ internal sealed partial class ThemeSwitchLoad
         _mostGlyphsWarmed = 0;
         _atlasRefills = 0;
         _framesMissingGlyphs = 0;
+        _framesInAnotherFace = 0;
         _linesFilled = 0;
         _bytesOfSwitchFrames = 0;
         _bytesOfOtherFrames = 0;

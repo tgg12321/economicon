@@ -89,7 +89,9 @@ public sealed class BarChartWidget
     /// fills in every colour the chart's own <see cref="Style"/> left at <see cref="ChartStyle.Neutral"/>'s.
     /// Told once a frame by the widget kind, so a theme that changed reaches the chart in that same frame.
     /// </summary>
-    internal void ThemedBy(in ResolvedStyle style) => _plot.ThemedBy(style);
+    internal void ThemedBy(in ResolvedStyle style, IFontFace? face) => _plot.ThemedBy(style, face);
+
+    internal void WriteShownText(ShownText into) => _plot.WriteShownText(into);
 
     /// <summary>What the chart cost the last frame it was written into a draw list.</summary>
     public ChartReport Report => _report;

@@ -1467,3 +1467,16 @@ bringing the branch up to main so a pull request can be created at all - with th
 build a merge commit, so CI, which runs on `pull_request`, would never start. No pull request was opened for
 that reason.
 
+
+## 2026-12-25 - T14: main is in the branch (orchestrator)
+
+- The three conflicts: both `PublicAPI.Unshipped.txt` files are the union of the two lists, less two entries main's
+  code no longer has (`PresentationSwitch.Begin` without its last parameter, `SeriesDef.Binding`). In
+  `Renderer.Frames.cs` main's skip of a pass that draws nothing and T7's one chain of clock readings are both kept: a
+  skipped pass takes no reading and reports zero, and the look at whether it draws falls to the next pass that does.
+  `UploadMeshes` is its own method only because `Fill` had grown past 50 lines.
+- `EndFrame_AfterAFrameOfSprites_ReportsWhatEachPassCostTheFrameThreadToRecord` now holds both: a pass that drew
+  something took time, one that drew nothing took exactly none. It goes red when every pass is begun.
+- `TimeControlsOnTheFrameThreadTests` is main's own version.
+- The idle game links `DrivenTicks.Screenshots.cs` and `AskedState.cs` too: this branch split them out of files it
+  already links.

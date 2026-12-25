@@ -28,15 +28,49 @@ public sealed partial class WidgetTree
     public ResolvedTheme Theme => _theme;
 
     /// <summary>
-    /// Draws this screen in another theme: every widget's style is resolved again from its kind and style
-    /// class, and the whole screen is laid out again, because a theme sets sizes and spacing as well as
-    /// colours. A host calls this when a <see cref="PresentationSwitch"/> settles, never per frame.
+    /// The face every widget of this screen lays its text out in, or null while each keeps the one it was made
+    /// with. A frame draws a whole screen in one font, so a widget kind of a mod's own that draws text lays it
+    /// out in this face where there is one, or it names the glyphs of a font the frame is not drawn in.
+    /// </summary>
+    public IFontFace? Face { get; private set; }
+
+    /// <summary>
+    /// Draws this screen in another theme, with every widget's text in the face it was made with. That is
+    /// right only while the frame draws those faces' own font: a theme that brings a font goes in with its
+    /// face, through <see cref="Restyle(ResolvedTheme, IFontFace)"/>.
     /// </summary>
     /// <param name="theme">The theme a host resolved, or <see cref="ResolvedTheme.Nothing"/> for none.</param>
     /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
     public void Restyle(ResolvedTheme theme)
     {
         ArgumentNullException.ThrowIfNull(theme);
+        TakeTheLook(theme, face: null);
+    }
+
+    /// <summary>
+    /// Draws this screen in another theme and another font: every widget's style is resolved again from its
+    /// kind and style class, and the whole screen is laid out again in <paramref name="face"/>, because a
+    /// theme sets a font, sizes and spacing as well as colours. A host calls this when a
+    /// <see cref="PresentationSwitch"/> settles, never per frame.
+    /// </summary>
+    /// <param name="theme">The theme a host resolved, or <see cref="ResolvedTheme.Nothing"/> for none.</param>
+    /// <param name="face">
+    /// The face of the font the frames draw this screen in from now on, which is the one whose number goes to
+    /// <see cref="UiDrawer.Draw"/>.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="theme"/> or <paramref name="face"/> is null.
+    /// </exception>
+    public void Restyle(ResolvedTheme theme, IFontFace face)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        ArgumentNullException.ThrowIfNull(face);
+        TakeTheLook(theme, face);
+    }
+
+    private void TakeTheLook(ResolvedTheme theme, IFontFace? face)
+    {
+        Face = face;
         _theme = theme;
         _focusMarkStyle = theme.StyleOf(FocusMark, null);
         for (var widget = 0; widget < Count; widget++)

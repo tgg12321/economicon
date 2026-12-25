@@ -1259,6 +1259,39 @@ read the count the same way in both processes, or read it once.
 An earlier attempt at the same gate was stopped at the 90-minute background limit without finishing, while
 the adversary's own gate and test runs had the machine; it produced no verdict and is not counted either way.
 
+## 2026-12-25: after the goal, two faults of a switch to another font
+**Text named the old font's glyphs.** Every widget kept the `IFontFace` it was built with, while the host drew
+the new theme's font number, so a real font of another file drew other letters. `WidgetTree.Restyle(theme,
+face)` now carries the face of the look in use (`WidgetTree.Face`), and every kind that draws text lays out in
+it; `Restyle(theme)` goes back to the widgets' own faces. One face per screen, as A9 decided. Chosen over a face
+per style, which A9 left open, because a drawn frame still carries one font.
+
+**Cells were not warmed.** The warming knew the wordings alone. `PresentationSwitch.Begin` now takes the
+screens the look will be drawn on and reads what their widgets show (`ShownText`,
+`WidgetType.WriteShownText`) on the frame thread, in the frame that starts the switch; the load turns it into
+glyphs once the new sizes are known. A run holding a digit warms every character of a number, since the value
+may move meanwhile.
+
+**Notes for review:** the declared API of `Economicon.UI` grew by those members, and `Begin` took a `params`
+argument, so a caller that names no screen still compiles and warms the wordings alone.
+
+**Follow-ups.** (1) The style sizes are warmed at `scale.PixelsOf(size)`, but a widget draws at the unscaled
+size, so off a scale of 1 the wordings of a screen not given to `Begin` are warmed at a size nothing draws.
+(2) Rows a table shows only after the switch (a new row height, a scroll meanwhile) and the separators a
+language's own number formatter writes are not known when a switch begins, so they arrive a few frames late.
+(3) A theme that sets sizes and names no font warms nothing, since the switch cannot tell which font the host
+draws in; `Begin` now says so.
+(4) Shown text is warmed in every font a theme names at every size shown, which could overflow the atlas for a
+theme of many fonts; not measured.
+(5) `Begin`'s changed signature needs a mod that calls it to be rebuilt, though not rewritten.
+(6) `Restyle(theme)` on a screen then drawn in another font still draws wrong letters, with no warning at run
+time.
+
+**Review, one crash fixed.** `Begin` threw over a table or list restyled since its last layout (one in a tab
+the player left, or any table before the next layout): staleness was marked by a text length of -1, which
+reading the text then sliced with. It is marked in the slot's width instead, so the old text stays readable
+and is warmed. Three tests in `SwitchedScreenGlyphTests`, each seen red with that exception first.
+
 ## 2026-12-25: the switch scene is in the presentation bench (T10 stays open)
 `presentation:theme-switch` was added on branch `goal/held-scenes`: the drawn table at 2560x1440 with ten
 switches of theme and language started inside the measured frames, from the data pack
@@ -1272,6 +1305,39 @@ with glyphs missing, and when a frame that neither starts nor applies a switch a
 **T10 stays open** until the team lead has measured it on the owner's PC: no quiet-PC number and no baseline
 exists yet, and the row exits 1 while its baseline is missing.
 
-**Both looks share one font file**, Syncopate at 8 and at 14 pixels, until the two-font fix (branch
-`goal/theme-font`) is merged: a widget keeps the face it was made with, so a look naming another font file
-would draw the wrong glyphs. The row therefore does not measure a change of font.
+**Both looks shared one font file** when the scene was added, Syncopate at 8 and at 14 pixels, because a widget
+kept the face it was made with. Since the fix on `goal/theme-font` each has its own (last entry below).
+
+## 2026-12-25 - T10: measured on the quiet PC, still open
+
+Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 12) in Release at `86876e76`, on processors 16 to 31,
+with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
+
+`presentation:theme-switch`, ten switches a pass: slowest frame 0.906, 0.925, 0.914 ms against 13.9; median 0.22; 99th 0.29 to 0.30. No baseline yet: the second look gets a font file of its own once the two-font fix is on `main`, which changes the scene.
+
+## 2026-12-25: the switch scene changes its font file (T10 stays open)
+The second look of `presentation:theme-switch` draws in Ultra at 14 pixels, the first still in Syncopate at 8.
+Ultra is the Apache-2.0 file the font tests already hold, committed a second time (52 KB) under
+`src/Economicon.Cli/fonts/ultra` with its licence: no file under `src` may name a test pack, so it cannot be
+linked from there. It has every character the scene shows, and no printable ASCII character has the same
+glyph number in both files. The scene hands `Begin` the screen it draws and `Restyle` the look's face.
+
+**One check more:** a pass faults when a frame draws text laid out in a face other than the font it is drawn in.
+It holds the glyph numbers in the draw list against that font's own for the same characters: one row of cells
+every frame, and the line of text in the frame that puts a look in use. With the old `Restyle(theme)` it was
+red: "12 frames drew text laid out in a face other than the font drawn", every frame of the second look. The
+other checks are as they were, and none needed a change in the engine.
+
+**The numbers taken at `86876e76` are of the scene before this change**, so they are no baseline for it. One
+Release run on a PC in use, for information only: slowest frame 2.12 ms against 13.9, median 0.23, 99th 0.55,
+69 glyphs warmed, at most 3 frames a switch, 0 bytes on the frames between switches. The quiet-PC numbers and
+the baseline are still to be taken. Pictures of both looks after a switch were looked at: every letter right.
+
+**A look that changes between building a screen and binding it** (`ScreenLibrary.Build`, then
+`Restyle(theme, face)`, then `BuiltScreen.Bind`) needed no fix: a widget takes its screen's face when it is laid
+out, whichever face its state was made with. `ScreenBuildFaceTests` holds text, button, checkbox, list, table and
+both charts to it, against the same screen bound first and against one built in the new face; all 8 cases were
+red with the face dropped at the bind.
+
+**Follow-up.** A screen given to `PresentationSwitch.Begin` after it is built but before it is bound has no cells or bound text to
+read yet, so their glyphs may arrive a few frames late. Bind before `Begin`.

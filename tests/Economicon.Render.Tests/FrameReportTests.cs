@@ -384,16 +384,16 @@ public class FrameReportTests
         var passes = report.Passes.ToArray();
         Assert.Multiple(() =>
         {
-            // A pass costs the frame thread whatever beginning it, recording its draws and ending it took.
-            // An empty pass is still begun and ended, so no pass is negative and none is left unmeasured.
+            // A pass costs the frame thread whatever beginning it, recording its draws and ending it took, so
+            // one that drew something cost something, and one that drew nothing was never begun and cost nothing.
             Assert.That(
-                passes.Select(pass => pass.CpuTimeToRecord),
-                Has.All.GreaterThanOrEqualTo(TimeSpan.Zero),
-                "every pass of the frame was timed");
+                passes.Where(pass => pass.DrawCalls > 0).Select(pass => pass.CpuTimeToRecord),
+                Is.Not.Empty.And.All.GreaterThan(TimeSpan.Zero),
+                "every pass that drew something was timed");
             Assert.That(
-                passes[(int)RenderPass.Ui].CpuTimeToRecord,
-                Is.GreaterThan(TimeSpan.Zero),
-                "the pass that drew three sprites cost the frame thread something");
+                passes.Where(pass => pass.DrawCalls == 0).Select(pass => pass.CpuTimeToRecord),
+                Is.Not.Empty.And.All.EqualTo(TimeSpan.Zero),
+                "a pass that drew nothing was begun all the same");
             Assert.That(
                 passes.Sum(pass => pass.CpuTimeToRecord.Ticks),
                 Is.LessThanOrEqualTo(report.CpuTimeToSubmit.Ticks),

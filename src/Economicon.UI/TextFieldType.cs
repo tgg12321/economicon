@@ -30,7 +30,7 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var field = tree.StateOf<TextFieldWidget>(widget);
-        field.LayOut(tree.ContentBoxOf(widget).Width);
+        field.LayOut(tree.ContentBoxOf(widget).Width, tree.Face);
         return 1;
     }
 
@@ -70,6 +70,12 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
         {
             list.AddQuad(TheCaretIn(field, box, thickness), style.Caret ?? NeutralLook.Caret);
         }
+    }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+        var field = tree.StateOf<TextFieldWidget>(widget);
+        into.Add(field.Editable.Text, field.PixelSize, theStyleSizesIt: false);
     }
 
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>

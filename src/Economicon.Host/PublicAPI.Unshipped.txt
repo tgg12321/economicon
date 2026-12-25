@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 Economicon.Host.DrawView
 Economicon.Host.GameHost
 Economicon.Host.GameHost.Bindings.get -> Economicon.Platform.InputBindings!
@@ -107,7 +107,7 @@ Economicon.Host.GameHost.UsePlayerSettings(Economicon.Platform.EngineSettings! s
 Economicon.Host.ViewFrame.InterfaceScalePercent.get -> int
 Economicon.Host.ViewFrame.SizeInWindowUnits.get -> (int Width, int Height)
 Economicon.Host.GameHost.ListDisplays() -> Economicon.Platform.Display[]!
-Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false) -> void
+Economicon.Host.GameHost.GameHost(Economicon.Core.JsonLinesLog! log, Economicon.Render.RendererSettings settings, int width, int height, string? windowTitle = null, bool visible = false, bool focusable = true, Economicon.Render.ArtSource? art = null, float displayScale = 1, bool playsSound = false, Economicon.Platform.PlayerSettings? playerSettings = null) -> void
 Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer) -> bool
 Economicon.Host.GameHost.OpenSound(Economicon.Audio.Mixer! mixer, Economicon.Audio.SoundDevice! device) -> bool
 Economicon.Host.HostFrameReport.Sound.get -> Economicon.Host.SoundFrame?

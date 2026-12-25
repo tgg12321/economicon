@@ -100,8 +100,9 @@ public class InterfaceSceneScenarioTests
     }
 
     /// <summary>
-    /// Two switches there and back while the table runs: each is loaded off the frame thread, warms its look's
-    /// glyphs and reaches the screen, and the frames between them allocate nothing (goal.md of
+    /// Two switches there and back between two font files while the table runs: each is loaded off the frame
+    /// thread, warms its look's glyphs and reaches the screen with its text laid out in the font it is drawn
+    /// in, and the frames between them allocate nothing (goal.md of
     /// work/m5-themes-text, <c>Performance</c>). The scene faults on any of those, and the counts say that
     /// the switches and the table's own work were in the frames.
     /// </summary>
@@ -127,6 +128,7 @@ public class InterfaceSceneScenarioTests
         {
             Assert.That(counts["switchesDrawn"], Is.EqualTo(2));
             Assert.That(counts["mostGlyphsWarmed"], Is.GreaterThan(62), "the letters and digits, and more");
+            Assert.That(counts["framesInAnotherFace"], Is.Zero);
             Assert.That(counts["linesFilled"], Is.EqualTo(counts["framesRun"]));
             Assert.That(
                 frame.GetProperty("glyphRunsRebuilt").GetInt32(),

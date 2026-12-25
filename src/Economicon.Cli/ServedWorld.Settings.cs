@@ -55,7 +55,7 @@ internal sealed partial class ServedWorld
     private static PlayerSettings TheSettingsOfARunWithNoScreen()
     {
         var settings = new PlayerSettings();
-        EngineSettings.DeclareWhereThereIsNoScreen(settings);
+        _ = EngineSettings.WhereThereIsNoScreen(settings);
         return settings;
     }
 

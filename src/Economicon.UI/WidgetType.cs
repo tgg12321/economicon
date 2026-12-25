@@ -50,6 +50,16 @@ public abstract class WidgetType
     protected internal virtual ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) => default;
 
     /// <summary>
+    /// Adds every run of text this widget draws, with the size it draws it at, so a switch of the look can
+    /// have the glyphs of it ready before the first frame that needs them
+    /// (<see cref="PresentationSwitch.Begin"/>). Called on the frame thread as a switch begins, never per
+    /// frame. A kind that draws no text leaves this alone.
+    /// </summary>
+    protected internal virtual void WriteShownText(WidgetTree tree, int widget, ShownText into)
+    {
+    }
+
+    /// <summary>
     /// Writes what an agent reads this widget by beyond its text and its box: whether a button is being
     /// pressed, where a field's caret sits, which row a table has picked, what a widget is bound to. Each
     /// field goes in under a name of this kind's own, and a kind with nothing of its own to report leaves
@@ -297,6 +307,20 @@ public abstract class WidgetType
     protected internal virtual bool GivesACommand => false;
 
     /// <summary>
+    /// Whether a press on a widget of this kind asks for the screen its layout file named on it
+    /// (<see cref="WidgetDef.Opens"/>) to be opened, which is what a button answers. A file naming a screen
+    /// on a kind that answers false is a fault of the pack.
+    /// </summary>
+    protected internal virtual bool OpensAScreen => false;
+
+    /// <summary>
+    /// The screen a press on this widget asks to be opened, or null where its file named none. Read between
+    /// frames by whoever owns the screens, off the widget a press landed on, so nothing reading it has to
+    /// know what kind the widget is. A kind that opens no screen leaves this alone.
+    /// </summary>
+    protected internal virtual NamespacedId? ScreenOpenedBy(WidgetTree tree, int widget) => null;
+
+    /// <summary>
     /// Binds the state of one widget of this kind to the view model property and command the layout file
     /// wrote on it, by handing that state to <paramref name="binding"/>. Called once per widget as a screen is
     /// built, never on a frame, and only after a load that reported nothing, so the names it carries are names
@@ -325,12 +349,23 @@ public abstract class WidgetType
     protected internal virtual int? ColumnReadOfTheRows(WidgetDef written) => null;
 
     /// <summary>
+    /// Whether <see cref="StateFrom"/> reads the binding it is handed, as a table does, which takes its columns
+    /// off the rows it is made over. The state of such a kind is made on the frame thread as the screen is bound
+    /// (<see cref="BuiltScreen.Bind"/>), because the view model is that thread's. A kind that answers false has
+    /// its state made ahead, on whatever thread builds the screen (<see cref="ScreenLibrary.Build"/>), which
+    /// costs the frame that shows it nothing; it binds that state in <see cref="Bind"/>. True unless a kind says
+    /// otherwise, which is always right and only slower.
+    /// </summary>
+    protected internal virtual bool StateReadsTheViewModel => true;
+
+    /// <summary>
     /// The state one widget of this kind keeps, built from the properties a layout file set on it and from
     /// the rows it was bound to (<see cref="WidgetBinding.Rows"/>), which a kind built over a source reads
     /// here rather than in <see cref="Bind"/>. Called only after a load that reported nothing, so what
     /// <see cref="ReportWhatItCannotUse"/> let through is what arrives here. A kind the tree lays out itself
     /// keeps no state and answers nothing. <paramref name="face"/> is the font the screen's text is measured
-    /// and drawn in, at <paramref name="pixelSize"/> logical pixels.
+    /// and drawn in, at <paramref name="pixelSize"/> logical pixels. A kind that answers false to
+    /// <see cref="StateReadsTheViewModel"/> is called on any thread and touches nothing but what it is handed.
     /// </summary>
     protected internal virtual object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize) => null;

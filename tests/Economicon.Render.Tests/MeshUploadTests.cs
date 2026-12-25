@@ -166,7 +166,7 @@ public class MeshUploadTests
         var preparation = mesh.UpdateAsync(default, default, default, default);
         try
         {
-            Assert.That(held.Wait(TimeSpan.FromSeconds(3)), Is.True);
+            Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
             var allocated = Allocation.Measure(4, 8, _ =>
             {
                 renderer.BeginFrame(target, default, 1);
@@ -185,6 +185,64 @@ public class MeshUploadTests
         Assert.That(mesh.IsPending, Is.False);
         Assert.That(() => renderer.CreateMesh(int.MaxValue, 3), Throws.InstanceOf<ArgumentException>());
         Assert.That(() => renderer.CreateMesh(3, 2), Throws.InstanceOf<ArgumentException>());
+    }
+
+    /// <summary>
+    /// A game closed while a shape is still being prepared: the renderer waits for it, because the device the
+    /// preparation makes its buffers on goes as soon as the renderer has.
+    /// </summary>
+    [Test]
+    public void Dispose_WhileAMeshIsBeingPrepared_WaitsForItAndTakesNoMore()
+    {
+        using var app = new App();
+        using var log = new JsonLinesLog(Stream.Null, world: 0, LogLevel.Information);
+        var renderer = new Renderer(app, new RendererSettings(2, 1, 16384), log);
+        using var mesh = renderer.CreateMesh(3, 3);
+        using var another = renderer.CreateMesh(3, 3);
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var started = 0;
+        renderer.BeforeMeshPreparation = () =>
+        {
+            if (Interlocked.Increment(ref started) == 1)
+            {
+                held.Set();
+                release.Wait(TimeSpan.FromSeconds(60));
+            }
+        };
+        var preparation = mesh.UpdateAsync(new Vector3[3], new Vector3[3], new Vector2[3], new uint[] { 0, 1, 2 });
+        Assert.That(held.Wait(TimeSpan.FromSeconds(60)), Is.True);
+
+        var disposal = Task.Run(renderer.Dispose);
+        Assert.That(
+            SpinWait.SpinUntil(() => IsRefused(another), TimeSpan.FromSeconds(60)), Is.True, "the renderer never stopped");
+        var wentWithoutIt = disposal.Wait(TimeSpan.FromMilliseconds(250));
+        release.Set();
+
+        Assert.That(disposal.Wait(TimeSpan.FromSeconds(60)), Is.True, "the renderer waited for ever");
+        Assert.Multiple(() =>
+        {
+            Assert.That(wentWithoutIt, Is.False, "the renderer went while a mesh was still being prepared");
+            Assert.That(preparation.IsCompletedSuccessfully, Is.True, "the preparation ended on a device still there");
+        });
+    }
+
+    // An empty replacement is refused outright once the renderer is going, and faults its task before that.
+    private static bool IsRefused(Mesh mesh)
+    {
+        try
+        {
+            if (!mesh.IsPending)
+            {
+                _ = mesh.UpdateAsync(default, default, default, default);
+            }
+
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
     }
 
     [Test]

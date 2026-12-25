@@ -20,7 +20,7 @@ internal sealed class ChartPlot
     /// <summary>A plot narrower or shorter than this has no room for an axis, which needs two pixels to span.</summary>
     internal const int SmallestSide = 2;
 
-    private readonly IFontFace _face;
+    private readonly IFontFace _ownFace;
     private readonly int _pixelSize;
     private readonly AxisTick[] _valueTicks = new AxisTick[ChartAxis.LargestTickCount];
     private readonly AxisTick[] _acrossTicks = new AxisTick[ChartAxis.LargestTickCount];
@@ -28,6 +28,7 @@ internal sealed class ChartPlot
     private readonly char[] _acrossLabelText = new char[ChartAxis.LargestTickCount * ChartAxis.LongestLabel];
     private readonly LaidOutGlyph[] _glyphs = new LaidOutGlyph[ChartAxis.LongestLabel];
 
+    private IFontFace _face;
     private ChartStyle _style = ChartStyle.Neutral;
     private ResolvedStyle _themed;
     private int _valueLabels;
@@ -43,6 +44,7 @@ internal sealed class ChartPlot
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixelSize, TextLayout.LargestPixelSize);
 
+        _ownFace = face;
         _face = face;
         _pixelSize = pixelSize;
     }
@@ -87,9 +89,21 @@ internal sealed class ChartPlot
     /// <summary>
     /// The style of the chart's widget kind and style class under the theme in use, which fills in every
     /// colour the chart's own style left at the neutral default. A plot no theme reached keeps every field
-    /// nothing and draws in the neutral look, which is what a screen with no theme at all is drawn in.
+    /// nothing and draws in the neutral look, which is what a screen with no theme at all is drawn in. Its
+    /// labels are laid out in the face its screen is drawn in, or in the plot's own where there is none.
     /// </summary>
-    internal void ThemedBy(in ResolvedStyle style) => _themed = style;
+    internal void ThemedBy(in ResolvedStyle style, IFontFace? face)
+    {
+        _themed = style;
+        _face = face ?? _ownFace;
+    }
+
+    /// <summary>
+    /// Adds what the axis labels are written with: a chart's range moves with its data, so its next labels
+    /// are any numbers at all.
+    /// </summary>
+    internal void WriteShownText(ShownText into) =>
+        into.Add(ShownText.NumberCharacters, _pixelSize, theStyleSizesIt: false);
 
     /// <summary>The part of a chart's box the plot itself takes: the box inside the two label gutters.</summary>
     internal LaidOutRect RectangleIn(LaidOutRect box) =>

@@ -24,6 +24,9 @@ internal sealed class ReportedStateTests
 
     private static readonly string[] TabHeaders = ["goods", "other"];
     private static readonly int[] TwoColumnWidths = [RowHeight, RowHeight];
+
+    /// <summary>How wide a row of those two columns is, which is what the table reports a click lands in.</summary>
+    private const int TheWidthOfARow = 2 * RowHeight;
     private static readonly object[] TwoRowsOfTwo = [new[] { "one", "two" }, new[] { "three", "four" }];
     private static readonly object[] TwoRowsOfOne = [new[] { "one", "three" }];
 
@@ -88,7 +91,10 @@ internal sealed class ReportedStateTests
 
         Assert.That(
             TheStateOf(widget),
-            Is.EqualTo("selectedRow=1 rowCount=2 scrollOffset=0 sortedColumn=-1 sortedDirection=ascending"));
+            Is.EqualTo(
+                "selectedRow=1 rowCount=2 scrollOffset=0 sortedColumn=-1 sortedDirection=ascending"
+                + $" firstRowShown=0 firstRowXInPixels=0 firstRowYInPixels=0"
+                + $" rowWidthInPixels={TheWidthOfARow} rowHeightInPixels={RowHeight}"));
     }
 
     [Test]
@@ -101,7 +107,10 @@ internal sealed class ReportedStateTests
 
         Assert.That(
             TheStateOf(widget),
-            Is.EqualTo("selectedRow=-1 rowCount=2 scrollOffset=0 sortedColumn=1 sortedDirection=descending"));
+            Is.EqualTo(
+                "selectedRow=-1 rowCount=2 scrollOffset=0 sortedColumn=1 sortedDirection=descending"
+                + $" firstRowShown=0 firstRowXInPixels=0 firstRowYInPixels=0"
+                + $" rowWidthInPixels={TheWidthOfARow} rowHeightInPixels={RowHeight}"));
     }
 
     [Test]

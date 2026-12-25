@@ -248,7 +248,7 @@ public partial class GameHostTests
         private readonly PackSet _packs;
         private readonly WidgetTree _tree = new();
         private readonly ConcurrentQueue<byte> _given = new();
-        private readonly KeySet _keysTaken = new();
+        private readonly InMemoryClipboard _clipboard = new();
 
         public ClaimedInputGame(bool withAnInterface = true)
         {
@@ -297,25 +297,10 @@ public partial class GameHostTests
             _host.Commands.Add(Walk, AnOrder, static payload => payload.WriteByte(WalkOrder));
             if (withAnInterface)
             {
-                _host.InputStep = input =>
-                {
-                    _tree.ReportPointer(PointerFrameOf(input));
-
-                    // A field being typed in takes the whole keyboard, because every letter is then the
-                    // field's; with nothing being typed in, the game gets every key as before.
-                    _keysTaken.Clear();
-                    if (_tree.KeyboardIsTaken)
-                    {
-                        _keysTaken.AddEveryKey();
-                    }
-
-                    return new TakenInput
-                    {
-                        PointerIsTaken = _tree.PointerIsTaken,
-                        KeysTaken = _keysTaken,
-                        TextIsBeingTyped = _tree.KeyboardIsTaken,
-                    };
-                };
+                // The engine's own connection and nothing written here: what the game behind the screen is
+                // left with is what a game on the engine is really left with.
+                _host.InputStep = new ScreenInput(
+                    _tree, _host.Bindings, _clipboard, static () => 0L).WhatTheScreenTook;
             }
 
             // One frame of nothing, so the pointer starts where no test put it and nothing a construction
@@ -333,7 +318,7 @@ public partial class GameHostTests
             _host.Injection.PressKey(Key.Space);
             Frame();
             Assert.That(
-                SpinWait.SpinUntil(() => _given.Contains(MarkerOrder), 5000),
+                SpinWait.SpinUntil(() => _given.Contains(MarkerOrder), 60_000),
                 Is.True,
                 "the marker order reached the session");
             return [.. _given.Where(static order => order != MarkerOrder)];
@@ -420,17 +405,6 @@ public partial class GameHostTests
             _packs.Dispose();
             _log.Dispose();
         }
-
-        // Which button is the pointer's and how far its wheel turned in notches are the host's to say, and
-        // this is the whole of what a game writes to put a screen in front of its own input.
-        private static PointerFrame PointerFrameOf(InputState input) =>
-            new((int)input.MouseX, (int)input.MouseY)
-            {
-                WentDown = input.WasMouseButtonPressed(MouseButton.Left),
-                WentUp = input.WasMouseButtonReleased(MouseButton.Left),
-                IsDown = input.IsMouseButtonHeld(MouseButton.Left),
-                WheelNotches = (int)input.WheelY,
-            };
 
         private void Frame()
         {

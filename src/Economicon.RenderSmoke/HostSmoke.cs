@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Economicon.RenderSmoke;
 
-internal static class HostSmoke
+internal static partial class HostSmoke
 {
     // Where the restart check writes, under the machine's temporary folder and never the player's own: this
     // check runs on build servers and must leave nothing of anyone's behind.
@@ -177,60 +177,6 @@ internal static class HostSmoke
 
         Console.Error.WriteLine(control.Failed);
         return ExitCode.CheckFailed;
-    }
-
-    /// <summary>
-    /// That a change the player makes to the engine's own window setting is in force on the next frame: the
-    /// picture the host draws and reads back is of the window's new size, and the simulation keeps ticking
-    /// across the change. Only a host with a real window can show it, which is why it lives here
-    /// (work/window-settings/plan.json, T4).
-    /// </summary>
-    private static int CheckThePlayersWindowSettings(GameHost host, DrivenTicks ticks, bool visible, int frames)
-    {
-        var settings = new PlayerSettings();
-        host.UsePlayerSettings(new EngineSettings(settings, host.ListDisplays()));
-        var windowed = host.Size;
-        var tickBefore = host.Tick;
-
-        settings.SetChoice(EngineSettings.WindowModeId, "borderless-fullscreen");
-        if (!CheckPicture(host, ticks, new Rgba(128, 32, 64, 255), frames))
-        {
-            return ExitCode.CheckFailed;
-        }
-
-        var fullscreen = host.Size;
-        var ticked = WaitForTheSimulation(host, tickBefore);
-        settings.SetChoice(EngineSettings.WindowModeId, "windowed");
-        if (!CheckPicture(host, ticks, new Rgba(32, 64, 128, 255), frames))
-        {
-            return ExitCode.CheckFailed;
-        }
-
-        Console.WriteLine(
-            $"window settings: windowed {windowed.Width}x{windowed.Height}, fullscreen "
-            + $"{fullscreen.Width}x{fullscreen.Height}, back to {host.Size.Width}x{host.Size.Height}, "
-            + $"sim tick {tickBefore} -> {host.Tick}");
-        if (!ticked)
-        {
-            Console.WriteLine("window settings: FAIL, the simulation stopped across the mode change");
-            return ExitCode.CheckFailed;
-        }
-
-        if (host.Size != windowed)
-        {
-            Console.WriteLine("window settings: FAIL, the window did not come back to the size it had");
-            return ExitCode.CheckFailed;
-        }
-
-        // A window the system has not shown keeps a fullscreen request pending, so only a visible run can
-        // say that the picture followed the window onto the whole display.
-        if (visible && fullscreen == windowed)
-        {
-            Console.WriteLine("window settings: FAIL, the picture is still the window's old size");
-            return ExitCode.CheckFailed;
-        }
-
-        return ExitCode.Ok;
     }
 
     /// <summary>

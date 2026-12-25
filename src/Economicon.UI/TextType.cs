@@ -21,7 +21,7 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var text = tree.StateOf<TextWidget>(widget);
-        text.DrawAt(tree.StyleOf(widget).FontSize);
+        text.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         text.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
@@ -41,6 +41,9 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
             tree.StyleOf(widget).Foreground ?? NeutralLook.Text,
             text.Glyphs);
     }
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TextWidget>(widget).WriteShownText(into, theStyleSizesIt: true);
 
     protected internal override ReadOnlySpan<char> TextOf(WidgetTree tree, int widget) =>
         tree.StateOf<TextWidget>(widget).Text;
@@ -81,6 +84,8 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
                     + $"both: this one is written with a 'binding' and a '{SaysField}'.");
         }
     }
+
+    protected internal override bool StateReadsTheViewModel => false;
 
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)

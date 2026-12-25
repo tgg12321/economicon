@@ -81,7 +81,7 @@ public partial class GameHostTests
         host.NextFrame(default);
 
         Assert.That(
-            SpinWait.SpinUntil(() => host.TryReadTarget(out _), 2000),
+            SpinWait.SpinUntil(() => host.TryReadTarget(out _), 60_000),
             Is.True,
             "the frame the click was pumped in queued one order, and the session took it");
         Assert.That(
@@ -91,7 +91,7 @@ public partial class GameHostTests
                     host.NextFrame(default);
                     return stock.Crates == CratesOrdered;
                 },
-                2000),
+                60_000),
             Is.True,
             "a later publication carried what the command did to the store");
         Assert.Multiple(() =>

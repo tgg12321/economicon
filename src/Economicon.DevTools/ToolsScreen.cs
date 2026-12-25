@@ -208,26 +208,26 @@ public sealed class ToolsScreen
     }
 
     /// <summary>
-    /// Tells the tools what the pointer did over one frame and gives whatever command the widget a click
-    /// landed on was bound to, answering that widget or <see cref="WidgetTree.NoWidget"/> when no click
-    /// landed. This is the pointer's whole way into the tools: hit testing, the focus a press takes and each
+    /// Gives whatever command the widget a click landed on was bound to, which is what the tools do with a
+    /// click once the engine's own connection from the window's input has reported it to their tree
+    /// (<see cref="ScreenInput.WidgetTheClickLandedOn"/>). Hit testing, the focus a press takes and each
     /// widget's own answer are the tree's, exactly as they are for a click driven by widget ID. Allocates
     /// nothing on a frame no click landed in.
     /// </summary>
-    /// <param name="frame">What the pointer did, as the host's own frame saw it.</param>
-    /// <exception cref="InvalidOperationException">The tools have not been laid out.</exception>
-    public int ReportPointerAndGiveWhatIsBound(PointerFrame frame)
+    /// <param name="clicked">
+    /// The widget the click landed on, or <see cref="WidgetTree.NoWidget"/> where none did.
+    /// </param>
+    public void GiveWhatIsBoundTo(int clicked)
     {
-        var clicked = Tree.ReportPointer(frame);
-        if (clicked != WidgetTree.NoWidget)
+        if (clicked == WidgetTree.NoWidget)
         {
-            // After the click and not before it: a click moves the focus and the caret and never the
-            // characters standing in a field, and a frame that answered no click pays nothing for this.
-            ReadWhatWasTyped();
-            _bound.Clicked(Tree, clicked);
+            return;
         }
 
-        return clicked;
+        // After the click and not before it: a click moves the focus and the caret and never the characters
+        // standing in a field, and a frame that answered no click pays nothing for this.
+        ReadWhatWasTyped();
+        _bound.Clicked(Tree, clicked);
     }
 
     /// <summary>
