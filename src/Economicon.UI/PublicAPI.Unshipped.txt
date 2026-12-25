@@ -1878,6 +1878,7 @@ Economicon.UI.WidgetTree.IdOf(int widget) -> string!
 Economicon.UI.WidgetTree.IsEnabled(int widget) -> bool
 Economicon.UI.WidgetTree.IsShown(int widget) -> bool
 Economicon.UI.WidgetTree.ParentOf(int widget) -> int
+Economicon.UI.WidgetTree.PointAt(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.ScrollBy(string! id, int notches, long atMilliseconds) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.SortBy(string! id, int column, long atMilliseconds) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.TextOf(int widget) -> System.ReadOnlySpan<char>

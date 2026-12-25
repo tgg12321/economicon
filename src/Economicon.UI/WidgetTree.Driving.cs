@@ -38,6 +38,33 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
+    /// Rests the pointer on the widget <paramref name="id"/> names, with no button down and no wheel turned:
+    /// the pointer is put where a click by ID would put it, so the widget's own answer to being pointed at -
+    /// a chart filling its note with the reading under the pointer, a tooltip counting out its delay - is the
+    /// answer a player's pointer gets, and it shows in the tree read next. Call it again at a later time to
+    /// let the pointer rest: what a note's delay is measured against is the time between two frames of it
+    /// (<see cref="MillisecondsHovered"/>).
+    /// </summary>
+    /// <param name="id">The widget to point at, as <see cref="IdOf"/> writes it.</param>
+    /// <param name="atMilliseconds">When this frame is, on the clock the screen's frames are timed by.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">This screen has not been laid out.</exception>
+    public InputRefusal PointAt(string id, long atMilliseconds)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ThrowIfThereAreNoPixelsYet();
+
+        var refusal = WhyThePointerCannotReach(WidgetOf(id), out var x, out var y);
+        if (refusal != InputRefusal.None)
+        {
+            return refusal;
+        }
+
+        ReportPointer(new PointerFrame(x, y) { AtMilliseconds = atMilliseconds });
+        return InputRefusal.None;
+    }
+
+    /// <summary>
     /// Gives the keyboard to the widget <paramref name="id"/> names, as <see cref="Focus(int)"/> does, and
     /// refuses a widget the keyboard cannot reach rather than throwing: an agent driving a screen it cannot
     /// see is told which reason it was.
