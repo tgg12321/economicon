@@ -248,6 +248,36 @@ public class ScreenBuildTests
         Assert.That(kind.MadeOn, Is.EqualTo(Environment.CurrentManagedThreadId));
     }
 
+    /// <summary>
+    /// A new tree numbers its widgets from the start again, so the button of a reloaded screen has the very
+    /// index and number the old screen's had: which command it gives is a matter of the tree too.
+    /// </summary>
+    [Test]
+    public void Clicked_AButtonOfAReloadedScreenInATreeOfItsOwn_GivesItsOwnCommandAndNotTheOldOnes()
+    {
+        Loaded(AButtonGiving("warm"));
+        var bindings = Bindings(out var bound);
+        var before = new WidgetTree();
+        BuiltElsewhere(before).Bind(bindings);
+        Loaded(AButtonGiving("Cool"));
+        var after = new WidgetTree();
+        BuiltElsewhere(after).Bind(bindings);
+
+        Assert.That(bound.Clicked(after, At(after, "go")), Is.True);
+        Assert.That(_view.Warmth, Is.EqualTo(-1), "the button that says Cool cools");
+
+        Assert.That(bound.Clicked(before, At(before, "go")), Is.True);
+        Assert.That(_view.Warmth, Is.Zero, "and the old tree's own still warms");
+    }
+
+    private static string AButtonGiving(string command) => $$"""
+        [
+          { "type": "engine:screen", "id": "testpack.screens:main", "view": "testpack.screens:warmth" },
+          { "type": "engine:widget", "id": "testpack.screens:go", "screen": "testpack.screens:main",
+            "kind": "engine:button", "text": "{{command}}", "command": "{{command}}" }
+        ]
+        """;
+
     private BuiltScreen BuiltElsewhere(WidgetTree tree)
     {
         BuiltScreen? built = null;

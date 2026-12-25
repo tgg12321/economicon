@@ -49,7 +49,8 @@ public sealed class BuiltScreen
     /// </remarks>
     /// <param name="bindings">
     /// What the widgets are bound through, of the view model the screen's file names, or null for a screen that
-    /// names none.
+    /// names none. Over a new <see cref="BoundValues{TView}"/> for each screen built, because one keeps, and
+    /// refreshes every frame, every widget ever bound through it.
     /// </param>
     /// <exception cref="ArgumentException">
     /// The bindings are of another view model than the one the screen names. Nothing was bound, and this may be
