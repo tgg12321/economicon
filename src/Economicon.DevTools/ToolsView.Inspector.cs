@@ -20,6 +20,10 @@ internal sealed partial class ToolsView
     // alike, which is what a reader asks before it asks for the rows of one.
     private const string TheViews = "views";
 
+    // The query that names every metric series the world holds, which is what a reader asks before it types
+    // one of those names into the plots.
+    private const string TheMetrics = "metrics";
+
     // What is standing in the inspector's one entry field, read off it before a command is given: a command
     // takes no argument, as the console's does not.
     private readonly char[] _query = new char[ToolsScreen.MostCharactersALineHolds];
@@ -52,6 +56,10 @@ internal sealed partial class ToolsView
     [Bound("inspector-def")]
     public partial string InspectorDef { get; set; }
 
+    /// <summary>Every metric series the world holds, by the name a plot of it is chosen by.</summary>
+    [Bound("inspector-metrics")]
+    public partial string InspectorMetrics { get; set; }
+
     /// <summary>Every inspector view the world's modules registered, each with its title.</summary>
     [Bound("inspector-views")]
     public partial string InspectorViews { get; set; }
@@ -70,6 +78,10 @@ internal sealed partial class ToolsView
     /// <summary>Asks what the world holds, which is the table of every store and def the run gave an ID.</summary>
     [Bound("inspect-ids")]
     public void InspectWhatTheWorldHolds() => _inspector.Ask(TheIdTable);
+
+    /// <summary>Asks which metric series the world holds, the engine's and a module's alike.</summary>
+    [Bound("inspect-metrics")]
+    public void InspectWhichMetricsTheWorldHas() => _inspector.Ask(TheMetrics);
 
     /// <summary>Asks which inspector views the world's modules registered, the engine's and a mod's alike.</summary>
     [Bound("inspect-views")]
@@ -96,6 +108,7 @@ internal sealed partial class ToolsView
         InspectorRows = _inspector.Rows;
         InspectorEntity = _inspector.Entity;
         InspectorDef = _inspector.Def;
+        InspectorMetrics = _inspector.Metrics;
         InspectorViews = _inspector.Views;
         InspectorViewRows = _inspector.ViewRows;
     }
@@ -122,6 +135,7 @@ internal sealed partial class ToolsView
         InspectorRows = _inspector.Rows;
         InspectorEntity = _inspector.Entity;
         InspectorDef = _inspector.Def;
+        InspectorMetrics = _inspector.Metrics;
         InspectorViews = _inspector.Views;
         InspectorViewRows = _inspector.ViewRows;
     }

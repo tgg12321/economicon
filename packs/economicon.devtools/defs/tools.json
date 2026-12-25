@@ -14,6 +14,7 @@
       { "name": "inspector-rows", "holds": "text" },
       { "name": "inspector-entity", "holds": "text" },
       { "name": "inspector-def", "holds": "text" },
+      { "name": "inspector-metrics", "holds": "text" },
       { "name": "inspector-views", "holds": "text" },
       { "name": "inspector-view-rows", "holds": "text" }
     ],
@@ -21,7 +22,7 @@
       "pause", "resume", "step",
       "speed-1", "speed-2", "speed-3", "speed-4", "speed-5",
       "run", "set",
-      "inspect", "inspect-ids", "inspect-views", "page-forward", "page-back"
+      "inspect", "inspect-ids", "inspect-metrics", "inspect-views", "page-forward", "page-back"
     ] },
 
   // One screen for all three tools, so they open as one view over the running screen and close again in one

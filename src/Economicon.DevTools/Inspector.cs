@@ -8,8 +8,8 @@ namespace Economicon.DevTools;
 
 /// <summary>
 /// What the tools' inspector shows of a running world: what it holds, a page of one store's rows, one
-/// entity in every component it is in, one def's fields with the pack each value came from, and the
-/// inspector views its modules registered with the rows of the one chosen. Every one of
+/// entity in every component it is in, one def's fields with the pack each value came from, the metric
+/// series it holds, and the inspector views its modules registered with the rows of the one chosen. Every one of
 /// them is a state query answered at a tick boundary (<see cref="StateQueries"/>), read out of the answer's
 /// own JSON, so the inspector shows exactly what <c>econ inspect</c> and the control API answer and the two
 /// can never disagree (.claude/rules/visibility.md).
@@ -56,6 +56,9 @@ internal sealed class Inspector
 
     /// <summary>One def's fields, each with its value and the pack that value was written in.</summary>
     internal string Def { get; private set; } = NothingShown;
+
+    /// <summary>Every metric series the world holds, by the name its instrument was created under.</summary>
+    internal string Metrics { get; private set; } = NothingShown;
 
     /// <summary>Every inspector view the world's modules registered, each with its title.</summary>
     internal string Views { get; private set; } = NothingShown;
@@ -165,6 +168,9 @@ internal sealed class Inspector
                 break;
             case "def":
                 Def = Listed(answer, "fields", Field);
+                break;
+            case "metrics":
+                Metrics = Listed(answer, "metrics", Series);
                 break;
             case "views":
                 Views = Listed(answer, "views", View);
@@ -276,6 +282,9 @@ internal sealed class Inspector
         into.Append(" = ");
         Write(into, entry.GetProperty("values"));
     }
+
+    // A metric series by the name a query names it, which is the name typed to plot it.
+    private static void Series(StringBuilder into, JsonElement entry) => into.Append(Text(entry, "series"));
 
     // An inspector view by the ID a query names it and the title a reader chooses it by.
     private static void View(StringBuilder into, JsonElement entry) => into

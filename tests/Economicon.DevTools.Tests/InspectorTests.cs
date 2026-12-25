@@ -25,9 +25,11 @@ public class InspectorTests
     private const string Rows = "economicon.devtools:inspector-rows";
     private const string Entity = "economicon.devtools:inspector-entity";
     private const string Def = "economicon.devtools:inspector-def";
+    private const string Metrics = "economicon.devtools:inspector-metrics";
     private const string Views = "economicon.devtools:inspector-views";
     private const string ViewRows = "economicon.devtools:inspector-view-rows";
     private const string WhichViews = "economicon.devtools:inspector-which-views";
+    private const string WhichMetrics = "economicon.devtools:inspector-which-metrics";
 
     // Frames enough to warm every path the tools' own frame takes, then the frames whose bytes are counted,
     // as the tools' own allocation tests count them (ToolsFrameAllocationTests).
@@ -35,8 +37,8 @@ public class InspectorTests
     private const int MeasuredFrames = 200;
 
     // The widgets the inspector shows its answers in: the tick it is of, which part of the answer it is, and
-    // the six listings. A frame of a page lays out these and never a widget per row.
-    private const int TheInspectorsOwnWidgets = 8;
+    // the seven listings. A frame of a page lays out these and never a widget per row.
+    private const int TheInspectorsOwnWidgets = 9;
 
     // The widget def a mod patches the text of in the restyle pack beside the tools' own, which is the def
     // this test opens to see a value a mod set.
@@ -157,6 +159,26 @@ public class InspectorTests
             Assert.That(
                 game.WhatItShows(Views),
                 Does.Contain(TestMod.CatalogueModule.View).And.Contain(TestMod.CatalogueModule.ViewTitle));
+        });
+    }
+
+    // goal.md, Plots: which series there are to plot, read at a tick boundary like every other answer. The
+    // engine's own series are in it; a module's stand beside them, since a module registers an instrument
+    // the same way (PlottedWorldTests).
+    [Test]
+    public void Inspector_AskedWhichMetricsTheWorldHolds_NamesEveryRegisteredSeries()
+    {
+        using var game = WorldUnderTheTools.Started();
+
+        game.ClickAndWaitForTheAnswer(WhichMetrics);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.WhatItShows(Metrics), Does.Contain("engine:events.published"));
+            Assert.That(
+                game.WhatItShows(Page),
+                Does.Contain("metrics: 0 to"),
+                "the page line says which part of the listing is on show");
         });
     }
 
