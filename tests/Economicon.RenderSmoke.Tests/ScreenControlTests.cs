@@ -22,7 +22,7 @@ namespace Economicon.RenderSmoke.Tests;
 public sealed class ScreenControlTests
 {
     private static readonly string[] TheNamesAScreenAnswers =
-        ["ui:tree", "ui:click", "ui:focus", "ui:type", "ui:scroll", "ui:sort"];
+        ["ui:tree", "ui:click", "ui:focus", "ui:navigate", "ui:type", "ui:scroll", "ui:sort"];
 
     /// <summary>The first two rows of the table as it starts, and as its price column sorts it.</summary>
     private static readonly string[] AsTheTableStarts = ["cloth", "ale"];
@@ -190,6 +190,92 @@ public sealed class ScreenControlTests
         });
     }
 
+    /// <summary>
+    /// Tab, as a pack binds it: the screen is asked for the navigation action and answers which widget took
+    /// the keyboard, and the tree read after it shows that widget holding it. A client names the action and
+    /// never a key, because which key fires it is the pack's to say (<see cref="NavigationAction"/>).
+    /// </summary>
+    [Test]
+    public void Navigate_ToTheNextWidget_AnswersTheOneThatTookTheKeyboardAndShowsItFocused()
+    {
+        using var run = new DrivenScreenRun();
+
+        var moved = JsonDocument.Parse(Answer(run, ScreenControl.Navigate, Acting(NavigationAction.FocusTheNext)))
+            .RootElement;
+
+        var answered = moved.GetProperty("widget").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(answered, Is.Not.Null, "Tab on a screen of buttons moves the keyboard onto one");
+            Assert.That(moved.GetProperty("frame").GetInt64(), Is.GreaterThan(0), "the frame it fired at");
+            Assert.That(
+                WidgetNamed(Answer(run, ScreenControl.Tree), answered!).GetProperty("focused").GetBoolean(),
+                Is.True);
+        });
+    }
+
+    /// <summary>
+    /// An arrow key inside the widget that holds the keyboard: the table's own rows move under it, which is
+    /// the table's business and not the screen's (<see cref="NavigationAction.MoveDown"/>).
+    /// </summary>
+    [Test]
+    public void Navigate_DownInsideTheFocusedTable_MovesItsSelectedRowInTheTreeReadAfterIt()
+    {
+        using var run = new DrivenScreenRun();
+        _ = Answer(run, ScreenControl.Focus, Widget(CheckScreen.Table));
+        var before = SelectedRow(run);
+
+        var moved = JsonDocument.Parse(Answer(run, ScreenControl.Navigate, Acting(NavigationAction.MoveDown)))
+            .RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved.GetProperty("widget").GetString(), Is.EqualTo(CheckScreen.Table));
+            Assert.That(SelectedRow(run), Is.EqualTo(before + 1));
+        });
+    }
+
+    [Test]
+    public void Navigate_AnActionNoWidgetAnswers_SaysNoWidgetDidAndLeavesTheRunAnswering()
+    {
+        using var run = new DrivenScreenRun();
+
+        var moved = JsonDocument.Parse(Answer(run, ScreenControl.Navigate, Acting(NavigationAction.MoveDown)))
+            .RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                moved.GetProperty("widget").ValueKind,
+                Is.EqualTo(JsonValueKind.Null),
+                "nothing holds the keyboard, so nothing moved inside itself");
+            Assert.That(moved.GetProperty("frame").GetInt64(), Is.GreaterThan(0), "it still reached a frame");
+        });
+    }
+
+    [TestCase("not-an-id", "not an ID at all", TestName = "a word with no pack in it")]
+    [TestCase("economicon.ui:fly-away", "no navigation action of this engine", TestName = "an action nothing has")]
+    public void Navigate_AnActionTheEngineDoesNotHave_SaysSoAndNamesTheOnesItDoes(string named, string says)
+    {
+        using var run = new DrivenScreenRun();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Answer(run, ScreenControl.Navigate, $$"""{"action":"{{named}}"}"""));
+
+        Assert.That(refused!.Message, Does.Contain(named).And.Contains(says));
+    }
+
+    [Test]
+    public void Navigate_GivenAWidgetRatherThanAnAction_SaysNavigationNamesNoWidget()
+    {
+        using var run = new DrivenScreenRun();
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => Answer(run, ScreenControl.Navigate, Widget(CheckScreen.Table)));
+
+        Assert.That(refused!.Message, Does.Contain("widget").And.Contains("'action'"));
+    }
+
     [Test]
     public void Type_IntoTheField_ShowsTheTextInTheTreeReadAfterIt()
     {
@@ -298,6 +384,14 @@ public sealed class ScreenControlTests
 
     private static string Answer(DrivenScreenRun run, string name, string? arguments = null) =>
         Answered(run.Methods, name, arguments);
+
+    // What a client asks ui:navigate for: the action's own ID, which is how a pack names the key it binds.
+    private static string Acting(NavigationAction action) =>
+        $$"""{"action":"{{NavigationActions.IdOf(action)}}"}""";
+
+    private static int SelectedRow(DrivenScreenRun run) =>
+        WidgetNamed(Answer(run, ScreenControl.Tree), CheckScreen.Table)
+            .GetProperty("state").GetProperty("selectedRow").GetInt32();
 
     private static string Answered(
         IReadOnlyList<(string Name, ControlMethod Method)> methods, string name, string? arguments)

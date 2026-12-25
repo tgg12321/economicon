@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Session;
 using Economicon.UI;
 
@@ -35,8 +36,21 @@ internal readonly record struct ScreenArguments(
     int FromRow,
     int RowLimit)
 {
-    /// <summary>The widget ID the input names, which every input method needs.</summary>
+    /// <summary>
+    /// The navigation action a key fired, as <see cref="ScreenControl.Navigate"/> was asked for it. Null for
+    /// every other method: navigation is the one input that names no widget.
+    /// </summary>
+    public string? NamedAction { get; init; }
+
+    /// <summary>The widget ID the input names, which every input method but navigation needs.</summary>
     public string Widget => NamedWidget ?? throw Needs("the widget to reach, named 'widget'");
+
+    /// <summary>
+    /// Which navigation action fired, which <see cref="ScreenControl.Navigate"/> needs. The engine's own
+    /// actions and no others: a game's action is not navigation and reaches the game, not the screen.
+    /// </summary>
+    public NavigationAction Action =>
+        TheActionNamed(NamedAction ?? throw Needs("the navigation action, named 'action'"));
 
     /// <summary>The text to type, which <see cref="ScreenControl.Type"/> needs.</summary>
     public string Text => TypedText ?? throw Needs("the text to type, named 'text'");
@@ -52,9 +66,55 @@ internal readonly record struct ScreenArguments(
     /// The request named an argument that method does not take, or gave one a value of the wrong kind.
     /// </exception>
     public static ScreenArguments Of(in ControlRequest request, string method) =>
-        string.Equals(method, ScreenControl.Tree, StringComparison.Ordinal)
-            ? OfARead(request, method)
+        string.Equals(method, ScreenControl.Tree, StringComparison.Ordinal) ? OfARead(request, method)
+        : string.Equals(method, ScreenControl.Navigate, StringComparison.Ordinal)
+            ? OfANavigation(request, method)
             : OfAnInput(request, method);
+
+    // Which navigation action fired is the whole of what navigation takes: no widget, because which widget
+    // answers one is the focus's business and never the client's (NavigationAction).
+    private static ScreenArguments OfANavigation(in ControlRequest request, string method)
+    {
+        string? action = null;
+        if (AskedArguments.TryOpen(request, out var reader))
+        {
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var named = reader.GetString()!;
+                if (!reader.Read())
+                {
+                    break;
+                }
+
+                action = string.Equals(named, "action", StringComparison.Ordinal)
+                    ? TextRead(ref reader, method, named)
+                    : throw NotAnArgumentOf(method, named, "'action'");
+            }
+        }
+
+        return new ScreenArguments(method, null, null, null, null, 0, 0, 0, 0) { NamedAction = action };
+    }
+
+    // The action an ID names, or a failure naming every action there is: an agent driving a screen it cannot
+    // see has no other way to learn which words the keyboard answers to.
+    private static NavigationAction TheActionNamed(string named)
+    {
+        if (NamespacedId.ReasonItIsNotAnId(named) is { } malformed)
+        {
+            throw new InvalidOperationException(
+                $"'{ScreenControl.Navigate}' takes 'action' as a navigation action's ID, and '{named}' is "
+                + $"not an ID at all: {malformed}");
+        }
+
+        if (!NavigationActions.TryOf(new NamespacedId(named), out var action))
+        {
+            var every = Enum.GetValues<NavigationAction>().Select(one => NavigationActions.IdOf(one).ToString());
+            throw new InvalidOperationException(
+                $"'{named}' is no navigation action of this engine. It answers to: {string.Join(", ", every)}.");
+        }
+
+        return action;
+    }
 
     // A read is paged exactly as every other bounded answer of this engine is, and every part of the page is
     // optional: a client that names none reads the first page of the screen with the rows each widget shows.
