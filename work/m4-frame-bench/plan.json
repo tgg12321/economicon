@@ -295,7 +295,7 @@
       "depends": [
         "T17"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T17's session, 2026-12-24. Three full runs at a3bf9224 were red on six different tests between them, none in the glyph path, and every one of them passed when run on its own (progress.md, the T17 entry, has the table). The test host did not crash in any of the three, which the run before this session did, so the crash and the glyph allocation flake are both gone. This blocks a Done when item twice over: T17's third acceptance item and T15's fourth both read 'check.ps1 -Full is green'. The InfoJson one is not timing: the econ it starts is given a different set of processors than the test host has (23 job threads against 15), so it is the agent job's core mask, and the fix is for the test to ask the child what it was given rather than assume the host's count."
     },

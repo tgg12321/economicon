@@ -2841,3 +2841,91 @@ follow-up.
   frame's distinct batches were kept in a table the drawing walk reads (above).
 - `TextDrawer.Draw` reads an atlas page's texture and whether it may be drawn from through two volatile
   reads per glyph, 20,000 times a frame, though a run of text is nearly always all on one page.
+
+## 2026-12-25 — T18: the full check made green on a busy PC, by measuring what the tests drive
+
+**Conditions.** Release, this PC in use throughout (the fast checks reported other programs using 35 %, 57 %,
+63 % and 66 % of it; four other agent sessions were running checks of their own in their own worktrees at the
+same time), inside the agent job. **The agent job holds priority only on this PC**: every L3 cache is the same
+size (one 128 MiB cache is reported), so `ProcessorsAwayFromLargestCache` returns no mask and the job sets
+`BelowNormal` and no affinity limit (`scripts/agent-job.ps1`; this shell reads `BelowNormal`, affinity
+`0xFFFFFFFFFFFFFFFF`, 32 processors). So the "core mask" in T18's note was a misdiagnosis of the `InfoJson`
+failure's cause; the two processes did read different processor counts (23 against 15), and the test no longer
+depends on their agreeing, whatever the reason.
+
+**What each test was really asserting, and what it asserts now.** Every one of these had a figure in it that
+only holds on a quiet machine. None was loosened, skipped or deleted; each was pointed at a span, a count or an
+answer the test itself drives.
+
+| test | what broke under load | what it is held to now |
+|---|---|---|
+| `FrameReportTests.EndFrame_WhenTheFrameBeforeItWasLongAgo...` | `unhurried < delayed`: the frame before the deliberate idle took 0.845 s on a loaded PC against the 0.25 s idle | each report fits in the span this test timestamped around its own frames; only the deliberate idle is held to the clock, and load can only make that one longer |
+| `FrameReportTests.WaitedForAFrameInFlight_WithOneFrameInFlight...` | `cpu < waited`: recording 300 overdraws took 6.29 ms against the 5.00 ms wait | the wait and the CPU time to submit are disjoint parts of one frame, so **together they fit in the span the test measured around it** - which is what a CPU time still holding the wait would break |
+| `GameHostTests.TryCaptureView_DrawsThatViewAloneAtTheSizeAsked` | the first capture of 18 pixels was written and done before the next statement ran, so the second was served, not refused (`second` True, `panelDraws` 4) | the first capture is **held inside its own callback**, which runs while it still holds its slot, so it is certainly in flight when the second is asked |
+| `GameHostTests.TryCaptureFrame_AfterAViewWasCaptured...` | the same race the other way: the test went on at the capture's own word, which comes before the slot is free, so the frame capture was refused | `host.WaitForEveryPicture()`, the host's own answer that its pictures are done with |
+| `FrameLoadScenarioTests.FrameLoadGpu_AtTheAcceptancesSize...` | all 8 measured frames were drawn while the refilled atlas's glyphs were still coming back, so the readouts' counts in the report are the refill's: glyphs 0 of 20,000, interface sprites 0 | the frames run on until a measured frame has drawn the whole atlas, bounded by the frames a refill is allowed; `measuredFrames` is held to the frames the test drove less its warm-up |
+| `ArtLoadScenarioTests.ArtLoadScenario_OnceEveryTextureHasReachedTheGpu...` | one frame after the last texture reported itself ready, a frame still had one on its way: 99 of 100 loaded, 0 frames after the art arrived | the frames run on until one has drawn every texture with none pending, bounded, and the failure names what the last frame drew |
+| `EconProcessTests.InfoJson_ExitsZero...` | the expectation was this process's job-thread default, and the `econ` it starts is not always given the same processors | the line's own `logicalProcessors` less one, read off the line the run printed |
+
+**Three of these were found in this session**, not in T18's list: `WaitedForAFrameInFlight...`,
+`TryCaptureFrame_AfterAViewWasCaptured...` and `ArtLoadScenario_OnceEveryTextureHasReachedTheGpu...`, each red
+in one of the three full runs taken here. They are the same defect in the same family, and a *Done when* item
+(a green full check) is not met without them, so they were fixed here rather than listed as follow-ups.
+
+**The one that was not reproduced.** `FrameLoad_OverItsMeasuredWindow_LoadsItsArtReadsAFontAndRefillsTheAtlasWithoutWaiting`
+is named in T18's list but was **not** among the tests the three runs at `a3bf9224` were red on (progress.md,
+the T17 entry): it failed once in the T16 session at `fcd471f9`. It passed 4 of 4 runs on its own here and in
+all three full runs of this session. Its only load-sensitive figure is the frames the refill costs, which is
+production's own budget (`FrameLoad.MostFramesARefillMayCost`, 64) and checked twice over - by the test and by
+`load.Faults()` - so there is nothing in the test to point elsewhere: loosening that budget would be the
+owner's. What was added is the margin, printed every run: **5, 8 and 11 of 64** frames in three runs here, and
+`343`, `431` and `338` frames while the art arrived. If it ever goes over, the number will say by how much.
+
+**Decision: how a test of a started `econ` learns the job-thread default that run should print.** Recorded as
+A19 in questions.md: the line now carries `logicalProcessors` beside `jobThreads`, and a second test starts a
+run told it has four processors (`DOTNET_PROCESSOR_COUNT`, which the runtime reads - checked here: `econ info`
+in a process given 4 prints "4 logical cores" and 3 job threads) and holds the line to four and three.
+
+**Each fix fails when it is reverted (probes run here, each reverted after).**
+- The renderer's CPU time to submit, with the timestamp moved back before the wait so it holds the wait again:
+  `waited + cpu` read 10.87 ms against a 6.72 ms frame - **failed**, where before the change the test compared
+  the two sizes and would have passed.
+- The frame interval, with `_previousFinish` no longer advanced so every interval is a running total: the
+  frame after the delayed one read 273 ms against the 0.47 ms span the test drove it in - **failed**.
+- The host's refusal of a second capture, with its in-flight test changed to `CapturesInFlight: > 99`:
+  `panelDraws` 4 against 3 - **failed**, and now every run reaches that path instead of whichever run is
+  unlucky.
+- The job-thread default, printed as the processor count itself: both `InfoJson` tests **failed**, the pinned
+  one reading `"logicalProcessors":4,"jobThreads":4` where it must read 3 - and that one fails whatever this
+  machine is given.
+- The whole-load loop, pointed at one texture more than the art holds: **failed** with
+  "no frame in the 64 after that drew the whole load: the last drew 100 of them and skipped 0 sprites", so the
+  loop ends in a failure that says what it saw and never passes vacuously.
+
+**The gates (acceptance item 3).** `pwsh -NoProfile -File scripts/check.ps1 -Full`, twice in a row, inside the
+agent job with this PC in use and four other agent checks running: **GREEN in 694.2s** (build 57.5 s, tests
+627.8 s, guard scan 8.9 s) and **GREEN in 895.2s** (build 27.9 s, tests 858.6 s, guard scan 8.6 s). The three
+runs before the fixes, in the same conditions, were **RED in 1,125.9s** (`TryCaptureView...`), **RED in 870.9s**
+(`ArtLoadScenario...`) and **RED in 870.5s** (`WaitedForAFrameInFlight...` and, in the nested gate,
+`TryCaptureFrame_AfterAViewWasCaptured...`). The fast check was green at every commit (137.3 s, 172.6 s,
+163.7 s).
+
+**What I looked at, beyond the tests.** `econ info --json` run by hand in a process given the whole PC (32
+processors, 31 job threads) and in one given four (4 and 3), and the combined scene driven through
+`FrameLoadGpu_AtTheAcceptancesSize` with its new line printing what each run cost: "ready after 13 setup
+frames, then 8 measured, 6 of them while the refill's glyphs came back".
+
+**Notes for review this task adds (one line each).**
+- `tests/Economicon.Cli.Tests/InfoCommandTests.cs:30` and `tests/Economicon.Quality.Tests/EconProcessTests.cs:48`,
+  "skips or retries a test": neither does. The guard's pattern is `\[.*\b(Ignore|Explicit|Platform|Retry)\b`,
+  and both lines are the expected `econ info --json` line, which holds `"assemblies":[...{"name":"Economicon.Platform"...`
+  - a `[` and then the word Platform. The same false positive is already on the file for the line above it.
+
+**Follow-ups noticed.**
+- The refill's frame budget is the last load-sensitive figure left in the frame-load tests (above). Worth
+  measuring in frames *and* in rasterizing passes, so a run that drew more frames than usual while the glyph
+  thread waited for a core is not read as a refill that missed its budget.
+- Every other capture test in `GameHostTests.Pictures` already waits on the host rather than on the capture's
+  own word, so that family is done; the waits left on a span of the clock elsewhere are the ones that hold a
+  thread open deliberately (`MeshUploadTests`, `TextureUploadTests`, `PresentationSwitchTests`,
+  `PackMaterialTests`), where the span is a backstop against a hang and not the thing asserted.
