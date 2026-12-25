@@ -328,11 +328,22 @@ internal sealed class DrivenTicks
         return boundary;
     }
 
-    private static void Refuse(bool refused, string what, string why)
+    // Neither message is built unless it is thrown: this runs on the frame thread, once per frame a control
+    // waits through, and a frame allocates nothing.
+    private static void RefuseARunThatIsNotAnswering(string what, long passesWithoutAnAnswer, TimeSpan sinceAPass)
     {
-        if (refused)
+        if (passesWithoutAnAnswer > PassesWithoutAnAnswer)
         {
-            throw new InvalidOperationException($"the run never {what}: {why}.");
+            throw new InvalidOperationException(
+                $"the run never {what}: its simulation went round its loop {passesWithoutAnAnswer} times "
+                + "without answering, and reached no new tick while it did.");
+        }
+
+        if (sinceAPass > TimeSpan.FromSeconds(StarvedSeconds))
+        {
+            throw new InvalidOperationException(
+                $"the run never {what}: its simulation made no pass of its loop for {StarvedSeconds} seconds, "
+                + "so the thread it runs on is not running.");
         }
     }
 
@@ -366,12 +377,7 @@ internal sealed class DrivenTicks
                 answeredNothingSince = passes;
             }
 
-            Refuse(passes - answeredNothingSince > PassesWithoutAnAnswer, what,
-                $"its simulation went round its loop {passes - answeredNothingSince} times without answering, "
-                + "and reached no new tick while it did");
-            Refuse(sinceAPass.Elapsed > TimeSpan.FromSeconds(StarvedSeconds), what,
-                $"its simulation made no pass of its loop for {StarvedSeconds} seconds, so the thread it runs "
-                + "on is not running");
+            RefuseARunThatIsNotAnswering(what, passes - answeredNothingSince, sinceAPass.Elapsed);
         }
     }
 }
