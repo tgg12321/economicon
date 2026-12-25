@@ -175,8 +175,8 @@ public class ToolsScreenTests
     }
 
     // The tools over a host whose clock stands still, so every tick the time controls report is one a control
-    // asked for. The console and the tunable change are answered by the two calls a game's program hands in;
-    // these two say what they were given, which is what the tools then show.
+    // asked for. The console and the tunable change are answered by the two stand-ins a game's program hands
+    // in; no test here reads what either answered.
     private static OpenedTools Tools()
     {
         var tools = LoadedTools.Read();
@@ -191,8 +191,8 @@ public class ToolsScreenTests
                     tools.Screens,
                     tools.Themes,
                     new TimeControls(host),
-                    line => "ran " + line,
-                    (tunable, value) => $"{tunable} is now {value}");
+                    new ConsoleOfKnownLines().Run,
+                    new ListedTunables().Change);
                 return new OpenedTools(log, host, screen);
             }
             catch

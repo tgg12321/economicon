@@ -34,7 +34,7 @@ internal sealed class ListedTunables
     private long _value = 5;
     private long? _asked;
     private long _submittedAt = NotStampedYet;
-    private string _listing = Written(5);
+    private string _listing = Listed(5);
 
     /// <summary>Every tunable of the run with its type, range and value, one to a line.</summary>
     internal string Listing => _listing;
@@ -43,27 +43,26 @@ internal sealed class ListedTunables
     internal long Value => _value;
 
     /// <summary>Submits one change, as the <see cref="TunableChange"/> a game's program hands in.</summary>
-    internal string Change(string tunable, string value)
+    internal int Change(ReadOnlySpan<char> tunable, ReadOnlySpan<char> value, Span<char> answer)
     {
-        if (!string.Equals(tunable, Tunable, StringComparison.Ordinal))
+        if (!tunable.SequenceEqual(Tunable))
         {
-            return $"this run has no tunable called '{tunable}'.";
+            return Written($"this run has no tunable called '{tunable}'.", answer);
         }
 
         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var asked))
         {
-            return $"'{value}' is not a whole number.";
+            return Written($"'{value}' is not a whole number.", answer);
         }
 
         if (asked < Lowest || asked > Highest)
         {
-            return FormattableString.Invariant(
-                $"{Tunable} takes {Lowest} to {Highest}, and {asked} is outside that.");
+            return Written(RefusedFor(asked), answer);
         }
 
         _asked = asked;
         _submittedAt = NotStampedYet;
-        return TakenAtTheNextTick;
+        return Written(TakenAtTheNextTick, answer);
     }
 
     /// <summary>
@@ -92,9 +91,21 @@ internal sealed class ListedTunables
         _value = asked;
         _asked = null;
         _submittedAt = NotStampedYet;
-        _listing = Written(asked);
+        _listing = Listed(asked);
     }
 
-    private static string Written(long value) => FormattableString.Invariant(
+    /// <summary>The reason a value outside the range is refused with, which the panel shows.</summary>
+    internal static string RefusedFor(long asked) => FormattableString.Invariant(
+        $"{Tunable} takes {Lowest} to {Highest}, and {asked} is outside that.");
+
+    // One answer written where the tools asked for it. A change is submitted at a click, so a string built
+    // here is one a person's click paid for and no frame does.
+    private static int Written(ReadOnlySpan<char> shown, Span<char> answer)
+    {
+        shown.CopyTo(answer);
+        return shown.Length;
+    }
+
+    private static string Listed(long value) => FormattableString.Invariant(
         $"{Tunable} whole {Lowest} to {Highest} = {value}");
 }

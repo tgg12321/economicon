@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Economicon.Core;
-using Economicon.Host;
 using Economicon.Platform;
-using Economicon.UI;
 using NUnit.Framework;
 
 namespace Economicon.DevTools.Tests;
@@ -25,11 +22,6 @@ public class DevelopmentToolsTests
 
     /// <summary>The key the mod beside the tools' pack patches that binding onto.</summary>
     private const Key TheKeyTheModMovesThemTo = Key.F4;
-
-    /// <summary>An action a game's own pack binds to a key, which the tools must not swallow when closed.</summary>
-    private static readonly NamespacedId Walking = new("testpack.bindings:walk");
-
-    private static readonly Key WalkingKey = Key.W;
 
     [Test]
     public void Read_TheEnginesOwnToolsPack_BindsOpeningTheToolsToOneKey()
@@ -78,9 +70,9 @@ public class DevelopmentToolsTests
         using var game = new GameUnderTheTools();
         game.Press(game.TheOpenKey);
 
-        game.Press(WalkingKey);
+        game.Press(game.TheGamesOwnKey);
 
-        Assert.That(game.WasPressed(Walking), Is.False, "the tools hold the keyboard while they are open");
+        Assert.That(game.WasPressed(GameUnderTheTools.Walking), Is.False, "the tools hold the keyboard while they are open");
     }
 
     [Test]
@@ -90,9 +82,9 @@ public class DevelopmentToolsTests
         game.Press(game.TheOpenKey);
         game.Press(game.TheOpenKey);
 
-        game.Press(WalkingKey);
+        game.Press(game.TheGamesOwnKey);
 
-        Assert.That(game.WasPressed(Walking), Is.True);
+        Assert.That(game.WasPressed(GameUnderTheTools.Walking), Is.True);
     }
 
     [Test]
@@ -110,7 +102,7 @@ public class DevelopmentToolsTests
                 Is.True,
                 "the press that closed the tools was theirs, so no action the game bound to it fires");
             Assert.That(
-                game.TookLastFrame(WalkingKey),
+                game.TookLastFrame(game.TheGamesOwnKey),
                 Is.False,
                 "and with the tools closed again the rest of the keyboard is the game's");
         });
@@ -155,119 +147,5 @@ public class DevelopmentToolsTests
         Assert.That(
             tools.Load.Defs.Select(def => def.Id.ToString()),
             Has.Member(TheBindingThePackDeclares));
-    }
-
-    /// <summary>
-    /// A game with the tools over it, composed the way a game's program composes them: a host whose own
-    /// bindings the tools' pack and the game's pack were loaded into, a screen of the game's own that keeps
-    /// drawing underneath, and the tools handed to the host as its interface step.
-    /// </summary>
-    private sealed class GameUnderTheTools : IDisposable
-    {
-        /// <summary>The widget the game's own screen shows, which opening the tools must leave alone.</summary>
-        private const string TheGamesOwnWidget = "sample:label";
-
-        private readonly JsonLinesLog _log;
-        private readonly GameHost _host;
-        private readonly WidgetTree _running = new();
-        private readonly ToolsScreen _screen;
-        private KeySet? _tookLastFrame;
-
-        /// <summary>A started game with the tools closed over it and one frame of nothing already pumped.</summary>
-        /// <param name="mods">Pack folders loaded after the tools' own, such as one that rebinds their key.</param>
-        public GameUnderTheTools(params string[] mods)
-        {
-            _log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
-            try
-            {
-                _host = HostOfCountedTicks.Started(_log, new HeldClock());
-            }
-            catch
-            {
-                _log.Dispose();
-                throw;
-            }
-
-            try
-            {
-                var loaded = LoadedTools.Into(_host.Bindings, [TestPackFolder.GameBindings, .. mods]);
-                Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
-                _screen = new ToolsScreen(
-                    loaded.Screens,
-                    loaded.Themes,
-                    new TimeControls(_host),
-                    line => "ran " + line,
-                    (tunable, value) => $"{tunable} is now {value}");
-                var tools = new DevelopmentTools(
-                    _screen, _host.Bindings, LoadedTools.Face, LoadedTools.PixelSize);
-                _host.InputStep = input =>
-                {
-                    var took = tools.WhatTheToolsTook(input);
-                    _tookLastFrame = took.KeysTaken;
-                    return took;
-                };
-                TheGamesOwnScreen();
-
-                // One frame of nothing, so no press a construction injected is still waiting to be pumped.
-                _host.Injection.MoveMouse(0, 0, 0, 0);
-                Frame();
-            }
-            catch
-            {
-                this.Dispose();
-                throw;
-            }
-        }
-
-        /// <summary>The key the loaded packs bound opening the tools to, which no test names itself.</summary>
-        public Key TheOpenKey =>
-            _host.Bindings.TryKey(DevelopmentTools.OpenAction, out var key) ? key : Key.Unknown;
-
-        public bool ToolsAreOpen => _screen.IsOpen;
-
-        /// <summary>Whether the game's own screen still shows the widget it was built with.</summary>
-        public bool TheRunningScreenStillShowsItsOwnWidget =>
-            _running.WidgetOf(TheGamesOwnWidget) != WidgetTree.NoWidget
-            && _running.IsShown(_running.WidgetOf(TheGamesOwnWidget));
-
-        /// <summary>Presses one key, pumps the frame that answers it, and lets the key go again.</summary>
-        public void Press(Key key)
-        {
-            _host.Injection.PressKey(key);
-            Frame();
-            _host.Injection.ReleaseKey(key);
-        }
-
-        /// <summary>Whether a bound action was pressed over the latest frame, as the host resolved it.</summary>
-        public bool WasPressed(NamespacedId action) => _host.Bindings.Action(action).WasPressed;
-
-        /// <summary>Whether the tools took that key over the latest frame.</summary>
-        public bool TookLastFrame(Key key) => _tookLastFrame?.Contains(key) ?? false;
-
-        public void Dispose()
-        {
-            _host?.Dispose();
-            _log.Dispose();
-        }
-
-        // A screen built in code, as every screen outside the tools' pack is, laid out so that it is shown.
-        private void TheGamesOwnScreen()
-        {
-            _running.Add(
-                WidgetTree.Root,
-                _running.KindFor(WidgetTree.Text),
-                new WidgetLayout { Width = 200, Height = 24 },
-                new TextWidget("The game", LoadedTools.Face, LoadedTools.PixelSize),
-                styleClass: null,
-                id: TheGamesOwnWidget);
-            _running.LayOut(640, 480);
-        }
-
-        private void Frame()
-        {
-            var before = _host.Report.HostFrame;
-            _host.NextFrame(default);
-            Assert.That(_host.Report.HostFrame, Is.GreaterThan(before), "the frame pumped");
-        }
     }
 }

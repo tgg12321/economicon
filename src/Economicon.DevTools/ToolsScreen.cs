@@ -20,6 +20,14 @@ namespace Economicon.DevTools;
 /// </remarks>
 public sealed class ToolsScreen
 {
+    /// <summary>
+    /// How many characters one line of the console holds, in the transcript and in the buffer a game's own
+    /// <see cref="ConsoleRun"/> and <see cref="TunableChange"/> write their answer into. The same as the
+    /// engine's own text field holds (<see cref="Economicon.UI.EditableText.MostCharactersAFieldHolds"/>),
+    /// which is where a typed line comes from, so nothing that can be typed is cut.
+    /// </summary>
+    public const int MostCharactersALineHolds = EditableText.MostCharactersAFieldHolds;
+
     /// <summary>The screen the three tools share, which opens and closes as one.</summary>
     public static NamespacedId Screen => new("economicon.devtools:tools");
 
@@ -29,13 +37,23 @@ public sealed class ToolsScreen
     /// <summary>The view model the tools' screens are written against, as their layout files name it.</summary>
     public static NamespacedId ViewModel => new("economicon.devtools:tools-view");
 
-    // The three fields of the tools' own layout, read off the tree before a command is given: a command takes
-    // no argument, so what was typed reaches the view model this way. A pack that renames one of these
-    // widgets renames what the tools type into, which is what a stable ID is for
-    // (.claude/rules/moddability.md).
+    // The widgets of the tools' own layout this screen reaches by ID: the three fields read off the tree
+    // before a command is given, because a command takes no argument, and the transcript, which is told its
+    // characters rather than bound because it moves every frame and a frame allocates nothing (progress.md,
+    // T7). A pack that renames one of these renames what the tools write into, which is what a stable ID is
+    // for (.claude/rules/moddability.md).
     private const string ConsoleEntry = "economicon.devtools:console-entry";
+    private const string ConsoleTranscript = "economicon.devtools:console-transcript";
     private const string TunableName = "economicon.devtools:tunable-name";
     private const string TunableValue = "economicon.devtools:tunable-value";
+
+    // Read once, in this instance's own fields: reading an ID from its text splits the text in two and
+    // looking a kind up takes an ID, and a frame of the tools pays for neither (progress.md, T7). A
+    // presentation assembly keeps no static field of its own (PresentationArchitectureTests), so these are
+    // the instance's.
+    private readonly NamespacedId _screen = Screen;
+    private readonly int _textKind;
+    private readonly int _fieldKind;
 
     private readonly ScreenLibrary _screens;
     private readonly ThemeLibrary _themes;
@@ -64,6 +82,8 @@ public sealed class ToolsScreen
         _themes = themes;
         _view = new ToolsView(time, run, change);
         _bound = new BoundValues<ToolsView>(_view);
+        _textKind = this.Tree.KindFor(WidgetTree.Text);
+        _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
     }
 
     /// <summary>Where the tools' pack travels beside the binary, for a game's load order.</summary>
@@ -77,7 +97,7 @@ public sealed class ToolsScreen
     public WidgetTree Tree { get; } = new();
 
     /// <summary>Whether the tools are open over the running screen.</summary>
-    public bool IsOpen => Tree.Screen == Screen;
+    public bool IsOpen => Tree.Screen == _screen;
 
     /// <summary>
     /// Registers the tools' view model, so the load that reads their pack checks every binding its layout
@@ -118,7 +138,7 @@ public sealed class ToolsScreen
     /// wrote into. <paramref name="tick"/> is the tick of the publication the frame is drawing, as every
     /// other screen's refresh takes it. Allocates nothing.
     /// </summary>
-    public int Refresh(long tick) => _bound.Refresh(tick);
+    public int Refresh(long tick) => _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
 
     /// <summary>
     /// Clicks <paramref name="id"/> and gives whatever command the widget the click landed on was bound to,
@@ -148,20 +168,31 @@ public sealed class ToolsScreen
 
     private void ReadWhatWasTyped()
     {
-        _view.Entry = WhatWasTypedInto(ConsoleEntry);
-        _view.Tunable = WhatWasTypedInto(TunableName);
-        _view.Value = WhatWasTypedInto(TunableValue);
+        _view.TypedIntoTheConsole(WhatIsStandingIn(ConsoleEntry));
+        _view.TypedAsTheTunable(WhatIsStandingIn(TunableName));
+        _view.TypedAsTheValue(WhatIsStandingIn(TunableValue));
     }
 
-    // A pack that removed one of the three fields, or made it another kind, leaves nothing typed into it
+    // A pack that removed one of the three fields, or made it another kind, leaves nothing standing in it
     // rather than throwing: the tools still open, and the command bound to the button beside it refuses with
     // a reason of its own.
-    private string WhatWasTypedInto(string id)
+    private ReadOnlySpan<char> WhatIsStandingIn(string id)
     {
         var widget = Tree.WidgetOf(id);
-        return widget == WidgetTree.NoWidget || Tree.KindOf(widget) != Tree.KindFor(WidgetTree.TextField)
-            ? string.Empty
-            : new string(Tree.StateOf<TextFieldWidget>(widget).Editable.Text);
+        return widget == WidgetTree.NoWidget || Tree.KindOf(widget) != _fieldKind
+            ? default
+            : Tree.StateOf<TextFieldWidget>(widget).Editable.Text;
+    }
+
+    // Tells the transcript's widget the console's lines, and answers whether they differ from what it was
+    // saying. A pack with no transcript, or one that made it another kind, is told nothing: the console still
+    // runs and its lines are still read off the view by whoever asks.
+    private bool TheTranscriptSaid()
+    {
+        var widget = Tree.WidgetOf(ConsoleTranscript);
+        return widget != WidgetTree.NoWidget
+            && Tree.KindOf(widget) == _textKind
+            && Tree.StateOf<TextWidget>(widget).Say(_view.Transcript);
     }
 
     private ScreenBindings Bindings() => ScreenBindings.Of(

@@ -27,9 +27,10 @@ static Economicon.DevTools.ToolsScreen.RegisterTheViewModel(Economicon.UI.ViewMo
 static Economicon.DevTools.ToolsScreen.Screen.get -> Economicon.Core.NamespacedId
 static Economicon.DevTools.ToolsScreen.Theme.get -> Economicon.Core.NamespacedId
 static Economicon.DevTools.ToolsScreen.ViewModel.get -> Economicon.Core.NamespacedId
-virtual Economicon.DevTools.ConsoleRun.Invoke(string! line) -> string!
-virtual Economicon.DevTools.TunableChange.Invoke(string! tunable, string! value) -> string!
+virtual Economicon.DevTools.ConsoleRun.Invoke(System.ReadOnlySpan<char> line, System.Span<char> answer) -> int
+virtual Economicon.DevTools.TunableChange.Invoke(System.ReadOnlySpan<char> tunable, System.ReadOnlySpan<char> value, System.Span<char> answer) -> int
 Economicon.DevTools.DevelopmentTools
 Economicon.DevTools.DevelopmentTools.DevelopmentTools(Economicon.DevTools.ToolsScreen! tools, Economicon.Platform.InputBindings! bindings, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.DevTools.DevelopmentTools.WhatTheToolsTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 static Economicon.DevTools.DevelopmentTools.OpenAction.get -> Economicon.Core.NamespacedId
+const Economicon.DevTools.ToolsScreen.MostCharactersALineHolds = 256 -> int

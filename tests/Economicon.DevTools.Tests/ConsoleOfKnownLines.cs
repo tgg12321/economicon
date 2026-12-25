@@ -30,11 +30,11 @@ internal sealed class ConsoleOfKnownLines
     internal int LinesRun { get; private set; }
 
     /// <summary>Runs one line, as the <see cref="ConsoleRun"/> a game's program hands in.</summary>
-    internal string Run(string line)
+    internal int Run(ReadOnlySpan<char> line, Span<char> answer)
     {
         this.LinesRun++;
-        return string.Equals(line, TheLineItRuns, StringComparison.Ordinal)
-            ? TheAnswerItGives
-            : TheReasonItRefuses;
+        var shown = line.SequenceEqual(TheLineItRuns) ? TheAnswerItGives : TheReasonItRefuses;
+        shown.CopyTo(answer);
+        return shown.Length;
     }
 }

@@ -26,11 +26,13 @@ public class ToolsCommandTests
     public void Run_ALineTypedIntoTheConsolesEntry_ShowsTheLineAndWhatItWasAnsweredWith()
     {
         using var tools = Open();
-        tools.Type("economicon.devtools:console-entry", "world:pause");
+        tools.Type("economicon.devtools:console-entry", ConsoleOfKnownLines.TheLineItRuns);
 
         tools.Click("economicon.devtools:console-run");
 
-        Assert.That(tools.Shown(Transcript), Is.EqualTo("> world:pause\nran world:pause"));
+        Assert.That(
+            tools.Shown(Transcript),
+            Is.EqualTo("> " + ConsoleOfKnownLines.TheLineItRuns + "\n" + ConsoleOfKnownLines.TheAnswerItGives));
     }
 
     [Test]
@@ -60,19 +62,19 @@ public class ToolsCommandTests
     public void Set_ATunableNamedAndAValueTyped_ShowsWhatTheChangeWasAnsweredWith()
     {
         using var tools = Open();
-        tools.Type("economicon.devtools:tunable-name", "sample:growth");
-        tools.Type("economicon.devtools:tunable-value", "1.5");
+        tools.Type("economicon.devtools:tunable-name", ListedTunables.Tunable);
+        tools.Type("economicon.devtools:tunable-value", "1");
 
         tools.Click("economicon.devtools:tunable-set");
 
-        Assert.That(tools.Shown(Answer), Is.EqualTo("sample:growth is now 1.5"));
+        Assert.That(tools.Shown(Answer), Is.EqualTo(ListedTunables.TakenAtTheNextTick));
     }
 
     [Test]
     public void Set_WithNoTunableNamed_SubmitsNothingAndSaysToNameOne()
     {
         using var tools = Open();
-        tools.Type("economicon.devtools:tunable-value", "1.5");
+        tools.Type("economicon.devtools:tunable-value", "1");
 
         tools.Click("economicon.devtools:tunable-set");
 
@@ -134,7 +136,7 @@ public class ToolsCommandTests
 
     // The tools open over a host whose clock stands still, laid out at the size their own panel asks for so
     // a click by widget ID lands on the button it names. The console and the tunable change are answered by
-    // the two calls a game's program hands in; these two say what they were given.
+    // the two stand-ins a game's program hands in.
     private static DrivenTools Open()
     {
         var loaded = LoadedTools.Read();
@@ -145,12 +147,10 @@ public class ToolsCommandTests
             var host = HostOfCountedTicks.Started(log, new HeldClock());
             try
             {
+                var console = new ConsoleOfKnownLines();
+                var tunables = new ListedTunables();
                 var screen = new ToolsScreen(
-                    loaded.Screens,
-                    loaded.Themes,
-                    new TimeControls(host),
-                    line => "ran " + line,
-                    (tunable, value) => $"{tunable} is now {value}");
+                    loaded.Screens, loaded.Themes, new TimeControls(host), console.Run, tunables.Change);
                 screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
                 screen.Tree.LayOut(900, 700);
                 return new DrivenTools(log, host, screen);

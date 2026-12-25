@@ -6,7 +6,6 @@
   { "type": "engine:view", "id": "economicon.devtools:tools-view",
     "shows": [
       { "name": "state", "holds": "text" },
-      { "name": "transcript", "holds": "text" },
       { "name": "tunables", "holds": "text" },
       { "name": "answer", "holds": "text" }
     ],

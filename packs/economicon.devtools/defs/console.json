@@ -6,9 +6,13 @@
     "screen": "economicon.devtools:tools", "kind": "engine:text",
     "holder": "economicon.devtools:console", "text": "Console", "styleClass": "heading",
     "height": { "pixels": 20 } },
+  // The transcript is written with the text it starts on and names no binding: its lines move every frame
+  // while an agent drives the console, and a bound text value is a string, so the screen tells this widget
+  // its characters by the ID written here instead and the frame allocates nothing
+  // (work/m5-devtools-console/progress.md, T7).
   { "type": "engine:widget", "id": "economicon.devtools:console-transcript",
     "screen": "economicon.devtools:tools", "kind": "engine:text",
-    "holder": "economicon.devtools:console", "binding": "transcript",
+    "holder": "economicon.devtools:console", "text": "",
     "height": { "pixels": 300 } },
   { "type": "engine:widget", "id": "economicon.devtools:console-line",
     "screen": "economicon.devtools:tools", "kind": "engine:row",

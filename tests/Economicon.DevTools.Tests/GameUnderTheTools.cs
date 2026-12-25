@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Host;
+using Economicon.Platform;
+using Economicon.UI;
+using NUnit.Framework;
+
+namespace Economicon.DevTools.Tests;
+
+/// <summary>
+/// A game with the tools over it, composed the way a game's program composes them: a host whose own bindings
+/// the tools' pack and the game's pack were loaded into, a screen of the game's own that keeps drawing
+/// underneath, and the tools handed to the host as its interface step.
+/// </summary>
+internal sealed class GameUnderTheTools : IDisposable
+{
+    /// <summary>The widget the game's own screen shows, which opening the tools must leave alone.</summary>
+    private const string TheGamesOwnWidget = "sample:label";
+
+    private readonly JsonLinesLog _log;
+    private readonly GameHost _host;
+    private readonly WidgetTree _running = new();
+    private readonly DevelopmentTools _tools;
+    private KeySet? _tookLastFrame;
+
+    // The state the pump rewrites every frame, kept from the latest frame so a test can ask the tools what
+    // they take of that same frame again without pumping another (InputState is one object, not one a frame).
+    private InputState? _input;
+
+    /// <summary>A started game with the tools closed over it and one frame of nothing already pumped.</summary>
+    /// <param name="mods">Pack folders loaded after the tools' own, such as one that rebinds their key.</param>
+    public GameUnderTheTools(params string[] mods)
+    {
+        _log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
+        try
+        {
+            _host = HostOfCountedTicks.Started(_log, new HeldClock());
+        }
+        catch
+        {
+            _log.Dispose();
+            throw;
+        }
+
+        try
+        {
+            var loaded = LoadedTools.Into(_host.Bindings, [TestPackFolder.GameBindings, .. mods]);
+            Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
+            this.Screen = new ToolsScreen(
+                loaded.Screens,
+                loaded.Themes,
+                new TimeControls(_host),
+                this.Console.Run,
+                this.Tunables.Change);
+            _tools = new DevelopmentTools(
+                this.Screen, _host.Bindings, LoadedTools.Face, LoadedTools.PixelSize);
+            _host.InputStep = input =>
+            {
+                _input = input;
+                var took = _tools.WhatTheToolsTook(input);
+                _tookLastFrame = took.KeysTaken;
+                return took;
+            };
+            TheGamesOwnScreen();
+
+            // One frame of nothing, so no press a construction injected is still waiting to be pumped.
+            _host.Injection.MoveMouse(0, 0, 0, 0);
+            this.Frame();
+        }
+        catch
+        {
+            this.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The tools' screen itself, which the game's program hands to the host and to its frame.</summary>
+    public ToolsScreen Screen { get; }
+
+    /// <summary>The console a line typed into the tools is run by.</summary>
+    public ConsoleOfKnownLines Console { get; } = new();
+
+    /// <summary>The tunables the panel lists and submits changes to.</summary>
+    public ListedTunables Tunables { get; } = new();
+
+    /// <summary>An action the game's own pack binds to a key, which the tools must leave to the game.</summary>
+    public static NamespacedId Walking => new("testpack.bindings:walk");
+
+    /// <summary>The key the loaded packs bound opening the tools to, which no test names itself.</summary>
+    public Key TheOpenKey =>
+        _host.Bindings.TryKey(DevelopmentTools.OpenAction, out var key) ? key : Key.Unknown;
+
+    /// <summary>The key the game's own pack bound <see cref="Walking"/> to, named by no test either.</summary>
+    public Key TheGamesOwnKey => _host.Bindings.TryKey(Walking, out var key) ? key : Key.Unknown;
+
+    /// <summary>The tick the host has published, which is what the tools' frame refreshes against.</summary>
+    public long Tick => _host.Tick;
+
+    public bool ToolsAreOpen => this.Screen.IsOpen;
+
+    /// <summary>Whether the game's own screen still shows the widget it was built with.</summary>
+    public bool TheRunningScreenStillShowsItsOwnWidget =>
+        _running.WidgetOf(TheGamesOwnWidget) != WidgetTree.NoWidget
+        && _running.IsShown(_running.WidgetOf(TheGamesOwnWidget));
+
+    /// <summary>Presses one key, pumps the frame that answers it, and lets the key go again.</summary>
+    public void Press(Key key)
+    {
+        _host.Injection.PressKey(key);
+        this.Frame();
+        _host.Injection.ReleaseKey(key);
+    }
+
+    /// <summary>
+    /// What the tools take of the latest frame's input, asked again without pumping another frame: the step a
+    /// host takes between the pump and resolving its own bindings, which is the whole of what a closed pair
+    /// of tools costs a frame.
+    /// </summary>
+    public void WhatTheToolsTookThisFrame() =>
+        _ = _tools.WhatTheToolsTook(_input ?? throw new InvalidOperationException("No frame was pumped."));
+
+    /// <summary>Whether a bound action was pressed over the latest frame, as the host resolved it.</summary>
+    public bool WasPressed(NamespacedId action) => _host.Bindings.Action(action).WasPressed;
+
+    /// <summary>Whether the tools took that key over the latest frame.</summary>
+    public bool TookLastFrame(Key key) => _tookLastFrame?.Contains(key) ?? false;
+
+    public void Dispose()
+    {
+        _host?.Dispose();
+        _log.Dispose();
+    }
+
+    /// <summary>Pumps one frame with nothing pressed, which leaves no key press standing in the input.</summary>
+    internal void AQuietFrame()
+    {
+        _host.Injection.MoveMouse(0, 0, 0, 0);
+        this.Frame();
+    }
+
+    // A screen built in code, as every screen outside the tools' pack is, laid out so that it is shown.
+    private void TheGamesOwnScreen()
+    {
+        _running.Add(
+            WidgetTree.Root,
+            _running.KindFor(WidgetTree.Text),
+            new WidgetLayout { Width = 200, Height = 24 },
+            new TextWidget("The game", LoadedTools.Face, LoadedTools.PixelSize),
+            styleClass: null,
+            id: TheGamesOwnWidget);
+        _running.LayOut(640, 480);
+    }
+
+    private void Frame()
+    {
+        var before = _host.Report.HostFrame;
+        _host.NextFrame(default);
+        Assert.That(_host.Report.HostFrame, Is.GreaterThan(before), "the frame pumped");
+    }
+}

@@ -11,6 +11,13 @@ namespace Economicon.DevTools;
 /// tunable change go to the two calls the game's program handed in. Nothing here builds a widget: the screen
 /// is the layout files of <c>economicon.devtools</c> and this is only what they read.
 /// </summary>
+/// <remarks>
+/// The console's transcript is the one value here that moves every frame while an agent drives the tools, so
+/// it is kept as characters in buffers of this view's own and never as a string: a frame that ran a line
+/// writes those characters straight into the transcript's widget (<see cref="TextWidget.Say"/>) and allocates
+/// nothing. The other three values move at the speed a person clicks, so each is a bound text property and a
+/// click that moves one costs the one string it is shown as (work/m5-devtools-console/progress.md, T7).
+/// </remarks>
 [ViewModel]
 internal sealed partial class ToolsView
 {
@@ -21,8 +28,30 @@ internal sealed partial class ToolsView
     private readonly ConsoleRun _run;
     private readonly TunableChange _change;
 
-    // The transcript's lines, oldest first, so the oldest leaves when the newest arrives.
-    private readonly Queue<string> _lines = new(LinesOfTheTranscript + 1);
+    // The transcript's lines as a ring of character slots, oldest leaving when the newest arrives, and the
+    // whole transcript joined into one buffer for the widget to say. Both are taken once, at setup.
+    private readonly char[] _lines = new char[LinesOfTheTranscript * ToolsScreen.MostCharactersALineHolds];
+    private readonly int[] _lengths = new int[LinesOfTheTranscript];
+    private readonly char[] _transcript =
+        new char[LinesOfTheTranscript * (ToolsScreen.MostCharactersALineHolds + 1)];
+
+    // What a line being shown is written into before it goes to a slot: the typed line with its mark, and
+    // whatever the game's own call answers it with.
+    private readonly char[] _shown = new char[ToolsScreen.MostCharactersALineHolds];
+    private readonly char[] _answered = new char[ToolsScreen.MostCharactersALineHolds];
+
+    // What is standing in the tools' three entry fields, read off them before a command is given: a command
+    // takes no argument, so what was typed reaches this view that way.
+    private readonly char[] _entry = new char[ToolsScreen.MostCharactersALineHolds];
+    private readonly char[] _tunable = new char[ToolsScreen.MostCharactersALineHolds];
+    private readonly char[] _value = new char[ToolsScreen.MostCharactersALineHolds];
+
+    private int _entryLength;
+    private int _tunableLength;
+    private int _valueLength;
+    private int _lineCount;
+    private int _next;
+    private int _transcriptLength;
 
     internal ToolsView(TimeControls time, ConsoleRun run, TunableChange change)
     {
@@ -36,10 +65,6 @@ internal sealed partial class ToolsView
     [Bound("state")]
     public partial string State { get; set; }
 
-    /// <summary>The console's most recent lines, each on a line of its own.</summary>
-    [Bound("transcript")]
-    public partial string Transcript { get; set; }
-
     /// <summary>Every tunable of the world with its type, range and value, one to a line.</summary>
     [Bound("tunables")]
     public partial string Tunables { get; set; }
@@ -49,16 +74,10 @@ internal sealed partial class ToolsView
     public partial string Answer { get; set; }
 
     /// <summary>
-    /// The line typed into the console's entry, which the tools' screen reads off that field before it gives
-    /// a command: a command takes no argument, so what was typed reaches the view model this way.
+    /// The console's most recent lines, each on a line of its own, as characters: what the transcript's own
+    /// widget is told to say every frame.
     /// </summary>
-    internal string Entry { get; set; } = string.Empty;
-
-    /// <summary>The tunable named in the panel's own field, read off it the same way.</summary>
-    internal string Tunable { get; set; } = string.Empty;
-
-    /// <summary>The value typed beside that name, read off it the same way.</summary>
-    internal string Value { get; set; } = string.Empty;
+    internal ReadOnlySpan<char> Transcript => _transcript.AsSpan(0, _transcriptLength);
 
     /// <summary>Holds the run at the tick it has finished.</summary>
     [Bound("pause")]
@@ -105,48 +124,106 @@ internal sealed partial class ToolsView
     public void Fastest() => ShowTheTime(_time.ChangeSpeedTo(TimeControls.FastestSpeed));
 
     /// <summary>
-    /// Runs what was typed into the console's entry and shows the line and what it was answered with. An
+    /// Runs what is standing in the console's entry and shows the line and what it was answered with. An
     /// empty entry runs nothing and leaves the transcript as it was.
     /// </summary>
     [Bound("run")]
     public void Run()
     {
-        if (Entry.Length == 0)
+        if (_entryLength == 0)
         {
             return;
         }
 
-        Show("> " + Entry);
-        Show(_run(Entry));
+        Show(TheLineAsItWasTyped());
+        Show(_answered.AsSpan(0, Written(_run(_entry.AsSpan(0, _entryLength), _answered))));
     }
 
     /// <summary>
-    /// Submits the value typed beside the tunable named in the panel, and shows what the change was answered
-    /// with. A panel with no tunable named submits nothing.
+    /// Submits the value standing beside the tunable named in the panel, and shows what the change was
+    /// answered with. A panel with no tunable named submits nothing.
     /// </summary>
     [Bound("set")]
     public void Set()
     {
-        if (Tunable.Length == 0)
+        if (_tunableLength == 0)
         {
             Answer = "Name the tunable to change.";
             return;
         }
 
-        Answer = _change(Tunable, Value);
+        var written = Written(
+            _change(_tunable.AsSpan(0, _tunableLength), _value.AsSpan(0, _valueLength), _answered));
+
+        // One string per click, which is as often as a person clicks: the panel's answer is a bound value, so
+        // a pack may show it wherever it likes.
+        Answer = new string(_answered.AsSpan(0, written));
     }
 
-    /// <summary>Shows one more line in the console's transcript, oldest line first out.</summary>
-    internal void Show(string line)
+    /// <summary>What is standing in the console's entry, copied off that field before a command is given.</summary>
+    internal void TypedIntoTheConsole(ReadOnlySpan<char> line) => _entryLength = Copied(line, _entry);
+
+    /// <summary>What is standing in the panel's tunable field.</summary>
+    internal void TypedAsTheTunable(ReadOnlySpan<char> name) => _tunableLength = Copied(name, _tunable);
+
+    /// <summary>What is standing in the panel's value field.</summary>
+    internal void TypedAsTheValue(ReadOnlySpan<char> value) => _valueLength = Copied(value, _value);
+
+    /// <summary>
+    /// Shows one more line in the console's transcript, the oldest line leaving when the newest arrives. A
+    /// line longer than a line holds is cut to it, as the console's own lines are.
+    /// </summary>
+    internal void Show(ReadOnlySpan<char> line)
     {
-        ArgumentNullException.ThrowIfNull(line);
-        _lines.Enqueue(line);
-        if (_lines.Count > LinesOfTheTranscript)
+        var slot = _next * ToolsScreen.MostCharactersALineHolds;
+        _lengths[_next] = Copied(line, _lines.AsSpan(slot, ToolsScreen.MostCharactersALineHolds));
+        _next = (_next + 1) % LinesOfTheTranscript;
+        _lineCount = int.Min(_lineCount + 1, LinesOfTheTranscript);
+        JoinTheLines();
+    }
+
+    // As many characters as fit, and how many that was: every buffer here is one line long, so a line past
+    // that is cut rather than refused.
+    private static int Copied(ReadOnlySpan<char> from, Span<char> into)
+    {
+        var length = int.Min(from.Length, into.Length);
+        from[..length].CopyTo(into);
+        return length;
+    }
+
+    // What a call that wrote into a one-line buffer says it wrote, held to that buffer: a game's own call
+    // answering more than it was given room for would otherwise read past what it wrote.
+    private static int Written(int characters) =>
+        int.Clamp(characters, 0, ToolsScreen.MostCharactersALineHolds);
+
+    // The typed line with the mark that says it was typed, which is what the transcript shows above its answer.
+    private ReadOnlySpan<char> TheLineAsItWasTyped()
+    {
+        "> ".CopyTo(_shown);
+        var length = 2 + Copied(_entry.AsSpan(0, _entryLength), _shown.AsSpan(2));
+        return _shown.AsSpan(0, length);
+    }
+
+    // The lines the ring holds, oldest first, written into the one buffer the transcript's widget says.
+    private void JoinTheLines()
+    {
+        var written = 0;
+        var oldest = (_next - _lineCount + LinesOfTheTranscript) % LinesOfTheTranscript;
+        for (var shown = 0; shown < _lineCount; shown++)
         {
-            _lines.Dequeue();
+            if (shown > 0)
+            {
+                _transcript[written++] = '\n';
+            }
+
+            var slot = (oldest + shown) % LinesOfTheTranscript;
+            _lines
+                .AsSpan(slot * ToolsScreen.MostCharactersALineHolds, _lengths[slot])
+                .CopyTo(_transcript.AsSpan(written));
+            written += _lengths[slot];
         }
 
-        Transcript = string.Join('\n', _lines);
+        _transcriptLength = written;
     }
 
     private void ShowTheTime(long tick)

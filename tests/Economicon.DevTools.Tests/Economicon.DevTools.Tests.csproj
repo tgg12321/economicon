@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.DevTools.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2), and the tools' frame is measured here. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The tools open over a game host, so the time controls are tested against a real one: offscreen, with
@@ -10,6 +13,8 @@
     <!-- A def type reaches a content load only through a module, and a module is a simulation-side type, so
          the test that loads the tools' pack registers its def types the way a game's host does. -->
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- Allocation.Measure, which counts the bytes the tools' own frame costs the frame thread. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The packs the key tests load beside the tools' own: the one a game's own bindings stand in as, and
