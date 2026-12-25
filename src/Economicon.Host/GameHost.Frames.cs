@@ -18,6 +18,38 @@ public sealed partial class GameHost
     /// </summary>
     public Profiler? Profiler { get; set; }
 
+    /// <summary>
+    /// The frames of this run that went over the budget a capture was armed with, each with the zones that
+    /// frame was in, or null until <see cref="CaptureHitchesOver"/> arms one. The frame report carries it
+    /// too, so a tool or an agent reads the hitches wherever it reads the frame.
+    /// </summary>
+    public CapturedHitches? Hitches { get; private set; }
+
+    /// <summary>
+    /// Keeps the zones of every frame whose CPU time goes over <paramref name="budget"/>, and switches the
+    /// host's profiler on. Armed between frames, before the run starts drawing; a frame that stays inside
+    /// the budget then costs the capture one comparison and captures nothing.
+    /// </summary>
+    /// <param name="budget">What a frame has to pass to be a hitch.</param>
+    /// <exception cref="InvalidOperationException">The host has no profiler to record the zones in.</exception>
+    public CapturedHitches CaptureHitchesOver(TimeSpan budget)
+    {
+        RequireOwner();
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(budget, TimeSpan.Zero);
+        if (this.Profiler is not { } zones)
+        {
+            throw new InvalidOperationException(
+                "A hitch capture keeps the zones of a slow frame, and this host has no Profiler to record "
+                + "them in: set GameHost.Profiler before arming the capture.");
+        }
+
+        var hitches = new CapturedHitches(zones, budget);
+        this.Hitches = hitches;
+        this.Report.Hitches = hitches;
+        zones.Capturing = true;
+        return hitches;
+    }
+
     /// <summary>Pumps events and submits a picture. The report is reused on the next frame.</summary>
     public FrameReport NextFrame(Rgba clear)
     {
@@ -65,8 +97,18 @@ public sealed partial class GameHost
             PumpTheSound();
         }
 
-        AttributeCompletedResponse(report);
+        FinishTheFrame(report);
         return report;
+    }
+
+    // What a frame does once its picture is away: attribute the completions the GPU has finished, and judge
+    // the frame against the hitch budget. The judging is last, so what a hitch is judged on is the whole host
+    // frame - pump, views, submission, sound and attribution. A frame that threw is never judged; the run is
+    // ending anyway.
+    private void FinishTheFrame(FrameReport report)
+    {
+        AttributeCompletedResponse(report);
+        this.Hitches?.FrameClosed(report.SubmittedFrame, Stopwatch.GetElapsedTime(_pumpStart));
     }
 
     // Finishes even a partial picture so a failed draw never strands an open command buffer.
