@@ -29,3 +29,26 @@ noticed the first time it is added rather than after a player has the build.
 **To change it later:** The step reads the copies from one folder it is told the path of, so a later task
 could point it somewhere else or fill that folder from the packages instead; the test that proves every file
 in a build has its licence would not change.
+
+## A3 (T5, 2026-12-25): Owner review: the Mac download is packed every night, not before a merge
+**Question:** On which events does CI pack a download, given that one packing job is about ten minutes of a
+hosted runner and a Mac's minutes cost about ten times a Linux runner's?
+**Options:**
+- **All three on every run.** Each goal's own pull request would prove all three downloads before it merges.
+  Measured cost: the whole job by hand on the owner's PC is 226 s for win-x64 (pack 6 s incremental, the
+  self-contained `econ` 174 s, archive 5.4 s, unpack 0.8 s, start 8.4 s, the three driven runs 31.1 s), and a
+  hosted two-core runner is two to four times slower, so about ten to fifteen minutes a system. At the rates
+  GitHub publishes - Linux 2-core $0.006, Windows 2-core $0.010, macOS $0.062 a minute - twelve minutes on
+  each of the three is about $0.93 a push, $0.74 of it the Mac's. The Mac also brings the queue wait the
+  owner moved every other Mac job off (ci-machines.ps1, owner 2026-12-22 and 2026-12-23).
+- **Windows and Linux on every run, the Mac every night and by hand** (chosen). About $0.19 a push and $0.74
+  a night, and the Mac's queue stays off every push. The cost: the macOS download is proven within a day of a
+  merge rather than before it, so a Mac-only fault in a download reaches `main` and is found that night.
+- **All three on `main` and nightly only**, which goal.md's *Risks* offers. No download would be proven
+  before its own goal merged, which is the one run a goal's branch gets.
+**Chosen:** the second. The three packing jobs run beside each other and the run is already bounded by a
+90-minute check matrix, so the second system adds no wall-clock time to a push at all - only the Mac's
+minutes and its queue are worth moving, and this repository already moved every other Mac job for exactly
+those two reasons. The engine's own Mac gate still runs nightly over the same code.
+**To change it later:** one line of `.github/ci-machines.ps1` moves the Mac row out of the nightly branch,
+and two expected lists in `CiMachinesTests` and `ReleaseBuildStepsTests`.

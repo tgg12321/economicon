@@ -442,3 +442,108 @@ and the same fix); the .NET apphost - the program file, Microsoft's, renamed to 
 runtime's own MIT text rather than by a record of its own, because the apphost pack's item carries no package
 id to record it under; and a folder packed twice keeps the licence folder of a dependency that has since been
 dropped, which no caller does and the report does not count.
+
+## 2026-12-25 - T5: the Linux and macOS downloads, packed and proved in CI
+
+The `release` job no longer names a system of its own: it takes its matrix from `.github/ci-machines.ps1`,
+the script that already chooses every other job's machines, which now also writes `release` (the systems to
+pack, each with the extension that system puts on a program) and `builds` (how many of those downloads
+reported their numbers). Windows and Linux x64 pack on every run; the Mac joins every night and in a run
+started by hand, on the same events and for the same two reasons it joins the gate. The matrix row carries
+the extension and not the program's name, so the game's own name stays in the workflow, which names its
+project too. Every step of the job is unchanged, so the Linux and the macOS builds go through the same
+archive, the same expansion into an empty folder, the same path with every `dotnet` folder taken off it, the
+same one-tick start and the same new-game-save-restart-load play as the Windows build already did.
+
+Two things the other two systems need that Windows does not: a Linux runner carries no GPU driver and no
+display server, and the game draws a window into one. Both belong to the machine a player would already have
+rather than to the download, so one Linux-only step installs Mesa's Vulkan driver and starts Xvfb, as the
+gate action does for the tests that draw. macOS needs neither.
+
+The new `release-numbers` job is the one place a run says how big each download is and how long each took to
+draw its first frame: it downloads every packing job's run folder by pattern, and `.github/release-numbers.ps1`
+prints them as one table. Red unless as many numbers files arrived as the machines job says, and unless every
+one carries a size and a start time - a packing job that uploaded nothing, or a run that drew nothing, is
+otherwise a table with a row quietly missing.
+
+Evidence: `pwsh scripts/check.ps1` GREEN in 135.7s. `ReleaseNumbersTests` (5, slow because each starts pwsh:
+every system reported; one system never reported; no system reported at all, where the download step leaves no
+folder behind; a build reporting no size; a build reporting no start time), `ReleaseBuildStepsTests` grew
+three (the matrix comes from the machines job, which is also the one that says the two systems pack on every
+event and the Mac on two of them, run for all four events; Linux gets its driver and its display before the
+build is started; the numbers job reports every build after a failure too) and `CiMachinesTests` holds the
+release matrix and the count for every event. One more in `CiWorkflowTests`: every `needs.machines.outputs.`
+name the workflow reads must be one the machines job declares. That last test was written because this change
+had exactly that bug - the script wrote `release` and `builds`, the job declared neither, and an undeclared
+output is not an error anywhere: the reader is handed an empty string, so the matrix would have run no job at
+all. Proved it catches it by taking the two lines out again: red, then green with them back.
+
+Looked at it myself: packed all three systems on this PC and read the folders. 260 files and 85.9 MB for
+win-x64, 260 and 89.2 MB for linux-x64, 259 and 91.7 MB for osx-arm64, each with its own native library
+(`SDL3.dll`, `libSDL3.so`, `libSDL3.dylib`), the same nine licence folders, a `README.txt` written for that
+system (the Linux one says to `chmod +x`, the macOS one also says what Privacy & Security will ask) and 16
+symbol files beside each build rather than in it. Then the whole Windows job by hand with the SDK folders off
+`PATH` and `DOTNET_ROOT` emptied: archived to 36.9 MB, expanded into an empty folder, started - "The win-x64
+build of version 1.0.0 is 85.9 MB in 260 files", "It took 7.32 seconds from being started to the frame it
+drew, on direct3d12" - and played through, buying the workshop at tick 738, playing to 1440, carrying the slot
+on to 2688, and the carried-on and live runs hashing alike at `53643aa10ad33e49`. Last, ran
+`release-numbers.ps1` over that job's real run folder: it read the 110-byte numbers file and ignored the 8 KB
+run report beside it, printed "win-x64 1.0.0 85.9 MB in 260 files 7.32 s to the frame it drew", and went red
+on `-Expected 2` saying which one arrived.
+
+The Linux and macOS downloads are packed but not started here: this PC has neither system. The first run on a
+pull request is where they start and play, which is what this job exists for.
+
+### Decision: on which events CI packs a download (T5, 2026-12-25)
+**Options:**
+- **All three systems on every run.** Every goal's pull request would prove all three downloads before it
+  merged. Measured here: the whole job by hand on this PC is 226 s for win-x64 - pack 6 s (incremental; 32.2 s
+  for the first pack of a system, 25.6 s and 25.3 s for the other two), the self-contained `econ` 174.2 s, the
+  archive 5.4 s for 36.9 MB, the expansion 0.8 s, the start 8.4 s and the three driven runs 31.1 s. A hosted
+  two-core runner runs this repository's work two to four times slower, so ten to fifteen minutes a system.
+- **Windows and Linux x64 on every run, the Mac every night and by hand** (chosen).
+- **All three on `main` and nightly only,** which goal.md's *Risks* offers as the answer if the packing costs
+  more than a few minutes a push.
+**Sources:**
+- <https://docs.github.com/en/billing/concepts/product-billing/github-actions>, read in this session: Linux
+  2-core $0.006, Windows 2-core $0.010 and macOS 3-core or 4-core $0.062 a minute, with "jobs that run on
+  Windows and macOS runners hosted by GitHub cost more to run than jobs on Linux runners". Twelve minutes on
+  each of the three is about $0.93 a push, $0.74 of it the Mac's.
+- The measurements above, run in this session on the owner's PC.
+- `.github/ci-machines.ps1`'s own header: hosted Macs are few, and first branches and then merges waited for
+  one longer than for everything else (owner, 2026-12-22 and 2026-12-23).
+**Chosen:** Windows and Linux x64 on every run, the Mac every night and by hand. The matrix's jobs run beside
+each other and the run is already bounded by a 90-minute check matrix, so the second system adds no
+wall-clock time to a push - the question is only minutes and queue, and both of those are the Mac's. The two
+cheap systems stay on every pull request, which is the one full run a goal's branch gets and so the only
+place a download can be proved before it merges. Recorded for the owner as A3 in questions.md, because the
+consequence is his to reverse: a Mac-only fault in a download is found the night after a merge, not before it.
+
+Chose one Linux step that installs the driver and starts the display over two steps, and over adding the
+gate action to this job: the action runs the whole gate, which this job has no business running, and the two
+commands are the machine being made ready once.
+
+Chose `-ErrorAction SilentlyContinue` on the report's one `Get-ChildItem` over testing for the folder first:
+a download whose pattern matched nothing leaves no folder, and a report of no systems is the answer there,
+not a stop over a missing path.
+
+Notes for review added by this change, each a file `quality/protected-paths.txt` marks `open`:
+`.github/ci-machines.ps1` and `.github/workflows/ci.yml` (the matrix, the Linux step and the reporting job,
+which are the task) and the new `.github/release-numbers.ps1` (the report itself). goal.md's *Risks* says to
+keep process scripts out of `scripts/`, which is where these sit.
+
+Follow-ups noticed, not done here: `release.json` could name the program a player starts, which would take
+`IdleGame.Run` out of the workflow altogether and spare every caller the extension (the same follow-up T2
+left); the licence coverage test still reads only the build this PC packs, so the two new systems' licence
+folders are checked by the packing step's own refusal and not by a test over the folder - taking that test to
+CI would close it; and the self-contained `econ` publish is 174 s of the 226 s job, which a cached publish or
+a single `econ` artifact shared by the three jobs would cut if CI minutes ever matter more than the job
+standing on its own.
+
+Five runs of `scripts/check.ps1` over this change: four GREEN and one RED whose failing test was not captured
+(the run was filtered to its summary lines, and the results folder is removed in `check.ps1`'s `finally`).
+Of the earlier reds, one named `Screenshot_OfARegisteredView_WritesThatViewsPictureIntoTheRunFolder_AtTheSizeAsked`,
+which says a view "left 1 sprites out of its picture in 8 tries" and only reports that while other programs
+are using most of the PC - it was green on its own immediately after and in every run since. Nothing in this
+change touches rendering. This is the same follow-up T4 left the owner: until `check.ps1` keeps its results
+folder when a run is not green, a red of this kind says only that something failed.

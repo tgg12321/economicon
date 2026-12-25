@@ -75,7 +75,7 @@
         "A test over the workflow asserts the three systems' packing jobs and the events each of them runs on"
       ],
       "depends": ["T2", "T3", "T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
