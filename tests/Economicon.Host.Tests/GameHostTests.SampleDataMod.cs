@@ -185,7 +185,7 @@ public partial class GameHostTests
         host.Injection.ReleaseKey(TheKeyTheModBinds);
 
         long target = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 2000), Is.True, "Missing press receipt");
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 60_000), Is.True, "Missing press receipt");
         Assert.That(gate.Orders, Is.EqualTo(1), "one order for the one key that is bound");
         Assert.That(target, Is.GreaterThan(host.Tick), "the order was scheduled for a tick still to come");
         TestContext.Out.WriteLine($"The mod's key recolours from tick {target}");

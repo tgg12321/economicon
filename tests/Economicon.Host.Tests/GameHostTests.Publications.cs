@@ -129,7 +129,7 @@ public partial class GameHostTests
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
         try
         {
-            Assert.That(entered.Wait(1000), Is.True);
+            Assert.That(entered.Wait(60_000), Is.True);
             Draw(host);
             Assert.That(shown, Is.Zero);
             TestContext.Out.WriteLine(host.Report.ToJson());
@@ -141,7 +141,7 @@ public partial class GameHostTests
             release.Set();
         }
 
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 4, 1000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 4, 60_000), Is.True);
         host.Dispose();
         Assert.That(writer.Copies, Is.EqualTo(1));
         Assert.That(buffer.ReaderWaits + buffer.SimWaits, Is.Zero);

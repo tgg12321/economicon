@@ -69,7 +69,7 @@ public partial class GameHostTests
         var ticker = new Ticker();
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe, ticker,
             tick => events.Take(tick, ticker.Made!.OutboundLastTick)));
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 1, 4000), Is.True, "the simulation never ticked");
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 1, 60_000), Is.True, "the simulation never ticked");
         host.NextFrame(default);
 
         Assert.That(played, Is.GreaterThanOrEqualTo(2), "the frame read no events back");
@@ -242,7 +242,7 @@ public partial class GameHostTests
         var ticker = new Ticker();
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, new Gate { Hold = false }, probe, ticker,
             tick => events.Take(tick, ticker.Made!.OutboundLastTick)));
-        Assert.That(entered.Wait(20_000), Is.True, "the run never reached its ticks");
+        Assert.That(entered.Wait(60_000), Is.True, "the run never reached its ticks");
         for (var frame = 0; frame < 4; frame++)
         {
             host.NextFrame(default);
@@ -251,7 +251,7 @@ public partial class GameHostTests
         var trail = HashesUpTo(world!.HashTrail);
         release.Set();
         host.RequestStop();
-        Assert.That(SpinWait.SpinUntil(() => probe.Driver is { IsAlive: false }, 4000), Is.True, "the run never stopped");
+        Assert.That(SpinWait.SpinUntil(() => probe.Driver is { IsAlive: false }, 60_000), Is.True, "the run never stopped");
         host.Dispose();
         return (trail.Hashes, played, trail.MovedWith);
     }

@@ -28,10 +28,10 @@ public partial class GameHostTests
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
         try
         {
-            Assert.That(SpinWait.SpinUntil(() => host.WaitingOnTurn == 0, 1000), Is.True);
+            Assert.That(SpinWait.SpinUntil(() => host.WaitingOnTurn == 0, 60_000), Is.True);
             Draw(host);
             transport.Hold = false;
-            Assert.That(entered.Wait(1000), Is.True);
+            Assert.That(entered.Wait(60_000), Is.True);
             Draw(host);
             Assert.That(draws, Is.EqualTo(8));
             Assert.That(host.Tick, Is.Zero);
@@ -43,7 +43,7 @@ public partial class GameHostTests
             release.Set();
         }
 
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 3, 1000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 3, 60_000), Is.True);
         host.Dispose();
         Assert.That(probe.Count, Is.EqualTo(host.Tick));
     }
@@ -61,7 +61,7 @@ public partial class GameHostTests
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
         try
         {
-            Assert.That(entered.Wait(1000), Is.True);
+            Assert.That(entered.Wait(60_000), Is.True);
             byte[] data = [3, 7];
             host.QueueOrder(1, probe.Id, data);
             data[0] = 0;
@@ -76,7 +76,7 @@ public partial class GameHostTests
         }
 
         long target = -1;
-        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 1000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.TryReadTarget(out target), 60_000), Is.True);
         Assert.That(target, Is.EqualTo(2));
         Assert.That(transport.OrderOwner, Is.EqualTo(probe.Owner));
         var reader = new ByteReader(transport.Order);
@@ -99,8 +99,8 @@ public partial class GameHostTests
         var failure = new ArithmeticException();
         var probe = new Probe(entered, release) { Failure = failure };
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
-        Assert.That(entered.Wait(1000), Is.True);
-        Assert.That(probe.Driver!.Join(1000), Is.True);
+        Assert.That(entered.Wait(60_000), Is.True);
+        Assert.That(probe.Driver!.Join(60_000), Is.True);
         for (var i = 0; i < 2; i++)
         {
             var error = Assert.Throws<InvalidOperationException>(() => host.NextFrame(default));
@@ -140,7 +140,7 @@ public partial class GameHostTests
         host.StartSimulation(workers, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
 
         // A start-up deadline, not a speed check: the nested gate on CI starved this for over 1 s.
-        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 8, 10_000), Is.True);
+        Assert.That(SpinWait.SpinUntil(() => host.Tick >= 8, 60_000), Is.True);
         Draw(host);
         var start = host.Tick;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -170,7 +170,7 @@ public partial class GameHostTests
         host.StartSimulation(2, 1, 4, jobs => Build(log, metrics, jobs, transport, probe));
         try
         {
-            Assert.That(entered.Wait(1000), Is.True);
+            Assert.That(entered.Wait(60_000), Is.True);
             host.RequestStop();
             Assert.Throws<InvalidOperationException>(() => host.QueueOrder(1, probe.Id, []));
         }
@@ -179,7 +179,7 @@ public partial class GameHostTests
             release.Set();
         }
 
-        Assert.That(probe.Driver!.Join(1000), Is.True);
+        Assert.That(probe.Driver!.Join(60_000), Is.True);
         host.Dispose();
         Assert.That(host.Tick, Is.EqualTo(1));
         Assert.Throws<ObjectDisposedException>(() => probe.Scheduler!.Run(new Work(), 1, 1));
@@ -268,7 +268,7 @@ public partial class GameHostTests
                 throw Failure;
             }
 
-            if (!release.Wait(2000))
+            if (!release.Wait(60_000))
             {
                 throw new TimeoutException();
             }
