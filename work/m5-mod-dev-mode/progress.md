@@ -679,3 +679,72 @@ client process.
 - `SampleTunables.cs` is left out of a release build by the project but not by
   `SampleScene.Run.WithoutTheTools.Tests`, which excludes four files where the project removes five. It
   compiles either way today.
+
+## 2026-12-25 - Adversary round 1
+
+**Verdict: FIX FIRST.** Three blocking findings, seven notes, three risks. The reviewer's own check run was
+`GREEN in 354.3s` on the fast tier and green on every slow tier it ran in Release except the one below.
+
+**The full gate here, on `edd463e6`: RED in 1,711.1s.** Build ok, guard scan ok (11 notes, each with a reason
+in this file), one test failed: `Run_WithTheModeOff_LoadsNeitherTheToolsAssemblyNorAFileWatcher`. That is
+finding 1, found independently by the gate and by the reviewer.
+
+**Finding 1 (goal gap, blocking) - "off means absent" is a Debug-only result.** A *Release* build of the
+sample with the mode off loads `Economicon.DevTools` (and `Economicon.HotReload`). The same test passes in
+Debug, which is the configuration the fast check builds, so every session of this goal saw it green; Release
+is what `check.ps1 -Full` and CI build, and it is the configuration *Done when* item 2 names ("a test on the
+release build"). The reviewer's probe over `AppDomain.CurrentDomain.AssemblyLoad` named the trigger: the
+Release JIT inlines `DevelopmentToolsOverTheScene.ThePacksItAdds`, whose body names `ToolsScreen.PackFolder`,
+into `SampleSceneRun.ThePacksTheToolsAdd` (`samples/SampleScene.Run/SampleSceneRun.cs:128`), which runs with
+`inModDevelopment: false`. `[MethodImpl(NoInlining)]` on `OpenTheToolsAndDrawUntilTheyAre` did not fix it. The
+T1 decision record's experiment and the comment at `samples/SampleScene.Run/SampleScene.Run.csproj:25-27` both
+claim this holds and were measured in Debug only. **Task T9.**
+
+**Finding 2 (bug, blocking) - the "still being written" probe is Windows-only.**
+`PackSweep.SomebodyIsStillWriting` (`src/Economicon.HotReload/PackSweep.cs:131`) asks
+`CanBeRead(path, FileShare.ReadWrite) && !CanBeRead(path, FileShare.Read)`, which only tells the two apart
+where the OS denies by share mode. On Linux and macOS .NET maps every `FileShare` but `None` to an advisory
+`LOCK_SH`, so the second probe always succeeds and the method always answers false: a chunked save is read
+half-written, and the four tests that assert the behavior fail there. Source the reviewer opened this session:
+dotnet/runtime `release/10.0`,
+`src/libraries/System.Private.CoreLib/src/Microsoft/Win32/SafeHandles/SafeFileHandle.Unix.cs` ("This is only
+advisory locking. FileShare.None implies an exclusive lock ... and all other modes use a shared lock"). The
+repo already knows this shape: `tests/Economicon.Reports.Tests/HeldMarker.cs:36-46` holds a file by share mode
+only `if (OperatingSystem.IsWindows())`. No CI run exists for this branch, so nothing has exercised Linux or
+macOS; *Done when* items 6 and 8 cannot pass as written. A9's "two asks" reasoning needs the same platform
+note. **Task T10.**
+
+**Finding 3 (untested, blocking) - the "no file watcher" check can never fail.**
+`tests/SampleScene.Run.WithTheModeOff.Tests/ModeOffCostsNothingTests.cs:43` names the watcher's assembly
+`System.IO.FileSystemWatcher`; it is `System.IO.FileSystem.Watcher`. A mode-off run that opened a watcher
+would still pass. The behavior is right (the Release assembly list above holds no watcher assembly either) -
+the proof of it is not. **Folded into task T9**, which rewrites that test anyway.
+
+**Also found, and now not red:** `PatchedContentLoadTests.Profile_PatchedLoad_StaysWithinTheMeasuredLiveMemoryCeiling`,
+which T5's follow-ups recorded as failing on this branch and on `main` at ~46.97 MB against a 33.4 MB ceiling,
+**passed** in this session's full gate and again on its own in Release (2 s). It measures peak live memory, so
+it was the busy PC of that session, not the branch and not `main`. No owner decision is needed on it; the
+earlier follow-up is superseded.
+
+**Notes and risks taken as follow-ups (not tasks).**
+- `samples/SampleScene.Run/PresentationReloadOverTheScene.cs:135` polls `PackWatch.TryTakeEdit` on the frame
+  thread, which `PackWatch`'s own remarks and this file's T6 entry say must happen off it, and the method's
+  doc claim "it reads no file itself" is wrong for the settling poll. Measured by the reviewer over a
+  1000-file pack folder (Release, this PC): settle median 1.504 ms, p99 5.319 ms, max 7.482 ms and 513,992
+  bytes on the frame thread per settle; a quiet poll is 0.000 ms and 0 bytes. Today's packs hold 2-8 files
+  (~0.4 ms), so no budget of this goal is crossed, and the budget runs on the owner's PC in T8.
+- `PackWatch.OpenOrExtendTheBurst` settles a burst that outlived its window without `_sweep.Remember()`, so
+  the next settled edit names that burst's files again: one extra prepared def reload and an edit naming
+  files already reloaded. Only the outlived-burst path reaches it. **Folded into T10**, which is in that file.
+- A second save can put a background `ThemeLibrary.Load` beside `ToolsScreen.PutOnViewWhatWasBuiltAgain`'s
+  `_themes.Resolve` on the frame thread; if that read's content stopped declaring the tools' theme, `Resolve`
+  throws out of the frame instead of keeping the old look. The reviewer could not force it.
+- `PackWatch`'s restart after `LostTrack` calls `new FileSystemWatcher(_root)` unguarded, and `PackSweep.Take`
+  enumerates unguarded: a pack folder deleted or renamed while the game runs throws out of `TryTakeEdit`.
+  Predates this goal; the goal is what puts that poll on a frame thread.
+- `.github/sample-reload.ps1`'s `Wait-ForTheScreen` busy-spins with no sleep, burning a core on the owner's PC
+  and on three CI machines.
+- The live edit measured 1.0-3.0 s on this PC (3013 ms for the first save) against the goal's 1 s. The budget
+  itself is T8's, on the owner's PC, and is still held by the performance pause.
+- `ToolsScreen.PutOnViewWhatWasBuiltAgain` resolves a theme on the frame thread, so T2's "no frame reads that
+  library" is not exact; the publish itself is one reference write.

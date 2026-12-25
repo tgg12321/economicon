@@ -134,6 +134,39 @@
       ],
       "passes": false,
       "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance)"
+    },
+    {
+      "id": "T9",
+      "title": "Prove off means absent on the build that ships, not only on the one agents build",
+      "acceptance": [
+        "`dotnet test tests/SampleScene.Run.WithTheModeOff.Tests -c Release` passes: a Release run of the sample with the mode off loads neither Economicon.DevTools nor Economicon.HotReload. It fails before the fix (the Release JIT inlines DevelopmentToolsOverTheScene.ThePacksItAdds, whose body names ToolsScreen.PackFolder, into SampleSceneRun.ThePacksTheToolsAdd at SampleSceneRun.cs:128, which runs with inModDevelopment false).",
+        "The test names the watcher's real assembly, `System.IO.FileSystem.Watcher`, not `System.IO.FileSystemWatcher` (ModeOffCostsNothingTests.cs:43), so the \"no file watcher\" half of the check can fail when a watcher is opened; a probe that opens a FileSystemWatcher in that run makes it fail.",
+        "The test asserts over every assembly the mode-off run loads, Economicon.HotReload included, rather than the tools' alone.",
+        "progress.md's T1 decision record and the comment at samples/SampleScene.Run/SampleScene.Run.csproj:25-27 say which configuration the claim was measured in, and the claim is measured in Release.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch."
+      ],
+      "depends": [
+        "T1",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Settle a half-written save the same way on Linux and macOS as on Windows",
+      "acceptance": [
+        "A save still being written is never read as content on Linux and macOS as well as on Windows, or the boundary is declared and tested: PackSweep.SomebodyIsStillWriting (src/Economicon.HotReload/PackSweep.cs:131) answers by share-mode denial, which .NET maps to an advisory LOCK_SH on Unix for every FileShare but None, so it always answers false there.",
+        "The four tests of that behavior pass on all three systems: PackWatchTests.TryTakeEdit_WhileAFileOfTheBurstIsStillOpenForWriting_ReportsNothingUntilTheWriterIsDone, ..._ForAWriterThatKeepsWritingPastTheQuietWindow_ReportsOneEditForTheWholeSave, ..._WhenAFileStaysOpenForWritingPastTheWait_ReportsTheEditAnyway, and PackWatchOverARealFolderTests.TryTakeEdit_WhileAnEditorWritesAFileInPieces_ReportsItOnlyOnceTheWholeFileIsOnDisk. Where a holder cannot be made on a system, the test says so rather than asserting Windows behavior there (tests/Economicon.Reports.Tests/HeldMarker.cs:36-46 is the repo's existing shape for this).",
+        "A burst that outlived its quiet window remembers what it settled: PackWatch.OpenOrExtendTheBurst settles without _sweep.Remember(), so the next settled edit names that burst's files again. A test over that path fails when the fix is reverted.",
+        "questions.md A8 and A9 say what each system does, so the owner reads one answer rather than a Windows answer.",
+        "CI is green on Windows, Linux and macOS on this branch (Done when item 8), which no run has yet shown."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
