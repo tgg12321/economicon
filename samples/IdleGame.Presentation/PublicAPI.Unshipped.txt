@@ -267,7 +267,6 @@ IdleGame.Presentation.WorkshopsView.WorkshopsView(int workshops, int bufferCount
 IdleGame.Presentation.WorkshopsView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<long> rows) -> void
 IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<long> rows) -> void
 IdleGame.Presentation.WorkshopsView.Write(int column, System.ReadOnlySpan<long> values, System.Span<long> rows) -> void
-const IdleGame.Presentation.GameScreens.Language = "en" -> string!
 const IdleGame.Presentation.GameScreens.MostSprites = 2304 -> int
 const IdleGame.Presentation.GameScreens.PixelSize = 14 -> int
 const IdleGame.Presentation.PriceHistory.TicksKept = 1024 -> int

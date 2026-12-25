@@ -7,6 +7,9 @@ namespace IdleGame.Run.Tests;
 /// <summary>What a command line asks a run of the game for, and what it refuses.</summary>
 public class IdleGameArgumentsTests
 {
+    /// <summary>The two mod folders the line below names, in the order it names them.</summary>
+    private static readonly string[] TwoMods = ["packs/first", "packs/second"];
+
     [Test]
     public void Parse_OfAnEmptyLine_PlaysTheDefaultGame()
     {
@@ -33,7 +36,8 @@ public class IdleGameArgumentsTests
                 "--ticks", "3", "--seed", "7", "--size", "640x360", "--report", "run.json",
                 "--saves", "slots", "--autosave-seconds", "30", "--save-slot", "2",
                 "--load", "1", "--away-cap-seconds", "600", "--screen", "idle.screens:market",
-                "--control", "runs", "--player-folder", "player",
+                "--control", "runs", "--player-folder", "player", "--mod", "packs/first",
+                "--mod", "packs/second",
             ],
             out var error);
 
@@ -41,10 +45,28 @@ public class IdleGameArgumentsTests
         {
             Assert.That(error, Is.Empty);
             Assert.That(
-                arguments,
+                arguments!.Mods,
+                Is.EqualTo(TwoMods),
+                "the mods are loaded in the order the line named them");
+            Assert.That(
+                arguments with { Mods = [] },
                 Is.EqualTo(new IdleGameArguments(
                     3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600, "idle.screens:market", "runs",
                     "player")));
+        });
+    }
+
+    // The bug this catches: a line that names no mod carrying one anyway, which would load a pack over the
+    // game that the player never asked for.
+    [Test]
+    public void Parse_OfALineThatNamesNoMod_LoadsNone()
+    {
+        var arguments = IdleGameArguments.Parse(["--ticks", "3"], out var error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(arguments!.Mods, Is.Empty);
         });
     }
 

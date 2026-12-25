@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>IdleGame.Rendering.Tests</RootNamespace>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated
@@ -13,5 +13,11 @@
     <ProjectReference Include="../../samples/IdleGame.Run/IdleGame.Run.csproj" />
     <!-- The allocation counter the warmed frame is measured with. -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Where the worktree is, so a test can hand the run a pack folder a player would install beside the
+         game. Nothing of a mod is copied into this project's output: a test project that shipped one would
+         be a path into loading that a modder has not got (SamplePackNamesTests). -->
+    <Compile Include="../Economicon.Quality.Tests/Worktree.cs" Link="Worktree.cs" />
   </ItemGroup>
 </Project>

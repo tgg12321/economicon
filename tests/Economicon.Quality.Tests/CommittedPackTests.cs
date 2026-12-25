@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using NUnit.Framework;
@@ -165,27 +165,59 @@ public class CommittedPackTests
     }
 
     /// <summary>
-    /// The order above with the sample packs that are files alone, each where its ID puts it. They are found on
-    /// disk rather than named here, because no test but its own may name one (<see cref="SamplePackNamesTests"/>).
-    /// A pack follows a pack it depends on only when that pack is the one loaded right before it; where it is
-    /// not, nothing holds the pack back and its ID decides its place.
+    /// The order above with the sample packs that are files alone, each where its ID puts it unless a pack it
+    /// depends on loads later than that, which holds it back to just after that pack. They are found on disk
+    /// rather than named here, because no test but its own may name one
+    /// (<see cref="SamplePackNamesTests"/>). A pack follows a pack it depends on only when that pack is the
+    /// one loaded right before it; where it is not, nothing holds the pack back and its ID decides its place.
     /// </summary>
     private static string[] TheOrderWithTheSamplesDataMods()
     {
         var order = TheOrderTheCommittedPacksLoadIn.ToList();
-        foreach (var pack in TheSamplesDataPacks())
+        var packs = TheSamplesDataPacks();
+        foreach (var pack in packs)
         {
-            var place = order.FindIndex(other => string.CompareOrdinal(IdIn(other), pack.Id) > 0);
-            var before = IdIn(order[place - 1]);
-            order.Insert(
-                place,
-                pack.Dependencies.Any(dependency => string.Equals(dependency.Id, before, StringComparison.Ordinal))
-                    ? $"{pack.Id} FollowsDependency {before}"
-                    : $"{pack.Id} IdTieBreak -");
+            Place(order, pack, packs);
         }
 
         return [.. order];
     }
+
+    // Puts one data pack where it loads, after putting there any data pack it depends on: a pack is held
+    // back to just behind the packs it changes, so a mod whose ID sorts ahead of the pack it depends on
+    // still loads behind it.
+    private static void Place(List<string> order, PackManifest pack, PackManifest[] packs)
+    {
+        if (At(order, pack.Id) >= 0)
+        {
+            return;
+        }
+
+        foreach (var dependency in pack.Dependencies)
+        {
+            if (Array.Find(packs, other => string.Equals(other.Id, dependency.Id, StringComparison.Ordinal))
+                is { } earlier)
+            {
+                Place(order, earlier, packs);
+            }
+        }
+
+        var place = order.FindIndex(other => string.CompareOrdinal(IdIn(other), pack.Id) > 0);
+        foreach (var dependency in pack.Dependencies)
+        {
+            place = At(order, dependency.Id) >= place ? At(order, dependency.Id) + 1 : place;
+        }
+
+        var before = IdIn(order[place - 1]);
+        order.Insert(
+            place,
+            pack.Dependencies.Any(dependency => string.Equals(dependency.Id, before, StringComparison.Ordinal))
+                ? $"{pack.Id} FollowsDependency {before}"
+                : $"{pack.Id} IdTieBreak -");
+    }
+
+    private static int At(List<string> order, string id) =>
+        order.FindIndex(other => string.Equals(IdIn(other), id, StringComparison.Ordinal));
 
     private static string IdIn(string place) => place[..place.IndexOf(' ', StringComparison.Ordinal)];
 

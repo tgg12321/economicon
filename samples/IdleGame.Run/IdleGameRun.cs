@@ -219,7 +219,7 @@ internal sealed class IdleGameRun : IDisposable
         // give way to the keys the player moved them onto.
         var (choices, settings) = ThePlayersChoices(log, arguments);
 
-        var packs = OpenThePacks(contentRoot);
+        var packs = OpenThePacks(contentRoot, arguments.Mods);
         var host = TheHost(log, packs, arguments, choices);
         var (defs, rules, materials, look, fingerprint) = TheContent(packs, log, host.Bindings);
 
@@ -252,7 +252,7 @@ internal sealed class IdleGameRun : IDisposable
         // of their own.
         readings.ChangesSettingsWith(choices, host.Bindings);
 
-        var screens = TheScreensOf(look, readings, screen, host);
+        var screens = TheScreensOf(look, readings, screen, host, TheLanguageChosen(look, choices));
         var loading = new ScreenLoadingThread(() => screens.SendGlyphsToTheGpu());
         return new IdleGameRun(
             log, metrics, packs, host, workshops, screens, loading, readings, prices, slots, saves!, choices,
@@ -436,13 +436,20 @@ internal sealed class IdleGameRun : IDisposable
     // The screen the run opens on, built out of the pack before the first frame and on the thread that read
     // the packs: building one reads the loaded defs and never belongs on the thread that draws (design
     // section 4.2). The look it is drawn in is put on with it, so the first frame styles and words it.
+    // The language the player chose, over the languages the packs brought: a pack that adds one adds an
+    // option here, and a choice of a language this run's packs do not hold is kept for a run that does hold
+    // it (TextLibrary.UseTheLanguageSetting). It is declared after the content load, and so after the
+    // player's file was read, because its options are the languages that load brought.
+    private static string TheLanguageChosen(ScreenLook look, PlayerChoices choices) =>
+        look.Texts.UseTheLanguageSetting(choices.Settings).Chosen;
+
     private static GameScreens TheScreensOf(
-        ScreenLook look, GameReadings readings, NamespacedId screen, GameHost host)
+        ScreenLook look, GameReadings readings, NamespacedId screen, GameHost host, string language)
     {
         var screens = new GameScreens(look, readings);
         screens.Show(screen);
         screens.Open(host);
-        look.Switching.Begin(look.Content.Switching(GameScreens.Dusk, GameScreens.Language), UiScale.One);
+        look.Switching.Begin(look.Content.Switching(GameScreens.Dusk, language), UiScale.One);
         return screens;
     }
 
@@ -652,7 +659,7 @@ internal sealed class IdleGameRun : IDisposable
     // packs of their own over the game's, because a load that runs the simulation alone registers neither a
     // material nor a screen def type (samples/IdleGameLook/pack.json,
     // samples/IdleGameScreens/pack.json).
-    private static PackSet OpenThePacks(string contentRoot)
+    private static PackSet OpenThePacks(string contentRoot, ImmutableArray<string> mods)
     {
         ImmutableArray<string> roots =
         [
@@ -660,6 +667,10 @@ internal sealed class IdleGameRun : IDisposable
             TheLookRootUnder(contentRoot),
             TheScreensRootUnder(contentRoot),
             TheKeysRootUnder(contentRoot),
+
+            // After the game's own, because a pack that patches another loads after it. Which folders these
+            // are is the line's to say and the game knows nothing of them: they are packs like any other.
+            .. mods,
         ];
         var packs = PackSet.Open(roots);
         if (packs.Ok)

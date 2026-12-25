@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Globalization;
 
 namespace IdleGame.Run;
@@ -25,6 +26,11 @@ namespace IdleGame.Run;
 /// for, no token is made and no connection file is written. A run serving control plays on until a client
 /// stops it, whatever <paramref name="Ticks"/> says, because what it plays is the client's to drive.
 /// </param>
+/// <param name="Mods">
+/// The folders of the packs loaded over the game's own, in the order they load, or none for the game alone.
+/// Nothing here is a mod's name: a run is handed folders and loads them as packs like any other, so a mod a
+/// player wrote reaches the game by the same line as the ones shipped beside it.
+/// </param>
 /// <param name="PlayerFolder">
 /// The folder the player's own settings live in, or null for the place this system keeps them. A run handed
 /// one never reaches the real folder, which is what every test and a portable install want
@@ -43,15 +49,22 @@ internal sealed record IdleGameArguments(
     int AwayCapSeconds = TimeAway.DefaultCapSeconds,
     string Screen = IdleGameArguments.DefaultScreen,
     string? Control = null,
-    string? PlayerFolder = null)
+    string? PlayerFolder = null,
+    ImmutableArray<string> Mods = default)
 {
+    /// <summary>
+    /// The pack folders loaded over the game's own, in load order, empty for the game alone. Held as a
+    /// property of its own so a line that named none reads as no mods rather than as an array nothing made.
+    /// </summary>
+    public ImmutableArray<string> Mods { get; init; } = Mods.IsDefault ? [] : Mods;
+
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
         "Usage: IdleGame.Run [--ticks <whole number>] [--seed <whole number>]"
         + " [--size <width>x<height>] [--report <file.json>] [--saves <folder>]"
         + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>] [--load <slot>]"
         + " [--away-cap-seconds <whole number, 0 for none>] [--screen <pack:name>]"
-        + " [--control <run folder>] [--player-folder <folder>]";
+        + " [--control <run folder>] [--player-folder <folder>] [--mod <pack folder>]...";
 
     /// <summary>
     /// The screen a run shows when the line names none: the workshops, which is what a new game opens on.
@@ -133,6 +146,7 @@ internal sealed record IdleGameArguments(
             ReadWhereItsFilesGo(option, value, ref arguments),
         "--load" or "--away-cap-seconds" => ReadWhatIsCarriedOn(option, value, ref arguments),
         "--screen" => ReadTheScreen(value, ref arguments),
+        "--mod" => ReadAMod(value, ref arguments),
         "--control" => ReadTheControlFolder(value, ref arguments),
         _ => $"The option '{option}' is not one a run takes.",
     };
@@ -218,6 +232,17 @@ internal sealed record IdleGameArguments(
         }
 
         arguments = arguments with { Screen = value };
+        return null;
+    }
+
+    // One more pack folder loaded over the game's own. The option repeats, and the order the line gives is
+    // the order they load in, because a pack that patches another has to load after it.
+    private static string? ReadAMod(string value, ref IdleGameArguments arguments)
+    {
+        arguments = arguments with
+        {
+            Mods = arguments.Mods.Add(value),
+        };
         return null;
     }
 

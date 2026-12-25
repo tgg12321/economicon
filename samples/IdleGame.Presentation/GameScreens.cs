@@ -21,9 +21,6 @@ namespace IdleGame.Presentation;
 /// </remarks>
 public sealed class GameScreens : IDisposable
 {
-    /// <summary>The code of the language the screens are worded in.</summary>
-    public const string Language = "en";
-
     /// <summary>The size the screens' text is laid out at, in logical pixels.</summary>
     public const int PixelSize = 14;
 
