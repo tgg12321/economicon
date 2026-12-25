@@ -270,7 +270,17 @@ public sealed partial class MomentReporting
     }
 
 
-    private void BeginAReport()
+    /// <summary>
+    /// Asks for a report of this frame without a key being pressed: the picture is selected, the simulation
+    /// asked for a copy of its world and the box opened for the note, exactly as the bound key does it. This
+    /// is the way a game's own code and a presentation mod's reach a report (goal.md, "Moddability"), and it
+    /// is refused for the same reasons a press is (<see cref="Refused"/>).
+    /// </summary>
+    /// <remarks>
+    /// Called from the thread that draws, as every other call here is: it reads the frame the window last
+    /// showed and queues the copy of the world, both of which are the host's and the frame's.
+    /// </remarks>
+    public void AskForAReport()
     {
         // A host that has been asked to close has told its simulation to stop, and asking a stopping
         // simulation for a copy of its world throws: a press in that frame is refused instead, as a press

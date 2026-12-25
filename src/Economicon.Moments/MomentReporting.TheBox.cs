@@ -42,7 +42,7 @@ public sealed partial class MomentReporting
             // Taken whether or not a report is begun: the key belongs to the report either way, so a refused
             // press does not also act on the game.
             _keysTaken.Add(happened.Key);
-            BeginAReport();
+            AskForAReport();
             return;
         }
 

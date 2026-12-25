@@ -56,6 +56,29 @@ public class MomentReportingTests
     }
 
     /// <summary>
+    /// The key is one way in and not the only one: a game's own code, and a presentation mod's, asks for a
+    /// report through the same surface with no key pressed at all, and gets the same request, the same
+    /// folder and the same box asking for the note.
+    /// </summary>
+    [Test]
+    public void AskForAReport_WithNoKeyPressed_BeginsOneRequestAndAsksForTheNote()
+    {
+        using var game = new GameThatReportsAMoment(_reports);
+
+        game.Reporting.AskForAReport();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.Reporting.Collecting, Is.Not.Null);
+            Assert.That(game.Requests.HowManyAreCollecting, Is.EqualTo(1));
+            Assert.That(game.Reporting.Refused, Is.Null);
+            Assert.That(game.Box.TheNoteIsBeingTyped, Is.True, "the box is up for the note");
+            Assert.That(
+                Directory.GetDirectories(_reports), Has.Length.EqualTo(1), "one folder for the one request");
+        });
+    }
+
+    /// <summary>
     /// One press starts exactly one request, with a folder of its own under the run's reports folder, and
     /// the game never sees the key: the report takes it before the host resolves what a game bound.
     /// </summary>
