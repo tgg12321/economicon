@@ -39,13 +39,14 @@ public class SampleScreenReferenceTests
     private static readonly string References =
         Path.Combine(Worktree.Root, ".github", "sample-screen-references");
 
-    // A machine with three of the four cases is a machine whose fourth comparison has nothing to compare
-    // with, which is a red step in CI and no reference here to fix it with.
+    // A machine that captures and has no reference for one of the four cases is a machine whose comparison
+    // has nothing to compare with, which is a red step in CI and no reference here to fix it with. Read from
+    // the machines that capture, not from the folder, so a machine missing all four is caught too.
     [Test]
-    public void SampleScreenReferences_AreCommittedForEveryCase_OfEveryMachineTheyCover()
+    public async Task SampleScreenReferences_AreCommittedForEveryCase_OfEveryMachineTheCheckCapturesOn()
     {
-        var trails = TrailsCovered();
-        Assert.That(trails, Is.Not.Empty, "machines with a committed reference for the screen");
+        var trails = await CiMachines.TrailsThatCaptureAsync();
+        Assert.That(trails, Is.Not.Empty, "machines that capture the screen");
 
         Assert.Multiple(() =>
         {
