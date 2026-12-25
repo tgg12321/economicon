@@ -294,3 +294,11 @@ static Economicon.Reports.StateOfTheMoment.operator ==(Economicon.Reports.StateO
 virtual Economicon.Reports.WriteTheState.Invoke(System.IO.Stream! to) -> void
 ~override Economicon.Reports.StateOfTheMoment.Equals(object obj) -> bool
 ~override Economicon.Reports.StateOfTheMoment.ToString() -> string
+Economicon.Reports.MomentBeingCollected
+Economicon.Reports.MomentBeingCollected.CollectTheEvidence(System.TimeSpan wait) -> bool
+Economicon.Reports.MomentBeingCollected.Dispose() -> void
+Economicon.Reports.MomentBeingCollected.MomentBeingCollected(Economicon.Reports.MomentReport! report, Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, Economicon.Core.RecentLines? recentLog) -> void
+Economicon.Reports.MomentBeingCollected.PictureSelected(Economicon.Reports.PictureOfTheMoment picture) -> void
+Economicon.Reports.MomentBeingCollected.PictureWritten(string? notWritten) -> void
+Economicon.Reports.MomentBeingCollected.Published(string! note) -> void
+Economicon.Reports.MomentBeingCollected.StateCopied(Economicon.Reports.StateOfTheMoment state) -> void
