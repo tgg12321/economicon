@@ -1237,3 +1237,47 @@ declared before any pack has been loaded).
 - Typing into a number field appends to what it holds, so a second value typed over the control API
   concatenates with the first and is refused by the field's range. The engine's own example settings screen
   behaves the same way.
+
+## 2026-12-25 - Finish: the full gate is red, so T11 was added and no review was run
+
+The finish session ran `scripts/check.ps1 -Full` first, which this goal owes locally because it changed
+`src/Economicon.Host` and `src/Economicon.UI` (workflow doc, *Review once per goal*). It came back
+`RED in 1,188.4s`: build ok in 180.6s, guard scan ok in 15.4s, and `tests (all)` failed in 992.4s on exactly
+two cases, both the public-API probe's and both for `samples/IdleGame.Run`:
+
+- `Build_OfAGamesDrawingSideOutsideTheSolution_AgainstTheEnginesAssemblies_Compiles` - 11 errors, all
+  CS0234 or CS0246 over `Economicon.DrivenHost`, `Economicon.Persistence`, `DrivenTicks`, `WorldSnapshot`,
+  `SaveSession`, `SavedModule` and `SavedStoreVersion`.
+- `Build_OfAGamesDrawingSideOutsideTheSolution_ReachingPastThePublicApi_Fails` - expected CS0122 over an
+  engine internal and got the same CS0234s, so the negative probe failed for the wrong reason and proved
+  nothing.
+
+**Why.** Both are the fixture's fault, not the game's. `GamePublicApiTests.WriteTheGame` builds a probe
+project from `{sources}/*.cs` and a fixed reference list. Two things have moved since T1 wrote that list:
+T4 put the program on `Economicon.Persistence`, which `TheAssembliesAGamesDrawingSideCompilesAgainst` does
+not name, and T9 put it on `Economicon.DrivenHost`, which is not an assembly at all - it is the shared
+source folder each program links file by file (`src/DrivenHost/DrivenTicks.cs` says why), and the probe's
+glob reaches none of it. `samples/IdleGame.Run/IdleGame.Run.csproj` links seven of those files; the probe
+compiles none, so the program's own `using Economicon.DrivenHost;` cannot resolve. `Economicon.Persistence`
+is a public engine assembly with its own `PublicAPI.*.txt`, so nothing here is the game reaching past the
+public API.
+
+**Why it was not caught earlier.** Both cases are `[Category("Slow")]`, so they run only in
+`check.ps1 -Full` and on CI. T1 added them and saw them green; T4 and T9 each ran the fast check, which
+does not include them, and this branch has no CI run yet (`gh run list --branch goal/m7-idle-game` is
+empty - CI runs on the pull request). This finish session is the first full gate since T1.
+
+**What was done.** No review was run: step 1 of the finish skill wants a green check before the adversary,
+and step 5 has a failing gate become a task rather than work for a review session. **T11** was added at the
+end of the plan, with its acceptance taken from the two failures, including that the negative probe must
+fail with CS0122 again and that nothing may be added to the game's own project to make the probe pass -
+the game's build must come out of T11 unchanged. The adversary has not read this goal yet, so no round is
+recorded.
+
+**Notes for review this gate listed, with their reasons.** The three renamed
+`DeclareWhereThereIsNoScreen_*` tests of `Economicon.Platform.Tests` are the same three tests under the
+method's new name, `WhereThereIsNoScreen` (T8's entry above). The five `.github/*.slnf` files are T1's, so
+every gate builds the new projects; `.github/workflows/ci.yml` and `.github/idle-control.ps1` are T9's and
+T8's, the driven game's step and its mandatory `-PlayerFolder`. The seven `PublicAPI.*.txt` files of
+`samples/IdleGame.Presentation`, `samples/IdleGame.Run`, `src/Economicon.Host`, `src/Economicon.Platform`
+and `src/Economicon.UI` are each a declared public member this goal adds, task by task above.

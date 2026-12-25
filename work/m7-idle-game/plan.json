@@ -168,6 +168,26 @@
       ],
       "passes": false,
       "blocked_by": "waits on a quiet window the orchestrator arranges and the owner's 2026-12-22 pause on heavy performance runs"
+    },
+    {
+      "id": "T11",
+      "title": "Make the public-API probe build the program as the program is built",
+      "acceptance": [
+        "progress.md records why the probe could not build `samples/IdleGame.Run`: the probe's reference list names no `Economicon.Persistence` (T4's saves) and its compile set holds none of the shared sources the program links from `src/DrivenHost` (T9's control), and the two cases are slow-tier, so no gate since T1 had run them.",
+        "`Build_OfAGamesDrawingSideOutsideTheSolution_AgainstTheEnginesAssemblies_Compiles` passes for `samples/IdleGame.Run`: the program's committed sources compile outside the solution against the engine's assemblies, with `Economicon.Persistence` among them and the sources the program's project links from outside its own folder compiled beside its own, exactly as that project does.",
+        "`Build_OfAGamesDrawingSideOutsideTheSolution_ReachingPastThePublicApi_Fails` still has teeth for that folder: the build fails with CS0122 over an engine internal, not with a missing namespace.",
+        "The fixture takes the linked sources from the project file rather than a list written in the test, so a program that links one more shared file is covered without changing the test; or progress.md says why that is not done and the list is named instead.",
+        "No engine source moves into the game and no reference is added to `samples/IdleGame.Run` to make the probe pass: the failure is the fixture's, and the game's own build is unchanged (the project file's reference list is identical to the commit before this task).",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the branch, with its summary line in progress.md.",
+        "The fixture change gets a one-line reason in progress.md (`check.ps1` lists a changed test under Notes for review)."
+      ],
+      "depends": [
+        "T1",
+        "T4",
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

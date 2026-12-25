@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you; the timing runs still wait on your go-ahead
+**Now:** Fixing one problem the slower checks found before the review runs
 **Health:** slowed
-**Updated:** 2026-12-25T06:40:00Z
+**Updated:** 2026-12-25T07:05:00Z
