@@ -1,3 +1,3 @@
-**Now:** The settings screen is in and choices survive a restart; one task waits on a quiet PC
+**Now:** In final review before it comes to you; the timing runs still wait on your go-ahead
 **Health:** slowed
-**Updated:** 2026-12-25T05:29:07Z
+**Updated:** 2026-12-25T06:40:00Z
