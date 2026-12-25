@@ -552,3 +552,91 @@ The crash above came back twice in the stop hook's own runs of the gate at the e
 green twice. Both halves of the fast tier were run on their own here with their results kept - engine 2,983
 tests, quality 363 - and both passed, so it is in the combined run and not in this goal's change. Parked as
 Q1: the fix is in `scripts/check.ps1`, which is the owner's. No task is blocked by it.
+
+## 2026-12-25 - T6: the mods folder waits on the mods themselves
+
+Merged `origin/main` first, as goal.md's *Dependencies* says to. The idle game's data mod
+(`samples/IdleGameMod`) is on `main`, but the C# mod this task's second and fifth acceptance items name is
+not: `samples/IdleGameCodeMod` and `samples/IdleGameCodeMod.Screens` exist only on `origin/goal/m7-idle-mods`,
+a branch 113 commits ahead of `main` and not merged, and `m7-idle-mods` has no plan.json yet. Nothing in the
+repository carries code and loads with the idle game - the only code-carrying packs are
+`testmods/packs/testpack-mod-sorting-last` and `testpack-rebuilt-code`, both built against the test mod's own
+modules. So T6 is marked blocked with "waits on `m7-idle-mods` reaching main", which goal.md says is not an
+owner question, and no stand-in mod was built: a mods folder proved with a pack invented here would have to be
+re-proved against the real ones, and building the idle C# mod is `m7-idle-mods`' own task.
+
+What the task will need when it is unblocked, found while reading: `IdleGameRun.OpenThePacks` opens exactly
+four roots under `IdleGameRun.BesideTheProgram` (`samples/` beside the program) and `TheContent` builds its
+module list from four fixed `IModule`s with no pack code at all, so the mods folder is a change to both;
+`IdleGameRun.Report()` already names every pack of the set by manifest ID, so the second acceptance item's
+"the run's own report names them" needs nothing once the mods are in the set; and `NamedPacks.TheCodeOf`
+(`src/Economicon.Cli/NamedPacks.cs:68`) is the one place in the repository that loads a pack's code for a run
+(`LoadedCode.Of` then `PackModules.Of`, then `ModuleCatalog.With`), which is the path the game's own loader
+should follow.
+
+## 2026-12-25 - T7: the headless game checked under the build games ship as
+
+The `native-aot` job already published `econ` - which carries the idle game's module - with NativeAOT and
+compared `info`, the rules samples, the diagnostics run and the `core-load` hash trail between the two builds
+of the commit. What it never did was play the game itself and compare its state. Two steps now do: one plays
+`scenarios/idle-mod.json` and `scenarios/idle-restart.json` with the regular-runtime build and then with the
+native binary, and one pulls the hash trail out of each of the four reports and compares the two builds'
+trails per scenario. The two scenarios are named in the step rather than globbed, so a scenario of another
+game added later does not silently join this check, and one of them restarts the game - a restart clears and
+rebuilds every store a run has filled, which a straight run never reaches.
+
+The trails are pulled with the same `grep -o '"hashTrail":...'` the `core-load` step uses, over the report
+and not the whole file: a report also carries the times the run measured, which differ between any two runs.
+Each trail is then held to `test -s`. That guard is the bug this task's own step would otherwise have had:
+two reports a grep found no trail in are two identical empty files, and `cmp` of them passes while comparing
+nothing.
+
+Evidence: `pwsh scripts/check.ps1` GREEN in 113.0s. New `IdleNativeStepsTests` (6): the headless game is
+published ahead of time and suppresses no trim or ahead-of-time warning; both scenarios are played by both
+builds of the commit; the two builds' state hashes are compared for every scenario played; an empty trail is
+refused; one of the scenarios compared really restarts the game (read out of the shipped scenario file, so
+renaming the command breaks the test); and the scenarios are played before they are compared. Red first with
+four of the six failing, green with the steps in.
+
+Looked at it myself, because CI could not be asked for a branch with no pull request: published `econ` for
+win-x64 with `-p:PublishAot=true` on this PC (exit 0, and not one warning of any kind in the whole publish),
+then ran both scenarios with the native binary and with the regular build and compared the trails the way the
+step does. `idle-mod` 362 bytes and `idle-restart` 323 bytes, both byte-identical between the two builds.
+Then proved the comparison can go red: one hexadecimal digit changed in a copy of a trail made `cmp` exit 1
+naming the character, and `test -s` over an empty file exited 1.
+
+### Decision: how "no trim and no ahead-of-time warning" is held (T7, 2026-12-25)
+**Options:**
+- **Rely on the repository's warnings-as-errors, and test that the publish step suppresses nothing**
+  (chosen). `quality/Economicon.props` sets `TreatWarningsAsErrors` and `IsAotCompatible` for every project.
+- **A step that reads the publish output and fails on a line matching "warning IL".** Catches the same thing
+  one step later, and only if the publish was allowed to finish.
+**Sources:** the installed compiler's own targets, read in this session:
+`~/.nuget/packages/microsoft.dotnet.ilcompiler/10.0.16/build/Microsoft.NETCore.Native.targets:31` defaults
+`IlcTreatWarningsAsErrors` to `TreatWarningsAsErrors`, line 283 turns that into `--warnaserror` for the
+compiler, and lines 287 and 288 show the only two properties that take the warnings away again -
+`SuppressTrimAnalysisWarnings` and `SuppressAotAnalysisWarnings`, as `--notrimwarn` and `--noaotwarn`. The
+local publish above, which emitted no warning at all.
+**Chosen:** the first. A warning already fails the publish, so the one thing a check can add is that nobody
+quietly takes it away: the test holds the publish step to carrying neither suppression, nor `NoWarn`, nor a
+`warnaserror` of its own. Reading the log for a word would pass on a log that changed its wording.
+
+Chose two shell loops over four and six explicit steps: the two scenarios go through exactly the same
+commands, and a failure names the scenario through the paths `cmp` and `test` print.
+
+Notes for review added by this change: `.github/workflows/ci.yml` (the two steps, which are the task), a file
+`quality/protected-paths.txt` marks `open`.
+
+Two runs of `scripts/check.ps1` over this change, the first RED and the second GREEN with nothing changed
+between them but my own scratch folder being removed. The first named two failures, neither in anything this
+change touches: `Stop_WhileAnotherClientIsStillBeingAnswered_LetsThatAnswerArriveWhole` (the control client
+read past the end of a stream) and
+`Start_InATestHostThatIsThenKilled_EndsTheProgramAndWhatItStarted` (a process id file under
+`tmp/quality-tests` still held by another process). Both are the same kind of red Q1 is parked for, and the
+run reported 56% of this PC in use by other programs.
+
+Follow-ups noticed, not done here: the job now plays the idle scenarios twice over - once here against the
+regular build and once in the replay loop below, which records with the regular build and plays back with the
+native one - and the two could share one recording if the job's minutes ever matter; and the `core-load`
+trail comparison above has no `test -s` of its own, so it would pass on two reports a grep found nothing in,
+which is the gap this task closed for the idle trails only.

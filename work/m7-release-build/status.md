@@ -1,3 +1,3 @@
-**Now:** All three downloads are packed and checked by the build service; 5 of 8 steps done
-**Health:** on-track
-**Updated:** 2026-12-25T17:40:00Z
+**Now:** Same results proved from the shipping build; next the packing step on a second game
+**Health:** slowed
+**Updated:** 2026-12-25T18:02:09Z

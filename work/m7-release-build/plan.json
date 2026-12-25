@@ -90,7 +90,7 @@
       ],
       "depends": ["T2"],
       "passes": false,
-      "blocked_by": null
+      "blocked_by": "waits on `m7-idle-mods` reaching main"
     },
     {
       "id": "T7",
@@ -102,7 +102,7 @@
         "A test over the workflow asserts those steps"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
