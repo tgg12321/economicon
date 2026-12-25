@@ -54,18 +54,25 @@ public class InterfaceSceneScenarioTests
     }
 
     [Test]
-    public void ChartLoad_AtASmallSize_MeasuresEveryFrame()
+    public void ChartLoad_AtASmallSize_TakesNewValuesInEveryFrame()
     {
         using var suite = new PresentationSuite();
 
         var frame = MeasuredReportOf(suite.ChartLoadScenarioOf(
             () => ChartLoad.AtSize(pointsPerSeries: 2_000, Width, Height), WarmUpFrames, MeasuredFrames));
 
-        Assert.That(frame.GetProperty("frame").GetInt32(), Is.EqualTo(WarmUpFrames + MeasuredFrames - 1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(frame.GetProperty("frame").GetInt32(), Is.EqualTo(WarmUpFrames + MeasuredFrames - 1));
+            Assert.That(
+                frame.GetProperty("framesOfNewValues").GetInt32(),
+                Is.EqualTo(WarmUpFrames + MeasuredFrames),
+                "the frames whose appended values and bars were not the frame before's");
+        });
     }
 
     [Test]
-    public void TableLoad_AtASmallSize_MeasuresEveryFrameAndCountsTheRowsItLaidOut()
+    public void TableLoad_AtASmallSize_ReadsCellsAgainInEveryFrameAndCountsTheRowsItLaidOut()
     {
         using var suite = new PresentationSuite();
         var scenario = suite.TableLoadScenarioOf(
@@ -79,8 +86,16 @@ public class InterfaceSceneScenarioTests
         Assert.Multiple(() =>
         {
             Assert.That(frame.GetProperty("sortsRun").GetInt32(), Is.EqualTo(4));
+            Assert.That(
+                frame.GetProperty("glyphRunsRebuilt").GetInt32(),
+                Is.Positive,
+                "the cells the last frame read again, which was no sorting frame");
             Assert.That(counts["framesRun"], Is.EqualTo(WarmUpFrames + MeasuredFrames));
             Assert.That(counts["rowsLaidOut"], Is.InRange(1, counts["visibleRows"] + 2));
+            Assert.That(
+                counts["cellTextsRebuilt"],
+                Is.GreaterThanOrEqualTo(TableLoad.Columns * (WarmUpFrames + MeasuredFrames)),
+                "a row's cells a frame, since the view scrolls a row and rows' values move before every one");
         });
     }
 
