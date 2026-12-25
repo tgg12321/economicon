@@ -1909,3 +1909,25 @@ and `host.render.lineSegmentsDrawn` is 240 in both.
 - The scene sample builds its clock the same way (`samples/SampleScene.Run/SampleSceneRun.cs:326`) and is not
   affected: its picture is the state of one tick, not a history of publications, so a publication its frames
   missed costs it nothing. Left as it is rather than changed for symmetry.
+
+## 2026-12-25 - Finish attempt stopped: T12 is no longer blocked
+
+The goal cannot be finished yet. `m7-idle-game` has reached `main`
+(`ef53603d docs: finish m7-idle-game`, and `origin/goal/m7-idle-game` is an ancestor of `origin/main`), so the
+dependency T12 was parked on is gone: `src/Economicon.UI/ScreenInput.cs` is the engine's own connection from a
+window's input to a widget screen, which is exactly what T12's first item asks the sample to set. T12 is
+unblocked in plan.json (`blocked_by` cleared, still `passes: false`); no adversary round was run, because a
+review before the last task is a wasted round.
+
+**The branch is 143 commits behind `origin/main`.** A trial `git merge --no-commit --no-ff origin/main` was run
+and aborted: it conflicts in 12 files, and the conflicts are T12's own subject, not merge noise -
+`src/Economicon.UI/ButtonType.cs`, `ButtonWidget.cs`, `WidgetDef.cs`, `WidgetType.cs`, `PackWidget.cs`,
+`ScreenLibrary.Load.cs`, `ScreenLibrary.Names.cs`, `WidgetTree.Drawing.cs`, `PublicAPI.Unshipped.txt`,
+`.github/workflows/ci.yml`, `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` and its csproj,
+and `tests/SampleScene.Run.Tests/CaptureClockTests.cs`. That matches T12's third item ("the sample uses the one
+way the engine has for a button to open a screen ... its own duplicate is gone"): both sides now declare a way
+for a button to open a screen, and resolving that is the task, not a step before it. The merge was left undone
+for the T12 session rather than half-resolved here; the working tree is clean.
+
+**Next:** a `work-task` session takes T12 (merge `origin/main` first, resolve to the engine's single screen-
+opening mechanism, then set `ScreenInput` for the shown window), and `finish-goal` runs again from step 1.

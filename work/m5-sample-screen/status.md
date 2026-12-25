@@ -1,3 +1,3 @@
-**Now:** The chart keeps every reading on any machine; 12 of 13 steps done, 1 waiting
+**Now:** Building the last step: a real mouse and keyboard on the shown screen
 **Health:** on-track
-**Updated:** 2026-12-25T18:40:00Z
+**Updated:** 2026-12-25T19:10:00Z
