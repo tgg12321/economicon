@@ -46,7 +46,7 @@ public class FrameLoadScenarioTests
     // textures of 4 MiB each, a refill's glyphs. A span of time and not a count of frames, because on a
     // machine that draws in software those threads get fewer turns a frame; it only stops a wait that never
     // ends.
-    private static readonly TimeSpan GiveUpWaitingAfter = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan GiveUpWaitingAfter = TimeSpan.FromMinutes(20);
 
     // The textures the measured frames load, generated once for the whole fixture: the acceptance's own
     // workload, which every check here draws under (EngineSuite.ArtLoad).

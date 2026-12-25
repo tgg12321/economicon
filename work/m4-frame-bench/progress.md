@@ -3129,7 +3129,8 @@ thread pool gets 60 seconds instead of 10. What each test asserts is unchanged.
 
 **The hosted run of c7fc0ba7 (51752851366) left two tests red, fixed here.**
 - `FrameLoad_OverItsMeasuredWindow_...` stopped after 4,096 frames with 76 of 100 textures loaded. Every wait of that
-  fixture now gives up after five minutes instead of after a count of frames.
+  fixture now gives up after 20 minutes instead of after a count of frames. (Five were too few: the full-size scene on hosted
+  Windows ran out of them in run 51757462997, before a refill it had been given 4,096 frames for.)
 - `NextFrame_SavingAChangeOnEveryFrame_...` read 23.1 ms added at the 99th percentile after three rounds, and 14.3 ms in
   run 51744820971. It is not this branch: four alternating pairs on this PC added -0.046 to 0.050 ms on `main` and -0.058
   to 0.877 ms here, and `goal/window-settings` had the same red (33.7 ms). The 13.9 ms limit is
