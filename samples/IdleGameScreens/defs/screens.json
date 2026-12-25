@@ -1,13 +1,13 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// The four screens of the idle game, each as one screen entry and one entry per widget naming the widget
+﻿// SPDX-License-Identifier: AGPL-3.0-only
+// The five screens of the idle game, each as one screen entry and one entry per widget naming the widget
 // that holds it. Nothing here is built in code: the program opens a screen by its ID and the widgets, their
 // bindings, the commands their buttons give and the screens those buttons open all come from this file.
 //
 // Every widget a player uses carries the ID it is written under here, which is what a click by ID names and
 // what a mod patches it by.
 //
-// Every screen ends with a row of buttons that open the other three, so a player moves between the
-// workshops, the market, the upgrades and the yard itself without a command line. A button's 'opens' names
+// Every screen ends with a row of buttons that open the others, so a player moves between the workshops, the
+// market, the upgrades, the settings and the yard itself without a command line. A button's 'opens' names
 // the screen it goes to, so a pack that adds a screen adds a button to it the same way.
 [
   // What all four screens read, said in data so the engine's own tool checks their bindings with no game
@@ -20,9 +20,19 @@
       { "name": "Goods", "holds": "rows", "columns": { "count": 2 } },
       { "name": "Kinds", "holds": "rows", "columns": { "count": 2 } },
       { "name": "Upgrades", "holds": "rows", "columns": { "count": 2 } },
-      { "name": "ShownPrice", "holds": "fixedPoint" }
+      { "name": "ShownPrice", "holds": "fixedPoint" },
+      { "name": "WindowSizeInForce", "holds": "text" },
+      { "name": "WindowModeInForce", "holds": "text" },
+      { "name": "InterfaceScaleInForce", "holds": "text" },
+      { "name": "ActionInForce", "holds": "text" },
+      { "name": "KeyInForce", "holds": "text" },
+      { "name": "WhenTheChangeActs", "holds": "text" }
     ],
-    "gives": [ "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart", "SaveGame" ]
+    "gives": [
+      "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart", "SaveGame",
+      "ChooseTheNextWindowSize", "ChooseTheNextWindowMode", "ShowTheNextAction", "UseTheNextKey",
+      "PutTheKeyBack"
+    ]
   },
 
   // The workshops screen: what the player owns, what the next one of each kind costs, and the purchase.
@@ -57,6 +67,10 @@
   { "type": "engine:widget", "id": "idle.screens:workshops-to-upgrades",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
     "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:workshops-to-settings",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
+    "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
     "width": { "pixels": 124 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:workshops-to-yard",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
@@ -105,6 +119,10 @@
     "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
     "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
     "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-settings",
+    "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
+    "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:market-to-yard",
     "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
     "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
@@ -143,6 +161,10 @@
     "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
     "says": "idle.screens:market-heading", "opens": "idle.screens:market",
     "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-to-settings",
+    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
+    "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:upgrades-to-yard",
     "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
     "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
@@ -162,8 +184,95 @@
     "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
     "says": "idle.screens:market-heading", "opens": "idle.screens:market",
     "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:yard-to-settings",
+    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
+    "says": "idle.screens:settings-heading", "opens": "idle.screens:settings",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:yard-to-upgrades",
     "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
+    "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+
+  // The settings screen: how large the interface is, the size and mode the window opens in, and the key one
+  // of the game's own actions answers to. Which actions a player may move is the packs' to say, so the screen
+  // walks the keys the load bound rather than naming one of them here.
+  { "type": "engine:screen", "id": "idle.screens:settings", "view": "idle.screens:game" },
+  { "type": "engine:widget", "id": "idle.screens:settings-panel",
+    "screen": "idle.screens:settings", "kind": "engine:column",
+    "width": { "pixels": 420 }, "height": { "pixels": 620 },
+    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 } },
+  { "type": "engine:widget", "id": "idle.screens:settings-heading",
+    "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:settings-heading", "height": { "pixels": 28 } },
+
+  // How large the interface is: the percentage in force, and the field a new one is typed into. The range is
+  // the one the engine declares the setting with; a number outside it is refused by the field itself.
+  { "type": "engine:widget", "id": "idle.screens:interface-scale",
+    "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:interface-scale", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.screens:interface-scale-field",
+    "screen": "idle.screens:settings", "kind": "engine:number-field", "holder": "idle.screens:settings-panel",
+    "wholeRange": { "lowest": 50, "highest": 300 }, "height": { "pixels": 32 } },
+
+  // The size the window opens at, which only a start can act on, and the button that moves it on by one.
+  { "type": "engine:widget", "id": "idle.screens:window-size",
+    "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:window-size", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.screens:next-window-size",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:next-window-size", "command": "ChooseTheNextWindowSize",
+    "height": { "pixels": 32 } },
+
+  // The mode the window runs in, and the button that moves it on by one.
+  { "type": "engine:widget", "id": "idle.screens:window-mode",
+    "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:window-mode", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.screens:next-window-mode",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:next-window-mode", "command": "ChooseTheNextWindowMode",
+    "height": { "pixels": 32 } },
+
+  // The keys: which action is on view with the key it answers to, the button that moves to the next action
+  // the load bound a key to, the one that moves that action onto the next letter, and the one that gives the
+  // packs' own key back.
+  { "type": "engine:widget", "id": "idle.screens:key",
+    "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:key", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.screens:keys-row",
+    "screen": "idle.screens:settings", "kind": "engine:row", "holder": "idle.screens:settings-panel",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:next-action",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:keys-row",
+    "says": "idle.screens:next-action", "command": "ShowTheNextAction",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:next-key",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:keys-row",
+    "says": "idle.screens:next-key", "command": "UseTheNextKey",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:put-the-key-back",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:keys-row",
+    "says": "idle.screens:put-the-key-back", "command": "PutTheKeyBack",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+
+  // What the last change a player made says about itself: whether it is in force now or waits for the next
+  // start. Empty until something has been changed.
+  { "type": "engine:widget", "id": "idle.screens:when-the-change-acts",
+    "screen": "idle.screens:settings", "kind": "engine:text", "holder": "idle.screens:settings-panel",
+    "says": "idle.screens:when-the-change-acts", "height": { "pixels": 28 } },
+
+  { "type": "engine:widget", "id": "idle.screens:settings-ways",
+    "screen": "idle.screens:settings", "kind": "engine:row", "holder": "idle.screens:settings-panel",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:settings-to-workshops",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-ways",
+    "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:settings-to-market",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-ways",
+    "says": "idle.screens:market-heading", "opens": "idle.screens:market",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:settings-to-upgrades",
+    "screen": "idle.screens:settings", "kind": "engine:button", "holder": "idle.screens:settings-ways",
     "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
     "width": { "pixels": 124 }, "height": { "pixels": 32 } }
 ]

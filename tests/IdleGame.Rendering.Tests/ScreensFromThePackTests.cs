@@ -35,7 +35,7 @@ public class ScreensFromThePackTests
     /// <summary>
     /// What the yard screen holds: the root, the row of buttons and one button per screen it leads back to.
     /// </summary>
-    private const int TheWidgetsOfTheYard = 5;
+    private const int TheWidgetsOfTheYard = 6;
 
     /// <summary>Every screen the committed pack declares, which is where a player's commands must be.</summary>
     private static readonly NamespacedId[] TheScreensOfThePack =
@@ -44,6 +44,7 @@ public class ScreensFromThePackTests
         GameScreens.Market,
         GameScreens.Upgrades,
         GameScreens.Yard,
+        GameScreens.Settings,
     ];
 
     /// <summary>The good the first workshop makes and the kind the buy button buys, the first row of each.</summary>

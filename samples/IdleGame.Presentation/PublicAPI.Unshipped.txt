@@ -358,3 +358,26 @@ IdleGame.Presentation.PlayerChoices.WindowSize.get -> (int Width, int Height)
 IdleGame.Presentation.PlayerChoices.WindowSizeInForce.get -> string!
 static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.PlayerChoices.WindowSizes.get -> System.Collections.Immutable.ImmutableArray<string!>
+IdleGame.Presentation.GameReadings.ActionInForce.get -> string!
+IdleGame.Presentation.GameReadings.ActionInForce.set -> void
+IdleGame.Presentation.GameReadings.ChangesSettingsWith(IdleGame.Presentation.PlayerChoices! choices, Economicon.Platform.InputBindings! bindings) -> void
+IdleGame.Presentation.GameReadings.ChooseTheNextWindowMode() -> void
+IdleGame.Presentation.GameReadings.ChooseTheNextWindowSize() -> void
+IdleGame.Presentation.GameReadings.InterfaceScaleInForce.get -> string!
+IdleGame.Presentation.GameReadings.InterfaceScaleInForce.set -> void
+IdleGame.Presentation.GameReadings.KeyInForce.get -> string!
+IdleGame.Presentation.GameReadings.KeyInForce.set -> void
+IdleGame.Presentation.GameReadings.PutTheKeyBack() -> void
+IdleGame.Presentation.GameReadings.ScaleTheInterface(long percent) -> bool
+IdleGame.Presentation.GameReadings.ShowTheNextAction() -> void
+IdleGame.Presentation.GameReadings.ShowWhatIsInForce() -> void
+IdleGame.Presentation.GameReadings.UseTheNextKey() -> void
+IdleGame.Presentation.GameReadings.WhenTheChangeActs.get -> string!
+IdleGame.Presentation.GameReadings.WhenTheChangeActs.set -> void
+IdleGame.Presentation.GameReadings.WindowModeInForce.get -> string!
+IdleGame.Presentation.GameReadings.WindowModeInForce.set -> void
+IdleGame.Presentation.GameReadings.WindowSizeInForce.get -> string!
+IdleGame.Presentation.GameReadings.WindowSizeInForce.set -> void
+IdleGame.Presentation.GameReadings.Text(int property) -> string!
+static IdleGame.Presentation.GameScreens.Settings.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.GameScreens.TypeInto(string! id, string! text) -> Economicon.UI.InputRefusal

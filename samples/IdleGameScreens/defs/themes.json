@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 // The look the idle game's screens are drawn in. Every colour, font and spacing on a screen is here and
 // none of them is written in the game's code: a mod that patches one of these styles changes the picture.
 [
@@ -54,6 +54,17 @@
     "background": "#101520", "surface": "#101520", "foreground": "#aab0c0",
     "accent": "#7fd4a8", "hoveredSurface": "#1b2130", "grid": "#2b3542",
     "font": "idle.screens:body", "fontSize": { "pixels": 12 }
+  },
+  // The field a player types a number into on the settings screen: the same ink and surface as a table's
+  // rows, so a number typed in reads like a number shown.
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-number-field",
+    "theme": "idle.screens:dusk", "widget": "engine:number-field",
+    "background": "#14141e", "surface": "#1b1d2b", "foreground": "#e4e4ec",
+    "accent": "#7fd4a8", "hoveredSurface": "#2a2d42",
+    "disabledSurface": "#202232", "disabledForeground": "#6a6c80",
+    "font": "idle.screens:body", "fontSize": { "pixels": 14 }, "height": { "pixels": 32 },
+    "padding": { "left": 10, "top": 6, "right": 10, "bottom": 6 }
   },
   // The mark round the widget holding the keyboard, which belongs to the screen and not to any widget kind.
   {

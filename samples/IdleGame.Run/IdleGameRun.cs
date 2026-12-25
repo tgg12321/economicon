@@ -240,6 +240,11 @@ internal sealed class IdleGameRun : IDisposable
 
         WhatAPressAsksFor(host, readings, prices, saves!, arguments);
 
+        // After the content load, which is where the packs' key bindings reached the host's table: the
+        // settings screen walks that table to say which of the game's actions a player may move onto a key
+        // of their own.
+        readings.ChangesSettingsWith(choices, host.Bindings);
+
         var screens = TheScreensOf(look, readings, screen, host);
         var loading = new ScreenLoadingThread(() => screens.SendGlyphsToTheGpu());
         return new IdleGameRun(

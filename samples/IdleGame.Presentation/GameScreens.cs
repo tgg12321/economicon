@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
 using System.Text;
@@ -26,6 +26,12 @@ public sealed class GameScreens : IDisposable
 
     /// <summary>The size the screens' text is laid out at, in logical pixels.</summary>
     public const int PixelSize = 14;
+
+    /// <summary>
+    /// The widget a player types a new interface size into, as the base pack's layout names it. Only the
+    /// settings screen holds it; every other screen of the game has nothing to take from a field.
+    /// </summary>
+    private const string TheScaleField = "idle.screens:interface-scale-field";
 
     /// <summary>
     /// The most sprites one frame of a screen puts before the renderer: every quad it fills and every glyph
@@ -103,6 +109,12 @@ public sealed class GameScreens : IDisposable
     /// </summary>
     public static NamespacedId Yard => new("idle.screens:yard");
 
+    /// <summary>
+    /// The screen of what the player chose about the program: how large the interface is, the size and mode
+    /// the window opens in, and the key one of the game's actions answers to.
+    /// </summary>
+    public static NamespacedId Settings => new("idle.screens:settings");
+
     /// <summary>The font the theme's styles name, read out of the screens' own pack.</summary>
     public static NamespacedId BodyFont => new("idle.screens:body");
 
@@ -178,6 +190,7 @@ public sealed class GameScreens : IDisposable
             ScreenBindings.Of(
                 _view,
                 bound,
+                text: _readings.Text,
                 rows: _readings.Rows,
                 gives: _readings.Give,
                 whole: _readings.Whole,
@@ -230,6 +243,18 @@ public sealed class GameScreens : IDisposable
 
         return refusal;
     }
+
+    /// <summary>
+    /// Types <paramref name="text"/> into the widget <paramref name="id"/> names, as a player at the
+    /// keyboard would: the widget is given the keyboard first and the text then reaches it along the path a
+    /// typed key takes, so what the field refuses is what a player would be refused. What was typed is read
+    /// by the next frame (<see cref="Draw"/>). Nothing here reads the loaded defs or allocates.
+    /// </summary>
+    /// <param name="id">The ID the layout gave the widget.</param>
+    /// <param name="text">What was typed: one character, or a whole input method's commit.</param>
+    /// <returns>Why the screen refused it, or <see cref="InputRefusal.None"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    public InputRefusal TypeInto(string id, string text) => _tree.TypeInto(id, text);
 
     /// <summary>
     /// Asks the game for whatever the last reported click asks of it - the command the widget was bound to
@@ -380,6 +405,22 @@ public sealed class GameScreens : IDisposable
         FillWithACount(bound, tree, "idle.screens:market-purse", nameof(GameReadings.Purse), readings);
         FillWithACount(bound, tree, "idle.screens:upgrades-purse", nameof(GameReadings.Purse), readings);
         FillWithAPrice(bound, tree, "idle.screens:market-price", nameof(GameReadings.ShownPrice), readings);
+        FillWithAText(bound, tree, "idle.screens:interface-scale", nameof(GameReadings.InterfaceScaleInForce), readings);
+        FillWithAText(bound, tree, "idle.screens:window-size", nameof(GameReadings.WindowSizeInForce), readings);
+        FillWithAText(bound, tree, "idle.screens:window-mode", nameof(GameReadings.WindowModeInForce), readings);
+        FillWithAText(bound, tree, "idle.screens:key", nameof(GameReadings.ActionInForce), readings);
+        FillWithAText(bound, tree, "idle.screens:key", nameof(GameReadings.KeyInForce), readings);
+        FillWithAText(
+            bound, tree, "idle.screens:when-the-change-acts", nameof(GameReadings.WhenTheChangeActs), readings);
+    }
+
+    private static void FillWithAText(
+        BoundValues<GameReadings> bound, WidgetTree tree, string widget, string reading, GameReadings readings)
+    {
+        if (SayingWidget(tree, widget) is { } said)
+        {
+            bound.Fills(said, reading, readings.Text);
+        }
     }
 
     private static void FillWithACount(
@@ -400,6 +441,27 @@ public sealed class GameScreens : IDisposable
         }
     }
 
+    // What the player typed into the screen's own number field, taken once, when they type it: a field left
+    // holding a number must not put that number back into force every frame, or a change made anywhere else
+    // while the screen is open - econ settings set, the control API - would be undone by the frame after it.
+    // The settings are then brought up to whatever is in force, however it was changed. A screen holding no
+    // such field has nothing to take, which is every screen of this game but the settings.
+    private void TakeWhatWasTypedIn()
+    {
+        var widget = _tree.WidgetOf(TheScaleField);
+        if (widget != WidgetTree.NoWidget)
+        {
+            var typed = _tree.StateOf<NumberFieldWidget>(widget);
+            if (typed.Editable.Changed && typed.Refusal == NumberRefusal.None)
+            {
+                typed.Editable.TakeTheChange();
+                _ = _readings.ScaleTheInterface(typed.WholeNumber);
+            }
+        }
+
+        _readings.ShowWhatIsInForce();
+    }
+
     // The text widget of that ID, or nothing where the screen on view has none: each screen holds its own
     // widgets, and the fills above cover both screens.
     private static TextWidget? SayingWidget(WidgetTree tree, string id) =>
@@ -407,9 +469,10 @@ public sealed class GameScreens : IDisposable
             ? tree.StateOf<TextWidget>(widget)
             : null;
 
-    // One frame of the screen, as a game draws one: take whatever look the switch has put in use, refresh
-    // the bound values from the publication the readings took, lay the screen out for this frame's pixels,
-    // write its draw list and draw it. Allocates nothing.
+    // One frame of the screen, as a game draws one: take what the player typed into the screen's own field,
+    // take whatever look the switch has put in use, refresh the bound values from the publication the
+    // readings took, lay the screen out for this frame's pixels at the player's own interface scale, write
+    // its draw list and draw it. Allocates nothing.
     private void Draw(ViewFrame frame)
     {
         var (width, height) = frame.SizeInPixels;
@@ -420,19 +483,24 @@ public sealed class GameScreens : IDisposable
         // window's frame and an offscreen picture of whatever size was asked for.
         frame.Renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));
         _text.StartFrame();
+        this.TakeWhatWasTypedIn();
         var changed = this.TookANewLook();
         if (_bound is { } bound && _readings.ShownTick > GameReadings.NothingPublished)
         {
             changed += bound.Refresh(_readings.ShownTick);
         }
 
-        _tree.LayOut(width, height);
+        // The player's own scale multiplies the display's, so a screen laid out here is the size the player
+        // asked for. The draw list is written in logical units and the drawer turns them into pixels, so the
+        // layout and the draw are given the same scale.
+        var scale = UiScale.Of(frame.DisplayScale, frame.InterfaceScalePercent);
+        _tree.LayOut(scale.LogicalAt(width), scale.LogicalAt(height), scale);
         _laidOut = true;
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
         _tree.WriteDrawList(_list);
         if (_font != PackFontResult.NoFont)
         {
-            _drawer.Draw(_list, UiScale.One, _font);
+            _drawer.Draw(_list, scale, _font);
         }
 
         // Last, which is where this frame's own glyphs have already been asked for: the switch warms the

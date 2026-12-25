@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.DrivenHost;
@@ -37,6 +37,11 @@ internal sealed class PlayerCommandTests
         nameof(GameReadings.BuyUpgrade),
         nameof(GameReadings.Restart),
         nameof(GameReadings.SaveGame),
+        nameof(GameReadings.ChooseTheNextWindowSize),
+        nameof(GameReadings.ChooseTheNextWindowMode),
+        nameof(GameReadings.ShowTheNextAction),
+        nameof(GameReadings.UseTheNextKey),
+        nameof(GameReadings.PutTheKeyBack),
     ];
 
     private static readonly long[] UpgradeCosts = [500, 200, 1_000];
@@ -174,11 +179,12 @@ internal sealed class PlayerCommandTests
     }
 
     /// <summary>
-    /// A click on a button bound to nothing of the game gives no command: only the six are mapped, so a
-    /// screen cannot reach a command the game never declared.
+    /// A click on a button bound to nothing of the game gives no command: only these are bound, so a screen
+    /// cannot reach a command the game never declared. Six of them are the game's own and five change what
+    /// the player chose about the program itself.
     /// </summary>
     [Test]
-    public void Command_OfTheGame_IsOneOfTheSixAPlayerGives()
+    public void Command_OfTheGame_IsOneOfTheElevenAPlayerGives()
     {
         Assert.That(GameReadings.BoundCommandNames, Is.EqualTo(string.Join(", ", PlayerCommands)));
     }
