@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Economicon.Core;
 using Economicon.Render;
 
@@ -285,6 +286,7 @@ public sealed class UiDrawList
 
     // Four comparisons against the current clip's edges, held as numbers rather than asked of
     // LaidOutRect.Overlaps, because this runs on every entry of every frame.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TheClipReaches(LaidOutRect rectangle) =>
         rectangle.Width > 0
         && rectangle.Height > 0
