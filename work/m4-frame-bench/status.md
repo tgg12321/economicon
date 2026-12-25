@@ -1,3 +1,3 @@
-**Now:** A third of the moving sprites' drawing work is gone; a quiet hour is needed to time it
-**Health:** slowed
-**Updated:** 2026-12-25T00:40:58Z
+**Now:** Making the checks that only pass on a quiet PC hold while it is in use
+**Health:** on-track
+**Updated:** 2026-12-25T01:41:00Z

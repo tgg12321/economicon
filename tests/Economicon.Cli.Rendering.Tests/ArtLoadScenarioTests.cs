@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using System.Text.Json;
@@ -22,6 +22,11 @@ public class ArtLoadScenarioTests
     // Linux: 98 of 100 textures after 1,000 frames).
     private const int FramesWithoutATextureThatMeanStuck = 1_000;
     private static readonly TimeSpan TimeWithoutATextureThatMeansStuck = TimeSpan.FromMinutes(2);
+
+    // The frames a texture that has reported itself ready may take to be drawn by one. A texture is ready when
+    // its upload completed, which a frame sees at its next submission, so the lag is the frames in flight and
+    // a handful of handovers; longer than this and it is not a lag but a texture that never arrived.
+    private const int FramesForTheLastTextureToReachAFrame = 64;
 
     private static readonly (int Sprites, int Width, int Height) FullScene =
         (SpritesLoad.SceneSprites, SpritesLoad.SceneWidth, SpritesLoad.SceneHeight);
@@ -84,8 +89,10 @@ public class ArtLoadScenarioTests
         var nextFrame = RunUntilTheArtIsReady(runTick);
 
         // The frame that carried the last texture's rows to the GPU had already drawn when it became ready,
-        // so it is the frame after it that draws every texture.
-        runTick(nextFrame);
+        // so the frames go on until one of them has drawn with the whole load behind it. How many that takes
+        // is the renderer's own handover of staged rows and not a number this test may assume: on a busy PC a
+        // frame after the last texture reported itself ready still had one on its way (progress.md, T18).
+        var frames = RunUntilAFrameHasDrawnTheWholeLoad(runTick, nextFrame);
 
         var frame = FrameOf(_scenario);
         var report = JsonDocument.Parse(_scenario.LastTickJson?.Invoke() ?? "null");
@@ -121,7 +128,7 @@ public class ArtLoadScenarioTests
             // hitches over the whole pass, and only these say whether they belong to the load or go on after
             // it, and whether a garbage collection is what they were (progress.md, T7).
             var counts = _scenario.Counts?.Invoke() ?? throw new InvalidOperationException("no counts");
-            Assert.That(counts["frames-after-the-art-arrived"], Is.GreaterThan(0));
+            Assert.That(counts["frames-after-the-art-arrived"], Is.GreaterThan(0), $"after {frames} frames");
             Assert.That(counts["slowest-frame-after-the-art-arrived-microseconds"], Is.GreaterThan(0));
             Assert.That(counts["slowest-frame-while-the-art-arrived-microseconds"], Is.GreaterThan(0));
             Assert.That(counts["collections-of-generation-2"], Is.GreaterThanOrEqualTo(0));
@@ -137,6 +144,27 @@ public class ArtLoadScenarioTests
     {
         using var report = JsonDocument.Parse(scenario.LastTickJson?.Invoke() ?? "null");
         return report.RootElement.GetProperty("frame").Clone();
+    }
+
+    // Draws on from the frame after the art reported itself ready until a frame has drawn every texture with
+    // none of them still on its way, and says how many frames that took in all.
+    private long RunUntilAFrameHasDrawnTheWholeLoad(Action<long> runTick, long nextFrame)
+    {
+        for (var frame = nextFrame; frame < nextFrame + FramesForTheLastTextureToReachAFrame; frame++)
+        {
+            runTick(frame);
+            var counts = _scenario.Counts?.Invoke() ?? throw new InvalidOperationException("no counts");
+            if (counts["frames-after-the-art-arrived"] > 0
+                && FrameOf(_scenario).GetProperty("texturesLoaded").GetInt32() == EngineSuite.ArtLoadTextures)
+            {
+                return frame + 1;
+            }
+        }
+
+        var last = FrameOf(_scenario);
+        Assert.Fail(FormattableString.Invariant(
+            $"every one of the {EngineSuite.ArtLoadTextures} textures reported itself ready, but no frame in the {FramesForTheLastTextureToReachAFrame} after that drew the whole load: the last drew {last.GetProperty("texturesLoaded").GetInt32()} of them and skipped {last.GetProperty("spritesSkipped").GetInt32()} sprites."));
+        return 0;
     }
 
     // Draws until every texture is on the GPU and says which frame comes next.

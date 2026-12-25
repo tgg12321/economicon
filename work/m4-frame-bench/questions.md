@@ -633,3 +633,22 @@ processors), Release.
 3. If the combined picture still misses, the window's numbers go in progress.md, the task stays open and
    nothing is loosened or re-recorded (goal.md, *Performance*).
 **Answer:** _(owner)_
+
+## A19 (T18, 2026-12-25): The engine's own description now says how many processors the run may use
+**Question:** How does a test of a started `econ` know the job-thread default that run should print, when the
+process it starts is not always given the processors the test host has?
+**Options:** (a) Print the logical processors the run counted beside the job threads in `econ info --json`, and
+hold the line to the rule between them (the processors less one). The one JSON line is still the same bytes from
+the JIT and the NativeAOT build on one machine, which is what CI compares, and the number that decides the
+thread count becomes visible to an agent reading the line instead of implicit. (b) Fix the processors the
+started run may use (the runtime reads `DOTNET_PROCESSOR_COUNT`) and keep comparing with the test host's own
+count. Nothing is printed that was not printed before, but the line then says nothing about the machine it was
+really read on, and the rule is held only at a count no run uses. (c) Read the processors back from the child's
+affinity mask: `AllowedProcessors.OfThisProcess` exists, but .NET cannot read an affinity mask on macOS, which
+the gate runs.
+**Chosen:** (a), with (b) beside it as a second test: the line now carries `logicalProcessors`, the process test
+holds `jobThreads` to the processors that line reports less one, and a second test starts a run told it has four
+processors and holds the line to four and three. That second one fails whichever way the machine the test host
+is on is confined, which is what the old assumption could not do.
+**To change it later:** one field out of `EngineDescription`, and two test expectations back to the host's own
+count. Nothing reads the field by name.
