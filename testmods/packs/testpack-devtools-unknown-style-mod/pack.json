@@ -1,0 +1,13 @@
+// A data mod that patches the development tools' theme with a style value the engine has no such value for.
+// It is committed so that the engine's own content tool is held to refusing it with the pack, the file and
+// the line the value was written on, rather than loading the restyle and drawing whatever the renderer makes
+// of it. It is a pack of its own and not the broken widget's, because a load that reports a fault stops at
+// the stage that found it and never reaches the next, so one pack shows one of the two
+// (work/m5-devtools-console/plan.json, T8).
+{
+  "id": "testpack.devtools-unknown-style",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.devtools"],
+  "carriesCode": false
+}

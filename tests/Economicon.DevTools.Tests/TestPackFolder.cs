@@ -9,6 +9,10 @@ internal static class TestPackFolder
     internal static string RebindingMod =>
         Path.Combine(AppContext.BaseDirectory, "testpacks", "testpack-devtools-rebinding-mod");
 
+    /// <summary>A data mod that restyles the tools: one style of their theme and one widget of their console.</summary>
+    internal static string RestyleMod =>
+        Path.Combine(AppContext.BaseDirectory, "testpacks", "testpack-devtools-restyle-mod");
+
     /// <summary>The pack a game's own input bindings stand in as, which binds actions of its own to keys.</summary>
     internal static string GameBindings =>
         Path.Combine(AppContext.BaseDirectory, "testpacks", "testpack-bindings-base");

@@ -77,6 +77,13 @@ public class CommittedPackTests
         // so would follow it, except that the pack it depends on opens the order
         // (work/m5-devtools-console/progress.md, T6).
         "testpack.devtools-rebind IdTieBreak -",
+
+        // The data mod that restyles the tools and the two whose restyle the content tool refuses, which
+        // depend on the tools' pack the same way and so sit where their IDs put them
+        // (work/m5-devtools-console/progress.md, T8).
+        "testpack.devtools-restyle IdTieBreak -",
+        "testpack.devtools-unknown-kind IdTieBreak -",
+        "testpack.devtools-unknown-style IdTieBreak -",
         "testpack.floor IdTieBreak -",
         "testpack.floor-broken FollowsDependency testpack.floor",
         "testpack.floor-mod IdTieBreak -",

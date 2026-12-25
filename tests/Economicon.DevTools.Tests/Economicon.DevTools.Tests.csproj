@@ -22,6 +22,8 @@
          order holds them, so the tests read them from a path no checkout layout decides. -->
     <Content Include="../../testmods/packs/testpack-bindings-base/**/*" LinkBase="testpacks/testpack-bindings-base" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../testmods/packs/testpack-devtools-rebinding-mod/**/*" LinkBase="testpacks/testpack-devtools-rebinding-mod" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the data mod that restyles them, which the restyle tests load beside the tools' own pack. -->
+    <Content Include="../../testmods/packs/testpack-devtools-restyle-mod/**/*" LinkBase="testpacks/testpack-devtools-restyle-mod" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- A font that reports metrics and rasterizes nothing: the tools' screens are measured here and no test

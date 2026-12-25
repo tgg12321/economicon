@@ -831,3 +831,74 @@ their id from its text on every read; the ones this goal's frame reaches are fix
 load, where it costs nothing. Worth one sweep of its own, because the next per-frame reader of one will pay
 96 bytes a frame for it and the fault is invisible until something measures. `Economicon.UI`'s own
 `WidgetTree` kinds are among them, so a frame outside the tools that looks a kind up by ID pays it today.
+
+## 2026-12-25, T8: Restyle the tools from a data-only test pack
+
+**What changed.** Three packs under `testmods/packs/`, none of them carrying a line of code, and the one
+engine change the third of them turned up.
+
+- `testpack-devtools-restyle-mod` (`testpack.devtools-restyle`) depends on `economicon.devtools` and patches
+  two things: the ink of `economicon.devtools:plain-text-heading` in its theme file, and the wording of the
+  widget `economicon.devtools:console-heading` in its console file. Both patches are the ordinary `patch`
+  operation over a def the tools' own pack declared, and the pack reaches the load through
+  `PackSet.Open([ToolsScreen.PackFolder, .. alsoThese])`, which is the one call the tools' own pack reaches it
+  by (`tests/Economicon.DevTools.Tests/LoadedTools.cs:63`). No engine file names any of the three
+  (`NoFileTheEngineShips_NamesATestPack` scans for it).
+- `testpack-devtools-unknown-kind-mod` adds a widget to the tools' screen under a kind nothing registers, and
+  `testpack-devtools-unknown-style-mod` patches `economicon.devtools:plain-column` with
+  `"mainAlignment": "sideways"`. They are two packs rather than one because a content load stops at the stage
+  that reported a fault and never reaches the next, so one pack shows one of the two; the comment in the
+  second manifest says so.
+- `src/Economicon.Cli/ContentCommand.cs` now attaches `themes.Load` to the load every content verb reads a
+  pack set with, beside `screens.Load`. Without it **no style value a pack wrote was ever checked by
+  `econ content validate`**: the broken-style pack above loaded with "no faults" and `ok: true`, and a game
+  would have taken the bad value to the renderer. This was found by writing the task's third acceptance test
+  and watching it fail for the wrong reason.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` - GREEN in 204.0s (build 42.9s, fast tests 149.4s,
+guard scan 11.6s). The seven of `RestyledToolsTests`, which pair each with-the-mod assertion with the same
+assertion without it: `TheTree_WithTheDataModLoaded_ShowsTheConsoleHeadingTheModReworded` and
+`TheTree_WithNoDataModLoaded_ShowsTheWordingTheToolsOwnPackGaveThatHeading` over `ui:tree`,
+`Open_WithTheDataModLoaded_DrawsTheHeadingInTheInkTheModPatchedIntoTheTheme` and its plain twin over the tree
+the tools lay out, and `TheResolvedTheme_WithTheDataModLoaded_HoldsTheInkTheModPatchedOverTheToolsOwnStyle`
+and its twin over `ResolvedThemeJson`. The three of `ContentValidateRestyledToolsPackTests`, which hold each
+fault to its pack, file and the line itself. Two more cases in `ContentValidateLayoutPackTests`, the sweep
+that reads every committed layout pack with the tool.
+
+Confirmed red rather than assumed, twice: with the mod's two def files emptied to `[]`, three of the seven
+`RestyledToolsTests` fail (the tree still says "Console", the ink is still the tools' own `#9fd0f2`); and
+before `themes.Load` was attached, `ContentValidate_AModWhoseToolsStyleNamesAValueTheEngineHasNot_...` failed
+with the run reporting no fault at all.
+
+**Decisions, each routine.** Chose a `patch` over one existing widget and one existing style rather than a
+pack that replaces the tools' layout: patching is what the goal's *Moddability* line asks of a data mod, every
+other committed restyle pack does it that way, and it proves the harder half (the mod's value wins over the
+engine pack's) rather than the easier one. Chose `mainAlignment` for the broken style value over a malformed
+colour: a choice is read against the engine's own set of names, so the fault names what the value may be,
+which is the message a modder needs.
+
+**One behaviour change outside the tools.** `econ content validate <a mod alone>` now reports a style of that
+mod whose theme def lives in the pack it depends on, where before it said nothing. That is the same thing the
+verb already does for a screen whose widgets name a view model from another pack, and the fix for both is the
+same: read the mod with the pack it depends on, as its own manifest says. Every committed pack that is
+validated alone is validated with its dependency, so nothing in the repo relies on the old silence.
+
+**What I looked at, not only the tests.**
+`econ content def --id economicon.devtools:console-heading packs/economicon.devtools testmods/packs/testpack-devtools-restyle-mod`
+prints `text text Console, restyled by a mod at testpack.devtools-restyle defs/console.json:8`, and the same
+verb over `economicon.devtools:plain-text-heading` prints
+`foreground text #e08a2b at testpack.devtools-restyle defs/theme.json:8`: each patched value names the mod,
+its file and its line, with every field the tools' own pack set still standing beside it.
+`econ content validate` over the two packs together reports no faults and still lists the one screen and the
+one theme; over each broken pack it ends at 1 and names the pack, the file and the line.
+
+**Notes for review this change added.** None: the check's list is the same ten entries earlier tasks left.
+`tests/Economicon.Cli.Tests/ContentValidateLayoutPackTests.cs` now writes each entry of a case's `ReadWith`
+as the path under the test binary (`testpacks/<folder>`, or `packs/economicon.devtools`) rather than a folder
+name the call prefixed with `testpacks`, because a restyle of the tools has to be read with a pack that does
+not sit there; no case's packs or expectations changed.
+
+**Follow-up (not a task).** A pack set's load stops at the first stage that reports, so a pack broken in two
+ways shows one fault per run and a modder fixes them one at a time. Running the stages that do not depend on
+each other and gathering every fault would be kinder, and is a change to `ContentLoad` rather than to anything
+this goal touches.

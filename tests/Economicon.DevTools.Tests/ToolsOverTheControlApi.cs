@@ -42,6 +42,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
     {
         _log = log;
         _host = host;
+        this.Loaded = loaded;
         this.Console = console;
         this.Tunables = tunables;
         this.Screen = new ToolsScreen(
@@ -55,6 +56,12 @@ internal sealed class ToolsOverTheControlApi : IDisposable
             (_, id, at) => this.Screen.ClickAndGiveWhatIsBound(id, at));
     }
 
+    /// <summary>
+    /// The packs these tools were loaded from, so a test can read the theme they are drawn from as well as
+    /// the tree they are driven by.
+    /// </summary>
+    internal LoadedTools Loaded { get; }
+
     /// <summary>The tools themselves, whose tree every answer here is read out of.</summary>
     internal ToolsScreen Screen { get; }
 
@@ -64,10 +71,14 @@ internal sealed class ToolsOverTheControlApi : IDisposable
     /// <summary>The tunables of the run the panel lists and submits changes to.</summary>
     internal ListedTunables Tunables { get; }
 
-    /// <summary>The tools opened over a host whose clock stands still, laid out and ready to be driven.</summary>
-    internal static ToolsOverTheControlApi Open()
+    /// <summary>
+    /// The tools opened over a host whose clock stands still, laid out and ready to be driven.
+    /// <paramref name="alsoThese"/> are further pack folders loaded beside the tools' own, in the order
+    /// given, which is how a data mod that patches one of their defs reaches the same load.
+    /// </summary>
+    internal static ToolsOverTheControlApi Open(params string[] alsoThese)
     {
-        var loaded = LoadedTools.Read();
+        var loaded = LoadedTools.Read(alsoThese);
         Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
         var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         try

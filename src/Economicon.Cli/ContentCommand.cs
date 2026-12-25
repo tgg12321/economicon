@@ -108,8 +108,19 @@ internal static partial class ContentCommand
         // it knows of: a verb reading content runs no game, so a kind or a view model a pack's own code
         // registers is not among them yet (work/m5-layout-files/plan.json, T7).
         var screens = new ScreenLibrary(new WidgetTypes(), new ViewModelTypes());
+
+        // The look of the set is read for the same reason: every colour, size and choice a style file wrote
+        // as text is checked here, so a pack whose style names a value the engine has not is reported with
+        // the line it was written on rather than loading and drawing whatever the renderer makes of it
+        // (work/m5-devtools-console/progress.md, T8).
+        var themes = new ThemeLibrary();
         return ContentLoad.Of(
-            packs, defTypes, values ?? new RuleValueCatalogue([]), WorldSettingsDef.Check, screens.Load);
+            packs,
+            defTypes,
+            values ?? new RuleValueCatalogue([]),
+            WorldSettingsDef.Check,
+            themes.Load,
+            screens.Load);
     }
 
     /// <summary>
