@@ -1668,3 +1668,6 @@ opens are bound now; building them on the frame would add 5 MB.
 
 Read `maximumNanoseconds` against 13,900,000 and `counts.openNanoseconds` against 250,000,000. `counts.bindNanoseconds` is
 new: the binding alone, inside `counts.openingFrameNanoseconds`.
+
+Declared public API: `ScreenLibrary.Build`, `BuiltScreen` and `WidgetType.StateReadsTheViewModel`, so a game and a mod reach
+the split through the same calls.
