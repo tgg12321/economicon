@@ -1480,3 +1480,15 @@ that reason.
 - `TimeControlsOnTheFrameThreadTests` is main's own version.
 - The idle game links `DrivenTicks.Screenshots.cs` and `AskedState.cs` too: this branch split them out of files it
   already links.
+
+## 2026-12-25 - The full check of the merged branch, and two waits it showed (orchestrator)
+
+The first full check after the merge was red on three tests, none of them in this goal's own code:
+
+- `ContentValidateLayoutPackTests` still named this branch's panel pack without its folder, as main now lists them.
+- `Run_OfTheGame_DrawsEveryStandingWorkshopAndSaysWhatItDrew`: the idle game stopped once its world had reached the
+  ticks asked for, while its last frame still showed an earlier one. `HasPlayed` now waits for the picture as well.
+- `Pending_WhileItsMeshIsBeingReplaced_...`: the frame that carries a mesh to the GPU can end before the task that
+  prepared it has completed. The test waits for the task.
+
+With frames held 300 ms and the task held 500 ms, both fail as they were and pass now.
