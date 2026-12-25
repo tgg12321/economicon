@@ -1839,3 +1839,86 @@ and the fast gate was green on that (241 s). The next summary's first command is
 T16 comes before T15: the engine has the hook (`GameHost.InputStep`) but no shared connection from it to a widget tree. Only the
 developer tools have one, private to them, and the example screen (`m5-sample-screen`) lacks it as this game does. So it is built
 once in the engine, by T16, and this game, the example screen and the starter project all use it.
+
+## 2026-12-25 - T16: one ready connection from a window's input to a widget screen
+
+**What changed.** The engine now has the connection every game was writing for itself.
+
+- `src/Economicon.UI/ScreenInput.cs`: one public class a game assigns to `GameHost.InputStep`. It reads the
+  frame's key events in the order they happened, looks each press and repeat up in the player's own bindings
+  and tells the screen the navigation move or the edit that action names, puts the characters the system made
+  of the keys and an input method's composition into whatever field holds the keyboard, and reports the
+  pointer with the button, the wheel and the time its owner's clock says. It answers the host with the keys
+  the screen really used (the whole keyboard while a field is being typed in), whether the pointer is the
+  screen's, and whether text is being typed; it also says which widget the frame's click landed on, for an
+  owner that runs what the widget is bound to. Nothing in it names a key: which key does what is the pack's,
+  so a player's rebinding reaches the screen with no further work.
+- `src/Economicon.UI/KeyTheOwnerKeeps.cs`: the one seam, for a key the screen's owner acts on itself.
+- `ScreenInput.Showing` is the switch for whether the screen is in front of the player. While it is off the
+  screen is told nothing, and the pointer is reported as having left, so an overlay put away does not come
+  back with a button still looking hovered.
+- `src/Economicon.DevTools/DevelopmentTools.cs` now uses it, and lost its own copy of all three pieces (the
+  key walk, the key routing and the pointer frame, 74 lines). What stays theirs is the key they open on (now
+  their `OwnerKeeps`, so it is still read inside the frame's own walk and a key that arrived before the press
+  still belongs to the game) and the blanket claim an open panel makes on the keyboard. `ToolsScreen`'s
+  `ReportPointerAndGiveWhatIsBound(PointerFrame)` became `GiveWhatIsBoundTo(int clicked)`: the tree is told the
+  pointer by the connection now, and the tools only act on the widget the click landed on. It had one caller.
+- `tests/Economicon.Host.Tests/WidgetScreen.cs` and the `ClaimedInputGame` of
+  `tests/Economicon.Host.Tests/GameHostTests.ClaimedInput.cs` both lost their hand-written input steps and
+  use `ScreenInput`, so the whole host test suite now drives screens through the engine's own connection.
+
+**Where it lives, and the seam** are the decision of **A16** in questions.md (headed for owner review): the
+interface assembly, because `Economicon.Host` does not reference `Economicon.UI` and should not start to.
+
+**Red first.** `GameHostTests.ScreenInput.cs` was written against a type that did not exist and failed to
+compile on three members. The `Showing` case went red for the right reason once the type existed - the screen
+kept the button it had been hovering - which is why the connection reports the pointer as having left.
+
+**It goes red when the connection is cut.** With `WhatTheScreenTook` returning `default` without telling the
+screen anything, **41 of the 180** host tests fail and **12 of the 61** development tools tests fail. Among the
+41 are every case this task's acceptance lists: a click pressing the button under it
+(`NextFrame_APressOnAButton_ShowsThePressedFaceInThatFramesPixels`), a press begun on the game kept by the
+game (`NextFrame_APressBegunOnAWidgetAndDraggedOntoTheGame_GivesNoOrder`,
+`NextFrame_AClickOverAWidgetThatTakesThePointer_GivesNoOrder`), Tab moving the focus
+(`TheKeyBoundToMovingTheFocusOn_GivesTheKeyboardToTheFirstWidgetOfTheScreen`), typed text landing in a field
+(`NextFrame_ACharacterTypedIntoAField_ShowsTheCaretMovedOnInThatFramesPixels`), the wheel scrolling
+(`NextFrame_TheWheelOverAList_ShowsTheRowsMovedInThatFramesPixels`), a key the pack moved elsewhere working
+(every `TheKeyBoundTo...` case reads its key off the loaded bindings), and a mod's own widget kind answering
+through it like the engine's own (`NextFrame_AClickOnTheModsOwnWidget_ShowsItsFillMovedInThatFramesPixels`,
+`NextFrame_TabbingToAModsSlipAndTyping_WritesOnItAndMovesTheCaretInThatFramesPixels`,
+`NextFrame_TheArrowAndDeleteKeysOnAModsSlip_MoveItsCaretAndTakeACharacterOff`,
+`NextFrame_APasteOnToAModsSlip_PutsTheClipboardsTextOnIt`). The 12 development tools failures are the proof
+that the sharing is real and not a copy left behind.
+
+**Nothing on a warmed frame**, idle and while the pointer moves, both new and both exact
+(`Allocation.Measure(10, 64, ...)`, `Is.Zero`): `NextFrame_WithThePointerMovingOverAScreen_AllocatesNothing`
+and `NextFrame_WithNothingHappeningOverAScreen_AllocatesNothing`. The existing
+`NextFrame_TypingAndMovingTheFocusEveryFrame_AllocatesNothing` and
+`NextFrame_WithAnInputStepOnEveryFrame_AllocatesNothing` now measure the connection too, and still read zero.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **`GREEN in 278.6s`** (build 113.4s, fast tests
+151.9s, guard scan 13.3s), with no "Notes for review" lines at all - the public API files this task changed
+were already noted on the branch. `dotnet test tests/Economicon.Host.Tests`: 180 of 180.
+`dotnet test tests/Economicon.DevTools.Tests`: 61 of 61, none loosened, none removed, none renamed.
+
+**Looked at, not only tested.** `dotnet run --project samples/SampleScene.Run -- --capture <file> --open-the-tools
+--size 800x600` over the real scene with a real GPU: the run reported `"developmentTools":true`,
+`"toolsQuadsDrawn":11`, `"toolsGlyphsDrawn":106` and the tunable it listed, and the picture shows the tools'
+panel open over the scene - the speed controls, the tunable line, the set button and the console. The key that
+opened it was injected as the system sends one and went through the new connection's owner seam, so that
+picture is the shared path carrying a real key in a real window's input.
+
+**Routine choices.**
+- Chose a `Func<long>` clock handed in over a `Stopwatch` of the connection's own: a test that measures the
+  tooltip delay sets the time by naming it, and a real wait would put half a second into a fast test.
+- Chose to keep the two deliberately minimal input steps in `src/Economicon.RenderSmoke/HostSmoke.cs` and
+  `GameHostTests.BoundCommand.cs`: they answer the host with a constant and never touch a widget tree, so
+  there is no connection in them to share.
+
+**Follow-ups noticed** (not tasks).
+- Nothing in the engine reports the pointer as having left when the window loses the focus or the pointer
+  leaves it (`WidgetTree.ReportThePointerLeft` has no caller in `src/` outside the new one). T15 names
+  activation among the input a window must carry, so that is where it belongs.
+- `src/Economicon.Cli/UiScene.cs` and `src/Economicon.Cli/TypingLoad.cs` drive a widget tree from the
+  keyboard with loops of their own. They are not a window's input and not a host's frame, so they were left
+  alone; whether they can share this is worth a look when the CLI's screens next change.
