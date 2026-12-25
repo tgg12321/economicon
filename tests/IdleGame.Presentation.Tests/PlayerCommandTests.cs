@@ -58,12 +58,16 @@ internal sealed class PlayerCommandTests
         });
     }
 
+    /// <summary>
+    /// The switch is the command: one click on the button turns the standing order of the good the screen
+    /// shows on, because a new game has it off, so a player needs nothing outside the window to start one
+    /// (work/m7-idle-game/questions.md, A7).
+    /// </summary>
     [Test]
-    public void Click_OnTheButtonBoundToTheAutoSellSwitch_GivesTheStandingOrderTheScreenChose()
+    public void Click_OnTheButtonBoundToTheAutoSellSwitch_TurnsTheStandingOrderOfTheChosenGoodOn()
     {
         var screen = new Screen();
         screen.Readings.ChosenGood = 1;
-        screen.Readings.AutoSellOn = true;
 
         screen.Click(nameof(GameReadings.SwitchAutoSell));
 
@@ -73,6 +77,28 @@ internal sealed class PlayerCommandTests
         {
             Assert.That(order.Good, Is.EqualTo(1));
             Assert.That(order.On, Is.True);
+            Assert.That(screen.Readings.AutoSellOn, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// And a second click turns it off again, which is what makes the one button a switch rather than a way
+    /// of asking for the same thing twice.
+    /// </summary>
+    [Test]
+    public void Click_OnTheAutoSellSwitchTwice_TurnsTheStandingOrderOffAgain()
+    {
+        var screen = new Screen();
+
+        screen.Click(nameof(GameReadings.SwitchAutoSell));
+        screen.Click(nameof(GameReadings.SwitchAutoSell));
+
+        var payload = screen.LastPayloadOf(IdleModule.SwitchAutoSell);
+        var order = StandingOrder.Read(ref payload);
+        Assert.Multiple(() =>
+        {
+            Assert.That(order.On, Is.False);
+            Assert.That(screen.Readings.AutoSellOn, Is.False);
         });
     }
 
@@ -192,6 +218,14 @@ internal sealed class PlayerCommandTests
             var of = _submitted.Where(order => order.Type == type).ToArray();
             Assert.That(of, Has.Length.EqualTo(1), $"the clicks gave {of.Length} commands of '{type}'");
             return new ByteReader(of[0].Payload);
+        }
+
+        /// <summary>The payload of the last command of that type, for clicks that gave more than one.</summary>
+        internal ByteReader LastPayloadOf(NamespacedId type)
+        {
+            var of = _submitted.Where(order => order.Type == type).ToArray();
+            Assert.That(of, Is.Not.Empty, $"the clicks gave no command of '{type}'");
+            return new ByteReader(of[^1].Payload);
         }
     }
 }

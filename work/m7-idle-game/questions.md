@@ -117,3 +117,38 @@ keeps working as long as the ID stays; a pack that adds a widget with a gap of i
 the game being rebuilt, which is the part a layout field would fix.
 **To change it later:** the three lines go when the widget def grows a field for it; nothing else changes,
 because the engine already fills gaps the same way underneath.
+
+## A7 (T7, 2026-12-24): A widget's file names the screen a press on it opens
+**Question:** A player must reach every screen and the yard from the window alone. Nothing in the engine lets
+a pack say that a press on a widget opens another screen: a widget def carries `command` (a view model command
+that reaches the simulation) and nothing else a press leads to (src/Economicon.UI/WidgetDef.cs).
+**Options:**
+- *A command per screen on the game's own view model* (`ShowMarket`, `ShowUpgrades`, ...), with the screen
+  switch done in the game's code. It needs no engine change, but it is a closed list over something a pack can
+  add: a mod that adds a screen could not put a button to it on any screen
+  (.claude/rules/moddability.md, *No closed sets of content*).
+- *One command that walks the screens in turn*, which a mod's screen joins without code. It is moddable, but a
+  player gets no way to the screen he wants, only to the next one.
+- *A field on the widget def, `opens`*, naming the screen a press on that widget opens, with the load checking
+  that a pack of the same load declares it and the kind answering whether a press on it leads anywhere at all.
+  The game reads the screen off the widget a press landed on and opens it between frames.
+**Chosen:** the field on the widget def, which goal.md's *Decisions already made* asks for ("a gap in the
+engine is fixed in the engine with its own test, then used here"). Opening the screen stays the caller's step
+and never the tree's, because building a screen reads the loaded defs and allocates, which never belongs on
+the thread that draws. The game's four screens are now reached by buttons the pack's own file declares, and a
+mod adding a fifth adds a button to it the same way.
+**To change it later:** the field is about 40 lines across the widget def, the button kind, the load's checks
+and the tree's reader; a pack that uses it would have to say where its buttons lead some other way.
+
+## A8 (T7, 2026-12-24): One button both starts and stops selling a good on its own
+**Question:** The market screen has one button bound to the standing-order command, and what that command
+asked for was a separate choice nothing on the screen set, so a press could only ever ask for what the game
+already had: a new game has selling on its own off, so no press from the window could ever turn it on.
+**Options:** A second widget to set the choice with - a checkbox bound to it, pressed before the button - which
+is how the screen picks a row of a table, but two widgets for one switch. Or the command itself turns the
+choice round, so the first press starts the standing order and the next stops it.
+**Chosen:** the command turns it round, which is what the pack's own wording already says the button does
+("Switch selling on its own"). One press from a new game starts selling, a second stops it, and nothing
+outside the window is needed either way. The unit test of that command was rewritten for it, and a second was
+added for the press that turns it off again.
+**To change it later:** two lines in the game's view model, plus the two tests.

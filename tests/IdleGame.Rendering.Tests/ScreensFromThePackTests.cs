@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Testing;
 using Economicon.UI;
 using IdleGame.Presentation;
@@ -30,6 +31,20 @@ public class ScreensFromThePackTests
 
     /// <summary>One good, kind of workshop and upgrade of each the committed pack holds.</summary>
     private const int TheRowsOfThePack = 3;
+
+    /// <summary>
+    /// What the yard screen holds: the root, the row of buttons and one button per screen it leads back to.
+    /// </summary>
+    private const int TheWidgetsOfTheYard = 5;
+
+    /// <summary>Every screen the committed pack declares, which is where a player's commands must be.</summary>
+    private static readonly NamespacedId[] TheScreensOfThePack =
+    [
+        GameScreens.Workshops,
+        GameScreens.Market,
+        GameScreens.Upgrades,
+        GameScreens.Yard,
+    ];
 
     /// <summary>The good the first workshop makes and the kind the buy button buys, the first row of each.</summary>
     private const int TheFirstGood = 0;
@@ -95,16 +110,120 @@ public class ScreensFromThePackTests
 
             // The wordings come from the pack's text file, not from the game's code.
             Assert.That(TextOf(tree, "idle.screens:workshops-heading"), Is.EqualTo("Workshops"));
-            Assert.That(TextOf(tree, "idle.screens:upgrades-heading"), Is.EqualTo("Upgrades"));
             Assert.That(TextOf(tree, "idle.screens:buy-workshop"), Is.EqualTo("Build a workshop"));
 
             // The purse is the pack's own wording with the game's number put in its place.
             Assert.That(TextOf(tree, "idle.screens:workshops-purse"), Is.EqualTo("Coins: 0"));
 
-            // The rows are the simulation's, one per kind of workshop and upgrade the pack declares.
+            // The rows are the simulation's, one per kind of workshop the pack declares.
             Assert.That(RowsOf(tree, "idle.screens:kinds"), Is.EqualTo(TheRowsOfThePack));
-            Assert.That(RowsOf(tree, "idle.screens:upgrades"), Is.EqualTo(TheRowsOfThePack));
+
+            // And the way off the screen is a button of the file too, naming the screen it opens.
+            Assert.That(OpensOf(tree, "idle.screens:workshops-to-market"), Is.EqualTo("idle.screens:market"));
+            Assert.That(
+                OpensOf(tree, "idle.screens:workshops-to-upgrades"), Is.EqualTo("idle.screens:upgrades"));
+            Assert.That(OpensOf(tree, "idle.screens:workshops-to-yard"), Is.EqualTo("idle.screens:yard"));
         });
+    }
+
+    /// <summary>
+    /// The upgrades screen beside the other two, built from the same pack's files: what each upgrade costs
+    /// and whether it is bought, the two purchases a player makes there, and the ways back to the rest.
+    /// </summary>
+    [Test]
+    public void Run_AskedForTheUpgradesScreen_ShowsItBuiltFromThePacksOwnFiles()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            [
+                "--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder,
+                "--screen", "idle.screens:upgrades",
+            ],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var shown = json.RootElement.GetProperty("screen");
+        var tree = shown.GetProperty("tree");
+        Assert.Multiple(() =>
+        {
+            Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:upgrades"));
+            Assert.That(shown.GetProperty("look").GetString(), Is.EqualTo("idle.screens:dusk"));
+            Assert.That(shown.GetProperty("glyphsDrawn").GetInt32(), Is.Positive, "no text was drawn");
+            Assert.That(TextOf(tree, "idle.screens:upgrades-heading"), Is.EqualTo("Upgrades"));
+            Assert.That(TextOf(tree, "idle.screens:upgrades-purse"), Is.EqualTo("Coins: 0"));
+            Assert.That(TextOf(tree, "idle.screens:buy-upgrade"), Is.EqualTo("Buy the upgrade"));
+            Assert.That(TextOf(tree, "idle.screens:restart"), Is.EqualTo("Start over"));
+            Assert.That(RowsOf(tree, "idle.screens:upgrades-table"), Is.EqualTo(TheRowsOfThePack));
+            Assert.That(
+                OpensOf(tree, "idle.screens:upgrades-to-workshops"), Is.EqualTo("idle.screens:workshops"));
+        });
+    }
+
+    /// <summary>
+    /// The yard itself is a screen of the pack too, with no panel over the workshops the renderer draws: it
+    /// holds the one row of buttons that leads back to the three screens and nothing else.
+    /// </summary>
+    [Test]
+    public void Run_AskedForTheYard_ShowsTheDrawnWorldWithOnlyTheWayBackOverIt()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--screen", "idle.screens:yard"],
+            output,
+            error);
+
+        Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        var shown = json.RootElement.GetProperty("screen");
+        var tree = shown.GetProperty("tree");
+        Assert.Multiple(() =>
+        {
+            Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:yard"));
+
+            // The root, the row and one button per screen there is to go back to.
+            Assert.That(shown.GetProperty("widgets").GetInt32(), Is.EqualTo(TheWidgetsOfTheYard));
+            Assert.That(OpensOf(tree, "idle.screens:yard-to-workshops"), Is.EqualTo("idle.screens:workshops"));
+            Assert.That(OpensOf(tree, "idle.screens:yard-to-market"), Is.EqualTo("idle.screens:market"));
+            Assert.That(OpensOf(tree, "idle.screens:yard-to-upgrades"), Is.EqualTo("idle.screens:upgrades"));
+
+            // The workshops are drawn under it, which is the point of a screen with no panel.
+            Assert.That(
+                json.RootElement.GetProperty("workshops").GetProperty("sprites").GetInt32(),
+                Is.Positive,
+                "the yard drew no workshops");
+        });
+    }
+
+    /// <summary>
+    /// Every command a player of this game gives has a button bound to it on one of the pack's screens, so
+    /// nothing of the game can be done only from a command line (work/m7-idle-game/goal.md, <i>Playable by
+    /// hand</i>). Fails when a command loses its widget, naming the one that cannot be reached.
+    /// </summary>
+    [Test]
+    public void Screens_OfThePack_HaveAWidgetBoundToEveryCommandAPlayerGives()
+    {
+        using var game = IdleGameRun.Open(
+            AGameShowing(IdleGameArguments.DefaultScreen), IdleGameRun.BesideTheProgram);
+        WarmedFrame.Warm(game);
+
+        var bound = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var screen in TheScreensOfThePack)
+        {
+            game.Screens.Show(screen);
+            WarmedFrame.Warm(game);
+            bound.UnionWith(CommandsBoundOn(game));
+        }
+
+        Assert.That(
+            string.Join(", ", bound),
+            Is.EqualTo(string.Join(", ", GameReadings.BoundCommandNames.Split(", ").Order(StringComparer.Ordinal))),
+            "a command of the game has no widget bound to it on any screen of the pack");
     }
 
     /// <summary>
@@ -205,6 +324,8 @@ public class ScreensFromThePackTests
     /// </summary>
     [TestCase(IdleGameArguments.DefaultScreen)]
     [TestCase("idle.screens:market")]
+    [TestCase("idle.screens:upgrades")]
+    [TestCase("idle.screens:yard")]
     public void Frame_ShowingAScreenOverAThousandWorkshops_AllocatesNoBytesOnTheFrameThread(string screen)
     {
         using var game = IdleGameRun.Open(ACrowdedGameShowing(screen), _root);
@@ -262,14 +383,14 @@ public class ScreensFromThePackTests
     }
 
     // Puts the first good on its standing order, so the world sells what the workshops make every tick, and
-    // draws frames until the purse holds what the next workshop costs. One order and then waiting, rather
+    // draws frames until the purse holds what the next workshop costs. One switch and then waiting, rather
     // than a sale per frame: the frames are drawn far faster than the world ticks, and orders past the
-    // queue's depth are refused.
+    // queue's depth are refused. The switch turns the order on because a new game has it off.
     private static void EarnUntilThePurseHolds(IdleGameRun game, long coins)
     {
         game.Readings.ChosenGood = TheFirstGood;
-        game.Readings.AutoSellOn = true;
         game.Readings.SwitchAutoSell();
+        Assert.That(game.Readings.AutoSellOn, Is.True, "the switch did not turn the standing order on");
         DrawUntil(game, () => game.Readings.Purse >= coins);
     }
 
@@ -285,7 +406,28 @@ public class ScreensFromThePackTests
         Assert.That(shown(), Is.True, $"the game did not reach it in {MostFramesWaitedFor} frames");
     }
 
+    // Every command a button of the screen on view is bound to, read out of the widget tree the run reports,
+    // which is the same tree a modder patches and an agent drives by.
+    private static List<string> CommandsBoundOn(IdleGameRun game)
+    {
+        using var json = JsonDocument.Parse(game.Report().ToJson());
+        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
+        var bound = new List<string>();
+        foreach (var widget in tree.GetProperty("widgets").EnumerateArray())
+        {
+            if (widget.GetProperty("state").TryGetProperty("command", out var command))
+            {
+                bound.Add(command.GetString()!);
+            }
+        }
+
+        return bound;
+    }
+
     private static string TextOf(JsonElement tree, string id) => WidgetOf(tree, id).GetProperty("text").GetString()!;
+
+    private static string OpensOf(JsonElement tree, string id) =>
+        WidgetOf(tree, id).GetProperty("state").GetProperty("opens").GetString()!;
 
     private static string KindOf(JsonElement tree, string id) => WidgetOf(tree, id).GetProperty("kind").GetString()!;
 

@@ -1,7 +1,6 @@
 #nullable enable
 IdleGame.Presentation.GameReadings
 IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool
-IdleGame.Presentation.GameReadings.AutoSellOn.set -> void
 IdleGame.Presentation.GameReadings.BoughtUpgrades.get -> int
 IdleGame.Presentation.GameReadings.BuyUpgrade() -> void
 IdleGame.Presentation.GameReadings.BuyWorkshop() -> void
@@ -181,7 +180,6 @@ IdleGame.Presentation.ScreenLook.Texts.get -> Economicon.UI.TextLibrary!
 IdleGame.Presentation.ScreenLook.Texts.init -> void
 IdleGame.Presentation.ScreenShown
 IdleGame.Presentation.ScreenShown.<Clone>$() -> IdleGame.Presentation.ScreenShown!
-IdleGame.Presentation.ScreenShown.Deconstruct(out string? Screen, out string? Look, out string? Language, out int Widgets, out int GlyphsDrawn, out int GlyphsPending, out int Sprites, out int DrawCalls, out string? Tree) -> void
 IdleGame.Presentation.ScreenShown.Equals(IdleGame.Presentation.ScreenShown? other) -> bool
 IdleGame.Presentation.ScreenShown.DrawCalls.get -> int
 IdleGame.Presentation.ScreenShown.DrawCalls.init -> void
@@ -197,7 +195,6 @@ IdleGame.Presentation.ScreenShown.Screen.get -> string?
 IdleGame.Presentation.ScreenShown.Screen.init -> void
 IdleGame.Presentation.ScreenShown.Sprites.get -> int
 IdleGame.Presentation.ScreenShown.Sprites.init -> void
-IdleGame.Presentation.ScreenShown.ScreenShown(string? Screen, string? Look, string? Language, int Widgets, int GlyphsDrawn, int GlyphsPending, int Sprites, int DrawCalls, string? Tree) -> void
 IdleGame.Presentation.ScreenShown.Tree.get -> string?
 IdleGame.Presentation.ScreenShown.Tree.init -> void
 IdleGame.Presentation.ScreenShown.Widgets.get -> int
@@ -336,3 +333,11 @@ static IdleGame.Presentation.WorkshopsView.PictureTexels.get -> int
 static IdleGame.Presentation.WorkshopsView.WorkshopPicture.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.WorkshopsView.WorkshopPixels.get -> int
 static IdleGame.Presentation.WorkshopsView.YardMaterial.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Upgrades.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.GameScreens.Yard.get -> Economicon.Core.NamespacedId
+IdleGame.Presentation.GameScreens.Focused.get -> string?
+IdleGame.Presentation.GameScreens.Navigate(Economicon.UI.NavigationAction action) -> string?
+IdleGame.Presentation.ScreenShown.Deconstruct(out string? Screen, out string? Look, out string? Language, out string? Focused, out int Widgets, out int GlyphsDrawn, out int GlyphsPending, out int Sprites, out int DrawCalls, out string? Tree) -> void
+IdleGame.Presentation.ScreenShown.ScreenShown(string? Screen, string? Look, string? Language, string? Focused, int Widgets, int GlyphsDrawn, int GlyphsPending, int Sprites, int DrawCalls, string? Tree) -> void
+IdleGame.Presentation.ScreenShown.Focused.get -> string?
+IdleGame.Presentation.ScreenShown.Focused.init -> void

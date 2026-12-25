@@ -79,7 +79,10 @@ public class ContentValidateLayoutPackTests
             "samplepacks/IdleGameScreens",
             ["samplepacks/IdleGame/pack", "samplepacks/IdleGameScreens"],
             Ok,
-            ["idle.screens:market", "idle.screens:workshops"],
+            [
+                "idle.screens:market", "idle.screens:upgrades", "idle.screens:workshops",
+                "idle.screens:yard",
+            ],
             Fault: null),
 
         // The C# mod's own pack: its widget's properties are written under a def type its own assembly

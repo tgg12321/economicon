@@ -381,6 +381,7 @@ internal sealed class IdleGameRun : IDisposable
                 _screens.Screen?.ToString(),
                 _screens.LookInUse?.ToString(),
                 _screens.LanguageInUse,
+                _screens.Focused,
                 _screens.Widgets,
                 _screens.GlyphsDrawn,
                 _screens.GlyphsPending,

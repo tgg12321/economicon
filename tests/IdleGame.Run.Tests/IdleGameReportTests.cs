@@ -29,11 +29,13 @@ public class IdleGameReportTests
 
     /// <summary>
     /// What the screen showed: which of the packs' screens was on view, the look and language it was drawn
-    /// in, and the widget tree itself, which goes into the report as it stands.
+    /// in, the widget the keyboard belongs to, and the widget tree itself, which goes into the report as it
+    /// stands.
     /// </summary>
     private static ScreenShown TheScreenShown =>
-        new("idle.screens:market", "idle.screens:dusk", Language: "en", Widgets: 9, GlyphsDrawn: 74,
-            GlyphsPending: 0, Sprites: 96, DrawCalls: 3, Tree: """{"frame":8,"total":9}""");
+        new("idle.screens:market", "idle.screens:dusk", Language: "en", Focused: "idle.screens:sell",
+            Widgets: 9, GlyphsDrawn: 74, GlyphsPending: 0, Sprites: 96, DrawCalls: 3,
+            Tree: """{"frame":8,"total":9}""");
 
     /// <summary>
     /// What the saving came to: where the slots live, how often the game saves itself, and what two of the
@@ -145,6 +147,7 @@ public class IdleGameReportTests
             Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:market"));
             Assert.That(shown.GetProperty("look").GetString(), Is.EqualTo("idle.screens:dusk"));
             Assert.That(shown.GetProperty("language").GetString(), Is.EqualTo("en"));
+            Assert.That(shown.GetProperty("focused").GetString(), Is.EqualTo("idle.screens:sell"));
             Assert.That(shown.GetProperty("widgets").GetInt32(), Is.EqualTo(9));
             Assert.That(shown.GetProperty("glyphsDrawn").GetInt32(), Is.EqualTo(74));
             Assert.That(shown.GetProperty("glyphsPending").GetInt32(), Is.Zero);

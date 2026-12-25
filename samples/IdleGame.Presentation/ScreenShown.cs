@@ -13,6 +13,10 @@ namespace IdleGame.Presentation;
 /// <param name="Screen">The <c>pack:name</c> of the screen on view, or null before one was shown.</param>
 /// <param name="Look">The theme it is drawn in, or null before a switch put one on it.</param>
 /// <param name="Language">The code of the language it is worded in, or null before a switch put one on it.</param>
+/// <param name="Focused">
+/// The ID of the widget the keyboard belongs to, or null when none does, so an agent playing by the keyboard
+/// alone reads where the focus is out of each frame's report.
+/// </param>
 /// <param name="Widgets">How many widgets the screen holds, the root among them.</param>
 /// <param name="GlyphsDrawn">How many glyphs of it the last frame drew.</param>
 /// <param name="GlyphsPending">How many the last frame wanted and the atlas did not hold yet.</param>
@@ -26,6 +30,7 @@ public sealed record ScreenShown(
     string? Screen,
     string? Look,
     string? Language,
+    string? Focused,
     int Widgets,
     int GlyphsDrawn,
     int GlyphsPending,
@@ -43,6 +48,7 @@ public sealed record ScreenShown(
         json.WriteString("screen", this.Screen);
         json.WriteString("look", this.Look);
         json.WriteString("language", this.Language);
+        json.WriteString("focused", this.Focused);
         json.WriteNumber("widgets", this.Widgets);
         json.WriteNumber("glyphsDrawn", this.GlyphsDrawn);
         json.WriteNumber("glyphsPending", this.GlyphsPending);

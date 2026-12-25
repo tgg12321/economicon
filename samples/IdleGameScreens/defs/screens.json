@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The two screens of the idle game, each as one screen entry and one entry per widget naming the widget that
-// holds it. Nothing here is built in code: the program opens a screen by its ID and the widgets, their
-// bindings and the commands their buttons give all come from this file.
+// The four screens of the idle game, each as one screen entry and one entry per widget naming the widget
+// that holds it. Nothing here is built in code: the program opens a screen by its ID and the widgets, their
+// bindings, the commands their buttons give and the screens those buttons open all come from this file.
 //
 // Every widget a player uses carries the ID it is written under here, which is what a click by ID names and
 // what a mod patches it by.
+//
+// Every screen ends with a row of buttons that open the other three, so a player moves between the
+// workshops, the market, the upgrades and the yard itself without a command line. A button's 'opens' names
+// the screen it goes to, so a pack that adds a screen adds a button to it the same way.
 [
-  // What both screens read, said in data so the engine's own tool checks their bindings with no game behind
-  // it. The game registers the same view model in its own code, and that registration is what the running
-  // game's load goes by; this says the same shape for whoever only reads the files.
+  // What all four screens read, said in data so the engine's own tool checks their bindings with no game
+  // behind it. The game registers the same view model in its own code, and that registration is what the
+  // running game's load goes by; this says the same shape for whoever only reads the files.
   {
     "type": "engine:view", "id": "idle.screens:game",
     "shows": [
@@ -21,7 +25,7 @@
     "gives": [ "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart" ]
   },
 
-  // The workshops screen: what the player owns, what the next one of each kind costs, and the two purchases.
+  // The workshops screen: what the player owns, what the next one of each kind costs, and the purchase.
   { "type": "engine:screen", "id": "idle.screens:workshops", "view": "idle.screens:game" },
   { "type": "engine:widget", "id": "idle.screens:workshops-panel",
     "screen": "idle.screens:workshops", "kind": "engine:column",
@@ -40,19 +44,21 @@
   { "type": "engine:widget", "id": "idle.screens:buy-workshop",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
     "says": "idle.screens:buy-workshop", "command": "BuyWorkshop", "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:upgrades-heading",
-    "screen": "idle.screens:workshops", "kind": "engine:text", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:upgrades-heading", "height": { "pixels": 28 } },
-  { "type": "engine:widget", "id": "idle.screens:upgrades",
-    "screen": "idle.screens:workshops", "kind": "engine:table", "holder": "idle.screens:workshops-panel",
-    "binding": "Upgrades", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
-    "columns": [ { "header": "Costs", "width": 190 }, { "header": "Bought", "width": 190 } ] },
-  { "type": "engine:widget", "id": "idle.screens:buy-upgrade",
-    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:buy-upgrade", "command": "BuyUpgrade", "height": { "pixels": 32 } },
-  { "type": "engine:widget", "id": "idle.screens:restart",
-    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
-    "says": "idle.screens:restart", "command": "Restart", "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:workshops-ways",
+    "screen": "idle.screens:workshops", "kind": "engine:row", "holder": "idle.screens:workshops-panel",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:workshops-to-market",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
+    "says": "idle.screens:market-heading", "opens": "idle.screens:market",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:workshops-to-upgrades",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
+    "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:workshops-to-yard",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-ways",
+    "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
 
   // The market screen: the stock and the price of every good, the price of the one the screen shows over
   // time, and the two orders a player gives a market.
@@ -84,5 +90,77 @@
     "says": "idle.screens:sell", "command": "Sell", "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:switch-auto-sell",
     "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-panel",
-    "says": "idle.screens:switch-auto-sell", "command": "SwitchAutoSell", "height": { "pixels": 32 } }
+    "says": "idle.screens:switch-auto-sell", "command": "SwitchAutoSell", "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:market-ways",
+    "screen": "idle.screens:market", "kind": "engine:row", "holder": "idle.screens:market-panel",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-workshops",
+    "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
+    "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-upgrades",
+    "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
+    "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-yard",
+    "screen": "idle.screens:market", "kind": "engine:button", "holder": "idle.screens:market-ways",
+    "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+
+  // The upgrades screen: what each upgrade costs, whether it is bought, and starting the run over.
+  { "type": "engine:screen", "id": "idle.screens:upgrades", "view": "idle.screens:game" },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-panel",
+    "screen": "idle.screens:upgrades", "kind": "engine:column",
+    "width": { "pixels": 420 }, "height": { "pixels": 620 },
+    "padding": { "left": 12, "top": 12, "right": 12, "bottom": 12 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-heading",
+    "screen": "idle.screens:upgrades", "kind": "engine:text", "holder": "idle.screens:upgrades-panel",
+    "says": "idle.screens:upgrades-heading", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-purse",
+    "screen": "idle.screens:upgrades", "kind": "engine:text", "holder": "idle.screens:upgrades-panel",
+    "says": "idle.screens:purse", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-table",
+    "screen": "idle.screens:upgrades", "kind": "engine:table", "holder": "idle.screens:upgrades-panel",
+    "binding": "Upgrades", "rowHeight": { "pixels": 24 }, "height": { "pixels": 120 },
+    "columns": [ { "header": "Costs", "width": 190 }, { "header": "Bought", "width": 190 } ] },
+  { "type": "engine:widget", "id": "idle.screens:buy-upgrade",
+    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-panel",
+    "says": "idle.screens:buy-upgrade", "command": "BuyUpgrade", "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:restart",
+    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-panel",
+    "says": "idle.screens:restart", "command": "Restart", "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-ways",
+    "screen": "idle.screens:upgrades", "kind": "engine:row", "holder": "idle.screens:upgrades-panel",
+    "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-to-workshops",
+    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
+    "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-to-market",
+    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
+    "says": "idle.screens:market-heading", "opens": "idle.screens:market",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:upgrades-to-yard",
+    "screen": "idle.screens:upgrades", "kind": "engine:button", "holder": "idle.screens:upgrades-ways",
+    "says": "idle.screens:yard-heading", "opens": "idle.screens:yard",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+
+  // The yard itself: no panel over it, so the workshops the renderer draws are all a player sees, with the
+  // one row of buttons that leads back to the three screens.
+  { "type": "engine:screen", "id": "idle.screens:yard", "view": "idle.screens:game" },
+  { "type": "engine:widget", "id": "idle.screens:yard-ways",
+    "screen": "idle.screens:yard", "kind": "engine:row",
+    "width": { "pixels": 420 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:yard-to-workshops",
+    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
+    "says": "idle.screens:workshops-heading", "opens": "idle.screens:workshops",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:yard-to-market",
+    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
+    "says": "idle.screens:market-heading", "opens": "idle.screens:market",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:yard-to-upgrades",
+    "screen": "idle.screens:yard", "kind": "engine:button", "holder": "idle.screens:yard-ways",
+    "says": "idle.screens:upgrades-heading", "opens": "idle.screens:upgrades",
+    "width": { "pixels": 124 }, "height": { "pixels": 32 } }
 ]

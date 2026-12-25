@@ -112,8 +112,11 @@ public sealed partial class GameReadings
     /// <summary>Which restart the next one taken is, by its row among the restarts.</summary>
     public int ChosenRestart { get; set; }
 
-    /// <summary>What the next auto-sell switch asks for: selling the chosen good every tick, or not.</summary>
-    public bool AutoSellOn { get; set; }
+    /// <summary>
+    /// Whether the chosen good is on a standing order: what the last <see cref="SwitchAutoSell"/> asked the
+    /// game for, which the next one turns the other way.
+    /// </summary>
+    public bool AutoSellOn { get; private set; }
 
     /// <summary>The tick the purse, the goods, the kinds and the upgrades now shown were published at.</summary>
     public long ShownTick { get; private set; } = NothingPublished;
@@ -195,9 +198,17 @@ public sealed partial class GameReadings
     [Bound]
     public void Sell() => this.Submit(IdleModule.Sell);
 
-    /// <summary>Switches the auto-sell of the good a screen shows on or off, as the screen asked.</summary>
+    /// <summary>
+    /// Switches selling the good a screen shows on its own on, and off again where it is on. The switch
+    /// itself is the command, so one button on a screen turns a standing order both ways and a player needs
+    /// nothing outside the window to start one (work/m7-idle-game/questions.md, A7).
+    /// </summary>
     [Bound]
-    public void SwitchAutoSell() => this.Submit(IdleModule.SwitchAutoSell);
+    public void SwitchAutoSell()
+    {
+        this.AutoSellOn = !this.AutoSellOn;
+        this.Submit(IdleModule.SwitchAutoSell);
+    }
 
     /// <summary>Buys another workshop of the kind a screen chose.</summary>
     [Bound]

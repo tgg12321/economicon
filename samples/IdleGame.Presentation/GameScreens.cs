@@ -86,6 +86,15 @@ public sealed class GameScreens : IDisposable
     /// <summary>The screen of the market: stock, price, the price over time and the two orders.</summary>
     public static NamespacedId Market => new("idle.screens:market");
 
+    /// <summary>The screen of what each upgrade costs, whether it is bought, and starting the run over.</summary>
+    public static NamespacedId Upgrades => new("idle.screens:upgrades");
+
+    /// <summary>
+    /// The yard itself: no panel over the workshops the renderer draws, and the one row of buttons that
+    /// leads back to the three screens.
+    /// </summary>
+    public static NamespacedId Yard => new("idle.screens:yard");
+
     /// <summary>The font the theme's styles name, read out of the screens' own pack.</summary>
     public static NamespacedId BodyFont => new("idle.screens:body");
 
@@ -97,6 +106,13 @@ public sealed class GameScreens : IDisposable
 
     /// <summary>How many widgets the screen on view holds, the root among them.</summary>
     public int Widgets => _tree.Count;
+
+    /// <summary>
+    /// The ID of the widget the keyboard belongs to, or null when none does: nothing has taken it yet, or
+    /// the screen on view was built afresh and left it on nothing. Read every frame, so an agent playing by
+    /// the keyboard alone sees where the focus is without a window (.claude/rules/visibility.md).
+    /// </summary>
+    public string? Focused => _tree.Focused == WidgetTree.NoWidget ? null : _tree.IdOf(_tree.Focused);
 
     /// <summary>How many glyphs of the screen the last frame drew.</summary>
     public int GlyphsDrawn => _text?.Report.GlyphsDrawn ?? 0;
@@ -175,13 +191,42 @@ public sealed class GameScreens : IDisposable
         var refusal = _tree.Click(id, atMilliseconds);
         if (refusal == InputRefusal.None)
         {
-            // The tree has reported the pointer; giving the command the widget was bound to is the screen's
+            // The tree has reported the pointer; what the widget gives and where it leads is the screen's
             // own step, the one a frame driven by a real mouse takes next. A screen has been shown by the
             // time a click reaches a widget, because an unlaid-out tree refuses the pointer outright.
-            _bound!.Clicked(_tree, _tree.WidgetOf(id));
+            this.WhatAPressOnItAsksFor(_tree.WidgetOf(id));
         }
 
         return refusal;
+    }
+
+    /// <summary>
+    /// Tells the screen a key fired <paramref name="action"/>, as a host does once per key event its
+    /// bindings resolved: the focus moves between widgets, the widget holding it answers the rest, and
+    /// activating one gives the command its layout entry names and opens the screen that entry names.
+    /// Answers the ID of the widget that answered, or null where none did.
+    /// </summary>
+    /// <remarks>
+    /// Called between frames, as <see cref="Click"/> is and for the same reason: opening a screen reads the
+    /// loaded defs and allocates, which never belongs on the thread that draws (design section 4.2).
+    /// </remarks>
+    public string? Navigate(NavigationAction action)
+    {
+        var answered = _tree.Navigate(action);
+        if (answered == WidgetTree.NoWidget)
+        {
+            return null;
+        }
+
+        // Read before the screen is opened: opening one builds the tree afresh, and no widget of the new
+        // screen stands under the number the old one did.
+        var id = _tree.IdOf(answered);
+        if (action == NavigationAction.Activate)
+        {
+            this.WhatAPressOnItAsksFor(answered);
+        }
+
+        return id;
     }
 
     /// <summary>
@@ -220,6 +265,55 @@ public sealed class GameScreens : IDisposable
     /// </summary>
     public void Dispose() => _text?.Dispose();
 
+    // What a press on one widget asks the game for: the command it was bound to, and then the screen its
+    // layout entry opens. The command goes first, because opening a screen builds the tree afresh and the
+    // widget that was pressed is no longer in it.
+    private void WhatAPressOnItAsksFor(int widget)
+    {
+        this.TakeWhatTheScreenPicked();
+        _bound!.Clicked(_tree, widget);
+        if (_tree.ScreenOpenedBy(widget) is { } screen)
+        {
+            this.Show(screen);
+        }
+    }
+
+    // What the player picked out of the tables on the screen, read just before a command is given: the row
+    // picked in a table is the good, the kind of workshop or the upgrade that command is of, so picking a row
+    // and pressing the button beneath it is all a player does. A table nothing is picked in, and a table the
+    // screen on view does not hold, leave the choice as it was, which is the first row of a new game.
+    private void TakeWhatTheScreenPicked()
+    {
+        if (RowPickedIn(_tree, "idle.screens:goods") is { } good)
+        {
+            _readings.ChosenGood = good;
+        }
+
+        if (RowPickedIn(_tree, "idle.screens:kinds") is { } kind)
+        {
+            _readings.ChosenKind = kind;
+        }
+
+        if (RowPickedIn(_tree, "idle.screens:upgrades-table") is { } upgrade)
+        {
+            _readings.ChosenUpgrade = upgrade;
+        }
+    }
+
+    // The row picked in the table of that ID, or nothing where the screen on view holds no such table or no
+    // row of it is picked.
+    private static int? RowPickedIn(WidgetTree tree, string id)
+    {
+        var widget = tree.WidgetOf(id);
+        if (widget == WidgetTree.NoWidget)
+        {
+            return null;
+        }
+
+        var picked = tree.StateOf<TableWidget>(widget).SelectedRow;
+        return picked == TableWidget.NoRow ? null : picked;
+    }
+
     // Which of the game's own readings fills the {name} of which widget's wording. A layout file names the
     // text a widget says, and each language words it, but nothing in the file says what fills a placeholder
     // of that wording, so the game says it here (work/m7-idle-game/questions.md, A6). The names are the
@@ -229,6 +323,7 @@ public sealed class GameScreens : IDisposable
     {
         FillWithACount(bound, tree, "idle.screens:workshops-purse", nameof(GameReadings.Purse), readings);
         FillWithACount(bound, tree, "idle.screens:market-purse", nameof(GameReadings.Purse), readings);
+        FillWithACount(bound, tree, "idle.screens:upgrades-purse", nameof(GameReadings.Purse), readings);
         FillWithAPrice(bound, tree, "idle.screens:market-price", nameof(GameReadings.ShownPrice), readings);
     }
 
