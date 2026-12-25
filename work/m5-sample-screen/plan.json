@@ -172,6 +172,21 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Let a person use the shown sample screen with a real mouse and keyboard",
+      "acceptance": [
+        "With `--window --show`, the window's real mouse, wheel, keys and typed text reach the screen through the engine's own connection from a window's input to a widget screen (built by `m7-idle-game`), with no input code of the sample's own beyond setting it.",
+        "A test injects input as the system's events are, at pixel positions and by key, never by widget ID: it switches a tab, sorts and scrolls the table, submits a command with a button and types into the field. It goes red when the connection is not set.",
+        "The sample uses the one way the engine has for a button to open a screen after `m7-idle-game` is merged in; its own duplicate is gone.",
+        "No automated test shows or focuses a window on the owner's PC."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m7-idle-game` reaching main"
     }
   ]
 }
