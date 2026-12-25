@@ -485,6 +485,7 @@ Economicon.UI.LanguageDef.LanguageDef() -> void
 Economicon.UI.LineChartWidget
 Economicon.UI.LineChartWidget.Add(Economicon.UI.ChartSeries! series, Economicon.Render.Rgba? colour) -> int
 Economicon.UI.LineChartWidget.ColourOf(int series) -> Economicon.Render.Rgba
+Economicon.UI.LineChartWidget.LabelsDrawn.get -> int
 Economicon.UI.LineChartWidget.LineChartWidget(Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.UI.LineChartWidget.Note.get -> Economicon.UI.TooltipWidget?
 Economicon.UI.LineChartWidget.Note.set -> void
@@ -494,6 +495,7 @@ Economicon.UI.LineChartWidget.SeriesAt(int series) -> Economicon.UI.ChartSeries!
 Economicon.UI.LineChartWidget.SeriesCount.get -> int
 Economicon.UI.LineChartWidget.Style.get -> Economicon.UI.ChartStyle
 Economicon.UI.LineChartWidget.Style.set -> void
+Economicon.UI.LineChartWidget.Values.get -> Economicon.UI.ChartAxis
 Economicon.UI.ListWidget
 Economicon.UI.ListWidget.GlyphsOf(Economicon.UI.LaidOutCell row) -> System.ReadOnlySpan<Economicon.UI.LaidOutGlyph>
 Economicon.UI.ListWidget.ListWidget(Economicon.UI.RowSource! rows, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void

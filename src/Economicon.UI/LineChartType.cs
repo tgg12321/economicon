@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
+
 namespace Economicon.UI;
 
 /// <summary>
@@ -29,13 +31,20 @@ internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
     // note, or has drawn nothing yet, leaves the pointer to whatever is behind it.
     /// <summary>
     /// Reports how many series the chart holds and how many points they hold between them, which is what
-    /// says whether a chart an agent reads is empty because nothing was published or because nothing is drawn.
+    /// says whether a chart an agent reads is empty because nothing was published or because nothing is
+    /// drawn, and the ends of the value axis the last frame labelled, so the readings can be read without the
+    /// picture.
     /// </summary>
     protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
     {
+        ArgumentNullException.ThrowIfNull(state);
         var chart = tree.StateOf<LineChartWidget>(widget);
         state.Write("series", chart.SeriesCount);
         state.Write("points", PointsHeldBy(chart));
+        Span<char> written = stackalloc char[ChartAxis.LongestLabel];
+        state.Write("lowest", Digits(chart.Values.Lowest, written));
+        state.Write("highest", Digits(chart.Values.Highest, written));
+        state.Write("labels", chart.LabelsDrawn);
     }
 
     protected internal override bool TakesPointer(WidgetTree tree, int widget)
@@ -70,6 +79,16 @@ internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
 
         return false;
     }
+
+    // An axis end as a reader of the screen sees it on the plot: the same digits, culture-invariant, as the
+    // labels the chart draws beside it (ChartAxis.Labels), because a state a widget reports is read next to
+    // the picture of it.
+    private static ReadOnlySpan<char> Digits(double value, Span<char> into) =>
+        value.TryFormat(into, out var written, default, CultureInfo.InvariantCulture)
+            ? into[..written]
+            : throw new ArgumentException(
+                $"An axis end of {value} is longer than the {into.Length} characters a label is given.",
+                nameof(into));
 
     // Added up over the series rather than kept by the chart: a chart holds a handful of series, and a count
     // kept beside them would be another thing a series' own Fill and Append had to keep right.
