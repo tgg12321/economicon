@@ -36,9 +36,9 @@ internal sealed class GameOnTheModsFloor : IDisposable
     internal const int WindowSize = 32;
 
     /// <summary>
-    /// How warm a cell has to be drawn before the mod reports the moment. Under what three ticks of heating
-    /// bring the stove's own cell to and over what two bring the floor's far corner to, so the floor passes
-    /// it on the third tick and not before.
+    /// How warm a cell has to be drawn before the mod reports the moment. Above what two ticks of heating
+    /// bring the warmest cell to (the stove's own reaches 26) and under what three bring it to (39), so the
+    /// floor passes the mark on the third tick and on no earlier one.
     /// </summary>
     internal const float WarmthWorthReporting = 30f;
 

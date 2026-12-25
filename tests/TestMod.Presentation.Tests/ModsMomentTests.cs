@@ -193,6 +193,11 @@ public class ModsMomentTests
                 new FileInfo(Path.Combine(folder, MomentReport.PictureFileName)).Length,
                 Is.GreaterThan(0),
                 "with a picture in it");
+            Assert.That(
+                Directory.GetDirectories(_reports),
+                Has.Length.EqualTo(1),
+                "one report for one moment: a floor that stays hot is the same moment, and the mod asked "
+                + "on every frame of the collection");
         });
     }
 
@@ -212,7 +217,8 @@ public class ModsMomentTests
     }
 
     // The crates on each shelf of the mod's own stockroom, read through the public API of the table store
-    // the mod registered.
+    // the mod registered. Read from this thread only because the reporting game's simulation is paused at a
+    // boundary with no step outstanding, so no tick is changing the store while it is read.
     private static ReadOnlySpan<long> CratesOnTheShelvesOf(World world) =>
         ((TableStore)world.GetStore(StockroomModule.Stock)).Read<long>(StockroomModule.CratesColumn);
 
