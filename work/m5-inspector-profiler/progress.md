@@ -179,3 +179,73 @@ levels. Nothing was removed or renamed.
   points cover ten samples or more, so between its one sample and its first merged point there is a gap of ticks
   nothing holds. Nothing reads those levels there, and T2's answer says which ticks each point covers, so a gap is
   visible rather than wrong.
+
+## T2, 2026-12-25: a series answer reaches the merged levels
+
+A state query of a metric series now answers from the whole series and not from its finest level alone. The
+sampler grew the walk a reader pages over (`src/Economicon.Core/MetricSampler.History.cs`): `HistoryLength`
+and `GetHistoryAt` give one run of samples, oldest first, made of the merged points of each level that are
+older than everything the level below still holds, then the samples themselves. `MergedSample.IsOfOneTick`
+says which kind a point is, and the answer writes a sample of one tick as the `tick` and `value` it already
+wrote and a merged one as `firstTick`, `lastTick`, `least`, `greatest` and `average`
+(`src/Economicon.Sim/WorldStateJson.Series.cs`). `total` and `next` count every one of them, so paging over a
+series walks it from its oldest merged point to its latest sample.
+
+`MetricSampler.cs` passed the repo's 400-line limit when the walk went in, so the walk is a partial in
+`MetricSampler.History.cs` beside it, as `WorldStateJson.Series.cs` is to `WorldStateJson.cs`.
+
+**Evidence.** `GREEN in 220.8s` (build, fast tests, guard scan) with the answer in, and the served test green
+after it. The tests that would fail if this broke:
+
+- `GetHistoryAt_OfASeriesWhoseOlderSamplesHaveMerged_WalksTheMergedPointsBeforeTheSamples`
+  (`Economicon.Core.Tests`): 25 samples in a sampler of 4 give the two merged points of ticks 1-10 and 11-20
+  with their least, greatest and average, then the four samples held, and nothing twice.
+- `GetHistoryAt_AfterAMillionSamples_ReachesBackToTheFirstTickTheSeriesWasSampledAt` and
+  `..._EndsAtTheLatestTickSampled`: after 1,000,000 samples in a sampler of 1,024 the oldest sample of the
+  answer spans ticks 1 to 1,000 and the newest is tick 1,000,000 alone - goal.md's *Done when* item that a
+  series read after a million ticks still reaches the first tick it was sampled at.
+- `HistoryLength_OfASamplerThatHasSampledNothing_IsZero`,
+  `HistoryLength_OfASeriesWithNoMergedPointOlderThanItsSamples_IsItsSampleCount`,
+  `GetHistoryAt_OfASeriesOfOneSample_GivesThatSampleAlone` and
+  `GetHistoryAt_NoSuchSeriesOrSample_ThrowsNamingIt`: no samples, one sample, samples only in the finest
+  level, and a refusal that names the part that was wrong.
+- `Write_AMetricSeriesWhoseOlderSamplesHaveMerged_WritesTheMergedPointsBeforeTheSamples`,
+  `Write_APageOfAMetricSeriesWhoseOlderSamplesHaveMerged_CountsTheMergedPointsInTheTotal` and
+  `Write_AMetricSeriesWithNoSamples_WritesAnEmptyPageAndNoNext` (`Economicon.Sim.Tests`): the exact bytes of a
+  full answer, of a two-sample page with its `next`, and of an empty one, which is bounded as every other.
+- `Query_OfAMetricSeriesPastTheFinestLevel_AnswersItsMergedPointsBeforeItsSamples`
+  (`Economicon.Cli.Tests`): the control API's `world:query` reads the merged point of ticks 10 to 19 and the
+  sample of tick 24 out of a served world run to tick 25.
+- Unchanged and still green: `Write_AMetricSeries_WritesItsSamplesWithTheTicksTheyAreOf` and the culture
+  cases (a series whose samples are all it has reads exactly as before),
+  `Write_APageStartingPastTheLastSample_IsRefusedNamingIt`, the snapshot's refusal
+  (`Economicon.Persistence.Tests`) and `econ inspect`'s (`Economicon.Cli.Tests`).
+
+**Looked at, not only tested.** Served `scenarios/core-load.json`, ran it to tick 2500 and asked
+`world:query` for `metric/engine:events.published`: `total` 2, the merged point of ticks 1000-1999 and the
+sample of tick 2499. Run on to 2507 it answered `total` 3 - the point of ticks 1000-1999, the point of ticks
+2490-2499 and the sample of tick 2506 - and `--limit 2` then `--from 2` paged over exactly those three, the
+first page saying `next` 2 and the second `next` null. A sampler of one sample reaching back 1,500 ticks is
+the merging doing what the goal asked.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt` changed again: `MetricSampler.HistoryLength`,
+`MetricSampler.GetHistoryAt` and `MergedSample.IsOfOneTick` were added, which is how a reader - the answer
+here, and the plots of T6 - walks a series end to end. Nothing was removed or renamed.
+`docs/formats/state-query.md` changed because this task changes a documented answer: the `series` row of the
+answer table and the series paragraph now describe the merged samples, the gap the spans make visible and how
+far back the answer reaches; its bounds and refusals are described as they were.
+
+### Decision: which points of which levels one series answer reads (T2, 2026-12-25)
+Recorded as an assumption in questions.md (A4), with the measurement from the served run above: every point
+of every level would count the same tick several times in `total` and draw it several times in a plot, so the
+answer reads only the points older than everything the level below reaches, and says with each sample's span
+which ticks it covers. A5 records why `econ inspect` still refuses a series: a snapshot holds no sampler, and
+both readers write through the one `WorldStateJson.Write`.
+
+**Follow-ups (not tasks).**
+- A run's own sampler keeps the latest tick alone (`src/Economicon.Cli/ScenarioRun.cs:24`), so a series query
+  of a served world answers at most four samples and leaves wide gaps between them. The plots of T6 want a
+  world whose sampler holds more; whether a served run should hold more is for that task, not this one.
+- A merged point whose span ends at the latest tick sampled is left out of the answer until the run moves
+  past it (questions.md, A4). With a sampler of ten samples or more it is left out only for the tick the
+  point closed on; with one, for the whole tick that closed it.

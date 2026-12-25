@@ -51,3 +51,43 @@ the tools alone use?
 can see whatever the inspector shows.
 **To change it later:** the format document and the writers revert; the inspector would need its own path.
 Readers that have come to rely on the new fields would have to be found first.
+
+## A4 (T2, 2026-12-25): A series answer skips a merged point that covers ticks its samples still hold
+**Question:** The merged levels overlap: a point of a level covers ten points of the level below, including
+points the level below still holds. Which of them does one series answer read?
+**Options:**
+- Every point of every level, each in the answer. `total` would count the same tick several times over, at
+  several coarsenesses, and a reader plotting the answer would draw the same ticks two and three times. It
+  reaches furthest back, since no point is ever left out.
+- Only the points older than everything the level below reaches back to (chosen). The answer is one run of
+  ticks from oldest to latest, each read once, which is what a plot draws and what the page promise of
+  `docs/formats/state-query.md` ("sees every one of them exactly once") already says. Where the levels do not
+  line up, the ticks between one level's oldest point and the next level's newest read point are in no sample
+  of the answer, which the spans either side of the gap say.
+**Chosen:** the second. Measured on a served world of the engine's core-load scenario at tick 2507, the answer
+was the point of ticks 1000 to 1999, the point of ticks 2490 to 2499 and the sample of tick 2506: three
+samples reaching back 1,500 ticks on a sampler holding one. The cost is that a point whose span runs up to
+the latest tick sampled is left out until the run moves past it; a run's own sampler keeps the latest tick
+alone (`src/Economicon.Cli/ScenarioRun.cs:24`), so at a tick that is a round multiple of ten its newest
+merged point is one of those. Nothing reads a series that way today, and the alternative would double-count
+every tick for every reader.
+**To change it later:** the walk in `src/Economicon.Core/MetricSampler.History.cs` and the paragraph in
+`docs/formats/state-query.md`; the answers a reader has stored would hold a different `total` for the same
+run, and anything plotting them would need a rule for which coarseness to draw.
+
+## A5 (T2, 2026-12-25): Only a running world answers a series, so a snapshot's refusal is unchanged
+**Question:** T2 asks that `econ inspect` and the control API answer the same bytes for a series. `econ
+inspect` reads a snapshot, and a snapshot holds no samples. What proves the two readers agree?
+**Options:**
+- Write the sampler into snapshots so `econ inspect` can answer a series too. That is a save-format change
+  this goal does not name, and `SavedWorldStateJsonTests.Write_AQueryOfAMetricSeriesOfASnapshot_` says the
+  refusal is deliberate: answering from the world a snapshot is read into would report an empty series as the
+  snapshot's own.
+- Leave the refusal and prove the agreement where both readers do reach a live world (chosen): the control
+  API writes its answer with `Economicon.Sim`'s own writer
+  (`src/Economicon.Cli/ServedWorld.Queries.cs:57`), the same call `econ inspect` makes of a snapshot's world,
+  so there is one answer and not two.
+**Chosen:** the second. `ServedQueryTests.Query_OfAMetricSeriesPastTheFinestLevel_` reads the merged points
+out of a served world through `world:query`, and `WorldStateJsonTests.Write_AMetricSeriesWhoseOlderSamples-
+HaveMerged_` fixes the exact bytes the writer gives; the snapshot refusal keeps its own test, unchanged.
+**To change it later:** the save format would have to carry a sampler, and the refusal's test would go.

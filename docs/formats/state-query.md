@@ -62,7 +62,7 @@ null when the page reached the end. What a page may hold comes from the host's l
 | `row` | `columns` and one `values` list, the whole row. |
 | `field` | `field`, its `type` and its one `value`. |
 | `entity` | `entity`, then `components`, a page of them, each with its `store`, its `columns` and its `values`. |
-| `series` | `series`, then `samples`, a page of them, each a `tick` and the `value` of that tick. |
+| `series` | `series`, then `samples`, a page of them: a sample of one tick carries that `tick` and its `value`, a merged one the `firstTick` and `lastTick` it spans with the `least`, `greatest` and `average` sampled over them. |
 | `def` | `def`, its `slot`, then `fields`, a page of them, each a `path`, a `kind` and a `value`. |
 | `ids` | `ids`, a page of entries, each a `section`, the `dense` number inside it and the `name` it stands for. |
 
@@ -92,12 +92,23 @@ told which packs the world was built from, with `--pack <folder>` once per pack,
 Named none, it inspects a world with no content and says so; named a pack that does not load, it says what is
 wrong with the pack, naming the pack and the file, and answers nothing.
 
-A metric series is answered from the running world's sampler, which holds only its last samples - older ones
-are dropped as the world ticks on, and a tick the sampler never sampled was never held. So a series answer is
-of the moment it was asked, and it says which ticks it has: sample 0 is the oldest the sampler still holds,
-`total` is how many it holds, and every sample carries its own tick. Two answers to the same series text, a
-hundred ticks apart, are about different ticks and agree where they overlap. For the ticks a series had
-before that, read a run's recorded metrics, not a live query.
+A metric series is answered from the running world's sampler, which holds its last samples one a tick and
+merges the ones before them into levels, each point of a level covering ten points of the level below. So a
+series answer is of the moment it was asked, and it says which ticks it has: sample 0 is the oldest the answer
+reaches back to, `total` is how many merged points and samples it holds in all, and every sample says which
+ticks it is of. Two answers to the same series text, a hundred ticks apart, are about different ticks and
+agree where they overlap. A tick the sampler never sampled was never held, and for the ticks of a run that
+has ended, read its recorded metrics rather than a live query.
+
+The answer runs from the oldest merged point to the latest sample. A sample of one tick carries that `tick`
+and the `value` it was sampled at; a merged one has no one value of its own, so it carries the `firstTick`
+and `lastTick` it spans and the `least`, `greatest` and `average` of the samples over them, the average being
+their sum divided by how many there are. Which names the object holds is what tells a reader which it has.
+A merged point is in the answer only where it is older than every sample the level below it still holds, so
+one page after another reads each tick at most once. Where the oldest point a level gives begins later than
+the sample before it in the answer ends, the ticks between the two are in no sample of it, which the two
+spans say. How far back the answer reaches therefore grows with the run: a sampler of a thousand
+samples reaches past a million ticks, and the span of its oldest point says which ticks that is.
 
 A value is written by its type: a whole number as a JSON number, an exact fraction with all its decimal
 places, a content reference as the dense number content has in this run (`-1` for no content, and the string
