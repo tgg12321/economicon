@@ -343,4 +343,24 @@ public sealed class SampleSceneArgumentsTests
         Assert.That(arguments?.Reports, Is.EqualTo("crashes"));
         Assert.That(arguments?.Crash, Is.Null);
     }
+
+    // A content folder of its own is how a run is pointed at a copy of the packs a modder may save over,
+    // instead of the ones the build left beside the program.
+    [Test]
+    public void Parse_WithAContentFolder_ReadsItAsWhereThePacksAre()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window", "--content", "packs-of-my-own"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Content, Is.EqualTo("packs-of-my-own"));
+    }
+
+    [Test]
+    public void Parse_WithNoContentFolder_LeavesItToTheRun()
+    {
+        var arguments = SampleSceneArguments.Parse(["--window"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.Content, Is.Null);
+    }
 }
