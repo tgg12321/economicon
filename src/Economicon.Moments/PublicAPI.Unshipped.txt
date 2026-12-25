@@ -1,0 +1,33 @@
+#nullable enable
+Economicon.Moments.HowTheReportIsGoing
+Economicon.Moments.HowTheReportIsGoing.Deconstruct(out string! Id, out string! Folder, out Economicon.Reports.HowAMomentEnded? Ended, out string? Stage, out System.TimeSpan Elapsed, out string? Why) -> void
+Economicon.Moments.HowTheReportIsGoing.Elapsed.get -> System.TimeSpan
+Economicon.Moments.HowTheReportIsGoing.Elapsed.init -> void
+Economicon.Moments.HowTheReportIsGoing.Ended.get -> Economicon.Reports.HowAMomentEnded?
+Economicon.Moments.HowTheReportIsGoing.Ended.init -> void
+Economicon.Moments.HowTheReportIsGoing.Equals(Economicon.Moments.HowTheReportIsGoing other) -> bool
+Economicon.Moments.HowTheReportIsGoing.Folder.get -> string!
+Economicon.Moments.HowTheReportIsGoing.Folder.init -> void
+Economicon.Moments.HowTheReportIsGoing.HowTheReportIsGoing() -> void
+Economicon.Moments.HowTheReportIsGoing.HowTheReportIsGoing(string! Id, string! Folder, Economicon.Reports.HowAMomentEnded? Ended, string? Stage, System.TimeSpan Elapsed, string? Why) -> void
+Economicon.Moments.HowTheReportIsGoing.Id.get -> string!
+Economicon.Moments.HowTheReportIsGoing.Id.init -> void
+Economicon.Moments.HowTheReportIsGoing.Stage.get -> string?
+Economicon.Moments.HowTheReportIsGoing.Stage.init -> void
+Economicon.Moments.HowTheReportIsGoing.Why.get -> string?
+Economicon.Moments.HowTheReportIsGoing.Why.init -> void
+Economicon.Moments.MomentReporting
+Economicon.Moments.MomentReporting.Cancel() -> void
+Economicon.Moments.MomentReporting.Collecting.get -> Economicon.Reports.MomentBeingCollected?
+Economicon.Moments.MomentReporting.MomentReporting(Economicon.Host.GameHost! host, Economicon.Reports.MomentRequests! requests, Economicon.Reports.RunFacts! run, Economicon.Reports.MachineFacts! machine, Economicon.Host.CopyTheState! copyTheWorld, Economicon.Core.JsonLinesLogger! log) -> void
+Economicon.Moments.MomentReporting.Refused.get -> string?
+Economicon.Moments.MomentReporting.Submit(string! note) -> void
+Economicon.Moments.MomentReporting.TheReport.get -> Economicon.Moments.HowTheReportIsGoing?
+Economicon.Moments.MomentReporting.WhatTheReportTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
+override Economicon.Moments.HowTheReportIsGoing.GetHashCode() -> int
+static Economicon.Moments.HowTheReportIsGoing.operator !=(Economicon.Moments.HowTheReportIsGoing left, Economicon.Moments.HowTheReportIsGoing right) -> bool
+static Economicon.Moments.HowTheReportIsGoing.operator ==(Economicon.Moments.HowTheReportIsGoing left, Economicon.Moments.HowTheReportIsGoing right) -> bool
+static Economicon.Moments.MomentReporting.PackFolder.get -> string!
+static Economicon.Moments.MomentReporting.ReportAction.get -> Economicon.Core.NamespacedId
+~override Economicon.Moments.HowTheReportIsGoing.Equals(object obj) -> bool
+~override Economicon.Moments.HowTheReportIsGoing.ToString() -> string

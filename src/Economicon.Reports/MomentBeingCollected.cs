@@ -130,6 +130,15 @@ public sealed class MomentBeingCollected : IDisposable
     public void PictureWritten(string? notWritten)
     {
         _pictureNotWritten = notWritten;
+        if (GivenUp)
+        {
+            // The capture closes its PNG on its own thread, which can be after the request was given up and
+            // its folder removed - and writing the file makes that folder again. Nothing is left to publish
+            // it, so what the capture left is litter and goes with the folder it recreated.
+            _report.Remove();
+            return;
+        }
+
         TheStageOfThePictureTold(1);
     }
 
@@ -245,6 +254,19 @@ public sealed class MomentBeingCollected : IDisposable
             _collected = null;
             _pictureDone.Dispose();
             _stateDone.Dispose();
+        }
+    }
+
+    // Whether the request has been given up, by cancellation, failure or the end of the run. Read under the
+    // handles' own lock, because a stage told on another thread is what asks.
+    private bool GivenUp
+    {
+        get
+        {
+            lock (_handles)
+            {
+                return _cancelled || _released;
+            }
         }
     }
 

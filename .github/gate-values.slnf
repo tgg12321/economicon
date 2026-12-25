@@ -23,6 +23,7 @@
       "src/Economicon.HotReload/Economicon.HotReload.csproj",
       "src/Economicon.ModSdk/Economicon.ModSdk.csproj",
       "src/Economicon.Mods/Economicon.Mods.csproj",
+      "src/Economicon.Moments/Economicon.Moments.csproj",
       "src/Economicon.Reports/Economicon.Reports.csproj",
       "src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Render;
+using Economicon.Reports;
 
 namespace Economicon.Host;
 
@@ -49,6 +50,12 @@ public sealed class HostFrameReport
         }
     }
 
+    /// <summary>
+    /// How many views this frame drew, which is how a picture of it names each with the publication it
+    /// showed. Reading them costs nothing on the heap, so a frame path may ask.
+    /// </summary>
+    public int ViewsShown => Shown.Count;
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
@@ -89,6 +96,20 @@ public sealed class HostFrameReport
 
     /// <summary>The submission whose observed GPU completion ends <see cref="ResponseLatency"/>.</summary>
     public long? ResponseSubmission { get; internal set; }
+
+    /// <summary>
+    /// One view this frame drew and the publication tick it showed, counted from nothing up to
+    /// <see cref="ViewsShown"/>. Unlike <see cref="PublicationTick"/> it answers views that showed different
+    /// ticks apart, which is what a report of a moment records beside its picture.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">No view of this frame has that number.</exception>
+    public ViewInThePicture ViewShownAt(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Shown.Count);
+        var (id, tick) = Shown[index];
+        return new ViewInThePicture(id, tick);
+    }
 
     /// <summary>Serialize outside the frame loop. No publication is represented by null.</summary>
     public string ToJson()

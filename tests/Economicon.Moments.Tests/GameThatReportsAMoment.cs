@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Content;
+using Economicon.Core;
+using Economicon.Host;
+using Economicon.Platform;
+using Economicon.Render;
+using Economicon.Reports;
+using Economicon.Sim;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+
+namespace Economicon.Moments.Tests;
+
+/// <summary>
+/// A game a moment can be reported from, composed the way a game's program composes it and through nothing
+/// but the engine's public surface: a host with a started run, the report's own pack and the game's own pack
+/// loaded into that host's bindings, the run's reports bounded by <see cref="MomentRequests"/>, and
+/// <see cref="MomentReporting"/> handed to the host as its interface step.
+/// </summary>
+internal sealed class GameThatReportsAMoment : IDisposable
+{
+    /// <summary>How large the window is. Small, because no test here looks at the pixels.</summary>
+    private const int WindowSize = 16;
+
+    private readonly MemoryStream _written = new(new byte[1024 * 1024], 0, 1024 * 1024, writable: true, publiclyVisible: true);
+    private readonly JsonLinesLog _log;
+    private readonly GameHost _host;
+    private readonly CountedTicks _ticks = new();
+    private InputState? _input;
+
+    /// <summary>
+    /// A started game whose reports go under <paramref name="reportsFolder"/>, within
+    /// <paramref name="limits"/>, with <paramref name="mods"/> loaded after the report's own pack.
+    /// </summary>
+    internal GameThatReportsAMoment(
+        string reportsFolder, MomentReportLimits? limits = null, params string[] mods)
+    {
+        var within = limits ?? new MomentReportLimits();
+        this.RecentLog = within.NewRecentLog();
+        _log = new JsonLinesLog(_written, world: 0, LogLevel.Information, linesPerTick: 64, this.RecentLog);
+        try
+        {
+            _host = new GameHost(
+                _log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame),
+                WindowSize, WindowSize);
+            _host.StartSimulation(
+                1, 4, 1,
+                _ => new SessionPort(_ticks.Advance, static (_, _, _) => 0, () => _ticks.Tick, static () => 0ul));
+            var load = LoadThePacks(_host.Bindings, mods);
+            Assert.That(
+                load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.Message)));
+            this.Requests = new MomentRequests(reportsFolder, TimeProvider.System, within, this.RecentLog);
+            this.Reporting = new MomentReporting(
+                _host,
+                this.Requests,
+                new RunFacts { Game = "the till 1.4.0", Packs = [new VersionedId("sample", "1.0.0")] },
+                new MachineFacts { System = "a test machine" },
+                this.CopyTheWorld,
+                _log.CreateLogger("economicon.moments"));
+            _host.InputStep = input =>
+            {
+                _input = input;
+                return this.Reporting.WhatTheReportTook(input);
+            };
+
+            // One frame, so the window has a picture to take and no injected press is still waiting.
+            this.Frame();
+        }
+        catch
+        {
+            this.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The report surface itself, which the game's program hands to its host.</summary>
+    internal MomentReporting Reporting { get; } = null!;
+
+    /// <summary>The run's outstanding reports, which the game owns and the surface asks for one from.</summary>
+    internal MomentRequests Requests { get; } = null!;
+
+    /// <summary>The ring the run's log appends to, which a report copies its recent lines out of.</summary>
+    internal RecentLines RecentLog { get; } = null!;
+
+    /// <summary>An action the game's own pack binds to a key, which a report must leave to the game.</summary>
+    internal static NamespacedId Walking => new("testpack.bindings:walk");
+
+    /// <summary>The key the loaded packs bound the report to, which no test names itself.</summary>
+    internal Key TheReportKey =>
+        _host.Bindings.TryKey(MomentReporting.ReportAction, out var key) ? key : Key.Unknown;
+
+    /// <summary>The key the game's own pack bound <see cref="Walking"/> to, named by no test either.</summary>
+    internal Key TheGamesOwnKey => _host.Bindings.TryKey(Walking, out var key) ? key : Key.Unknown;
+
+    /// <summary>How many times the simulation has copied its world for a report.</summary>
+    internal int WorldsCopied { get; private set; }
+
+    /// <summary>The host itself, for the few tests that drive its own pictures and focus.</summary>
+    internal GameHost Host => _host;
+
+    /// <summary>Pumps one frame, which is where the report surface reads the keyboard.</summary>
+    internal void Frame()
+    {
+        var before = _host.Report.HostFrame;
+        _host.NextFrame(default);
+        Assert.That(_host.Report.HostFrame, Is.GreaterThan(before), "the frame pumped");
+    }
+
+    /// <summary>Presses one key, pumps the frame that answers it, and lets the key go again.</summary>
+    internal void Press(Key key)
+    {
+        _host.Injection.PressKey(key);
+        this.Frame();
+        _host.Injection.ReleaseKey(key);
+        this.Frame();
+    }
+
+    /// <summary>Presses one key and holds it down over <paramref name="frames"/> further frames.</summary>
+    internal void PressAndHold(Key key, int frames)
+    {
+        _host.Injection.PressKey(key);
+        this.Frame();
+        for (var more = 0; more < frames; more++)
+        {
+            _host.Injection.RepeatKey(key);
+            this.Frame();
+        }
+    }
+
+    /// <summary>Whether a bound action was pressed over the latest frame, as the host resolved it.</summary>
+    internal bool WasPressed(NamespacedId action) => _host.Bindings.Action(action).WasPressed;
+
+    /// <summary>
+    /// What the report surface takes of the latest frame's input, asked again without pumping another: the
+    /// whole of what an idle report path costs the thread that draws.
+    /// </summary>
+    internal void WhatTheReportTookThisFrame() =>
+        _ = this.Reporting.WhatTheReportTook(
+            _input ?? throw new InvalidOperationException("No frame was pumped."));
+
+    /// <summary>Pumps frames until the request that was collecting has ended, or fails the test.</summary>
+    internal void FramesUntilTheReportEnds()
+    {
+        Assert.That(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    this.Frame();
+                    return this.Reporting.Collecting is null;
+                },
+                10_000),
+            Is.True,
+            "the report ended");
+    }
+
+    public void Dispose()
+    {
+        this.Requests?.Dispose();
+        _host?.Dispose();
+        _log?.Dispose();
+        _written.Dispose();
+    }
+
+    /// <summary>What the run has written to its log, which is where the report's diagnostics land.</summary>
+    internal string TheLog()
+    {
+        _log.Flush();
+        return System.Text.Encoding.UTF8.GetString(_written.GetBuffer(), 0, (int)_written.Position);
+    }
+
+    // The report's own pack and the game's, read through the one public loading call with the def type a
+    // game's host registers: what these tests load is what a game's load order gets.
+    private static ContentLoad LoadThePacks(InputBindings bindings, string[] mods)
+    {
+        using var packs = PackSet.Open(
+            [MomentReporting.PackFolder, TestPackFolder.GameBindings, .. mods]);
+        return ContentLoad.Of(
+            packs, ModuleDefTypes.Of(new ReportDefsModule()), new RuleValueCatalogue([]), bindings.Load);
+    }
+
+    // The game's own copy of its world, taken on the simulation's thread between two ticks. A real game
+    // writes a save here; this one writes the tick it was taken at, which is all any test reads back.
+    private StateOfTheMoment CopyTheWorld(long tick)
+    {
+        this.WorldsCopied++;
+        return new StateOfTheMoment(
+            tick, to => to.Write(System.Text.Encoding.UTF8.GetBytes($"the world at {tick}")), NotCopied: null);
+    }
+
+    private sealed class CountedTicks
+    {
+        private long _tick;
+
+        internal long Tick => Volatile.Read(ref _tick);
+
+        internal bool Advance()
+        {
+            Interlocked.Increment(ref _tick);
+            return true;
+        }
+    }
+}

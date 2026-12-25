@@ -57,6 +57,10 @@ public class CommittedPackTests
         // The engine's own in-game tools, whose ID sorts behind the audio pack and ahead of every other
         // (work/m5-devtools-console/progress.md, T5).
         "economicon.devtools IdTieBreak -",
+
+        // The engine's own moment reports, whose ID sorts between the tools' pack and the rest
+        // (work/report-hotkey/progress.md, T4).
+        "economicon.moments IdTieBreak -",
         "economicon.switch-load IdTieBreak -",
         "economicon.ui IdTieBreak -",
         "idle IdTieBreak -",

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Moments.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (work/m1-measurement/progress.md, T2), and the idle report path is measured here. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A report is collected over a real game host: offscreen, with no window, which still needs the GPU
+         device every machine the gate runs has (tests/Economicon.Quality.Tests/GateSolutionTests.cs names
+         this project among those). The pack with the report's key travels with the reference. -->
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
+    <!-- A def type reaches a content load only through a module, and a module is a simulation-side type, so
+         the test that loads the pack registers its def type the way a game's host does. -->
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- Allocation.Measure, which counts the bytes an idle report path costs the frame thread. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The pack a game's own input bindings stand in as, beside the test binary as a game's load order
+         holds them, so the action the report must leave to the game comes out of data. -->
+    <Content Include="../../testmods/packs/testpack-bindings-base/**/*" LinkBase="testpacks/testpack-bindings-base" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

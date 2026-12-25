@@ -143,3 +143,8 @@ Economicon.Host.CopyTheState
 Economicon.Host.GameHost.QueueStateCopy(Economicon.Host.CopyTheState! copy) -> void
 Economicon.Host.GameHost.TryReadStateCopy(out Economicon.Reports.StateOfTheMoment copied) -> bool
 virtual Economicon.Host.CopyTheState.Invoke(long tick) -> Economicon.Reports.StateOfTheMoment
+Economicon.Host.GameHost.AFrameHasBeenShown.get -> bool
+Economicon.Host.GameHost.PicturesHeldAtOnce.get -> int
+Economicon.Host.GameHost.PicturesHeldAtOnce.set -> void
+Economicon.Host.HostFrameReport.ViewShownAt(int index) -> Economicon.Reports.ViewInThePicture
+Economicon.Host.HostFrameReport.ViewsShown.get -> int
