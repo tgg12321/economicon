@@ -1206,3 +1206,60 @@ draws the tools over the scene: the time strip reading "Tick 0, running at speed
 GO ON, STEP and the five speeds, the tunables panel, and the console with its RUN button; 13 quads and 111
 glyphs. The entry fields themselves are invisible against the dark scene, which is the already-recorded
 follow-up that container widgets never paint their style's background, not a tools change.
+
+## 2026-12-25, T14: the sample's own tunable, listed and set from its panel
+
+Adversary finding 4. The sample's tunables panel said "this sample's world registers no tunable", so the
+owner's own check (run the sample, press the key, change a tunable) had nothing to change. The sample's scene
+now registers one and the panel lists and sets it.
+
+**What changed.** `SampleScene` registers `sample:scene-east-span` (whole, 1 to 16, 8 by default), how far
+east the box its figures walk reaches, and both of its systems declare they read the tunables store and read
+it once per run rather than per row. `SampleTunables` is the sample's whole tunables side: it reads every
+tunable the world registered while the world is being built, builds the panel's listing from them in the same
+words and raw numbers the control API's own `world:tunables` gives, and submits a set as an
+`engine:set-tunable` command through the host's actions. The session's command types gained that type, and
+the run reports the listing as `tunablesListed`, so an agent reads the panel with no window open.
+
+**Decision: where the panel's listing comes from.** Chose reading the world as it is built over the constant
+T10 left and over a live read per frame. A world is built on the thread that calls `StartSimulation`, before
+the simulation thread exists (`SimulationDriver` calls `build` itself and starts its thread after), so that
+read reaches no running world; a per-frame read would be the frame thread reading a world another thread is
+advancing, which the performance rule forbids. Recorded as A9, rewritten.
+
+**Decision: the wiring the panel submits through.** The first shape handed the host's actions to the panel in
+a setup call, which no test could see: deleting it would have left every test green and the owner's click
+answering "cannot be set yet". Removed the step instead of testing it: the sample's tunables take
+`Func<ActionCommands>` and ask the host at the first set, mapping the action once. Recorded as A11, with why
+no new command-line switch was added to drive a click end to end.
+
+**Evidence.** `pwsh scripts/check.ps1` GREEN in 203.4 s. New tests:
+
+- `SampleScenePublicationTests.SampleScene_ItsEastSpanSetByACommand_StandsEveryFigureInTheNarrowerBoxFromThatTick`:
+  the figures stand where a box of 3 puts them from the tick the command targets, and not where a box of 8
+  does. Fails if the walk reads the constant instead of the tunable.
+- `SampleTunablesTests` (6): the listing is the one line the sample's world registered; a set inside the range
+  submits `engine:set-tunable` carrying that tunable's key and the value typed; the listing then shows that
+  value; a value outside the range, a tunable the world never registered and a value that is not a whole
+  number each submit nothing and name what was wrong. Fails if the listing is a constant or the range check
+  is dropped.
+- `ToolsOverTheSampleTests.Capture_WithTheToolsOpen_ListsTheRunsOwnTunableInTheirPanel` (slow, real device):
+  the real program's report holds `sample:scene-east-span whole 1 to 16 = 8`.
+- `ReleaseBuildOfTheSampleTests`: a release build reports no listing, having no panel.
+
+Slow suites run here because they changed: `SampleScene.Control.Tests` 5 passed, 4 s;
+`SampleScene.Run.WithoutTheTools.Tests` 3 passed, 2 s.
+
+**Notes for review this change added.** One: `samples/SampleScene.Run/SampleScene.Run.csproj` gained
+`<Compile Remove="SampleTunables.cs" />`, for the same reason as the three beside it - the file reaches the
+tools, so a release build of the program leaves it out.
+
+**Looked at it, not only at the tests.** A Release `SampleScene.Run --capture --open-the-tools --seed 1
+--tick 5 --size 900x700` reports `"tunablesListed":"sample:scene-east-span whole 1 to 16 = 8"` and
+`"refusedOrders":0`, and the picture shows the panel reading TUNABLES over that line, under the time strip
+and over the console. 13 quads and 109 glyphs.
+
+**Follow-up noticed.** The sample's panel is listed and set, but no automated run of the program clicks SET:
+the click is proved against the tools themselves and the submission against the sample's own seam (A11). A
+`--set-the-tunable` switch, or a control method over the sample's screen, would run the owner's whole check
+in one capture.

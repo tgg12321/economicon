@@ -192,23 +192,32 @@ game host rather than the bindings (declared in the public API file).
 **To change it later:** the one method that answers what the tools took, and the tests of the three cases
 above. Nothing in a game's program or in the packs changes, because the game only draws the view.
 
-## A9 (T10, 2026-12-25): The sample's console runs its own recolour and its tunables panel lists none
+## A9 (T14, 2026-12-25): The sample's panel lists and sets its own world's tunable; its console runs its recolour
 **Question:** What does the console in the sample program actually run, and what does its tunables panel show?
 
-**Options:**
-- *The sample's own command and nothing else.* The sample advances its world on its own thread, so nothing on
-  the frame thread may read that world; a console that reached into it would be a data race, and the sample
-  exists to prove the tools compose and draw, not to drive a world.
-- *The whole command registry over the sample's world.* It would need the world's state read from the frame
-  thread, or a queue built only for the sample; neither belongs in a sample, and the registry is already
-  proven over a real world headlessly by this goal's earlier tasks.
+**Options (the panel):**
+- *What the world registered, read as it is built.* A world is built on the thread that starts the
+  simulation, before the thread that advances it exists, so reading every tunable there reaches no running
+  world and the panel lists the run's own knobs rather than a line the program wrote down.
+- *A constant line saying the sample registers none.* What T10 did, because the sample advances its world on
+  a thread of its own and nothing on the frame thread may read it. It is true but it proves nothing: the
+  owner's own check is to change a tunable from the panel.
+- *The whole state read live each frame.* A data race: the frame thread would read a world another thread is
+  advancing, which the performance rule forbids.
 
-**Chosen:** the console submits the scene's `recolour` command for that one line and refuses anything else
-with a plain message; the tunables panel answers that this sample's world registers no tunable. Both lines
-are what the run's report and the capture show, so an agent can see the refusal as easily as the success.
+**Chosen:** the sample's scene registers one tunable, how far east the box its figures walk reaches
+(`sample:scene-east-span`, whole, 1 to 16, 8 by default), and the panel lists every tunable the run's world
+registered, read once while the world is being built. A set typed into the panel is held to the range that
+world registered and submitted as an `engine:set-tunable` command through the host's own actions, so it lands
+at the next tick and a replay of the run reaches the same hash. Submitting needs no world read, which is why
+T10's reason no longer stands in the way. The panel's listing shows the value last submitted, not the value
+the world holds this instant: the frame thread may not read a running world, and from the next tick on the
+two agree. The console is unchanged: it submits the scene's `recolour` for that one line and refuses anything
+else with a plain message.
 
-**To change it later:** the two delegates the sample hands the tools, and the sample's expectations in the
-control tests. The tools themselves do not change.
+**To change it later:** the tunable in the scene's own module and the two systems that read it, the sample's
+tunables type and the delegate it hands the tools, and the tests of the sample's panel and of the scene under
+a set. The tools themselves do not change.
 
 ## A10 (T11, 2026-12-25): One time control at a time, with the strip saying the run has not answered yet
 **Question:** A time control no longer waits for the simulation, so what happens to a second one clicked
@@ -230,3 +239,26 @@ which state the panel is in and the time strip shows it in words.
 
 **To change it later:** a count instead of the two flags in `TimeControls`, and a ring of what each queued
 control meant. Nothing outside that type reads the flags.
+
+## A11 (T14, 2026-12-25): The sample's panel is tested at the seam the tools hand it, not through a new command line
+**Question:** How is "a set from the panel of a run of the sample reaches the simulation" proved?
+
+**Options:**
+- *At the seam the tools call.* The sample's own tunables are driven over a real world of the sample's scene
+  module and a real `ActionCommands`, and what the set submits is read back: the command type, the tunable
+  and the value. The panel's button and its entry fields reaching that seam with the real pointer is already
+  proved against the tools themselves (`ToolsWithTheRealPointerTests`, T13), and the host's actions reaching
+  a run's simulation is already proved by the key the sample's pack binds to its recolour.
+- *A new command-line switch that types into the panel and clicks the button.* It would run the owner's own
+  check end to end in one capture, but it is program surface the goal does not name, written only so a test
+  can drive it, and it hardcodes the tools' pack's widget IDs inside a game's program.
+- *A control method over the sample's own screen.* The same, larger: the sample's control serves no screen
+  today, and serving one is its own piece of work.
+
+**Chosen:** the seam. What a test could not see before was the wiring step between the host and the panel, so
+that step was removed rather than tested: the sample's tunables ask the host for its actions at the first set
+instead of being handed them at startup, and there is no line left for a run to be missing. What the real
+program does run, every gate, is the panel listing its world's own tunable, which the capture reports.
+
+**To change it later:** nothing of the engine. A switch could be added to the sample later if the owner wants
+his check automated end to end.

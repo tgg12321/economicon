@@ -1,3 +1,3 @@
-**Now:** The console and the tunables panel work with a real mouse and keyboard; one task left
+**Now:** The sample has a number you can change from the panel; the speed check is the last step
 **Health:** on-track
-**Updated:** 2026-12-25T06:15:31Z
+**Updated:** 2026-12-25T07:05:00Z
