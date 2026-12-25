@@ -147,11 +147,18 @@ internal sealed unsafe partial class SpriteQueue : IDisposable
         // The record the GPU reads is built here, where the sprites are walked in the order they were given:
         // building it in the gather below instead meant touching a sprite twice, the second time out of
         // order (progress.md, T8).
-        _records[_count] = left >= _clipLeft[which] && top >= _clipTop[which]
-            && right <= _clipRight[which] && bottom <= _clipBottom[which]
-            ? SpriteInstance.Of(sprite, texture)
-            : SpriteInstance.CutTo(
+        ref var record = ref _records[_count];
+        if (left >= _clipLeft[which] && top >= _clipTop[which]
+            && right <= _clipRight[which] && bottom <= _clipBottom[which])
+        {
+            record.Take(sprite, texture);
+        }
+        else
+        {
+            record = SpriteInstance.CutTo(
                 sprite, texture, _clipLeft[which], _clipTop[which], _clipRight[which], _clipBottom[which]);
+        }
+
         _batchedBy[_count] = new Batched(texture, material);
         _kinds[Items] = (byte)DrawnKind.Sprite;
         _slots[Items] = _count;
