@@ -87,3 +87,34 @@ the engine's look-and-wording switch, so giving it a reload of the whole interfa
 mod's layout while the sample runs, which also needs it; that task names the sample's own report.
 **To change it later:** nothing: the report is one call over the public API, and the program that drives a
 reload nests what it answers in its own report.
+
+## A6 (T5, 2026-12-25): The sample's world now runs on the content its own packs were read into
+**Question:** The sample read its packs for its look and its screens but built its world on an empty def
+database. A reload swaps a world's content, so what should the world the mode is shown on be built on?
+**Options:**
+- *Leave the world empty.* Nothing to change in the sample, but a world with no defs has nothing a reload
+  could swap: the mode could only have been shown working in a test harness of its own, never in the sample.
+- *Build the world on the packs' content (chosen).* The sample hands its load's database and rules to its
+  world builder, as a game does. Its own content then goes through the path a mod's does, which is what the
+  moddability rule asks for, and a saved value reaches the running world.
+**Chosen:** built on the packs' content. The world's chunk size comes from the packs' world settings def (64
+rather than the 16 the program asked for), which is one chunk either way for eight figures; the sample's
+tests and its goldens are unchanged.
+**To change it later:** one line of the sample's world builder. Nothing in the engine depends on it.
+
+## A7 (T5, 2026-12-25): A reload reads its candidate in the order its host read its packs
+**Question:** A preparation read its candidate with no player order, so the packs came out in ID order. A
+host that loads in its own order (the base game first, then what was added beside it) gets a candidate whose
+defs are in different slots. What should a preparation be told?
+**Options:**
+- *Leave it as it was.* Every reload of such a host is refused for moving every def to another slot, which is
+  exactly what the sample reported before this fix: `packReloads: 1` with the reason "A reload cannot move an
+  existing def ID to another slot: ... and 71 more".
+- *Take the load order as a parameter (chosen).* A preparation is told the order its host read its packs in
+  and reads its candidate in that same order. `econ serve` loads with no player order and passes none, so
+  nothing of its behavior changes; a game passes the order it loaded with, as the sample now does. This is
+  also what `PresentationReload` already takes for the same reason.
+**Chosen:** a parameter, defaulted to none on the driver so a caller that loads in ID order says nothing.
+`Begin_WithAnEditOfPacksAHostReadInItsOwnOrder_PreparesTheCandidateRatherThanRefusingIt` fails without it.
+**To change it later:** the parameter is positional on the preparation and optional on the driver; removing it
+would mean every host loads in ID order.

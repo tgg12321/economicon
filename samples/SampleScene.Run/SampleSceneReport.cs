@@ -38,6 +38,11 @@ namespace SampleScene.Run;
 /// What the tools' tunables panel lists: every tunable of the run's own world with its type, range and
 /// value, one to a line. Null is a run that composed no tools, which has no panel.
 /// </param>
+/// <param name="Reloads">
+/// What the reloads of the run's own pack folders came to: how many the engine's driver recorded and why the
+/// world is still running on the content it had, where the last of them never came into use. Nothing at all
+/// for a run that watched no folder, which is every run with mod-development mode off.
+/// </param>
 /// <param name="SteadyFrames">
 /// How many frames the run drew after the first one that showed the whole scene: the frames a game spends
 /// its life drawing, when nothing is loading any more.
@@ -71,6 +76,7 @@ internal sealed record SampleSceneReport(
     bool DevelopmentTools,
     ToolsDrawn ToolsDrawn,
     string? TunablesListed,
+    ReloadsSeen Reloads,
     int SteadyFrames,
     long? SteadyFrameBytes,
     string? GpuBackend,
@@ -130,6 +136,8 @@ internal sealed record SampleSceneReport(
             json.WriteNumber("toolsQuadsDrawn", this.ToolsDrawn.Quads);
             json.WriteNumber("toolsGlyphsDrawn", this.ToolsDrawn.Glyphs);
             json.WriteString("tunablesListed", this.TunablesListed);
+            json.WriteNumber("packReloads", this.Reloads.Recorded);
+            json.WriteString("contentKept", this.Reloads.WhyTheWorldKeptItsContent);
             json.WriteNumber("steadyFrames", this.SteadyFrames);
             WriteNumberOrNull(json, "steadyFrameBytes", this.SteadyFrameBytes);
             json.WriteString("gpuBackend", this.GpuBackend);

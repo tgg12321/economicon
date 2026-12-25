@@ -127,6 +127,7 @@ public sealed class SampleSceneReportTests
             DevelopmentTools: true,
             ToolsDrawn: new ToolsDrawn(Quads: 13, Glyphs: 111),
             TunablesListed: "sample:scene-east-span whole 1 to 16 = 8",
+            Reloads: new ReloadsSeen(Recorded: 1, WhyTheWorldKeptItsContent: null),
             SteadyFrames: 4,
             SteadyFrameBytes: 0,
             GpuBackend: backend,

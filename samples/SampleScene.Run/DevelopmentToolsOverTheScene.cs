@@ -5,6 +5,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
+using Economicon.HotReload;
 using Economicon.Sim;
 using Economicon.UI;
 using SampleBasePack;
@@ -53,13 +54,28 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private const int AtlasPageSize = 1024;
     private const int AtlasPages = 2;
 
+    // How many of the run's reloads the driver holds at once, which is what a reader of the run can page
+    // through. A modder who edits all day reads the latest page and the count of the rest.
+    private const int MostReloadsHeld = 32;
+
+    /// <summary>The slot the host's own orders come from, which is the one player of a sample run.</summary>
+    private const int ThePlayersSlot = 0;
+
     // How much glyph coverage one pass of the loading thread may rasterize, in pixels. Larger than the
     // scene's, because a screen of text arrives at once where a tick is a handful of digits.
     private const int GlyphPixelsPerPass = 256 * 1024;
 
+    // A property and not a static field: a presentation assembly keeps no static state of its own, so
+    // that two runs in one process never share any (PresentationArchitectureTests).
+    private static NamespacedId TheReloadCommand => new(ContentReloads.CommandType);
+
     private readonly GameHost _host;
     private readonly ToolsScreen _screen;
     private readonly SampleTunables _tunables;
+    private readonly JsonLinesLog _log;
+    private readonly IReadOnlyList<string> _roots;
+    private readonly IModule[] _modules;
+    private readonly ImmutableArray<string> _loadOrder;
     private readonly DevelopmentTools _tools;
     private readonly GlyphSupply _glyphs;
     private readonly int _font;
@@ -68,6 +84,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
     private TextDrawer? _text;
     private UiDrawer? _drawer;
+    private PackReloads? _reloads;
 
     private DevelopmentToolsOverTheScene(
         GameHost host,
@@ -75,13 +92,21 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         SampleTunables tunables,
         GlyphSupply glyphs,
         int font,
-        IFontFace face)
+        IFontFace face,
+        JsonLinesLog log,
+        IReadOnlyList<string> roots,
+        IModule[] modules,
+        ImmutableArray<string> loadOrder)
     {
         _host = host;
         _screen = screen;
         _tunables = tunables;
         _glyphs = glyphs;
         _font = font;
+        _log = log;
+        _roots = roots;
+        _modules = modules;
+        _loadOrder = loadOrder;
         _tools = new DevelopmentTools(screen, host, face, PixelSize);
     }
 
@@ -115,6 +140,14 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     internal ToolsDrawn Drawn { get; private set; }
 
     /// <summary>
+    /// What the reloads of the run's pack folders came to, which is how a run reports them with no window
+    /// open: nothing at all before the world is built, there being no folder watched until then.
+    /// </summary>
+    internal ReloadsSeen Reloads => _reloads is { } reloads
+        ? new ReloadsSeen(reloads.Recorded, reloads.WhyTheWorldKeptItsContent)
+        : default;
+
+    /// <summary>
     /// What the tunables panel lists: every tunable of the run's own world with its type, range and value,
     /// one to a line. A run reports it, so an agent reads the panel without a window being opened
     /// (.claude/rules/visibility.md).
@@ -141,7 +174,14 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// </summary>
     /// <exception cref="InvalidOperationException">The sample's packs hold no font to draw the tools in.</exception>
     internal static DevelopmentToolsOverTheScene Over(
-        GameHost host, PackSet packs, JsonLinesLog log, ScreenLibrary screens, ThemeLibrary themes)
+        GameHost host,
+        PackSet packs,
+        IReadOnlyList<string> roots,
+        IModule[] modules,
+        ImmutableArray<string> loadOrder,
+        JsonLinesLog log,
+        ScreenLibrary screens,
+        ThemeLibrary themes)
     {
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleSceneRun.LargestFontBytes, log.CreateLogger("engine:text"));
@@ -170,17 +210,35 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
                 GlyphPixelsPerPass,
                 log.CreateLogger("engine:text")),
             registered.Font,
-            face);
+            face,
+            log,
+            roots,
+            modules,
+            loadOrder);
         host.InputStep = tools._tools.WhatTheToolsTook;
         return tools;
     }
 
     /// <summary>
-    /// Reads into the panel every tunable <paramref name="world"/>'s modules registered. Called where the
-    /// world is built, which is before the thread that advances it is started, so nothing here ever reads a
-    /// running world.
+    /// The one step a game's program takes into the tools while its world is built, which is before the
+    /// thread that advances it is started, so nothing here ever reads a running world: the panel reads every
+    /// tunable the world's modules registered, and the engine's reload driver goes over the pack folders
+    /// that world's content was read from. Answers the step the simulation thread runs after every tick
+    /// that closed, or null where there is no folder to watch.
     /// </summary>
-    internal void ReadTheTunablesOf(World world) => _tunables.ReadFrom(world);
+    /// <param name="world">The world just built, whose content a reload of those folders swaps.</param>
+    /// <param name="submit">
+    /// How an order reaches that world's session, which is the session's own <c>Submit</c>: the command
+    /// that puts a staged candidate in use is submitted from the thread that advances the world, between
+    /// two ticks, so the swap lands at the start of the next tick and never inside one.
+    /// </param>
+    internal Action<long>? WhileTheWorldIsBuilt(World world, SubmitOrder submit)
+    {
+        ArgumentNullException.ThrowIfNull(submit);
+        _tunables.ReadFrom(world);
+        _reloads = PackReloads.Over(world, _log, _roots, _modules, MostReloadsHeld, _loadOrder);
+        return _reloads is { } reloads ? _ => TheReloadOf(reloads, submit) : null;
+    }
 
     /// <summary>
     /// Draws the tools over whatever <paramref name="host"/> is already showing. Called after the game's own
@@ -206,7 +264,21 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// Lets the atlas pages the tools' text drew from go. They are the host's renderer's textures, so this
     /// happens before the host that owns it is disposed.
     /// </summary>
-    public void Dispose() => _text?.Dispose();
+    public void Dispose()
+    {
+        _reloads?.Dispose();
+        _text?.Dispose();
+    }
+
+    // What an edit to one of the watched folders came to, asked once the tick that closed is behind it: a
+    // candidate the background read staged is put in use by a command of this tick.
+    private static void TheReloadOf(PackReloads reloads, SubmitOrder submit)
+    {
+        if (reloads.TickClosed(out var reload))
+        {
+            _ = submit(ThePlayersSlot, TheReloadCommand, reload);
+        }
+    }
 
     // The sample's own console: the one command its module registered, ordered through the same mapping the
     // key bound to it goes through, so a line typed into the tools and a press of that key reach the world
@@ -253,6 +325,11 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         // Told again every frame, so a set taken at a click shows in the listing on the next one. The
         // listing is one string the tunables hold, so telling the panel what it already says costs nothing.
         _screen.ListTheTunables(_tunables.Listing);
+
+        // And the same of why the world is still running on the content it had: one string the driver holds,
+        // written by the thread that advances the world, so a frame that shows what it already showed costs
+        // a read and a comparison and nothing else.
+        _ = _screen.ShowWhyTheWorldKeptItsContent(_reloads?.WhyTheWorldKeptItsContent);
         _ = _screen.Refresh(_host.Tick);
         _list.StartFrame(_screen.Tree.RectangleOf(WidgetTree.Root));
         _screen.Tree.WriteDrawList(_list);

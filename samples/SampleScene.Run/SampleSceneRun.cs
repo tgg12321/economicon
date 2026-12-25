@@ -71,6 +71,11 @@ internal static class SampleSceneRun
     /// <summary>The view a run asked to fail on the frame thread fails from.</summary>
     private static NamespacedId TheFailingView => new("sample:failing-on-purpose");
 
+    /// <summary>What a run that watched no pack folder answers about its reloads, which is nothing.</summary>
+    // A property and not a static field, as a presentation assembly keeps none of its own
+    // (PresentationArchitectureTests). The lambda itself holds nothing and the compiler caches it.
+    private static Func<ReloadsSeen> NoReloads => static () => default;
+
     /// <summary>What the owner sees in the title bar of a windowed run.</summary>
     public static string WindowTitle => "Economicon sample scene";
 
@@ -178,33 +183,33 @@ internal static class SampleSceneRun
         var (screens, themes, view, loaded) = ThePresentationOfTheScene(
             packs, log, host.Bindings, sounds, inModDevelopment);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        using var tools = TheToolsOverTheScene(inModDevelopment, host, packs, log, screens, themes);
+        using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, screens, themes);
         using var loading = new SceneLoadingThread(() => GlyphsToTheGpu(view, tools));
 #else
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
 #endif
-        TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded);
+        TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
         var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
         var clock = TheClockFor(arguments, crash);
         TheViewThatFails(host, crash);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard, TheTunablesPanelOf(tools));
+        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, crash, guard, TheToolsStepOf(tools));
         tools?.DrawOverWhateverIsShowing(host);
 #else
-        StartTheSimulation(host, view, log, metrics, arguments, clock, crash, guard);
+        StartTheSimulation(host, view, log, metrics, arguments, loaded, clock, crash, guard);
 #endif
         StartTheSound(host, sounds);
         var ready = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-        var (shown, drawn, tunables) = WhatTheToolsShowed(host, tools, loading, arguments, longestWait, ready);
+        var (shown, drawn, tunables, reloads) = WhatTheToolsShowed(host, tools, loading, arguments, longestWait, ready);
 #else
-        var (shown, drawn, tunables) = (ready, default(ToolsDrawn), default(string));
+        var (shown, drawn, tunables, reloads) = (ready, default(ToolsDrawn), default(string), NoReloads);
 #endif
         var steady = SteadyFramesDrawn(host, frames);
         var frame = TheFrameTheRunKeeps(host, view, loading, arguments, clock, shown, longestWait, error);
         var report = ReportOf(
-            arguments, content, packs, frames, frame, view, host, inModDevelopment, drawn, tunables, steady);
+            arguments, content, packs, frames, frame, view, host, inModDevelopment, drawn, tunables, reloads(), steady);
         WriteThePictureOfACompleteRun(host, arguments, report);
         return report;
     }
@@ -225,7 +230,7 @@ internal static class SampleSceneRun
     /// published into, the view the scene's figures are drawn as, and the fingerprint of the content they
     /// were loaded from. Built before the loading thread, whose passes carry their glyphs to the GPU.
     /// </summary>
-    private static (ScreenLibrary Screens, ThemeLibrary Themes, SceneView View, ContentFingerprint Loaded)
+    private static (ScreenLibrary Screens, ThemeLibrary Themes, SceneView View, SceneContent Content)
         ThePresentationOfTheScene(
             PackSet packs,
             JsonLinesLog log,
@@ -234,8 +239,8 @@ internal static class SampleSceneRun
             bool inModDevelopment)
     {
         var (screens, themes) = TheInterfaceThisRunDraws(inModDevelopment);
-        var (look, loaded) = TheLookOfTheScene(packs, log, bindings, screens, themes, sounds, inModDevelopment);
-        return (screens, themes, TheViewOf(look, sounds), loaded);
+        var (look, content) = TheLookOfTheScene(packs, log, bindings, screens, themes, sounds, inModDevelopment);
+        return (screens, themes, TheViewOf(look, sounds), content);
     }
 
     /// <summary>
@@ -310,17 +315,19 @@ internal static class SampleSceneRun
         JsonLinesLog log,
         MetricSampler metrics,
         SampleSceneArguments arguments,
+        SceneContent content,
         CaptureClock? clock,
         CrashOnPurpose? crash,
         CrashGuard? guard,
-        Action<World>? readTheWorld = null)
+        Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt = null)
     {
         host.StartSimulation(
             WorkersFor(crash),
             16,
             128,
             jobs => Start(
-                host, view, log, metrics, jobs, arguments.Seed, clock, crash, guard, arguments.Reports, readTheWorld),
+                host, view, log, metrics, jobs, arguments.Seed, content, clock, crash, guard, arguments.Reports,
+                whileTheWorldIsBuilt),
             clock,
             guard: guard);
         log.CreateLogger(RunCategory).Write(
@@ -443,6 +450,7 @@ internal static class SampleSceneRun
         bool inModDevelopment,
         ToolsDrawn toolsDrawn,
         string? tunablesListed,
+        ReloadsSeen reloads,
         SteadyFrames steady) =>
         new(SamplePacks.BasePackIn(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
@@ -462,6 +470,7 @@ internal static class SampleSceneRun
             inModDevelopment,
             toolsDrawn,
             tunablesListed,
+            reloads,
             steady.Frames,
             steady.Bytes,
             host.GpuBackend,
@@ -476,14 +485,20 @@ internal static class SampleSceneRun
         MetricSampler metrics,
         JobScheduler jobs,
         int seed,
+        SceneContent content,
         CaptureClock? clock,
         CrashOnPurpose? crash,
         CrashGuard? guard,
         string? reportsFolder,
-        Action<World>? readTheWorld)
+        Func<World, SubmitOrder, Action<long>?>? whileTheWorldIsBuilt)
     {
         var world = new WorldBuilder([new SampleSceneModule()])
         {
+            // The content the run's packs hold, read once for the world and the look alike: a world built
+            // from a pack runs on that pack's own numbers, and a reload of those folders is comparable with
+            // the content in use (.claude/rules/moddability.md).
+            Defs = content.Defs,
+            Rules = content.Rules,
             // A line names a seed as a whole number; the world takes the whole range, of which that is part.
             Seed = new WorldSeed((ulong)seed),
             Time = TimeProvider.System,
@@ -497,18 +512,13 @@ internal static class SampleSceneRun
         }.Build();
         view.Open(host, world);
 
+        var session = TheSessionOver(world);
+
         // Here, on the thread that built the world and before the thread that advances it exists: whatever
         // else reads what the world registered - the tools' tunables panel - reads it while nothing is
-        // running, because the frame thread may not read a world another thread is advancing.
-        readTheWorld?.Invoke(world);
-        var network = new LoopbackNetwork(
-            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
-        var session = new PlaySessionBuilder(world, network.PeerAt(0))
-        {
-            SlotCount = 1,
-            TurnDelay = 1,
-            CommandTypes = [SampleSceneModule.Recolour, new NamespacedId(Tunables.CommandType)],
-        }.Build();
+        // running, because the frame thread may not read a world another thread is advancing. What it
+        // answers is the step the simulation thread runs after every tick that closed.
+        var afterTick = whileTheWorldIsBuilt?.Invoke(world, session.Submit);
         // Here, and not after the simulation has started: this runs on the thread that starts it, before the
         // thread that reads the clock exists, so the session the clock follows is in place before its first
         // tick and neither thread shares it with the other.
@@ -520,14 +530,36 @@ internal static class SampleSceneRun
                 session.TryAdvance,
                 jobs,
                 () => TheWayBack.SaveIt(world, session, reportsFolder, guard));
-        return new SessionPort(advance, session.Submit, () => session.Tick, world.StateHashNow);
+        return new SessionPort(advance, session.Submit, () => session.Tick, world.StateHashNow, afterTick);
     }
+
+    // The session the run's one player plays through: a loopback of one peer, because a sample run is one
+    // machine, with the command types every order of this run arrives as. The engine's own reload command
+    // is in the list of every run, mode or no mode: a session that relayed it in one build and not the
+    // other would not replay the other's commands.
+    private static PlaySession TheSessionOver(World world) =>
+        new PlaySessionBuilder(
+            world,
+            new LoopbackNetwork(
+                1,
+                PlaySessionBuilder.DefaultMessageByteLimit,
+                LoopbackNetwork.DefaultInboxByteCapacity).PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+            CommandTypes =
+            [
+                SampleSceneModule.Recolour,
+                new NamespacedId(Tunables.CommandType),
+                new NamespacedId(ContentReloads.CommandType),
+            ],
+        }.Build();
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and
     // checked here, on the thread that opened the packs, and the table a frame resolves a material from comes
     // out of that. The pictures a def names are asked for later, on the view's first frame; the font file is
     // read now, because the layout cannot measure the tick without the face it gives.
-    private static (SceneLook Look, ContentFingerprint Loaded) TheLookOfTheScene(
+    private static (SceneLook Look, SceneContent Content) TheLookOfTheScene(
         PackSet packs,
         JsonLinesLog log,
         InputBindings bindings,
@@ -579,7 +611,7 @@ internal static class SampleSceneRun
                     log.CreateLogger("engine:text")),
                 registered.Font,
                 face),
-            loaded);
+            new SceneContent(load.Database!, load.Rules, loaded));
     }
 
     private static FingerprintedModule[] FingerprintedModulesOf(IReadOnlyList<IModule> modules) =>
@@ -840,12 +872,24 @@ internal static class SampleSceneRun
     // the mode off never loads it (progress.md, T1, the decision record).
     private static DevelopmentToolsOverTheScene? TheToolsOverTheScene(
         bool inModDevelopment,
+        SampleSceneArguments arguments,
+        string content,
         GameHost host,
         PackSet packs,
         JsonLinesLog log,
         ScreenLibrary screens,
         ThemeLibrary themes) =>
-        inModDevelopment ? DevelopmentToolsOverTheScene.Over(host, packs, log, screens, themes) : null;
+        inModDevelopment
+            ? DevelopmentToolsOverTheScene.Over(
+                host,
+                packs,
+                RootsFor(arguments.Modded, content, inModDevelopment: true),
+                TheModulesItsPacksAreReadWith(inModDevelopment: true),
+                LoadOrderFor(arguments.Modded, inModDevelopment: true),
+                log,
+                screens,
+                themes)
+            : null;
 
     // The glyphs one pass of the loading thread carries to the GPU: the scene's own, and the tools' where
     // the run composed any.
@@ -854,13 +898,15 @@ internal static class SampleSceneRun
 
     // What the tools read off the world the run builds, for the panel that lists its tunables, and nothing
     // for a run that composed no tools.
-    private static Action<World>? TheTunablesPanelOf(DevelopmentToolsOverTheScene? tools) =>
-        tools is not null ? tools.ReadTheTunablesOf : null;
+    private static Func<World, SubmitOrder, Action<long>?>? TheToolsStepOf(
+        DevelopmentToolsOverTheScene? tools) =>
+        tools is not null ? tools.WhileTheWorldIsBuilt : null;
 
     // What the tools showed over the scene: the frame the run reached after the line's own key press opened
     // them, what that frame drew of them, and what their panel listed. A run that composed no tools drew the
     // scene alone, whatever its line asked for, which is what a release build of a game does.
-    private static (FrameReport Frame, ToolsDrawn Drawn, string? Tunables) WhatTheToolsShowed(
+    private static (FrameReport Frame, ToolsDrawn Drawn, string? Tunables, Func<ReloadsSeen> Reloads)
+        WhatTheToolsShowed(
         GameHost host,
         DevelopmentToolsOverTheScene? tools,
         SceneLoadingThread loading,
@@ -870,13 +916,13 @@ internal static class SampleSceneRun
     {
         if (tools is null)
         {
-            return (frame, default, null);
+            return (frame, default, null, NoReloads);
         }
 
         var drawn = arguments.OpenTheTools
             ? OpenTheToolsAndDrawUntilTheyAre(host, tools, loading, longestWait)
             : frame;
-        return (drawn, tools.Drawn, tools.TunablesListed);
+        return (drawn, tools.Drawn, tools.TunablesListed, () => tools.Reloads);
     }
 
     // Presses the key the tools' own pack binds, pumps the frame that answers it, lets the key go again, and

@@ -388,3 +388,111 @@ it, out of the `ui:tree` the control API answers, in the new tests.
 - The one line a game's frame loop needs (take what the read left, and tell the tools when it moved) is not
   written anywhere in the repo yet; it lands with that wiring.
 - `RestyledToolsTests`'s own summary still says the mod patches one widget of the tools; it patches two now.
+
+## 2026-12-25 - T5: Reload game values through the game host at a tick boundary
+
+A game host now reloads its own packs: a value saved in an unpacked pack folder of a running host is read in
+the background, staged, and swapped at a tick boundary, so the world ticks on the new value from that tick
+on; a reload the engine's limits refuse leaves the world on the content it had and says why in the tools and
+in the log; and the driver that does it is engine public API, reached by the sample's own program the way any
+game would.
+
+**What was built.**
+- `src/Economicon.HotReload/PackReloads.cs` and `PackReload.cs`: the reload driver `econ serve` already ran,
+  lifted out of the CLI and made public (it was `RunReloads`/`RunReload` there). A game's program calls
+  `PackReloads.Over(world, log, packs, modules, limit, loadOrder)` while its world is built and runs
+  `TickClosed` after every tick that closed; the driver watches the folders, prepares candidates off the tick
+  loop, stages what the limits allow and answers the command payload to submit. New beside the move:
+  `WhyTheWorldKeptItsContent`, the reason the last refused reload gave, written as each reload is recorded
+  and read by whatever draws.
+- `src/Economicon.Core/StateListing.cs`: moved out of the CLI (it was `Economicon.Cli/StateListing.cs`) and
+  made public, because the driver's `Page` answers one.
+- `src/Economicon.HotReload/ReloadPreparation.cs`: a preparation now takes the order its host read its packs
+  in and reads its candidate in that same order. Without it every candidate of a host whose load order is not
+  the ID order moves every def to another slot and is refused (see below).
+- `src/Economicon.DevTools`: `ToolsScreen.ShowWhyTheWorldKeptItsContent` and a `kept` value on the view
+  model, drawn in a new widget `economicon.devtools:reload-kept` of the tools' own pack. The panel grew from
+  730 to 760 pixels for it (a column puts a 6 pixel gap between its children, so a 24 pixel strip costs 30).
+- `samples/SampleScene.Run`: the sample's program drives the engine's driver. Its world is now built on the
+  content its packs were read into (`SceneContent`), its tools step takes the world and the session's submit
+  (`WhileTheWorldIsBuilt`) and answers the step the simulation thread runs after every tick, and its report
+  carries `packReloads` and `contentKept` (`ReloadsSeen`).
+- `src/Economicon.Testing/WatchFolder.cs`: moved out of `tests/Economicon.HotReload.Tests` and made public, so
+  the host tests use the same real temporary folder the hot-reload tests do rather than a copy.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 175.1s (build 11.6s, fast tests 143.3s,
+guard scan 20.2s). Slow tests run explicitly: `GameHostReloadsItsPacksTests` 2/2 (3s), the hot-reload project's
+slow tier 5/5 (2s), `SampleScene.Run.Tests` 77/77, `SampleScene.Control.Tests` 4/4, `SampleScene.Run.WithoutTheTools.Tests`
+4/4, `SampleScene.Run.WithTheModeOff.Tests` 3/3. The tests that hold the acceptance items:
+`SomethingWasSaved_WhileAHostTicksOnTheWatchedPack_TicksOnTheNewValueFromATickBoundaryOn` (the world reads the
+old value, then the saved one from the swap on),
+`SomethingWasSaved_WhenTheEnginesLimitsRefuseIt_KeepsTheContentAndSaysWhyInItsOwnWords` (the refusal's own
+reason, the content kept), the three of `ToolsReloadFaultTests` for the new strip (shown beside the fault
+message, cleared when a reload goes through, nothing moved when the same reason is written again),
+`Begin_WithAnEditOfPacksAHostReadInItsOwnOrder_PreparesTheCandidateRatherThanRefusingIt` for the load order,
+and `econ serve`'s own 16 reload tests, which pass unchanged.
+
+**What was looked at.** The sample was run as a modder runs it, in mod-development mode with the tools open:
+`--control` serving a run folder, `econ call world:resume --run ...` to let it tick, a `"count": 1` edited to
+`"count": 7` in the base pack's `defs/things.json` in the build output, then `econ call host:stop`. The run's
+report came back `packReloads: 1, contentKept: null` - the reload applied through the real host. Before the
+load-order fix below the same run reported `packReloads: 1` with `contentKept` reading "A reload cannot move
+an existing def ID to another slot: sample.sound:chime, ... and 71 more", which is how the defect was found.
+A capture run at 1024x768 with the tools open draws them as before (13 quads, 109 glyphs, 8 figures).
+`econ content validate packs/economicon.devtools --json` reads the tools' pack clean with 38 engine defs (37
+before) and `econ content def packs/economicon.devtools --id economicon.devtools:reload-kept --json` answers
+the new widget with its binding, its holder and its line in `defs/tools.json`.
+
+### Decision: lift the reload driver `econ serve` runs into the engine, or write a second one for the host (T5, 2026-12-25)
+**Options:**
+- *A second driver in the host.* `GameHost` would grow its own watcher, preparation and staging, shaped for
+  the session port it already has. Nothing would move, but the two drivers would then drift: every rule about
+  what a reload may do (one peer, a quiet window, a superseded candidate) would be written twice, and a game
+  would get whichever the host's copy implemented.
+- *Lift the CLI's driver into the engine (chosen).* `RunReloads` in `src/Economicon.Cli` already did the whole
+  job: `PackWatch` over each folder, `ReloadPreparation` off the tick loop, `World.StageReload` and the reload
+  command. Reading it (`RunReloads.cs`, `ScenarioRun.Orders.cs`) and the host's seam (`SessionPort`'s
+  `takeEvents`, which the simulation thread runs after every tick that closed) showed nothing in it was the
+  CLI's: the one CLI-shaped thing was a constant for "one peer on this machine". Lifting it makes the thing
+  the goal asks for - a driver any game's program can reach - out of code that is already proven by 16 tests,
+  and leaves `econ serve` running the same driver as every game.
+**Sources:** the repo itself, opened this session: `src/Economicon.Cli/RunReloads.cs`,
+`src/Economicon.Cli/ScenarioRun.Orders.cs`, `src/Economicon.Host/SessionPort.cs`,
+`src/Economicon.Host/SimulationDriver.cs`.
+**Chosen:** lifted, as `Economicon.HotReload.PackReloads`. `econ serve` now drives the engine's driver, and
+its reload tests pass unchanged.
+
+**Decisions.**
+- A strip of its own for the refusal, not the fault strip T4 added: a presentation fault and a def-reload
+  refusal can be live at once, are written by different sources on different schedules, and have different
+  shapes (a refusal names no file or line). One slot would show whichever was written last.
+- The host test lives in `tests/Economicon.Host.Tests`, which already composes a real `GameHost` with a real
+  `PlaySession` over real packs; the hot-reload helpers it needs (`LoadedContent`, `WatchingModule`) are
+  linked in the way the repo already links test helpers across projects, and `WatchFolder` moved into
+  `Economicon.Testing` rather than being linked a third time.
+- The sample's world is now built on its packs' content, which it was not before. A world on
+  `DefDatabase.None()` has nothing a reload could swap, so the mode could not have been shown working; and
+  the moddability rule wants the sample's own content read the way a mod's is (questions.md, A6).
+- The load order is a parameter of the preparation, not a default: `econ serve` loads with no player order
+  and passes none, so its behavior is unchanged, while a game that loads in its own order passes it
+  (questions.md, A7).
+
+**Notes for review, and why.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt : changed` - declares `StateListing<T>`, which the engine's
+  driver answers a page of and which was CLI-internal before.
+- `src/Economicon.HotReload/PublicAPI.Unshipped.txt : changed` - declares `PackReloads` and `PackReload`, the
+  lifted driver, and the preparation's new load-order parameter.
+- `src/Economicon.Testing/PublicAPI.Unshipped.txt : changed` - declares `WatchFolder`, moved there so two test
+  projects share one real temporary folder.
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed` - declares `ShowWhyTheWorldKeptItsContent`.
+
+**Follow-ups (not tasks).**
+- `ServedScreenshotTests.Screenshot_OfARegisteredView_WritesThatViewsPictureIntoTheRunFolder_AtTheSizeAsked`
+  failed once at the start of this session while other programs used 80% of the PC, and passed alone in 889ms.
+  It predates this goal and nothing in it was touched; it is load-sensitive, not a regression.
+- A reload is not checked against the game version the packs declare; neither is a presentation reload. A pack
+  whose `gameVersions` stopped matching between a load and a save would still be read.
+- The sample serves no reloads query over its control API, so an end-to-end test of the sample's own reload
+  has nothing to poll (sleeping in a test is banned) and would have to edit packs in the build output. T7
+  needs that query anyway - it edits a data mod's layout live - so the test lands with it.
+- The restyle mod patches the tools' panel but not the new strip, as it did not patch T4's either.

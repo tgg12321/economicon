@@ -21,6 +21,10 @@
          and the engine's interface pack, whose bindings are the keys their screens are navigated and their
          fields edited with. Both are in this program's load order (SampleSceneRun.ThePacksTheToolsAdd). -->
     <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <!-- The engine's reload driver, which only a run in mod-development mode composes: a release build of
+         the program names no line of it, and a run with the mode off reaches no method body that does, so
+         neither loads the assembly (progress.md, T1, the decision record). -->
+    <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
     <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(EconomiconDevelopmentTools)' != 'true'">
