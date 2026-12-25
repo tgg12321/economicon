@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -11,8 +11,8 @@ namespace IdleGame.Run;
 /// </summary>
 /// <param name="Ticks">How many ticks of the game the run plays before it asks itself to stop.</param>
 /// <param name="Seed">The world seed, so two runs of the same line play the same game.</param>
-/// <param name="Width">How wide the window is, in pixels.</param>
-/// <param name="Height">How tall the window is, in pixels.</param>
+/// <param name="Width">How wide the window is, in pixels, or null for the size the player's settings hold.</param>
+/// <param name="Height">How tall the window is, in pixels, or null for the same.</param>
 /// <param name="Report">The file the report is written to as well as to standard output, or null for none.</param>
 /// <param name="Saves">The folder the save slots live in, or null for where this system keeps a game's data.</param>
 /// <param name="AutosaveSeconds">How often the game saves itself, or zero to leave its own timer off.</param>
@@ -25,11 +25,16 @@ namespace IdleGame.Run;
 /// for, no token is made and no connection file is written. A run serving control plays on until a client
 /// stops it, whatever <paramref name="Ticks"/> says, because what it plays is the client's to drive.
 /// </param>
+/// <param name="PlayerFolder">
+/// The folder the player's own settings live in, or null for the place this system keeps them. A run handed
+/// one never reaches the real folder, which is what every test and a portable install want
+/// (<see cref="Economicon.Platform.PlayerFolder"/>).
+/// </param>
 internal sealed record IdleGameArguments(
     long Ticks,
     int Seed,
-    int Width,
-    int Height,
+    int? Width = null,
+    int? Height = null,
     string? Report = null,
     string? Saves = null,
     int AutosaveSeconds = IdleGameArguments.DefaultAutosaveSeconds,
@@ -37,7 +42,8 @@ internal sealed record IdleGameArguments(
     int? LoadSlot = null,
     int AwayCapSeconds = TimeAway.DefaultCapSeconds,
     string Screen = IdleGameArguments.DefaultScreen,
-    string? Control = null)
+    string? Control = null,
+    string? PlayerFolder = null)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
@@ -45,7 +51,7 @@ internal sealed record IdleGameArguments(
         + " [--size <width>x<height>] [--report <file.json>] [--saves <folder>]"
         + " [--autosave-seconds <whole number, 0 for none>] [--save-slot <slot>] [--load <slot>]"
         + " [--away-cap-seconds <whole number, 0 for none>] [--screen <pack:name>]"
-        + " [--control <run folder>]";
+        + " [--control <run folder>] [--player-folder <folder>]";
 
     /// <summary>
     /// The screen a run shows when the line names none: the workshops, which is what a new game opens on.
@@ -82,12 +88,6 @@ internal sealed record IdleGameArguments(
     /// <summary>The smallest seed a run takes: a seed is a whole number and zero is one of them.</summary>
     public const int SmallestSeed = 0;
 
-    /// <summary>How wide the window is when the line does not name a size: the size the budget is stated at.</summary>
-    public const int DefaultWidth = 2560;
-
-    /// <summary>How tall the window is when the line does not name a size.</summary>
-    public const int DefaultHeight = 1440;
-
     /// <summary>The smallest window a run draws into: a test target may be tiny, but not empty.</summary>
     public const int SmallestSide = 1;
 
@@ -103,7 +103,7 @@ internal sealed record IdleGameArguments(
     /// </summary>
     public static IdleGameArguments? Parse(ReadOnlySpan<string> args, out string error)
     {
-        var arguments = new IdleGameArguments(DefaultTicks, DefaultSeed, DefaultWidth, DefaultHeight);
+        var arguments = new IdleGameArguments(DefaultTicks, DefaultSeed);
         while (args.Length > 0)
         {
             if (args.Length < 2 || !IsAValue(args[1]))
@@ -129,7 +129,7 @@ internal sealed record IdleGameArguments(
     private static string? Read(string option, string value, ref IdleGameArguments arguments) => option switch
     {
         "--ticks" or "--seed" or "--size" => ReadWhatIsPlayed(option, value, ref arguments),
-        "--report" or "--saves" or "--autosave-seconds" or "--save-slot" =>
+        "--report" or "--saves" or "--autosave-seconds" or "--save-slot" or "--player-folder" =>
             ReadWhereItsFilesGo(option, value, ref arguments),
         "--load" or "--away-cap-seconds" => ReadWhatIsCarriedOn(option, value, ref arguments),
         "--screen" => ReadTheScreen(value, ref arguments),
@@ -170,6 +170,9 @@ internal sealed record IdleGameArguments(
                 return null;
             case "--saves":
                 arguments = arguments with { Saves = value };
+                return null;
+            case "--player-folder":
+                arguments = arguments with { PlayerFolder = value };
                 return null;
             case "--autosave-seconds" when TryReadWholeNumber(value, out var seconds, 0)
                 && seconds <= LongestAutosaveSeconds:

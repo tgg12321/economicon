@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -93,7 +93,7 @@ public class ScreensFromThePackTests
         using var error = new StringWriter();
 
         var code = Program.Run(
-            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder], output, error);
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player], output, error);
 
         Assert.That(code, Is.EqualTo(ExitCode.Ok), error.ToString());
         using var json = JsonDocument.Parse(output.ToString());
@@ -138,7 +138,7 @@ public class ScreensFromThePackTests
 
         var code = Program.Run(
             [
-                "--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder,
+                "--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player,
                 "--screen", "idle.screens:upgrades",
             ],
             output,
@@ -174,7 +174,7 @@ public class ScreensFromThePackTests
         using var error = new StringWriter();
 
         var code = Program.Run(
-            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--screen", "idle.screens:yard"],
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.screens:yard"],
             output,
             error);
 
@@ -237,7 +237,7 @@ public class ScreensFromThePackTests
         using var error = new StringWriter();
 
         var code = Program.Run(
-            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--screen", "idle.screens:market"],
+            ["--ticks", "2", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.screens:market"],
             output,
             error);
 
@@ -272,7 +272,7 @@ public class ScreensFromThePackTests
         using var error = new StringWriter();
 
         var code = Program.Run(
-            ["--ticks", "1", "--size", PanelWindow, "--saves", _saves.Folder, "--screen", "idle.screens:nowhere"],
+            ["--ticks", "1", "--size", PanelWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player, "--screen", "idle.screens:nowhere"],
             output,
             error);
 
@@ -357,7 +357,8 @@ public class ScreensFromThePackTests
             Report: null,
             _saves.Folder,
             AutosaveSeconds: 0,
-            Screen: screen);
+            Screen: screen,
+            PlayerFolder: _saves.Player);
 
     // The same, over the crowded game the frame budget is stated at.
     private IdleGameArguments ACrowdedGameShowing(string screen)
@@ -371,7 +372,8 @@ public class ScreensFromThePackTests
             Report: null,
             _saves.Folder,
             AutosaveSeconds: 0,
-            Screen: screen);
+            Screen: screen,
+            PlayerFolder: _saves.Player);
     }
 
     // What the screen says the purse holds, read out of the widget tree the run reports rather than out of

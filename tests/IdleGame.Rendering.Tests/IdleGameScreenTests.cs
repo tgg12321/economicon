@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using IdleGame.Run;
@@ -34,7 +34,8 @@ public class IdleGameScreenTests
     public void RemoveTheSaves() => _saves.Dispose();
 
     private IdleGameArguments ASmallGame(long ticks) =>
-        new(ticks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64, Report: null, _saves.Folder);
+        new(ticks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64, Report: null, _saves.Folder,
+            PlayerFolder: _saves.Player);
 
     /// <summary>
     /// The numbers a screen shows, filled from the game's own publications: the purse the world started the
@@ -46,7 +47,7 @@ public class IdleGameScreenTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var code = Program.Run(["--ticks", "3", "--size", SmallWindow, "--saves", _saves.Folder], output, error);
+        var code = Program.Run(["--ticks", "3", "--size", SmallWindow, "--saves", _saves.Folder, "--player-folder", _saves.Player], output, error);
 
         using var json = JsonDocument.Parse(output.ToString());
         var shown = json.RootElement.GetProperty("readings");

@@ -56,6 +56,12 @@ public sealed class PlayerChoices
     /// <summary>The engine's own settings over this registry: the window mode and the interface scale.</summary>
     public EngineSettings Engine { get; }
 
+    /// <summary>
+    /// The registry these were declared over, which is what the player's own file is read into and written
+    /// from and what a rebinding is kept in.
+    /// </summary>
+    public PlayerSettings Settings => _settings;
+
     /// <summary>The sizes a player may open the window at, as the setting's own options name them.</summary>
     public static ImmutableArray<string> WindowSizes => Sizes;
 

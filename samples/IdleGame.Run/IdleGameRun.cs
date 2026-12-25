@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Economicon.Content;
@@ -7,6 +7,7 @@ using Economicon.Core.Jobs;
 using Economicon.Host;
 using Economicon.Net;
 using Economicon.Persistence;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Session;
 using Economicon.Sim;
@@ -65,6 +66,14 @@ internal sealed class IdleGameRun : IDisposable
     private const int TheOnlyFont = 0;
 
     /// <summary>
+    /// The folder this game keeps one player's own files in, under whatever the system calls its per-user
+    /// place. A plain name and not a path, because that is what a player sees
+    /// (<see cref="PlayerFolder.ForGame"/>); the saves have a nesting of their own
+    /// (<see cref="SaveSlots.DefaultFolder"/>), which predates the player folder.
+    /// </summary>
+    private const string TheGamesOwnFolder = "EconomiconIdleGame";
+
+    /// <summary>
     /// The earliest tick a frame can have drawn the game at. Before the world's first publication a frame is
     /// handed a lease of tick -1 with no rows at all (<see cref="ViewLease{T}"/>), which is a frame that drew
     /// no game rather than a game with nothing in it.
@@ -82,6 +91,8 @@ internal sealed class IdleGameRun : IDisposable
     private readonly PriceHistory _prices;
     private readonly SaveSlots _slots;
     private readonly SavedGames _saves;
+    private readonly PlayerChoices _choices;
+    private readonly SettingsFile _settings;
     private readonly string _contentRoot;
     private readonly TimeAway _away;
     private readonly string? _loadRefused;
@@ -101,8 +112,8 @@ internal sealed class IdleGameRun : IDisposable
     private IdleGameRun(
         JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, WorkshopsView workshops,
         GameScreens screens, ScreenLoadingThread loading, GameReadings readings, PriceHistory prices,
-        SaveSlots slots, SavedGames saves, string contentRoot, IdleGameArguments arguments,
-        CarriedOn carriedOn)
+        SaveSlots slots, SavedGames saves, PlayerChoices choices, SettingsFile settings, string contentRoot,
+        IdleGameArguments arguments, CarriedOn carriedOn)
     {
         _log = log;
         _metrics = metrics;
@@ -115,6 +126,8 @@ internal sealed class IdleGameRun : IDisposable
         _prices = prices;
         _slots = slots;
         _saves = saves;
+        _choices = choices;
+        _settings = settings;
         _contentRoot = contentRoot;
         this.Arguments = arguments;
         (_away, _loadRefused, _savedAt, _catchingUp) = carriedOn;
@@ -194,8 +207,14 @@ internal sealed class IdleGameRun : IDisposable
         ArgumentNullException.ThrowIfNull(contentRoot);
         var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var metrics = new MetricSampler(capacity: 8);
+
+        // First of all, because the window opens at the size the player left and the keys the packs bound
+        // give way to the keys the player moved them onto.
+        var (choices, settings) = ThePlayersChoices(log, arguments);
+
         var packs = OpenThePacks(contentRoot);
-        var (defs, rules, materials, look, fingerprint) = TheContent(packs, log);
+        var host = TheHost(log, packs, arguments, choices);
+        var (defs, rules, materials, look, fingerprint) = TheContent(packs, log, host.Bindings);
 
         // The look is read here, on the thread that opened the packs, and the view is handed the table it
         // resolves a material from: reading packs is heavy one-off work and never belongs on the thread that
@@ -203,39 +222,29 @@ internal sealed class IdleGameRun : IDisposable
         var workshops = new WorkshopsView(
             MostWorkshops, PublicationHandover<long>.MinimumBufferCount, materials);
 
-        // Before the window and the world: a line that named a screen no pack declares is refused here, where
-        // the only things to give up are the packs and the log, rather than after a GPU device and a
-        // simulation have been started for a run that can show nothing.
-        var screen = TheScreenAskedFor(look, arguments.Screen, packs, metrics, log);
+        // Before the world: a line that named a screen no pack declares is refused here, before a simulation
+        // has been started for a run that can show nothing.
+        var screen = TheScreenAskedFor(look, arguments.Screen, packs, metrics, log, host, settings);
 
         var readings = TheReadings(defs);
         var prices = new PriceHistory();
         prices.Follow(readings);
-        var host = TheHost(log, packs, arguments);
+
+        // From here the host puts a change to the player's settings into force at the top of each frame and
+        // hands it to the file to be written on a thread of its own.
+        host.UsePlayerSettings(choices.Engine, settings);
 
         var slots = new SaveSlots(arguments.Saves ?? SaveSlots.DefaultFolder);
         var (saves, carriedOn) = StartTheSimulation(
             log, metrics, defs, rules, host, workshops, readings, slots, fingerprint, arguments);
 
-        // After the simulation has started, because that is where the host's map of actions to commands is
-        // made: from here a click on a bound button, and a key bound to the same action, queue one order.
-        readings.MapCommands(host.Commands);
-
-        // Where a press on the save button puts the game: the slot the line names, or the first, which is
-        // the slot a player with no command line plays into. Saving is the program's own, so the screen
-        // reaches it through this and not through a command of the world's.
-        readings.SavesWith(() => saves!.AskForASave(arguments.SaveSlot ?? SaveSlots.FirstChosenSlot));
-
-        // After the views the screen's numbers come from, so a frame draws the publication they have just
-        // taken, and before the screen itself, which is drawn over the yard.
-        host.OpenView(PriceChart, frame => frame.ReportBinding(
-            prices.Record(readings.ShownTick) ? 1 : 0, rowsCompared: 0, rowsRebuilt: 0));
+        WhatAPressAsksFor(host, readings, prices, saves!, arguments);
 
         var screens = TheScreensOf(look, readings, screen, host);
         var loading = new ScreenLoadingThread(() => screens.SendGlyphsToTheGpu());
         return new IdleGameRun(
-            log, metrics, packs, host, workshops, screens, loading, readings, prices, slots, saves!,
-            TheContentRootUnder(contentRoot), arguments, carriedOn);
+            log, metrics, packs, host, workshops, screens, loading, readings, prices, slots, saves!, choices,
+            settings, TheContentRootUnder(contentRoot), arguments, carriedOn);
     }
 
     /// <summary>
@@ -285,6 +294,13 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>What the run has on screen and the screen itself, which is how it is read and driven.</summary>
     public GameScreens Screens => _screens;
+
+    /// <summary>
+    /// What the player chose about the program itself: the window size and mode, the interface scale and the
+    /// keys the game answers. Read so an agent sees what a run opened with without a window
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    public PlayerChoices Choices => _choices;
 
     /// <summary>
     /// Asks for a save of <paramref name="slot"/>, taken at the next tick boundary and written on the
@@ -361,8 +377,8 @@ internal sealed class IdleGameRun : IDisposable
         new(_contentRoot,
             [.. _packs.Packs.Select(pack => pack.Manifest.Id)],
             this.Arguments.Seed,
-            this.Arguments.Width,
-            this.Arguments.Height,
+            _host.Size.Width,
+            _host.Size.Height,
             Visible: false,
             this.Frames,
             this.Arguments.Ticks,
@@ -469,8 +485,10 @@ internal sealed class IdleGameRun : IDisposable
         DrawUntilTheAtlasPagesHaveLanded();
         _screens.Dispose();
 
-        // The host next: it stops the simulation that reads the packs' content and writes to the log.
+        // The host next: it stops the simulation that reads the packs' content and writes to the log, and
+        // it is the host that hands a setting change to the file below.
         _host.Dispose();
+        _settings.Dispose();
         _packs.Dispose();
         _metrics.Dispose();
         _log.Dispose();
@@ -505,8 +523,50 @@ internal sealed class IdleGameRun : IDisposable
             defs.AllOf<WorkshopKindDef>().Length,
             [.. defs.AllOf<UpgradeDef>().Select(upgrade => upgrade.Def.Cost)]);
 
-    // The window the frames are drawn into, hidden and taking the keyboard from nothing.
-    private static GameHost TheHost(JsonLinesLog log, PackSet packs, IdleGameArguments arguments)
+    // What a press on a bound button or a bound key asks the game for, wired once the simulation has
+    // started: that is where the host's map of actions to commands is made, so from here a click and a key
+    // bound to the same action queue one order with one payload. A press on the save button goes to the slot
+    // the line names, or the first, which is the slot a player with no command line plays into; saving is
+    // the program's own and never the world's. The price chart's view is opened after the views the screen's
+    // numbers come from and before the screen itself, so a frame plots the publication they have just taken.
+    private static void WhatAPressAsksFor(
+        GameHost host, GameReadings readings, PriceHistory prices, SavedGames saves,
+        IdleGameArguments arguments)
+    {
+        readings.MapCommands(host.Commands);
+        readings.SavesWith(() => saves.AskForASave(arguments.SaveSlot ?? SaveSlots.FirstChosenSlot));
+        host.OpenView(PriceChart, frame => frame.ReportBinding(
+            prices.Record(readings.ShownTick) ? 1 : 0, rowsCompared: 0, rowsRebuilt: 0));
+    }
+
+    // What the player chose about the program, and the file it is kept in: the settings are declared first
+    // and the file is read by opening it, because a setting declared after the file was read would be
+    // written twice (work/window-settings/summary.md, T10). The folder is the one the line named, or the
+    // place this system keeps a game's per-user files; a run handed a folder never reaches the real one,
+    // which is what every test of this game uses (work/m7-idle-game/plan.json, T8).
+    private static (PlayerChoices Choices, SettingsFile File) ThePlayersChoices(
+        JsonLinesLog log, IdleGameArguments arguments)
+    {
+        var choices = new PlayerChoices(new PlayerSettings());
+        var folder = ThePlayerFolder(arguments);
+        return (choices, new SettingsFile(folder, choices.Settings, log.CreateLogger("idle:settings")));
+    }
+
+    /// <summary>
+    /// Where this run keeps the player's own settings: the folder the line named, or the place this system
+    /// keeps a game's per-user files. A run handed a folder reaches the real one on no path at all, which is
+    /// what every test of this game relies on (work/m7-idle-game/plan.json, T8).
+    /// </summary>
+    internal static PlayerFolder ThePlayerFolder(IdleGameArguments arguments) =>
+        arguments.PlayerFolder is { } named
+            ? PlayerFolder.At(named)
+            : PlayerFolder.ForGame(TheGamesOwnFolder);
+
+    // The window the frames are drawn into, hidden and taking the keyboard from nothing. It opens at the
+    // size the line asked for, or at the size the player's settings hold, which is why the settings are read
+    // before the host (work/m7-idle-game/goal.md, *Settings survive a restart*).
+    private static GameHost TheHost(
+        JsonLinesLog log, PackSet packs, IdleGameArguments arguments, PlayerChoices choices)
     {
         // Room for every workshop a game stands and for the screen drawn over them: a quad and a glyph of
         // the interface reach the GPU as sprites of the same frame.
@@ -514,15 +574,25 @@ internal sealed class IdleGameRun : IDisposable
             FramesInFlight: 2,
             MostWorkshops + GameScreens.MostSprites,
             RendererSettings.DefaultUploadBytesPerFrame);
+        var (width, height) = TheWindowSize(arguments, choices);
         return new GameHost(
             log,
             renderer,
-            arguments.Width,
-            arguments.Height,
+            width,
+            height,
             windowTitle: null,
             visible: false,
             focusable: false,
-            art: new PackArt(packs.Lookup).Open);
+            art: new PackArt(packs.Lookup).Open,
+            playerSettings: choices.Settings);
+    }
+
+    // The size this run's window opens at: the one the line named, or the one the player's settings hold.
+    // A line wins over the setting, so an agent and a test name the size they want whatever a player chose.
+    private static (int Width, int Height) TheWindowSize(IdleGameArguments arguments, PlayerChoices choices)
+    {
+        var chosen = choices.WindowSize;
+        return (arguments.Width ?? chosen.Width, arguments.Height ?? chosen.Height);
     }
 
     /// <summary>Where the game's own pack sits under a content folder.</summary>
@@ -536,6 +606,9 @@ internal sealed class IdleGameRun : IDisposable
     private static string TheScreensRootUnder(string contentRoot) =>
         Path.Combine(contentRoot, "IdleGameScreens");
 
+    /// <summary>Where the pack that holds the keys the game answers sits under a content folder.</summary>
+    private static string TheKeysRootUnder(string contentRoot) => Path.Combine(contentRoot, "IdleGameKeys");
+
     // The packs the game plays out of, or a failure naming where they were looked for and what was wrong
     // with them: nothing else the run does makes sense without its content. The look and the screens are
     // packs of their own over the game's, because a load that runs the simulation alone registers neither a
@@ -548,6 +621,7 @@ internal sealed class IdleGameRun : IDisposable
             TheContentRootUnder(contentRoot),
             TheLookRootUnder(contentRoot),
             TheScreensRootUnder(contentRoot),
+            TheKeysRootUnder(contentRoot),
         ];
         var packs = PackSet.Open(roots);
         if (packs.Ok)
@@ -565,9 +639,10 @@ internal sealed class IdleGameRun : IDisposable
     // built from, the material defs a frame draws the yard with, and the fingerprint of the lot, which is
     // what a save of this game records so a load can say what it was saved with and what it needs.
     private static (DefDatabase Defs, CompiledRules Rules, PackMaterials Materials, ScreenLook Look,
-        ContentFingerprint Fingerprint) TheContent(PackSet packs, JsonLinesLog log)
+        ContentFingerprint Fingerprint) TheContent(PackSet packs, JsonLinesLog log, InputBindings bindings)
     {
-        IModule[] modules = [new IdleModule(), new IdleLookModule(), new IdleScreensModule()];
+        IModule[] modules =
+            [new IdleModule(), new IdleLookModule(), new IdleScreensModule(), new IdleKeysModule()];
         var defTypes = ModuleDefTypes.Of(modules);
         var materials = new PackMaterials();
         var themes = new ThemeLibrary();
@@ -581,6 +656,7 @@ internal sealed class IdleGameRun : IDisposable
             defTypes,
             ModuleRuleValues.Of(modules),
             materials.Load,
+            bindings.Load,
             themes.Load,
             texts.Load,
             screens.Load);
@@ -680,7 +756,8 @@ internal sealed class IdleGameRun : IDisposable
     // The screen the line asked for, checked against the screens the load published: which screens there are
     // is the pack's to say, so a line naming one no pack declares is told what there is.
     private static NamespacedId TheScreenAskedFor(
-        ScreenLook look, string asked, PackSet packs, MetricSampler metrics, JsonLinesLog log)
+        ScreenLook look, string asked, PackSet packs, MetricSampler metrics, JsonLinesLog log, GameHost host,
+        SettingsFile settings)
     {
         if (look.Screens.Screens.FirstOrDefault(
             screen => string.Equals(screen.Id.ToString(), asked, StringComparison.Ordinal)) is { } found)
@@ -691,6 +768,8 @@ internal sealed class IdleGameRun : IDisposable
         // What was opened before the packs were read is given up on the way out, so a refused line leaves no
         // window, thread or file handle of a run that never opened.
         var declared = string.Join(", ", look.Screens.Screens.Select(screen => screen.Id.ToString()));
+        host.Dispose();
+        settings.Dispose();
         packs.Dispose();
         metrics.Dispose();
         log.Dispose();

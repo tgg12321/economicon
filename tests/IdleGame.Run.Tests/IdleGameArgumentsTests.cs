@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
 
@@ -17,9 +17,11 @@ public class IdleGameArgumentsTests
             Assert.That(error, Is.Empty);
             Assert.That(arguments, Is.EqualTo(new IdleGameArguments(
                 IdleGameArguments.DefaultTicks,
-                IdleGameArguments.DefaultSeed,
-                IdleGameArguments.DefaultWidth,
-                IdleGameArguments.DefaultHeight)));
+                IdleGameArguments.DefaultSeed)));
+            Assert.That(
+                arguments!.Width,
+                Is.Null,
+                "a line that named no size leaves the size to the player's own settings");
         });
     }
 
@@ -31,7 +33,7 @@ public class IdleGameArgumentsTests
                 "--ticks", "3", "--seed", "7", "--size", "640x360", "--report", "run.json",
                 "--saves", "slots", "--autosave-seconds", "30", "--save-slot", "2",
                 "--load", "1", "--away-cap-seconds", "600", "--screen", "idle.screens:market",
-                "--control", "runs",
+                "--control", "runs", "--player-folder", "player",
             ],
             out var error);
 
@@ -41,7 +43,8 @@ public class IdleGameArgumentsTests
             Assert.That(
                 arguments,
                 Is.EqualTo(new IdleGameArguments(
-                    3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600, "idle.screens:market", "runs")));
+                    3, 7, 640, 360, "run.json", "slots", 30, 2, 1, 600, "idle.screens:market", "runs",
+                    "player")));
         });
     }
 

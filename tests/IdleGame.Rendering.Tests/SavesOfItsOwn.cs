@@ -3,21 +3,27 @@
 namespace IdleGame.Rendering.Tests;
 
 /// <summary>
-/// A folder of save slots belonging to one test, made and removed with it. Every test that opens the game
-/// names one: a run that named none would save into the player's own folder on the machine the test runs on,
-/// which is the owner's PC (work/m7-idle-game/progress.md, the orchestrator's note).
+/// The folders one test's own game writes into, made and removed with it: its save slots and the player
+/// folder its settings live in. Every test that opens the game names both: a run that named neither would
+/// write into the folders of whoever plays on the machine the test runs on, which is the owner's PC
+/// (work/m7-idle-game/progress.md, the orchestrator's note).
 /// </summary>
 internal sealed class SavesOfItsOwn : IDisposable
 {
+    private readonly string _root =
+        Path.Combine(Path.GetTempPath(), $"economicon-idle-{Guid.NewGuid():N}");
+
     /// <summary>Where this test's slots live. Nothing is made until a save is written.</summary>
-    public string Folder { get; } =
-        Path.Combine(Path.GetTempPath(), $"economicon-idle-saves-{Guid.NewGuid():N}");
+    public string Folder => Path.Combine(_root, "saves");
+
+    /// <summary>Where this test's player settings live. Nothing is made until a setting is changed.</summary>
+    public string Player => Path.Combine(_root, "player");
 
     public void Dispose()
     {
-        if (Directory.Exists(this.Folder))
+        if (Directory.Exists(_root))
         {
-            Directory.Delete(this.Folder, recursive: true);
+            Directory.Delete(_root, recursive: true);
         }
     }
 }

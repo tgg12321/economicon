@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>IdleGame.Presentation</RootNamespace>
     <!-- No EconomiconSimTier: this is the idle game's drawing side, where the floating point a frame draws
@@ -37,6 +37,11 @@
          `econ content validate` (work/m7-idle-game/progress.md, T6). -->
     <Content Include="../IdleGameScreens/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/IdleGameScreens/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The pack that holds the keys the game answers, shipped beside the binaries the same way. A pack of
+         its own again: a binding def lives in the platform library, and the engine's own tool knows neither
+         it nor the material def type above. -->
+    <Content Include="../IdleGameKeys/**/*.json" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/IdleGameKeys/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The font the screens' theme names, on the path the font library derives from an ID, and its licence
          beside it. It is the one font the repository holds (src/Economicon.Cli/fonts), linked rather than
          copied so the bytes exist once; the Apache-2.0 notice has to travel with them. -->

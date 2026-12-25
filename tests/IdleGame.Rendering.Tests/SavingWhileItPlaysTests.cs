@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using IdleGame.Run;
@@ -115,6 +115,7 @@ public class SavingWhileItPlaysTests
             Height: 64,
             Report: null,
             saves,
-            AutosaveSeconds: 0);
+            AutosaveSeconds: 0,
+            PlayerFolder: Path.Combine(_root, "player"));
     }
 }

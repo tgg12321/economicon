@@ -351,6 +351,7 @@ IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowMode() -> Economicon.Plat
 IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowSize() -> Economicon.Platform.SettingEffect
 IdleGame.Presentation.PlayerChoices.Engine.get -> Economicon.Platform.EngineSettings!
 IdleGame.Presentation.PlayerChoices.PlayerChoices(Economicon.Platform.PlayerSettings! settings) -> void
+IdleGame.Presentation.PlayerChoices.Settings.get -> Economicon.Platform.PlayerSettings!
 IdleGame.Presentation.PlayerChoices.ScaleTheInterface(long percent) -> Economicon.Platform.SettingEffect?
 IdleGame.Presentation.PlayerChoices.WindowModeInForce.get -> string!
 IdleGame.Presentation.PlayerChoices.WindowSize.get -> (int Width, int Height)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using Economicon.Testing;
@@ -276,7 +276,8 @@ public class CarryingOnFromASaveTests
     // about the ticks, not the picture.
     private IdleGameArguments ALine(int capSeconds) =>
         new(IdleGameArguments.FewestTicks, IdleGameArguments.DefaultSeed, Width: 64, Height: 64,
-            Report: null, _saves.Folder, AutosaveSeconds: 0, SaveSlot: null, LoadSlot: null, capSeconds);
+            Report: null, _saves.Folder, AutosaveSeconds: 0, SaveSlot: null, LoadSlot: null, capSeconds,
+            PlayerFolder: _saves.Player);
 
     private IdleGameRun ARunCarryingItOn(int capSeconds) =>
         IdleGameRun.Open(ALine(capSeconds) with { LoadSlot = TheSavedSlot }, Content);

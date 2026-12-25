@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+﻿# SPDX-License-Identifier: AGPL-3.0-only
 #
 # CI's driven game of the idle sample: the game started with --control behind the hidden window every run of it
 # draws into, and played from a new game to a saved game carried on, by widget ID alone, over the control API with the client that ships
@@ -7,6 +7,7 @@
 #
 #   pwsh -NoProfile -File .github/idle-control.ps1 -Game dotnet -Assembly <IdleGame.Run.dll>
 #     -Econ dotnet -EconAssembly <econ.dll> -Into <folder> -RunFolder <folder> -Saves <folder>
+#     -PlayerFolder <folder>
 #
 # Three runs of the game, one after another, each a program of its own with its own window and its own run
 # folder:
@@ -68,6 +69,10 @@ param(
     # written: a game that named none would save into the folder of whoever is logged in.
     [Parameter(Mandatory)][string]$Saves,
 
+    # The folder the player's own settings live in, for the same reason: a run handed one never reaches the
+    # place the system keeps them (work/m7-idle-game/plan.json, T8).
+    [Parameter(Mandatory)][string]$PlayerFolder,
+
     # The game played. The window is the size the base pack's own panel fits in (420 by 620 pixels), and the
     # seed is what makes two runs of this line play the same game.
     [int]$Seed = 1,
@@ -127,14 +132,16 @@ $intoPath = (Get-Item -LiteralPath $Into).FullName
 
 # A run folder holding an earlier run's connection file would send this run's client to a world that is gone,
 # and a slot an earlier run saved would be loaded as this run's own save.
-foreach ($stale in @($RunFolder, $Saves)) {
+foreach ($stale in @($RunFolder, $Saves, $PlayerFolder)) {
     if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
 }
 
 $null = New-Item -ItemType Directory -Force -Path $RunFolder
 $null = New-Item -ItemType Directory -Force -Path $Saves
+$null = New-Item -ItemType Directory -Force -Path $PlayerFolder
 $runRoot = (Get-Item -LiteralPath $RunFolder).FullName
 $savesPath = (Get-Item -LiteralPath $Saves).FullName
+$playerPath = (Get-Item -LiteralPath $PlayerFolder).FullName
 $slotFile = Join-Path $savesPath "slot-$slot.esav"
 
 $problems = [System.Collections.Generic.List[string]]::new()
@@ -170,6 +177,7 @@ function Start-Game {
     $line += @(
         '--control', $folder
         '--saves', $savesPath
+        '--player-folder', $playerPath
         '--seed', "$Seed"
         '--size', "${Width}x${Height}"
         # The game's own timer never writes a slot in these runs: every save here is one a click asked for.

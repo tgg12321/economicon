@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -216,6 +216,7 @@ public class IdleControlTests
                 "-Into", folder.Root,
                 "-RunFolder", folder.PathOf("runs"),
                 "-Saves", folder.PathOf("saves"),
+                "-PlayerFolder", folder.PathOf("player"),
                 "-TimeoutSeconds", timeoutSeconds.ToString(CultureInfo.InvariantCulture),
             ]);
 }

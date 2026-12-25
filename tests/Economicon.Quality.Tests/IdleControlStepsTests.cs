@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
 
@@ -97,22 +97,25 @@ public class IdleControlStepsTests
         });
     }
 
+    /// <summary>The options that name a folder of a run's own, each of which must name a different one.</summary>
+    private static readonly string[] FoldersTheRunsAreGiven = ["-Into", "-RunFolder", "-Saves", "-PlayerFolder"];
+
     /// <summary>
-    /// The saves and the run folders are the runs' own, and neither is the folder the artifacts are uploaded
-    /// from: a run saving into the machine's own player folder would read another run's game, and a run
-    /// serving into the upload folder would bury the files a failure is read from.
+    /// The saves, the settings and the run folders are the runs' own, and none of them is the folder the
+    /// artifacts are uploaded from: a run saving or keeping its settings in the machine's own player folder
+    /// would read another run's game, and a run serving into the upload folder would bury the files a
+    /// failure is read from.
     /// </summary>
     [Test]
-    public void CheckJob_GivesTheRunsTheirOwnSavesAndRunFolders()
+    public void CheckJob_GivesTheRunsTheirOwnSavesSettingsAndRunFolders()
     {
         var driving = DrivingStep();
-        var into = WordAfter(driving, "-Into");
+        var folders = FoldersTheRunsAreGiven.Select(option => WordAfter(driving, option)).ToArray();
 
         Assert.Multiple(() =>
         {
-            Assert.That(WordAfter(driving, "-RunFolder"), Is.Not.EqualTo(into));
-            Assert.That(WordAfter(driving, "-Saves"), Is.Not.EqualTo(into));
-            Assert.That(WordAfter(driving, "-Saves"), Is.Not.EqualTo(WordAfter(driving, "-RunFolder")));
+            Assert.That(folders, Is.All.Not.Null);
+            Assert.That(folders, Is.Unique, "one folder used twice would hold two runs' files");
         });
     }
 

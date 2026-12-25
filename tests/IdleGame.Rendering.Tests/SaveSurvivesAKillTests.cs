@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using System.Globalization;
@@ -93,6 +93,7 @@ public class SaveSurvivesAKillTests
         var code = Program.Run(
             [
                 "--ticks", "1", "--size", "64x64", "--saves", _saves,
+                "--player-folder", Path.Combine(_saves, "player"),
                 "--save-slot", "0", "--autosave-seconds", "0",
             ],
             output,
@@ -120,7 +121,7 @@ public class SaveSurvivesAKillTests
         foreach (var argument in new[]
         {
             program, "--ticks", MoreTicksThanItWillPlay, "--size", "64x64", "--saves", saves,
-            "--autosave-seconds", AsOftenAsItMay,
+            "--player-folder", Path.Combine(saves, "player"), "--autosave-seconds", AsOftenAsItMay,
         })
         {
             start.ArgumentList.Add(argument);

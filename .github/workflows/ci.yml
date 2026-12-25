@@ -1,4 +1,4 @@
-name: check
+﻿name: check
 
 # A goal's branch is pushed at every green step, and each push replaced the run of the one before it: 68 of 78 runs
 # were cancelled unread while finished work waited behind them. So a branch is run in full once it has a pull
@@ -344,6 +344,7 @@ jobs:
           -Into "$env:RUNNER_TEMP/idle-control"
           -RunFolder "$env:RUNNER_TEMP/idle-control-runs"
           -Saves "$env:RUNNER_TEMP/idle-control-saves"
+          -PlayerFolder "$env:RUNNER_TEMP/idle-control-player"
       # Everything the three runs left: a picture of the frame each was holding, the report each printed,
       # every request with the reply it got, and both streams. One artifact for the machine, uploaded after a
       # failed run too, which is where a failure on a system the owner has no copy of is read.

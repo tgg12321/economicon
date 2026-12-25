@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using System.Text.Json;
@@ -159,6 +159,7 @@ public class ScreenServedToAClientTests
                 Report: null,
                 _saves.Folder,
                 AutosaveSeconds: 0,
-                Screen: IdleGameArguments.DefaultScreen),
+                Screen: IdleGameArguments.DefaultScreen,
+                PlayerFolder: _saves.Player),
             IdleGameRun.BesideTheProgram);
 }
