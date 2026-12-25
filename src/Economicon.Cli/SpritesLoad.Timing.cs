@@ -11,16 +11,16 @@ public sealed partial class SpritesLoad
 
     internal int PeakUnfinishedFrames { get; private set; }
 
-    internal Action<long> FrameTick() => FramePass.Bind(RunTick, () => _lastFrame!, _renderer);
+    internal Action<long> FrameTick(TimeProvider time) => FramePass.Bind(RunTick, () => _lastFrame!, _renderer, time);
 
     /// <summary>Moves every sprite and submits one frame of them.</summary>
     /// <exception cref="PlatformException">SDL would not draw the frame.</exception>
     public void RunTick()
     {
-        Move();
         _renderer.BeginFrame(_target, ClearColour, clears: 1);
         _renderer.UseCamera(RenderPass.Scene, OrthographicCamera.OverPixels(_width, _height));
-        Draw();
+        _field.MoveAndDraw(_renderer);
+        DrawTheArt();
         var report = _renderer.EndFrame();
         _lastFrame = report;
         PeakUnfinishedFrames = Math.Max(PeakUnfinishedFrames, report.UnfinishedFrames);

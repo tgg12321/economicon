@@ -229,6 +229,21 @@ public sealed partial class GameHost : IDisposable
     /// <summary>The name the graphics driver gives the device, for reports only: its form differs by driver.</summary>
     public string? GpuDevice => _app.GpuDevice;
 
+    /// <summary>
+    /// How many times a frame of this host found the handover of staged texture rows held by the thread that
+    /// carries them to the GPU. The frame never waits for a load (docs, design section 4.2), so a host that
+    /// loads while it draws reports this as the evidence that it did not.
+    /// </summary>
+    public long TimesAFrameWaitedForALoad => _renderer.TimesAFrameBlockedOnTheTextureHandoff;
+
+    /// <summary>
+    /// The bytes the threads this host loads on have allocated: the one that reads and decodes art files and
+    /// the one that carries pixels to the GPU. A measurement of a frame counts them apart from the frame
+    /// thread's own, which allocates nothing (work/m4-frame-bench/goal.md).
+    /// </summary>
+    public long BytesTheLoadingThreadsAllocated =>
+        _renderer.BytesTheLoadingThreadAllocated + _renderer.BytesTheUploadThreadAllocated;
+
     /// <summary>Where each frame's time goes, off unless a diagnostic sets a trace before the first frame.</summary>
     public FenceTrace? Fences
     {

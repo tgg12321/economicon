@@ -102,6 +102,25 @@ public class ContentValidateLayoutPackTests
             ContentFaults,
             [],
             "unknown-def-type"),
+
+        // The data mod that restyles the engine's own in-game tools: it patches one widget of their console,
+        // so it is a layout pack too, and it is read with the pack the tools arrive in.
+        new(
+            "testpacks/testpack-devtools-restyle-mod",
+            ["packs/economicon.devtools", "testpacks/testpack-devtools-restyle-mod"],
+            Ok,
+            ["economicon.devtools:tools"],
+            Fault: null),
+
+        // The restyle that adds a widget to the tools' screen under a kind nothing registers. The restyle
+        // that patches a style value the engine has not is no layout pack and is read by
+        // ContentValidateRestyledToolsPackTests, which is where the file and line of both are held to.
+        new(
+            "testpacks/testpack-devtools-unknown-kind-mod",
+            ["packs/economicon.devtools", "testpacks/testpack-devtools-unknown-kind-mod"],
+            ContentFaults,
+            [],
+            "unknown-widget-kind"),
     ];
 
     [Test]

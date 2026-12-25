@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Testing;
 using NUnit.Framework;
 

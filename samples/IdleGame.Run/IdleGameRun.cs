@@ -53,10 +53,10 @@ internal sealed class IdleGameRun : IDisposable
     private const int GlyphPixelsPerFrame = 4096;
     private const int MostFramesAWarmingTakes = 60;
 
-    // How many frames a run draws at its end while the atlas's last rows reach the GPU. A write lands a
-    // frame or two after it is given (Economicon.Render, Texture), so this bounds a GPU that has stopped
-    // answering altogether rather than a page that is simply in flight.
-    private const int MostFramesAnAtlasPageTakesToLand = 60;
+    // How long a run draws on at its end while the atlas's last rows reach the GPU. A write lands a frame or
+    // two after it is given (Economicon.Render, Texture), but on a busy PC the thread that carries it may not
+    // run for many frames, so this is a time and not a count: it bounds a GPU that has stopped answering.
+    private const int SecondsAnAtlasPageMayTakeToLand = 10;
 
     /// <summary>
     /// The one font the screens' theme names, which is the first and only one registered from the packs, so
@@ -495,16 +495,22 @@ internal sealed class IdleGameRun : IDisposable
         // The loading thread next, and the screens' atlas pages after it: a pass carries pages to the GPU,
         // and the pages are textures of the host's own renderer, so both go before the host below.
         _loading.Dispose();
-        DrawUntilTheAtlasPagesHaveLanded();
-        _screens.Dispose();
-
-        // The host next: it stops the simulation that reads the packs' content and writes to the log, and
-        // it is the host that hands a setting change to the file below.
-        _host.Dispose();
-        _settings.Dispose();
-        _packs.Dispose();
-        _metrics.Dispose();
-        _log.Dispose();
+        try
+        {
+            DrawUntilTheAtlasPagesHaveLanded();
+            _screens.Dispose();
+        }
+        finally
+        {
+            // The host next, whatever became of the pages: it stops the simulation that reads the packs'
+            // content and writes to the log, it shuts SDL down, which one process may have open once, and it
+            // is the host that hands a setting change to the file below.
+            _host.Dispose();
+            _settings.Dispose();
+            _packs.Dispose();
+            _metrics.Dispose();
+            _log.Dispose();
+        }
     }
 
     // How far the catch-up has got, in the seconds a player reads, written into the numbers the screen's own
@@ -534,9 +540,9 @@ internal sealed class IdleGameRun : IDisposable
     // would have drawn had it played on.
     private void DrawUntilTheAtlasPagesHaveLanded()
     {
-        for (var frame = 0;
-            frame < MostFramesAnAtlasPageTakesToLand && _screens.PagesWaitingForTheGpu > 0;
-            frame++)
+        var started = TimeProvider.System.GetTimestamp();
+        while (_screens.PagesWaitingForTheGpu > 0
+            && TimeProvider.System.GetElapsedTime(started).TotalSeconds < SecondsAnAtlasPageMayTakeToLand)
         {
             _host.NextFrame(Background);
         }

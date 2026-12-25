@@ -3,7 +3,6 @@
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Platform;
-using Economicon.Session;
 
 namespace Economicon.Cli;
 

@@ -14,4 +14,20 @@ internal static class Command
         using var running = RunningCommand.Start(workingDirectory, program, arguments);
         return await running.WaitAsync(timeout);
     }
+
+    /// <summary>As <see cref="RunAsync"/>, with one more environment variable set for the program.</summary>
+    public static async Task<CommandResult> RunWithAsync(
+        string workingDirectory, TimeSpan timeout, (string Name, string Value) environmentVariable,
+        string program, params string[] arguments)
+    {
+        using var running = RunningCommand.Start(
+            workingDirectory,
+            program,
+            arguments,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [environmentVariable.Name] = environmentVariable.Value,
+            });
+        return await running.WaitAsync(timeout);
+    }
 }

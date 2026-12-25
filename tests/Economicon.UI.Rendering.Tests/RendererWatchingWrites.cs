@@ -51,6 +51,9 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite) =>
         inner.DrawSprite(pass, texture, material, in sprite);
 
+    public void DrawSprites(RenderPass pass, Texture texture, Material material, ReadOnlySpan<Sprite> sprites) =>
+        inner.DrawSprites(pass, texture, material, sprites);
+
     public void DrawSprite(RenderPass pass, ArtTexture art, Material material, in Sprite sprite) =>
         inner.DrawSprite(pass, art, material, in sprite);
 

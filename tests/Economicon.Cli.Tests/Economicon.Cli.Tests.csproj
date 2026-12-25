@@ -33,6 +33,9 @@
     <!-- The mod's own presentation side, whose floor view subscribes to the mod's publication by ID and
          reads it on a thread of its own (TestModPublicationTests). -->
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
+    <!-- The caller that hands that mod's drawn scene to econ's acceptance inventory, so the command the owner
+         runs is driven from inside as econ's own is (TestModPresentationBenchTests). -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation.Bench/TestMod.Presentation.Bench.csproj" />
     <!-- The mod T9 runs through a pack of both shapes, with the private library it is built on. Neither is
          referenced for its types and neither may land beside the tests: a library the run's own loader could
          find there is one the pack's copy would never be read for. The target below puts both where only a
@@ -79,6 +82,10 @@
     <!-- Every committed pack, so the test that reads each layout pack with this tool finds a pack committed
          later without being told about it (work/m5-layout-files/plan.json, T15). -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own in-game tools pack, so the test that reads it with this tool proves an agent can
+         list the tools' screens and their theme without a window (work/m5-devtools-console/plan.json, T5). -->
+    <Content Include="../../packs/economicon.devtools/**/*"
+             LinkBase="packs/economicon.devtools" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="PutTheLateLibraryModWhereOnlyAPackCanReachIt" AfterTargets="Build">
     <MSBuild Projects="../../testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" Targets="GetTargetPath"

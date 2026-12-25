@@ -93,6 +93,34 @@ public class RendererTests
         Assert.That(Pixels.CountOtherThan(pixels, 32, 64, 128, 255), Is.Zero);
     }
 
+    // A frame's fence is SDL's own way of knowing the frame is over: its Direct3D 12 backend reads the fence
+    // of every submitted command buffer when the next one is submitted, and a fence this renderer has already
+    // released has gone back to SDL's pool, where the next submission resets it to unsignalled. SDL then
+    // never recognises that frame as finished, keeps its command buffer and everything it drew with, and a
+    // driver that keeps its pictures in main memory runs out of it (progress.md, T11). So a finished frame's
+    // fence is kept until the submission after it.
+    [Test]
+    public void EndFrame_AfterTheFramesBeforeItFinished_ReleasesTheirFencesOnlyWithItsOwnSubmission()
+    {
+        using var target = _renderer.CreateOffscreenTarget(OddWidth, OddHeight);
+        for (var frame = 0; frame < RendererSettings.DefaultFramesInFlight + 1; frame++)
+        {
+            _renderer.BeginFrame(target, new Rgba(0, 0, 0, 255), clears: 1);
+            _renderer.EndFrame();
+        }
+
+        _renderer.WaitForSubmittedFrames();
+        var held = _renderer.HeldFinishedFences;
+        _renderer.BeginFrame(target, new Rgba(0, 0, 0, 255), clears: 1);
+        _renderer.EndFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.GreaterThan(0), "a finished frame's fence is held for the next submission");
+            Assert.That(_renderer.HeldFinishedFences, Is.Zero, "the next submission releases what was held");
+        });
+    }
+
     [Test]
     [Category("Slow")]
     public void EndFrame_OfA2560By1440TargetThatOnlyClears_ReadsBackTheClearColourInEveryPixel()

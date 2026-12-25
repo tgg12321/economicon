@@ -52,6 +52,26 @@ public sealed class SampleSceneModule : IModule
     /// <summary>The recolour action, and the command type that runs it.</summary>
     public static readonly NamespacedId Recolour = new("sample:scene-recolour");
 
+    /// <summary>
+    /// How far east the box the figures walk reaches, in whole units: the one tunable this pack registers,
+    /// so a panel over a run of the sample has a number of its own to list and to change
+    /// (work/m5-devtools-console/goal.md, <i>How the owner will check it</i>). Every tick's walk reads it,
+    /// so a set shows in the next publication and in the next frame drawn from it.
+    /// </summary>
+    public static readonly NamespacedId EastSpan = new("sample:scene-east-span");
+
+    /// <summary>The narrowest box <see cref="EastSpan"/> takes: one whole unit still holds every figure.</summary>
+    public const int NarrowestEastSpan = 1;
+
+    /// <summary>
+    /// The widest box it takes, which keeps a figure's place well inside the whole numbers a place is
+    /// counted in however long the scene walks.
+    /// </summary>
+    public const int WidestEastSpan = 16;
+
+    /// <summary>How far east the box reaches until a command sets it otherwise.</summary>
+    public const int DefaultEastSpan = 8;
+
     /// <summary>Why a recolour of no colours, or of more than the scene has, is refused.</summary>
     public static readonly NamespacedId StepOutOfRange = new("sample:scene-step-out-of-range");
 
@@ -88,15 +108,17 @@ public sealed class SampleSceneModule : IModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var scene = new SampleScene(builder, _figures, _tints);
+        var tunables = new NamespacedId(Tunables.Store);
         builder.AddSystem(
             new SystemDeclaration(new NamespacedId("sample:scene-fill"), SystemPhase.PreUpdate, new FillSystem(scene))
             {
+                Reads = [tunables],
                 Writes = [EastId, NorthId, KindId, TintId],
             });
         builder.AddSystem(
             new SystemDeclaration(new NamespacedId("sample:scene-walk"), SystemPhase.Update, new WalkSystem(scene))
             {
-                Reads = [KindId],
+                Reads = [KindId, tunables],
                 Writes = [EastId, NorthId],
             });
         var recolour = builder.AddAction(

@@ -3,6 +3,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Net;
 
 namespace Economicon.Session;

@@ -1652,3 +1652,14 @@ The fast gate on `7ce34ec6` ran three times in this session: `GREEN in 95.7s` be
 of this PC during the tests". The failing case of the red run was not captured (only the tail of the output was
 read), so it is recorded as unexplained rather than attributed; nothing in the repo changed between the red and
 the green but the three goal files committed above.
+
+## 2026-12-25 - Orchestrator: `main` is merged in, and three waits no longer count frames
+The developer tools and the speed scenes are here now, and the fast gate is green on the merge. A busy PC turned three waits red:
+- **The game itself:** closing a run gave its atlas pages 60 frames to land and then threw, which left SDL running and failed every
+  later scene of the assembly. A player quitting at once could have met it. It now waits up to 10 seconds, and the host and what
+  follows it are closed whatever became of the pages.
+- `PressKey_InjectedFromAnotherThread...` gave up after 1,000 empty frames; it now gives up after 30 seconds.
+- `GetTimestamp_OnceTheRunIsHandedBackToRealTime_...` asked for 0 to 100 ms of real time over a 50 ms stretch. It now asks for at
+  least the stretch, which is what tells a jump from real time, and sets no upper bound.
+
+T14 is next, then review round 2.

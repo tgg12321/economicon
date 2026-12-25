@@ -1,0 +1,10 @@
+[
+  // The ink the tools draw a heading in, in the mod's own colour. A patch writes the fields it names over
+  // the style the tools' own pack declared and leaves every other field of it standing, so a heading keeps
+  // the size and the spacing the tools shipped with.
+  {
+    "type": "engine:ui-style",
+    "id": "economicon.devtools:plain-text-heading",
+    "patch": { "foreground": "#e08a2b" }
+  }
+]

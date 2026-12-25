@@ -5,7 +5,6 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Sim;
 using NUnit.Framework;
-using SampleBasePack;
 using SampleScene.Presentation;
 
 namespace SampleScene.Run.Tests;
@@ -119,7 +118,7 @@ internal sealed class SceneSoundsTests
     private static PackSounds SoundsOf(PackSet packs, Mixer mixer)
     {
         var sounds = new PackSounds(packs.Lookup, mixer);
-        IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
+        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith;
         var load = ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), sounds.Load);
         Assert.That(load.Ok, Is.True, Faults(load));
@@ -128,7 +127,7 @@ internal sealed class SceneSoundsTests
 
     private static ContentLoad Load(PackSet packs, SceneSounds sounds)
     {
-        IModule[] modules = [new EngineDefsModule(), new SampleModule(), new SampleLookModule()];
+        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith;
         return ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), sounds.Load);
     }

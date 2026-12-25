@@ -23,6 +23,17 @@ internal static partial class Verbs
                 new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
                 new("--pictures", "folder", "Write the pictures each scenario draws of its pass into this folder."),
                 new("--only", "scenario", "Run only this full scenario name; repeat to select several scenarios."),
+                new(
+                    "--hitch-over",
+                    "microseconds",
+                    "Keep the CPU zones of every frame longer than this instead of every frame over the "
+                        + "scenario's own maximum. The hitches reported stay the scenario's own."),
+                VerbOption.Alone(
+                    "--nightly",
+                    "For a machine with no GPU of its own: time a drawn scene by its CPU frame less the wait "
+                        + "for a frame in flight, report its GPU-inclusive frames unjudged beside that, leave "
+                        + "each scenario's own time budgets unjudged, and fail every row beyond the looser "
+                        + "nightly share of this machine's own baseline."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
@@ -32,7 +43,13 @@ internal static partial class Verbs
             ],
             (options, host) => host.Machine is { } machine
                 ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
-                : BenchSuites.Bench(options, host.Output, host.Error, host.Time, BenchmarkHost.OfThisProcess)),
+                : BenchSuites.Bench(
+                    options,
+                    host.Output,
+                    host.Error,
+                    host.Time,
+                    BenchmarkHost.OfThisProcess,
+                    host.BenchScenarios)),
         new(
             "call",
             "Asks the world an econ serve is holding to do one thing and prints the JSON it answered. With "

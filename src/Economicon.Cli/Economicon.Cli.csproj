@@ -51,6 +51,13 @@
          (work/engine-audio/progress.md, T4). -->
     <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The looks and wordings the theme-switch scene changes between, as a data pack of their own. Its
+         font is the one above, linked onto the path its ID names so the bytes exist once, with the Apache-2.0
+         licence and notice that have to travel with them. -->
+    <Content Include="packs/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/syncopate/Syncopate-Regular.ttf" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/syncopate/LICENSE.txt" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/syncopate/README.md" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate-README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- For the test assembly alone: the verb's own parts - the scenario it read, the report it writes, the
@@ -141,5 +148,11 @@
          content reach a real pack wherever econ was published. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../../samples/IdleGame/IdleGame.csproj" />
+    <!-- The sample's own scene as a frame draws it, which the presentation suite's frame-load scenario draws
+         beside the three load shapes: the acceptance composes the sample rather than rebuilding it
+         (work/m4-frame-bench/goal.md, *frame-load*). The reference brings the sample's packs beside econ too,
+         which is where the scenario loads its content from. econ is not one of the headless projects the
+         presentation reference ban covers (PresentationArchitectureTests): it already holds the renderer. -->
+    <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>
 </Project>

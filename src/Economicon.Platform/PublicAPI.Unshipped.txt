@@ -1,8 +1,10 @@
 ﻿#nullable enable
 Economicon.Platform.App
 Economicon.Platform.App.Dispose() -> void
+Economicon.Platform.App.DriverDiagnostics.get -> bool
 Economicon.Platform.App.GpuBackend.get -> string?
 Economicon.Platform.App.GpuDevice.get -> string?
+const Economicon.Platform.App.DriverDiagnosticsHint = "ECONOMICON_GPU_DIAGNOSTICS" -> string!
 Economicon.Platform.PlatformException
 Economicon.Platform.SettingsFile
 Economicon.Platform.SettingsFile.Dispose() -> void

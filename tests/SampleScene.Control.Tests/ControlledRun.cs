@@ -72,6 +72,22 @@ internal sealed class ControlledRun : IDisposable
         return run;
     }
 
+    /// <summary>
+    /// Starts a run held at <paramref name="tick"/> with the development tools open over the scene, which is
+    /// the window path a developer runs: the host owns a real window, hidden because no line asked to see
+    /// one, and the tools are drawn into its frames.
+    /// </summary>
+    public static ControlledRun StartWithTheToolsOpen(string runFolder, int width, int height, long tick) =>
+        Started(
+            [
+                "--control", runFolder, "--seed", "1", "--size", $"{width}x{height}",
+                "--tick", tick.ToString(CultureInfo.InvariantCulture), "--open-the-tools",
+            ],
+            runFolder);
+
+    /// <summary>The one line of JSON the run wrote about what it drew, which it writes as it leaves.</summary>
+    public string Reported => _printed.ToString();
+
     /// <summary>Waits for a stopped run to leave and answers the code it exited with.</summary>
     public int FinishesWell()
     {
