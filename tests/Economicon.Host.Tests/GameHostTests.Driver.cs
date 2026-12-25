@@ -247,7 +247,24 @@ public partial class GameHostTests
             builder.AddSystem(new SystemDeclaration(Id, SystemPhase.Update, this));
         }
 
+        // Set while a tick of this world is running, so a test can show what read its stores read them
+        // between two ticks and never while one was changing them.
+        internal volatile bool InTick;
+
         public void Run(in SystemContext context)
+        {
+            InTick = true;
+            try
+            {
+                RunTheTick(context);
+            }
+            finally
+            {
+                InTick = false;
+            }
+        }
+
+        private void RunTheTick(in SystemContext context)
         {
             if (context.Tick != Count++)
             {
