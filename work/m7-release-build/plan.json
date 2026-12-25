@@ -21,7 +21,7 @@
         "A test packs the game and fails, naming what is missing, when the program, the runtime, a native library or a pack is not in the folder"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

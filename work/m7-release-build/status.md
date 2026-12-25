@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; starting with the Windows download and the check that it starts
+**Now:** The Windows download is packed and runs; 1 of 8 steps done
 **Health:** on-track
-**Updated:** 2026-12-25T13:15:47Z
+**Updated:** 2026-12-25T13:36:10Z

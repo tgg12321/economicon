@@ -1,0 +1,151 @@
+<Project DefaultTargets="EconomiconPack">
+  <!-- Packs a game project into a folder a player can unpack anywhere and run: the program, the .NET runtime
+       it needs, the engine's native library and the game's content packs, with release.json beside them
+       saying what was packed. Shared by the engine and every game repo built on it, as the rest of quality/
+       is (work/m7-release-build/questions.md, A1).
+
+         dotnet msbuild quality/Economicon.Pack.targets \
+           -p:EconomiconPackProject=<game project> -p:EconomiconPackSystem=win-x64 \
+           [-p:EconomiconPackFolder=<where it goes>]
+
+       A plain <Project> with no Sdk attribute, so running it imports neither Directory.Build.props nor any
+       of the settings a project of the repo gets: the only inputs are the two above.
+
+       The build is a plain self-contained folder, JIT and untrimmed, which is the only shape a C# mod
+       survives (the decision record in work/m7-release-build/progress.md, T1). -->
+
+  <PropertyGroup>
+    <!-- Read by an agent and by the CI step that uploads the build; written last, and left out of its own
+         counts so packing twice over one folder reports the same numbers. -->
+    <EconomiconPackReportFile>release.json</EconomiconPackReportFile>
+    <!-- The one file a self-contained build carries and a framework-dependent one never does, so its
+         absence means the player would need .NET installed. -->
+    <EconomiconPackRuntimeFile>System.Private.CoreLib.dll</EconomiconPackRuntimeFile>
+    <EconomiconPackConfiguration>Release</EconomiconPackConfiguration>
+  </PropertyGroup>
+
+  <!-- MSBuild has no file size and no way to write JSON, which is all this does. -->
+  <UsingTask TaskName="EconomiconPackedFolderReport" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Folder ParameterType="System.String" Required="true" />
+      <PackSystem ParameterType="System.String" Required="true" />
+      <ProgramAssembly ParameterType="System.String" Required="true" />
+      <ReportFile ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.Diagnostics" />
+      <Using Namespace="System.Globalization" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var report = Path.Combine(Folder, ReportFile);
+        long bytes = 0;
+        var files = 0;
+        foreach (var file in Directory.GetFiles(Folder, "*", SearchOption.AllDirectories))
+        {
+            if (string.Equals(file, report, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            bytes += new FileInfo(file).Length;
+            files++;
+        }
+
+        // The informational version the build stamped into the game's own assembly, which every system's
+        // build carries alike; the program beside it is a native host and carries none. Source link appends
+        // "+<commit>" to it, and the version is what a player is told, so the commit is left off.
+        var stamped = FileVersionInfo.GetVersionInfo(ProgramAssembly).ProductVersion ?? "";
+        var version = stamped.Split('+')[0];
+
+        File.WriteAllText(report, string.Format(
+            CultureInfo.InvariantCulture,
+            "{{\"system\":\"{0}\",\"version\":\"{1}\",\"files\":{2},\"bytes\":{3}}}",
+            PackSystem, version, files, bytes));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- What the system being packed for means for the files in the folder. The engine runs on Windows, Linux
+       and macOS and nothing else, so anything else is refused here rather than packed into a folder that
+       cannot start. -->
+  <Target Name="EconomiconPackSystemFiles">
+    <Error Code="ECON0006" Condition="'$(EconomiconPackSystem)' == ''"
+           Text="Set EconomiconPackSystem to the system to pack for, as win-x64, linux-x64 or osx-arm64." />
+    <PropertyGroup>
+      <EconomiconPackNativeLibrary Condition="$(EconomiconPackSystem.StartsWith('win'))">SDL3.dll</EconomiconPackNativeLibrary>
+      <EconomiconPackNativeLibrary Condition="$(EconomiconPackSystem.StartsWith('linux'))">libSDL3.so</EconomiconPackNativeLibrary>
+      <EconomiconPackNativeLibrary Condition="$(EconomiconPackSystem.StartsWith('osx'))">libSDL3.dylib</EconomiconPackNativeLibrary>
+      <EconomiconPackProgramExtension Condition="$(EconomiconPackSystem.StartsWith('win'))">.exe</EconomiconPackProgramExtension>
+    </PropertyGroup>
+    <Error Code="ECON0006" Condition="'$(EconomiconPackNativeLibrary)' == ''"
+           Text="The engine runs on Windows, Linux and macOS, and has no native library for '$(EconomiconPackSystem)', so a build packed for it could not start. Pack for win-x64, linux-x64 or osx-arm64." />
+  </Target>
+
+  <!-- Every piece a player needs, named in one message when any of them is missing: a folder that packed
+       nothing, or half of itself, says so here instead of on the player's machine. -->
+  <Target Name="EconomiconPackCheck" DependsOnTargets="EconomiconPackSystemFiles">
+    <Error Code="ECON0007" Condition="'$(EconomiconPackFolder)' == '' or '$(EconomiconPackProgram)' == ''"
+           Text="EconomiconPackCheck needs EconomiconPackFolder and EconomiconPackProgram, the folder to check and the program file it must hold." />
+    <PropertyGroup>
+      <_EconomiconPackedFolder>$([MSBuild]::EnsureTrailingSlash('$(EconomiconPackFolder)'))</_EconomiconPackedFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- A content pack is a folder with a pack.json in it, wherever a game puts its content; which packs
+           those are is the game's own business and not this step's. -->
+      <_EconomiconPackedContent Include="$(_EconomiconPackedFolder)**/pack.json" />
+      <_EconomiconPackMissing Include="the program $(EconomiconPackProgram)"
+                              Condition="!Exists('$(_EconomiconPackedFolder)$(EconomiconPackProgram)')" />
+      <_EconomiconPackMissing Include="the .NET runtime ($(EconomiconPackRuntimeFile))"
+                              Condition="!Exists('$(_EconomiconPackedFolder)$(EconomiconPackRuntimeFile)')" />
+      <_EconomiconPackMissing Include="the native library $(EconomiconPackNativeLibrary)"
+                              Condition="!Exists('$(_EconomiconPackedFolder)$(EconomiconPackNativeLibrary)')" />
+      <_EconomiconPackMissing Include="the game's content (no pack.json anywhere under the folder)"
+                              Condition="'@(_EconomiconPackedContent)' == ''" />
+    </ItemGroup>
+    <Error Code="ECON0007" Condition="'@(_EconomiconPackMissing)' != ''"
+           Text="The folder '$(_EconomiconPackedFolder)' is not a build a player could run: it is missing @(_EconomiconPackMissing, '; ')." />
+  </Target>
+
+  <Target Name="EconomiconPack" DependsOnTargets="EconomiconPackSystemFiles">
+    <Error Code="ECON0005" Condition="'$(EconomiconPackProject)' == ''"
+           Text="Set EconomiconPackProject to the game project to pack, the one whose program a player starts." />
+    <Error Code="ECON0005" Condition="!Exists('$(EconomiconPackProject)')"
+           Text="EconomiconPackProject names '$(EconomiconPackProject)', and there is no project there." />
+    <PropertyGroup>
+      <EconomiconPackFolder Condition="'$(EconomiconPackFolder)' == ''">$([MSBuild]::NormalizeDirectory('$(EconomiconPackProject)', '..', 'bin', 'pack', '$(EconomiconPackSystem)'))</EconomiconPackFolder>
+      <_EconomiconPackedFolder>$([MSBuild]::EnsureTrailingSlash('$(EconomiconPackFolder)'))</_EconomiconPackedFolder>
+      <!-- Self-contained, so the runtime is in the folder; JIT and untrimmed, so a C# mod the trimmer never
+           saw still finds every engine member it compiled against. -->
+      <_EconomiconPackProperties>Configuration=$(EconomiconPackConfiguration);RuntimeIdentifier=$(EconomiconPackSystem);SelfContained=true;PublishDir=$(_EconomiconPackedFolder)</_EconomiconPackProperties>
+    </PropertyGroup>
+
+    <!-- Restore on its own first: a publish for one system needs that system's assets, and the MSBuild task
+         cannot restore and build a project in the same call. -->
+    <MSBuild Projects="$(EconomiconPackProject)" Targets="Restore"
+             Properties="$(_EconomiconPackProperties)" />
+    <!-- The game's own assembly, which names the program the player starts and carries the version. -->
+    <MSBuild Projects="$(EconomiconPackProject)" Targets="GetTargetPath"
+             Properties="$(_EconomiconPackProperties)">
+      <Output TaskParameter="TargetOutputs" ItemName="_EconomiconPackedAssembly" />
+    </MSBuild>
+    <PropertyGroup>
+      <EconomiconPackProgram>@(_EconomiconPackedAssembly->'%(Filename)')$(EconomiconPackProgramExtension)</EconomiconPackProgram>
+      <_EconomiconPackedAssemblyFile>$(_EconomiconPackedFolder)@(_EconomiconPackedAssembly->'%(Filename)').dll</_EconomiconPackedAssemblyFile>
+    </PropertyGroup>
+
+    <MSBuild Projects="$(EconomiconPackProject)" Targets="Publish"
+             Properties="$(_EconomiconPackProperties)" />
+
+    <!-- Through this file again rather than CallTarget, so the check reads the properties it is handed and
+         nothing the publish happened to leave behind. -->
+    <MSBuild Projects="$(MSBuildThisFileFullPath)" Targets="EconomiconPackCheck"
+             Properties="EconomiconPackFolder=$(EconomiconPackFolder);EconomiconPackSystem=$(EconomiconPackSystem);EconomiconPackProgram=$(EconomiconPackProgram)" />
+
+    <EconomiconPackedFolderReport Folder="$(_EconomiconPackedFolder)" PackSystem="$(EconomiconPackSystem)"
+                                  ProgramAssembly="$(_EconomiconPackedAssemblyFile)"
+                                  ReportFile="$(EconomiconPackReportFile)" />
+    <Message Importance="high"
+             Text="Packed $(EconomiconPackProgram) for $(EconomiconPackSystem) into $(_EconomiconPackedFolder)" />
+  </Target>
+</Project>
