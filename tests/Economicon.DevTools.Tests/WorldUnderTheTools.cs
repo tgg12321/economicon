@@ -53,6 +53,10 @@ internal sealed class WorldUnderTheTools : IDisposable
     private readonly GameHost _host;
     private readonly World _world;
 
+    // The six UI control methods over the tools, built on the first ask: a fixture nobody drives that way
+    // serves no frame, so the frames the allocation tests here measure cost what a game's own frame costs.
+    private ToolsDrivenByWidgetId? _driven;
+
     private WorldUnderTheTools(
         bool answersQueries = true, bool plotting = false, int extraSystems = 0, params string[] mods)
     {
@@ -159,8 +163,17 @@ internal sealed class WorldUnderTheTools : IDisposable
             this.Screen.ClickAndGiveWhatIsBound(id, atMilliseconds: 0),
             Is.EqualTo(InputRefusal.None),
             id);
-        // At least one frame, whether or not the run was asked anything: a click the tools refused on the
-        // spot has its reason written into their widgets by the same refresh an answer is.
+        this.FramesUntilTheRunHasAnswered();
+    }
+
+    /// <summary>
+    /// Draws frames until the run has answered whatever the last click asked it for, which is what a game's
+    /// own frames do while a developer waits. At least one frame, whether or not the run was asked anything:
+    /// a click the tools refused on the spot has its reason written into their widgets by the same refresh
+    /// an answer is.
+    /// </summary>
+    internal void FramesUntilTheRunHasAnswered()
+    {
         for (var frame = 0; frame < 1_000; frame++)
         {
             var waiting = this.Queries.Waiting;
@@ -323,11 +336,26 @@ internal sealed class WorldUnderTheTools : IDisposable
     {
         _ = this.Screen.Refresh(_host.Tick);
         this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
+        _driven?.ServeTheFrame();
         _host.NextFrame(default);
+    }
+
+    /// <summary>
+    /// Asks one of the UI control methods about these tools and answers the JSON it wrote, which is how an
+    /// agent reads and drives them with no window: the first ask wires the methods up over this fixture's
+    /// own frames.
+    /// </summary>
+    /// <param name="method">The method's name, as <c>econ call</c> spells it.</param>
+    /// <param name="arguments">The arguments object's JSON, or null where the method takes none.</param>
+    internal string AskByWidgetId(string method, string? arguments = null)
+    {
+        _driven ??= new ToolsDrivenByWidgetId(this.Screen, this.Frame);
+        return _driven.Ask(method, arguments);
     }
 
     public void Dispose()
     {
+        _driven?.Dispose();
         _host?.Dispose();
         _jobs.Dispose();
         _metrics.Dispose();

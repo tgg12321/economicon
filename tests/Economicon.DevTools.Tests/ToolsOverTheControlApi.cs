@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text;
-using System.Text.Json;
 using Economicon.Core;
-using Economicon.DrivenHost;
-using Economicon.UI;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.DevTools.Tests;
 
 /// <summary>
-/// The tools wired up the way a game's program wires any screen it serves: their own tree behind a
-/// <see cref="ScreenReads"/>, the six UI control methods built over it, and a frame loop that lays the tools
-/// out and serves one frame per turn. Nothing here reaches into the tools: every step is a control request by
-/// widget ID and every answer is read back out of the tree as JSON, which is how an agent drives them with no
-/// graphics at all (work/m5-devtools-console/goal.md, <i>Driven by widget ID</i>).
+/// The tools over a host of counted ticks, with the six UI control methods over them
+/// (<see cref="ToolsDrivenByWidgetId"/>) and a frame loop that lays them out and serves one frame per turn.
+/// Nothing here reaches into the tools: every step is a control request by widget ID and every answer is read
+/// back out of the tree as JSON, which is how an agent drives them with no graphics at all
+/// (work/m5-devtools-console/goal.md, <i>Driven by widget ID</i>).
 /// </summary>
 internal sealed class ToolsOverTheControlApi : IDisposable
 {
@@ -27,13 +23,8 @@ internal sealed class ToolsOverTheControlApi : IDisposable
 
     private readonly JsonLinesLog _log;
     private readonly Economicon.Host.GameHost _host;
-    private readonly ScreenReads _reads = new();
-    private readonly IReadOnlyList<(string Name, ControlMethod Method)> _methods;
-    private readonly MemoryStream _written = new();
     private readonly TimeControls _time;
-
-    private long _milliseconds;
-    private long _frame;
+    private readonly ToolsDrivenByWidgetId _driven;
 
     private ToolsOverTheControlApi(
         JsonLinesLog log,
@@ -52,11 +43,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
             loaded.Screens, loaded.Themes, _time, console.Run, tunables.Change, new StateQueries(host));
         this.Screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
         this.Screen.Tree.LayOut(PanelWidth, PanelHeight);
-        _methods = ScreenControl.MethodsFor(
-            () => this.Screen.IsOpen ? _reads : null,
-            () => ++_milliseconds,
-            this.DrawAFrame,
-            (_, id, at) => this.Screen.ClickAndGiveWhatIsBound(id, at));
+        _driven = new ToolsDrivenByWidgetId(this.Screen, this.DrawAFrame);
     }
 
     /// <summary>
@@ -111,18 +98,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
     /// </summary>
     /// <param name="method">The method's name, as <c>econ call</c> spells it.</param>
     /// <param name="arguments">The arguments object's JSON, or null where the method takes none.</param>
-    internal string Ask(string method, string? arguments = null)
-    {
-        var found = _methods.Single(entry => string.Equals(entry.Name, method, StringComparison.Ordinal));
-        _written.SetLength(0);
-        var writer = new Utf8JsonWriter(_written);
-        found.Method(
-            new ControlRequest(
-                method, default, arguments is null ? default : Encoding.UTF8.GetBytes(arguments)),
-            writer);
-        writer.Flush();
-        return Encoding.UTF8.GetString(_written.GetBuffer(), 0, (int)_written.Length);
-    }
+    internal string Ask(string method, string? arguments = null) => _driven.Ask(method, arguments);
 
     /// <summary>
     /// Draws frames until the run has answered the time control the last click queued, which is what a client
@@ -159,8 +135,7 @@ internal sealed class ToolsOverTheControlApi : IDisposable
 
     public void Dispose()
     {
-        _reads.Dispose();
-        _written.Dispose();
+        _driven.Dispose();
         _host.Dispose();
         _log.Dispose();
     }
@@ -175,6 +150,6 @@ internal sealed class ToolsOverTheControlApi : IDisposable
         this.Screen.ListTheTunables(this.Tunables.Listing);
         _ = this.Screen.Refresh(_host.Tick);
         this.Screen.Tree.LayOut(PanelWidth, PanelHeight);
-        _reads.ServeTheFrame(this.Screen.Tree, ++_frame);
+        _driven.ServeTheFrame();
     }
 }
