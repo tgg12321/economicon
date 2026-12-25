@@ -2,6 +2,7 @@
 
 using Economicon.Content;
 using Economicon.Core;
+using Economicon.Sim;
 using Economicon.Testing;
 using Economicon.UI;
 using Microsoft.Extensions.Logging;
@@ -70,7 +71,7 @@ internal sealed class SampleScreenFrameAllocationTests
             SampleScreenRun.PixelSize,
             SampleScreenModule.DefaultLines,
             SampleScreenModule.DefaultEntries,
-            Economicon.Sim.PublicationHandover<PublishedLine>.MinimumBufferCount,
+            PublicationHandover<PublishedLine>.MinimumBufferCount,
             () => Assert.Fail("The screen ordered a step from a test that wired none."));
         _entries = new PublishedEntry[SampleScreenModule.DefaultEntries];
         for (var row = 0; row < _entries.Length; row++)

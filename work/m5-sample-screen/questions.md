@@ -54,3 +54,28 @@ by measurement inside T7 (its first acceptance criterion) so software rendering 
 
 **To change it later:** a different comparison would mean re-cutting every committed reference on all three
 systems and rewriting the comparison helper; the pictures themselves would still be usable.
+
+## A3 (T4, 2026-12-24): Owner review: the big table reads a second set of data the simulation publishes
+
+**Question:** The screen's big table needs ten thousand rows of four columns, and the list beside it shows one
+column of sixteen. Should one set of simulated data feed both, or should the table have a set of its own?
+
+**Options:**
+- *A set of its own, in a table store, published on its own.* A bound list shows a row type whose fields are
+  its columns, so one row type cannot be both the list's one column and the table's four. A store rather than
+  entities because the set is dense, fixed in size and never spawns or is removed, which is what a table store
+  is for; the world's live entity ids stay at the sixteen the lines need. It costs a second publication, a
+  second view the program opens, and a second subscribe and unsubscribe.
+- *Grow the lines' set to ten thousand rows of four columns and bind both widgets to it.* One publication and
+  one subscription, but the list would then show ten thousand rows, which is not the list goal.md describes,
+  and the list's own tests would be rewritten around a row type it shows one field of.
+- *Let the table work its rows out from the row number instead of reading a publication.* The cheapest of all
+  and the table already reads cells on demand, but the rows would not be the simulation's, which goal.md
+  settles: the screen sees only published view models.
+
+**Chosen:** a set of its own. It is the only one that keeps both widgets showing what goal.md describes, and
+reading two publications in one screen is what a real game's screen does. The measurements and the full
+reasoning are in the decision record in progress.md (T4).
+
+**To change it later:** the store, the publication and the view model's writer would change together; the
+layout file, the table and the bound list would not.

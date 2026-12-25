@@ -401,3 +401,145 @@ delegate; `ScreenView.Click` is new) and `src/Economicon.UI/PublicAPI.Unshipped.
   count.
 - Still nothing rasterizes glyphs off the frame thread, so the screen draws its boxes and no text (T1's
   follow-up, due in T7).
+
+## 2026-12-24 (T4): Ten thousand published rows in a table that scrolls and sorts
+
+**What changed**
+
+*Engine (`src/Economicon.UI`):*
+- `WidgetTree` counts two more numbers a frame can be read by: `RowsLaidOut`, the rows of every
+  row-holding widget the layout laid out again, and `RowsDrawn`, the rows the draw list it wrote holds.
+  Both are added up over whatever kind holds rows, so a mod's own kind counts too.
+- `UiFrameReport` carries them and `UiFrameReportJson` writes them as `rowsLaidOut` and `rowsDrawn`.
+
+*Sample:*
+- `SampleReading` holds the synthetic reading formula both sets of data move by; `SampleLines` keeps the
+  entity side and no longer holds a copy of it.
+- `SampleEntries` registers a table store of 10,000 rows and four columns (the row's own number, its group,
+  its reading, that reading as a share of the range). A store and not entities: the set is dense, its size is
+  fixed and nothing spawns or is removed, so a publication of it copies four spans. Two whole-number columns
+  and two fixed-point ones, so the screen's table shows both column kinds and both of a table's sorting
+  paths; many rows share a group, so sorting by that column is a sort full of ties.
+- `SampleScreenModule` registers the store, a system that numbers the rows on the first tick, a system that
+  moves their readings with the tick and the steps the lines move by (so one click on the step button moves
+  the list and the table together), and the publication `samplescreen:entries` of all four columns.
+- `SampleScreenView` reads that publication too, as a second `IPublicationWriter`, into a second bound list
+  `Entries` of `PublishedEntry`. `ScreenView` gains `EntryHandover`, `ShowEntries`, `ShownEntryTick` and a
+  subscribe and unsubscribe per publication, because a host opens one view per publication and each view owns
+  its own subscription.
+- The layout file declares `samplescreen:entries`, a table of four named columns bound to `Entries`, beside
+  the list in the first tab, which became a row so both are on show at once.
+- `SampleScreen.Run` opens the entries' view before the lines' one, so the rows of this frame's publication
+  are in the view model before the frame that lays the screen out reads them, and its report gained a `ui`
+  object: the engine's own interface frame report, written whole.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 108.4s` (build, fast tests, guard scan).
+- Engine: `UiFrameRowsTests` (5), written red first - all five failed on `WidgetTree` having no such
+  members. A screen whose table holds 10,000 rows counts 60 laid out and 60 drawn in an area 60 rows high,
+  none laid out on a frame that changed nothing, and 60 drawn on that same frame.
+- Sample: `SampleScreenTableTests` (7). The acceptance ones are
+  `Tree_TheSampleScreensTable_HoldsFourColumnsTenThousandRowsAndTheNextRowToAskFor` (kind `engine:table`, a
+  row total of 10,000, the 15 rows on show, `next` at 15, four cells a row),
+  `ScrollBy_TheTableById_MovesItsFirstVisibleRowInTheNextTree`,
+  `SortBy_TheGroupColumnsHeaderById_ShowsTheFirstGroupsRowsFirstInTheNextTree`,
+  `SortBy_TheSameHeaderASecondTime_TurnsTheOrderRoundInTheNextTree` and
+  `RowsLaidOut_AFrameOfTheScreen_CountsOnlyTheRowsTheTableShows` (31 of 10,016).
+  `StateQuery_TheEntriesStore_ReadsTheNumberOfTheFirstRowAndOfTheLast` reads the store itself through
+  `WorldStateJson`, which is what `econ inspect` and the control API answer with.
+- `SampleScreenFrameAllocationTests.Frame_WhileTheTableScrollsSortsAndTakesChangedRows_AllocatesNothing`:
+  0 bytes over 8 measured frames at 960x540 after 16 warm-up frames, each frame taking a publication whose
+  every one of 10,000 rows moved, turning the wheel and sorting by the next column round. Checked against a
+  probe: with one `new object()` added to `ScreenView.ShowEntries` the test reads 192 bytes and turns red.
+  The wheel and the header press are checked to be accepted before the measured runs, so a frame whose input
+  was refused cannot pass as a frame that allocated nothing.
+
+**Looked at, not only tested** (CLAUDE.md, *Agents must be able to see everything*):
+- `econ content validate samples/SampleScreenPack/pack` exits 0 with `no faults` and names the new lines:
+  `shows[1].name text Entries at samplescreen defs/screens.json:15` and `samplescreen:entries engine:widget
+  slot 1 ... binding text Entries` at lines 136 and 142.
+- `SampleScreen.Run --capture ... --size 1920x1080 --tick 3` exits 0 and reports `widgets: 14` (was 13),
+  `publicationTick: 3` for both `samplescreen:entries` and `samplescreen:lines`, 102 sprites in the interface
+  pass (was 23), and the new `ui` object: `rowsLaidOut: 31`, `rowsDrawn: 31`, `widgetsLaidOut: 2`. Thirty-one
+  is the table's 15 visible rows and the list's 16, out of 10,016 rows the two publications hold. The picture
+  shows the list on the left and the table's header strip and rows filling the rest of the first tab. Still
+  no glyphs: nothing rasterizes text yet, which is T7's.
+
+### Decision: how the 10,000 rows reach the screen (T4, 2026-12-24)
+
+**Question:** The table's rows change every tick. Does the simulation publish every row at every tick, publish
+only the rows that changed, or publish nothing and let the view model generate the rows the table asks for?
+
+**Options:**
+- *Every row at every publication.* The publication copies four spans of 10,000 values at each tick boundary
+  on the simulation thread; the frame takes that copy into the bound list, which compares it field by field
+  against what it held and reports the rows that moved. Measured here (AMD Ryzen 9 9950X3D, Release, this
+  checkout): a tick of a world publishing the whole set costs 42.1 µs against 0.7 µs for the same world with
+  one row, so the whole set costs about 41 µs of a tick, and the tick is 62.5 ms at the sample's 16 ticks a
+  second. On the frame side the take costs 22.0 µs for 10,000 rows whose every value moved, against a frame
+  of 6.9 ms at 144 fps, and it happens once a publication (16 a second) and not once a frame. The frame
+  report says 31 rows were laid out and drawn of the 10,016 the two publications hold, and the frame
+  allocates 0 bytes.
+- *Only the rows that changed.* Would need a mechanism the engine does not have: a publication copies whole
+  columns (`PublicationDeclaration`), and the change detection this repo does have is on the reader's side
+  (`RowsOf.Take` and `RowSource.ReportChanged`), which already keeps a table from rebuilding the text of a row
+  that stood still. It would save part of the 41 µs a tick and part of the 22 µs a take, neither of which is
+  near a budget, and it would buy that with a new engine mechanism, a second way for a publication to arrive
+  and a reader that has to hold rows the newest publication did not carry.
+- *A row generation the view model reads on demand.* The table reads cells by row and column
+  (`RowSource`), so a source could work a cell out from the row number and the tick and copy nothing at all:
+  the cheapest of the three. It would also mean the rows on the screen are not the simulation's. goal.md
+  settles that: *the sim side is tier L modules like any game's; the screen sees only published view models*.
+  A sample whose table invents its own rows would prove nothing about a game's table.
+
+**Sources:** read this session - `src/Economicon.Sim/PublicationDeclaration.cs` (whole columns, no deltas),
+`src/Economicon.Sim/IPublicationWriter{T}.cs` (one call per column, never per row),
+`src/Economicon.UI/RowsOf.cs` and `RowSource.cs` (the take, the field-by-field comparison and the per-row
+change counts), `src/Economicon.UI/TableWidget.cs:255-290` and `src/Economicon.UI/RowOrder.cs` (only the rows
+the area shows are laid out, and the sort is a hand-written merge sort over reused buffers). Measurements: the
+timings above, taken with a throwaway fixture in `tests/SampleScreen.Run.Tests` run in Release over 200 ticks
+and 200 takes after 50 warm-up runs, and removed again; and the allocation test and frame report that stayed.
+
+**Chosen:** the first. The cost it pays is tens of microseconds on a thread that has milliseconds to spare,
+and on the frame side a take that happens once a publication and still leaves the frame at 0 bytes. What it
+buys is that every row on the screen is a row the simulation published, which is the thing this sample exists
+to show, with no engine mechanism added.
+
+**To change it later:** the store, the publication and the view model's writer would change together; the
+layout file, the table and the bound list would not. The reader's own change detection is already in place,
+so a delta publication would be an engine change and not a sample one.
+
+**Routine choices**, one line each:
+- *A table store for the entries, against entities with components as the lines use.* Chose the store because
+  the set is dense, fixed and never spawns or is removed, which is what a table store is for
+  (`ModuleBuilder.AddTableStore`), and it keeps the world's live entity ids at the sixteen the lines need.
+- *A second publication rather than growing the lines' one.* Chose it because a list shows a one-column
+  source and the table needs four, so one row type cannot serve both; it also shows the sample reading two
+  publications, which is what a real screen does.
+- *A subscribe and an unsubscribe per publication rather than one call for both.* Chose it because the host
+  opens one view per publication and each view is handed its own subscribe and unsubscribe; one call for both
+  would have meant a no-op pair on the second view.
+- *The entries' view is opened before the lines' one.* Chose it because views are drawn in the order they
+  were opened and the lines' view is the one that lays the screen out, so this frame's entries are in the
+  view model before that layout reads them rather than a frame late.
+- *The first tab became a row holding the list and the table.* Chose it over a third tab because a table in a
+  tab nobody chose is laid out and drawn no more than any other hidden widget, and the frame report and the
+  allocation test are both about a table on show.
+
+**Notes for review the change added**, with the reason for each:
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `WidgetTree.RowsLaidOut`, `WidgetTree.RowsDrawn` and
+  `UiFrameReport`'s two new members, which is what the frame report shows a table's per-frame cost through.
+- `samples/SampleScreen.Presentation/PublicAPI.*.txt`: `PublishedEntry`, `ScreenView.EntryHandover`,
+  `ShowEntries`, `ShownEntryTick`, the per-publication subscribe and unsubscribe, and the constructor's new
+  entry count.
+- `tests/SampleScreen.Run.Tests/SampleScreen.Run.Tests.csproj`: `ConcurrentGarbageCollection` off and a
+  reference to `Economicon.Testing`, both needed by the allocation test, as the engine's own allocation test
+  projects already ask.
+
+**Follow-ups noticed** (not tasks: no *Done when* item is unmet without them):
+- The table's rows and its cells take their colours from the same neutral style, so a picture of it shows one
+  flat surface until a theme gives them apart. T8 patches the theme and is where that will show.
+- `SampleScreenRun` holds the table's column count, row height and the screen's height as constants beside
+  the layout file's own; a layout file a mod grows past them would need the draw list sized from the tree
+  rather than from constants. The numbers are counted against the whole screen, so only a taller screen
+  could reach them.

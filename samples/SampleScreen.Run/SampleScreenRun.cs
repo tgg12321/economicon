@@ -57,13 +57,20 @@ internal static class SampleScreenRun
     // and the box of what an input method is composing, which is the most any kind writes.
     private const int MostQuadsAWidgetWrites = 4;
 
-    // The table's own shape as the layout file writes it: four columns, each with a header.
+    // The table's own shape as the layout file writes it: four columns, each with a header, and rows this
+    // tall.
     private const int TableColumns = 4;
+
+    private const int TableRowHeight = 56;
+
+    // How tall the screen is written, in the logical units the layout file uses, which every supported size
+    // is a whole scale of.
+    private const int ScreenHeight = 1080;
 
     // The most rows the table can lay out: as many as the whole screen holds at the table's row height, plus
     // the part-row at each end. Counted against the screen and not against the table's own box, so a mod
     // that makes the table taller (T8) needs no new number here.
-    private const int MostTableRowsLaidOut = (1080 / 56) + 2;
+    private const int MostTableRowsLaidOut = (ScreenHeight / TableRowHeight) + 2;
 
     /// <summary>
     /// The bound action a click on the screen's step button gives, which the host maps to the sample's one

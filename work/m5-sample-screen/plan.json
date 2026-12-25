@@ -59,7 +59,7 @@
         "A warmed frame of the screen at reduced size allocates exactly 0 bytes on the frame thread while the table scrolls, sorts and takes a publication whose rows changed, measured with the engine's allocation helper, in a fast test."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
