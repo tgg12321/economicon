@@ -1931,3 +1931,18 @@ for the T12 session rather than half-resolved here; the working tree is clean.
 
 **Next:** a `work-task` session takes T12 (merge `origin/main` first, resolve to the engine's single screen-
 opening mechanism, then set `ScreenInput` for the shown window), and `finish-goal` runs again from step 1.
+
+## 2026-12-25 - Orchestrator: T12 starts by merging `origin/main`
+
+- `m7-idle-game` is on main. Merge `origin/main` first, in one commit, before T12's own work. 13 files conflict; most
+  are the two ways a button opens a screen (`ButtonType`, `ButtonWidget`, `PackWidget`, `ScreenLibrary.Load`,
+  `ScreenLibrary.Names`, `WidgetDef`, `WidgetTree.Drawing`, `WidgetType`, the public API file). **Keep main's design**
+  (`opens` as the idle game's packs use it) and move this goal's packs and code to it; keep of ours only what main
+  cannot do and a *Done when* item needs, and say so here.
+- `ci.yml`: both sides' steps stay. `CaptureClockTests`: main made its waits a minute long; keep that and this goal's
+  own changes. `PresentationArchitectureTests`: both sides' lines stay.
+- The window's mouse, keys and typing go through main's `src/Economicon.UI/ScreenInput.cs`, the way
+  `samples/IdleGame.Run` sets it as its input step. The by-hand tests inject at pixels, never by widget ID, and go red
+  when that connection is cut.
+- On main since: a closing renderer waits for meshes in preparation, builds are capped at eight helpers, and a text that
+  gains a character takes no memory in a frame.
