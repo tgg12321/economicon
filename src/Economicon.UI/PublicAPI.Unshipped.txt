@@ -897,6 +897,9 @@ Economicon.UI.RowsOf<TRow>.RowsCompared.get -> int
 Economicon.UI.RowsOf<TRow>.RowsOf() -> void
 Economicon.UI.RowsOf<TRow>.Take(System.ReadOnlySpan<TRow> rows) -> void
 Economicon.UI.ScreenBindings
+Economicon.UI.ScreenBindings.Clicked(Economicon.UI.WidgetTree! tree, int widget) -> bool
+Economicon.UI.ScreenBindings.Refresh(long tick) -> int
+Economicon.UI.ScreenBindings.Reword() -> int
 Economicon.UI.ScreenBindings.View.get -> Economicon.Core.NamespacedId
 Economicon.UI.ScreenCopy
 Economicon.UI.ScreenCopy.CellOf(int at, int row, int column) -> System.ReadOnlySpan<char>
@@ -1088,10 +1091,10 @@ Economicon.UI.TableWidget.SortBy(int column, Economicon.UI.SortDirection directi
 Economicon.UI.TableWidget.SortedColumn.get -> int
 Economicon.UI.TableWidget.SortedDirection.get -> Economicon.UI.SortDirection
 Economicon.UI.TableWidget.SortedRows.get -> System.ReadOnlySpan<int>
-Economicon.UI.TableWidget.TheTopmostRowShown(Economicon.UI.WidgetTree! tree) -> (int Row, Economicon.UI.LaidOutRect Pixels)
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize, System.ReadOnlySpan<string!> headers) -> void
 Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
+Economicon.UI.TableWidget.TheTopmostRowShown(Economicon.UI.WidgetTree! tree) -> (int Row, Economicon.UI.LaidOutRect Pixels)
 Economicon.UI.TableWidget.WasRebuilt(Economicon.UI.LaidOutCell cell) -> bool
 Economicon.UI.TabsWidget
 Economicon.UI.TabsWidget.Chosen.get -> int

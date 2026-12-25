@@ -165,6 +165,36 @@ public class ScreenLookTests
             "and the other language's wording once that language is in use, as a code-built screen rewords");
     }
 
+    /// <summary>
+    /// A mod's screens hand a game their <see cref="ScreenBindings"/> and no view model type of their own
+    /// (<c>IPackScreens.Bindings</c>), so a game switching the language has to reword such a screen through
+    /// that same handle.
+    /// </summary>
+    [Test]
+    public void Reword_AScreenDrivenThroughItsBindingsAlone_SaysTheNewLanguagesWording()
+    {
+        using var folder = TestFolder.Create();
+        using var log = TextPacks.Log();
+        var themes = new ThemeLibrary();
+        var texts = TextPacks.Library(log);
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var load = ScreenPacks.WrittenWithTheLook(screens, themes, texts, folder, AStyledScreen, TheLook);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        var bindings = Bound(new WarmthView(), texts, out _);
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, bindings);
+        var written = tree.StateOf<TextWidget>(tree.ChildOf(WidgetTree.Root, 0));
+
+        texts.Choose("fr");
+        var reworded = bindings.Reword();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reworded, Is.EqualTo(1));
+            Assert.That(written.Text, Is.EqualTo("Relevés"));
+        });
+    }
+
     [Test]
     public void Load_AWidgetNamingAStyleClassAndATextNothingDeclares_ReportsBothOfThemInOneRun()
     {
