@@ -1716,6 +1716,7 @@ Economicon.UI.ScreenLibrary.Load(System.Collections.Immutable.ImmutableArray<Eco
 Economicon.UI.ScreenLibrary.Open(Economicon.UI.WidgetTree! tree, Economicon.Core.NamespacedId screen, Economicon.UI.IFontFace! face, int pixelSize, Economicon.UI.ScreenBindings? bindings = null) -> void
 Economicon.UI.ScreenLibrary.ScreenLibrary(Economicon.UI.WidgetTypes! types, Economicon.UI.ViewModelTypes! views) -> void
 Economicon.UI.ScreenLibrary.Screens.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackScreen!>
+Economicon.UI.ScreenLibrary.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.SeriesDef
 Economicon.UI.SeriesDef.<Clone>$() -> Economicon.UI.SeriesDef!
 Economicon.UI.SeriesDef.Binding.get -> string?

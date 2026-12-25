@@ -954,3 +954,107 @@ a paced run readable, and the engine already judges CPU work that way everywhere
 - The capture keeps the first 16 hitches of a run and then only counts. A run that wants the latest ones
   would need a ring, which moves what a reader is looking at while frames draw.
 - A frame that threw is not judged, so a crashing frame is not a hitch. The run is ending anyway.
+
+## 2026-12-25 - T9: a mod's own panel in the tools, and a warmed frame with every tool open at nothing
+
+**What changed.**
+- `src/Economicon.UI/ScreenLibrary.cs`: `Types`, the widget kinds a library reads its screens against, is
+  public now. A widget carries the kind its load resolved against that registry, so a tree a screen is opened
+  into has to be built over the very same registry.
+- `src/Economicon.DevTools/ToolsScreen.cs`: the tools' widget tree is built over `screens.Types` rather than
+  over the engine's kinds alone. This is what lets a mod's own widget kind live in the tools' screen; before
+  it, opening a screen holding one threw `kind ('14') must be less than '14'`.
+- `testmods/packs/testpack-devtools-mod-panel/` (new): the stand-in mod's own panel. It declares a column, a
+  heading and a warmth bar on the tools' own screen, narrows the tool it sits beside with a patch to make
+  room, and writes the bar under the def type the mod's own assembly declares. Data only; the code it names
+  is the widget kind and def type `TestMod.Presentation` already registers through the engine's public
+  registries (`WidgetTypes.Register`, `DefTypeRegistry.Add`).
+- `testmods/packs/testpack-devtools-restyle-mod/`: three more patch files, one per tool, so the data mod now
+  rewords the inspector's, the plots' and the profiler's headings as it already reworded the console's.
+- Test fixtures: `LoadedTools.ReadWith` and `ToolsOverTheControlApi.OpenWith` take a load's widget kinds and
+  one more def-type module, which is what a game's program hands in for any mod.
+  `ToolsDrivenByWidgetId` (new) holds the six UI control methods over a tools screen; `ToolsOverTheControlApi`
+  was rewritten onto it and `WorldUnderTheTools` gained the same surface (`AskByWidgetId`), so the inspector,
+  the plots and the profiler are driven by widget ID over a real world.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 158.0s` (build 12.6s, fast tests 132.4s,
+guard scan 12.6s). New and reworked tests, all in `Economicon.DevTools.Tests` unless said otherwise:
+- `TheTools_WithTheModsOwnPackLoaded_HoldItsPanelBesideTheirOwnToolsWithItsOwnWidgetKind`: the panel, its
+  heading and its warmth bar are in the tree under the mod's own IDs, beside the engine's profiler column,
+  the bar's kind is `testmod:warmth-bar` and its `warmest` is the 20 the mod's pack wrote.
+- `TheModsOwnWidget_ClickedByWidgetId_AnswersTheClickAndShowsTheWarmthItTookFromIt`: a click by widget ID is
+  answered by the mod's own kind and the warmth it left is read off the tree.
+- `TheTools_OverAWorldTheModRegisteredInto_ShowItsStoreMetricViewAndSystemInOneRun`: one run of the tools
+  shows `testmod:stock`, `testmod:crates`, `testmod:catalogue` with its title, and `testmod:delivery` under
+  `testmod:stockroom`.
+- `TheThreeTools_DrivenByWidgetIdWithNoGraphics_ShowAStoresPageAPlotsPointsAndTheSystems`: one test types,
+  clicks and reads over the control methods and finds eleven widgets of the three tools in the tree by ID,
+  with the store's page, the plot's points and the systems in them.
+- `AFrameWithEveryToolOpen_AfterItIsWarm_AllocatesNothingOnEitherThreadOfTheFrame`: 0 bytes on the frame
+  thread over 200 frames after 40 warm-up frames, with the inspector on the second page of a 1,000,000-row
+  store, 32 plots filling and the profiler listing the systems of a world of 200.
+- `TheTree_WithTheDataModLoaded_ShowsEachToolsHeadingTheModReworded` and
+  `Open_WithTheDataModLoaded_DrawsEachToolsHeadingInTheInkTheModPatchedIntoTheTheme`: four cases each, one
+  per tool, both the mod's wording and ink and the tools' own.
+- `ContentValidateLayoutPackTests` (`Economicon.Cli.Tests`), `CommittedPackTests` and `TestPackNamesTests`
+  (`Economicon.Quality.Tests`): the new pack is in each list those tests hold against disk.
+- `dotnet test tests/SampleScene.Control.Tests --filter "FullyQualifiedName~Tools"`: `Passed! 5`, so the
+  sample's own program still opens the tools over the tree built the new way.
+
+**Looked at, not only tested.**
+- `econ content validate packs/economicon.devtools testmods/packs/testpack-devtools-mod-panel --json`: exit
+  1 with one fault, `unknown-def-type` on `defs/panel.json` line 21 naming `testmod:warmth-bar-widget` - the
+  right answer for a tool that runs no game and so loads no mod code, the same as the mod's own screen pack
+  gets. The load order shows `testmod.devtools` with reason `follows-dependency`, following
+  `economicon.devtools`.
+- The panel read off the tools' own tree: `testmod.devtools:panel` at x 2360, 200 by 680, holding
+  `testmod.devtools:heading` ("Workshop floor") and `testmod.devtools:warmth`, kind `testmod:warmth-bar`,
+  state `{"warmth":0,"warmest":20}` - to the right of the engine's four tools, which end at 2360 because the
+  mod's own patch narrowed the console strip from 880 to 680.
+
+### Decision: how a mod's presentation side adds a panel to the tools (T9, 2026-12-25)
+**Options:**
+- **A call of the tools' own**, where a mod hands in a panel and something to refresh it every frame. One
+  caller, a new per-frame seam to hold at zero bytes, and an engine type that has to know what a panel is.
+  The code-quality rule bans an extension point with one caller, and the moddability rule says moddability
+  comes from the registries that already exist rather than from new hooks.
+- **The path every other screen part takes**: the mod declares its panel in its own pack, on the tools' own
+  screen, under a widget kind and a def type it registers through the engine's public registries, and the
+  game's program hands those registries to the load as it does for any mod. The tools' own screen is already
+  data of `economicon.devtools` and a widget is a def that names its screen and its holder
+  (`packs/economicon.devtools/defs/tools.json`), so a mod needs nothing new to reach it - except that the
+  tools built their tree over the engine's kinds alone.
+
+**Sources:** `.claude/rules/moddability.md` (*Not a licence for hooks*), `.claude/rules/code-quality.md`
+(*Write less*), and the engine's own code read in this session: `src/Economicon.UI/ScreenLibrary.cs:88-170`
+(a widget is added to the tree under the kind its load resolved) and `src/Economicon.UI/WidgetTree.cs:131-153`
+(a tree resolves a kind through the registry it was built over). The experiment that settled it: the mod's
+pack loaded against a tools screen whose tree held the engine's kinds alone threw
+`ArgumentOutOfRangeException: kind ('14') must be less than '14'`, and the one-line change made the panel
+appear and answer clicks.
+
+**Chosen:** the second, with the one-line fix. It is additive on the engine (one public property), it fixes a
+fault rather than working around one, and it leaves the first option open to be added later without taking it
+away.
+
+**Also changed, with reasons.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `ScreenLibrary.Types` added, nothing removed. It is what a
+  caller needs to build a tree a screen of that library can be opened into.
+- `tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj`: a reference to
+  `testmods/TestMod.Presentation`, whose widget kinds the mod's panel is built of. The project already
+  referenced the mod's simulation side for the same reason; the engine's own `src/` names neither.
+- Four tests of `RestyledToolsTests` show under "Notes for review" as removed or renamed. They were merged
+  into the two `[TestCase]`-driven tests above, one case per tool: the tests rule asks for a case on an
+  existing test before a near-duplicate, and the task is exactly that every tool is restyled the way the
+  console is. Nothing they asserted was dropped - each of the four assertions is now a case of four.
+
+**Follow-ups (not tasks).**
+- `src/Economicon.Cli/ScreenOpenUnderLoad.cs:125-126` builds its screen library and its tree over two
+  separate `WidgetTypes`. Both hold the engine's kinds in the same order, so the indices match today and the
+  benchmark loads no mod; it is the same foot-gun the tools had, and `new WidgetTree(_screens.Types)` would
+  close it.
+- A page of a metric series costs the thread that writes it 4,560 bytes (A19). Making a state answer cost
+  nothing means writing the JSON without the per-answer objects the writer takes.
+- The mod's panel makes room for itself by patching the width of the tool beside it, because the tools' own
+  four fill their strip. A screen that let a panel be added without a patch would need the strip to lay its
+  children out by share rather than by pixels.

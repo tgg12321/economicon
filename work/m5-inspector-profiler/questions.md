@@ -298,3 +298,42 @@ the frame's judged work: the picture is begun inside that zone, so the block is 
 
 **To change it later:** the capture would stop subtracting; the field stays in the answer either way, so no
 reader would have to change.
+
+## A18 (T9, 2026-12-25): A mod adds a panel to the tools in its own pack, through the registries it already has
+
+**Question:** How does a mod's presentation side add a panel of its own to the engine's development tools?
+
+**Options:** a call of the tools' own, where a mod hands in a panel and something to refresh it each frame,
+which is a new extension point with one caller and a new per-frame seam to keep allocation-free; or the path
+every other screen part already takes - the mod declares its panel's widgets in its own pack, on the tools'
+own screen, under a widget kind and a def type it registers through the engine's public registries, and the
+game's program hands those registries to the load as it does for any mod.
+
+**Chosen:** the second. It needed one additive public member on the engine (`ScreenLibrary.Types`) and one
+line in the tools (their widget tree is now built over the library's own widget kinds, not the engine's
+alone), and it also fixes a real fault: a tree whose kinds were another registry's would read a mod's kind
+as another kind or as none. Nothing in the engine names the mod, and the panel is restyled, patched and
+removed by a data mod exactly as the engine's own tools are.
+
+**To change it later:** a call of the tools' own could be added beside this without taking it away; a mod
+written against this path would go on working.
+
+## A19 (T9, 2026-12-25): Owner review: The frame is held at nothing; the answer it asks for is bounded
+
+**Question:** The task asks for 0 bytes "on every thread of the frame" with every tool open. Which threads
+are those, and is the thread that answers the tools' queries one of them?
+
+**Options:** count the thread that draws alone, which is the one thread a frame of the tools runs on and the
+one a dropped frame comes from; or count the simulation thread too, which writes the answers the tools ask
+for and so does work a frame caused.
+
+**Chosen:** the frame itself is held at exactly 0 bytes with the inspector on a page of a million-row store,
+32 plots filling and the profiler listing 200 systems. The thread that writes the answers is not a thread of
+the frame - the frame never waits for it - and that it allocates per answer was taken on when the state query
+was built (T3 measured 451 bytes for a small query and left that cost under a kibibyte a query). Measured
+here, a page of a metric series costs that thread 4,560 bytes, three runs
+agreeing (1,073,744 bytes over 236 answers; 1,090,168 over 239; 1,062,784 over 233). The test now holds it
+under 8,192 bytes an answer, so it cannot grow quietly.
+
+**To change it later:** making an answer cost nothing means writing the state JSON without the per-answer
+objects the writer takes; the test's ceiling would come down to 0 and nothing else would change.

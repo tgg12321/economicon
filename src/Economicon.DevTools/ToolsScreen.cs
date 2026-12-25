@@ -106,6 +106,11 @@ public sealed class ToolsScreen
         ArgumentNullException.ThrowIfNull(state);
         _screens = screens;
         _themes = themes;
+
+        // Over the library's own widget kinds, not the engine's alone: a widget carries the kind its load
+        // resolved against that registry, so a mod's kind in the tools' screen is a kind of this tree too
+        // (work/m5-inspector-profiler/progress.md, T9).
+        this.Tree = new WidgetTree(screens.Types);
         _view = new ToolsView(time, run, change, state);
         _bound = new BoundValues<ToolsView>(_view);
         _textKind = this.Tree.KindFor(WidgetTree.Text);
@@ -121,7 +126,7 @@ public sealed class ToolsScreen
     /// The tree the tools are built in, which is theirs alone: a host lays it out and writes its draw list
     /// after the running screen's, so the tools are drawn over the game and the game is drawn as it was.
     /// </summary>
-    public WidgetTree Tree { get; } = new();
+    public WidgetTree Tree { get; }
 
     /// <summary>Whether the tools are open over the running screen.</summary>
     public bool IsOpen => Tree.Screen == _screen;

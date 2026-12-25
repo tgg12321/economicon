@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.UI;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -66,9 +67,20 @@ internal sealed class ToolsOverTheControlApi : IDisposable
     /// <paramref name="alsoThese"/> are further pack folders loaded beside the tools' own, in the order
     /// given, which is how a data mod that patches one of their defs reaches the same load.
     /// </summary>
-    internal static ToolsOverTheControlApi Open(params string[] alsoThese)
+    internal static ToolsOverTheControlApi Open(params string[] alsoThese) =>
+        Opened(LoadedTools.Read(alsoThese));
+
+    /// <summary>
+    /// The same over a load whose widget kinds are <paramref name="widgets"/> rather than the engine's alone
+    /// and whose def types <paramref name="itsDefTypes"/> adds to, which is how a mod whose panel is built of
+    /// a kind of its own reaches the tools' screen.
+    /// </summary>
+    internal static ToolsOverTheControlApi OpenWith(
+        WidgetTypes widgets, Sim.IModule itsDefTypes, params string[] alsoThese) =>
+        Opened(LoadedTools.ReadWith(widgets, itsDefTypes, alsoThese));
+
+    private static ToolsOverTheControlApi Opened(LoadedTools loaded)
     {
-        var loaded = LoadedTools.Read(alsoThese);
         Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
         var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         try

@@ -19,6 +19,10 @@
          engine's: a mod's view reaches the panel through the same registration, and no engine file names it
          (work/m5-inspector-profiler/goal.md, Mods). -->
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
+    <!-- Its presentation side, whose widget kinds the mod's own panel in the tools is built of: a mod adds a
+         panel through the engine's public registries alone, and no engine file names it
+         (work/m5-inspector-profiler/goal.md, Mods). -->
+    <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The packs the key tests load beside the tools' own: the one a game's own bindings stand in as, and
@@ -28,6 +32,9 @@
     <Content Include="../../testmods/packs/testpack-devtools-rebinding-mod/**/*" LinkBase="testpacks/testpack-devtools-rebinding-mod" CopyToOutputDirectory="PreserveNewest" />
     <!-- And the data mod that restyles them, which the restyle tests load beside the tools' own pack. -->
     <Content Include="../../testmods/packs/testpack-devtools-restyle-mod/**/*" LinkBase="testpacks/testpack-devtools-restyle-mod" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the mod that adds a panel of its own to the tools, whose layout file names a widget kind its own
+         assembly registers. -->
+    <Content Include="../../testmods/packs/testpack-devtools-mod-panel/**/*" LinkBase="testpacks/testpack-devtools-mod-panel" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- A font that reports metrics and rasterizes nothing: the tools' screens are measured here and no test

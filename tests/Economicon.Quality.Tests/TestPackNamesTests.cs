@@ -15,10 +15,12 @@ public class TestPackNamesTests
 {
     private static readonly string[] WhatTheTestPacksAreCalled =
     [
+        "testmod.devtools",
         "testmod.floor",
         "testpack-base-game",
         "testpack-base-game-fonts",
         "testpack-bindings-base",
+        "testpack-devtools-mod-panel",
         "testpack-devtools-rebinding-mod",
         "testpack-devtools-restyle-mod",
         "testpack-devtools-unknown-kind-mod",

@@ -1,3 +1,3 @@
-**Now:** The tools now catch slow frames and show what the game was doing; 8 of 10 steps done
+**Now:** A mod can add its own panel to the tools; 9 of 10 steps done, the last waits on you
 **Health:** on-track
-**Updated:** 2026-12-25T15:25:00Z
+**Updated:** 2026-12-25T16:18:00Z

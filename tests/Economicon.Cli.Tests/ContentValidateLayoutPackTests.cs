@@ -92,6 +92,16 @@ public class ContentValidateLayoutPackTests
             ["economicon.devtools:tools"],
             Fault: null),
 
+        // The C# mod's own panel in the tools' screen: its warmth bar is written under the def type that
+        // mod's assembly declares, so the tool stops at that def type exactly as it does for the mod's own
+        // screen above, and the game that loads the mod is what reads the panel.
+        new(
+            "testpack-devtools-mod-panel",
+            ["packs/economicon.devtools", "testpacks/testpack-devtools-mod-panel"],
+            ContentFaults,
+            [],
+            "unknown-def-type"),
+
         // The restyle that adds a widget to the tools' screen under a kind nothing registers. The restyle
         // that patches a style value the engine has not is no layout pack and is read by
         // ContentValidateRestyledToolsPackTests, which is where the file and line of both are held to.
