@@ -9,6 +9,9 @@ namespace Economicon.UI;
 /// </summary>
 public sealed class TextWidget
 {
+    // The characters a growing text is given beyond the ones it needs: room for a number in it to gain digits.
+    private const int SpareCharacters = 16;
+
     private readonly int _ownPixelSize;
     private readonly IFontFace _ownFace;
     private LaidOutGlyph[] _glyphs;
@@ -76,8 +79,9 @@ public sealed class TextWidget
     /// Has the widget say these characters, which it copies into a buffer of its own, and answers whether
     /// they differ from what it was saying. A value filled into a caller's buffer reaches a widget this way,
     /// so a text that changes every frame costs no string: nothing here allocates, and <see cref="Text"/>
-    /// builds the string only if something reads it. The buffer doubles when it has to grow, so a widget
-    /// whose text grows a character at a time settles at a size rather than taking one per step.
+    /// builds the string only if something reads it. The buffer doubles when it has to grow and keeps
+    /// some room to spare, so a widget whose text grows a character at a time settles at a size rather than
+    /// taking one per step, and a number in it gains digits for nothing.
     /// </summary>
     public bool Say(ReadOnlySpan<char> characters)
     {
@@ -88,7 +92,7 @@ public sealed class TextWidget
 
         if (_characters.Length < characters.Length)
         {
-            _characters = new char[Math.Max(characters.Length, _characters.Length * 2)];
+            _characters = new char[Math.Max(characters.Length + SpareCharacters, _characters.Length * 2)];
         }
 
         characters.CopyTo(_characters);
@@ -126,7 +130,9 @@ public sealed class TextWidget
     {
         if (_glyphs.Length < _length)
         {
-            _glyphs = new LaidOutGlyph[_length];
+            // As many as the characters' own buffer holds, which doubles: a counter that gains a digit then
+            // takes no memory in the middle of a frame.
+            _glyphs = new LaidOutGlyph[_characters.Length];
         }
 
         // A box narrower than a glyph still lays out: the text wraps at one character a line and is clipped.
