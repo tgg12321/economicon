@@ -260,3 +260,24 @@ same way for the same comparison (`.github/idle-control.ps1`), so the suite and 
 **To change it later:** the live run would go back to drawing frames until it reached the tick, and the test
 would be load-dependent again; the third option above would need a slack constant chosen against the slowest
 machine the gate runs on.
+
+## A15 (T14, 2026-12-25): What a tick of play earns is measured in the driven run, not assumed to be nil
+**Question:** How should the driven game's purse check allow for the coins the tick that carries a buy earns,
+without letting a buy that charges too little through?
+**Options:**
+- *Measure a tick of play in the run and allow it* (chosen). The run is stepped with nothing bought until one
+  of those steps earns, and what that step earned is what the check allows over the buy's own tick. The game
+  earns 2 coins every fourth tick and nothing on the other three (measured over 2,500 ticks of a seed-1 game,
+  `IdleGame.Tests`), so a single step would measure nil three times in four and still be followed by a tick
+  that earns: stepping until a step earns is what makes the measurement the earning tick's.
+- *Allow a fixed slack of a coin or two.* A number nothing in the run measures, and it would have to be
+  re-chosen whenever the content's prices, recipes or upgrades change; a workshop charging a coin less than
+  the table says would pass under it.
+- *Switch selling off for the buy tick and on again after.* Exact, and it holds the buy to the cost with no
+  allowance at all - but the driven game is the proof that a player's own clicks play this game, and two
+  clicks nothing in the goal asks for would be in the middle of it.
+**Chosen:** the first. It reads what the game itself earns in the run that is being checked, so it holds on
+any content a pack brings, and the check still fires on a workshop stood for nothing (both halves are proved
+in `IdleControlTests` against a stood-in game and client).
+**To change it later:** the two steps and the measuring function come out of `.github/idle-control.ps1`, and
+the two probe tests with them; the check would go back to one purse reading either side of the buy.

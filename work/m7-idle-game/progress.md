@@ -1663,3 +1663,96 @@ The developer tools and the speed scenes are here now, and the fast gate is gree
   least the stretch, which is what tells a jump from real time, and sets no upper bound.
 
 T14 is next, then review round 2.
+
+## 2026-12-25 - T14: the driven game counts the coins the buy tick also earns
+
+**Which of the two causes it is, proved.** The first: the tick that carries the buy also earns. The cost the
+screen shows is the cost the buy charges, and both halves are now held by a test of the game itself,
+`BuyingTests.Buy_OnATickThatAlsoSells_TakesItsCostAndIsPaidThatTicksSales`: with the purse set to the cost
+exactly, a standing order on and stock to sell, the buy leaves the purse holding what that tick's sales paid
+and nothing else. The second cause is ruled out by the same assertion - a buy charging anything but the cost
+the kinds table shows would leave a different number - and by the code: the table's cost column is
+`IdleModule.NextCost` (`samples/IdleGame/IdleModule.cs:317`) and `BuyWorkshopAction.Apply` spends
+`workshops.NextCost(input.Row)` (`samples/IdleGame/BuyWorkshopAction.cs:37`), the same number, read before the
+buy moves the curve on.
+
+**Why a one-tick allowance had to be measured, not guessed.** Over 2,500 ticks of a seed-1 game with ore
+selling itself, the purse gains **2 coins every fourth tick and nothing on the other three** (minimum 0,
+maximum 2 over the whole run; measured in a throwaway test over `IdleWorld`, the numbers are in the decision
+record below). So a single step with no buy measures nil three times in four, and the tick after it may well
+earn 2: an allowance of one sampled step would have been as load-dependent as the old check.
+
+### Decision: how the driven game's purse check allows the earnings of the tick that carries the buy (T14, 2026-12-25)
+**Options:**
+- *Step with nothing bought until a step earns, and allow what that step earned* (chosen). Reads the earning
+  tick itself, in the run being checked, so it holds whatever a pack's prices and recipes are.
+- *A fixed slack of a coin or two.* Nothing in the run measures it; it would need re-choosing whenever the
+  content changes, and a workshop charging a coin too little would pass.
+- *Switch selling off over the buy tick and on again after.* Exact, but it puts two clicks no player of this
+  goal makes into the middle of the game CI drives as a player's own.
+**Sources:** the game's own code (`AutoSelling.Sell`, `SellAction.Apply`, `Purse.Spend`, and the system order
+in `IdleModule`: commands apply before `Working`, `AutoSelling` and `Trading` run in the same tick) and an
+experiment run in this session over `IdleWorld` with seed 20,261,222: per-tick purse gains over ticks 102 to
+2,500 are 0 or 2 and nothing else, 2 on one tick in four (190 earning ticks of 760 sampled), the purse
+reaching 1,250 coins over 2,500 ticks - the half a coin a tick the script's own notes assume, arriving in
+whole coins.
+**Chosen:** the first. `Measure-ATicksEarnings` steps the paused run, with nothing bought, until a step's
+purse reading rises, and answers what that step earned with the purse it left; the buy is then held to
+`before - cost + earned`. A game that earns nothing at all over a second of play (20 ticks) with the coins a
+workshop costs already in the purse is a problem of its own, named rather than measured around.
+
+**Every other check that reads a number across a tick that plays** (acceptance item 4):
+- *The workshop count after the buy* (`:500`, and the carried-on run's at `:590`): **held**. `WorkshopsOwned`
+  is written by `Workshops.Buy` and by `Open` (a new world or a restart) and by nothing else
+  (`samples/IdleGame/Workshops.cs:234,280`), so a tick of play cannot move it.
+- *The upgrade's bought cell* (`:533`): **held**, for the same reason - `UpgradeOwned` is written by
+  `Upgrades.Buy` and `Upgrades.Forget` (a restart) only.
+- *The purse after the buy* (`:514`): **fixed**, as above.
+- The rest read a report, a file, a refusal or a tick rather than a number across a playing tick: the saves
+  written, the slot's tick, the upgrades the report counts, the ticks left of a catch-up, the two state
+  hashes (taken at a tick each, and the ticks compared first), and the carried-on run standing further on
+  than its save.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 166.4s` (build 14.5s, fast tests 138.5s, guard scan
+  13.3s), with the note that other programs used 71% of this PC. The run before the task started was
+  `RED in 351.7s` on `HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget`
+  (longest frame 15.9 ms against a 13.9 ms budget, with other programs using 70% of the PC); it has not
+  returned in any run since and nothing in this task touches that path.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on this branch with the fix committed (`9c42c7dd`):
+  **`GREEN in 833.4s`** (build 10.4s, tests (all) 801.4s, guard scan 21.6s) - the whole slow tier, the driven
+  game of this task's subject and both new probes among it. The run before it was `RED in 821.8s`, not on
+  anything of this task: `PublicApiGateTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen`, whose nested
+  fast gate lost its test host ("Test host process crashed", no case named). That case ran again on its own in
+  Release and passed with the other three of its fixture (`Passed! - Failed: 0, Passed: 4` in 3m56s), and the
+  green full gate above ran it again. It is a gate nested inside a gate on a PC the owner is gaming on; it is
+  recorded here as a crash under load, not attributed to a change.
+- **Red first, both halves.** The two new probes drive the whole script over a stood-in game and a stood-in
+  client, so every purse reading is the test's own: the game serves a connection file, waits to be stopped
+  and prints the report the script reads, and the client answers each method off a little state in the run's
+  folder, earning 2 coins in every tick that runs.
+  `IdleControl_WhenTheTickThatCarriesTheBuyAlsoEarns_HoldsThePurseToWhatTheBuyCharged` failed against the
+  script as it stood with exactly the message the full gate saw - "the purse went from 1402 to 1387 over a
+  workshop costing 17, which is more than it was left with" - and passes with the fix, the whole script
+  exiting 0. `IdleControl_WhenAWorkshopIsStoodWithoutBeingChargedFor_ExitsRed_SayingWhatThePurseKept` charges
+  nothing for the workshop and still reddens the fixed check, which is the bug the check is there for. Both
+  are red if the allowance is widened to let a free workshop through, and the first is red if it is removed.
+- **Three runs in a row of the test CI runs.** `IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn`
+  passed three times in a row on this PC with other work running (14s, 12s, 10s).
+- **Looked at, not only tested.** The script itself driven three times over the real game, hidden window and
+  all: exit 0 each time, buying its workshop **at ticks 710, 710 and 706**, each run reporting "where a tick
+  of play earns 2 coins" - the same 2 coins the experiment above found, now read out of the running game. The
+  hashes agreed in all three (`00a76891e8a1ced8`, `c63b02f0cd686ee7`, `21d6612cec205c27`), and the played run
+  reached tick 1412, 1412 and 1408. The tick the buy lands on still moves with the wall clock; what it earns
+  no longer does.
+
+**Notes for review this task added.** One: `.github/idle-control.ps1 : changed (CI)`. The reason is the task
+itself - the purse check it holds the game to allowed no earnings at all over the tick it measured, which is
+the red the full gate found; the change measures that tick's earnings in the run and allows them.
+
+**Follow-ups noticed** (not tasks).
+
+- The note the run prints now carries the tick the buy landed on and what a tick earns there. A CI run that
+  ever does fire the purse check will say both in the same log, which is what this session had to drive the
+  game three times to learn.

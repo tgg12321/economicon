@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the final check found in the played-by-itself test
+**Now:** The played-by-itself test holds again; only the speed measuring still waits on a quiet PC
 **Health:** slowed
-**Updated:** 2026-12-25T11:05:00Z
+**Updated:** 2026-12-25T12:27:55Z
