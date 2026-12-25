@@ -46,6 +46,11 @@ internal static class ServeCommand
         TextWriter output, TextWriter error, TimeProvider time)
     {
         using var jobs = new JobScheduler(line.JobThreads ?? scenario.Settings.WorkerThreads ?? JobThreads.Default);
+
+        // Installed before the world is built, as econ run installs it: what ends the process from here on
+        // is the guard and not the runtime (TheCrashGuardOfTheRun).
+        var ticks = new TheTickTheRunReached();
+        using var guard = TheCrashGuardOfTheRun.InstalledFor(line.Reports, time, ticks);
         var folder = RunFolder.New(line.RunsFolder, time);
         ScenarioRun run;
 
@@ -71,6 +76,12 @@ internal static class ServeCommand
         using (run)
         using (var served = new ServedWorld(run, error, views, screen: screen))
         {
+            TheCrashGuardOfTheRun.WhatThisServeIs(guard, ticks, run, served.Token);
+            if (line.FailsOnPurpose)
+            {
+                FailTheServeOnPurpose(served);
+            }
+
             if (!line.AnswersInJson)
             {
                 // Said before the serve begins, because a client can connect the moment it does. With
@@ -83,6 +94,16 @@ internal static class ServeCommand
             served.Serve();
             return TheRunItLeaves(run, scenario, served, line, output);
         }
+    }
+
+    // A serve asked on its command line to fail: the connection file is written first, so that the token
+    // the serve was guarded with is one a reader of the report can look for, and a serve that fails here
+    // never withdraws it. The failure carries the token, which is what an error quoting the request it was
+    // answering would do: a report of it must hold the failure and not the token.
+    private static void FailTheServeOnPurpose(ServedWorld served)
+    {
+        served.OpenTheServe();
+        FailOnPurpose.NowCarrying(served.Token);
     }
 
     private static int TheRunItLeaves(

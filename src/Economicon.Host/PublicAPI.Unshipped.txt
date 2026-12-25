@@ -29,7 +29,7 @@ Economicon.Host.GameHost.RequestStop() -> void
 Economicon.Host.GameHost.Resize(int width, int height) -> void
 Economicon.Host.GameHost.Size.get -> (int Width, int Height)
 Economicon.Host.GameHost.SpritesTheLastViewPictureSkipped.get -> int
-Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0) -> void
+Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0, Economicon.Reports.CrashGuard? guard = null) -> void
 Economicon.Host.GameHost.StopRequested.get -> bool
 Economicon.Host.GameHost.Tick.get -> long
 Economicon.Host.GameHost.TryCaptureFrame(string! path, Economicon.Render.FrameCaptured! captured, out long frame) -> bool
@@ -56,6 +56,17 @@ Economicon.Host.SessionPort
 Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null) -> void
 Economicon.Host.HostFrameReport.RowsCompared.get -> int
 Economicon.Host.HostFrameReport.RowsRebuilt.get -> int
+Economicon.Host.HowTheLastRunEnded
+Economicon.Host.HowTheLastRunEnded.<Clone>$() -> Economicon.Host.HowTheLastRunEnded!
+Economicon.Host.HowTheLastRunEnded.Badly.get -> bool
+Economicon.Host.HowTheLastRunEnded.Badly.init -> void
+Economicon.Host.HowTheLastRunEnded.Deconstruct(out bool Badly, out string? Report, out string? LastGoodSave) -> void
+Economicon.Host.HowTheLastRunEnded.Equals(Economicon.Host.HowTheLastRunEnded? other) -> bool
+Economicon.Host.HowTheLastRunEnded.HowTheLastRunEnded(bool Badly, string? Report, string? LastGoodSave) -> void
+Economicon.Host.HowTheLastRunEnded.LastGoodSave.get -> string?
+Economicon.Host.HowTheLastRunEnded.LastGoodSave.init -> void
+Economicon.Host.HowTheLastRunEnded.Report.get -> string?
+Economicon.Host.HowTheLastRunEnded.Report.init -> void
 Economicon.Host.OutboundEvents<T>
 Economicon.Host.OutboundEvents<T>.Take(long tick, System.ReadOnlySpan<T> published) -> void
 Economicon.Host.OutboundEvents<T>.TryRead(out long tick, out T payload) -> bool
@@ -77,6 +88,13 @@ Economicon.Host.ViewLease<T>.PreviousTick.get -> long
 Economicon.Host.ViewLease<T>.Rows.get -> System.ReadOnlySpan<T>
 Economicon.Host.ViewLease<T>.Tick.get -> long
 Economicon.Host.ViewLease<T>.ViewLease() -> void
+override Economicon.Host.HowTheLastRunEnded.Equals(object? obj) -> bool
+override Economicon.Host.HowTheLastRunEnded.GetHashCode() -> int
+override Economicon.Host.HowTheLastRunEnded.ToString() -> string!
+static Economicon.Host.HowTheLastRunEnded.TheRunBefore(System.Collections.Immutable.ImmutableArray<Economicon.Reports.RunThatDidNotEnd!> runs) -> Economicon.Host.HowTheLastRunEnded!
+static Economicon.Host.HowTheLastRunEnded.Well.get -> Economicon.Host.HowTheLastRunEnded!
+static Economicon.Host.HowTheLastRunEnded.operator !=(Economicon.Host.HowTheLastRunEnded? left, Economicon.Host.HowTheLastRunEnded? right) -> bool
+static Economicon.Host.HowTheLastRunEnded.operator ==(Economicon.Host.HowTheLastRunEnded? left, Economicon.Host.HowTheLastRunEnded? right) -> bool
 virtual Economicon.Host.DrawView.Invoke(Economicon.Host.ViewFrame frame) -> void
 virtual Economicon.Host.SubmitOrder.Invoke(int slot, Economicon.Core.NamespacedId type, System.ReadOnlySpan<byte> payload) -> long
 virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput

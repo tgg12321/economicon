@@ -7,6 +7,9 @@
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <!-- EconProcessTests starts the econ this puts in the output folder, built in the same configuration. -->
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <!-- CrashSmokeTests starts the program this puts in the output folder, built in the same configuration:
+         only a real process shows what a crash leaves behind and what it exits with. -->
+    <ProjectReference Include="../../src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj" />
     <!-- ComparedBuildsTests compares the stand-in mod's own scenario, declared through Core's public API. -->
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
     <!-- PresentationArchitectureTests reads the presentation assemblies this puts in the output folder,
@@ -25,5 +28,9 @@
          SampleSceneContentTests starts the program this puts there, built in the same configuration. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <ProjectReference Include="../../samples/SampleScene.Run/SampleScene.Run.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- CrashSmokeTests holds the marker of a real run the way the marker's own tests hold one. -->
+    <Compile Include="../Economicon.Reports.Tests/HeldMarker.cs" Link="HeldMarker.cs" />
   </ItemGroup>
 </Project>

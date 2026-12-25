@@ -3,6 +3,7 @@
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Reports;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Host;
@@ -37,8 +38,9 @@ internal sealed partial class SimulationDriver : IDisposable
     private int _refused;
 
     internal SimulationDriver(JsonLinesLogger logger, int workers, int capacity, int payloadBytes,
-        Func<JobScheduler, SessionPort> build, TimeProvider clock)
+        Func<JobScheduler, SessionPort> build, TimeProvider clock, CrashGuard? guard)
     {
+        _guard = guard;
         _clock = clock;
         _controls = new (int, long)[capacity];
         _orders = new Order[capacity];
@@ -73,8 +75,7 @@ internal sealed partial class SimulationDriver : IDisposable
         if ((!stopping || !_observed) && Volatile.Read(ref _fault) is { } fault)
         {
             _observed = true;
-            throw new InvalidOperationException(
-                string.Create(CultureInfo.InvariantCulture, $"Simulation failed at tick {Tick}."), fault);
+            throw TheFaultAsTheFrameSeesIt(fault);
         }
     }
 
@@ -318,7 +319,9 @@ internal sealed partial class SimulationDriver : IDisposable
         }
         catch (Exception cause)
         {
-            Volatile.Write(ref _fault, cause);
+            // The top of the simulation thread. The fault is kept for the frame to find, which is where a
+            // crash guard reports it (SimulationDriver.Crashes).
+            TheWorldBroke(cause);
         }
     }
 }

@@ -17,6 +17,7 @@ internal static class DiagCommand
     {
         var json = false;
         var runsFolder = Program.DefaultRunsFolder;
+        string? reportsFolder = null;
         var jobThreads = JobThreads.Default;
         var rest = options.AsSpan();
         while (rest.Length > 0)
@@ -26,6 +27,10 @@ internal static class DiagCommand
                 case ["--json", ..]:
                     json = true;
                     rest = rest[1..];
+                    break;
+                case ["--reports", var reports, ..]:
+                    reportsFolder = reports;
+                    rest = rest[2..];
                     break;
                 case ["--runs", var folder, ..]:
                     runsFolder = folder;
@@ -40,6 +45,10 @@ internal static class DiagCommand
             }
         }
 
+        // Installed once the command line holds up and before the world is built, as econ run installs it,
+        // and only for a line that named a reports folder (TheCrashGuardOfTheRun).
+        var ticks = new TheTickTheRunReached();
+        using var guard = TheCrashGuardOfTheRun.InstalledFor(reportsFolder, time, ticks);
         var run = DiagRun.Write(runsFolder, time, jobThreads, mods);
         if (json)
         {

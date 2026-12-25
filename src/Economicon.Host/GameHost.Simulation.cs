@@ -7,9 +7,13 @@ namespace Economicon.Host;
 
 public sealed partial class GameHost
 {
-    /// <summary>Start a session using the supplied scheduler for the world.</summary>
+    /// <summary>
+    /// Start a session using the supplied scheduler for the world. <paramref name="guard"/> is the crash
+    /// guard a run installed, which the simulation thread tells when the world breaks; a host given none
+    /// keeps a fault for the frame exactly as it did before (<see cref="SimulationDriver"/>).
+    /// </summary>
     public void StartSimulation(int workers, int capacity, int payloadBytes, Func<Core.Jobs.JobScheduler, SessionPort> build,
-        TimeProvider? clock = null, int playerSlot = 0)
+        TimeProvider? clock = null, int playerSlot = 0, Reports.CrashGuard? guard = null)
     {
         RequireOwner();
         ArgumentNullException.ThrowIfNull(build);
@@ -34,7 +38,8 @@ public sealed partial class GameHost
                 Report.RefusedOrders++;
             }
         }, payloadBytes);
-        _driver = new SimulationDriver(_logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System);
+        _driver = new SimulationDriver(
+            _logger, workers, capacity, payloadBytes, build, clock ?? TimeProvider.System, guard);
         _commands = commands;
     }
 

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Reports</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A chunk's failure is thrown again on the thread that made the parallel call, so only the scheduler
+         knows which thread raised it (JobScheduler.ThreadOfTheFailingChunk), which the report names. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What a report holds and where it is written is the engine's own business: a game installs the guard
+         and reads nothing else, so the writer stays internal and its tests see it from here. -->
+    <InternalsVisibleTo Include="Economicon.Reports.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
+         Private, so projects that reference Economicon.Reports are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

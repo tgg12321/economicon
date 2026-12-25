@@ -41,6 +41,18 @@ public interface IModule
     }
 
     /// <summary>
+    /// Adds the module's own lines to a crash report, if it has any worth reading there: what this mod was
+    /// doing, the few numbers of its own that say why a run stopped. Called only while a report of a crashed
+    /// run is being written, never in a tick, and in a process that is already failing - so write the little
+    /// that matters and nothing a reader would have to go looking for. What a module writes is bounded in
+    /// size and in time, whatever is past either bound is cut, and a throw from here is recorded against
+    /// this module and costs the report nothing else. A module with nothing to add leaves this alone.
+    /// </summary>
+    public void WriteCrashReportLines(TextWriter lines)
+    {
+    }
+
+    /// <summary>
     /// Declares the values the module's rules may name, if it has any. Called once over a module list before
     /// anything is loaded, beside <see cref="RegisterDefTypes"/>: a rule is checked and compiled while the
     /// content loads, so what it may read, write, add to and multiply has to be known by then. Each

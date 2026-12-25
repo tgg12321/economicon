@@ -37,6 +37,19 @@ internal sealed class RunOptions
     public bool AnswersInJson { get; private set; }
 
     /// <summary>
+    /// Where a crash report goes if the run fails with an error nothing here answers, or null where the
+    /// command line named no folder and the run installs no crash guard at all
+    /// (<see cref="TheCrashGuardOfTheRun"/>).
+    /// </summary>
+    public string? Reports { get; private set; }
+
+    /// <summary>
+    /// Whether to fail on purpose once the world stands, so that the crash guard is what ends the process
+    /// (<see cref="FailOnPurpose"/>). The one way to see a real crash report of econ's own making.
+    /// </summary>
+    public bool FailsOnPurpose { get; private set; }
+
+    /// <summary>
     /// Takes the option at the front of <paramref name="rest"/> and answers how many words of it that took,
     /// or 0 where the front of it is no option of these verbs and none was taken.
     /// </summary>
@@ -53,9 +66,15 @@ internal sealed class RunOptions
             case ["--hitches", ..]:
                 CapturesHitches = true;
                 return 1;
+            case ["--crash", ..]:
+                FailsOnPurpose = true;
+                return 1;
             case ["--no-hitches", ..]:
                 CapturesHitches = false;
                 return 1;
+            case ["--reports", var reports, ..]:
+                Reports = reports;
+                return 2;
             case ["--runs", var folder, ..]:
                 RunsFolder = folder;
                 return 2;
