@@ -259,8 +259,80 @@ public class EconMomentReportProcessTests
         });
     }
 
+    /// <summary>
+    /// The state behind a reported moment, read by the commands the format document names. The save in a
+    /// bundle is an ordinary save, so a read gives its path, a run restores it into the world the same
+    /// content builds and keeps that world, and <c>econ inspect</c> answers on it - the established
+    /// state-inspection path, over a bundle on disk and three processes that never saw the game
+    /// (goal.md, "Agents find, list and read reports through econ as JSON").
+    /// </summary>
+    [Test]
+    public async Task TheSaveInABundle_LoadedByARunAndInspected_AnswersOnTheWorldTheMomentWasTakenFrom()
+    {
+        using var folder = ScratchFolder.Create();
+        var saved = folder.PathOf("the-world.esav");
+        var played = await RunEconAsync(
+            "run", DiagLoadScenario, "--runs", folder.PathOf("runs"), "--save", saved, "--threads", "1");
+        Assert.That(played.ExitCode, Is.EqualTo(Ok), played.StandardError);
+
+        var bundle = AMomentReported(
+            TheTwoNotes[0],
+            new StateOfTheMoment(TheTicksTheScenarioPlays, to => to.Write(File.ReadAllBytes(saved)), null));
+
+        var read = await RunEconAsync(
+            "report", "read", Path.GetFileName(bundle), "--reports", _reports, "--json");
+        using var what = JsonDocument.Parse(read.StandardOutput);
+        var save = ThePathOf(what.RootElement.GetProperty("artifacts"), MomentReport.SaveFileName);
+
+        var again = folder.PathOf("again");
+        var restored = await RunEconAsync(
+            "run", DiagLoadScenario, "--runs", again, "--load", save, "--snapshot", "--threads", "1");
+        var inspected = await RunEconAsync(
+            "inspect", Path.Combine(Directory.GetDirectories(again).Single(), RunSnapshotFileName), "--json");
+
+        using var state = JsonDocument.Parse(inspected.StandardOutput);
+        Assert.Multiple(() =>
+        {
+            Assert.That(read.ExitCode, Is.EqualTo(Ok), read.StandardError);
+            Assert.That(restored.ExitCode, Is.EqualTo(Ok), restored.StandardError);
+            Assert.That(inspected.ExitCode, Is.EqualTo(Ok), inspected.StandardError);
+            Assert.That(inspected.StandardError, Is.Empty);
+            Assert.That(
+                state.RootElement.GetProperty("tick").GetInt64(),
+                Is.EqualTo(TheTicksTheScenarioPlays * 2),
+                "the run played its own ticks on from the moment's tick, and not from nothing");
+            Assert.That(
+                state.RootElement.GetProperty("stores").GetProperty("total").GetInt64(),
+                Is.GreaterThan(0),
+                "with the stores the moment's save carried, each with its own hash");
+        });
+    }
+
     /// <summary>The one line the run logged, which the copy in the bundle holds and a read prints.</summary>
     private const string TheLineTheRunLogged = "the till posted a sale";
+
+    /// <summary>
+    /// The engine's own scenario, out of the checkout these tests were built in: a world built in a moment,
+    /// whose save is an ordinary save of an ordinary world.
+    /// </summary>
+    private static readonly string DiagLoadScenario =
+        Path.Combine(Worktree.Root, "scenarios", "diag-load.json");
+
+    /// <summary>
+    /// How many ticks that scenario plays, which is the tick its save stands at. A run given that save plays
+    /// the same ticks again from there, so the world it keeps stands at twice this: that is what says the
+    /// save was restored and not ignored.
+    /// </summary>
+    private const int TheTicksTheScenarioPlays = 10;
+
+    /// <summary>The world a run was asked to keep, which econ inspect answers on (Economicon.Cli.RunFiles).</summary>
+    private const string RunSnapshotFileName = "world.snapshot";
+
+    private static string ThePathOf(JsonElement artifacts, string name) =>
+        artifacts.EnumerateArray()
+            .Single(file => string.Equals(file.GetProperty("name").GetString(), name, StringComparison.Ordinal))
+            .GetProperty("path")
+            .GetString()!;
 
     private static string[] NamesIn(JsonElement artifacts) =>
         [.. artifacts.EnumerateArray().Select(static file => file.GetProperty("name").GetString()!)];
@@ -274,7 +346,7 @@ public class EconMomentReportProcessTests
     /// the key is tested where it lives (<c>Economicon.Moments.Tests</c>) and what is tested here is the
     /// reading of a finished bundle by a process that never saw the game.
     /// </summary>
-    private string AMomentReported(string note)
+    private string AMomentReported(string note, StateOfTheMoment? state = null)
     {
         var within = new MomentReportLimits();
         var recent = within.NewRecentLog();
@@ -296,7 +368,7 @@ public class EconMomentReportProcessTests
         File.WriteAllText(request.Report.Picture, "a picture of the moment");
         request.PictureWritten(notWritten: null);
         request.StateCopied(
-            new StateOfTheMoment(
+            state ?? new StateOfTheMoment(
                 TheSaveTick, to => to.Write(Encoding.UTF8.GetBytes("the world at tick 9")), null));
 
         requests.Submit(request, note);
