@@ -14,7 +14,8 @@ namespace Economicon.Reports.Tests;
 /// What a report never carries, whatever the run it came from had in reach: the name of the person at the PC,
 /// their home folder, the name of the machine, and a secret the run was holding (goal.md, "Private by
 /// default"). A report is a file the owner may send on, so each is looked for in every file of the report -
-/// the manifest, the log beside it, and the copy of the commands.
+/// the manifest, the log beside it, and the copy of the commands - of a crash report and of the whole bundle
+/// a moment report is alike.
 /// </summary>
 public class ReportPrivacyTests
 {
@@ -253,6 +254,87 @@ public class ReportPrivacyTests
         text.Equals(text.ToUpperInvariant(), StringComparison.Ordinal)
             ? text.ToLowerInvariant()
             : text.ToUpperInvariant();
+
+    /// <summary>
+    /// A complete moment report, every byte of it scanned for the token the run was holding: the manifest,
+    /// the note the player typed, the picture, the save and the copy of the run's own log. A moment report is
+    /// the one the owner means to send on, so this is the bundle a token must never be in (goal.md, "Control
+    /// credentials and per-run authentication tokens never enter the bundle").
+    /// </summary>
+    [Test]
+    public void Submit_ForARunHoldingAControlToken_WritesNoFileOfTheBundleHoldingIt()
+    {
+        var bundle = ACompleteMomentBundleOfARunThatHad(AControlToken, aSecretTheRunWasKeeping: AControlToken);
+
+        Assert.That(BytesOfEveryFileIn(bundle), Has.None.Contains(AControlToken));
+    }
+
+    /// <summary>
+    /// The negative control: without the handover the same bundle does hold what the run had in reach, so
+    /// the test above is about the keeping out and not about a bundle the token never reached.
+    /// </summary>
+    [Test]
+    public void Submit_ForARunThatHandedOverNoSecret_StillHoldsWhatItHadInReach()
+    {
+        var bundle = ACompleteMomentBundleOfARunThatHad(AControlToken);
+
+        Assert.That(BytesOfEveryFileIn(bundle), Has.Some.Contains(AControlToken));
+    }
+
+    /// <summary>Every file of a bundle as text, so a token is looked for in all of them and not one.</summary>
+    private static List<string> BytesOfEveryFileIn(string bundle)
+    {
+        var files = Directory.GetFiles(bundle);
+        Assert.That(
+            files.Select(Path.GetFileName),
+            Is.EquivalentTo(new[]
+            {
+                MomentReport.FileName,
+                MomentReport.PictureFileName,
+                MomentReport.SaveFileName,
+                MomentReport.LogFileName,
+            }),
+            "a complete bundle: the manifest and all three pieces of evidence");
+        return [.. files.Select(File.ReadAllText)];
+    }
+
+    /// <summary>
+    /// One complete moment report, from the press to the published bundle, of a run with
+    /// <paramref name="inReach"/> in the three places a report takes text from something other than itself:
+    /// a line of the run's log, the note the player typed, and what the run says it is.
+    /// </summary>
+    private string ACompleteMomentBundleOfARunThatHad(
+        string inReach, string? aSecretTheRunWasKeeping = null)
+    {
+        var within = new MomentReportLimits();
+        var recent = within.NewRecentLog();
+        using var log = new JsonLinesLog(
+            Stream.Null, world: 1, LogLevel.Information, linesPerTick: 1_000, recent);
+        log.CreateLogger("tilly.tills").Write(LogLevel.Warning, "the till jammed over " + inReach);
+
+        using var requests = new MomentRequests(_reports, TimeProvider.System, within, recent);
+        if (aSecretTheRunWasKeeping is not null)
+        {
+            requests.KeepOutOfReports(aSecretTheRunWasKeeping);
+        }
+
+        requests.TryBegin(
+            new RunFacts { Game = "the till over " + inReach }, new MachineFacts(), out var request, out _);
+        request!.PictureSelected(new PictureOfTheMoment(91, ShownTick: 7, Views: [], NotWritten: null));
+        File.WriteAllText(request.Report.Picture, "a picture of the moment");
+        request.PictureWritten(notWritten: null);
+        request.StateCopied(
+            new StateOfTheMoment(9, to => to.Write(Encoding.UTF8.GetBytes("the world at tick 9")), null));
+
+        requests.Submit(request, "the till jammed while I was reading " + inReach);
+        MomentThatEnded? ended = null;
+        Assert.That(
+            SpinWait.SpinUntil(() => requests.TryTakeWhatEnded(out ended), 30_000),
+            Is.True,
+            "the report ended");
+        Assert.That(ended!.How, Is.EqualTo(HowAMomentEnded.Published), ended.Why);
+        return ended.Folder;
+    }
 
     private static string FileOfTheReport(string folder, JsonElement report, string evidence) =>
         Path.Combine(folder, report.GetProperty(evidence).GetProperty("file").GetString()!);

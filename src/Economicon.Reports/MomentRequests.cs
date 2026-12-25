@@ -46,6 +46,11 @@ public sealed partial class MomentRequests : IDisposable
     private readonly RecentLines? _recentLog;
     private readonly Func<string, Stream>? _newFileInTheReport;
 
+    // One filter for the run, not one per report: a secret is handed over as the run comes by it - a control
+    // server's token is made long after the first press could happen - and every report written afterwards
+    // has to know it (see KeepOutOfReports).
+    private readonly PrivateText _private = PrivateText.OfThisMachine();
+
     // What the frame thread and the report thread share: which requests are outstanding and the steps still
     // to take. Held for a handover alone, and for the one folder a press makes, never while a file is
     // written.
@@ -258,6 +263,20 @@ public sealed partial class MomentRequests : IDisposable
         _toDo.Dispose();
     }
 
+    /// <summary>
+    /// Keeps <paramref name="secret"/> out of every report this run writes from here on. A run hands over the
+    /// token its control server's clients carry, which is the whole of a caller's authority over the world
+    /// and which no report may hold (goal.md, "Reports are portable and completion is unambiguous"); a crash
+    /// report is told the same through <see cref="CrashGuard.KeepOutOfReports"/>. The token reaches a report
+    /// through the copy of the run's own log, and so is replaced in the manifest, in the note the player
+    /// typed and in that copy alike (docs/formats/moment-report-file.md, "What a report never holds").
+    /// </summary>
+    public void KeepOutOfReports(string secret)
+    {
+        ArgumentNullException.ThrowIfNull(secret);
+        _private.AlsoNever(secret);
+    }
+
     // The folder is made on the thread that asked for the report and under the lock the report thread takes
     // for its handovers: it is one directory, and the alternative is a reservation to unwind every time the
     // disk refuses one.
@@ -267,8 +286,8 @@ public sealed partial class MomentRequests : IDisposable
         try
         {
             report = _newFileInTheReport is { } newFile
-                ? MomentReport.Begun(_reportsFolder, _time, newFile)
-                : MomentReport.Begun(_reportsFolder, _time);
+                ? MomentReport.Begun(_reportsFolder, _time, newFile, _private)
+                : MomentReport.Begun(_reportsFolder, _time, _private);
             refused = null;
             return true;
         }

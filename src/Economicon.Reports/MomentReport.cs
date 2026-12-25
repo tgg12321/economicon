@@ -93,10 +93,7 @@ public sealed class MomentReport
         ArgumentException.ThrowIfNullOrWhiteSpace(reportsFolder);
         ArgumentNullException.ThrowIfNull(time);
 
-        // CreateNew, not Create: a file of this name that is somehow already there belongs to a report
-        // nobody has read yet, and failing to write this one is better than losing that.
-        return Begun(
-            reportsFolder, time, path => new FileStream(path, FileMode.CreateNew, FileAccess.Write));
+        return Begun(reportsFolder, time, PrivateText.OfThisMachine());
     }
 
     /// <summary>
@@ -224,16 +221,36 @@ public sealed class MomentReport
     // behind, as a failed save does (see TheSaveWritten).
     internal void RemoveTheFailedPicture() => Delete(Picture);
 
+    /// <summary>
+    /// One report filtered by <paramref name="privateText"/> rather than by a filter of its own, which is how
+    /// a run's reports all know the secrets that run handed over (<see cref="MomentRequests"/>).
+    /// </summary>
+    internal static MomentReport Begun(string reportsFolder, TimeProvider time, PrivateText privateText) =>
+        // CreateNew, not Create: a file of this name that is somehow already there belongs to a report nobody
+        // has read yet, and failing to write this one is better than losing that.
+        Begun(
+            reportsFolder,
+            time,
+            path => new FileStream(path, FileMode.CreateNew, FileAccess.Write),
+            privateText);
+
     // The seam the tests write a report through: no real file system can be made to refuse every write on
     // every system the engine builds for, and a manifest left half-written is the one failure that would
     // make an unfinished report read as a finished one (see FileName).
     internal static MomentReport Begun(
         string reportsFolder, TimeProvider time, Func<string, Stream> newFileInTheReport) =>
+        Begun(reportsFolder, time, newFileInTheReport, PrivateText.OfThisMachine());
+
+    internal static MomentReport Begun(
+        string reportsFolder,
+        TimeProvider time,
+        Func<string, Stream> newFileInTheReport,
+        PrivateText privateText) =>
         new(
             Directory.CreateDirectory(
                 Path.Combine(reportsFolder, ReportFolderName.Of(ReportKind.Moment, time.GetUtcNow()))).FullName,
             newFileInTheReport,
-            PrivateText.OfThisMachine());
+            privateText);
 
     private void WriteTheManifest(ReadOnlySpan<byte> manifest)
     {

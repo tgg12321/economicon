@@ -360,3 +360,4 @@ static Economicon.Reports.MomentThatEnded.operator !=(Economicon.Reports.MomentT
 static Economicon.Reports.MomentThatEnded.operator ==(Economicon.Reports.MomentThatEnded? left, Economicon.Reports.MomentThatEnded? right) -> bool
 Economicon.Reports.MomentBeingCollected.HoldsTheCopyOfTheWorld.get -> bool
 static Economicon.Reports.ReportOnDisk.WordFor(Economicon.Reports.ReportKind kind) -> string!
+Economicon.Reports.MomentRequests.KeepOutOfReports(string! secret) -> void
