@@ -32,6 +32,7 @@ internal sealed class SwitchScene : IDisposable
     private readonly JsonLinesLog _log;
     private readonly FontFiles _files = new();
     private ThreadOfItsOwn? _background;
+    private int _loadRanOn;
 
     /// <summary>Writes the pack, loads it, reads the fonts and opens the supply.</summary>
     /// <param name="themeDefs">The theme and style defs, as a pack writes them.</param>
@@ -55,16 +56,14 @@ internal sealed class SwitchScene : IDisposable
 
         _folder = TestFolder.Create();
         _log = new JsonLinesLog(lines ?? Stream.Null, world: 1, LogLevel.Information);
-        Packs = TestPacks.Opened(
-            _folder, Pack, ("defs/themes.json", themeDefs), ("defs/texts.json", textDefs));
+        PackFolder = TestPacks.PackAt(
+            _folder, Pack, null, ("defs/themes.json", themeDefs), ("defs/texts.json", textDefs));
+        Packs = PackSet.Open([PackFolder]);
         Themes = new ThemeLibrary();
         Texts = new TextLibrary(_log.CreateLogger("engine:text"));
-        Load = ContentLoad.Of(
-            Packs,
-            ModuleDefTypes.Of(new ThemeModule()),
-            new RuleValueCatalogue([]),
-            Themes.Load,
-            Texts.Load);
+        DefTypes = ModuleDefTypes.Of(new ThemeModule());
+        Values = new RuleValueCatalogue([]);
+        Load = ContentLoad.Of(Packs, DefTypes, Values, Themes.Load, Texts.Load);
         Fonts = new FontLibrary(_files.Read, BoxFonts.LargestFontBytes, _log.CreateLogger("engine:text"));
         foreach (var (id, face) in fonts)
         {
@@ -81,10 +80,24 @@ internal sealed class SwitchScene : IDisposable
             Glyphs,
             mostFramesAWarmingTakes,
             _log.CreateLogger("engine:ui"),
-            work => _background = new ThreadOfItsOwn(work));
+            work => _background = new ThreadOfItsOwn(
+                () =>
+                {
+                    Volatile.Write(ref _loadRanOn, Environment.CurrentManagedThreadId);
+                    work();
+                }));
     }
 
+    /// <summary>Where this scene's pack was written, which is the folder a reload reads again.</summary>
+    internal string PackFolder { get; }
+
     internal PackSet Packs { get; }
+
+    /// <summary>The def types the pack is read against, which a reload reads it against again.</summary>
+    internal DefTypeRegistry DefTypes { get; }
+
+    /// <summary>The rule values the pack's rules may name, which a reload hands the same load.</summary>
+    internal RuleValueCatalogue Values { get; }
 
     internal ContentLoad Load { get; }
 
@@ -105,8 +118,24 @@ internal sealed class SwitchScene : IDisposable
     /// <summary>The font files of this scene, for a test that holds a read or registers a font of its own.</summary>
     internal FontFiles Files => _files;
 
+    /// <summary>
+    /// The thread the last switch's load ran on, which is the thread this scene hands the work to and never
+    /// the one drawing the frames.
+    /// </summary>
+    internal int ThreadTheLoadRanOn => Volatile.Read(ref _loadRanOn);
+
     /// <summary>The log everything here writes to, for a test that reads its lines back.</summary>
     internal JsonLinesLog Log => _log;
+
+    /// <summary>
+    /// A reload of this scene's own pack folder, reading into the libraries the frames draw from: what a
+    /// game in mod-development mode holds while a modder edits the pack it loaded.
+    /// </summary>
+    internal PresentationReload Reloading() => PresentationReload.Of(
+        [PackFolder], DefTypes, Values, Themes, Texts, Fonts, NoIconIsAsked, Switching);
+
+    /// <summary>Writes a def file of the pack again, which is what a modder's editor does on save.</summary>
+    internal void Save(string relativePath, string text) => _folder.Write($"{Pack}/{relativePath}", text);
 
     /// <summary>Waits for the load of the switch under way to finish on its own thread.</summary>
     internal void WaitForTheLoad()

@@ -1949,3 +1949,11 @@ override Economicon.UI.ColumnCountDef.ToString() -> string!
 static Economicon.UI.ColumnCountDef.operator !=(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
 static Economicon.UI.ColumnCountDef.operator ==(Economicon.UI.ColumnCountDef? left, Economicon.UI.ColumnCountDef? right) -> bool
 Economicon.UI.TextWidget.Say(System.ReadOnlySpan<char> characters) -> bool
+Economicon.UI.PresentationReload
+Economicon.UI.PresentationReload.BeginWhatIsDue(Economicon.Core.NamespacedId theme, string! language, Economicon.UI.UiScale scale) -> bool
+Economicon.UI.PresentationReload.Reads.get -> int
+Economicon.UI.PresentationReload.SavesSeen.get -> int
+Economicon.UI.PresentationReload.SomethingWasSaved() -> void
+Economicon.UI.TextLibrary.Prepare(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+Economicon.UI.TextLibrary.PutWhatWasPreparedInUse() -> bool
+static Economicon.UI.PresentationReload.Of(System.Collections.Generic.IReadOnlyList<string!>! folders, Economicon.Content.DefTypeRegistry! defTypes, Economicon.Content.RuleValueCatalogue! values, Economicon.UI.ThemeLibrary! themes, Economicon.UI.TextLibrary! texts, Economicon.UI.FontLibrary! fonts, Economicon.UI.IconSource! icons, Economicon.UI.PresentationSwitch! switching, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> stages) -> Economicon.UI.PresentationReload!

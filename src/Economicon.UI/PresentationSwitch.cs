@@ -285,6 +285,10 @@ public sealed partial class PresentationSwitch
     private void PutTheNewSetInUse(bool warmed)
     {
         var loaded = _loaded!;
+
+        // A reload's own wording, where the load read one: it is published here and not where it was read, so
+        // a look and a wording saved together reach the screen in this one frame (TextLibrary.Prepare).
+        _texts.PutWhatWasPreparedInUse();
         _texts.Choose(loaded.Language);
         Volatile.Write(ref _inUse, loaded);
         Volatile.Write(ref _state, (int)SwitchState.Settled);
