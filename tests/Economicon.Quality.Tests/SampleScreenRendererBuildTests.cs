@@ -14,8 +14,13 @@ namespace Economicon.Quality.Tests;
 /// <remarks>
 /// Slow, not fast: it builds one project of a copy of the worktree, twice (.claude/rules/tests.md). Both
 /// builds are of one copy, so the failure below is the added call's doing and not a copy that never built.
+/// Not parallel either: of the 20 quality fixtures that start a build, this is the one that builds a cold
+/// project chain twice over a copy of the whole worktree, and beside the others on 32 workers it waited past
+/// its timeout where it takes 33 s on its own. The timeout judges a build that is stuck, not the share of a
+/// loaded PC it got, so the fixture runs on its own instead (.claude/rules/tests.md, performance.md).
 /// </remarks>
 [Category("Slow")]
+[NonParallelizable]
 public class SampleScreenRendererBuildTests
 {
     // One renderer call, as a game's interface code would be tempted to write it: a pass of the renderer's
