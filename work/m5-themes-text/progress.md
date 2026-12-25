@@ -1338,3 +1338,6 @@ the baseline are still to be taken. Pictures of both looks after a switch were l
 out, whichever face its state was made with. `ScreenBuildFaceTests` holds text, button, checkbox, list, table and
 both charts to it, against the same screen bound first and against one built in the new face; all 8 cases were
 red with the face dropped at the bind.
+
+**Follow-up.** A screen given to `PresentationSwitch.Begin` after it is built but before it is bound has no cells or bound text to
+read yet, so their glyphs may arrive a few frames late. Bind before `Begin`.
