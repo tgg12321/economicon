@@ -1697,6 +1697,7 @@ virtual Economicon.UI.WidgetType.GivesACommand.get -> bool
 virtual Economicon.UI.WidgetType.Hovered(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void
 virtual Economicon.UI.WidgetType.MakeStale(Economicon.UI.WidgetTree! tree, int widget) -> void
 virtual Economicon.UI.WidgetType.Navigate(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.NavigationAction action) -> bool
+virtual Economicon.UI.WidgetType.Noted(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.TooltipWidget! note) -> void
 virtual Economicon.UI.WidgetType.ReportWhatItCannotUse(Economicon.UI.WrittenWidget written) -> void
 virtual Economicon.UI.WidgetType.Restyled(Economicon.UI.WidgetTree! tree, int widget) -> void
 virtual Economicon.UI.WidgetType.ShowsBoundValue.get -> Economicon.UI.BoundKind?

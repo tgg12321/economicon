@@ -307,6 +307,16 @@ public abstract class WidgetType
     }
 
     /// <summary>
+    /// Told that <paramref name="note"/> is the note about this widget, as the screen is built, so a kind
+    /// that fills a note itself has one to fill. Called once for each tooltip whose file named a widget of
+    /// this kind, from <see cref="BelongsTo"/>'s own pass. A kind whose note says only what the file wrote
+    /// leaves this alone: the tooltip already knows the widget it opens over.
+    /// </summary>
+    protected internal virtual void Noted(WidgetTree tree, int widget, TooltipWidget note)
+    {
+    }
+
+    /// <summary>
     /// Whether a click on a widget of this kind gives the command a layout file named on it
     /// (<see cref="WidgetDef.Command"/>), which is what a button answers. A file naming a command on a kind
     /// that answers false is a fault of the pack.

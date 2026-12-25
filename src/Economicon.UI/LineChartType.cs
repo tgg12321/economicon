@@ -44,6 +44,12 @@ internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
         return tree.StateOf<LineChartWidget>(widget).AnswersThePointer;
     }
 
+    protected internal override void Noted(WidgetTree tree, int widget, TooltipWidget note)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        tree.StateOf<LineChartWidget>(widget).Note = note;
+    }
+
     protected internal override void Hovered(WidgetTree tree, int widget, PointerFrame frame)
     {
         ArgumentNullException.ThrowIfNull(tree);

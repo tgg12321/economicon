@@ -143,6 +143,91 @@ public class ScreenChartTests
         });
     }
 
+    /// <summary>
+    /// A note a file writes about a chart is the chart's own note: the tooltip kind tells the widget it
+    /// belongs to that it has one, so a chart on a screen no C# built answers the pointer with the reading
+    /// under it. A chart whose note only code could hand it is one no mod can put a readable chart on a
+    /// screen with (.claude/rules/moddability.md).
+    /// </summary>
+    [Test]
+    public void Build_APackWritingANoteAboutALineChart_FillsItWithTheReadingThePointerRestsOn()
+    {
+        const string ANotedChart = """
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main",
+                "view": "testpack.screens:warmth" },
+              { "type": "engine:widget", "id": "testpack.screens:warmth-over-time",
+                "screen": "testpack.screens:main", "kind": "engine:line-chart",
+                "pointsHeld": { "points": 16 },
+                "width": { "pixels": 128 }, "height": { "pixels": 96 },
+                "series": [ { "binding": "Warmth", "colour": "#00c800" } ] },
+              { "type": "engine:widget", "id": "testpack.screens:reading",
+                "screen": "testpack.screens:main", "kind": "engine:tooltip",
+                "belongsTo": "testpack.screens:warmth-over-time",
+                "text": "", "widestLine": { "pixels": 120 } }
+            ]
+            """;
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var load = ScreenPacks.Written(screens, folder, ANotedChart);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        screens.Open(
+            tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out var bound));
+        var note = tree.StateOf<TooltipWidget>(tree.WidgetOf("testpack.screens:reading"));
+        view.Warmth = 21;
+        bound.Refresh(tick: 4);
+        WriteAFrame(tree);
+
+        var refusal = tree.PointAt("testpack.screens:warmth-over-time", atMilliseconds: 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal, Is.EqualTo(InputRefusal.None), "a chart with a note answers the pointer");
+            Assert.That(note.Text.Text, Is.EqualTo("4: 21"), "the tick and the reading the series recorded");
+        });
+    }
+
+    /// <summary>The same for the other kind of chart, whose note says the value of the bar under the pointer.</summary>
+    [Test]
+    public void Build_APackWritingANoteAboutABarChart_FillsItWithTheBarThePointerRestsOn()
+    {
+        const string ANotedChart = """
+            [
+              { "type": "engine:screen", "id": "testpack.screens:main",
+                "view": "testpack.screens:warmth" },
+              { "type": "engine:widget", "id": "testpack.screens:degrees-by-station",
+                "screen": "testpack.screens:main", "kind": "engine:bar-chart",
+                "binding": "Readings", "column": { "index": 1 }, "colour": "#00c800",
+                "width": { "pixels": 128 }, "height": { "pixels": 96 } },
+              { "type": "engine:widget", "id": "testpack.screens:reading",
+                "screen": "testpack.screens:main", "kind": "engine:tooltip",
+                "belongsTo": "testpack.screens:degrees-by-station",
+                "text": "", "widestLine": { "pixels": 120 } }
+            ]
+            """;
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        view.Readings.Take([Degrees(7, 3), Degrees(8, 1), Degrees(9, 2)]);
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var load = ScreenPacks.Written(screens, folder, ANotedChart);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        screens.Open(
+            tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view, out _));
+        var note = tree.StateOf<TooltipWidget>(tree.WidgetOf("testpack.screens:reading"));
+        WriteAFrame(tree);
+
+        var refusal = tree.PointAt("testpack.screens:degrees-by-station", atMilliseconds: 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal, Is.EqualTo(InputRefusal.None), "a chart with a note answers the pointer");
+            Assert.That(note.Text.Text, Is.EqualTo("3"), "the bar standing where the pointer was put");
+        });
+    }
+
     [Test]
     public void Load_ALineChartWithNoSeriesAndNoHistory_ReportsBothOfThemAtTheirOwnWidget()
     {

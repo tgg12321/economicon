@@ -33,6 +33,12 @@ internal sealed partial class BarChartType() : WidgetType(WidgetTree.BarChart)
         return tree.StateOf<BarChartWidget>(widget).AnswersThePointer;
     }
 
+    protected internal override void Noted(WidgetTree tree, int widget, TooltipWidget note)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        tree.StateOf<BarChartWidget>(widget).Note = note;
+    }
+
     protected internal override void Hovered(WidgetTree tree, int widget, PointerFrame frame)
     {
         ArgumentNullException.ThrowIfNull(tree);

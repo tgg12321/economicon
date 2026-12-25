@@ -78,10 +78,15 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
 
     protected internal override bool BelongsToAnotherWidget => true;
 
+    // Both ways round: the note learns which widget it opens over, and that widget learns it has a note. A
+    // chart fills its own note with the reading under the pointer, so a chart told of none answers the
+    // pointer with nothing at all, however the file wrote the note beside it.
     protected internal override void BelongsTo(WidgetTree tree, int widget, int another)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        tree.StateOf<TooltipWidget>(widget).Owner = tree.HandleOf(another);
+        var note = tree.StateOf<TooltipWidget>(widget);
+        note.Owner = tree.HandleOf(another);
+        tree.Types.TypeOf(tree.KindOf(another))?.Noted(tree, another, note);
     }
 
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
