@@ -102,6 +102,12 @@ public class CommittedPackTests
         "testpack.floor-later IdTieBreak -",
         "testpack.fonts-base IdTieBreak -",
         "testpack.fonts-mod FollowsDependency testpack.fonts-base",
+
+        // The mod that moves the key a moment report is collected on, which depends on the engine's own
+        // report pack but does not follow it: that pack sorts far ahead of this one
+        // (work/report-hotkey/progress.md, T8).
+        "testpack.momentkey IdTieBreak -",
+
         "testpack.rebind IdTieBreak -",
         "testpack.themes IdTieBreak -",
         "testpack.themes-mod FollowsDependency testpack.themes",
