@@ -2048,3 +2048,73 @@ reference the hosted runner drew in software, unchanged. A framework-dependent p
   machine. Worth a look in the engine, not in this goal.
 - A game with a settings screen wants the host's own bindings behind the connection rather than the load's
   (A12). The sample has no settings screen, so nothing here reaches it.
+
+## 2026-12-25 - Adversary round 1: FIX FIRST, three blocking findings
+
+The goal's own full check on `67d82f45` (`scripts/check.ps1 -Full`, this PC): **RED in 2,493.3s** - build ok
+650.2s, `tests (all)` FAIL 1,794.5s, guard scan ok 44.5s. Two slow tests failed:
+`SampleScreenBuilds_WhenOtherPacksWereLoaded_ExitsRed` (finding 1 below) and
+`Build_OfTheSampleScreensInterfaceCode_FailsOnlyOnceARendererCallIsAddedToIt`, a 3-minute `dotnet build`
+timeout. The adversary reproduced the first 3 of 3 times and saw the second pass on a quieter machine; both
+full checks were running at once on this PC (the review's worktree and this one), so the timeout is a
+busy-machine artifact and is not made a task. Its fast check in its own worktree was **GREEN in 565.5s**, and
+every "Notes for review" line has a reason here.
+
+Verdict: **FIX FIRST**. The findings and what each becomes:
+
+1. **The full gate is red: the packs a run loads moved and a test did not** (blocking, bug) -
+   `tests/Economicon.Quality.Tests/SampleScreenBuildsTests.cs:179` still expects the run's report to read
+   `"packs":["samplescreen"]`, but T12 (A11) put the engine's `economicon.ui` navigation pack first in the
+   load, so it reads `["economicon.ui","samplescreen"]`. The fixture asserts that before it builds its case,
+   so the test fails outright and *Done when* item 8 is not met. → **task T14**.
+2. **A data-only mod that adds a chart series or a second chart crashes the sample** (blocking,
+   moddability) - `samples/SampleScreen.Run/SampleScreenRun.cs:66` sizes the draw list's polyline and
+   line-point arrays from `ChartSeriesOnTheScreen = 2`, a count of what the base layout holds today, while
+   every other count in `TheDrawList` is sized for what a mod may add. The engine reports the shortage
+   correctly (`LineChartWidget.ThrowIfTheListHasNoRoom`), but `Program.Run` does not catch `ArgumentException`,
+   so the modder gets a stack trace and exit 127 with no picture and no message of the sample's own. The
+   adversary reached it with one def file in the mod pack beside the built program (a third series on
+   `samplescreen:spread`, and separately a second line chart). T5 recorded this as a follow-up and T8 did not
+   reach it; a mod pack is exactly the input the workflow's *boundary, not completeness* rule is about, and
+   the sample's own T1 acceptance promises a message and a code rather than a stack trace. → **task T15**.
+3. **T13's guard does not go red without T13's fix** (blocking, untested) -
+   `tests/Economicon.Quality.Tests/SampleScreenPictureTests.cs:99-117` compares the late-starting run only
+   against an undisturbed run, with no absolute expectation of the chart's history, so a regression that
+   degrades both runs equally passes. With the per-tick stepping loop in
+   `SampleScreenRun.DrawUntilTheScreenShowsTheTickAsked` deleted, the mutated binary drew the exact Mac
+   failure the task was written to fix (`segments 2` at tick 120, against 240) and the guard went green 2 runs
+   in 6. T13's own acceptance says it "goes red without the fix". → **task T16**.
+
+**NOTES fixed in this session** (no further review):
+- `questions.md` opened by telling the owner a question was parked and everything was waiting on it, while
+  Q1's own answer records it settled and status.md says on-track. The header now says nothing is waiting on
+  him.
+
+**Follow-ups the review found** (not tasks; nothing in the repo reaches them):
+- `BoundValues<TView>._charted` (`src/Economicon.UI/BoundValues.Charts.cs:21-23,102-106`) is never cleared
+  when a screen is reopened, so every navigation back to a chart screen leaves its old series registered:
+  extra work per publication and about 4 KB of points kept. The shipped mod has no way back; the adversary
+  reached it by adding a back button. First thing a screen stack over `opens` (A8) would have to fix.
+- `samples/SampleScreen.Run/SampleScreen.Run.csproj` declares `InternalsVisibleTo("SampleScreen.Control.Tests")`
+  for a project that does not exist.
+- The mod pack as committed carries no font file: `SampleScreen.Presentation.csproj` injects the `.ttf` from
+  `testmods/` at build time, so `econ content validate` over the checkout never sees the font A9 describes
+  (the pack beside the binaries does carry it).
+- `samples/Shared/GlyphWorkThread.cs:39` writes `Failure` on the worker thread where the frame thread reads it
+  with no volatile or interlock. Shared with the scene sample, so it predates this goal.
+- The base pack keeps every label inline in `screens.json` rather than in a text table. Still pack data a mod
+  can patch, which is what the goal asks for.
+- `--variant` takes only `base` and `modded`, so a third-party pack reaches the sample by adding files inside
+  `samples/SampleScreenModPack/pack`.
+- At a player scale of 1.25 the right-hand chart is clipped to a sliver, so its reference picture holds 2 line
+  segments where the other four cases hold 240. Correct reflow (segments fall 219 → 149 → 2 at scales
+  105/110/125, so it is plot width, not lost history), but the owner sees a near-empty chart in that case.
+
+**What the review proved held**, worth keeping: three full-HD captures byte-identical at this PC's recorded
+sha256 in Debug and Release; the table reporting `total 10000, from 0, limit 50, rows 15, next 15` with
+`rowsLaidOut 31` of 10,016 published rows; a data-only mod removing a widget, patching numbers and opening a
+screen both ways over `opens`; `econ content validate` exiting 0 for the pack, 1 for the mod alone on its
+missing dependency, 0 for both; the control script answering 31 requests with all five inputs landing in a
+later frame, running and paused; three mutations of the window-input connection each turning tests or the
+analyzers red; and frames of 0.693 ms at full HD, 1.216 ms at 4K, 0.805 ms player-scaled with no steady-state
+allocation.

@@ -202,6 +202,43 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Hold the build comparison to the packs the sample's run now loads",
+      "acceptance": [
+        "`SampleScreenBuilds_WhenOtherPacksWereLoaded_ExitsRed` passes against the report the sample writes today: the case names the packs the run loads in the order it loads them (`economicon.ui` then `samplescreen`, A11), and the comparison still exits red when a published build reports another pack or another order.",
+        "The whole slow Quality suite over the sample screen is green: `dotnet test tests/Economicon.Quality.Tests -c Release --filter \"TestCategory=Slow&FullyQualifiedName~SampleScreen\"` reports no failures.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch on an otherwise quiet PC, and progress.md records the run."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Let a mod add a chart series or a second chart without crashing the sample",
+      "acceptance": [
+        "A data-only mod that patches `samplescreen:spread` with a third series, and one that declares a second line chart, each draw and write their picture with exit 0; the draw list's polyline and line-point room comes from what the opened screen holds, the way the other counts in `TheDrawList` already do, not from a constant of the base layout.",
+        "A test per case over a mod pack built like the shipped one (a third series, and a second chart) asserts the run exits 0 and writes its picture, and turns red when the room is sized from a fixed series count again.",
+        "Anything the draw list still cannot hold leaves the sample with a message of its own and a nonzero exit, never a stack trace: `Program.Run` reports the shortage the engine names, with a test for that failure.",
+        "The warmed frame still allocates 0 bytes at reduced size with the base screen, shown by the existing allocation test."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "Make the late-frames guard red whenever the chart loses its history",
+      "acceptance": [
+        "`SampleScreenPicture_CapturedWithItsFirstFrameFarBehind_HoldsTheSameChartAsAnUndisturbedRun` pins the chart absolutely as well as against the undisturbed run: it names how many line segments a capture at its tick must hold (two per tick: 240 at tick 120), or the series' point count read from the tree, so two equally broken runs cannot pass together.",
+        "With the per-tick stepping loop in `SampleScreenRun.DrawUntilTheScreenShowsTheTickAsked` deleted, the test is red on every one of five consecutive runs, recorded in progress.md; with the loop in place it is green on five consecutive runs.",
+        "The other captures' tests still pass unchanged and no committed reference picture moves."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

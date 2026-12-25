@@ -1,8 +1,8 @@
 # Questions for the owner
 
-One question is parked (Q1): how the three kinds of machine are made to draw the screen, which everything
-left in this goal waits on. The decisions below were taken as the work went and are marked for your review
-where they are worth one; reverse any of them and the work follows.
+No question is waiting on you: Q1, how the three kinds of machine are made to draw the screen, was settled
+as the work went and its answer is recorded below. The decisions below were taken as the work went and are
+marked for your review where they are worth one; reverse any of them and the work follows.
 
 ## A1 (planning, 2026-12-24): Owner review: the menu screen is its own sample program, beside the scene one
 
