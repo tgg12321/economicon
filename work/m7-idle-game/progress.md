@@ -956,3 +956,31 @@ moved into a partial of their own, `ScreenLibrary.Names.cs`.
   asked for, which the widget def has no field for.
 - Four screens now fill the purse's wording from code, one line each (questions.md, A6); the fifth, T8's
   settings screen, will make five.
+
+**The test host crash is another worktree on this PC, not this goal's code.** The gate this task closed on
+went red three times out of seven runs of the same commit, always as `Test host process crashed` with no
+project named and no assertion behind it. What it is: a second agent session is building and testing another
+worktree of this repository on this PC (`economicon--crash-reports`), with 61 MSBuild worker nodes, a Release
+build of the quality tests and a test run of its own alive at the same time. The reds line up with it and with
+a gate started straight after another one; the greens do not:
+
+| load from other programs | test step | result |
+|---|---|---|
+| 77% | 162.6s | green |
+| 65% | 423.6s | red, host crashed |
+| 64% | 272.6s | red, host crashed |
+| 31% | 64.9s | green |
+| (back to back, second of two) | 125.9s | red, host crashed |
+| 35% | 70.9s | green |
+
+A red test step takes three to six times as long as a green one, which is the contention itself. Nothing of
+this goal reproduces it: the whole solution's fast tier was run five times outside the gate and came back
+green every time (13,564 tests), and the two projects that open a GPU device - `IdleGame.Rendering.Tests` and
+`IdleGame.Run.Tests` - are green on their own (35 and 71 tests) however often they are run. It is the same
+crash T6's gate saw once before any of this task's code existed. This task does add seven fast tests that each
+open a GPU device (the upgrades and yard screens' own runs, the command sweep, two more warmed-frame
+allocation cases and the two driven navigation tests), which raises what the fast tier asks of the GPU and so
+how easily a contended machine tips over; each of them is what an acceptance item asks for, so none was cut.
+It goes on the list T4 opened for the owner, with the same ask T6 made: the gate deletes its results directory
+in its own `finally`, so a crash leaves nothing to read and no project is ever named. Keeping the results on a
+crash is a change to `scripts/check.ps1`, which is his.
