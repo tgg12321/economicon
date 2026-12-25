@@ -34,6 +34,13 @@ internal sealed class SaveSlots
     public const int TimerSlot = 0;
 
     /// <summary>
+    /// The first of the three slots a player chooses, which is where a press on the save button puts the
+    /// game when the line names no slot: the timer's own slot is overwritten whenever the game saves itself,
+    /// so a save by hand never goes there unless it was asked for.
+    /// </summary>
+    public const int FirstChosenSlot = TimerSlot + 1;
+
+    /// <summary>
     /// What is added to a slot's file name while a save is being written to it. The file sits beside the
     /// slot so that moving it onto the slot stays within one folder, which is what makes the move one change
     /// to the folder rather than a copy.

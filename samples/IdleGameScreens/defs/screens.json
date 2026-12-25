@@ -22,7 +22,7 @@
       { "name": "Upgrades", "holds": "rows", "columns": { "count": 2 } },
       { "name": "ShownPrice", "holds": "fixedPoint" }
     ],
-    "gives": [ "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart" ]
+    "gives": [ "Sell", "SwitchAutoSell", "BuyWorkshop", "BuyUpgrade", "Restart", "SaveGame" ]
   },
 
   // The workshops screen: what the player owns, what the next one of each kind costs, and the purchase.
@@ -44,6 +44,9 @@
   { "type": "engine:widget", "id": "idle.screens:buy-workshop",
     "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
     "says": "idle.screens:buy-workshop", "command": "BuyWorkshop", "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "idle.screens:save-game",
+    "screen": "idle.screens:workshops", "kind": "engine:button", "holder": "idle.screens:workshops-panel",
+    "says": "idle.screens:save-game", "command": "SaveGame", "height": { "pixels": 32 } },
   { "type": "engine:widget", "id": "idle.screens:workshops-ways",
     "screen": "idle.screens:workshops", "kind": "engine:row", "holder": "idle.screens:workshops-panel",
     "height": { "pixels": 32 } },

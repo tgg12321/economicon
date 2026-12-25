@@ -344,3 +344,5 @@ IdleGame.Presentation.ScreenShown.Focused.init -> void
 IdleGame.Presentation.GameScreens.Reads.get -> Economicon.UI.ScreenReads!
 IdleGame.Presentation.GameScreens.ReportAClickOn(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
 IdleGame.Presentation.GameScreens.PressWhatWasClicked() -> bool
+IdleGame.Presentation.GameReadings.SavesWith(System.Action! askForASave) -> void
+IdleGame.Presentation.GameReadings.SaveGame() -> void

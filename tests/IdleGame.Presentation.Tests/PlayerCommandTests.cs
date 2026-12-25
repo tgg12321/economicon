@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace IdleGame.Presentation.Tests;
 
 /// <summary>
-/// The five commands a player gives, each from a click on the button bound to it: the click reaches the map
+/// The six commands a player gives, each from a click on the button bound to it: the click reaches the map
 /// of actions to commands a host wires to its session, and the command carries the payload the screen chose.
 /// A key bound to the same action gives the same command through the same map, so nothing of this path is
 /// the mouse's own.
@@ -28,7 +28,7 @@ internal sealed class PlayerCommandTests
     // Room for the largest payload any of the game's commands carries, which is a session's own limit.
     private const int PayloadBytes = 128;
 
-    /// <summary>The five commands a player of this game gives, by the names the view model binds them under.</summary>
+    /// <summary>The six commands a player of this game gives, by the names the view model binds them under.</summary>
     private static readonly string[] PlayerCommands =
     [
         nameof(GameReadings.Sell),
@@ -36,6 +36,7 @@ internal sealed class PlayerCommandTests
         nameof(GameReadings.BuyWorkshop),
         nameof(GameReadings.BuyUpgrade),
         nameof(GameReadings.Restart),
+        nameof(GameReadings.SaveGame),
     ];
 
     private static readonly long[] UpgradeCosts = [500, 200, 1_000];
@@ -139,11 +140,45 @@ internal sealed class PlayerCommandTests
     }
 
     /// <summary>
-    /// A click on a button bound to nothing of the game gives no command: only the five are mapped, so a
+    /// A press on the save button asks the program to save, and asks the simulation for nothing: a save is
+    /// the program's own, and a world that knew of it would hash differently for having been saved
+    /// (work/m7-idle-game/questions.md, A9).
+    /// </summary>
+    [Test]
+    public void Click_OnTheButtonBoundToSaving_AsksTheProgramForASaveAndTheWorldForNothing()
+    {
+        var screen = new Screen();
+        var saves = 0;
+        screen.Readings.SavesWith(() => saves++);
+
+        screen.Click(nameof(GameReadings.SaveGame));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(saves, Is.EqualTo(1));
+            Assert.That(screen.Commands, Is.Empty, "a save queues no order of the world's");
+        });
+    }
+
+    /// <summary>
+    /// A press on the save button before a program said where a save goes is told so rather than losing the
+    /// press, as a command given before the commands are mapped is.
+    /// </summary>
+    [Test]
+    public void SaveGame_BeforeAProgramSaysWhereASaveGoes_IsRefused()
+    {
+        var readings = new GameReadings(
+            PublicationHandover<long>.MinimumBufferCount, Goods, Kinds, UpgradeCosts);
+
+        Assert.That(readings.SaveGame, Throws.InvalidOperationException);
+    }
+
+    /// <summary>
+    /// A click on a button bound to nothing of the game gives no command: only the six are mapped, so a
     /// screen cannot reach a command the game never declared.
     /// </summary>
     [Test]
-    public void Command_OfTheGame_IsOneOfTheFiveAPlayerGives()
+    public void Command_OfTheGame_IsOneOfTheSixAPlayerGives()
     {
         Assert.That(GameReadings.BoundCommandNames, Is.EqualTo(string.Join(", ", PlayerCommands)));
     }
@@ -204,6 +239,9 @@ internal sealed class PlayerCommandTests
         }
 
         internal GameReadings Readings { get; }
+
+        /// <summary>The orders of the world the clicks queued, in the order they were given.</summary>
+        internal IReadOnlyList<(NamespacedId Type, byte[] Payload)> Commands => _submitted;
 
         /// <summary>Clicks the button bound to the command of that name, as a player clicks it.</summary>
         internal void Click(string command)

@@ -11,7 +11,7 @@ namespace IdleGame.Presentation;
 /// <summary>
 /// The game as a screen shows it and as a player plays it: the coins in the purse, the stock and price of
 /// every good, the workshops of every kind with what the next one costs, each upgrade with its cost and
-/// whether it is bought, and the five commands a bound button gives. It is filled from the game's
+/// whether it is bought, and the six commands a bound button gives. It is filled from the game's
 /// publications on the first frame begun after each, so a screen shows what a tick left behind without ever
 /// reading the stores a tick writes (design section 4.2).
 /// </summary>
@@ -42,6 +42,7 @@ public sealed partial class GameReadings
     private long _upgradesTick = NothingPublished;
 
     private ActionCommands? _commands;
+    private Action? _savesTheGame;
 
     /// <summary>
     /// Keeps <paramref name="bufferCount"/> buffers of each of the game's publications, with room for
@@ -125,7 +126,7 @@ public sealed partial class GameReadings
     public int BoughtUpgrades { get; private set; }
 
     /// <summary>
-    /// Maps the game's five player commands to the actions a bound button or a bound key gives, which a
+    /// Maps the game's five simulation commands to the actions a bound button or a bound key gives, which a
     /// program does once, after it has started the simulation. A click and a key bound to the same action
     /// give the same command with the same payload, because both go through this map.
     /// </summary>
@@ -155,6 +156,23 @@ public sealed partial class GameReadings
             IdleModule.Restart,
             payload => Purchase.Write(payload, new Purchase(this.ChosenRestart)));
         _commands = commands;
+    }
+
+    /// <summary>
+    /// Says what a press on a save button asks the program for, which a program does once, after it has
+    /// opened its slots. Saving is the program's own and never the world's - no tick of the simulation
+    /// knows of it - so it is wired here rather than mapped to a command
+    /// (work/m7-idle-game/questions.md, A9).
+    /// </summary>
+    /// <param name="askForASave">
+    /// Asks for a save of the slot the program plays into, taken at the next tick boundary and written on a
+    /// thread of its own, so a press waits for nothing.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="askForASave"/> is null.</exception>
+    public void SavesWith(Action askForASave)
+    {
+        ArgumentNullException.ThrowIfNull(askForASave);
+        _savesTheGame = askForASave;
     }
 
     /// <summary>
@@ -221,6 +239,18 @@ public sealed partial class GameReadings
     /// <summary>Starts the run over on the restart a screen chose.</summary>
     [Bound]
     public void Restart() => this.Submit(IdleModule.Restart);
+
+    /// <summary>
+    /// Asks the program to save the game into the slot it plays into, so a player saves by hand from the
+    /// window alone (work/m7-idle-game/goal.md, <i>Saves</i>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No program said where a save goes.</exception>
+    [Bound]
+    public void SaveGame() =>
+        (_savesTheGame
+            ?? throw new InvalidOperationException(
+                "A save of this game reaches no slot until a program says where one goes; call SavesWith first."))
+        .Invoke();
 
     /// <summary>
     /// Shows the purse of the publication at <paramref name="tick"/>, and answers how many bound values that

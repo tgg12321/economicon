@@ -17,6 +17,8 @@
     "text": "idle.screens:purse", "language": "en", "value": "Coins: {Purse}" },
   { "type": "engine:ui-text", "id": "idle.screens:buy-workshop.en",
     "text": "idle.screens:buy-workshop", "language": "en", "value": "Build a workshop" },
+  { "type": "engine:ui-text", "id": "idle.screens:save-game.en",
+    "text": "idle.screens:save-game", "language": "en", "value": "Save the game" },
   { "type": "engine:ui-text", "id": "idle.screens:buy-upgrade.en",
     "text": "idle.screens:buy-upgrade", "language": "en", "value": "Buy the upgrade" },
   { "type": "engine:ui-text", "id": "idle.screens:restart.en",

@@ -175,6 +175,44 @@ public class PlayingByHandTests
 
     // Sells one unit by hand once the workshops have dug something to sell, and answers whether the purse
     // rose for it. On the market screen, which is where the sell button is.
+    /// <summary>
+    /// A player saves by hand from the window alone: the save button the pack puts on the workshops screen
+    /// writes the slot a player plays into, with the game's own timer off. The bug this catches is a save
+    /// reachable only from a command line, which would leave a player at the window unable to keep a game
+    /// (work/m7-idle-game/goal.md, <i>Saves</i>).
+    /// </summary>
+    [Test]
+    public void Click_OnTheSaveButton_WritesTheSlotAPlayerPlaysInto()
+    {
+        using var game = OpenANewGame();
+        WarmedFrame.Warm(game);
+
+        _ = PressByPointer(game, "idle.screens:save-game");
+
+        // The press asks for the save and waits for nothing: the world's thread takes it at the next tick
+        // boundary and a thread of the saving's own writes it, while the frames here go on being drawn.
+        PlayUntil(
+            game,
+            Stopwatch.StartNew(),
+            () => game.SavesWritten > 0,
+            "the press on the save button wrote no save");
+        game.WaitForTheSavesAskedFor();
+
+        var written = game.Saves();
+        Assert.Multiple(() =>
+        {
+            Assert.That(written.Written, Is.EqualTo(1), written.Failure);
+            Assert.That(
+                written.Slots[SaveSlots.FirstChosenSlot].Tick,
+                Is.Not.Null,
+                written.Slots[SaveSlots.FirstChosenSlot].Refused);
+            Assert.That(
+                written.Slots[SaveSlots.TimerSlot].Tick,
+                Is.Null,
+                "the game's own timer is off, so nothing wrote its slot");
+        });
+    }
+
     private static bool SellOnce(IdleGameRun game, Hand hand, Stopwatch played)
     {
         PlayUntil(

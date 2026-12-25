@@ -215,17 +215,17 @@ internal sealed class IdleGameRun : IDisposable
         // made: from here a click on a bound button, and a key bound to the same action, queue one order.
         readings.MapCommands(host.Commands);
 
+        // Where a press on the save button puts the game: the slot the line names, or the first, which is
+        // the slot a player with no command line plays into. Saving is the program's own, so the screen
+        // reaches it through this and not through a command of the world's.
+        readings.SavesWith(() => saves!.AskForASave(arguments.SaveSlot ?? SaveSlots.FirstChosenSlot));
+
         // After the views the screen's numbers come from, so a frame draws the publication they have just
         // taken, and before the screen itself, which is drawn over the yard.
         host.OpenView(PriceChart, frame => frame.ReportBinding(
             prices.Record(readings.ShownTick) ? 1 : 0, rowsCompared: 0, rowsRebuilt: 0));
 
-        // The screen is built out of the pack before the first frame and on this thread, which is where the
-        // packs were read: building one reads the loaded defs and never belongs on the thread that draws.
-        var screens = new GameScreens(look, readings);
-        screens.Show(screen);
-        screens.Open(host);
-        look.Switching.Begin(look.Content.Switching(GameScreens.Dusk, GameScreens.Language), UiScale.One);
+        var screens = TheScreensOf(look, readings, screen, host);
         var loading = new ScreenLoadingThread(() => screens.SendGlyphsToTheGpu());
         return new IdleGameRun(
             log, metrics, packs, host, workshops, screens, loading, readings, prices, slots, saves!,
@@ -392,6 +392,19 @@ internal sealed class IdleGameRun : IDisposable
             Away());
 
     // The world the game plays in, built on the thread that owns it.
+    // The screen the run opens on, built out of the pack before the first frame and on the thread that read
+    // the packs: building one reads the loaded defs and never belongs on the thread that draws (design
+    // section 4.2). The look it is drawn in is put on with it, so the first frame styles and words it.
+    private static GameScreens TheScreensOf(
+        ScreenLook look, GameReadings readings, NamespacedId screen, GameHost host)
+    {
+        var screens = new GameScreens(look, readings);
+        screens.Show(screen);
+        screens.Open(host);
+        look.Switching.Begin(look.Content.Switching(GameScreens.Dusk, GameScreens.Language), UiScale.One);
+        return screens;
+    }
+
     private static World TheWorld(
         JsonLinesLog log, MetricSampler metrics, DefDatabase defs, CompiledRules rules, JobScheduler jobs,
         int seed) =>
