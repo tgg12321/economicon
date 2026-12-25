@@ -268,6 +268,10 @@ public sealed class HostControlTests
         using var advancing = new AWorldThatGoesOnPublishing(publication, Captured);
         var shot = run.Ticks.Screenshot(Path.Combine(_folder, "shown.png"));
 
+        // A frame of the test's own reads what the world has reached by now. The capture's own wait draws
+        // frames too, but a file written before its first one leaves the report standing at the tick the
+        // picture was taken of, and the newer tick this test is about would go unseen (progress.md, T19).
+        run.Ticks.Draw(HostedRun.Clear);
         Assert.Multiple(() =>
         {
             Assert.That(
