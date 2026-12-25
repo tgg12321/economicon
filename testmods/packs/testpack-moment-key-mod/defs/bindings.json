@@ -1,0 +1,10 @@
+[
+  // The report moves to another function key: a patch writes the one field it names over the binding the
+  // report's own pack declared and leaves the action and the device alone, so the key the engine shipped
+  // stops starting a report and this one starts it instead.
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.moments:report-a-moment-on-f12",
+    "patch": { "input": "F9" }
+  }
+]

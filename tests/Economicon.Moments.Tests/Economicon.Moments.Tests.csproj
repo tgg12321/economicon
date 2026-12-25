@@ -39,5 +39,7 @@
     <!-- The pack a game's own input bindings stand in as, beside the test binary as a game's load order
          holds them, so the action the report must leave to the game comes out of data. -->
     <Content Include="../../testmods/packs/testpack-bindings-base/**/*" LinkBase="testpacks/testpack-bindings-base" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the mod that moves the report's own key, loaded after the engine's pack as a mod's pack is. -->
+    <Content Include="../../testmods/packs/testpack-moment-key-mod/**/*" LinkBase="testpacks/testpack-moment-key-mod" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
