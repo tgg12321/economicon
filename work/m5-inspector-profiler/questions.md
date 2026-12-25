@@ -152,3 +152,25 @@ open at a time and the goal asks for a frame with every tool open.
 **Chosen:** side by side. It is a change to the pack's layout file alone, every tool stays open and reachable
 at once, and it fits the window height of any machine this engine targets.
 **To change it later:** the layout file; no code reads the panel's shape.
+
+## A10 (T5, 2026-12-25): A view's row is a name and a value in text, written when someone looks
+**Question:** goal.md leaves the shape of an inspector view to agents. What does a module hand the engine
+when it is asked for a view's rows, and in what form?
+**Options:**
+- A label and a value, both text, added one row at a time to a sink the engine hands in, which keeps only the
+  rows of the page asked for and counts the rest. One shape fits every module's listing, it pages and bounds
+  like every other answer, and the engine never learns the shape of a mod's state.
+- A typed row struct per view, as the engine's table widget needs. Every field would have to be a whole
+  number or an exact fraction (`src/Economicon.Analyzers/ViewModelMembers.cs:199-236`), which no listing of
+  names, IDs and ranges fits, and a view would need a type in the engine per shape of mod state (A8 refused
+  the same thing for a store's rows).
+- Spans rather than strings, so a module formats into a buffer of its own and allocates nothing. Measured:
+  it puts `System.Memory` into every mod assembly's reference set, which the mod-boundary test
+  (`tests/Economicon.Cli.Tests/TestModTests.cs:91`) holds to the engine's assemblies and the framework ones a
+  mod really needs.
+**Chosen:** a label and a value in text, at most 4096 rows a view. A view is asked for only when a developer
+looks or an agent calls, never in a tick or on a frame, so a string a row costs nothing that matters, and the
+bound stops a runaway loop in a mod rather than letting it fill the host's answer buffer. A test shows a view
+past the bound refused naming it, and a warmed frame with a view's rows on show allocates 0 bytes.
+**To change it later:** `InspectorRows.Add` would take spans again and every view would be rewritten; the
+answer's JSON (`label`, `value`) would not change.

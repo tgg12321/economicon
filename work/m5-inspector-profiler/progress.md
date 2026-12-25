@@ -478,3 +478,115 @@ or the control API, which take their own limit. Goal.md leaves page sizes to age
   reads a series properly.
 - A def whose value came from a parent def reads as the child's own pack, which is what `econ content def`
   says too. Saying "from its parent" would need the load's own positions, not the database's.
+
+## 2026-12-25, T5: a module registers an inspector view, and the tools and an agent read it
+
+**What this is.** A module says `builder.AddInspectorView(id, title, writes)` in `Economicon.Sim`, with no
+reference to any screen, and that listing shows up in the tools' inspector, in `econ call world:query` and in
+`econ inspect` alike. Two queries read it: `views`, every view the world's modules registered with the title
+of each, and `view/pack:name`, one view's rows, paged and bounded as every other answer is. The rows are
+written by the module that registered the view, between two ticks, through T3's channel: nothing here reads
+a store on the frame thread.
+
+**What went in.** `InspectorRows` is what a view writes into (a label and a value a row, only the page's rows
+kept, at most 4096 rows); `InspectorRowWriter` is the delegate; `InspectorView` is the declaration;
+`WorldInspectorViews` holds a world's own in ordinal ID order and fails the load naming both modules when two
+claim one ID, as `WorldConsoleCommands` does for a console command. `World.InspectorViewCount`,
+`GetInspectorView` and `ModuleOfInspectorView` read them back. `WorldStateJson.Views.cs` answers the two
+shapes, with the boundary for a view's own code: whatever a mod's view throws becomes the answer's refusal,
+naming the view and its module, and the run goes on.
+
+The engine's own view is the tunables listing (`engine:tunables`, every tunable with what it is set to and the
+range it was registered with), registered by `WorldTunables` into the same list a module's view goes into,
+under the module the tunables store is already registered under. Chose that listing over any other engine
+state: the store holds the values alone, so a reader of the store sees numbers with no names, no types and no
+bounds, and this is the one place the three are read together. It exists only in a world whose packs
+registered a tunable, as the store does.
+
+Chose two shapes (`views`, `view/pack:name`) over one: the word alone and the word with an ID cannot both be
+one shape, and `ids` and `def/pack:name` already read that way. The view's ID shares a namespace with the
+store IDs, as `def/` and `metric/` do, so `engine:tunables` names a store and `view/engine:tunables` the view.
+
+`TestMod`'s `CatalogueModule` registers `testmod:catalogue`, one row per widget it lists with that widget's
+batch, what the base pack's thing it is made in counts and how many batches are on order. No engine file names
+it: the DevTools tests and a scenario file list the module, as a game's composition code would.
+
+The tools gained two listings (`inspector-views`, `inspector-view-rows`) and a `Views` button, declared in
+`packs/economicon.devtools/defs/tools.json` and laid out in `defs/inspector.json`, so `econ content validate`
+checks them without a game behind them.
+
+**Evidence.** `GREEN in 138.8s` (build, fast tests, guard scan). The tests that fail if this breaks:
+
+- `GetInspectorView_OfViewsTwoModulesRegistered_ListsThemInTheirOwnIdOrder` and
+  `Build_WithTwoModulesRegisteringOneInspectorViewId_FailsTheLoadNamingBoth` (`Economicon.Sim.Tests`): the
+  order never depends on the order a host handed the modules in, and one ID claimed twice fails the load
+  naming both modules.
+- `Write_OfEveryInspectorView_ListsEachWithItsTitle` and `Write_OfAnInspectorView_WritesTheRowsItsModuleWrote`:
+  the two answers, whole, against their text.
+- `Write_OfAnInspectorViewFromTheRowAnAnswerNamesNext_ReadsEachRowExactlyOnce`: one page after another reads
+  each row once.
+- `Write_OfAnInspectorViewWhoseModuleThrows_IsRefusedNamingTheViewAndTheModule` and
+  `Add_PastTheMostRowsAViewMayWrite_IsRefusedNamingTheBound`: a broken mod and a runaway loop are refusals,
+  not the run's end.
+- `Write_OfAnInspectorViewTheWorldDoesNotHold_IsRefusedNamingWhatItHolds`,
+  `Write_OfAnInspectorViewOfAWorldWithNone_IsRefusedSayingNoModuleRegisteredOne` and
+  `Watch_OfAnInspectorView_SaysItIsNoStoreOfAWorld`.
+- `Inspector_AskedWhichViewsTheWorldHas_NamesTheEnginesAndAModsAlike`,
+  `Inspector_AskedForAModsOwnView_ShowsTheRowsTheModWrote`,
+  `Inspector_AskedForTheEnginesTunablesView_ShowsEachTunableWithItsRangeAndValue` and
+  `Inspector_AskedForAViewTheWorldDoesNotHold_SaysWhatItHoldsAndGoesOnAnswering`
+  (`Economicon.DevTools.Tests`): the panel, driven by widget ID with no graphics.
+- `Inspector_WithAViewsRowsOnShow_AllocatesNothingPerWarmedFrame`: 0 bytes over 200 frames with a mod's view
+  on show, after 40 warm-up frames.
+- `Query_OfTheViewsOfTheRunningWorld_ListsTheEnginesAndTheModsAlike`,
+  `Query_OfAModsOwnView_AnswersTheRowsTheModWrote`,
+  `Query_OfAViewTheRunningWorldDoesNotHold_IsRefusedWithWhatItHolds` and
+  `Call_WithNoMethod_SaysTheQueryItReadsCanNameTheViewsOrOneOfThem` (`Economicon.Cli.Tests`): the same two
+  answers over a served world's control API, and the forms in the listing an agent reads them off.
+- `ReasonItIsNotAQuery_*` for `views` and `view/pack:name`, and the round trip of both
+  (`Economicon.Core.Tests`).
+
+**Looked at, not only tested.** `econ help --json` lists `views` and `view/pack:name` under `stateQuery`.
+Served `scenarios/autosave-load.json` and called `world:query`: `views` answered
+`{"view":"engine:tunables","title":"Tunables, with what each is set to"}`, `view/engine:tunables` answered the
+row `engine:autosave-fill-step` with `7 of 1 to 1000000 (whole-number)`, and `view/testmod:nothing` was
+refused with `this world has no inspector view 'testmod:nothing'. It has: engine:tunables.` and the serve went
+on answering. `econ content validate packs/economicon.devtools --json` reads `"ok":true` with the three new
+bindings declared.
+
+### Decision: what a module hands the engine as an inspector view's rows (T5, 2026-12-25)
+**Options:** a label and a value in text a row, added to a sink the engine hands in; a typed row struct per
+view, as the engine's table widget needs, whose fields must each be a whole number or an exact fraction
+(`src/Economicon.Analyzers/ViewModelMembers.cs:199-236`), which no listing of names and ranges fits and which
+A8 already refused for a store's rows; or the same label and value as spans, so a module formats into its own
+buffer and allocates nothing.
+**Sources:** the analyzer file above and A8, both read in this session; and an experiment run here - taking
+spans built green, then `TestMod_ReferencesTheEngineAssembliesAModSeesAndNoOther`
+(`tests/Economicon.Cli.Tests/TestModTests.cs:91`) failed with `Extra (1): < "System.Memory" >`, because the
+implicit conversion from a string to a span lives there. Taking strings put that reference set back as it was.
+**Chosen:** a label and a value in text, bounded at 4096 rows a view. A view is asked for when a developer
+looks or an agent calls, never in a tick or on a frame, so a string a row costs nothing that matters, while
+spans would have put a framework assembly into every mod's reference set for no gain the budgets ask for.
+`Inspector_WithAViewsRowsOnShow_AllocatesNothingPerWarmedFrame` holds the frame at 0 bytes either way.
+
+**Also changed, with reasons.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: the two new query shapes (`Views`, `View`) and their forms,
+  which is how a reader writes the query; nothing was removed.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `InspectorRows`, `InspectorRowWriter`, `InspectorView`,
+  `ModuleBuilder.AddInspectorView`, the world's three readers and the engine view's two names - the public
+  path a module registers a view through; nothing was removed.
+- `src/Economicon.Sim/WorldStateJson.cs` grew past the 400-line limit, so the entity and component writers
+  moved into `WorldStateJson.Entities.cs` beside the existing `.Content.cs` and `.Series.cs` partials, and
+  `Write` dispatches on the shape in one switch rather than six ifs (it was past the 50-line limit).
+  `WorldTunables.cs` the same: its view writer is `WorldTunables.Inspector.cs`.
+- `tests/Economicon.DevTools.Tests` now references `testmods/TestMod`, as the CLI tests do, because the
+  acceptance is that a mod's own view appears in the inspector and no engine file may name the mod.
+- `TheInspectorsOwnWidgets` in `InspectorTests` is 8 and not 6: the inspector has two listings more, and the
+  bound is the inspector's own widget count, which is what says a frame laid out no widget per row.
+
+**Follow-ups (not tasks).**
+- A view's ID shares a namespace with store IDs, so `views` lists `engine:tunables` while typing that name
+  alone opens the tunables store. `def/` and `metric/` already read that way; a reader who wants the view
+  types `view/` before it.
+- The profiler view (T7) and the plots (T6) are their own panels, not inspector views: a view is a listing of
+  rows, and neither is.
