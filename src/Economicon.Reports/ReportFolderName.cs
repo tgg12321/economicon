@@ -7,39 +7,60 @@ namespace Economicon.Reports;
 
 /// <summary>
 /// The name a report folder gets, and what a reader reads back out of it: whether a folder in the reports
-/// folder is one this engine wrote, and when the report in it was written. The name is the whole of what a
-/// report says about itself from the outside, so the writing of it and the reading of it live together.
+/// folder is one this engine wrote, which kind of report is in it, and when it was written. The name is the
+/// whole of what a report says about itself from the outside, so the writing of it and the reading of it
+/// live together.
 /// </summary>
 internal static class ReportFolderName
 {
-    /// <summary>What every report folder's name starts with, and nothing else in the reports folder does.</summary>
-    private const string Prefix = "crash-";
-
     /// <summary>When the report was written, in its folder's name: fixed width, so names sort oldest first.</summary>
     private const string Stamp = "yyyyMMdd-HHmmss";
 
-    // Six hex digits, as a run folder is named (Economicon.Cli.RunFolder): two crashes in the same second -
+    // Six hex digits, as a run folder is named (Economicon.Cli.RunFolder): two reports in the same second -
     // this process's and another's - still get folders of their own, with nothing for them to agree on.
     private const int RandomIdDigits = 6;
 
-    /// <summary>The name a report written at <paramref name="now"/> goes under.</summary>
-    internal static string Of(DateTimeOffset now) =>
-        Prefix
+    /// <summary>
+    /// What a report folder's name starts with, one word per kind and nothing else in the reports folder.
+    /// The word is the kind, so a listing reads it off the name without opening the report, and a moment's
+    /// id is never one a crash could have.
+    /// </summary>
+    private static readonly (ReportKind Kind, string Prefix)[] Prefixes =
+    [
+        (ReportKind.Crash, "crash-"),
+        (ReportKind.Moment, "moment-"),
+    ];
+
+    /// <summary>The name a report of <paramref name="kind"/> written at <paramref name="now"/> goes under.</summary>
+    internal static string Of(ReportKind kind, DateTimeOffset now) =>
+        PrefixOf(kind)
         + now.ToString(Stamp, CultureInfo.InvariantCulture)
         + "-"
         + RandomNumberGenerator.GetHexString(RandomIdDigits, lowercase: true);
 
     /// <summary>
-    /// Whether <paramref name="folderName"/> is the name of a folder this engine wrote a report in, which is
-    /// what a start may remove when there are more reports than are kept
-    /// (<see cref="ReportsInTheFolder"/>). The name alone says so, and not the manifest inside it: a run that
-    /// died before it could finish its report left a folder of this engine's all the same, and that is
-    /// exactly the litter worth removing.
+    /// Which kind of report <paramref name="folderName"/> names, or none where the name is not one this
+    /// engine gave. The name alone says so, and not the manifest inside it: a run that died before it could
+    /// finish its report left a folder of this engine's all the same, and that is exactly the litter a start
+    /// may remove (<see cref="ReportsInTheFolder"/>).
     /// </summary>
-    internal static bool IsOne(string folderName) =>
-        folderName.Length == Prefix.Length + Stamp.Length + 1 + RandomIdDigits
-        && folderName.StartsWith(Prefix, StringComparison.Ordinal)
-        && NothingButAStampAndAnId(folderName.AsSpan(Prefix.Length));
+    internal static ReportKind? KindIn(string folderName)
+    {
+        foreach (var (kind, prefix) in Prefixes)
+        {
+            if (folderName.Length == prefix.Length + Stamp.Length + 1 + RandomIdDigits
+                && folderName.StartsWith(prefix, StringComparison.Ordinal)
+                && NothingButAStampAndAnId(folderName.AsSpan(prefix.Length)))
+            {
+                return kind;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether <paramref name="folderName"/> is the name of a folder this engine wrote a report in.</summary>
+    internal static bool IsOne(string folderName) => KindIn(folderName) is not null;
 
     /// <summary>
     /// When the report in a folder of <paramref name="folderName"/> was written, from the stamp this engine
@@ -47,15 +68,28 @@ internal static class ReportFolderName
     /// of its own time, and a folder renamed by hand no longer carries one (<see cref="ReportOnDisk"/>).
     /// </summary>
     internal static DateTimeOffset? WhenItWasWritten(string folderName) =>
-        IsOne(folderName)
+        KindIn(folderName) is { } kind
         && DateTimeOffset.TryParseExact(
-            folderName.AsSpan(Prefix.Length, Stamp.Length),
+            folderName.AsSpan(PrefixOf(kind).Length, Stamp.Length),
             Stamp,
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
             out var written)
             ? written
             : null;
+
+    private static string PrefixOf(ReportKind kind)
+    {
+        foreach (var (which, prefix) in Prefixes)
+        {
+            if (which == kind)
+            {
+                return prefix;
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(kind), kind, "No report folder is named for that kind.");
+    }
 
     // What this engine puts after the prefix: digits, the hexadecimal letters of the id, and the two
     // separators. A folder named in any other way is not one of ours to remove.

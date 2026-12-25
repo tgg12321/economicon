@@ -1,0 +1,93 @@
+# The moment report file
+
+A player who sees something worth showing presses the report key. The game collects the picture the window
+was showing, the state behind it and the run's recent log, takes the note the player types, and writes a
+folder under the same reports folder a crash report goes in:
+
+```
+moment-20261225-101530-a1b2c3/
+  moment.json      the manifest: what the moment was, written last and whole
+  picture.png      the frame the window was showing when the key was pressed
+  save.esav        the state behind that frame (the save format)
+  log.jsonl        the run's recent log lines, in the run log's own JSON Lines
+```
+
+The folder's name is the id a reader names the report by: `moment-`, the time it was written as
+`yyyyMMdd-HHmmss` in UTC, and six random hexadecimal digits, so two reports in one second never share a
+folder. The names sort oldest first, and the first word says which kind of report it is: a moment report's id
+is never one a crash report could have (`crash-`, docs/formats/crash-report-file.md).
+
+`econ report list` and `econ report read` read these folders beside the crash reports; nothing is ever sent
+anywhere by itself.
+
+## What it means that `moment.json` is there
+
+The manifest is written last, after the picture, the save and the log are closed, and in one write from a
+buffer the whole of it was rendered into. So a folder holding a `moment.json` is a report that was finished,
+and a folder without one belonged to a request that was cancelled or that failed before it had its evidence.
+Such a folder is never listed as a completed report; the next start of the game removes it with the oldest
+reports beyond the twenty that are kept.
+
+## The manifest
+
+```json
+{
+  "formatVersion": 1,
+  "kind": "moment",
+  "engine": { "name": "Economicon", "build": "0.1.0+9f3ac1", "contractVersion": 1, "simulationVersion": 1 },
+  "game": "the till 1.4.0",
+  "mods": [ { "id": "testmod", "version": "2.0.0" } ],
+  "packs": [ { "id": "sample", "version": "1.0.0" } ],
+  "contentFingerprint": "9f3ac1d2e4b60718",
+  "machine": {
+    "system": "Windows 11 (10.0.26300)",
+    "processor": "AMD Ryzen 9 7950X, 32 logical processors",
+    "memory": "65,274 MiB total",
+    "graphicsDevice": "Radeon RX 7900 XTX",
+    "graphicsDriver": "32.0.12033.1030"
+  },
+  "note": "the till jammed when I clicked twice and the price went to 0",
+  "picture": { "file": "picture.png", "bytes": 2097152, "notWritten": null, "frame": 91, "shownTick": 7 },
+  "save": { "file": "save.esav", "bytes": 81920, "notWritten": null, "tick": 9 },
+  "recentLog": { "file": "log.jsonl", "bytes": 65536, "notWritten": null,
+                 "firstLine": 912, "lastLine": 4096, "linesNotKept": 5 }
+}
+```
+
+| Field | What it is |
+|-------|------------|
+| `formatVersion` | The version of this format. 1 today; raised when a field moves or goes. A reader checks it first and reads no report of another shape. |
+| `kind` | `moment`: a report the player asked for. A crash report says nothing here, and its folder's name is what tells the two apart from the outside. |
+| `engine` | Which engine was running: its name, the build it was made from, and the contract and simulation versions it speaks. |
+| `game` | The running game's own name and version, as the game published it. |
+| `mods`, `packs` | What the run had loaded, each as an id and a version, in load order. |
+| `contentFingerprint` | The fingerprint of the content that was loaded, so a report can be matched against its own save or a replay. |
+| `machine` | The machine the run was on. A fact that could not be read is `null`. |
+| `note` | What the player typed, exactly as it was submitted: every line break and every character outside the basic plane, never trimmed. At most 256 UTF-16 units, which is what the note box holds; a longer note is refused and no report is written. |
+| `picture` | The picture beside the manifest, with `bytes` as a reader will find it. `frame` is the submitted frame it is of and `shownTick` the publication tick that frame drew, or `null` where it drew none. `file` is `null` with `notWritten` saying why where the capture failed; `frame` and `shownTick` are still there, because a request that could not capture still selected a frame. The whole field is `null` where no picture was asked for. |
+| `save` | The save beside the manifest, with its own `tick` - the tick the world had reached when its state was copied, at a boundary of the simulation's own **after** the picture was selected. It is a later state than the picture shows, and a reader must never read one as the other. `file` is `null` with `notWritten` where the save failed, and the whole field is `null` where none was asked for. |
+| `recentLog` | The log beside the manifest: `firstLine` and `lastLine` are the line numbers of the run's own log that reached the report, counting from one, and `linesNotKept` is how many fell off the front of the run's ring to make room for them. `file` is `null` with `notWritten` where no log reached the report, and the whole field is `null` where the run kept no ring at all. |
+
+Every file the manifest names is named by that name alone, beside the manifest and never by a path, which is
+what lets the folder be copied anywhere and still read the same.
+
+## What a report never holds
+
+Nothing in a report names the player or the machine's user: the user name, the home folder, the machine name
+and any token the run held are replaced before anything is written - in the manifest, in the note the player
+typed, and in the copy of the log alike. A path under the home folder reads as `<home>/...`. Old reports are
+removed beyond the twenty most recent, by the next start of the game, crash reports and moment reports
+together.
+
+## Reading one
+
+```
+econ report list --reports <folder> --json
+econ report read <id or folder> --reports <folder> --json --log-records 50
+```
+
+`list` gives each report its id, the time and what it is about, newest first, bounded with a total and
+paging. `read` gives the manifest word for word, the records of the log up to the count asked for, and the
+paths of the picture and the save rather than their bytes. The save in a report is an ordinary save
+(docs/formats/save-file.md), so the state behind the picture is read through the same path as any other
+save, with the content the manifest names loaded.

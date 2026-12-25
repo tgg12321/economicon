@@ -370,7 +370,7 @@ public class ReportCommandTests
         File.WriteAllText(Path.Combine(folder, Commands), "the commands the run recorded");
         File.WriteAllText(Path.Combine(folder, Manifest), $$"""
             {
-              "formatVersion": {{Reports.ReportOnDisk.FormatVersion}},
+              "formatVersion": {{Reports.ReportOnDisk.FormatVersionOf(Reports.ReportKind.Crash)}},
               "uncleanExit": false,
               "engine": { "name": "Economicon", "version": "0.1.0" },
               "game": "the till 1.4.0",
@@ -406,7 +406,7 @@ public class ReportCommandTests
         var folder = AFolderFor(id);
         File.WriteAllText(Path.Combine(folder, Manifest), $$"""
             {
-              "formatVersion": {{Reports.ReportOnDisk.FormatVersion}},
+              "formatVersion": {{Reports.ReportOnDisk.FormatVersionOf(Reports.ReportKind.Crash)}},
               "uncleanExit": true,
               "engine": { "name": "Economicon", "version": "0.1.0" },
               "game": "the till 1.4.0",

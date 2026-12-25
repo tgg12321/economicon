@@ -246,8 +246,10 @@ public class HelpCommandTests
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
             ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
-            ("crash.json", Reports.ReportOnDisk.FormatVersion, "docs/formats/crash-report-file.md"),
+            ("crash.json", Reports.ReportOnDisk.FormatVersionOf(Reports.ReportKind.Crash), "docs/formats/crash-report-file.md"),
             ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
+            ("moment.json", Reports.ReportOnDisk.FormatVersionOf(Reports.ReportKind.Moment),
+                "docs/formats/moment-report-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),

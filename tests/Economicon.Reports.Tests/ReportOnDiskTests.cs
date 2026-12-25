@@ -133,6 +133,55 @@ public class ReportOnDiskTests
         });
     }
 
+    /// <summary>
+    /// A moment report and a crash report sit in one folder and are read the same way, but each names its
+    /// own manifest: a reader knows which it has from the folder's name alone, without opening it.
+    /// </summary>
+    [Test]
+    public void In_WithAMomentReportBesideACrashReport_TellsThemApartByTheirNamesAlone()
+    {
+        ReportsLeftByEarlierRuns(1);
+        var moment = Directory.CreateDirectory(
+            Path.Combine(_reports, "moment-20261225-101530-0a1b2c")).FullName;
+        File.WriteAllText(Path.Combine(moment, MomentReport.FileName), "{}");
+
+        var found = ReportOnDisk.In(_reports);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found.Select(report => report.Kind), Is.EqualTo(new[] { ReportKind.Moment, ReportKind.Crash }));
+            Assert.That(found[0].Manifest, Is.EqualTo(Path.Combine(moment, MomentReport.FileName)));
+            Assert.That(found[1].Manifest, Is.EqualTo(Path.Combine(found[1].Folder, CrashReport.FileName)));
+            Assert.That(
+                found[0].Written,
+                Is.EqualTo(new DateTimeOffset(2026, 12, 25, 10, 15, 30, TimeSpan.Zero)),
+                "a moment report's name carries the same stamp a crash report's does");
+        });
+    }
+
+    /// <summary>
+    /// A report folder renamed by whoever carried it off says nothing about itself from the outside, so the
+    /// manifest inside it is what names its kind. A folder holding neither manifest was never a report.
+    /// </summary>
+    [Test]
+    public void At_WithAReportRenamedByHand_ReadsItsKindFromTheManifestInsideIt()
+    {
+        var moment = Directory.CreateDirectory(Path.Combine(_reports, "the moment I sent on")).FullName;
+        File.WriteAllText(Path.Combine(moment, MomentReport.FileName), "{}");
+        var nothing = Directory.CreateDirectory(Path.Combine(_reports, "notes on the crashes")).FullName;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReportOnDisk.At(moment)?.Kind, Is.EqualTo(ReportKind.Moment));
+            Assert.That(ReportOnDisk.At(moment)?.Manifest, Is.EqualTo(Path.Combine(moment, MomentReport.FileName)));
+            Assert.That(ReportOnDisk.At(nothing)?.Kind, Is.Null);
+            Assert.That(
+                ReportOnDisk.At(nothing)?.Manifest,
+                Is.Null,
+                "a folder that holds no manifest of either kind names none");
+        });
+    }
+
     [Test]
     public void At_WithAFolderThatIsNotThere_AnswersNone() =>
         Assert.That(ReportOnDisk.At(Path.Combine(_reports, "no report of any run")), Is.Null);
