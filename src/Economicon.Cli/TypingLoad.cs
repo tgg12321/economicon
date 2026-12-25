@@ -177,6 +177,12 @@ public sealed partial class TypingLoad : IDisposable
         _framesRun++;
     }
 
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
+
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();
 

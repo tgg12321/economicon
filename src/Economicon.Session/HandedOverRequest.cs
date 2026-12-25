@@ -2,6 +2,7 @@
 
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
+using Economicon.Core;
 
 namespace Economicon.Session;
 

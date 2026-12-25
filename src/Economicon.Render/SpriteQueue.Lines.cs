@@ -67,28 +67,18 @@ internal sealed unsafe partial class SpriteQueue
         }
     }
 
-    private void UploadLines(SDL_GPUCommandBuffer* commands)
+    // A submitted copy can still read staging, and earlier draws can still read the records. Cycle both
+    // writes, as the sprite records are cycled: each frame replaces the whole prefix its draws will read.
+    private Span<LineInstance> MapLines()
     {
-        // A submitted copy can still read staging, and earlier draws can still read the records. Cycle both
-        // writes, as the sprite records are cycled: each frame replaces the whole prefix its draws will read.
         var mapped = SDL_MapGPUTransferBuffer(_app.Device, _lineStaging, cycle: true);
-        if (mapped == 0)
-        {
-            throw GpuCommands.Failure("map the frame's line buffer");
-        }
+        return mapped == 0
+            ? throw GpuCommands.Failure("map the frame's line buffer")
+            : new Span<LineInstance>((void*)mapped, _lineCount);
+    }
 
-        var records = new Span<LineInstance>((void*)mapped, _lineCount);
-        var next = 0;
-        foreach (var index in _order.Drawn)
-        {
-            if (_kinds[index] == (byte)DrawnKind.Line)
-            {
-                records[next++] = _lines[_slots[index]];
-            }
-        }
-
-        SDL_UnmapGPUTransferBuffer(_app.Device, _lineStaging);
-
+    private void CopyLines(SDL_GPUCommandBuffer* commands)
+    {
         var copy = SDL_BeginGPUCopyPass(commands);
         if (copy is null)
         {

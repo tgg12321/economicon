@@ -21,6 +21,9 @@
     <ProjectReference Include="../../testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <!-- The in-game development tools, read by the architecture rules that keep the game host and
+         everything headless out of them (PresentationArchitectureTests). -->
+    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
     <!-- Reading the mixer assembly's tier stamp and its static fields needs it in the output folder too. -->
     <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample game's presentation side and the program that runs it, held to the same rules. Reading

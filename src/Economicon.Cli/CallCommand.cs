@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Economicon.Core;
 using Economicon.Session;
 
 namespace Economicon.Cli;
@@ -90,7 +91,7 @@ internal static class CallCommand
         return ExitCode.Ok;
     }
 
-    private static string WhatItTakes(ServedMethod method) =>
+    private static string WhatItTakes(ConsoleEntry method) =>
         method.Takes.Count == 0
             ? "nothing"
             : string.Join(", ", method.Takes.Select(argument => argument.Optional
@@ -101,7 +102,7 @@ internal static class CallCommand
     // declares it takes, so a request only reaches a world when it is one that world can answer. False, with
     // what was wrong on the error stream, where the command line did not give the method what it takes.
     private static bool TheRequestsArguments(
-        ServedMethod method,
+        ConsoleEntry method,
         IReadOnlyList<(string Name, string Value)> given,
         TextWriter error,
         out string? arguments)
@@ -153,7 +154,7 @@ internal static class CallCommand
     }
 
     private static string? TheValueGivenFor(
-        ServedArgument argument, IReadOnlyList<(string Name, string Value)> given)
+        ConsoleArgument argument, IReadOnlyList<(string Name, string Value)> given)
     {
         foreach (var (name, value) in given)
         {
@@ -167,9 +168,9 @@ internal static class CallCommand
     }
 
     private static bool WriteTheValue(
-        Utf8JsonWriter writer, ServedArgument argument, string value, TextWriter error)
+        Utf8JsonWriter writer, ConsoleArgument argument, string value, TextWriter error)
     {
-        if (argument.Kind == ServedArgumentKind.Text)
+        if (argument.Kind == ConsoleArgumentKind.Text)
         {
             writer.WriteString(argument.Name, value);
             return true;

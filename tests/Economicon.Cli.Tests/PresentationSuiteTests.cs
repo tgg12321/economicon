@@ -19,14 +19,19 @@ public class PresentationSuiteTests
     private const string InputFrame = "presentation:input-frame";
 
     [Test]
-    public void Scenarios_OfThePresentationSuite_IncludeInputMeshesTextAndAllHostRates()
+    public void Scenarios_OfThePresentationSuite_AreEveryDrawnSceneInTheOrderAPassRunsThem()
     {
         using var presentation = new PresentationSuite();
 
         Assert.That(
             presentation.Scenarios().Select(scenario => scenario.Name),
             Is.EqualTo([InputFrame, "presentation:mesh-load", "presentation:mesh-upload", PresentationSuite.TextLoadName, PresentationSuite.TextLoadRefillName,
-                "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused"]));
+                "presentation:host-10", "presentation:host-20", "presentation:host-40", "presentation:host-paused",
+                PresentationSuite.HeaviestWorldName, PresentationSuite.FrameLoadName,
+                PresentationSuite.LayoutLoadName, PresentationSuite.LayoutLoadFrameName, PresentationSuite.TableLoadName,
+                PresentationSuite.ThemeSwitchName,
+                PresentationSuite.BindLoadTickNoViewName, PresentationSuite.BindLoadTickName, PresentationSuite.BindLoadName,
+                PresentationSuite.WidgetsLoadName, PresentationSuite.TypingLoadName, PresentationSuite.ChartLoadName]));
     }
 
     // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's
@@ -86,12 +91,13 @@ public class PresentationSuiteTests
 
     /// <summary>
     /// The refill run is held to the same maximum as the cached one, because the epic's <i>Done when</i> says
-    /// a full refill and a font load cause no frame over twice the 144 fps frame. Its bytes are reported and
-    /// not judged: rasterizing a thrashing atlas and reading a font allocate by definition, and it is the
-    /// cached run above that holds a frame to no byte at all.
+    /// a full refill and a font load cause no frame over twice the 144 fps frame. The threads it rasterizes
+    /// and reads on allocate by definition, so their bytes are reported and judged by no rule; its frame
+    /// thread is judged all the same, at zero, because no scenario-wide allowance may exempt it
+    /// (goal.md, <i>Loading and refill remain inside the measured proof</i>).
     /// </summary>
     [Test]
-    public void TextLoadRefill_IsHeldToTheSameMaximumAndReportsItsBytes()
+    public void TextLoadRefill_IsHeldToTheSameMaximumAndToNoByteOnItsFrameThread()
     {
         using var presentation = new PresentationSuite();
 
@@ -101,6 +107,8 @@ public class PresentationSuiteTests
         {
             Assert.That(refill.Budget.Maximum, Is.EqualTo(cached.Budget.Maximum));
             Assert.That(refill.MayAllocate, Is.True);
+            Assert.That(refill.TickThreadMustAllocateNothing, Is.True);
+            Assert.That(refill.BytesAllowedPerTick, Is.Zero);
             Assert.That(refill.MeasuredTicks, Is.GreaterThanOrEqualTo(1_000));
             Assert.That(refill.AllocatedOnOtherThreads!.Invoke(), Is.Zero);
         });
@@ -206,6 +214,110 @@ public class PresentationSuiteTests
             Assert.That(produced, Does.Contain($"{{\"id\":\"{PresentationSuite.InputFrameActionPack}:back\",\"held\":false,\"pressed\":true,\"released\":true,\"value\":0}}"));
             Assert.That(produced, Does.Contain($"{{\"id\":\"{PresentationSuite.InputFrameActionPack}:steer-x\",\"held\":false,\"pressed\":false,\"released\":false,\"value\":1}}"));
         });
+    }
+
+
+    /// <summary>
+    /// The heaviest-world scene states the epic's budget for a drawn acceptance scene, allows a frame no
+    /// byte, measures at least the 10,000 frames the acceptance asks for, and may go on past them until its
+    /// window has held a heavy tick and a snapshot (work/m4-frame-bench/goal.md, <c>Heaviest tick</c>). A
+    /// window stated as a count alone would pass on a machine whose frames outran the simulation's events.
+    /// </summary>
+    [Test]
+    public void HeaviestWorld_StatesTheEpicsBudgetAndAWindowThatCanWaitForItsEvents()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.HeaviestWorldName);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Percentile99, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(6.9)));
+            Assert.That(scenario.Budget.Maximum, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(13.9)));
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+            Assert.That(scenario.MayAllocate, Is.False);
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.MostMeasuredTicks, Is.GreaterThan(scenario.MeasuredTicks));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is null, Is.False);
+        });
+    }
+
+    // The eight simulation workers the goal names, counted the way the scheduler counts them, and the frame
+    // thread among none of them: the host's earlier rows run two workers, and inheriting that silently is
+    // what the goal's *Heaviest tick* forbids.
+    [Test]
+    public void HeaviestWorld_RunsTheEightWorkersCoreLoadIsMeasuredOn()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HeaviestWorldLoad.Workers, Is.EqualTo(EngineSuite.CoreLoadThreads));
+            Assert.That(HeaviestWorldLoad.Rate, Is.EqualTo(40));
+            Assert.That(HeaviestWorldLoad.HeavyEveryTicks, Is.EqualTo(100));
+            Assert.That(HeaviestWorldLoad.HeavyTickLength, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(50)));
+        });
+    }
+
+    /// <summary>
+    /// The combined frame measures the acceptance's own scene: the full 2560 by 1440 target with every load
+    /// shape at its stated size, the epic's budget, no byte allowed, and at least the 10,000 frames the
+    /// acceptance asks for after a warm-up (work/m4-frame-bench/goal.md, <c>frame-load</c>). What a measured
+    /// frame of it really draws is checked where a GPU is (<c>FrameLoadScenarioTests</c>); pinning the
+    /// numbers here is what keeps a pass of a smaller scene from standing in for the acceptance's.
+    /// </summary>
+    [Test]
+    public void FrameLoad_StatesTheEpicsBudgetAndTheAcceptancesOwnSceneAndWindow()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.FrameLoadName);
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Percentile99, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(6.9)));
+            Assert.That(scenario.Budget.Maximum, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(13.9)));
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.WarmUpTicks, Is.EqualTo(FrameLoad.Warmup));
+
+            // The frames load while they draw, so the loading threads' bytes are reported and judged by no
+            // rule, and the frame thread's own are judged all the same, at zero
+            // (goal.md, "Loading and refill remain inside the measured proof").
+            Assert.That(scenario.MayAllocate, Is.True);
+            Assert.That(scenario.TickThreadMustAllocateNothing, Is.True);
+            Assert.That(scenario.AllocatedOnOtherThreads is not null, Is.True);
+
+            // The scene itself: the acceptance's target and the three load shapes at the sizes goal.md names.
+            Assert.That(FrameLoad.SceneWidth, Is.EqualTo(2_560));
+            Assert.That(FrameLoad.SceneHeight, Is.EqualTo(1_440));
+            Assert.That(FrameLoad.SceneSprites, Is.EqualTo(100_000));
+            Assert.That(FrameLoad.MeshInstancesAFrame, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(TextScreen.Glyphs, Is.EqualTo(20_000));
+            Assert.That(TextScreen.ChangingGlyphs, Is.EqualTo(2_000));
+
+            // And the resource work the measured window has to contain, at the art-load scenario's own shape:
+            // a hundred pack textures of 1,024 by 1,024, the merged mesh-update shape, and a refill asked for
+            // on a measured frame (goal.md, "Loading and refill remain inside the measured proof").
+            Assert.That(EngineSuite.ArtLoadTextures, Is.EqualTo(100));
+            Assert.That(EngineSuite.ArtLoadTextureSide, Is.EqualTo(1_024));
+            Assert.That(UploadRun.Count, Is.EqualTo(16));
+            Assert.That(
+                FrameLoad.ResourceWorkAtMeasuredFrame,
+                Is.InRange(1, scenario.MeasuredTicks - 1));
+        });
+    }
+
+    /// <summary>
+    /// The combined scene saves a picture of what its pass drew. It is the one scene the goal asks the owner
+    /// to look at by eye - the whole inventory in one frame - and <c>econ bench --pictures</c> asks each
+    /// scenario for its own, so a scene that declares none leaves that folder with every row's picture but
+    /// the combined one's (goal.md, *Visibility*, and "Open a saved combined-scene picture").
+    /// </summary>
+    [Test]
+    public void FrameLoad_SavesAPictureOfWhatItsPassDrew()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.FrameLoadName);
+
+        Assert.That(scenario.SavePicture is not null, Is.True);
     }
 
     private static BenchmarkScenario ScenarioNamed(PresentationSuite suite, string name) =>

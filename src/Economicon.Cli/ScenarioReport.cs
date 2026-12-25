@@ -36,6 +36,23 @@ internal sealed record ScenarioReport(
     IReadOnlyList<StoreHashReport>? StoreHashes)
 {
     /// <summary>
+    /// The part of <see cref="AllocatedBytes"/> the thread that ran the measured ticks allocated itself, the
+    /// rest being what the scenario counted on the threads it hands work to - loading, rasterizing, writing a
+    /// snapshot. A drawn scenario that loads while it draws is judged on this number alone
+    /// (<see cref="BenchmarkScenario.TickThreadMustAllocateNothing"/>), so it is reported apart from the
+    /// total rather than read out of it.
+    /// </summary>
+    public long AllocatedOnTheTickThread { get; init; }
+
+    /// <summary>
+    /// The window the scenario was measured over and the policy it was judged by: its warm-up and measured
+    /// tick counts, the budget each of its three times was held to, the identity a baseline for it is stored
+    /// under on this machine, and whether a difference from that baseline fails the run. None where the
+    /// report was not made from a scenario of this process (<see cref="BenchComparison"/>).
+    /// </summary>
+    public ScenarioJudged? Judged { get; init; }
+
+    /// <summary>
     /// The parallel work the scenario says its tick does: the thread count, the chunk size and the chunk
     /// count. None when it says nothing about it.
     /// </summary>
@@ -81,6 +98,19 @@ internal sealed record ScenarioReport(
     public PublicationReport? Publications { get; init; }
 
     /// <summary>
+    /// The frames of the pass that went over the hitch threshold, each with the CPU zones its own frame
+    /// closed. None for a scenario that draws nothing.
+    /// </summary>
+    public FrameHitchesReport? FrameHitches { get; init; }
+
+    /// <summary>
+    /// What the intervals between the pass's own frames' completions came to, beside the CPU times it was
+    /// judged on. None for every pass but a nightly one, whose judged times are the CPU frames themselves
+    /// (<see cref="GpuInclusiveFrames"/>).
+    /// </summary>
+    public GpuInclusiveFrames? GpuInclusiveFrames { get; init; }
+
+    /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
     /// </summary>
@@ -109,8 +139,10 @@ internal sealed record ScenarioReport(
             stateHashes is null ? null : StoreHashReport.Text(stateHashes.Final),
             stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores))
         {
+            AllocatedOnTheTickThread = judgement.Measurement.AllocatedOnTheTickThread,
             MedianLimit = judgement.MedianLimit,
             AddedCost = judgement.AddedCost,
+            GpuInclusiveFrames = judgement.Measurement.GpuInclusive,
         };
 
     /// <summary>
@@ -185,6 +217,33 @@ internal sealed record ScenarioReport(
         {
             output.WriteLine($"{ReasonIndent}counted {name} {count}");
         }
+
+        // One bounded line however many frames went over: the zones themselves are in the JSON, and what the
+        // text says is how many there were and how much of them was kept (.claude/rules/visibility.md).
+        if (FrameHitches is { OverTheThreshold: > 0 } hitches)
+        {
+            output.WriteLine(ReasonIndent + TheFrameHitchLineOf(hitches));
+        }
+
+        // Beside the frame's own numbers, and said to be judged by nothing: a reader of a nightly run has to
+        // see what the driver took as well as what the engine took (GpuInclusiveFrames).
+        if (GpuInclusiveFrames is { } gpu)
+        {
+            output.WriteLine(ReasonIndent + gpu.TheLine());
+        }
+    }
+
+    private static string TheFrameHitchLineOf(FrameHitchesReport hitches)
+    {
+        var zones = 0;
+        foreach (var frame in hitches.Frames)
+        {
+            zones += frame.CpuZones.Count;
+        }
+
+        return $"frame hitches {hitches.OverTheThreshold} over {hitches.ThresholdNanoseconds} ns, "
+            + $"{hitches.Captured} captured with {zones} zones, "
+            + $"{hitches.OmittedCaptures} captures and {hitches.OmittedZones} zones omitted";
     }
 
     // The scenario's own line: its verdict, its times and its bytes.
@@ -260,6 +319,17 @@ internal sealed record ScenarioReport(
             output.WriteLine(
                 $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and within the bytes "
                 + "it is allowed before a run of it may become its baseline.");
+        }
+        else if (recording && !Passes)
+        {
+            // A failing run is never the one that refreshes a baseline, and a reader of a recording run is
+            // told so rather than left to notice the absence: what it measured is above, as the evidence of
+            // this run (work/m4-frame-bench/goal.md, "a baseline is never automatically refreshed after
+            // failure").
+            output.WriteLine(
+                $"{ReasonIndent}not recorded: {Scenario} already has a baseline for this machine and this "
+                + "shape, and a stored baseline is never written over - a failed run least of all. Its "
+                + "numbers above stand as evidence of this run.");
         }
     }
 }

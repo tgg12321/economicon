@@ -69,7 +69,7 @@
         "T3"
       ],
       "passes": false,
-      "blocked_by": "waits on `m5-devtools-console` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T5",
@@ -102,7 +102,7 @@
         "T3"
       ],
       "passes": false,
-      "blocked_by": "waits on `m5-devtools-console` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T7",
@@ -118,7 +118,7 @@
         "T3"
       ],
       "passes": false,
-      "blocked_by": "waits on `m5-devtools-console` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T8",

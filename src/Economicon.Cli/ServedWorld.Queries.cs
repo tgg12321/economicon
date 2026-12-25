@@ -3,7 +3,6 @@
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.DrivenHost;
-using Economicon.Session;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -45,7 +44,7 @@ internal sealed partial class ServedWorld
 
     // A query is text a client wrote, read here the way every other reader of this engine's state reads one,
     // so what is no query is refused in the same words wherever it came from.
-    private static StateQuery TheQueryAsked(in ControlRequest request, ServedArgument argument)
+    private static StateQuery TheQueryAsked(in ControlRequest request, ConsoleArgument argument)
     {
         var asked = ControlArguments.Text(request, argument);
         return StateQuery.ReasonItIsNotAQuery(asked, out var query) is { } reason
@@ -130,6 +129,52 @@ internal sealed partial class ServedWorld
         result.WriteEndObject();
     }
 
+    // What a tunables panel and a developer at the console read a world's knobs out of
+    // (work/m5-devtools-console/goal.md, Tunables): every tunable its modules registered with the range a set
+    // is held to and the value the next tick will read, in the order the world holds them, which is the order
+    // their IDs sort in. The numbers are the whole numbers the values are stored as, the form
+    // world:set-tunable takes one in, so what this answers can be typed back without converting anything.
+    private void TheTunables(in ControlRequest request, Utf8JsonWriter result)
+    {
+        var world = _run.World;
+        var limit = TheLimitAsked(request, ServedMethods.TunablesInThePage);
+        var from = long.Clamp(TheStartAsked(request, ServedMethods.TunableToStartAt, 0), 0, world.TunableCount);
+        var count = (int)long.Min(limit, world.TunableCount - from);
+
+        result.WriteStartObject();
+        result.WriteNumber("tick"u8, _run.TicksRun);
+        result.WriteNumber("total"u8, world.TunableCount);
+        result.WriteNumber("from"u8, from);
+        result.WriteStartArray("tunables"u8);
+        for (var at = (int)from; at < from + count; at++)
+        {
+            WriteTheTunable(result, world.GetTunable(at));
+        }
+
+        result.WriteEndArray();
+        if (from + count < world.TunableCount)
+        {
+            result.WriteNumber("next"u8, from + count);
+        }
+        else
+        {
+            result.WriteNull("next"u8);
+        }
+
+        result.WriteEndObject();
+    }
+
+    private static void WriteTheTunable(Utf8JsonWriter result, in TunableSetting tunable)
+    {
+        result.WriteStartObject();
+        result.WriteString("id"u8, tunable.Id.ToString());
+        result.WriteString("type"u8, TheKindGivenAs(tunable.Type));
+        result.WriteNumber("minimum"u8, tunable.Minimum);
+        result.WriteNumber("maximum"u8, tunable.Maximum);
+        result.WriteNumber("value"u8, tunable.Value);
+        result.WriteEndObject();
+    }
+
     // What became of every edit to a pack this run watches, bounded the same way: counted from the first
     // reload the run ever had, so a number a client was given still means that reload after the run has
     // dropped older ones. A run that watches no pack has had none, and says so rather than refusing.
@@ -168,7 +213,7 @@ internal sealed partial class ServedWorld
     // How many an answer carries at once: what the request asked for, or the scenario's own page size, which
     // is the page a run's report and econ inspect read at. Never more than the largest page any reader of
     // this engine's state answers, so one request cannot ask a serve for a whole world.
-    private int TheLimitAsked(in ControlRequest request, ServedArgument size)
+    private int TheLimitAsked(in ControlRequest request, ConsoleArgument size)
     {
         var limit = ControlArguments.WholeNumberOrNone(request, size);
         return limit switch
@@ -183,7 +228,7 @@ internal sealed partial class ServedWorld
 
     // Where an answer starts, counted from the first of whatever is being read, or where it starts when the
     // request leaves that out.
-    private static long TheStartAsked(in ControlRequest request, ServedArgument start, long whenLeftOut)
+    private static long TheStartAsked(in ControlRequest request, ConsoleArgument start, long whenLeftOut)
     {
         var from = ControlArguments.WholeNumberOrNone(request, start);
         return from is < 0 or > int.MaxValue

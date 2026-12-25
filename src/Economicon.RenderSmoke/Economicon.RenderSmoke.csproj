@@ -17,6 +17,7 @@
     <Compile Include="../DrivenHost/AskedState.cs" Link="AskedState.cs" />
     <Compile Include="../DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
     <Compile Include="../DrivenHost/HostControl.cs" Link="HostControl.cs" />
     <Compile Include="../DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
     <!-- And the screen half of that serve, with the face its test screen is laid out in: a game host showing

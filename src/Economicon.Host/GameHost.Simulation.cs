@@ -55,7 +55,7 @@ public sealed partial class GameHost
         _commands = commands;
     }
 
-    /// <summary>Queue 10, 20 (default), 40 ticks per second or zero to pause at the next session boundary.</summary>
+    /// <summary>Queue 1 to 1000 ticks per second (20 by default) or zero to pause at the next session boundary.</summary>
     public void QueueSpeed(int ticksPerSecond)
     {
         RequireOwner(true);
@@ -96,6 +96,13 @@ public sealed partial class GameHost
 
     /// <summary>The next tick to run.</summary>
     public long Tick => _driver?.Tick ?? 0;
+
+    /// <summary>
+    /// How many times the simulation has gone round its loop and answered what its client had asked of it.
+    /// A client waiting for an answer bounds its wait by this rather than by the clock: a simulation that
+    /// passed the request by is refusing it, where one that has not passed at all is only short of a core.
+    /// </summary>
+    public long SimulationPasses => _driver?.Passes ?? 0;
 
     /// <summary>The missing turn, or -1.</summary>
     public long WaitingOnTurn => _driver?.WaitingOnTurn ?? -1;

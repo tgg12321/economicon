@@ -381,3 +381,10 @@ renames the file into place rather than writing it where the reader looks
 (`ProgramsLeftRunningTests.cs:190-192`), so nothing is read half-written; a scanner holding the freshly
 renamed file is what is left. The class passed on its own (`Passed! 3` in 1 s) and the whole fast check was
 green twice afterwards (`GREEN in 313.1s`). It belongs to the goal that wrote it, not to this one.
+
+## 2026-12-25 - Orchestrator: the developer tools are in this branch
+
+`goal/m5-devtools-console` is reviewed, its full gate is green and it is on its way to `main`, so it is merged here already and
+T4, T6 and T7 no longer wait. The state query's constructor and parameters are declared beside the console's; `AskedState` and
+`DecimalNumberPrinter` are linked into the test project that compiles the sample's sources. The merge took `DrivenTicks.cs` past
+400 lines, so its screenshot half moved unchanged to `DrivenTicks.Screenshots.cs`, linked wherever the first file is.

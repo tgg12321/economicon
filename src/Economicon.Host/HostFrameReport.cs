@@ -24,7 +24,8 @@ public sealed class HostFrameReport
 
     /// <summary>
     /// The tick every view on this frame showed, null where no view drew one or they showed different ticks.
-    /// A screenshot answers it beside the picture, so the pixels can be tied to the state they stand for.
+    /// A screenshot answers it beside the picture, so the pixels can be tied to the state they stand for;
+    /// a measurement that keeps a frame's numbers past the next pump copies this out with them.
     /// </summary>
     public long? PublicationTick
     {

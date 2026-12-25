@@ -43,19 +43,23 @@ public sealed partial class TextLoad
                 RendererSettings.DefaultUploadBytesPerFrame), log);
             target = renderer.CreateOffscreenTarget(width, height);
 
-            var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, logger);
-            fonts.Register(BodyFontId, fontFile);
+            var fonts = new FontLibrary(TrueTypeFonts.Read, TextScreen.LargestFontBytes, logger);
+            fonts.Register(TextScreen.BodyFontId, fontFile);
 
             // The refilling run registers its heading font while frames draw; the cached run has both from
             // the start, so its first measured frame draws every glyph of the scene.
             if (!refilling)
             {
-                fonts.Register(HeadingFontId, fontFile);
+                fonts.Register(TextScreen.HeadingFontId, fontFile);
             }
 
-            var pageSize = refilling ? RefillingPageSize : CachedPageSize;
-            var supply = new GlyphSupply(
-                new GlyphAtlas(pageSize, pageCount: 1, Padding), fonts, PixelBudgetPerFrame, logger);
+            // The refilling run's page is too small to hold the screen's glyphs, so it throws the page out
+            // and fills it again over and over; the cached run's holds all of them.
+            var supply = refilling
+                ? new GlyphSupply(
+                    new GlyphAtlas(RefillingPageSize, pageCount: 1, TextScreen.Padding), fonts,
+                    TextScreen.PixelBudgetPerFrame, logger)
+                : TextScreen.SupplyOver(fonts, logger);
             drawer = new TextDrawer(renderer, supply);
             return new TextScene(app, log, renderer, target, fonts, drawer);
         }
@@ -77,16 +81,4 @@ public sealed partial class TextLoad
         log?.Dispose();
         app.Dispose();
     }
-
-    private static void ThrowIfTheSceneCannotBeDrawn(int width, int height)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
-    }
-
-    // The font the scene draws in: a real TrueType file, because a stand-in whose glyphs are boxes rasterizes
-    // in a fraction of the time and would understate the budget (progress.md, T10).
-    private static byte[] ReadTheFontFile() =>
-        File.ReadAllBytes(
-            Path.Combine(AppContext.BaseDirectory, "fonts", "syncopate", "Syncopate-Regular.ttf"));
 }

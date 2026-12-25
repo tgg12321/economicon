@@ -28,7 +28,7 @@ public class ContentValidateLayoutPackTests
         // The pack standing in for a game's own screens, which says in data what its screens read.
         new(
             "testpack-layout-base",
-            ["testpack-layout-base"],
+            ["testpacks/testpack-layout-base"],
             Ok,
             ["testpack.floor:ledger"],
             Fault: null),
@@ -36,7 +36,7 @@ public class ContentValidateLayoutPackTests
         // The data mod that moves, patches and removes over those screens and adds one of its own.
         new(
             "testpack-layout-mod",
-            ["testpack-layout-base", "testpack-layout-mod"],
+            ["testpacks/testpack-layout-base", "testpacks/testpack-layout-mod"],
             Ok,
             ["testpack.floor-mod:summary", "testpack.floor:ledger"],
             Fault: null),
@@ -44,7 +44,11 @@ public class ContentValidateLayoutPackTests
         // A second mod patching the same widget, which is no fault: the later one wins.
         new(
             "testpack-layout-later-mod",
-            ["testpack-layout-base", "testpack-layout-mod", "testpack-layout-later-mod"],
+            [
+                "testpacks/testpack-layout-base",
+                "testpacks/testpack-layout-mod",
+                "testpacks/testpack-layout-later-mod",
+            ],
             Ok,
             ["testpack.floor-mod:summary", "testpack.floor:ledger"],
             Fault: null),
@@ -52,7 +56,11 @@ public class ContentValidateLayoutPackTests
         // The mod whose operation clashes with the one before it: patching a widget that mod removed.
         new(
             "testpack-layout-clashing-mod",
-            ["testpack-layout-base", "testpack-layout-mod", "testpack-layout-clashing-mod"],
+            [
+                "testpacks/testpack-layout-base",
+                "testpacks/testpack-layout-mod",
+                "testpacks/testpack-layout-clashing-mod",
+            ],
             ContentFaults,
             [],
             "operation-on-missing-def"),
@@ -60,7 +68,7 @@ public class ContentValidateLayoutPackTests
         // The mod that moves a widget under a holder nothing declares.
         new(
             "testpack-layout-broken-mod",
-            ["testpack-layout-base", "testpack-layout-broken-mod"],
+            ["testpacks/testpack-layout-base", "testpacks/testpack-layout-broken-mod"],
             ContentFaults,
             [],
             "widget-not-on-the-screen"),
@@ -70,10 +78,29 @@ public class ContentValidateLayoutPackTests
         // reaches the layout. A pack whose kinds come from its own code is read by the game that loads it.
         new(
             "testpack-mod-screens",
-            ["testpack-mod-screens"],
+            ["testpacks/testpack-mod-screens"],
             ContentFaults,
             [],
             "unknown-def-type"),
+
+        // The data mod that restyles the engine's own in-game tools: it patches one widget of their console,
+        // so it is a layout pack too, and it is read with the pack the tools arrive in.
+        new(
+            "testpack-devtools-restyle-mod",
+            ["packs/economicon.devtools", "testpacks/testpack-devtools-restyle-mod"],
+            Ok,
+            ["economicon.devtools:tools"],
+            Fault: null),
+
+        // The restyle that adds a widget to the tools' screen under a kind nothing registers. The restyle
+        // that patches a style value the engine has not is no layout pack and is read by
+        // ContentValidateRestyledToolsPackTests, which is where the file and line of both are held to.
+        new(
+            "testpack-devtools-unknown-kind-mod",
+            ["packs/economicon.devtools", "testpacks/testpack-devtools-unknown-kind-mod"],
+            ContentFaults,
+            [],
+            "unknown-widget-kind"),
     ];
 
     [Test]
@@ -103,8 +130,9 @@ public class ContentValidateLayoutPackTests
     }
 
     /// <summary>
-    /// One committed layout pack: the folder it sits in, the folders its run reads, how that run ends, the
-    /// screens it lists, and the one fault kind it reports, or null for a pack the tool reads clean.
+    /// One committed layout pack: the folder it sits in, the folders its run reads as they sit under the test
+    /// binary, how that run ends, the screens it lists, and the one fault kind it reports, or null for a pack
+    /// the tool reads clean.
     /// </summary>
     public sealed record LayoutPack(
         string Folder, string[] ReadWith, int ExitCode, string[] Screens, string? Fault)
@@ -144,7 +172,7 @@ public class ContentValidateLayoutPackTests
         [
             "content",
             "validate",
-            .. folders.Select(folder => Path.Combine(AppContext.BaseDirectory, "testpacks", folder)),
+            .. folders.Select(folder => Path.Combine(AppContext.BaseDirectory, folder)),
             "--json",
         ];
         using var output = new StringWriter();

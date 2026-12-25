@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>SampleScene.Run.WithoutTheTools.Tests</RootNamespace>
+    <!-- Off, where the sample's own project leaves it on: this assembly is a release build of that program,
+         compiled from its own sources with the development tools left out, and the tests here are what shows
+         such a build composes neither the tools nor their pack (work/m5-devtools-console/goal.md, T10).
+         Stated here rather than taken from the configuration, so both builds are compiled by every gate. -->
+    <EconomiconDevelopmentTools>false</EconomiconDevelopmentTools>
+    <!-- The report says what a frame drew, as the sample's own project says, and for the same reason. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The sample's own sources, minus the three files that reach the tools, which is exactly what its
+         project leaves out when EconomiconDevelopmentTools is off, and minus its entry point, which a test
+         assembly has one of already. Linked rather than referenced: a project reference would bring the
+         development build next door, and then the assembly this is about would be in the output. -->
+    <Compile Include="../../samples/SampleScene.Run/*.cs"
+             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/ToolsDefs.cs;../../samples/SampleScene.Run/ToolsDefsModule.cs"
+             LinkBase="SampleScene.Run" />
+    <!-- The control wiring the sample compiles into itself, for the same reason it does. -->
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
+    <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
+    <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What the sample's own project references, without Economicon.DevTools: that reference is the one
+         thing a development build of it has and this does not. -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
+    <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
+    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
+    <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+  </ItemGroup>
+</Project>

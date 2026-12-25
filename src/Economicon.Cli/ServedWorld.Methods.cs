@@ -3,7 +3,6 @@
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Persistence;
-using Economicon.Session;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -40,27 +39,28 @@ internal sealed partial class ServedWorld
 
     private string? _tickFailure;
 
-    private (string Name, ControlMethod Method)[] TheMethodsOverTheRun()
+    private RunnableEntry[] TheMethodsOverTheRun()
     {
-        (string Name, ControlMethod Method)[] overTheRun =
+        RunnableEntry[] overTheRun =
         [
-            (ServedMethods.ReadSetting.Name, ReadASetting),
-            (ServedMethods.ResetSetting.Name, ResetASetting),
-            (ServedMethods.SetSetting.Name, SetASetting),
-            (ServedMethods.Settings.Name, Settings),
-            (ServedMethods.Stop.Name, Stop),
-            (ServedMethods.FieldImage.Name, FieldImage),
-            (ServedMethods.Query.Name, Query),
-            (ServedMethods.Reloads.Name, Reloads),
-            (ServedMethods.RunTo.Name, RunTo),
-            (ServedMethods.SetTunable.Name, SetATunable),
-            (ServedMethods.Snapshot.Name, Snapshot),
-            (ServedMethods.StateHash.Name, StateHash),
-            (ServedMethods.Step.Name, Step),
-            (ServedMethods.SubmitCommand.Name, SubmitACommand),
-            (ServedMethods.Tick.Name, Tick),
-            (ServedMethods.Watch.Name, Watch),
-            (ServedMethods.Watched.Name, Watched),
+            new(ServedMethods.ReadSetting, ReadASetting),
+            new(ServedMethods.ResetSetting, ResetASetting),
+            new(ServedMethods.SetSetting, SetASetting),
+            new(ServedMethods.Settings, Settings),
+            new(ServedMethods.Stop, Stop),
+            new(ServedMethods.FieldImage, FieldImage),
+            new(ServedMethods.Query, Query),
+            new(ServedMethods.Reloads, Reloads),
+            new(ServedMethods.RunTo, RunTo),
+            new(ServedMethods.SetTunable, SetATunable),
+            new(ServedMethods.Snapshot, Snapshot),
+            new(ServedMethods.StateHash, StateHash),
+            new(ServedMethods.Step, Step),
+            new(ServedMethods.SubmitCommand, SubmitACommand),
+            new(ServedMethods.Tick, Tick),
+            new(ServedMethods.Tunables, TheTunables),
+            new(ServedMethods.Watch, Watch),
+            new(ServedMethods.Watched, Watched),
         ];
 
         // Pictures only where presentation views were handed in, and the screen's methods only where a screen
@@ -71,11 +71,23 @@ internal sealed partial class ServedWorld
         var screen = TheScreenMethods();
         if (_views.Length > 0)
         {
-            overTheRun = [.. overTheRun, (ServedMethods.Screenshot.Name, Screenshot)];
+            overTheRun = [.. overTheRun, new RunnableEntry(ServedMethods.Screenshot, Screenshot)];
         }
 
-        return screen.Count == 0 ? overTheRun : [.. overTheRun, .. screen];
+        return screen.Count == 0 ? overTheRun : [.. overTheRun, .. screen.Select(AsDeclared)];
     }
+
+    // A screen method as the registry holds it: the wiring every program that serves a screen shares gives
+    // its methods by name (ScreenControl.MethodsFor), and the declaration econ call prints for that name is
+    // ServedScreen's. A name with no declaration is a drift between the two and fails the serve here rather
+    // than leaving a client a method nothing documents.
+    private static RunnableEntry AsDeclared((string Name, ControlMethod Method) method) =>
+        new(
+            ServedMethods.Named(method.Name)
+                ?? throw new InvalidOperationException(
+                    $"The screen wiring gave a method named '{method.Name}', which the control API declares "
+                    + "nothing for."),
+            method.Method);
 
     private void Tick(in ControlRequest _, Utf8JsonWriter result) => WriteWhereTheWorldIs(result);
 
@@ -202,6 +214,12 @@ internal sealed partial class ServedWorld
     private static string TheWordFor(TunableValueType type) => type == TunableValueType.Fixed
         ? "a rate"
         : "a whole number";
+
+    // The word a set names this kind of value by, which is what world:tunables answers a tunable's type as:
+    // what a panel or a developer reads there is what world:set-tunable takes back.
+    private static string TheKindGivenAs(TunableValueType type) => type == TunableValueType.Fixed
+        ? "rate"
+        : "whole";
 
     // The form a payload reaches the engine in until command types have a text form of their own, which is
     // the form a scenario file writes one in (ScenarioFile.Commands).

@@ -4,7 +4,7 @@
 // this folder is (src/DrivenHost/DrivenTicks.cs says why).
 
 using System.Text.Json;
-using Economicon.Session;
+using Economicon.Core;
 
 namespace Economicon.DrivenHost;
 

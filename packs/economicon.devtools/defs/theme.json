@@ -1,0 +1,49 @@
+[
+  // The plain look the tools are drawn in: dark, quiet and legible over whatever the game is drawing behind
+  // them. It styles only the widget kinds the three layout files use; a kind a mod adds to the tools falls
+  // back to the engine's neutral look until a style here or in that mod's own pack covers it. A pack that
+  // patches these styles restyles the tools without touching their layout.
+  { "type": "engine:ui-theme", "id": "economicon.devtools:plain" },
+
+  // The panel and the strips inside it: the background the tools cover the game with, and the spacing that
+  // keeps the three tools apart.
+  { "type": "engine:ui-style", "id": "economicon.devtools:plain-column",
+    "theme": "economicon.devtools:plain", "widget": "engine:column",
+    "background": "#14181ce6", "surface": "#1e252b", "foreground": "#d6dde3",
+    "gap": { "pixels": 6 }, "mainAlignment": "start", "crossAlignment": "stretch",
+    "padding": { "left": 8, "top": 8, "right": 8, "bottom": 8 } },
+  { "type": "engine:ui-style", "id": "economicon.devtools:plain-row",
+    "theme": "economicon.devtools:plain", "widget": "engine:row",
+    "background": "#14181c00", "surface": "#1e252b", "foreground": "#d6dde3",
+    "gap": { "pixels": 6 }, "mainAlignment": "start", "crossAlignment": "centre" },
+
+  // Everything the tools say: the transcript, the tunables listing and the labels beside the controls.
+  { "type": "engine:ui-style", "id": "economicon.devtools:plain-text",
+    "theme": "economicon.devtools:plain", "widget": "engine:text",
+    "background": "#14181c00", "surface": "#1e252b", "foreground": "#d6dde3",
+    "accent": "#4f9ad6", "fontSize": { "pixels": 13 } },
+  { "type": "engine:ui-style", "id": "economicon.devtools:plain-text-heading",
+    "theme": "economicon.devtools:plain", "widget": "engine:text", "styleClass": "heading",
+    "foreground": "#9fd0f2", "fontSize": { "pixels": 15 } },
+
+  // The controls: the speed and step buttons and the two lines typed into.
+  { "type": "engine:ui-style", "id": "economicon.devtools:plain-button",
+    "theme": "economicon.devtools:plain", "widget": "engine:button",
+    "background": "#14181c00", "surface": "#2a333a", "foreground": "#d6dde3",
+    "accent": "#4f9ad6", "hoveredSurface": "#35414a",
+    "disabledSurface": "#232a30", "disabledForeground": "#6b757d",
+    "fontSize": { "pixels": 13 }, "height": { "pixels": 24 },
+    "padding": { "left": 8, "top": 4, "right": 8, "bottom": 4 } },
+  { "type": "engine:ui-style", "id": "economicon.devtools:plain-text-field",
+    "theme": "economicon.devtools:plain", "widget": "engine:text-field",
+    "background": "#14181c00", "surface": "#0e1216", "foreground": "#eef3f7",
+    "accent": "#4f9ad6", "hoveredSurface": "#161c22",
+    "disabledSurface": "#232a30", "disabledForeground": "#6b757d",
+    "fontSize": { "pixels": 13 }, "height": { "pixels": 24 },
+    "padding": { "left": 6, "top": 4, "right": 6, "bottom": 4 } },
+
+  // The mark round whichever control holds the keyboard, which belongs to the screen rather than to a kind.
+  { "type": "engine:ui-style", "id": "economicon.devtools:plain-focus-mark",
+    "theme": "economicon.devtools:plain", "widget": "engine:focus-mark",
+    "accent": "#4f9ad6", "thickness": { "pixels": 2 } }
+]
