@@ -1058,3 +1058,84 @@ away.
 - The mod's panel makes room for itself by patching the width of the tool beside it, because the tools' own
   four fill their strip. A screen that let a panel be added without a patch would need the strip to lay its
   children out by share rather than by pixels.
+
+## Adversary round 1 (2026-12-25): FIX FIRST, two findings that block
+
+Reviewed commit `ecaf726b` against merge base `eec2268e`. The reviewer re-ran the fast gate in its own
+worktree (GREEN in 302.7s, the same 13 notes) and the slow tests of `tests/Economicon.Quality.Tests` in
+Release (`327 tests, green`). In this worktree `pwsh -NoProfile -File scripts/check.ps1` was GREEN in 128.4s
+and `check.ps1 -Full` GREEN in 1,021.2s (the goal changed what the card draws, so the full gate ran here too).
+
+**Verdict:** FIX FIRST. Two findings block; three more became tasks or follow-ups as below.
+
+### Findings that block (now T11 and T12)
+
+1. **A click on the inspector or the profiler is thrown away while the plots poll** (bug).
+   `src/Economicon.DevTools/ToolsView.Plots.cs:75`, with `Inspector.cs:121` and `ProfilerPanel.cs:127`. The ask
+   block in `ReadWhatTheStateChannelAnswered` calls `AskWhatWasClicked()` on both panels without checking that
+   the one state channel is free, and both panels clear the remembered click (`_wanted = null`,
+   `_wantedFrom = null`) *before* asking. When `StateQueries.Ask` refuses with "The run has not answered the
+   last query yet.", the click is gone: the panel shows the refusal and nothing re-asks. The comment on that
+   block promises the opposite ("neither tool loses a click to the other being answered"), and A6 promises the
+   refusal says which limit was reached "instead of dropping a query". Measured by the reviewer's probe with 32
+   plots polling: inspector clicks dropped 12, 7 and 5 of 40 over three runs; profiler clicks 1 of 40. With the
+   ask block guarded on `!queries.Waiting` in the reviewer's worktree: 0 of 40. The goal's own use reaches this
+   - *Done when* asks for every tool open at once, and the performance scenario is exactly that - and
+   `EveryToolOpenAllocationTests` works around it by clicking both panels *before* adding any plot.
+   A second defect in the same path: `StateQueries.Refusal` (StateQueries.cs:157) is cleared only by a
+   successful `Ask`, never by a successful read, so one tool's refusal is read by another as its own;
+   `MetricPlots.ReadWhatTheRunAnswered` then drops its outstanding query (`_waitingOn = NoPlot`) while
+   `_asked` stays true. The reviewer could not force the resulting stall, so only the dropped click is proven.
+
+2. **Nothing in the repo tests that a merged point keeps the greatest and not the latest** (untested).
+   `src/Economicon.Core/MergedValues.cs:36`. Every sampler test feeds a rising stream, where the greatest of a
+   span is also the last value folded. Mutating `_openGreatest = long.Max(_openGreatest, greatest)` to
+   `_openGreatest = greatest` leaves `dotnet test tests/Economicon.Core.Tests --filter MetricSampler` at
+   `Passed! 62` and the whole fast gate green. The symmetric mutation on `least` is caught (4 failures in
+   Core.Tests, 2 in Sim.Tests), so the gap is one-sided. The first *Done when* item names the maximum, and A11
+   draws a merged point as its two extremes, so this is behaviour the goal depends on.
+
+### Third task taken from a risk the reviewer raised (now T13)
+
+**`tradegame-game`'s gate was never run against this branch.** It is the one *Done when* item with no evidence
+anywhere in progress.md, and this goal changes `quality/Economicon.props`, a file `quality/` shares with game
+repos. CI covers the three systems on the pull request; the game repo's gate is ours to run, the way earlier
+engine goals did (`work/build-modes/progress.md` builds `../tradegame-game` with `-p:EngineRoot=<worktree>`).
+
+### Findings recorded as follow-ups, not tasks (nothing in the repo reaches them)
+
+- A series whose instrument is created *after* sampling began gets a merged point that disagrees with itself:
+  ten samples of 100 from tick 6 give `least 100 greatest 100 average 50`, because `GetSampleAt` divides by
+  `SamplesPerPoint(level)` rather than by how many samples were folded. Every `CreateCounter`/`CreateGauge` in
+  `src`, `samples` and `testmods` runs in `Register` at world build, so nothing reaches it. This corrects the
+  earlier follow-up under T1, which predicted zeros: the average is wrong, not empty.
+- `ProfilerPanel.ReadTheFramesPasses` sizes its buffer as `(int)RenderPass.Ui + 1` lines of 32 chars and writes
+  `'\n'` after every pass but `RenderPass.Ui`. A pass added after `Ui` in the enum overflows it.
+- A mod's inspector view runs on the simulation thread between two ticks. `InspectorRows.Add` bounds a runaway
+  `Add` at 4,096 rows, but a view that loops without adding blocks the simulation with no timeout.
+- The tools' panel is now 2,540 logical pixels wide (A9, T6 and T7 each widened it). At 2,560 it fits by 20px;
+  at 1,920 wide or any scaling above 1 the profiler column and a mod's panel lay out off-screen. Still
+  reachable by widget ID, so tests and agents are unaffected.
+- `ToolsScreen.MostPlots` is a compile-time 32: a pack may declare fewer plots, never more.
+- `SystemsGroupedByModule` is O(n^2) over the system count and allocates two arrays per `systems` answer.
+  Nothing at 200 systems on a click; a world of thousands answered per frame would feel it.
+- Swapping which end of a merged span carries the least and which the greatest survives the whole suite. A11
+  says the order is arbitrary either way, so nothing pins it; left as is.
+- A shipped build still carries `Economicon.Persistence`'s `SaveZones` names and `World.Tick` opens a zone per
+  system. Both predate this goal and the acceptance (the profiler shows system timing only) holds.
+- Nothing in `docs/` tells a game how to turn `EconomiconZones` off for the build it ships - only the comment
+  in `quality/Economicon.props` and two XML doc paragraphs.
+
+### What the reviewer probed and could not break
+
+Zero bytes on the frame thread over 600 ticks with every tool open and 32 plots holding ~228 points each (40
+warm-up + 200 measured frames, Release): 0 bytes, frame median 0.070 ms, p99 0.411 ms, max 0.525 ms. History
+walk invariants over capacities 1, 3, 7, 8, 10, 64 and 1,000 up to 123,456 samples: spans ordered,
+non-overlapping, `least <= average <= greatest`, each the exact least, greatest and average of the ticks it
+covers. `Int128` bound: 1,000 samples of `long.MaxValue` merge to level 3 without overflow, and a tick sum
+that overflows a `long` throws rather than wrapping. Visibility: `econ help --json` lists all thirteen query
+forms, and a served world answered `metrics`, `systems` and `metric/idle:coins` with its merged point after
+2,500 ticks; `--limit 100000` refused with the 1-to-1000 bound. Moddability: a data pack that `remove`s
+`economicon.devtools:profiler-systems` and `economicon.devtools:plot-32` validates with no faults, and
+`grep -rni testmod src/ packs/` finds nothing. All thirteen guard-scan notes check out, including the four
+merged `RestyledToolsTests` and A16's four removed `FrameZones` API lines.

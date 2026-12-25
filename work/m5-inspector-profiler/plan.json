@@ -167,6 +167,44 @@
       ],
       "passes": false,
       "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs"
+    },
+    {
+      "id": "T11",
+      "title": "Keep a click on the inspector or the profiler until the state channel is free to ask it",
+      "acceptance": [
+        "A test with 32 plots polling clicks the inspector repeatedly and every click is answered: no click shows the \"has not answered the last query yet\" refusal and is then forgotten. The same test covers a profiler click. It fails when the fix is reverted (on ecaf726b the reviewer measured 12, 7 and 5 inspector clicks dropped of 40, and 1 profiler click of 40).",
+        "A panel asked while the channel is busy keeps the click it remembered and asks it on the next frame the channel is free; neither panel clears its remembered click before an ask that could be refused.",
+        "A refusal left on the state channel is cleared when an answer is read, so one tool never reads another tool's refusal as its own, and no tool abandons an outstanding query while the channel still says one is asked (MetricPlots.ReadWhatTheRunAnswered against StateQueries._asked).",
+        "EveryToolOpenAllocationTests clicks the inspector and the profiler with the 32 plots already added and running, and a warmed frame still allocates exactly 0 bytes on every thread of the frame: the test no longer has to click before the plots are open.",
+        "The comment on the ask block in ToolsView.Plots.cs says what the code now does."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Test that a merged point keeps the greatest of its span and not its latest sample",
+      "acceptance": [
+        "A MetricSamplerTests case over a falling stream fixes the merged point exactly: ten samples of 10 down to 1 give first tick 1, last tick 10, least 1, greatest 10, average 5. It fails when _openGreatest = long.Max(_openGreatest, greatest) in src/Economicon.Core/MergedValues.cs is changed to _openGreatest = greatest.",
+        "The mutation above makes the fast gate red (on ecaf726b it stays green, while the symmetric mutation on least is caught).",
+        "A plots test over a series whose older samples merged covers a falling series too, so the least and the greatest are checked at the ticks they belong to and not only for being present."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Show tradegame-game's gate passes unchanged against this branch",
+      "acceptance": [
+        "tradegame-game's own gate is run against this worktree the way earlier engine goals do (-p:EngineRoot pointing at this checkout; see work/build-modes/progress.md in the main checkout) and passes, with the command and its result in progress.md.",
+        "The run covers the quality/Economicon.props change this goal makes, since quality/ is shared with game repos: the game builds with EconomiconZones at its default and with -p:EconomiconZones=false.",
+        "No file of tradegame-game is changed. If its gate cannot be run from here, the reason is recorded and the item is parked as a question for the owner rather than marked passed."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
