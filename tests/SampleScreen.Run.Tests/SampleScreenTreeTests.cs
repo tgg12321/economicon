@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text.Json;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -26,8 +25,6 @@ internal sealed class SampleScreenTreeTests
     private const int Width = 1920;
 
     private const int Height = 1080;
-
-    private const long Frame = 1;
 
     private const long At = 1_000;
 
@@ -58,7 +55,10 @@ internal sealed class SampleScreenTreeTests
             SampleScreenRun.TheFaceOf(_fonts, font),
             SampleScreenRun.PixelSize,
             SampleScreenModule.DefaultLines,
-            PublicationHandover<PublishedLine>.MinimumBufferCount);
+            PublicationHandover<PublishedLine>.MinimumBufferCount,
+            // Nothing here clicks the step button, so no order is ever given: a step ordered from a test that
+            // wired none would fail here rather than quietly do nothing (SampleScreenCommandTests orders one).
+            () => Assert.Fail("The screen ordered a step from a test that wired none."));
         _world = new WorldBuilder([new SampleScreenModule()])
         {
             Seed = new WorldSeed(1),
@@ -88,19 +88,21 @@ internal sealed class SampleScreenTreeTests
     {
         DrawTheNextTick();
 
-        using var tree = TheTree();
+        using var tree = TreeJson.Of(_view.Tree);
         Assert.Multiple(() =>
         {
-            Assert.That(Text(WidgetNamed(tree, "samplescreen:heading")), Is.EqualTo("Sample lines"));
-            var sheets = WidgetNamed(tree, "samplescreen:sheets");
-            Assert.That(Kind(sheets), Is.EqualTo("engine:tabs"));
-            Assert.That(State(sheets, "chosen"), Is.Zero, "the first tab, as a strip starts");
-            Assert.That(State(sheets, "tabCount"), Is.EqualTo(Tabs));
-            var lines = WidgetNamed(tree, "samplescreen:lines");
-            Assert.That(Kind(lines), Is.EqualTo("engine:list"));
-            Assert.That(State(lines, "rowCount"), Is.EqualTo(SampleScreenModule.DefaultLines));
-            Assert.That(State(lines, "selectedRow"), Is.EqualTo(ListWidget.NoRow));
-            Assert.That(Rows(lines), Has.Length.EqualTo(SampleScreenModule.DefaultLines));
+            Assert.That(
+                TreeJson.Text(TreeJson.WidgetNamed(tree, "samplescreen:heading")),
+                Is.EqualTo("Sample lines"));
+            var sheets = TreeJson.WidgetNamed(tree, "samplescreen:sheets");
+            Assert.That(TreeJson.Kind(sheets), Is.EqualTo("engine:tabs"));
+            Assert.That(TreeJson.State(sheets, "chosen"), Is.Zero, "the first tab, as a strip starts");
+            Assert.That(TreeJson.State(sheets, "tabCount"), Is.EqualTo(Tabs));
+            var lines = TreeJson.WidgetNamed(tree, "samplescreen:lines");
+            Assert.That(TreeJson.Kind(lines), Is.EqualTo("engine:list"));
+            Assert.That(TreeJson.State(lines, "rowCount"), Is.EqualTo(SampleScreenModule.DefaultLines));
+            Assert.That(TreeJson.State(lines, "selectedRow"), Is.EqualTo(ListWidget.NoRow));
+            Assert.That(TreeJson.Rows(lines), Has.Length.EqualTo(SampleScreenModule.DefaultLines));
         });
     }
 
@@ -112,14 +114,14 @@ internal sealed class SampleScreenTreeTests
     [Test]
     public void Tree_BeforeAnyPublicationHasArrived_HoldsNoRowOfItsOwn()
     {
-        _view.Draw(Width, Height, TheDrawList());
+        _view.Draw(Width, Height, TreeJson.ADrawList());
 
-        using var tree = TheTree();
-        var lines = WidgetNamed(tree, "samplescreen:lines");
+        using var tree = TreeJson.Of(_view.Tree);
+        var lines = TreeJson.WidgetNamed(tree, "samplescreen:lines");
         Assert.Multiple(() =>
         {
-            Assert.That(State(lines, "rowCount"), Is.Zero);
-            Assert.That(Rows(lines), Is.Empty);
+            Assert.That(TreeJson.State(lines, "rowCount"), Is.Zero);
+            Assert.That(TreeJson.Rows(lines), Is.Empty);
             Assert.That(_view.ShownTick, Is.Null);
         });
     }
@@ -129,20 +131,20 @@ internal sealed class SampleScreenTreeTests
     {
         DrawTheNextTick();
         string[] before;
-        using (var first = TheTree())
+        using (var first = TreeJson.Of(_view.Tree))
         {
-            before = Rows(WidgetNamed(first, "samplescreen:lines"));
+            before = TreeJson.Rows(TreeJson.WidgetNamed(first, "samplescreen:lines"));
         }
 
         DrawTheNextTick();
 
-        using var tree = TheTree();
-        var lines = WidgetNamed(tree, "samplescreen:lines");
+        using var tree = TreeJson.Of(_view.Tree);
+        var lines = TreeJson.WidgetNamed(tree, "samplescreen:lines");
         Assert.Multiple(() =>
         {
             Assert.That(_view.ShownTick, Is.EqualTo(1), "the tick the second publication was of");
-            Assert.That(Rows(lines), Is.Not.EqualTo(before), "every reading moves with the tick");
-            Assert.That(Rows(lines), Has.Length.EqualTo(SampleScreenModule.DefaultLines));
+            Assert.That(TreeJson.Rows(lines), Is.Not.EqualTo(before), "every reading moves with the tick");
+            Assert.That(TreeJson.Rows(lines), Has.Length.EqualTo(SampleScreenModule.DefaultLines));
         });
     }
 
@@ -152,15 +154,25 @@ internal sealed class SampleScreenTreeTests
         DrawTheNextTick();
 
         Assert.That(_view.Tree.SortBy("samplescreen:sheets", 1, At), Is.EqualTo(InputRefusal.None));
-        _view.Draw(Width, Height, TheDrawList());
+        _view.Draw(Width, Height, TreeJson.ADrawList());
 
-        using var tree = TheTree();
+        using var tree = TreeJson.Of(_view.Tree);
         Assert.Multiple(() =>
         {
-            Assert.That(State(WidgetNamed(tree, "samplescreen:sheets"), "chosen"), Is.EqualTo(1));
-            Assert.That(Shown(WidgetNamed(tree, "samplescreen:notes")), Is.True, "the second tab's own text");
-            Assert.That(Shown(WidgetNamed(tree, "samplescreen:lines")), Is.False, "the first tab's list");
-            Assert.That(Shown(WidgetNamed(tree, "samplescreen:lines-tab")), Is.False, "and what held it");
+            Assert.That(
+                TreeJson.State(TreeJson.WidgetNamed(tree, "samplescreen:sheets"), "chosen"), Is.EqualTo(1));
+            Assert.That(
+                TreeJson.Shown(TreeJson.WidgetNamed(tree, "samplescreen:notes")),
+                Is.True,
+                "the second tab's own text");
+            Assert.That(
+                TreeJson.Shown(TreeJson.WidgetNamed(tree, "samplescreen:lines")),
+                Is.False,
+                "the first tab's list");
+            Assert.That(
+                TreeJson.Shown(TreeJson.WidgetNamed(tree, "samplescreen:lines-tab")),
+                Is.False,
+                "and what held it");
         });
     }
 
@@ -179,49 +191,6 @@ internal sealed class SampleScreenTreeTests
             _view.Handover.Release();
         }
 
-        _view.Draw(Width, Height, TheDrawList());
+        _view.Draw(Width, Height, TreeJson.ADrawList());
     }
-
-    // Room for everything one frame of this screen writes, sized as generously as a test needs.
-    private static UiDrawList TheDrawList() =>
-        new(new DrawQuad[256], new DrawGlyphRun[256], new LaidOutGlyph[256 * TableWidget.CharactersPerCell]);
-
-    // The screen as the control API answers it: one copy of the tree, written as JSON and read back, so these
-    // tests read exactly the fields an agent driving the screen reads.
-    private JsonDocument TheTree()
-    {
-        var copy = new ScreenCopy();
-        copy.Take(_view.Tree, Frame);
-        using var written = new MemoryStream();
-        ScreenCopyJson.Write(copy, written);
-        written.Position = 0;
-        return JsonDocument.Parse(written);
-    }
-
-    private static JsonElement WidgetNamed(JsonDocument tree, string id)
-    {
-        foreach (var widget in tree.RootElement.GetProperty("widgets").EnumerateArray())
-        {
-            if (string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
-            {
-                return widget;
-            }
-        }
-
-        Assert.Fail($"The tree holds no widget of ID '{id}'.");
-        return default;
-    }
-
-    private static string? Text(JsonElement widget) => widget.GetProperty("text").GetString();
-
-    private static string? Kind(JsonElement widget) => widget.GetProperty("kind").GetString();
-
-    private static bool Shown(JsonElement widget) => widget.GetProperty("shown").GetBoolean();
-
-    private static int State(JsonElement widget, string field) =>
-        widget.GetProperty("state").GetProperty(field).GetInt32();
-
-    private static string[] Rows(JsonElement widget) =>
-        [.. widget.GetProperty("rows").GetProperty("rows").EnumerateArray()
-            .Select(row => row.GetProperty("cells")[0].GetString()!)];
 }

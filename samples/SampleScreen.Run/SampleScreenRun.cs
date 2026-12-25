@@ -52,6 +52,20 @@ internal static class SampleScreenRun
     // The most headers one strip of tabs on the screen shows, each of which is a quad and a run of its own.
     private const int MostHeadersAStripShows = 8;
 
+    // The most quads one widget of the screen writes: a text field writes its face, its selection, its caret
+    // and the box of what an input method is composing, which is the most any kind writes.
+    private const int MostQuadsAWidgetWrites = 4;
+
+    /// <summary>
+    /// The bound action a click on the screen's step button gives, which the host maps to the sample's one
+    /// command type. An action ID and not the command itself: a key bound to the same action in a pack gives
+    /// the same order with the same payload, which is what the host's own map is for.
+    /// </summary>
+    public static NamespacedId StepAction => new("samplescreen:step");
+
+    // How far one click steps the lines on, which is the payload of every command this screen gives.
+    private const long OneStep = 1;
+
     /// <summary>What the picture is painted over where no widget stands.</summary>
     public static Rgba Background => new(12, 12, 12, 255);
 
@@ -94,21 +108,19 @@ internal static class SampleScreenRun
         var glyphs = new GlyphSupply(
             new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1), fonts, GlyphPixelsPerFrame,
             log.CreateLogger("engine:text"));
-        var view = new ScreenView(
-            screens,
-            TheScreenAsked(arguments, screens),
-            TheFaceOf(fonts, font),
-            PixelSize,
-            SampleScreenModule.DefaultLines,
-            PublicationHandover<PublishedLine>.MinimumBufferCount);
-        var list = TheDrawList(view);
-
         using var host = TheHost(log, arguments);
+        var view = TheViewOf(screens, arguments, fonts, font, host);
+        var list = TheDrawList(view);
 
         // After the host, so its atlas pages go before the renderer whose textures they are, however the
         // frames below end.
         using var screen = new DrawnScreen(view, list, glyphs, font);
         host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs));
+
+        // After the simulation has started, which is what gives the host a command map at all: the one action
+        // the screen's button gives, carrying the one step a click orders.
+        host.Commands.Add(
+            StepAction, SampleScreenModule.StepCommand, static payload => payload.WriteInt64(OneStep));
         DrawUntilTheScreenShowsTheTickAsked(host, view, arguments, longestWait);
         if (arguments.Show)
         {
@@ -124,17 +136,36 @@ internal static class SampleScreenRun
         return report;
     }
 
-    // Room for everything one frame of this screen can write. A widget writes a background of its own and a
-    // run of text in it; a strip of tabs writes one more quad and one more run per header; a list writes one
-    // more quad and one more run per row it lays out, which is never more rows than the publication holds plus
-    // the part-row at each end. Counted at the most each can be rather than at what the screen holds now, so a
-    // widget a mod adds (T8) needs no new number here.
+    // The screen as a frame lays it out, bound to the view model the simulation publishes into. The step it
+    // orders goes through the host's own map of a click to a command, which the host has only once the
+    // simulation has started: a click can only happen on a frame, and no frame is drawn before that, so the
+    // map is there whenever the delegate runs.
+    private static ScreenView TheViewOf(
+        ScreenLibrary screens,
+        SampleScreenArguments arguments,
+        FontLibrary fonts,
+        int font,
+        GameHost host) =>
+        new(screens,
+            TheScreenAsked(arguments, screens),
+            TheFaceOf(fonts, font),
+            PixelSize,
+            SampleScreenModule.DefaultLines,
+            PublicationHandover<PublishedLine>.MinimumBufferCount,
+            () => host.Commands.Submit(StepAction));
+
+    // Room for everything one frame of this screen can write. A widget writes a run of text and up to
+    // MostQuadsAWidgetWrites quads of its own; a strip of tabs writes one more quad and one more run per
+    // header; a list writes one more quad and one more run per row it lays out, which is never more rows than
+    // the publication holds plus the part-row at each end. Counted at the most each can be rather than at what
+    // the screen holds now, so a widget a mod adds (T8) needs no new number here.
     private static UiDrawList TheDrawList(ScreenView view)
     {
         var rows = SampleScreenModule.DefaultLines + 2;
         var slots = view.Widgets + MostHeadersAStripShows + rows;
+        var quads = (view.Widgets * MostQuadsAWidgetWrites) + MostHeadersAStripShows + rows;
         return new UiDrawList(
-            new DrawQuad[slots + 1],
+            new DrawQuad[quads + 1],
             new DrawGlyphRun[slots],
             new LaidOutGlyph[slots * MostCharactersAWidgetShows]);
     }
@@ -285,7 +316,7 @@ internal static class SampleScreenRun
         {
             SlotCount = 1,
             TurnDelay = 1,
-            CommandTypes = [],
+            CommandTypes = [SampleScreenModule.StepCommand],
         }.Build();
         return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }

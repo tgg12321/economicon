@@ -22,17 +22,21 @@ namespace SampleScreen.Presentation;
 internal sealed partial class SampleScreenView : IPublicationWriter<PublishedLine>
 {
     private readonly Publication<PublishedLine> _reader;
+    private readonly Action _stepTheLines;
 
     /// <summary>
     /// Keeps <paramref name="bufferCount"/> buffers of <paramref name="lines"/> rows, which is what the
-    /// sample's publication hands over.
+    /// sample's publication hands over, and orders a step through <paramref name="stepTheLines"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="stepTheLines"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Fewer buffers than the hand-over needs, or fewer than one line.
     /// </exception>
-    internal SampleScreenView(int bufferCount, int lines)
+    internal SampleScreenView(int bufferCount, int lines, Action stepTheLines)
     {
+        ArgumentNullException.ThrowIfNull(stepTheLines);
         ArgumentOutOfRangeException.ThrowIfLessThan(lines, 1);
+        _stepTheLines = stepTheLines;
         this.Handover = new PublicationHandover<PublishedLine>(bufferCount, lines, previousValues: false);
         _reader = new Publication<PublishedLine>(this.Handover, this);
     }
@@ -43,6 +47,14 @@ internal sealed partial class SampleScreenView : IPublicationWriter<PublishedLin
     /// <summary>The lines as the newest publication left them, which is what the screen's list shows.</summary>
     [Bound]
     public partial RowsOf<PublishedLine> Lines { get; }
+
+    /// <summary>
+    /// Orders the lines one step on, which is what a click on the screen's own button gives. Nothing comes
+    /// back out of the click and nothing here changes: the order goes to the simulation, and what the
+    /// simulation makes of it reaches the screen in a later publication.
+    /// </summary>
+    [Bound]
+    public void Step() => _stepTheLines();
 
     /// <summary>
     /// Subscribes to the sample's lines by the ID its module registered, from the calling thread: from the

@@ -12,7 +12,8 @@
     "id": "samplescreen:screen",
     "shows": [
       { "name": "Lines", "holds": "rows", "columns": { "count": 1 } }
-    ]
+    ],
+    "gives": ["Step"]
   },
   {
     "type": "engine:screen",
@@ -34,7 +35,62 @@
     "kind": "engine:text",
     "holder": "samplescreen:body",
     "text": "Sample lines",
-    "height": { "pixels": 120 }
+    "height": { "pixels": 48 }
+  },
+  // The toolbar: the one button that orders the simulation about, a second the file turns off so a screen
+  // shows both states of a button, and a field to type in. The command is the view model's by name, so the
+  // layout says what the click gives and no C# of the screen's names a command type.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:toolbar",
+    "screen": "samplescreen:main",
+    "kind": "engine:row",
+    "holder": "samplescreen:body",
+    "height": { "pixels": 72 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:step",
+    "screen": "samplescreen:main",
+    "kind": "engine:button",
+    "holder": "samplescreen:toolbar",
+    "text": "Step the lines",
+    "command": "Step",
+    "width": { "pixels": 320 },
+    "height": { "pixels": 72 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:hold",
+    "screen": "samplescreen:main",
+    "kind": "engine:button",
+    "holder": "samplescreen:toolbar",
+    "text": "Hold the lines",
+    "turnedOff": { "truth": true },
+    "width": { "pixels": 320 },
+    "height": { "pixels": 72 }
+  },
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:note",
+    "screen": "samplescreen:main",
+    "kind": "engine:text-field",
+    "holder": "samplescreen:toolbar",
+    "width": { "pixels": 480 },
+    "height": { "pixels": 72 }
+  },
+  // The note about the step button. A tooltip sits beside the widget it belongs to rather than inside it, so
+  // it names no holder and the screen's own root holds it: it works its box out from that widget and from
+  // the screen, and the container the button sits in keeps no room for it.
+  {
+    "type": "engine:widget",
+    "id": "samplescreen:step-note",
+    "screen": "samplescreen:main",
+    "kind": "engine:tooltip",
+    "belongsTo": "samplescreen:step",
+    "text": "Orders every line one step on",
+    "widestLine": { "pixels": 480 },
+    "padding": { "left": 12, "top": 8, "right": 12, "bottom": 8 }
   },
   // The strip of tabs holds the content of each tab as one child, in header order: the first shows the
   // published lines, the second a label, so choosing a tab visibly swaps what the screen shows.

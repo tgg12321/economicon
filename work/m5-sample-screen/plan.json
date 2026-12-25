@@ -46,7 +46,7 @@
         "A text field declared in the file takes typed text by ID and reports its text, its caret and its selection in the next tree."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

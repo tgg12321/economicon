@@ -262,3 +262,142 @@ above.
   rows the frame took. T4 measures exactly that and is where it belongs.
 - The screen is laid out at the target's pixel size, so a run at 960x540 lays a 1920x1080 screen out inside it
   and clips. T6 brings the scale in.
+
+## 2026-12-25 - T3: buttons that submit sim commands, a tooltip and a text field
+
+The toolbar is in the layout file: a button bound to the view model's one command, a second the file turns
+off, and a text field, with a tooltip about the first button. A click on the first by ID reaches the
+simulation and the tick that applies it leaves the effect where a state query reads it.
+
+**What changed**
+
+*Engine (two pieces the sample needed and the engine did not have):*
+- `WidgetDef.TurnedOff` (a `TruthDef`) with `WidgetType.CanBeTurnedOff`: a layout file turns a button, a check
+  box or either field kind off, and a kind that is on whenever the screen shows it reports a file that wrote
+  the field, with the pack, the file and the line. Without it only C# could turn a widget off, which is a
+  widget no mod can reach (`.claude/rules/moddability.md`).
+- `WidgetType.ShownNow`, which `WidgetTree.IsShown` asks of each widget's own kind, overridden by
+  `TooltipType` to answer whether the tooltip is open. A closed tooltip now reads as a widget the screen is
+  not showing, so an agent reading the tree can tell a note that is on the screen from one that is not
+  (`.claude/rules/visibility.md`). `TooltipType.WriteDrawList` was already deciding this and now asks the same
+  question rather than repeating it.
+
+*Sample:*
+- `SampleScreenModule` registers a one-row table store `samplescreen:steps`, an action
+  `samplescreen:step-the-lines` that steps the lines on, and the command type `samplescreen:step` that runs
+  it. `SampleLines.Move` reads the steps, so every reading moves a tick's worth per step ordered; the steps
+  are kept modulo the cycle, so no run of orders can overflow. The action refuses an order of nothing, of a
+  step backwards, or of more than the whole cycle at once: the number comes off a wire or a save.
+- `SampleScreenView` gains a `[Bound]` command `Step`, and `ScreenView` a `Click(id, atMilliseconds)` that
+  clicks and gives what the clicked widget was bound to - the step a game's own frame takes after reporting
+  the pointer (`BoundValues.Clicked`, as `Economicon.RenderSmoke.CheckScreen` does).
+- `SampleScreen.Run` maps the bound action `samplescreen:step` to that command type on the host's own command
+  map after the simulation starts, lists the command type on the session, and hands `ScreenView` a delegate
+  that submits it. The heading shrank from 120 to 48 logical pixels to make room for the 72-pixel toolbar; the
+  tab strip, the list and their heights are untouched, so T2's row count still holds.
+- The draw list's quad count is now `MostQuadsAWidgetWrites` (4) per widget: a text field writes its face, its
+  selection, its caret and an input method's composition box.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 304.1s` (build, fast tests, guard scan).
+- Engine: `TurnedOffWidgetTests` (3) and `TooltipWidgetTests.IsShown_*` (3), written red first - the
+  `turnedOff` tests failed on the def type refusing the field, the `IsShown` ones on a closed tooltip reading
+  as shown.
+- Sample: `SampleScreenCommandTests`, 10 tests. The acceptance ones are
+  `Click_TheStepButtonById_ShowsTheOrderInAStateQueryAfterTheTickThatAppliesIt` (0 before the click, 1 after
+  the tick that applies it, read through `samplescreen:steps/0/0` by the same `WorldStateJson` reader
+  `econ inspect` and the control API answer with),
+  `Click_TheButtonTheLayoutFileTurnedOffById_IsRefusedAsDisabledAndOrdersNothing`,
+  `Tree_WhileThePointerRestsOnTheButtonTheNoteIsAbout_HoldsTheNoteWithItsText`,
+  `Tree_OnceThePointerHasLeftThatButton_HoldsTheNoteNoLonger` and
+  `TypeInto_TheTextFieldById_ShowsItsTextItsCaretAndItsSelectionInTheNextTree`.
+- `Click_TheStepButtonById_ShowsEveryLineATicksWorthFurtherAlongInTheNextTree` compares the stepped screen
+  against a second world and screen of the same module with no step: the stepped rows equal that screen's
+  rows one tick later and differ from its rows at the same tick, so the step and the tick are told apart.
+- The two refusal cases were checked against a probe: with the action's range check replaced by one that
+  refuses nothing, `an order of a step backwards` and `an order of more than the whole cycle` both turn red.
+- `SampleScreenTreeTests` kept its four tests; its JSON readers moved to `TreeJson` so both fixtures read the
+  tree through one helper.
+
+**Looked at, not only tested** (CLAUDE.md, *Agents must be able to see everything*):
+- `econ content validate samples/SampleScreenPack/pack` exits 0 with `no faults` and names every new line:
+  `gives[0] text Step at samplescreen defs/screens.json:16`, `samplescreen:step ... command text Step` at
+  line 58, `samplescreen:hold ... turnedOff.truth truth true` at line 69, `samplescreen:note` the text field
+  and `samplescreen:step-note ... belongsTo text samplescreen:step` at line 90.
+- `SampleScreen.Run --capture ... --size 1920x1080 --tick 3` exits 0 and reports `widgets: 13` (was 8),
+  `publicationTick: 3`, `refusedOrders: 0` and 23 sprites in the interface pass (was 20): the two buttons and
+  the field's face are the three new ones, the toolbar is a container that draws nothing, and the tooltip is
+  closed so it draws nothing either. The picture shows the toolbar under the heading with the step button in
+  the plain surface colour and the held button in the disabled one, the field beside them, then the tab strip
+  and the rows. Still no glyphs: nothing rasterizes text yet, which is T7's.
+
+### Decision: how a click on the sample's screen reaches the simulation (T3, 2026-12-25)
+
+**Question:** The engine's own path from a click to a command is `ActionCommands` (an action ID mapped to a
+command type and its payload, submitted through the host's session), which is what `Economicon.RenderSmoke`'s
+check screen uses. `ActionCommands` lives in `src/Economicon.Platform`, and
+`tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:61` forbids the sample's interface assembly
+from naming `Economicon.Platform` or `Economicon.Render` at all, which is what holds goal.md's *Only engine
+UI*. So how does the screen's button order anything?
+
+**Options:**
+- *A delegate handed to `ScreenView`, wired by the program.* The view model's bound command calls it; the
+  program that composes the host wires it to `host.Commands.Submit(StepAction)` and maps that action to the
+  command type with its payload. The interface assembly names no command type, no payload and no Platform
+  type; the mapping lives where the host's key bindings already live, so a key bound to the same action in a
+  pack gives the same order. The cost is one more constructor parameter on `ScreenView`.
+- *Reference `Economicon.Platform` from the interface assembly and use `ActionCommands` directly*, as the
+  check screen does. Fewer moving parts, but it fails `TheSampleScreensInterfaceCode_NamesNoRendererProject`
+  and with it goal.md's *Only engine UI*, which is a *Done when* item of this goal. The check screen is in
+  `src/Economicon.RenderSmoke`, which is a host-side program and not a game's interface code.
+- *The view model submits to the world itself.* The world is the simulation's and commands come from the host
+  between two ticks through the session, so presentation reaching it would cross the line design section 4.2
+  draws and would not work in lockstep at all.
+
+**Sources:** read this session - `src/Economicon.Platform/ActionCommands.cs` (the map and `Submit`),
+`src/Economicon.Host/GameHost.Simulation.cs:29,87` (the host builds one over its session driver and exposes it
+as `Commands`), `src/Economicon.RenderSmoke/HostSmoke.cs:68-82` and `CheckScreenView.cs` (how a screen in a
+host-side program maps and gives one), `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:58-65,
+180-196` (the forbidden projects and the test that holds them), and
+`samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj` (`DisableTransitiveProjectReferences`).
+
+**Chosen:** the first. It is the only one that keeps goal.md's *Only engine UI*, and it is what a game ships:
+the interface says what a click means by name, and the composition decides what that name orders.
+
+**To change it later:** if the architecture rule were relaxed, the delegate would become an `ActionCommands`
+field on the view model and the program would stop passing one; the layout file, the command type and the
+action would not change.
+
+**Routine choices**, one line each:
+- *`turnedOff` is a `TruthDef` record and not a `bool`.* Chose it over a plain truth because the content
+  system refuses a def field that is neither required nor nullable
+  (`src/Economicon.Content/DefTypeRegistry.cs:166`), and over making `bool?` a def field kind because
+  `tests/Economicon.Content.Tests/DefTypeRegistryTests.cs:118` exists to refuse exactly that: a nullable value
+  type is not one of the kinds a def file holds. A record for an optional value is what `PixelsDef`,
+  `ColumnIndexDef` and `MillisecondsDef` already are, so the file reads `"turnedOff": { "truth": true }`.
+- *A closed tooltip reads as `shown: false` rather than reporting an `open` field of its own.* Chose it
+  because `WidgetTree.IsShown` already means "whether the screen shows a widget at all" and T2's own test
+  reads a hidden tab's widgets the same way, so an agent has one question to ask and not two.
+- *The command's payload is a whole number of steps, not an empty payload.* Chose it over a command carrying
+  nothing because a command type needs an input type anyway, and a number gives the action something real to
+  refuse - which is the point of validating a payload a player, a peer or a save wrote.
+- *The sample's steps are kept modulo the cycle in the store.* Chose it over a running sum with a checked add
+  because the readings are already a function of the tick modulo the cycle, so nothing is lost and no sum of
+  orders can overflow however long a run goes.
+
+**Notes for review the change added:** none beyond those already listed.
+`samples/SampleScreen.Presentation/PublicAPI.*.txt` changed (`ScreenView`'s constructor takes the step
+delegate; `ScreenView.Click` is new) and `src/Economicon.UI/PublicAPI.Unshipped.txt` gained four lines
+(`WidgetDef.TurnedOff`, `TruthDef` and its record members, `WidgetType.CanBeTurnedOff` and
+`WidgetType.ShownNow`). The `.slnf` and `SampleScreen.Run/PublicAPI.*` notes are T1's and unchanged.
+
+**Follow-ups noticed** (not tasks: no *Done when* item is unmet without them):
+- The run's frame never reports the window's pointer to the screen (`samples/SampleScreen.Run/DrawnScreen.cs`
+  lays out and draws and no more), so a player's own click and hover do nothing in a shown window; only
+  injected input by widget ID reaches the screen. T9 is the task about input reaching a frame and is where
+  the window's own pointer belongs.
+- `host.Commands` counts a refused order in `Report.RefusedOrders`, which the run already prints, but nothing
+  reads the sim's own rejection events: a command the action refused is invisible in the report beyond that
+  count.
+- Still nothing rasterizes glyphs off the frame thread, so the screen draws its boxes and no text (T1's
+  follow-up, due in T7).

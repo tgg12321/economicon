@@ -22,6 +22,7 @@ namespace SampleScreen.Presentation;
 public sealed class ScreenView
 {
     private readonly SampleScreenView _view;
+    private readonly BoundValues<SampleScreenView> _bound;
 
     /// <summary>
     /// Opens <paramref name="screen"/> out of <paramref name="screens"/> into a tree of its own and keeps
@@ -34,7 +35,14 @@ public sealed class ScreenView
     /// <param name="pixelSize">How tall that text is laid out, in pixels.</param>
     /// <param name="lines">How many lines the sample's publication holds.</param>
     /// <param name="bufferCount">How many buffers the hand-over keeps.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="screens"/> or <paramref name="face"/> is null.</exception>
+    /// <param name="stepTheLines">
+    /// What a click on the screen's step button orders. A delegate and not the engine's own map of a click to
+    /// a command, because that map belongs to the host's window and input side, which a game's interface code
+    /// never reaches (goal.md, <i>Only engine UI</i>): the program that composes the host wires this to it.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="screens"/>, <paramref name="face"/> or <paramref name="stepTheLines"/> is null.
+    /// </exception>
     /// <exception cref="ArgumentException">
     /// No loaded pack published a screen of that ID, or that screen is not bound to the sample's view model.
     /// </exception>
@@ -42,11 +50,18 @@ public sealed class ScreenView
     /// Fewer buffers than the hand-over needs, or fewer than one line.
     /// </exception>
     public ScreenView(
-        ScreenLibrary screens, NamespacedId screen, IFontFace face, int pixelSize, int lines, int bufferCount)
+        ScreenLibrary screens,
+        NamespacedId screen,
+        IFontFace face,
+        int pixelSize,
+        int lines,
+        int bufferCount,
+        Action stepTheLines)
     {
         ArgumentNullException.ThrowIfNull(screens);
-        _view = new SampleScreenView(bufferCount, lines);
-        screens.Open(this.Tree, screen, face, pixelSize, TheBindingsOf(_view));
+        _view = new SampleScreenView(bufferCount, lines, stepTheLines);
+        _bound = new BoundValues<SampleScreenView>(_view);
+        screens.Open(this.Tree, screen, face, pixelSize, TheBindingsOf(_view, _bound));
     }
 
     // The ID the sample's layout files name its view model by, which is the one its pack declares.
@@ -91,6 +106,27 @@ public sealed class ScreenView
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
     /// <exception cref="ArgumentException">No module of the world registered the sample's lines.</exception>
     public void Subscribe(World world) => _view.Subscribe(world);
+
+    /// <summary>
+    /// Clicks the widget <paramref name="id"/> names and gives whatever command the widget the click landed
+    /// on was bound to, which is the step a game's own frame takes once the pointer has been reported: the
+    /// click is the tree's, and what a click gives is the bindings'. A refused click reached no widget and so
+    /// gives nothing.
+    /// </summary>
+    /// <param name="id">The widget to click, as the tree writes its ID.</param>
+    /// <param name="atMilliseconds">When this frame is, on the clock the screen's frames are timed by.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">This screen has not been laid out.</exception>
+    public InputRefusal Click(string id, long atMilliseconds)
+    {
+        var refusal = this.Tree.Click(id, atMilliseconds);
+        if (refusal == InputRefusal.None)
+        {
+            _bound.Clicked(this.Tree, this.Tree.WidgetOf(id));
+        }
+
+        return refusal;
+    }
 
     /// <summary>Drops that subscription, from the thread that owns the world.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="world"/> is null.</exception>
@@ -143,10 +179,13 @@ public sealed class ScreenView
     }
 
     // What the screen's widgets read through: the view model's own readers, of the kinds it holds and no
-    // others. A list is all it holds, so a widget bound to text or a command could not be wired up at all.
-    private static ScreenBindings TheBindingsOf(SampleScreenView view) =>
+    // others. A list of rows and one command are all it holds, so a widget bound to text or to a truth could
+    // not be wired up at all.
+    private static ScreenBindings TheBindingsOf(
+        SampleScreenView view, BoundValues<SampleScreenView> bound) =>
         ScreenBindings.Of(
             ViewModelType.Of<SampleScreenView>(ViewModel),
-            new BoundValues<SampleScreenView>(view),
-            rows: view.Rows);
+            bound,
+            rows: view.Rows,
+            gives: view.Give);
 }

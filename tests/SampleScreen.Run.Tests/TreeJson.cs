@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.UI;
+using NUnit.Framework;
+
+namespace SampleScreen.Run.Tests;
+
+/// <summary>
+/// The sample's screen as the control API answers it: one copy of the widget tree, written as JSON and read
+/// back, so a test reads exactly the fields an agent driving the screen reads and never the tree's own
+/// objects.
+/// </summary>
+internal static class TreeJson
+{
+    /// <summary>The frame number a copy is taken at; nothing these tests read depends on which.</summary>
+    internal const long Frame = 1;
+
+    /// <summary>Room for everything one frame of this screen writes, sized as generously as a test needs.</summary>
+    internal static UiDrawList ADrawList() =>
+        new(new DrawQuad[256], new DrawGlyphRun[256], new LaidOutGlyph[256 * TableWidget.CharactersPerCell]);
+
+    /// <summary>One copy of <paramref name="tree"/>, as the JSON <c>ui:tree</c> answers with.</summary>
+    internal static JsonDocument Of(WidgetTree tree)
+    {
+        var copy = new ScreenCopy();
+        copy.Take(tree, Frame);
+        using var written = new MemoryStream();
+        ScreenCopyJson.Write(copy, written);
+        written.Position = 0;
+        return JsonDocument.Parse(written);
+    }
+
+    /// <summary>The widget of ID <paramref name="id"/>, or a failure naming the ID the tree has none of.</summary>
+    internal static JsonElement WidgetNamed(JsonDocument tree, string id)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        foreach (var widget in tree.RootElement.GetProperty("widgets").EnumerateArray())
+        {
+            if (string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
+            {
+                return widget;
+            }
+        }
+
+        Assert.Fail($"The tree holds no widget of ID '{id}'.");
+        return default;
+    }
+
+    internal static string? Text(JsonElement widget) => widget.GetProperty("text").GetString();
+
+    internal static string? Kind(JsonElement widget) => widget.GetProperty("kind").GetString();
+
+    internal static bool Shown(JsonElement widget) => widget.GetProperty("shown").GetBoolean();
+
+    internal static bool Disabled(JsonElement widget) => widget.GetProperty("disabled").GetBoolean();
+
+    internal static int State(JsonElement widget, string field) =>
+        widget.GetProperty("state").GetProperty(field).GetInt32();
+
+    internal static string? StateText(JsonElement widget, string field) =>
+        widget.GetProperty("state").GetProperty(field).GetString();
+
+    internal static string[] Rows(JsonElement widget) =>
+        [.. widget.GetProperty("rows").GetProperty("rows").EnumerateArray()
+            .Select(row => row.GetProperty("cells")[0].GetString()!)];
+}
