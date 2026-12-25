@@ -34,7 +34,9 @@
         "The job uploads the build and what the driven run left as CI artifacts, and prints the build's size and the time from starting the program to its first frame",
         "A test over the workflow asserts the pack, unpack, no-SDK and driven-play steps of that job"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -47,7 +49,9 @@
         "The build and quality settings this needs are changed as narrowly as possible, each with a one-line reason in progress.md",
         "The CI job uploads the symbols as their own artifact beside the build"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -60,7 +64,9 @@
         "Packing a project that brings a dependency with no licence on record fails with a message naming that dependency, proved by a test",
         "The build holds a readme saying how to start it and that an unsigned build warns the player on Windows and on macOS"
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -74,7 +80,11 @@
         "The CI time the three-system packing adds to a push is measured and recorded, and the packing runs where that cost says it should (every push, main only, or nightly), with the reason in progress.md",
         "A test over the workflow asserts the three systems' packing jobs and the events each of them runs on"
       ],
-      "depends": ["T2", "T3", "T4"],
+      "depends": [
+        "T2",
+        "T3",
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -88,7 +98,9 @@
         "A mod the build cannot load leaves a message naming it and does not take the game down, with a test",
         "The CI check plays a packed build with both mods in place"
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": "waits on `m7-idle-mods` reaching main"
     },
@@ -114,8 +126,50 @@
         "docs/ records in a few lines how a game repo calls the packing step for its own program",
         "tradegame-game's gate passes with the shared settings this goal changed, or progress.md records the evidence that it cannot be affected"
       ],
-      "depends": ["T1", "T4"],
+      "depends": [
+        "T1",
+        "T4"
+      ],
       "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Let the packed-pack check follow the game instead of a frozen count",
+      "acceptance": [
+        "tests/Economicon.Quality.Tests/PackedGameTests.cs no longer asserts a fixed number of pack.json files: it asserts the packs the game actually opens are all in the packed folder, so a pack added to the idle game does not redden it",
+        "Each of the packs IdleGameRun opens beside the program is named by the assertion, the fifth one (economicon.ui, which arrived with the origin/main merge at 75a79a3b) included",
+        "A probe that drops one pack from the packed folder still fails the test, naming the missing pack",
+        "dotnet test tests/Economicon.Quality.Tests -c Release --filter TestCategory=Slow is green on this PC, and progress.md records the run"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Scan for the packing machine only where a leak can be, not in every shipped byte",
+      "acceptance": [
+        "tests/Economicon.Quality.Tests/BuildMachineNames.cs no longer treats a bare login name as a needle over every byte of the build: a login name counts only where a leak really takes that form (beside a separator, or as the home-folder prefix), or only files the publish itself wrote are scanned",
+        "A probe that sets the login name to \"runner\" (what a GitHub-hosted Linux or macOS runner reports) leaves the check green over a real packed build, where today it reports two false hits in SDL3-CS.dll and System.Text.RegularExpressions.dll",
+        "The check still fails on both real leaks T3 found: the pdb path in an assembly debug directory and the source-link map, each with a test that fails when the fix is reverted",
+        "progress.md records why the needle changed shape and what it still catches"
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Pack the second game for the system the test runs on",
+      "acceptance": [
+        "ASecondGameFromItsOwnRepo in tests/Economicon.Quality.Tests/PackedGameTests.cs packs for the system the test is running on (win-x64, linux-x64 or osx-arm64), with the program name and extension following, instead of always win-x64",
+        "The no-SDK start test runs that build, so its proof is real on the ubuntu-latest Quality job and the macOS nightly check, where a Windows program handed to exec dies with ENOEXEC today",
+        "WithoutAnSdk.OnThePath (tests/Economicon.Quality.Tests/WithoutAnSdk.cs) still leaves pwsh reachable when the folder holding dotnet also holds it, with a test",
+        "progress.md records the check run and replaces the T8 note that the second game is packed for Windows only"
+      ],
+      "depends": [],
+      "passes": false,
       "blocked_by": null
     }
   ]

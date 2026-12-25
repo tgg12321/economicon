@@ -721,3 +721,52 @@ that folder, so a reader finds it by name; the second game is packed for Windows
 start what it packs and the step's own refusals cover the other two systems (T5 packs all three in CI); and
 the small game's publish rebuilds the engine for `win-x64` into the worktree's own `bin/`, as the idle pack
 test already does, which is a few seconds of the slow tier a shared published engine would save.
+
+## 2026-12-25 - Adversary round 1: FIX FIRST, three bugs
+
+Merged `origin/main` (21 commits) before the review and ran the fast check: GREEN in 334.2s. The goal touches
+nothing under `src/Economicon.Render`, `src/Economicon.UI`, `src/Economicon.Host` or a shader, so the full
+check was left to CI, as the workflow doc's *Review once per goal* says.
+
+The adversary read the whole goal in its own worktree and ran the Quality project's slow tier, which the fast
+check does not reach. Verdict **FIX FIRST**, three findings, all three confirmed here by reading the code:
+
+1. **The full gate is red on HEAD** (`tests/Economicon.Quality.Tests/PackedGameTests.cs:103`).
+   `ThePackedFolder_HoldsTheGamesContentPacks` asserts the packed build holds exactly four `pack.json`. The
+   `origin/main` merge made in this session (75a79a3b) added a fifth pack to the idle game:
+   `samples/IdleGame.Presentation/IdleGame.Presentation.csproj:49` now ships `packs/economicon.ui/**` and
+   `samples/IdleGame.Run/IdleGameRun.cs:688` opens it as a fifth root. The adversary's run:
+   `Failed: 1, Passed: 358, Total: 359`, expected 4 but was 5. The *Done when* item "The full gate and CI are
+   green on all three systems" is not met, and the pull request's CI would be red. **Task T9.**
+2. **The machine-name scan cannot be green on a hosted Linux or macOS runner**
+   (`tests/Economicon.Quality.Tests/BuildMachineNames.cs:38`). `Names()` uses `Environment.UserName` as a bare
+   literal needle over every byte of every shipped file. On GitHub-hosted Linux and macOS the login name is
+   `runner`, which occurs as library metadata inside `SDL3-CS.dll` and `System.Text.RegularExpressions.dll`
+   (`Runner _runner StackHe` in the pinned runtime pack, in the `linux-x64` and `osx-arm64` packs alike). The
+   Quality tier runs `-Full` on `ubuntu-latest` on every push and pull request
+   (`.github/workflows/ci.yml:388-407`) and on `macos-latest` nightly, so two of the three systems are red.
+   The adversary proved it by setting the needle to `runner` over a real pack: two false hits. **Task T10.**
+3. **The second game's no-SDK proof only works on Windows**
+   (`tests/Economicon.Quality.Tests/PackedGameTests.cs:301`). `ASecondGameFromItsOwnRepo` always packs
+   `win-x64` and then executes `Game.exe`; on the ubuntu-latest Quality job and the macOS check that is a
+   Windows PE handed to `exec`, which fails with ENOEXEC. T8's note that "this PC can start what it packs" is
+   true of this PC only, and this test does not run only on this PC. **Task T11.**
+
+Findings 1 and 3 came as reproduced or reasoned-from-code claims and both check out against the files; finding
+2's needle and its two hits were reproduced by the adversary over a real build. No disagreements.
+
+The 18 guard notes all sit on `open` files (CI and quality settings) and each has its reason in the matching
+task entry; the one renamed test has its reason in T4. Nothing hides a failure.
+
+Follow-ups the adversary raised that the goal's own use does not reach (not tasks):
+
+- `release-start.ps1`'s happy path is exercised only by the CI job; `ReleaseNumbersTests` feeds hand-written
+  files in that shape, so a field renamed in one script would not redden the other.
+- Packing twice into one folder keeps the licence folder of a dropped dependency and the previous system's
+  native library, and the check still passes. No caller packs twice.
+- `EconomiconPackSystem` accepts any `win*`/`linux*`/`osx*` identifier although the doc and the matrix name
+  exactly three; a build for another would fail later, at the missing native library.
+- `release.json` still does not name the program a player starts, so the workflow hard-codes `IdleGame.Run`
+  plus a matrix extension (already noted three times in earlier entries).
+- Nothing checks that a licence copy in `quality/licences/` still matches that package's current terms, the
+  acknowledged cost of A2.
