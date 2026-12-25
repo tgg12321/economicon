@@ -1477,3 +1477,63 @@ visible to `Economicon.Reports.Tests`: the thread a failing chunk ran on is kept
 mark a failure the way `ChunkCall` does. The alternative - running a real scheduler until a worker's chunk
 throws - is not deterministic (which thread runs which chunk is not fixed) and would be a flaky test on a PC
 the owner is gaming on.
+
+## Adversary round 2 (2026-12-25)
+
+**Verdict: SHIP.** Reviewed at `e2deb64b`. Round 2 confirmed round 1's five findings and the T15 mutation and
+swept nothing new, as the workflow doc asks. For each fix the review probed the behaviour round 1 probed, then
+reverted the fix in its own worktree and showed a test of this goal's going red.
+
+- **Finding 1, private text and case (T11, `10493e49`).** Gone. The review wrote its own probes for round 1's
+  three leaks - the lower-cased home folder in `lastGoodSave`, the lower-cased home folder copied into a log
+  line (checked plain and JSON-escaped), the lower-cased machine name in an error message - and added
+  upper-cased and alternating case: all green. Reverting `Replacement.Comparison` to `Ordinal` and `Lowered`
+  to the identity reproduces round 1's exact leak and takes six of the goal's `ReportPrivacyTests` "in another
+  case" cases red. A token differing only in case is still carried, as A14 says.
+- **Finding 2, a refused marker write (T12, `83a2ebc3`).** Gone in both share modes. Reverting
+  `RunMarkerFile.cs` to `bd18c855` takes the review's own probes, both cases of
+  `RunMarkerFileTests.Publish_WhileTheMarkerIsHeldSoNothingMayReplaceIt_ReachesTheFileOnceTheHoldGoes` and the
+  killed-run test `CrashSmokeTests.Run_KilledAfterPublishingAWayBackWhileItsMarkerWasHeld_IsReportedWithThatWayBack`
+  red.
+- **Finding 3, the flaky test (T12).** `Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile` ran 20 of
+  20 green at 274-299 ms. The review checked the helper's new `UnauthorizedAccessException` arm is an
+  alignment, not a loosened check: `MarkersLeftBehind.Read` already catches that window.
+- **Finding 4, the sample's log (T13, `82517d0b`).** The review crashed the real sample itself: the folder
+  holds `crash.json` and `log.jsonl` with 13 lines of the run, the content fingerprint, the graphics device and
+  a readable way back. Reverting the wiring to `recentLog: null` takes
+  `SampleSceneCrashTests.Run_AskedToFail_LeavesTheRunsOwnRecentLogBesideTheManifest` red. The frame allocation
+  test was tightened, not loosened.
+- **Finding 5, a guard in econ (T14, `84feb7cf`).** The review crashed `econ run` for real (exit 3) and read the
+  report back with `econ report list --json`. Reverting the install takes
+  `EconCrashProcessTests.Run_AskedToFailOnPurpose_...` and `Serve_AskedToFailOnPurpose_...` red while both
+  negative cases stay green.
+- **T15 (`fe2666af`).** Removing the `ThreadAFailureCameFrom.Of(error)` branch from
+  `CrashGuard.ThreadAReportNames` now fails two fast tests, where round 1's mutation survived the whole fast
+  tier.
+
+**Checks.** The full check was green here on `e2deb64b` first try, 1,035.1s (build 82.2s, all tests 941.6s,
+guard scan 11.3s). The review's own fast run was RED then GREEN in its worktree, the red being
+`ServedScreenshotTests.Screenshot_OfAModsOwnView_...` ("econ serve did not end") in a project this goal does
+not touch, with other programs on 75% of the PC - the same load-flake class `aba077b4` records; it passes 3 of
+3 on its own. Its Release run of the crash tests: 42 passed, 0 failed. Guard-scan notes identical to round 1
+plus `src/Economicon.Session/PublicAPI.Unshipped.txt` (`ControlServer.Token.get`), reasoned in T14's entry.
+No weakened check in the diff since round 1: no test removed, skipped or renamed, no budget raised, no new
+suppression; the only test edits outside new tests are `DiagCommandTests` and `HelpCommandTests` expectations
+for the new options.
+
+**Follow-ups round 2 found (not tasks: the goal's own use does not reach them).**
+- A hold that also refuses deletion keeps `RunMarkerFile.Remove()` from taking the marker away, so a run that
+  ended properly could be reported as a crash by a later start. Identical before and after T12 (the review
+  verified at `bd18c855`), so pre-existing, and T12's own entry already noted the never-released hold.
+- While a hold lasts, the marker thread retries about ten times a second (a 100 ms wake with a 250 ms
+  `SpinWait.SpinUntil` inside it), rewriting the `.writing` file each time. Bounded, but noisier than the
+  entry's "a wake every so often" reads.
+- `src/DrivenHost/HostControl.cs:46` starts a `ControlServer` for the sample and the smoke program and hands
+  its token to no guard, so only `econ serve` keeps a token out. T14's acceptance says "wherever econ starts
+  one", so this sits outside it; nothing logs the token today.
+- `ReportPrivacyTests`'s case-differing cases are gated on `PrivateText.TheSystemIgnoresCase`, the flag the
+  production path reads, so a wrong value for that flag would neutralise those cases rather than fail them.
+- `ControlServer.Token` is public API now. Nothing new leaks (the connection file already holds it), but the
+  token is reachable in-process by any module.
+- `econ`'s own reports carry `"recentLog": null`: econ gives its guard no ring. T14 did not ask for one; the
+  sample now has one.
