@@ -1388,3 +1388,76 @@ shape to leave a whole test project in cascade. None is this goal's code and non
 belongs on the owner's list with the rest. A fixture that owns the `App` (or a `[OneTimeTearDown]` that
 disposes it even when setup threw) would stop one starved scene from failing a dozen unrelated cases - a
 follow-up for the engine, not for this goal.
+
+## 2026-12-25 - Adversary round 1
+
+**Verdict: FIX FIRST.** Reviewed commit `27ba4f6c`. The reviewer's own fast gate in a throwaway worktree came
+back `RED in 340.8s` on `SettingsNeverReachTheWorldTests` and `GREEN in 98.2s` on a second run; the slow tiers
+it ran by hand were all green (`IdleGame.Rendering.Tests` Slow 7 of 7, the `IdleControl` driven game 11 of 11,
+`GamePublicApiTests` 9 of 9).
+
+**Finding 1 (bug, becomes T12): a fast-tier test of this goal races the frame loop.**
+`tests/IdleGame.Rendering.Tests/SettingsNeverReachTheWorldTests.cs:114`, and the same `TheStateHashAt`
+construct in `CarryingOnFromASaveTests.cs:384`, ask a world free-running at 20 ticks a second for its hash at
+a fixed tick: the loop asks, draws a frame, reads the answer and asks again, so if more than 50 ms passes
+between reading an answer and posting the next ask the wanted tick is skipped and
+`Assert.That(tick, Is.LessThan(TheTickCompared))` fires. It turned the reviewer's gate red on the reviewed
+commit, reproduced 2 times in 5 under 12 busy jobs, and a probe that holds the frame thread 150 ms per frame
+fails every time with the gate's own message. This is accepted: it is this goal's test, the owner's PC is
+busy by design, and the same construct carries the goal's headline time-away hash equality, so the proof is
+as load-dependent as the test. The production claim is sound; the test is not. The engine already has what
+it needs (`QueueSpeed(0)` with `QueueStep`/`TryReadStep`, or `world:pause` and `world:run-to`, both of which
+`CatchingUp` and `.github/idle-control.ps1` use).
+
+**Finding 2 (goal gap, becomes T13): the catch-up is neither shown nor stoppable.** *Done when* says missed
+time runs "with progress shown and a way to stop". `StopCatchingUp()` and `TicksCaughtUp` exist on
+`samples/IdleGame.Run/IdleGameRun.cs:321-334` and nothing outside the test suite calls them: no screen,
+binding, command or control method. `samples/IdleGameScreens/defs/screens.json` and `texts.json` hold no
+catch-up widget and no wording for one, and the closed control method list (A10) answers nothing about a
+catch-up and stops none short of `host:stop`. A player an hour away waits about 15 seconds (A4's own number)
+with nothing said and nothing to press, and an agent sees the counters only in the report printed after the
+run exits. plan.json's T5 acceptance 2 softened "progress shown" to "readable" and no later task closed it.
+Accepted as written: a *Done when* item is not met.
+
+**T10 was not reported as a gap**, as the brief said; the reviewer checked separately that nothing claims a
+measured budget it does not have.
+
+**Notes the reviewer judged and the probes that held.** All 15 of the gate's "Notes for review" lines have a
+matching reason here: the three renamed `DeclareWhereThereIsNoScreen_*` cases are a pure rename plus two
+added tests (checked line by line), the CI change is three additive steps with `if-no-files-found: error`
+and no `continue-on-error`, and every `PublicAPI` change is unshipped-only. The public-API probe has teeth:
+making `TheSourcesLinkedFromOutsideTheFolder` return nothing makes both `samples/IdleGame.Run` cases fail
+with `CS0234`. Mutation probes: writing a save straight to the slot instead of `.writing` plus `File.Move`
+reddens `SaveSlotsTests`; deleting `_saves.AskIfItIsTime()` from `Frame()` survives the fast tier but
+reddens `SaveSurvivesAKillTests` in the full gate. The driven game runs as CI drives it (three processes,
+clicks by widget ID, save, restart, load, carry on, hashed against a live replay) and each of its four
+"green having played nothing" guards fails for its own reason. A damaged slot is refused with a message
+naming the slot and the magic bytes and the run plays on and exits 0; a clock behind the save gives nothing
+and a clock past the cap gives exactly the cap's ticks. Five screens each have a warmed-frame 0-byte test,
+settings survive a restart over a handed-in player folder, and `econ content validate --json` lists all five
+screens with their pack and no errors.
+
+**Follow-ups from round 1 (not tasks: the goal's own use does not reach them).**
+- A pack standing more than `MostWorkshops` (1,000, which also feeds `MaximumLiveEntityIds`) kills the run
+  with `Simulation failed at tick 0.` and no cause. The base pack caps at 360, so nothing here reaches it;
+  `m7-idle-mods` will, and that is where the boundary message and its test belong.
+- `Program.Run` prints only `.Message` for an `InvalidOperationException` and the idle program installs no
+  `CrashGuard`, unlike `SampleScene.Run`, so a simulation fault loses its inner cause.
+- `IdleGame.Run` takes no `--content`, `--mods` or pack-order option, so a modder with no source access can
+  only edit the base pack's files beside the program. `m7-idle-mods`' job.
+- A refused slot still reports `ticksMissed` and `ticksLeft` above zero for a game that in fact started
+  fresh (a 29-byte back-dated `slot-1.esav` reported `ticksMissed 36040, ticksRun 0, ticksLeft 36040`).
+- `SavedGamesTests.AskIfItIsTime_OnTheFramePath_AllocatesNoBytes` uses a clock that never moves, so it
+  measures the early return and never the branch that asks for a save.
+- `SavedGames.Failure` is written on the saving thread and read on the frame thread with no barrier, while
+  `Written` beside it uses `Volatile.Read`.
+- A UTF-8 BOM was added to the `PublicAPI.Unshipped.txt` of `Economicon.Host`, `Economicon.Platform` and
+  `Economicon.UI` by whichever tool rewrote them; harmless, and recorded here because it was unexplained.
+- `econ content validate` over all four idle packs together reports `ok: false` with six `unknown-def-type`
+  on `engine:material` and `engine:input-binding`; `SampleBasePack` with `SampleScenePack` does the same, so
+  it is the engine's behaviour today and not this goal's.
+- `tradegame-game`, the last *Done when* item, is unmentioned above because the reviewer confirmed it cannot
+  be affected: it pins an engine commit in `engine-version.txt` and names no `EngineSettings` or `GameHost`.
+  Its gate therefore passes unchanged by construction, but the item has no run of its own recorded.
+- `.github/idle-control.ps1` gives the live run 1,200 ticks (60 s) of headroom over the tick the carried-on
+  run was held at; a macOS runner slower than that would fail the step loudly rather than pass it silently.

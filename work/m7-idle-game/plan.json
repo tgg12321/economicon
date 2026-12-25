@@ -188,6 +188,40 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Hold the world still where a test compares it at a tick, instead of racing the frame loop",
+      "acceptance": [
+        "`SettingsNeverReachTheWorldTests.StateHash_OfTwoRunsOfOneWorldWhosePlayerSettingsDiffer_IsTheSame` and the same `TheStateHashAt` construct in `CarryingOnFromASaveTests` stop the world at the tick they compare instead of asking a free-running world for it: the host is queued to speed 0 and stepped (or paused and run to the tick over control), so the comparison cannot miss its tick however slow the frame thread is.",
+        "A probe test proves the old construct was load-dependent and the new one is not: the review's probe (the same loop with the frame thread held 150 ms per frame) fails on the construct as it stands and passes after the fix, and that probe, or a test with the same teeth, is in the suite.",
+        "The fast tier is green with the frame thread deliberately slowed the same way, so a busy PC cannot turn these cases red; progress.md records the run and the numbers.",
+        "The time-away hash equality the goal's *Time away* item rests on is proved at a tick the test holds, not one it hopes to catch, and `dotnet test tests/IdleGame.Rendering.Tests` passes with the whole project run twice.",
+        "progress.md records the review finding, what the construct did wrong (a tick skipped between reading an answer and posting the next ask) and the engine calls used instead."
+      ],
+      "depends": [
+        "T5",
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Show the catch-up and let the player stop it, from the pack's own screen",
+      "acceptance": [
+        "A player who loads a save with time away sees, on the screen the game opens on, how far the catch-up has got, and can stop it: the wording and the widget come from the pack's text and layout files, not from code, and both carry stable IDs.",
+        "The stop widget's press reaches `IdleGameRun.StopCatchingUp()` through the game's own binding, and the world is left on a whole tick; a test clicks it by widget ID while a catch-up is running and the run reports the ticks missed, run and left afterwards.",
+        "An agent sees the same thing without a window: the catch-up's progress is readable while it runs (through the widget tree by ID, and through the run's report or a control method), not only from the report printed after the run exits.",
+        "A warmed frame showing that screen during a catch-up allocates 0 bytes.",
+        "progress.md records the review finding (the goal says \"progress shown and a way to stop\", the plan softened it to \"readable\", and nothing outside the tests called `StopCatchingUp` or `TicksCaughtUp`) and where the wording and widget now live."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
