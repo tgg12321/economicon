@@ -80,24 +80,18 @@ public class TimeControlsOnTheFrameThreadTests
     [Test]
     public void Step_BeforeTheRunHasFinishedIt_SaysSoInTheTimeStripAndShowsTheBoundaryOnceItArrives()
     {
-        using var game = TheToolsOverARunOfLongTicks();
+        using var game = TheToolsOverARun(TimeSpan.Zero);
         game.ClickOn(Pause);
         game.FramesUntilTheRunHasAnswered();
         var heldAt = game.Tick;
-
-        game.ClickOn(Step);
-        var whileWaiting = game.WhatIsShownIn(TimeState);
-        var frameTheClickLandedIn = game.WhatTheLastFrameTook;
-        game.FramesUntilTheRunHasAnswered();
+        var (whileWaiting, frameTheClickLandedIn) = StepWithTheTickKeptInFlight(game);
 
         // A busy machine may hold one frame back. A step that waited for its tick would hold back every one,
         // since the tick starts with the click, so one click inside the budget tells the two apart.
         for (var round = 1; round < MostRounds && frameTheClickLandedIn >= TheFrameBudget; round++)
         {
             heldAt = game.Tick;
-            game.ClickOn(Step);
-            frameTheClickLandedIn = game.WhatTheLastFrameTook;
-            game.FramesUntilTheRunHasAnswered();
+            (whileWaiting, frameTheClickLandedIn) = StepWithTheTickKeptInFlight(game);
         }
 
         Assert.Multiple(() =>
@@ -109,19 +103,37 @@ public class TimeControlsOnTheFrameThreadTests
             Assert.That(
                 frameTheClickLandedIn,
                 Is.LessThan(TheFrameBudget),
-                $"the frame the step was clicked in waited on a tick of {WhatATickCosts.TotalMilliseconds} ms");
+                "the frame the step was clicked in waited on the tick the step asked for");
             Assert.That(
                 game.WhatIsShownIn(TimeState),
                 Is.EqualTo($"Tick {heldAt + 1}, held at speed 5 (80 ticks a second)"));
         });
     }
 
+    // One step whose tick cannot end before the frame it was clicked in has, and what the strip said then. The
+    // tick waits rather than spins: on a machine with no core to spare, a simulation thread the click woke into
+    // a spin was given the frame's own core, and that pause read as the frame waiting (run 51786950449).
+    private static (string Shown, TimeSpan Frame) StepWithTheTickKeptInFlight(GameUnderTheTools game)
+    {
+        var before = game.Tick;
+        game.KeepTheTicksInFlight();
+        game.ClickOn(Step);
+        var shown = game.WhatIsShownIn(TimeState);
+        var frame = game.WhatTheLastFrameTook;
+        Assert.That(game.Tick, Is.EqualTo(before), "the tick the step asked for was still in flight");
+        game.LetTheTicksEnd();
+        game.FramesUntilTheRunHasAnswered();
+        return (shown, frame);
+    }
+
     // The tools open over a run on real time at its fastest speed, where every tick costs far more than its
     // own interval: the simulation thread is inside a tick whenever it is not answering one, so a click on a
     // time control lands while a tick is in flight.
-    private static GameUnderTheTools TheToolsOverARunOfLongTicks()
+    private static GameUnderTheTools TheToolsOverARunOfLongTicks() => TheToolsOverARun(WhatATickCosts);
+
+    private static GameUnderTheTools TheToolsOverARun(TimeSpan whatATickCosts)
     {
-        var game = new GameUnderTheTools(TimeProvider.System, WhatATickCosts);
+        var game = new GameUnderTheTools(TimeProvider.System, whatATickCosts);
         try
         {
             game.Press(game.TheOpenKey);
