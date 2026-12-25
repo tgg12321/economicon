@@ -56,6 +56,44 @@ internal static class ReloadDefs
         ]
         """;
 
+    /// <summary>
+    /// The same themes with the table styled with an icon no pack holds, which is a read the theme stage
+    /// passes and resolving the look refuses: the last thing a read does before it prepares the wording.
+    /// </summary>
+    internal static string ThemesNamingAnIconNothingHolds => """
+        [
+          { "type": "engine:ui-theme", "id": "testpack.themes:plain" },
+          {
+            "type": "engine:ui-style",
+            "id": "testpack.themes:plain-table",
+            "theme": "testpack.themes:plain",
+            "widget": "engine:table",
+            "background": "#101820",
+            "font": "testpack.themes:body",
+            "icon": "testpack.themes:no-pack-holds-this",
+            "fontSize": { "pixels": 16 }
+          }
+        ]
+        """;
+
+    /// <summary>
+    /// A second pack's style for the same slot the first pack's styles that table: whichever of the two is
+    /// read last settles the slot, so this colour is on screen only when that pack is read last.
+    /// </summary>
+    internal static string ModThemesColoured(Rgba colour) => $$"""
+        [
+          {
+            "type": "engine:ui-style",
+            "id": "testpack.themes-mod:plain-table",
+            "theme": "testpack.themes:plain",
+            "widget": "engine:table",
+            "background": "{{FormattableString.Invariant($"#{colour.Red:x2}{colour.Green:x2}{colour.Blue:x2}")}}",
+            "font": "testpack.themes:body",
+            "fontSize": { "pixels": 16 }
+          }
+        ]
+        """;
+
     /// <summary>The two languages of <see cref="SwitchDefs.Texts"/> with the line reworded in the first.</summary>
     internal static string TextsWording(string wording) => $$"""
         [

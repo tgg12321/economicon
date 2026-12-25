@@ -31,6 +31,7 @@ namespace Economicon.UI;
 public sealed class PresentationReload
 {
     private readonly ImmutableArray<string> _folders;
+    private readonly ImmutableArray<string> _order;
     private readonly DefTypeRegistry _defTypes;
     private readonly RuleValueCatalogue _values;
     private readonly ThemeLibrary _themes;
@@ -45,6 +46,7 @@ public sealed class PresentationReload
 
     private PresentationReload(
         ImmutableArray<string> folders,
+        ImmutableArray<string> order,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         ThemeLibrary themes,
@@ -55,6 +57,7 @@ public sealed class PresentationReload
         ImmutableArray<ContentCheck> stages)
     {
         _folders = folders;
+        _order = order;
         _defTypes = defTypes;
         _values = values;
         _themes = themes;
@@ -75,7 +78,12 @@ public sealed class PresentationReload
     /// A reload over the same pack folders, def types and rule values the game's own load used, reading into
     /// the same libraries: a reload that was not made the same way would not read the same content.
     /// </summary>
-    /// <param name="folders">The pack folders, in the order the game loaded them.</param>
+    /// <param name="folders">The pack folders, as the game's own load was given them.</param>
+    /// <param name="playerOrder">
+    /// The order the player chose, as pack IDs, exactly as the game's own <see cref="PackSet.Open"/> was
+    /// given it; empty where it was given none. A reload that read the packs in another order would resolve
+    /// another look out of the same files, because two styles of one slot settle in load order.
+    /// </param>
     /// <param name="defTypes">The def types the game's modules registered.</param>
     /// <param name="values">The values the rules of this content may name.</param>
     /// <param name="themes">The library the themes and styles are read into again.</param>
@@ -90,6 +98,7 @@ public sealed class PresentationReload
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     public static PresentationReload Of(
         IReadOnlyList<string> folders,
+        IReadOnlyList<string> playerOrder,
         DefTypeRegistry defTypes,
         RuleValueCatalogue values,
         ThemeLibrary themes,
@@ -100,6 +109,7 @@ public sealed class PresentationReload
         params ReadOnlySpan<ContentCheck> stages)
     {
         ArgumentNullException.ThrowIfNull(folders);
+        ArgumentNullException.ThrowIfNull(playerOrder);
         ArgumentNullException.ThrowIfNull(defTypes);
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(themes);
@@ -109,7 +119,8 @@ public sealed class PresentationReload
         ArgumentNullException.ThrowIfNull(switching);
 
         return new PresentationReload(
-            [.. folders], defTypes, values, themes, texts, fonts, icons, switching, [.. stages]);
+            [.. folders], [.. playerOrder], defTypes, values, themes, texts, fonts, icons, switching,
+            [.. stages]);
     }
 
     /// <summary>
@@ -156,7 +167,7 @@ public sealed class PresentationReload
     private PresentationSet? Read(NamespacedId theme, string language, ICollection<ContentError> faults)
     {
         var reported = faults.Count;
-        using var packs = PackSet.Open(_folders);
+        using var packs = PackSet.Open(_folders, playerOrder: _order);
         var load = ContentLoad.Of(packs, _defTypes, _values, [_themes.Load, .. _stages]);
         if (!load.Ok)
         {
@@ -182,13 +193,22 @@ public sealed class PresentationReload
         }
 
         var set = content.Switching(theme, language)(faults);
+        if (faults.Count > reported)
+        {
+            return null;
+        }
+
+        // Last of all, once nothing left can report a fault: a prepared wording is published by the frame
+        // that takes this set, so one left behind by a read that was refused would arrive with a later
+        // switch the modder never asked for.
         _texts.Prepare(load.Defs, faults);
         return faults.Count > reported ? null : set;
     }
 
     // A pack that no longer declares the theme in use is a modder's edit and not a mistake of the game's, so
     // it is a fault of the packs rather than the exception ThemeLibrary.Resolve throws for a theme nothing
-    // declares. The first pack folder names it: which pack dropped it is not knowable from its absence.
+    // declares. The theme's own ID names the pack it belonged to; no file can be named, because what the
+    // fault is about is a def that is no longer in one.
     private bool DeclaresTheTheme(NamespacedId theme, ICollection<ContentError> faults)
     {
         foreach (var declared in _themes.Themes)
@@ -202,7 +222,7 @@ public sealed class PresentationReload
         faults.Add(new ContentError(
             ContentErrorKind.MissingReference,
             ContentStage.References,
-            new ContentLocation(_folders.IsEmpty ? string.Empty : _folders[0], string.Empty, 0, 0),
+            new ContentLocation(theme.Pack, string.Empty, 0, 0),
             $"'{theme}' is the theme in use and no reloaded pack declares it any more, so the look cannot be "
             + "read again. The themes there are now: "
             + $"{string.Join(", ", _themes.Themes.Select(static each => each.Id))}."));

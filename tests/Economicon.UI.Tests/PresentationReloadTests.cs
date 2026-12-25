@@ -26,6 +26,9 @@ public class PresentationReloadTests
 
     private static Rgba TheColourItWasSavedWith => new(200, 60, 40, 255);
 
+    /// <summary>What the second pack styles the same slot, which only wins when it is read last.</summary>
+    private static Rgba TheColourTheModWouldWin => new(40, 200, 60, 255);
+
     [Test]
     public void BeginWhatIsDue_AfterAThemeFileWasSaved_ReadsItOffTheFrameThreadAndPutsItInUseInOneFrame()
     {
@@ -59,7 +62,7 @@ public class PresentationReloadTests
         var label = new TextWidget(string.Empty, new BoxFontFace(), pixelSize: 8);
         var bound = new BoundValues<GaugeView>(new GaugeView());
         bound.Says(label, scene.Texts, Line);
-        Assume.That(label.Text, Is.EqualTo("abc"), "the wording the pack was loaded with");
+        Assert.That(label.Text, Is.EqualTo("abc"), "the wording the pack was loaded with");
 
         scene.Save("defs/texts.json", ReloadDefs.TextsWording("reworded by a save"));
         reload.SomethingWasSaved();
@@ -88,7 +91,7 @@ public class PresentationReloadTests
         reload.SomethingWasSaved();
         reload.BeginWhatIsDue(Plain, "en", UiScale.One);
         scene.WaitForTheLoad();
-        Assume.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the switch finished");
+        Assert.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the switch finished");
         screen.Tree.Restyle(scene.Switching.InUse!.Theme);
 
         Assert.Multiple(() =>
@@ -140,7 +143,7 @@ public class PresentationReloadTests
         reload.SomethingWasSaved();
         reload.BeginWhatIsDue(Plain, "en", UiScale.One);
         scene.WaitForTheLoad();
-        Assume.That(scene.Frame(), Is.False, "the mistake was refused");
+        Assert.That(scene.Frame(), Is.False, "the mistake was refused");
 
         scene.Save("defs/themes.json", ReloadDefs.ThemesColoured(TheColourItWasSavedWith));
         reload.SomethingWasSaved();
@@ -190,7 +193,7 @@ public class PresentationReloadTests
         reload.SomethingWasSaved();
         var beganASecond = reload.BeginWhatIsDue(Plain, "en", UiScale.One);
         scene.WaitForTheLoad();
-        Assume.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the first read finished");
+        Assert.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the first read finished");
         var beganAfterwards = reload.BeginWhatIsDue(Plain, "en", UiScale.One);
 
         Assert.Multiple(() =>
@@ -218,6 +221,55 @@ public class PresentationReloadTests
         });
     }
 
+    [Test]
+    public void BeginWhatIsDue_AfterAReadTheLookWasRefusedIn_LeavesNoWordingWaitingForALaterSwap()
+    {
+        using var scene = Scene();
+        var reload = FirstLookOf(scene);
+
+        scene.Save("defs/themes.json", ReloadDefs.ThemesNamingAnIconNothingHolds);
+        scene.Save("defs/texts.json", ReloadDefs.TextsWording("a wording the refused read also carried"));
+        reload.SomethingWasSaved();
+        reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+        scene.WaitForTheLoad();
+        Assert.That(scene.Frame(), Is.False, "the read was refused");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scene.Switching.Faults, Is.Not.Empty);
+            Assert.That(
+                scene.Texts.PutWhatWasPreparedInUse(),
+                Is.False,
+                "a refused read leaves no wording for a later switch to put in use");
+            Assert.That(WordingInUse(scene), Is.EqualTo("abc"));
+        });
+    }
+
+    [Test]
+    public void BeginWhatIsDue_WithASecondPackTheLoadOrderPutsFirst_ReadsThePacksInThatOrderAgain()
+    {
+        // A load that fell back to ordering by ID would read the mod last and leave its colour on screen.
+        using var scene = new SwitchScene(
+            ReloadDefs.ThemesColoured(TheColourItWasLoadedWith),
+            SwitchDefs.Texts,
+            SwitchDefs.Fonts(),
+            mostFramesAWarmingTakes: MostFrames,
+            modThemeDefs: ReloadDefs.ModThemesColoured(TheColourTheModWouldWin));
+        var reload = FirstLookOf(scene);
+
+        scene.Save("defs/themes.json", ReloadDefs.ThemesColoured(TheColourItWasSavedWith));
+        reload.SomethingWasSaved();
+        reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+        scene.WaitForTheLoad();
+        var frames = scene.FramesUntilItSwitches(MostFrames);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(frames, Is.GreaterThan(0), "the reload reached the screen");
+            Assert.That(TableColourOf(scene.Switching.InUse!), Is.EqualTo(TheColourItWasSavedWith));
+        });
+    }
+
     private static SwitchScene Scene() =>
         new(
             ReloadDefs.ThemesColoured(TheColourItWasLoadedWith),
@@ -230,8 +282,8 @@ public class PresentationReloadTests
     {
         scene.Switching.Begin(scene.Content.Switching(Plain, "en"), UiScale.One);
         scene.WaitForTheLoad();
-        Assume.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the first look is in use");
-        Assume.That(
+        Assert.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the first look is in use");
+        Assert.That(
             TableColourOf(scene.Switching.InUse!),
             Is.EqualTo(TheColourItWasLoadedWith),
             "and it is the look the pack was written with");

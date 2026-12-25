@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Content.Tests;
 using Economicon.Core;
@@ -19,6 +20,9 @@ internal sealed class SwitchScene : IDisposable
 {
     /// <summary>The pack these scenes write, which every ID below belongs to.</summary>
     internal const string Pack = "testpack.themes";
+
+    /// <summary>A second pack loaded beside it, for a test that needs two packs styling one slot.</summary>
+    internal const string ModPack = "testpack.themes-mod";
 
     internal const string Plain = "testpack.themes:plain";
     internal const string Dark = "testpack.themes:dark";
@@ -44,13 +48,19 @@ internal sealed class SwitchScene : IDisposable
     /// <param name="lines">Where the log's lines go, or null to keep none.</param>
     /// <param name="pageSize">How wide one atlas page is, which is how much the warming has room for.</param>
     /// <param name="mostFramesAWarmingTakes">The bound the switch goes ahead at.</param>
+    /// <param name="modThemeDefs">
+    /// A second pack's theme and style defs, loaded beside the first, or null for no second pack. The player
+    /// order these two are opened under puts it <em>first</em>, so the first pack's styles are the ones that
+    /// win: a load that fell back to ordering by ID would let this one win instead.
+    /// </param>
     internal SwitchScene(
         string themeDefs,
         string textDefs,
         (string Id, IFontFace? Face)[] fonts,
         Stream? lines = null,
         int pageSize = 256,
-        int mostFramesAWarmingTakes = 60)
+        int mostFramesAWarmingTakes = 60,
+        string? modThemeDefs = null)
     {
         ArgumentNullException.ThrowIfNull(fonts);
 
@@ -58,7 +68,11 @@ internal sealed class SwitchScene : IDisposable
         _log = new JsonLinesLog(lines ?? Stream.Null, world: 1, LogLevel.Information);
         PackFolder = TestPacks.PackAt(
             _folder, Pack, null, ("defs/themes.json", themeDefs), ("defs/texts.json", textDefs));
-        Packs = PackSet.Open([PackFolder]);
+        Folders = modThemeDefs is null
+            ? [PackFolder]
+            : [PackFolder, TestPacks.PackAt(_folder, ModPack, null, ("defs/themes.json", modThemeDefs))];
+        PlayerOrder = modThemeDefs is null ? [] : [ModPack, Pack];
+        Packs = PackSet.Open(Folders, playerOrder: PlayerOrder);
         Themes = new ThemeLibrary();
         Texts = new TextLibrary(_log.CreateLogger("engine:text"));
         DefTypes = ModuleDefTypes.Of(new ThemeModule());
@@ -90,6 +104,12 @@ internal sealed class SwitchScene : IDisposable
 
     /// <summary>Where this scene's pack was written, which is the folder a reload reads again.</summary>
     internal string PackFolder { get; }
+
+    /// <summary>Every pack folder of this scene, as the load was given them.</summary>
+    internal ImmutableArray<string> Folders { get; }
+
+    /// <summary>The order the packs were opened under, which a reload must be given too.</summary>
+    internal ImmutableArray<string> PlayerOrder { get; }
 
     internal PackSet Packs { get; }
 
@@ -132,7 +152,7 @@ internal sealed class SwitchScene : IDisposable
     /// game in mod-development mode holds while a modder edits the pack it loaded.
     /// </summary>
     internal PresentationReload Reloading() => PresentationReload.Of(
-        [PackFolder], DefTypes, Values, Themes, Texts, Fonts, NoIconIsAsked, Switching);
+        Folders, PlayerOrder, DefTypes, Values, Themes, Texts, Fonts, NoIconIsAsked, Switching);
 
     /// <summary>Writes a def file of the pack again, which is what a modder's editor does on save.</summary>
     internal void Save(string relativePath, string text) => _folder.Write($"{Pack}/{relativePath}", text);

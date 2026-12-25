@@ -130,3 +130,119 @@ and the only body that names one of their types; every other mention of them is 
   from the CLI yet. Worth a line in a later task once a game writes the setting to a file.
 - `SampleSceneContentTests` no longer checks that the tools' packs load last; `ToolsOverTheSampleTests` now
   checks a run in the mode holds them, but not that they come last.
+
+## 2026-12-25 - T2: a saved theme or text file reaching the running screen
+`PresentationReload` (`src/Economicon.UI/PresentationReload.cs`) reads a running game's look and wording out
+of its pack folders again. A game tells it a save settled (`SomethingWasSaved`, any thread, allocates
+nothing); its frame thread then starts the read that is waiting (`BeginWhatIsDue`), which runs as the load of
+the `PresentationSwitch` the game already had - off the frame thread, one read at a time, the newest save
+winning - and one frame puts the whole new look and the whole new wording in use. A read that reports a fault
+changes nothing and leaves the pack, file and line in the switch's `Faults`.
+
+The wording needed one addition to reach the screen in that same frame: `TextLibrary.Load` published its set
+where it read it, which for a reload is a background thread and several frames before the look arrives, so a
+frame could have drawn the new wording in the old look. `TextLibrary.Prepare` reads the same defs and the same
+checks and publishes nothing; `PutWhatWasPreparedInUse` is the one write, and `PresentationSwitch`'s swap
+makes it beside `Choose`. `Load` is now `Prepare` and that write together, so a content load's stage is
+unchanged.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 81.4s (build, fast tests, guard scan).
+- `dotnet test tests/Economicon.UI.Tests --filter "FullyQualifiedName~PresentationReload"`: 13 passed.
+  `PresentationReloadTests` (9) covers the theme save, the text save, what survives a reload, a saved mistake
+  and its fix, the theme in use saved away, the folding of saves, and the pack order.
+  `PresentationReloadAllocationTests` (2) and `PresentationReloadOverARealFolderTests` (1, slow) cover the
+  frames and the real save.
+- Looked at it, not only at the unit tests: `PresentationReloadOverARealFolderTests` saves a real file into a
+  real pack folder and drives the frame loop a game in this mode runs, so a real `FileSystemWatcher` event, a
+  real read and a real warming carry the change. **The save reached the screen in 300 ms** on this PC while
+  the owner's other work ran - 250 ms of that is the watcher's own quiet window, so the read and the frames
+  after it cost about 50 ms. The 1-second budget is held on the owner's PC in T8, with every other timing.
+- Both allocation tests report 0 bytes over 2,000 frames: a frame that polls the watcher and finds nothing,
+  and a frame that warms a read-in reload. The watcher's own poll is already held to 0
+  (`PackWatchAllocationTests`), and so is a warming frame (`PresentationSwitchAllocationTests`).
+- Two tests were checked against the bug they catch by reverting the fix: dropping the player order from the
+  reload leaves the second pack's colour on screen
+  (`BeginWhatIsDue_WithASecondPackTheLoadOrderPutsFirst_ReadsThePacksInThatOrderAgain` fails), and preparing
+  the wording before the look is resolved leaves a refused read's wording waiting for the next switch
+  (`BeginWhatIsDue_AfterAReadTheLookWasRefusedIn_LeavesNoWordingWaitingForALaterSwap` fails).
+
+**Where the mode's reload is reachable from.** Nothing composes it yet: the engine piece and its tests are
+what T2 builds, and the sample's program wires a watcher to it when T3 reloads a layout and T4 shows a bad
+edit in the tools - both of those compose the same screen, so wiring it once there rather than twice is why it
+waits. Its state is made to be reported: `SavesSeen` and `Reads` are counts, and the switch's own state and
+faults already have a JSON report (`PresentationSwitchJson`).
+
+**Smaller choices, no research needed.**
+- `BeginWhatIsDue` takes the theme and the language per call rather than holding them: the host knows which
+  look is in use and may have switched it since, and holding a copy would reload into a look nobody is in.
+- The reload takes the player order beside the folders. The sample's own load passes one
+  (`SampleSceneRun.OpenPacks`), and two styles of one slot settle in load order, so a reload that ordered by
+  ID would resolve another look out of the same files. A test with two packs whose player order is not their
+  ID order proves it.
+- The themes publish into the live library during the read, before anything else can fault. No frame reads
+  that library - a frame draws the resolved look the swap puts in use - so a fault after that point leaves the
+  screen exactly as it was, and what the library holds is what is on disk.
+- A theme the modder saved away is a fault naming the first pack folder, not the exception
+  `ThemeLibrary.Resolve` throws: an edit of a pack is untrusted input, and a throw would come out of the
+  frame.
+- Fonts a reloaded style newly names are registered and read on the read's own thread, as the first load
+  does. Textures, meshes and sounds are not reloaded (goal.md, *Scope*).
+
+**Notes for review, and why.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt : changed` - declares `PresentationReload` and the text
+  library's two new members.
+- `src/Economicon.UI/TextLibrary.Load.cs` passed the 400-line limit with `Prepare` in it, so its publishing
+  half moved to `TextLibrary.Publishing.cs`: building the one value every thread reads, and the two ways it
+  is put in use. No behavior moved with it.
+- `tests/Economicon.UI.Tests` now references `Economicon.HotReload`, so one slow test can drive a real save
+  through the watcher the engine already ships into a running screen. No engine presentation project
+  references it (it reaches `Economicon.Sim`, which the architecture test forbids them).
+
+**Follow-ups (not tasks).**
+- `PresentationSwitch`'s swap frame is not held to 0 bytes: it writes a log line. It happens once per reload,
+  not per frame, so no budget of this goal is about it; worth a number if a goal ever counts that frame.
+- A game that reloads while its own content load is still reading fonts would have two threads in
+  `FontLibrary.Load`, which says one thread at a time loads. No path in the repo reaches it, since a reload
+  only starts once a run is drawing.
+
+### Decision: what the mode's watcher and its presentation reload reuse of M3's pack watch (T2, 2026-12-25)
+**Options:**
+- *The engine owns the watcher as well, inside the tools' assembly, the game host or the UI.* It cannot, as
+  the repo stands. `PackWatch` and `PackEdit` live in `Economicon.HotReload`, which references
+  `Economicon.Sim` because a prepared candidate goes through the loader and the fingerprint
+  (`src/Economicon.HotReload/Economicon.HotReload.csproj`), and
+  `PresentationArchitectureTests.PresentationProject_ReachesNoProjectThatWritesOrOrdersSimState` forbids
+  `Economicon.UI`, `Economicon.Host` and `Economicon.DevTools` from reaching `Economicon.Sim` at all. Taking
+  this option means moving both types out of `Economicon.HotReload` first: into a new Sim-free project, or
+  `PackEdit` into `Economicon.Content` and `PackWatch` into `Economicon.Platform` - `Economicon.Content` is
+  tier L (`EconomiconSimTier`), so a file watcher cannot go there. Either move shifts public API between
+  assemblies and rewrites the architecture test's own lists of projects.
+- *The game's own program owns the watcher and tells the engine a save settled (chosen).* A game's program is
+  held to no such rule: `samples/SampleScene.Run` already references `Economicon.Sim`, `Economicon.Session`
+  and `Economicon.Net`, and it is already where the development tools are composed
+  (`samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs`, `questions.md` A1 of `m5-devtools-console`), so
+  the mode's watcher sits beside them. `PackWatch` stays exactly as M3 shipped it, and the seam the engine
+  offers names no type of it: `SomethingWasSaved()` takes nothing, because a presentation reload reads the
+  whole pack set however few files changed, exactly as `ReloadPreparation.Read` does. T5 needs the same
+  shape: `ReloadPreparation` hands back a `DefDatabase` candidate and a world applies it, and no engine
+  presentation project may name either.
+
+**Sources:** read this session - `src/Economicon.HotReload/PackWatch.cs` and `ReloadPreparation.cs`,
+`src/Economicon.HotReload/Economicon.HotReload.csproj`, `src/Economicon.Content/Economicon.Content.csproj`
+(tier L), `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs` (the rule and its project lists),
+`src/Economicon.UI/PresentationSwitch.cs` and `PresentationContent.cs`. Measurement: the real save above,
+300 ms from the write to the colour on screen.
+
+**Chosen:** the game's program owns the watcher. It keeps the engine's layering as the design states it and
+costs one loop in a program that already composes the tools; the move is still open if T3 to T7 make that
+loop grow, and nothing written for this shape would be thrown away.
+
+**What it reuses, and what it adds.** Reused unchanged: `PackWatch`'s coalescing of a save burst, its folding
+of an editor's rename-over, its restart when the system loses track, and its 250 ms quiet window; and
+`ReloadPreparation`'s rule that one read runs at a time and the newest save wins, which `PresentationReload`
+keeps with two counters instead of a queue, there being nothing to carry but the fact that something changed.
+Added: reading the packs again into the libraries a frame draws from, resolving the look and preparing the
+wording off the frame thread, and the one frame that puts both in use. Not reused: `ReloadPreparation`
+itself. It builds a `DefDatabase` candidate and measures it against `ReloadLimits`, which a presentation
+reload needs neither of - no tick boundary and no fingerprint (goal.md, *Decisions already made*).
