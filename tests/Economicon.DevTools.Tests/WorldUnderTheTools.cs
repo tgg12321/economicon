@@ -57,6 +57,12 @@ internal sealed class WorldUnderTheTools : IDisposable
     // serves no frame, so the frames the allocation tests here measure cost what a game's own frame costs.
     private ToolsDrivenByWidgetId? _driven;
 
+    // What the simulation thread had allocated when it last answered a query, written by that thread itself
+    // (GC.GetAllocatedBytesForCurrentThread counts the thread that calls it). The tools' frame asks the run
+    // and the run answers here, so this is the second thread one frame of them runs on.
+    private long _bytesWhenTheRunLastAnswered;
+    private long _answersTheRunHasWritten;
+
     private WorldUnderTheTools(
         bool answersQueries = true, bool plotting = false, int extraSystems = 0, params string[] mods)
     {
@@ -113,6 +119,16 @@ internal sealed class WorldUnderTheTools : IDisposable
     internal int SystemCount => _world.SystemCount;
 
     /// <summary>
+    /// What the simulation thread had allocated when it last answered one of the tools' queries. A frame of
+    /// the tools runs on two threads - the one that draws and the one that answers - so an allocation test
+    /// of a frame reads this as its other threads (<c>Allocation.MeasureEveryThread</c>).
+    /// </summary>
+    internal long BytesWhenTheRunLastAnswered => Volatile.Read(ref _bytesWhenTheRunLastAnswered);
+
+    /// <summary>How many queries the run has answered, which is what the bytes above are divided by.</summary>
+    internal long AnswersTheRunHasWritten => Volatile.Read(ref _answersTheRunHasWritten);
+
+    /// <summary>
     /// Arms a hitch capture over the run, as a development build does when it composes the tools: frames
     /// over <paramref name="budget"/> keep the zones they were in and the profiler lists them.
     /// </summary>
@@ -142,6 +158,13 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// mod's own among them, and whose ticks a test runs on with <see cref="RunTicks"/>.
     /// </summary>
     internal static WorldUnderTheTools StartedPlotting() => new(plotting: true);
+
+    /// <summary>
+    /// The same over a world that holds both: a metric series for every plot the tools can open and the
+    /// systems of the profiled world, which is every tool of the screen with something of its own to show.
+    /// </summary>
+    internal static WorldUnderTheTools StartedWithEveryToolToFill() =>
+        new(plotting: true, extraSystems: SystemsOfTheProfiledWorld);
 
     /// <summary>The same, with <paramref name="mods"/> loaded after the tools' own pack.</summary>
     internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods: mods);
@@ -387,9 +410,7 @@ internal sealed class WorldUnderTheTools : IDisposable
                     static (_, _, _) => 0,
                     () => world.Tick,
                     static () => 0ul,
-                    writeState: answersQueries
-                        ? (query, page, output) => WorldStateJson.Write(world, query, page, output)
-                        : null),
+                    writeState: answersQueries ? WriteWhatTheWorldHolds : null),
                 _clock);
             return host;
         }
@@ -397,6 +418,16 @@ internal sealed class WorldUnderTheTools : IDisposable
         {
             host.Dispose();
             throw;
+        }
+
+        // The world's state as the host asks for it, on the simulation thread. The one call GC gives for a
+        // thread's own count has to be made on that thread, so the reading is taken here, where the run
+        // answers, and it allocates nothing itself.
+        void WriteWhatTheWorldHolds(StateQuery query, StatePage page, Stream output)
+        {
+            WorldStateJson.Write(world, query, page, output);
+            Volatile.Write(ref _answersTheRunHasWritten, _answersTheRunHasWritten + 1);
+            Volatile.Write(ref _bytesWhenTheRunLastAnswered, GC.GetAllocatedBytesForCurrentThread());
         }
     }
 
@@ -446,13 +477,19 @@ internal sealed class WorldUnderTheTools : IDisposable
                 });
         });
 
-        IModule[] modules = _plotting
-            ? [module, new TestMod.CatalogueModule(), new TestMod.StockroomModule(), new CountingModule()]
-            : _extraSystems > 0
-                ? [module, new TestMod.CatalogueModule(), TheModuleOfManySystems(_extraSystems)]
-                : [module, new TestMod.CatalogueModule()];
+        List<IModule> modules = [module, new TestMod.CatalogueModule()];
+        if (_plotting)
+        {
+            modules.Add(new TestMod.StockroomModule());
+            modules.Add(new CountingModule());
+        }
 
-        return new WorldBuilder(modules)
+        if (_extraSystems > 0)
+        {
+            modules.Add(TheModuleOfManySystems(_extraSystems));
+        }
+
+        return new WorldBuilder([.. modules])
         {
             Seed = new WorldSeed(20_261_225),
             Time = TimeProvider.System,
