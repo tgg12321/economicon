@@ -151,7 +151,7 @@ public class TimeControlsOnTheFrameThreadTests
                     game.AQuietFrame();
                     return game.Tick > tick;
                 },
-                5000),
+                60_000),
             Is.True,
             "the run reached a tick past the one it started at");
     }

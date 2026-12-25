@@ -20,13 +20,11 @@ internal sealed class MusicTrackTests
     private const int TrackFrames = TrackSeconds * Mixer.SampleRate;
     private const int TrackSampleBytes = TrackFrames * Mixer.Channels * sizeof(float);
 
-    // What the track may hold at once: its ring (256 KB), the block it decodes into, the decoder's own
-    // buffers and what the file stream buffers. Measured over this track it holds 811 KB half way through
-    // and 797 KB at the end, so four times the ring leaves room for a decoder that buffers differently on
-    // another machine while still being a twenty-second of what the track would cost held whole: a track
-    // that held its file rather than a ring of it could not pass, and one that grew as it played could not
-    // either.
-    private const int MostBytesHeld = 4 * MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
+    // How much more a long track may hold than a short one, and how much more at its end than half way through:
+    // one ring (256 KB), where the long track's samples are 23 MB. What any track holds besides its samples - its
+    // ring, a decoded block, the decoder's own buffers - differs by machine (0.79 MB on Windows x64, 1.25 to
+    // 1.41 MB on macOS ARM64), so a track is held to another on the same machine and not to a number of bytes.
+    private const int MostBytesALongTrackAdds = MusicTrack.RingFrames * Mixer.Channels * sizeof(float);
 
     // The last output frame of a 22,050 Hz file falls between two of the file's own frames, so the track
     // gives a frame or two fewer than the whole seconds it holds.
@@ -74,24 +72,26 @@ internal sealed class MusicTrackTests
     [Test]
     public void Ready_OverATrackFarLongerThanItsRing_HoldsItsRingRatherThanTheTrack()
     {
-        var atRest = GC.GetTotalMemory(forceFullCollection: true);
-        using var track = Opened("tone-long.ogg", loops: false);
-
-        Drained(track, upTo: TrackFrames / 2);
-        var halfWay = GC.GetTotalMemory(forceFullCollection: true) - atRest;
-        Drained(track);
-        var atTheEnd = GC.GetTotalMemory(forceFullCollection: true) - atRest;
+        // The short one loops, so both have given as many frames when they are measured.
+        var (shortHalfWay, shortAtTheEnd) = HeldBy("chime.ogg", loops: true);
+        var (halfWay, atTheEnd) = HeldBy("tone-long.ogg", loops: false);
 
         Assert.Multiple(() =>
         {
             Assert.That(
-                halfWay,
-                Is.LessThan(MostBytesHeld),
-                $"half way through the track it held {halfWay} bytes, where its samples are {TrackSampleBytes}");
+                halfWay - shortHalfWay,
+                Is.LessThan(MostBytesALongTrackAdds),
+                $"half way through, the long track held {halfWay} bytes and the short one {shortHalfWay}, where "
+                + $"the long one's samples are {TrackSampleBytes}");
             Assert.That(
-                atTheEnd,
-                Is.LessThan(MostBytesHeld),
-                $"at the end of the track it held {atTheEnd} bytes, where its samples are {TrackSampleBytes}");
+                atTheEnd - shortAtTheEnd,
+                Is.LessThan(MostBytesALongTrackAdds),
+                $"at the end, the long track held {atTheEnd} bytes and the short one {shortAtTheEnd}, where the "
+                + $"long one's samples are {TrackSampleBytes}");
+            Assert.That(
+                atTheEnd - halfWay,
+                Is.LessThan(MostBytesALongTrackAdds),
+                $"the long track held {halfWay} bytes half way through and {atTheEnd} at the end");
         });
     }
 
@@ -289,6 +289,19 @@ internal sealed class MusicTrackTests
         }
 
         return played;
+    }
+    // What a track holds after half of the long track's frames and after all of them, over what was held before
+    // it was opened.
+    private static (long HalfWay, long AtTheEnd) HeldBy(string file, bool loops)
+    {
+        var atRest = GC.GetTotalMemory(forceFullCollection: true);
+        using var track = Opened(file, loops);
+        Drained(track, upTo: TrackFrames / 2);
+        var halfWay = GC.GetTotalMemory(forceFullCollection: true) - atRest;
+        Drained(track, upTo: (TrackFrames / 2) - FramesOfSlack - MusicTrack.RingFrames);
+        var atTheEnd = GC.GetTotalMemory(forceFullCollection: true) - atRest;
+        TestContext.Out.WriteLine($"{file}: {halfWay} bytes half way, {atTheEnd} at the end");
+        return (halfWay, atTheEnd);
     }
 
     // Reads the track to its end, or to <paramref name="upTo"/> frames, and gives back how many frames it
