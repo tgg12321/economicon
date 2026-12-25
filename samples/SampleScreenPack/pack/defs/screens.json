@@ -131,7 +131,7 @@
     "holder": "samplescreen:lines-tab",
     "binding": "Lines",
     "rowHeight": { "pixels": 56 },
-    "width": { "pixels": 440 },
+    "width": { "pixels": 436 },
     "height": { "pixels": 896 }
   },
   // The ten thousand rows the simulation publishes, in four columns of equal width: the row's own number,

@@ -26,8 +26,8 @@ samplescreen:hold 320,48 320x72
 samplescreen:note 640,48 480x72
 samplescreen:lines-tab 0,184 1920x896
 samplescreen:notes-tab 0,0 0x0
-samplescreen:lines 0,184 440x896
-samplescreen:entries 440,184 1040x896
-samplescreen:spread 1480,184 440x896
+samplescreen:lines 0,184 436x896
+samplescreen:entries 436,184 1040x896
+samplescreen:spread 1476,184 440x896
 samplescreen:notes 0,0 0x0
 samplescreen:step-note open 0,120 380x33
