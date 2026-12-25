@@ -10,10 +10,11 @@ namespace Economicon.Host;
 public sealed partial class GameHost
 {
     /// <summary>
-    /// The profiler the frame path records its stages in, under the names <see cref="FrameZones"/> gives
-    /// them: set it between frames to see where a frame's CPU time went, and leave it at none - the default -
-    /// for a frame that records nothing. A frame opens its zones on the thread that owns the host, so the
-    /// profiler is that thread's own.
+    /// The profiler the frame path records its stages in, under the names <c>FrameZones</c> gives them: set
+    /// it between frames to see where a frame's CPU time went, and leave it at none - the default - for a
+    /// frame that records nothing. A frame opens its zones on the thread that owns the host, so the profiler
+    /// is that thread's own. A build with zones compiled out opens none of them whatever this is set to
+    /// (<see cref="GameHost"/>, GameHost.Zones.cs).
     /// </summary>
     public Profiler? Profiler { get; set; }
 
@@ -22,7 +23,7 @@ public sealed partial class GameHost
     {
         RequireOwner();
         _driver?.CheckFault();
-        using (OpenZone(FrameZones.Pump))
+        using (OpenThePumpZone())
         {
             PutAnyPlayerSettingChangeIntoForce();
             ForgetTheLastFrame();
@@ -33,7 +34,7 @@ public sealed partial class GameHost
         // Opened and closed by hand rather than with using, because the picture is begun inside this zone and
         // only a picture that was begun may be ended: a frame that fails before that leaves this zone
         // unrecorded and the submission below unrun, as it did before the frame recorded anything.
-        var views = OpenZone(FrameZones.Views);
+        var views = OpenTheViewsZone();
         BeginPicture(clear);
         _drawing = true;
         FrameReport report;
@@ -71,7 +72,7 @@ public sealed partial class GameHost
     // Finishes even a partial picture so a failed draw never strands an open command buffer.
     private FrameReport SubmitThePicture()
     {
-        using (OpenZone(FrameZones.Submit))
+        using (OpenTheSubmitZone())
         {
             var report = _renderer.EndFrame();
             Report.Render = report;
@@ -82,10 +83,6 @@ public sealed partial class GameHost
             return report;
         }
     }
-
-    // A frame of a host that records nothing opens a zone that holds no ring: closing it does nothing and
-    // neither opening nor closing it reads the clock (Economicon.Core.Zone).
-    private Zone OpenZone(string name) => Profiler is null ? default : Profiler.OpenZone(name);
 
     // Everything the frame reads before a view draws: the system's events, the input state they make, the
     // bindings they resolve and the orders a press submits.

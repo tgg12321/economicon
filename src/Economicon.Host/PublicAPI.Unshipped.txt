@@ -71,12 +71,8 @@ virtual Economicon.Host.TakeInput.Invoke(Economicon.Platform.InputState! input) 
 Economicon.Host.GameHost.TimesAFrameWaitedForALoad.get -> long
 Economicon.Host.GameHost.BytesTheLoadingThreadsAllocated.get -> long
 Economicon.Host.HostFrameReport.PublicationTick.get -> long?
-Economicon.Host.FrameZones
 Economicon.Host.GameHost.Profiler.get -> Economicon.Core.Profiler?
 Economicon.Host.GameHost.Profiler.set -> void
-const Economicon.Host.FrameZones.Pump = "frame:pump" -> string!
-const Economicon.Host.FrameZones.Submit = "frame:submit" -> string!
-const Economicon.Host.FrameZones.Views = "frame:views" -> string!
 Economicon.Host.GameHost.CompletedFrame.get -> long
 Economicon.Host.GameHost.FramesInFlight.get -> int
 Economicon.Host.GameHost.QueueStateHash() -> void
