@@ -1,4 +1,0 @@
-# How many helper programs one build may start. MSBuild starts one per processor otherwise, and several builds side
-# by side then take the whole of a PC's memory, which ends test programs with nothing said (scripts/check.ps1
-# asks for the same number).
--maxcpucount:8
