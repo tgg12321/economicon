@@ -151,6 +151,13 @@ internal static class ServedMethods
         ConsoleArgumentKind.Text,
         "What to set it to: a whole setting's number, or a choice's option as host:settings names it.");
 
+    public static readonly ConsoleEntry Frame = new(
+        "host:frame",
+        [],
+        "Answers what the frame a game host last submitted did: its own numbers, the tick every view on it "
+            + "showed, and each pass of the picture with what drawing it cost. A world under 'econ serve' "
+            + "has no window and submits no frame, so it does not answer this.");
+
     public static readonly ConsoleEntry Stop = new(
         "host:stop",
         [],
@@ -342,6 +349,7 @@ internal static class ServedMethods
     /// <summary>Every method a client may ask for, in that same order.</summary>
     public static readonly IReadOnlyList<ConsoleEntry> All =
     [
+        Frame,
         ReadSetting,
         ResetSetting,
         SetSetting,

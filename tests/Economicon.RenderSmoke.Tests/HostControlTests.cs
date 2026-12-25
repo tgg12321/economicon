@@ -27,9 +27,13 @@ public sealed class HostControlTests
         "world:run-to",
         "world:state-hash",
         "world:query",
+        "host:frame",
         "world:screenshot",
         "host:stop",
     ];
+
+    // The passes a frame runs, in the order the engine runs them (Economicon.Render.RenderPass).
+    private static readonly string[] ThePassesOfAFrame = ["shadows", "scene", "overlays", "ui"];
 
     // A view of this run's own, opened by the test that captures it: the run opens none, so a picture of the
     // window holds nothing but the colour its frame was drawn in.
@@ -118,6 +122,29 @@ public sealed class HostControlTests
         {
             Assert.That(answer.GetProperty("tick").GetInt64(), Is.EqualTo(paused));
             Assert.That(answer.GetProperty("framesDrawn").GetInt64(), Is.EqualTo(frames));
+        });
+    }
+
+    // goal.md, Profiler view: what a profiler screen shows of the frame is read over the control API as
+    // numbers, so an agent checks the frame's passes without reading a widget's text.
+    [Test]
+    public void MethodsFor_Frame_AnswersEachPassOfTheFrameTheHostLastSubmittedWithWhatItCost()
+    {
+        using var run = new HostedRun();
+        run.Ticks.Draw(HostedRun.Clear);
+
+        var answer = JsonDocument.Parse(Answer(run, "host:frame")).RootElement;
+
+        var passes = answer.GetProperty("render").GetProperty("passes").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.GetProperty("hostFrame").GetInt64(), Is.EqualTo(run.Host.Report.HostFrame));
+            Assert.That(
+                passes.Select(pass => pass.GetProperty("pass").GetString()),
+                Is.EqualTo(ThePassesOfAFrame));
+            Assert.That(
+                passes.Select(pass => pass.GetProperty("cpuTimeToRecordMilliseconds").GetDouble()),
+                Has.All.GreaterThanOrEqualTo(0));
         });
     }
 

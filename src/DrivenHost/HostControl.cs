@@ -100,6 +100,7 @@ internal static class HostControl
                 result.WriteEndObject();
             }),
             ("world:query", TheStateOf(ticks)),
+            ("host:frame", TheFrameOf(ticks)),
             ("world:screenshot", ScreenshotsOf(ticks, runFolder)),
             ("host:stop", (in ControlRequest _, Utf8JsonWriter result) =>
             {
@@ -110,6 +111,11 @@ internal static class HostControl
             }),
         ];
     }
+
+    // The frame the host last submitted, passes and all, so an agent reads what a profiler screen shows of
+    // the frame as numbers rather than off a widget's text (.claude/rules/visibility.md).
+    private static ControlMethod TheFrameOf(DrivenTicks ticks) =>
+        (in ControlRequest _, Utf8JsonWriter result) => result.WriteRawValue(ticks.FrameReportJson());
 
     // A page of the run's own state, answered by its simulation owner between two ticks: nothing reads a
     // store on the frame thread, so the asking waits on that owner while the run goes on drawing.

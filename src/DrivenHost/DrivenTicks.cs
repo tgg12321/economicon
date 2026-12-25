@@ -111,6 +111,14 @@ internal sealed partial class DrivenTicks
         return drawn;
     }
 
+    /// <summary>
+    /// What the frame the host last submitted did, as the host's own report writes it: the frame's numbers,
+    /// the picture it drew and each of its passes with what recording that pass cost
+    /// (<see cref="Economicon.Host.HostFrameReport.Passes"/>). Built here and not on the frame path, so a
+    /// frame nobody asks about pays nothing for it.
+    /// </summary>
+    public string FrameReportJson() => _host.Report.ToJson();
+
     /// <summary>Hold the run at the next completed tick boundary and answer which boundary that is.</summary>
     public long Pause()
     {
