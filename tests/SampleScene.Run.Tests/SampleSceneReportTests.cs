@@ -31,6 +31,34 @@ public sealed class SampleSceneReportTests
     }
 
     [Test]
+    public void ToJson_OfARunWithTheToolsOpen_SaysThisBuildHasThemAndWhatTheyDrew()
+    {
+        var json = JsonDocument.Parse(Report("scene.png", "vulkan").ToJson()).RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(json.GetProperty("developmentTools").GetBoolean(), Is.True);
+            Assert.That(json.GetProperty("toolsQuadsDrawn").GetInt32(), Is.EqualTo(13));
+            Assert.That(json.GetProperty("toolsGlyphsDrawn").GetInt32(), Is.EqualTo(111));
+        });
+    }
+
+    [Test]
+    public void ToJson_OfARunOfABuildWithoutTheTools_SaysSoRatherThanLeavingItOut()
+    {
+        var without = Report("scene.png", "vulkan") with { DevelopmentTools = false, ToolsDrawn = default };
+
+        var json = JsonDocument.Parse(without.ToJson()).RootElement;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(json.GetProperty("developmentTools").GetBoolean(), Is.False);
+            Assert.That(json.GetProperty("toolsQuadsDrawn").GetInt32(), Is.Zero);
+            Assert.That(json.GetProperty("toolsGlyphsDrawn").GetInt32(), Is.Zero);
+        });
+    }
+
+    [Test]
     public void ToJson_OfAnyRun_NestsTheHostsOwnFrameReportWhole()
     {
         var json = JsonDocument.Parse(Report("scene.png", "vulkan").ToJson()).RootElement;
@@ -74,6 +102,8 @@ public sealed class SampleSceneReportTests
             FiguresDrawn: 8,
             GlyphsDrawn: 1,
             GlyphsPending: 0,
+            DevelopmentTools: true,
+            ToolsDrawn: new ToolsDrawn(Quads: 13, Glyphs: 111),
             GpuBackend: backend,
             Host: """{"hostFrame":7,"render":{"passes":2}}""");
 }

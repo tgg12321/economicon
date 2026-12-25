@@ -47,6 +47,25 @@ public sealed class SampleSceneArgumentsTests
     }
 
     [Test]
+    public void Parse_AskingForTheTools_OpensThemOverTheScene()
+    {
+        var arguments = SampleSceneArguments.Parse(["--capture", "scene.png", "--open-the-tools"], out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.OpenTheTools, Is.True);
+    }
+
+    [Test]
+    public void Parse_AskingForTheToolsAndAPress_IsRefusedBecauseTheToolsHoldTheKeyboard()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--press", "--open-the-tools"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--press").And.Contains("--open-the-tools"));
+    }
+
+    [Test]
     public void Parse_WithEverySetting_ReadsThemAll()
     {
         var arguments = SampleSceneArguments.Parse(

@@ -28,6 +28,11 @@ namespace SampleScene.Run;
 /// <param name="FiguresDrawn">How many of those sprites were figures of the scene rather than glyphs.</param>
 /// <param name="GlyphsDrawn">How many glyphs of the shown tick the last frame wrote over the scene.</param>
 /// <param name="GlyphsPending">How many it could not write yet, their pictures not being rasterized.</param>
+/// <param name="DevelopmentTools">
+/// Whether this build of the program composed the engine's development tools at all. False is a release
+/// build of it, which holds neither their assembly nor their pack.
+/// </param>
+/// <param name="ToolsDrawn">What the last frame drew of those tools over the scene, nothing when closed.</param>
 /// <param name="GpuBackend">The graphics API the pictures were drawn with, or null without a renderer.</param>
 /// <param name="Host">
 /// The host's own frame report as it wrote it: pass order, submitted frames against completed-frame timing,
@@ -50,6 +55,8 @@ internal sealed record SampleSceneReport(
     int FiguresDrawn,
     int GlyphsDrawn,
     int GlyphsPending,
+    bool DevelopmentTools,
+    ToolsDrawn ToolsDrawn,
     string? GpuBackend,
     string Host)
 {
@@ -103,6 +110,9 @@ internal sealed record SampleSceneReport(
             json.WriteNumber("figuresDrawn", this.FiguresDrawn);
             json.WriteNumber("glyphsDrawn", this.GlyphsDrawn);
             json.WriteNumber("glyphsPending", this.GlyphsPending);
+            json.WriteBoolean("developmentTools", this.DevelopmentTools);
+            json.WriteNumber("toolsQuadsDrawn", this.ToolsDrawn.Quads);
+            json.WriteNumber("toolsGlyphsDrawn", this.ToolsDrawn.Glyphs);
             json.WriteString("gpuBackend", this.GpuBackend);
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.

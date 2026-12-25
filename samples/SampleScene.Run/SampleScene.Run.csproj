@@ -8,7 +8,27 @@
     <!-- The report says what a frame drew, read from the host's own frame report. While a background
          collection runs, a thread's byte count can hold bytes nobody allocated (work/m1-measurement, T2). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Whether this build of the sample composes the engine's development tools. A game's program is what
+         decides that and the engine decides nothing (work/m5-devtools-console/progress.md, T6): a development
+         build of the sample has them, and building it with this off is a release build of the same program,
+         which references neither their assembly nor their pack and compiles no line that reaches them.
+         SampleScene.Run.WithoutTheTools.Tests is that build, so both are compiled by every gate. -->
+    <EconomiconDevelopmentTools Condition="'$(EconomiconDevelopmentTools)' == ''">true</EconomiconDevelopmentTools>
+    <DefineConstants Condition="'$(EconomiconDevelopmentTools)' == 'true'">$(DefineConstants);ECONOMICON_DEVELOPMENT_TOOLS</DefineConstants>
   </PropertyGroup>
+  <ItemGroup Condition="'$(EconomiconDevelopmentTools)' == 'true'">
+    <!-- The tools themselves, whose own pack travels beside this assembly under packs/economicon.devtools,
+         and the engine's interface pack, whose bindings are the keys their screens are navigated and their
+         fields edited with. Both are in this program's load order (SampleSceneRun.ThePacksTheToolsAdd). -->
+    <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
+    <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EconomiconDevelopmentTools)' != 'true'">
+    <!-- The three files that reach the tools, left out of a release build of the program with them. -->
+    <Compile Remove="DevelopmentToolsOverTheScene.cs" />
+    <Compile Remove="ToolsDefs.cs" />
+    <Compile Remove="ToolsDefsModule.cs" />
+  </ItemGroup>
   <ItemGroup>
     <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
          The program is a composition, not an API: nothing outside it consumes a type of its own, so those
@@ -19,6 +39,10 @@
     <!-- And the tests that start a run asking for control and drive it with the client that ships: those
          need a real device, so they live in a project of their own (work/m4-control-screenshots, T9). -->
     <InternalsVisibleTo Include="SampleScene.Control.Tests" />
+    <!-- And the release build of this program, which is the same sources compiled with the tools left out:
+         it drives this composition from inside exactly as the two above do (goal.md of
+         work/m5-devtools-console, T10). -->
+    <InternalsVisibleTo Include="SampleScene.Run.WithoutTheTools.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
