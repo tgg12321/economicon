@@ -19,6 +19,7 @@ Economicon.DevTools.ToolsScreen.IsOpen.get -> bool
 Economicon.DevTools.ToolsScreen.ListTheTunables(string! listing) -> void
 Economicon.DevTools.ToolsScreen.Open(Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.DevTools.ToolsScreen.Refresh(long tick) -> int
+Economicon.DevTools.ToolsScreen.ReportPointerAndGiveWhatIsBound(Economicon.UI.PointerFrame frame) -> int
 Economicon.DevTools.ToolsScreen.ToolsScreen(Economicon.UI.ScreenLibrary! screens, Economicon.UI.ThemeLibrary! themes, Economicon.DevTools.TimeControls! time, Economicon.DevTools.ConsoleRun! run, Economicon.DevTools.TunableChange! change) -> void
 Economicon.DevTools.ToolsScreen.Tree.get -> Economicon.UI.WidgetTree!
 Economicon.DevTools.TunableChange
@@ -30,7 +31,7 @@ static Economicon.DevTools.ToolsScreen.ViewModel.get -> Economicon.Core.Namespac
 virtual Economicon.DevTools.ConsoleRun.Invoke(System.ReadOnlySpan<char> line, System.Span<char> answer) -> int
 virtual Economicon.DevTools.TunableChange.Invoke(System.ReadOnlySpan<char> tunable, System.ReadOnlySpan<char> value, System.Span<char> answer) -> int
 Economicon.DevTools.DevelopmentTools
-Economicon.DevTools.DevelopmentTools.DevelopmentTools(Economicon.DevTools.ToolsScreen! tools, Economicon.Platform.InputBindings! bindings, Economicon.UI.IFontFace! face, int pixelSize) -> void
+Economicon.DevTools.DevelopmentTools.DevelopmentTools(Economicon.DevTools.ToolsScreen! tools, Economicon.Host.GameHost! host, Economicon.UI.IFontFace! face, int pixelSize) -> void
 Economicon.DevTools.DevelopmentTools.WhatTheToolsTook(Economicon.Platform.InputState! input) -> Economicon.Platform.TakenInput
 static Economicon.DevTools.DevelopmentTools.OpenAction.get -> Economicon.Core.NamespacedId
 const Economicon.DevTools.ToolsScreen.MostCharactersALineHolds = 256 -> int

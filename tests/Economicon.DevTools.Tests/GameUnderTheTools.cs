@@ -47,14 +47,14 @@ internal sealed class GameUnderTheTools : IDisposable
         {
             var loaded = LoadedTools.Into(_host.Bindings, [TestPackFolder.GameBindings, .. mods]);
             Assert.That(loaded.Load.Errors, Is.Empty, loaded.Faults());
+            this.Time = new TimeControls(_host);
             this.Screen = new ToolsScreen(
                 loaded.Screens,
                 loaded.Themes,
-                new TimeControls(_host),
+                this.Time,
                 this.Console.Run,
                 this.Tunables.Change);
-            _tools = new DevelopmentTools(
-                this.Screen, _host.Bindings, LoadedTools.Face, LoadedTools.PixelSize);
+            _tools = new DevelopmentTools(this.Screen, _host, LoadedTools.Face, LoadedTools.PixelSize);
             _host.InputStep = input =>
             {
                 _input = input;
@@ -87,6 +87,15 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>An action the game's own pack binds to a key, which the tools must leave to the game.</summary>
     public static NamespacedId Walking => new("testpack.bindings:walk");
 
+    /// <summary>
+    /// An action the game's own pack binds to the left mouse button, which a click on one of the tools'
+    /// widgets must not reach while they are open.
+    /// </summary>
+    public static NamespacedId Selecting => new("testpack.bindings:select");
+
+    /// <summary>The time controls the tools' own buttons go through, which a test reads the pause off.</summary>
+    public TimeControls Time { get; }
+
     /// <summary>The key the loaded packs bound opening the tools to, which no test names itself.</summary>
     public Key TheOpenKey =>
         _host.Bindings.TryKey(DevelopmentTools.OpenAction, out var key) ? key : Key.Unknown;
@@ -110,6 +119,45 @@ internal sealed class GameUnderTheTools : IDisposable
         _host.Injection.PressKey(key);
         this.Frame();
         _host.Injection.ReleaseKey(key);
+    }
+
+    /// <summary>
+    /// Types <paramref name="text"/> as the system sends it, which is what reaches whatever holds the
+    /// keyboard, and pumps the frame that answers it.
+    /// </summary>
+    public void Type(string text)
+    {
+        _host.Injection.TypeText(text);
+        this.Frame();
+    }
+
+    /// <summary>
+    /// Clicks the middle of the widget <paramref name="id"/> names with the real pointer: the button goes
+    /// down and comes up inside the one frame this pumps, which is one click wherever it lands.
+    /// </summary>
+    public void ClickOn(string id)
+    {
+        var widget = this.Screen.Tree.WidgetOf(id);
+        Assert.That(widget, Is.Not.EqualTo(WidgetTree.NoWidget), $"the tools' pack declares {id}");
+        var box = this.Screen.Tree.PixelRectangleOf(widget);
+        this.ClickAt(box.X + (box.Width / 2), box.Y + (box.Height / 2));
+    }
+
+    /// <summary>Clicks one point of the window with the real pointer, as <see cref="ClickOn"/> does.</summary>
+    public void ClickAt(int x, int y)
+    {
+        _host.Injection.MoveMouse(x, y, 0, 0);
+        _host.Injection.PressMouseButton(MouseButton.Left, x, y);
+        _host.Injection.ReleaseMouseButton(MouseButton.Left, x, y);
+        this.Frame();
+    }
+
+    /// <summary>What is standing in one of the tools' entry fields, as a person typing into it left it.</summary>
+    public string WhatIsStandingIn(string id)
+    {
+        var widget = this.Screen.Tree.WidgetOf(id);
+        Assert.That(widget, Is.Not.EqualTo(WidgetTree.NoWidget), $"the tools' pack declares {id}");
+        return new string(this.Screen.Tree.StateOf<TextFieldWidget>(widget).Editable.Text);
     }
 
     /// <summary>

@@ -9,8 +9,8 @@ namespace Economicon.DevTools.Tests;
 /// <summary>
 /// What the tools cost the frame, in bytes. A game holds 144 frames a second while the simulation works, and
 /// a garbage collection is a hitch however small the garbage was, so the tools must touch the heap not at all:
-/// not on a frame that only asks whether their key was pressed, and not on a frame that lays them out, runs a
-/// console line and writes their draw list (work/m5-devtools-console/goal.md, <i>Performance</i>).
+/// not on a frame that only asks whether their key was pressed, and not on a frame that lays them out, works
+/// their keyboard and pointer, runs a console line and writes their draw list (work/m5-devtools-console/goal.md, <i>Performance</i>).
 /// </summary>
 /// <remarks>
 /// <see cref="Allocation.Measure"/> counts one thread, which here is the frame's, so nothing may run beside
@@ -88,7 +88,6 @@ public class ToolsFrameAllocationTests
             // measured frames ask the tools about: that press would close them again.
             _game.AQuietFrame();
             Assert.That(this.Screen.IsOpen, Is.True);
-            this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
             Assert.That(
                 this.Screen.Tree.TypeInto(Entry, ConsoleOfKnownLines.TheLineItRuns),
                 Is.EqualTo(InputRefusal.None));
@@ -98,15 +97,15 @@ public class ToolsFrameAllocationTests
         internal void AFrameWithThemClosed() => _game.WhatTheToolsTookThisFrame();
 
         /// <summary>
-        /// A frame of a game whose tools are open: the line in the console's entry run, what moved written
-        /// into the widgets, the layout, and the draw list the renderer is handed.
+        /// A frame of a game whose tools are open: the tools' own frame step, which lays them out and works
+        /// their keyboard and pointer, the line in the console's entry run, what moved written into the
+        /// widgets, and the draw list the renderer is handed.
         /// </summary>
         internal void AFrameThatRunsTheLine()
         {
             _game.WhatTheToolsTookThisFrame();
             _ = this.Screen.ClickAndGiveWhatIsBound(Run, ++_milliseconds);
             _ = this.Screen.Refresh(_game.Tick);
-            this.Screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
             _list.StartFrame(new LaidOutRect(0, 0, ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight));
             this.Screen.Tree.WriteDrawList(_list);
         }

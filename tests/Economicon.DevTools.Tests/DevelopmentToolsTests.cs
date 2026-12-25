@@ -23,6 +23,15 @@ public class DevelopmentToolsTests
     /// <summary>The key the mod beside the tools' pack patches that binding onto.</summary>
     private const Key TheKeyTheModMovesThemTo = Key.F4;
 
+    /// <summary>The field of the tools' own pack a typed console line stands in.</summary>
+    private const string TheConsolesEntry = "economicon.devtools:console-entry";
+
+    /// <summary>A button of the tools' own pack, whose command the host itself answers.</summary>
+    private const string ThePauseButton = "economicon.devtools:pause";
+
+    /// <summary>What a test types into the console's entry, which means nothing to any console.</summary>
+    private const string ALineTyped = "wage";
+
     [Test]
     public void Read_TheEnginesOwnToolsPack_BindsOpeningTheToolsToOneKey()
     {
@@ -106,6 +115,46 @@ public class DevelopmentToolsTests
                 Is.False,
                 "and with the tools closed again the rest of the keyboard is the game's");
         });
+    }
+
+    [Test]
+    public void WhatTheToolsTook_TextTypedAfterAClickOnTheConsolesEntry_PutsItIntoThatField()
+    {
+        using var game = new GameUnderTheTools();
+        game.Press(game.TheOpenKey);
+
+        game.ClickOn(TheConsolesEntry);
+        game.Type(ALineTyped);
+
+        Assert.That(game.WhatIsStandingIn(TheConsolesEntry), Is.EqualTo(ALineTyped));
+    }
+
+    [Test]
+    public void WhatTheToolsTook_AClickOnOneOfTheirButtons_GivesNoOrderToTheGame()
+    {
+        using var game = new GameUnderTheTools();
+        game.Press(game.TheOpenKey);
+
+        game.ClickOn(ThePauseButton);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                game.WasPressed(GameUnderTheTools.Selecting),
+                Is.False,
+                "the tools hold the pointer while it is over one of their widgets");
+            Assert.That(game.Time.Paused, Is.True, "and the button the click landed on gave its own command");
+        });
+    }
+
+    [Test]
+    public void WhatTheToolsTook_AClickWithTheToolsClosed_LeavesThePointerToTheGame()
+    {
+        using var game = new GameUnderTheTools();
+
+        game.ClickAt(0, 0);
+
+        Assert.That(game.WasPressed(GameUnderTheTools.Selecting), Is.True);
     }
 
     [Test]

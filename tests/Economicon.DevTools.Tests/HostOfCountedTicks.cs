@@ -7,8 +7,9 @@ using Economicon.Render;
 namespace Economicon.DevTools.Tests;
 
 /// <summary>
-/// A game host with no window and a run of nothing but ticks: every advance is taken, so the tick the host
-/// publishes is the number of advances its own schedule asked for and nothing a world decided. Paired with
+/// A game host with no window, as large as the tools' own panel so that every widget of theirs is laid out
+/// where the pointer can reach it, and a run of nothing but ticks: every advance is taken, so the tick the
+/// host publishes is the number of advances its own schedule asked for and nothing a world decided. Paired with
 /// <see cref="HeldClock"/>, no tick runs unasked, so the tick a control answers is the one the host's own
 /// speed and step controls left the run at.
 /// </summary>
@@ -18,7 +19,10 @@ internal static class HostOfCountedTicks
     internal static GameHost Started(JsonLinesLog log, HeldClock clock)
     {
         var host = new GameHost(
-            log, new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame), 8, 8);
+            log,
+            new RendererSettings(2, 1, RendererSettings.DefaultUploadBytesPerFrame),
+            ToolsOverTheControlApi.PanelWidth,
+            ToolsOverTheControlApi.PanelHeight);
         try
         {
             var ticks = new CountedTicks();
