@@ -23,6 +23,7 @@ internal sealed partial class SimulationDriver : IDisposable
     private int _rejected;
     private long _tick;
     private long _waiting = -1;
+    private long _passes;
 
     private Exception? _fault;
     private bool _observed;
@@ -67,6 +68,7 @@ internal sealed partial class SimulationDriver : IDisposable
 
     internal long Tick => Volatile.Read(ref _tick);
     internal long WaitingOnTurn => Volatile.Read(ref _waiting);
+    internal long Passes => Volatile.Read(ref _passes);
 
     internal void CheckFault(bool stopping = false)
     {
@@ -302,6 +304,11 @@ internal sealed partial class SimulationDriver : IDisposable
 
                 ApplyPending(ref rate, ref start);
                 AnswerStateHash();
+
+                // Counted once everything the client had queued when this pass began has been answered, so
+                // a client that is waiting can tell a simulation which passed its request by from one that
+                // has not been given a core. Written by this thread alone.
+                Volatile.Write(ref _passes, _passes + 1);
                 if (Volatile.Read(ref _stepping) > 0)
                 {
                     RunAStep(ref start);

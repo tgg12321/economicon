@@ -91,3 +91,4 @@ Economicon.Host.GameHost.TryReadStep(out long tick) -> bool
 Economicon.Host.GameHost.WaitForEveryPicture() -> void
 Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economicon.Host.SubmitOrder! submit, System.Func<long>! tick, System.Func<ulong>! stateHash, System.Action<long>? takeEvents = null) -> void
 Economicon.Host.GameHost.TextInputStarted.get -> bool
+Economicon.Host.GameHost.SimulationPasses.get -> long
