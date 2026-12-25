@@ -1081,3 +1081,52 @@ only after the game's own readings publish; a second code mod with a def type of
 `econ content validate`; a mod's module cannot read a store another module registered; appended content
 references catch content that is gone but not a pack that is added and shifts def slots; two players who each
 build the code mod in their own folders get different code fingerprints (A6), reversible with `PathMap` in the kit.
+
+## 2026-12-25 - T10: the both-mods CI job builds the project the pack now lives in
+
+The idle-mods job's script (`.github/idle-mods-trail.ps1`) was pointed at the half of the C# mod the
+simulation ticks, which is not the half the pack is authored in since T8 moved it: it copied one committed
+folder out, built `IdleGameCodeMod.csproj` and looked for a pack beside that build, where the kit lays out
+none. It now copies both committed folders side by side under their own names, builds
+`IdleGameCodeMod.Screens/IdleGameCodeMod.Screens.csproj` (the half at the end of the reference chain, whose
+one build produces both assemblies) and reads the pack from that project's output. The install is unchanged:
+the built pack goes under the folder the shipped scenario sits in, which is what the scenario's own `pack`
+resolves to.
+
+**Test first, and one check that keeps the script and the fixtures in step.** The mod's layout - its two
+folder names, the project a modder builds, the pack path under that project, and the trail line the run
+writes - now lives in one place, `tests/Economicon.Quality.Tests/IdleGameCodeModLayout.cs`.
+`IdleGameCodeModBuildTests` takes its three constants and its built-pack path from it, and the new
+`IdleModsTrailTests.TrailScript_InstallsBothCommittedFolders_AndReadsThePackFromTheProjectThatLaysItOut`
+holds the script's text to the same names. Written first and red against the old script ("Expected: String
+containing `'IdleGameCodeMod.Screens'`"); pointing the script back at the old project and the old pack path
+reddens it again (checked by mutation, then reverted). So moving the pack a third time fails a test in
+seconds instead of only a CI job.
+
+Two checks in `CiWorkflowTests` close the other half of the job, the comparison:
+`CheckWorkflow_HoldsTheBothModsComparisonToItsLineOnEveryMachineThatLoadsModCode` (the `-Required
+"idle:both-mods"` line and the machine count, both of which the comparison would otherwise pass without) and
+`CheckWorkflow_ComparesTheFilesTheBothModsJobUploads_AgainstOneOfThem` (the one name the producing job, the
+download and the reference have to agree on). Removing the `-Required` argument from ci.yml reddens the
+first; checked by mutation and reverted.
+
+**Evidence.** Fast check GREEN in 372.8s (the PC was 87% busy, so the 3s fast-test limit went unjudged).
+The script run exactly as CI runs it - `dotnet build src/Economicon.Cli -c Release` then the script with
+`-Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll` - exited 0 and wrote a 29-line, 1,289-byte trail:
+`idle:both-mods final value=0x99036c8d9d3f19a6`, 21 checkpoints from tick 0 to tick 1,999, and the seven
+claims the scenario makes, every one of them at the value it claims (`idle.code:heap/0/0 found=5890`,
+`idle:coins/0/0 found=49026`). Three copies of that file through `.github/compare-trails.ps1 -Expected 3
+-Reference "idlemods-linux-x64.txt" -Required "idle:both-mods"` exited 0: "All 3 trails are the same bytes
+and carry every line that was required." That is the whole chain of acceptance items 1 and 2, run here.
+
+Chose holding the script by its text over running it in a test: a run of it packs the solution and restores
+from a feed, which took about twelve minutes on this PC - far too slow for the fast tier, and a slow test of
+it would be a second copy of what the CI job already does. The text check costs 11 ms and fails on exactly
+the change that broke the job.
+
+No new "Notes for review": `.github/idle-mods-trail.ps1 : changed (CI)` was already listed before this task,
+from T5.
+
+The two slow cases that read the built pack through the moved helper -
+`Build_OfTheCommittedMod_FromTheKitsFeedAlone_Compiles` and
+`ModsPack_HoldsItsManifestUnchanged_ItsContentFile_AndItsAssemblyUnderCode` - were run on their own and pass.

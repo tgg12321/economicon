@@ -21,19 +21,25 @@ namespace Economicon.Quality.Tests;
 public partial class IdleGameCodeModBuildTests
 {
     /// <summary>The mod's folder name, which it keeps in the modder's folder it is copied into.</summary>
-    private const string ModFolder = "IdleGameCodeMod";
+    private const string ModFolder = IdleGameCodeModLayout.ModFolder;
 
     /// <summary>
     /// The folder of the mod's other half, the one the simulation never ticks: the screen it adds to the
     /// game, and the pack both halves are laid into.
     /// </summary>
-    private const string ScreensFolder = "IdleGameCodeMod.Screens";
+    private const string ScreensFolder = IdleGameCodeModLayout.ScreensFolder;
 
     /// <summary>
     /// The project a modder builds, which is the half that holds the pack: building it builds the other half
     /// too, so one build lays out a pack carrying both assemblies.
     /// </summary>
-    private const string ModProject = $"{ScreensFolder}/{ScreensFolder}.csproj";
+    private const string ModProject = IdleGameCodeModLayout.ModProject;
+
+    /// <summary>
+    /// The configuration these cases build the mod in. The CI job that builds it the same way builds Release;
+    /// what either reads out of the build is the same path under the configuration's own folder.
+    /// </summary>
+    private const string BuildConfiguration = "Debug";
 
     /// <summary>The pack the mod is for, which a player already has when they install the mod.</summary>
     private static string TheGamesPack => Path.Combine(Worktree.Root, "samples", "IdleGame", "pack");
@@ -260,7 +266,7 @@ public partial class IdleGameCodeModBuildTests
     private string TheModsScreens() => _folder.PathOf(Path.Combine(ScreensFolder, "screens"));
 
     private static string ThePackBuiltIn(ScratchFolder folder) =>
-        Path.Combine(Path.GetDirectoryName(folder.PathOf(ModProject))!, "bin", "Debug", "net10.0", "pack");
+        folder.PathOf(IdleGameCodeModLayout.PackBuiltIn(BuildConfiguration));
 
     /// <summary>What that pack holds, as paths within it, in path order.</summary>
     private string[] FilesInTheBuiltPack() =>

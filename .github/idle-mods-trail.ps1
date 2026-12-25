@@ -7,10 +7,11 @@
 # (work/m7-idle-mods/goal.md, *Done when*, "Together").
 #
 # The C# mod is not committed as a loadable pack: its manifest names an assembly the mod kit lays out at
-# build time. So this builds it the way its readme tells a modder to - the committed folder copied out, the
-# engine restored from a feed this checkout's own packages make, and nothing else - and lays the three packs
-# out side by side under the folder names they are committed under, which is what the scenario's relative
-# paths resolve against.
+# build time, and the mod is two folders - the half the simulation ticks and the half that only draws, which
+# is the half the pack is authored in and the only one whose build output holds both assemblies. So this
+# builds it the way its readme tells a modder to - both committed folders copied out, the half that draws
+# built, the engine restored from a feed this checkout's own packages make, and nothing else - and lays the
+# three packs out side by side under the folder names the scenario's own relative paths resolve against.
 #
 # Every line it writes is the run's own result and nothing of the machine's: the hash of every checkpoint the
 # run took, and what each of the scenario's claims found. No time is written - a tick's nanoseconds differ
@@ -45,7 +46,16 @@ $Work = [System.IO.Path]::GetFullPath($Work, $PWD.Path)
 
 $repository = Split-Path -Parent $PSScriptRoot
 $samples = Join-Path $repository 'samples'
+
+# The mod's two committed folders, the project a modder builds and where that build lays the pack out, each
+# relative to the folder the two are copied into. The half the simulation ticks keeps its folder name because
+# the shipped scenario sits in it and names the other packs relative to itself; the half that only draws is
+# the one with the pack folder in it, so it is the project built here. IdleGameCodeModBuildTests installs the
+# mod from the same names and IdleModsTrailTests holds this script to them, so moving the pack again fails a
+# test rather than only this job.
 $modFolder = 'IdleGameCodeMod'
+$screensFolder = 'IdleGameCodeMod.Screens'
+$modProject = 'IdleGameCodeMod.Screens/IdleGameCodeMod.Screens.csproj'
 
 function Invoke-Step {
     param([string]$What, [string[]]$Arguments)
@@ -64,17 +74,22 @@ $feed = Join-Path $Work 'feed'
 Invoke-Step -What 'Packing the shipped packages' -Arguments @(
     'pack', (Join-Path $repository 'Economicon.slnx'), '--nologo', '-c', $Configuration, '-o', $feed)
 
-# The mod as it is committed, in a folder of a modder's own: the sources, with no build output of this
-# checkout's copied in beside them.
-$mod = Join-Path $Work "mod/$modFolder"
+# The mod as it is committed, in a folder of a modder's own: both halves' sources, side by side as they are
+# committed, with no build output of this checkout's copied in beside them. Side by side and under their own
+# names because the half that draws names the other half by a path relative to itself.
+$mod = Join-Path $Work 'mod'
 $committed = Join-Path $samples $modFolder
-New-Item -ItemType Directory -Force -Path $mod | Out-Null
-foreach ($file in Get-ChildItem -LiteralPath $committed -File -Recurse) {
-    $within = [System.IO.Path]::GetRelativePath($committed, $file.FullName)
-    if ($within -split '[\\/]' | Where-Object { $_ -in 'bin', 'obj' }) { continue }
-    $copy = Join-Path $mod $within
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy) | Out-Null
-    Copy-Item -LiteralPath $file.FullName -Destination $copy
+foreach ($folder in @($modFolder, $screensFolder)) {
+    $from = Join-Path $samples $folder
+    $into = Join-Path $mod $folder
+    New-Item -ItemType Directory -Force -Path $into | Out-Null
+    foreach ($file in Get-ChildItem -LiteralPath $from -File -Recurse) {
+        $within = [System.IO.Path]::GetRelativePath($from, $file.FullName)
+        if ($within -split '[\\/]' | Where-Object { $_ -in 'bin', 'obj' }) { continue }
+        $copy = Join-Path $into $within
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy) | Out-Null
+        Copy-Item -LiteralPath $file.FullName -Destination $copy
+    }
 }
 
 # A modder's folder is not inside another repository; a runner's temp folder is not either, but a work
@@ -83,7 +98,7 @@ foreach ($file in Get-ChildItem -LiteralPath $committed -File -Recurse) {
 # alone wherever the work folder is put. What the mod may name of this repository is held to by
 # IdleGameCodeModBuildTests, which builds it outside the checkout.
 foreach ($stopper in 'Directory.Build.props', 'Directory.Build.targets') {
-    '<Project />' | Set-Content -LiteralPath (Join-Path $Work "mod/$stopper") -Encoding utf8NoBOM
+    '<Project />' | Set-Content -LiteralPath (Join-Path $mod $stopper) -Encoding utf8NoBOM
 }
 
 @'
@@ -92,7 +107,7 @@ foreach ($stopper in 'Directory.Build.props', 'Directory.Build.targets') {
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
   </PropertyGroup>
 </Project>
-'@ | Set-Content -LiteralPath (Join-Path $Work 'mod/Directory.Packages.props') -Encoding utf8NoBOM
+'@ | Set-Content -LiteralPath (Join-Path $mod 'Directory.Packages.props') -Encoding utf8NoBOM
 
 # The engine from the feed, every other package from nuget.org, and the package folder the modder's own: the
 # machine's cache is out of the way both as a folder to install into and as a fallback NuGet reads before any
@@ -112,18 +127,21 @@ foreach ($stopper in 'Directory.Build.props', 'Directory.Build.targets') {
     <clear />
   </fallbackPackageFolders>
 </configuration>
-"@ | Set-Content -LiteralPath (Join-Path $Work 'mod/NuGet.config') -Encoding utf8NoBOM
+"@ | Set-Content -LiteralPath (Join-Path $mod 'NuGet.config') -Encoding utf8NoBOM
 
+# The half that draws, which references the half the simulation ticks: one build produces both assemblies
+# and lays the pack out holding each of them.
 Invoke-Step -What 'Building the mod from the kit alone' -Arguments @(
-    'build', (Join-Path $mod "$modFolder.csproj"), '--nologo', '-c', $Configuration)
+    'build', (Join-Path $mod $modProject), '--nologo', '-c', $Configuration)
 
-$builtPack = Join-Path $mod "bin/$Configuration/net10.0/pack"
+$builtPack = Join-Path $mod "IdleGameCodeMod.Screens/bin/$Configuration/net10.0/pack"
 if (-not (Test-Path -LiteralPath (Join-Path $builtPack 'pack.json'))) {
     throw "The mod's build laid out no pack at $builtPack."
 }
 
-# The three mods installed side by side, under the folder names they are committed under: what the shipped
-# scenario's own relative paths resolve against.
+# The three mods installed side by side: what the shipped scenario's own relative paths resolve against. The
+# game and the data mod keep the folder names they are committed under; the C# mod's one built pack goes
+# under the folder the scenario sits in, which is the folder the scenario names its own pack relative to.
 $install = Join-Path $Work 'install'
 Remove-Item -LiteralPath $install -Recurse -Force -ErrorAction SilentlyContinue
 foreach ($pack in @(

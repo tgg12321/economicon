@@ -1,3 +1,3 @@
-**Now:** Fixing 4 problems the final review and the slow checks found
+**Now:** Fixing 4 problems the final review found; the both-mods trail runs again
 **Health:** slowed
-**Updated:** 2026-12-25T21:45:00Z
+**Updated:** 2026-12-25T22:05:00Z
