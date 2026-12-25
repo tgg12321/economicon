@@ -61,7 +61,7 @@
         "The build holds a readme saying how to start it and that an unsigned build warns the player on Windows and on macOS"
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

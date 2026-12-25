@@ -293,3 +293,140 @@ leaks were gone.
 Follow-ups noticed, not done here: the leak scan runs only on the build this PC packs, so the Linux and macOS
 builds T5 adds are read by nobody until that task takes it to CI or packs them here; and `release.json` could
 carry the program a player starts, which `release-start.ps1` is still told by hand (noted at T2 too).
+
+## 2026-12-25 - T4: the licence of everything in the build, and a readme
+
+A download now carries the licence of every library in it and a readme that says how to start it and why the
+system will warn about it. The build gained `licences/` - its own `LICENSE.txt` (the engine's and the game's
+AGPL) and one folder per package, named exactly as the package - and `README.txt`.
+
+Three pieces:
+
+- **A record in the repository.** `quality/licences/` holds one folder per package with that package's
+  licence text verbatim, and a `README.md` saying where each text was taken from. Nine packages reach the
+  idle game's download; the decision record below says why the text has to be on record rather than taken
+  out of the packages at pack time.
+- **The step collects it.** `EconomiconPackLicences` asks the project which packages its publish resolved
+  (`quality/Economicon.PackDependencies.targets`, one target the step injects into that publish and nothing
+  else imports), copies each one's folder into the build, copies the repository's `LICENSE` to
+  `licences/LICENSE.txt`, and refuses the build (`ECON0009`) naming any package with no folder on record.
+  A package named after the system it was built for - `Microsoft.NETCore.App.Runtime.win-x64` - is looked up
+  without that suffix, so one record covers every system's build of it.
+- **The readme.** `EconomiconPackReadme` writes `README.txt` for the system the build is for: how to start
+  it (double-click on Windows, `./<program>` with `chmod +x` elsewhere), what an unsigned build looks like
+  on that system (SmartScreen on Windows, Privacy & Security on macOS, nothing on Linux, which checks
+  nothing), and where the licences are. `EconomiconPackCheck` now names the licence and the readme among the
+  pieces a folder must hold, so a build handed to it without them is refused as one without its runtime is.
+
+Evidence: `pwsh scripts/check.ps1` GREEN in 111.1s (and in 113.5s and 89.3s on two earlier runs of the same
+change). `PackedGameTests` and `ShippedLicencesTests`, 27 tests, all green, including the slow pack. The new
+ones: `ThePackedFolder_HoldsTheLicenceOfTheGameAndTheEngine` (read against the repository's own file, so a
+build cannot ship an older copy), `EveryAssemblyAndNativeLibrary_HasItsLicenceTextInTheBuild`,
+`TheReadme_SaysHowToStartTheGameAndThatWindowsWarnsAboutAnUnsignedBuild`,
+`PackingADependencyWithNoLicenceOnRecord_IsRefusedByName`,
+`TheReadme_SaysHowToStartTheBuildAndWhatTheSystemWarns` over win-x64, osx-arm64 and linux-x64, and five over
+`ShippedLicences` itself: a build missing a package's licence, an empty licence file, the .NET runtime's
+licence gone (which takes the program file with it), and its own licence gone. Each was red first: the
+refusal test failed with the target missing, the readme tests the same, and the coverage tests were written
+against a build with no `licences/` in it at all.
+
+The coverage test is the one that would catch a dependency the step did not see: it reads the build's own
+dependency file, which names every assembly and native library the folder holds and the library each came
+from, while the step reads what the publish resolved. Two sources, and the test is the one a reader can
+check against the folder.
+
+Looked at it myself: packed the game into `tmp` and read the folder. `licences/` holds 12 files in 164 KB -
+the AGPL, the .NET MIT and its third-party notices, MIT for three .NET packages and for NVorbis, Zlib twice
+for FontStashSharp, stb's dual licence for StbTrueTypeNext, and two for `ppy.SDL3-CS` (the bindings' MIT and
+SDL's own Zlib). Read every one of the 12 to be sure each is licence text and not a fetch that went wrong.
+Read `README.txt` in full. Started the folder with the SDK folders taken off `PATH` and `DOTNET_ROOT`
+emptied: "The win-x64 build of version 1.0.0 is 85.9 MB in 260 files" and "It took 2.26 seconds from being
+started to the frame it drew, on direct3d12" (85.8 MB in 247 files at T3, so the licences and the readme are
+13 files and about 140 KB of the download). Did not play the folder through the control API this time:
+nothing in this task touches what the game does once it starts, and T3's run of it stands.
+
+### Decision: where the licence text of a shipped package comes from (T4, 2026-12-25)
+**Options:**
+- **Taken out of the packages at pack time.** Measured here on the nine packages the idle game's download
+  ships: eight of them (`ppy.SDL3-CS`, both FontStashSharp packages, `StbTrueTypeNext`,
+  `Microsoft.Extensions.Logging.Abstractions`, `Microsoft.Extensions.DependencyInjection.Abstractions`,
+  `System.IO.Hashing`, `Microsoft.NETCore.App.Runtime.win-x64`) declare `<license type="expression">` in
+  their nuspec and carry no licence text at all; only `NVorbis` declares `<license type="file">` and ships
+  one. So a step that harvested packages would ship text for one package in nine and would have to hold the
+  SPDX texts itself for the rest - which is the other option, with a harvesting step on top.
+  Worse, it would be wrong where it did work: `ppy.SDL3-CS` declares MIT and ships the SDL native library,
+  whose licence is Zlib and whose text is nowhere in the package (read its file list: nine native builds of
+  SDL, one `.nuspec`, one readme, no licence).
+- **A record in the repository, one folder per package.** The text is in the repository, read in this
+  session from each project's own licence file, and the step copies the folders of the packages a build
+  resolved. A new package with no folder stops the pack by name, which is the acceptance item asking to be
+  told rather than to find out from a player. The cost: a package version that changes its licence needs the
+  record updated by hand, and nothing checks that - the same cost the repository already carries for which
+  packages are approved at all (`quality/Packages.props`).
+**Sources:**
+- <https://learn.microsoft.com/en-us/nuget/reference/nuspec#license>: the `license` element takes
+  `type="expression"` (an SPDX expression) or `type="file"`, and only the file form puts text in the
+  package. Read with the measurement above, which is what settled it.
+- The nine packages' own `.nuspec` files and file lists in the local package folder, read in this session.
+- Each project's own licence file, fetched in this session at the commit its package names where there is
+  one: `ppy/SDL3-CS` `LICENCE` at `442a5a2`, `FontStashSharp/FontStashSharp.Base` `LICENSE.txt` at
+  `55d5212`, `nothings/stb` `LICENSE` (StbTrueTypeNext's README says the port is under stb's own "Unlicense
+  or MIT, at your option" and the repository has no licence file of its own), `libsdl-org/SDL`
+  `LICENSE.txt`, and for the .NET packages the `LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT` of the runtime
+  pack the build ships.
+**Chosen:** the record in the repository. It is the only option that can be right for every package, it is
+the one the acceptance item describes ("a dependency with no licence on record"), and the step's refusal
+makes the gap loud the first time a package is added rather than silent in a download.
+
+### Decision: how the step learns which packages a build ships (T4, 2026-12-25)
+**Options:** all three tried here against the idle game's publish.
+- **The publish's resolved files** (`@(ResolvedFileToPublish)`, read for `%(NuGetPackageId)`). Names every
+  file in the folder and the package it came from, but in a full publish a project reference to a project
+  this repository also ships as a package carries that package's id: the run asked for licence records for
+  `Economicon.Audio`, `Economicon.Core`, `Economicon.Persistence`, `Economicon.Platform`,
+  `Economicon.Reports` and `Economicon.Sim`, which are the repository's own code.
+- **What the publish resolved out of packages** (`@(RuntimeCopyLocalItems)`, `@(NativeCopyLocalItems)` and
+  `@(RuntimePackAsset)`). The same run gave exactly the nine packages and nothing of the repository's own,
+  including `SDL3.dll` under `ppy.SDL3-CS` and the runtime pack under its own name.
+- **The build's dependency file** (`<program>.deps.json`), which says of every library whether it is a
+  `package`, a `project` or the `runtimepack`. True to what shipped, but MSBuild has no JSON reader: a task
+  built by `RoslynCodeTaskFactory` in a file with no SDK cannot reference `System.Text.Json` (tried:
+  `MSB3755`, the reference is resolved against the MSBuild tools folder, where it is not, and the properties
+  that would name the running runtime's folder are empty outside an SDK project).
+**Sources:** the three runs above, their output read in this session; `Microsoft.NET.Publish.targets` of the
+pinned SDK, read for what `ComputeResolvedFilesToPublishList` returns (nothing: it has no `Returns`, which is
+why a nested build of that target came back empty).
+**Chosen:** the package lists, through one target (`EconomiconPackDependencies`) that the step injects into
+the publish with `CustomAfterMicrosoftCommonTargets` - a property only the step sets, so no ordinary build
+imports it and the packing machine stays out of the build (T3's theme). The dependency file is used too, by
+the test rather than the step: `ShippedLicences` reads it, so the two see the build through different eyes
+and a file the step's lists missed is still caught.
+
+Chose a folder per package over a file per package: `ppy.SDL3-CS` ships two things under two licences, so one
+file per package could not have held both.
+
+Chose `README.txt` written per system over one readme naming every system's warning: a Linux build that
+explained SmartScreen would be telling a player about a system they are not on.
+
+Chose to let the check refuse a folder with no licence or readme in it, which renamed
+`CheckingAnEmptyFolder_NamesTheProgramTheRuntimeTheNativeLibraryAndThePacks` to
+`CheckingAnEmptyFolder_NamesEveryPieceThePlayerWouldBeMissing` and added those two pieces to the two other
+tests that write a folder the check accepts: the check is what says whether a folder is a build a player
+could be given, and a build nobody may legally keep is not one.
+
+Notes for review added by this change, each a file `quality/protected-paths.txt` marks `open`:
+`quality/Economicon.Pack.targets` and the new `quality/Economicon.PackDependencies.targets` (the packing step
+and the one target it injects, which is the task), and the 12 files of `quality/licences/` (the licence
+record itself, which is the task). One test renamed, named above, with its reason.
+
+Still watching the red check T3 saw: four runs over exactly this change, three GREEN and one RED whose reason
+was again not captured - its output was read from the tail, which the notes list had pushed the failure off.
+Nothing in the repo changed between that run and the three greens. Next session: capture `check.ps1` to a
+file from the first run, not the fourth.
+
+Follow-ups noticed, not done here: the licence coverage test reads only the build this PC packs, so the Linux
+and macOS builds T5 adds are unread until that task takes it to CI (the same gap T3 left for the leak scan,
+and the same fix); the .NET apphost - the program file, Microsoft's, renamed to the game - is covered by the
+runtime's own MIT text rather than by a record of its own, because the apphost pack's item carries no package
+id to record it under; and a folder packed twice keeps the licence folder of a dependency that has since been
+dropped, which no caller does and the report does not count.
