@@ -1564,3 +1564,19 @@ attempts, with a limit for each stage: opening may cost 6 times as much per widg
 PC under six agents: sound, opening 2 to 4 times over 24 runs and reading 0.2 to 0.9; with every holder looking through the
 whole screen again, opening 7.0 to 8.0 (2 of 2 red); with every nesting check doing so, reading 3.3 to 4.6 (2 of 2 red).
 The limits are the test's own, not goal.md's: its frame budgets are T10's and stay as they are.
+
+## 2026-12-24 - T10: measured on the quiet PC; the opening frame is at its limit, so T10 stays open (orchestrator)
+
+**Conditions.** `main` at `cb31560b`, Release, 23:36 to 23:46, owner away nine hours, no game, every agent paused, 3 % of
+the PC in use, inside the agent job (16 logical processors), Direct3D 12.
+
+`econ bench engine --only engine:screen-open-under-load --json`, three passes:
+
+| | 1 | 2 | 3 | limit |
+|---|---|---|---|---|
+| slowest frame, ms | **13.921** | 12.844 | 11.937 | 13.9 |
+| screen open after the request, ms | 204.8 | 202.9 | 201.9 | 250 |
+
+The opening time is met. The slowest frame is one frame, the one the screen opens on (one hitch, 6.1 MB allocated); the
+others stay under 1.3 ms. One pass in three is over by 0.02 ms, so the budget is not held and no baseline was recorded:
+a first baseline of a scene that fails would be wrong. What is left is making that one frame cheaper.

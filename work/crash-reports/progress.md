@@ -1543,3 +1543,29 @@ file to keep it from being replaced, which stops nothing on Linux or macOS. `Hel
 (there the folder denies write), and the killed run's saves moved to a folder of their own for it.
 `Serving.Patience`, how long a test waits before it calls `econ serve` stuck, went from 5 to 30 seconds, as its
 start-up wait is: one run timed out while this PC was short of memory, and 12 of 12 passed on their own.
+
+## 2026-12-24 - T10, first half measured on the quiet PC; the guard's own frame cost is still open (orchestrator)
+
+**Conditions.** `main` at `cb31560b`, Release, 23:36 to 23:46, owner away nine hours, no game, every agent paused, 3 % of
+the PC in use, inside the agent job (16 logical processors), Direct3D 12. The crash runs came just after, with the agents working again.
+
+**A report within 5 seconds: met.** `SampleScene.Run --capture <png> --reports <folder> --crash <kind>`, three runs each,
+from the report's folder appearing to its last file written, and the whole process from start to exit:
+
+| Thread | Report made, ms | Whole run, ms |
+|---|---|---|
+| frame | 33 / 25 / 32 | 1785 / 1148 / 1151 |
+| simulation | 26 / 26 / 27 | 1147 / 1152 / 1208 |
+| job worker | 30 / 26 / 28 | 1261 / 1224 / 1275 |
+| `econ run --crash` | 23 / 20 / 19 | 316 / 314 / 334 |
+
+A background task's crash is timed by `CrashSmokeTests` alone: the whole run and its report 164 ms. The step nothing can
+interrupt is given up at the limit (5 s, same tests). Every report was whole and read as JSON.
+
+**Per frame: not shown yet.** `econ bench presentation` ran three times on the commit before the goal (`bffb3ed4`) and
+after it (`cb31560b`), in turn. The medians agree within 0.05 ms in every scene; the 99th percentiles of the four `host-*` scenes move
+both ways by up to 0.75 ms a pair (`host-10` higher each time, `host-40` lower each time). But that command installs no
+guard and writes no marker, so it only shows the goal's other changes cost nothing. What T10 asks, the installed guard's own cost,
+needs the same frames timed with and without `CrashGuard.Install` in one program. T10 stays open on that.
+
+The summary's sample command lacked the run's mode (`--window` or `--capture`), without which the program refuses it.

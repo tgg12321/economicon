@@ -8,7 +8,7 @@
 
 **Before you merge:**
 - Decide whether a file holding two sorts of mistake should report both in one go
-- The speed of opening a big screen on your quiet PC is still unmeasured
+- Opening a very big screen can take one frame to its limit; one try in three went over
 
 ## Details
 

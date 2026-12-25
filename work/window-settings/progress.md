@@ -1003,3 +1003,13 @@ The frame-cost test timed all its saving frames and then all its plain ones, so 
 machine in one half read as the cost of a save (33.7 ms at the 99th percentile, against about 1 ms here); the two
 now take turns of 50 frames, for up to three rounds, against the same 13.9 ms. A 35 ms wait put into
 `SaveAnyChange` still turns it red in every round (56.5 ms at the 99th percentile).
+
+## 2026-12-24 - T9: two of the three budgets measured on the quiet PC (orchestrator)
+
+**Conditions.** `main` at `cb31560b`, Release, 23:36 to 23:46, owner away nine hours, no game, every agent paused, 3 % of
+the PC in use, inside the agent job (16 logical processors), Direct3D 12.
+
+- Reading a setting in a frame: 0 bytes, `PlayerSettingsAllocationTests`, 2 of 2 passed.
+- Saving a change on every frame, 1,000 frames a run, three runs: median 0.031 ms in each, 99th percentile 0.136 / 0.110 /
+  0.111 ms, maximum 0.757 / 0.655 / 0.499 ms, against 13.9 ms. Drawing alone read 0.103 ms at the 99th percentile.
+- Changing window mode within 1 second: **not measured**, because nothing times it. T9 stays open on it.

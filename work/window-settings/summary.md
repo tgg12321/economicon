@@ -8,7 +8,7 @@
 
 **Before you merge:**
 - Fullscreen was only tried on Windows; Mac and Linux are untested
-- Three speed numbers still need a quiet PC and are not measured yet
+- How fast fullscreen switches on your PC is not timed yet; the other two are met
 
 ## Details
 
