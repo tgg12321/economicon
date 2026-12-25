@@ -1,0 +1,10 @@
+[
+  // What the inspector calls itself, reworded by the mod. The inspector is a layout file of the tools' own
+  // pack beside the console's, so a data mod reaches its widgets through the very same patch
+  // (work/m5-inspector-profiler/goal.md, Mods).
+  {
+    "type": "engine:widget",
+    "id": "economicon.devtools:inspector-heading",
+    "patch": { "text": "Inspector, restyled by a mod" }
+  }
+]
