@@ -1143,3 +1143,56 @@ Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 1
 with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
 
 `presentation:bind-load`: median 1.045, 1.048, 1.046 ms against 0.5 ms for a frame that takes a publication; 0 bytes. The tick side is met: 0.047 to 0.048 ms with a view against 0.021 to 0.022 without, so 0.026 ms added of 0.5 allowed. **The frame misses, so the task stays open and no baseline is recorded.**
+
+## 2026-12-25 - bind-load: where the time goes, what changed, and what the 0.5 ms covers (branch `goal/speed-scenes`)
+
+**Most of the row is the graphics card, in a frame that draws nothing.** The row times from the frame's start to its
+completion on the GPU. The scene writes a draw list and never draws it (0 draw calls, 0 sprites in its own report),
+and it waits about 25 ms for the next tick between frames, so the card has usually gone idle (`nvidia-smi` read P8,
+210 MHz between most passes). Medians in ms from a throwaway build that stamps each part, on a PC other agents were
+using:
+
+| Part | Time |
+|---|---|
+| Pump, begin the frame, copy the rows out of the publication | 0.04 to 0.12 |
+| Compare the 10,000 rows, take them, report changes | 0.04 to 0.10 |
+| Lay the table out, write the list | 0.014 to 0.04 |
+| Record and submit | 0.08 to 0.31 |
+| **CPU frame, all of the above** | **0.17 to 0.22 when least disturbed** (up to 0.63) |
+| **Waiting for the GPU** | **two states: about 0.83 to 0.92, or about 0.10 to 0.19** |
+
+The slow state is mostly not pixels: with the target cut to 64 by 64 for a test, that wait still measured 0.69 in one
+pass, and 0.04 to 0.15 in the others. That the slow state is the card waking is an inference from the clock readings
+and this test, not something measured directly.
+
+**What changed:** a pass nothing is drawn into is no longer begun. Every frame began four, two state changes of the
+target each in SDL's Direct3D 12 backend (`D3D12_BeginRenderPass`, `D3D12_EndRenderPass`,
+https://github.com/libsdl-org/SDL/blob/release-3.2.x/src/gpu/d3d12/SDL_gpu_d3d12.c), and the scene's also cleared a
+depth buffer. In five alternating pairs the slow wait went from 0.90-0.92 to 0.83-0.85, with two new passes in the
+fast state. Every screen gains, as few draw into all four.
+
+**Against the old build in alternation** (medians in ms, too disturbed to give a size):
+
+| Pairs | Old | New |
+|---|---|---|
+| 5 | 0.843, 1.477, 1.384, 0.640, 0.536 | 1.103, 0.711, 0.764, 0.699, 1.104 |
+| 5 | 0.707, 0.475, 1.411, 0.809, 0.714 | 0.528, 0.422, 0.670, 0.514, 0.698 |
+| 1 | 0.585 | 1.154 |
+
+**It is not shown to meet 0.5 ms, and on a quiet PC I expect it to miss:** about 0.2 of CPU and 0.85 of an idle card
+is about 1 ms. Nothing the binding does can change that; it would take keeping the card awake between frames (power
+spent in every game for a number) or a row that covers something else.
+
+**What the 0.5 ms covers** is not settled by goal.md. *Performance* says "Frame that takes a publication: median
+<= 0.5 ms"; *Approach* argues it only from comparing 640 KB of rows. What each reading would give:
+- the whole frame to its completion on the GPU, as the row is now: about 1 ms expected, over;
+- the frame on the CPU, start to submission: about 0.2, met;
+- the binding alone (compare, take, lay out, list): about 0.06 to 0.14, met.
+
+Nothing was redefined: the row and its budget are as they were, and T9 stays open for the owner's reading.
+
+**The other finished scenes**, old against new, five alternating pairs each, median of medians in ms: text-load 2.74
+to 2.11, typing-load 1.09 to 0.87, drawn-table-load 0.208 to 0.168, mesh-load 1.028 to 1.025, layout-load 0.047 to
+0.046, layout-load-frame 0.080 to 0.093 (pair by pair 0.069/0.066, 0.183/0.167, 0.165/0.153, 0.080/0.093,
+0.060/0.059). frame-load is **undecided**: eleven pairs, 4.50 to 4.63, the new build faster in six and slower in five,
+single passes between 3.9 and 8.2. It needs the quiet PC.

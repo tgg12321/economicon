@@ -41,10 +41,8 @@ internal struct LineInstance
     private byte _blue;
     private byte _alpha;
 
-    /// <summary>The record for one segment of a line of that half-width, cut to those clip edges.</summary>
+    /// <summary>What every segment of a line of that half-width shares, cut to those clip edges.</summary>
     internal static LineInstance Of(
-        Vector2 from,
-        Vector2 to,
         float halfWidth,
         float clipLeft,
         float clipTop,
@@ -52,10 +50,6 @@ internal struct LineInstance
         float clipBottom,
         Rgba tint) => new()
         {
-            _fromX = from.X,
-            _fromY = from.Y,
-            _toX = to.X,
-            _toY = to.Y,
             _clipLeft = clipLeft,
             _clipTop = clipTop,
             _clipRight = clipRight,
@@ -66,4 +60,13 @@ internal struct LineInstance
             _blue = tint.Blue,
             _alpha = tint.Alpha,
         };
+
+    /// <summary>This line's record for its segment between two points.</summary>
+    internal readonly LineInstance Between(Vector2 from, Vector2 to) => this with
+    {
+        _fromX = from.X,
+        _fromY = from.Y,
+        _toX = to.X,
+        _toY = to.Y,
+    };
 }

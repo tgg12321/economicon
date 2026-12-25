@@ -907,3 +907,25 @@ Taken 2026-12-25, 03:15 to 03:32, on the owner's PC (Ryzen 9 9950X3D, Direct3D 1
 with the owner away for 13 hours, every agent paused and the processor 0 to 1% busy before the first pass.
 
 `presentation:widgets-load`: median 1.006, 1.009, 1.006 ms against 1 ms; 99th 1.44, 1.14, 1.38; maximum 1.81, 1.65, 2.58; 0 bytes. **The median misses by under 1%, so the task stays open and no baseline is recorded.**
+
+## 2026-12-25 - widgets-load: where the time went, and what changed (branch `goal/speed-scenes`)
+
+**It was bound by the frame thread.** On the baseline (`76b5f4a3`, Release, 2560x1440, medians, a throwaway build):
+layout, pointer and draw list 0.17 ms, queueing 17,676 glyphs and 4,045 quads 0.75, end of frame 0.12, waiting for a
+frame in flight 0. Draining after every frame, the GPU took 0.13 ms.
+
+| Change | Queueing after it |
+|---|---|
+| (baseline) | 0.75 ms |
+| A run's glyphs go to the renderer together, the size rounded and the page judged once for them | 0.62 to 0.63 |
+| An edge at a whole-number scale is placed without a division; a fractional scale divides as before | 0.54 |
+| A sprite's record is written where it is kept, not built and copied | 0.52 |
+
+Tried and left out: reading the clip once for a run of sprites inside the queue (no gain, and single rectangles got
+slower). Follow-up, not needed for the budget: `UiDrawList.ClipTo` searches every clip of the frame for each widget
+(1,375 searches over 114 clips on average here), which grows with the scroll containers on a screen.
+
+Against the old build in alternation, five pairs on the PC other agents were using, medians in ms: old 1.105,
+1.126, 1.098, 1.167, 1.958; new 0.899, 0.858, 0.845, 0.844, 1.096. **1.13 to 0.86 against 1**, every pair faster, 0
+bytes. Two earlier sets on a busier PC: five pairs 1.13 to 1.49 (the new build ran at 0.82 to 0.85 twice and about
+1.5 three times) and eight pairs 1.53 to 1.22. The quiet-PC number is still to be taken, so T9 stays open.
