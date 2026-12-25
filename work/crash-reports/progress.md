@@ -1395,3 +1395,53 @@ frame a run ends on (a window closed, a client's stop, the frame after a capture
 **Follow-up noticed (not a task).** `JsonLinesLog`'s per-tick line limit and the ring's size are now written
 in both the sample and `GameHostTests.SampleScene`, which copies them so the frame it measures costs what the
 sample's does. A game's own numbers are not the engine's to publish, so they stay copied with a comment.
+
+## 2026-12-25 - T14: an unhandled error in econ's world verbs leaves a report
+
+The four verbs that build and run a world in this process - `run`, `serve`, `sweep`, `diag` - now install the
+same `CrashGuard` a game's host installs, when their command line names a reports folder (`--reports`), and
+dispose it when they end properly. The guard goes in before any world is built, after the failures the verb
+answers itself, so a failure while the content loads leaves a report too; a crash from then on writes the
+report, says where it is and exits 3 (`CrashGuard.ExitCode`, the engine error of design section 9) instead of
+reaching the runtime. `TheCrashGuardOfTheRun` is the one place that installs it and publishes what a report of
+an econ run holds: the tick the run has reached (through `TheTickTheRunReached`, as the sample does), the
+packs it loaded in order and the fingerprint of what they came out as. `call` and `bench` are untouched: one
+runs no world of its own and only asks and prints, and the other has no runs folder on its command line and
+measures its scenarios in a throwaway folder.
+
+`--crash` fails such a run on purpose once its world stands (`FailOnPurpose`), which is the only way to reach
+an error econ does not already answer - every failure its inputs can reach is caught and reported with an exit
+code (decision A17). A crashed serve writes its connection file first and fails carrying its own control
+token, so the token is one a test can read out of the file the dying serve left and look for in the report.
+`ServeCommand` hands that token to `CrashGuard.KeepOutOfReports` for every serve, crash or no crash, which is
+the first caller of it in the repo.
+
+**Evidence.** `scripts/check.ps1` GREEN in 107.8s (build, fast tests, guard scan); no new "Notes for review".
+The four new cases of `EconCrashProcessTests` (Slow, 1s) all pass: a crashed `econ run` leaves one report that
+`econ report list --json` reads back out of the folder the run was given, with the failure as its error and no
+problem reading it; a refused command line leaves no report and still exits 2 with its message; a run that
+ended properly leaves no report at all; and a crashed `econ serve` leaves a report that holds the failure and
+none of the token its connection file holds. That last one was checked against its own revert: handing the
+guard a token one character off fails it with "Expected: no item String containing ..." - so the test catches
+the wiring being dropped, not just the shape of a report.
+
+**Looked at, not only tested.** Crashed `econ run` and `econ sweep` by hand and read what they left with
+`econ report list` and `econ report read --json`: one report folder beside no run folders, `contentFingerprint`
+`0x05754CAC7728ABD8`, tick 0, the machine, and the error with the stack through `FailOnPurpose.Now`. Ran
+`econ diag --reports` with no crash: exit 0 and an empty reports folder, its marker gone. Crashed `econ serve`
+and compared the two by eye: the connection file holds `wtbj9pcEv0dARGnzBVcyek9VZyXCyIccIyPJ4iQWYmU` and the
+report's error message holds `<secret>` in its place.
+
+**Two test changes, with their reason.** `HelpCommandTests` lists the options each verb takes and
+`DiagCommandTests` asserts diag's usage line; both are rewritten because this task adds `--crash` and
+`--reports` to those verbs. Neither was catching anything else.
+
+**A file split the guard asked for.** `src/Economicon.Session/ControlServer.cs` was at 398 of its 400 lines, so
+the nested `ConnectedClient` - one client's stream and the thread that answers it - moved to a file of its own
+as an internal class. Chose moving that over splitting the serve itself: it is the one piece of the file that
+is about a client rather than about serving, and nothing outside the server names it.
+
+**Follow-ups noticed (not tasks).** A peered run (`econ run --peers`) gets the guard but is never told what it
+is, so its report would name no packs and tick 0: peers write no run folder and `RunTheScenarioAsPeers` has no
+run to ask. And the thread a crashed `econ run` reports is "thread 2", because econ's main thread has no name;
+a game's host names its threads, so only econ's reads this way.

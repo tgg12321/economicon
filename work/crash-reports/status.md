@@ -1,3 +1,3 @@
-**Now:** Fixing what the final review found; 3 of 5 done
+**Now:** The engine's own tool now leaves a crash report too; one check left
 **Health:** on-track
-**Updated:** 2026-12-25T00:32:00Z
+**Updated:** 2026-12-25T01:20:55Z

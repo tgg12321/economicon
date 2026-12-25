@@ -333,3 +333,56 @@ is given, because the scan's time goes on writing the pieces out, not on compari
 **To change it later:** `Replacement.TheSame` is the one method, four lines. A name whose case differs
 outside the English alphabet reaches a report's copied log today; it would take a case table or a decode
 step there to keep out.
+
+## A16 (T14, 2026-12-25): Owner review: econ keeps a crash guard only when it is told where reports go
+
+**Question:** Where do the crash reports of `econ run`, `serve`, `sweep` and `diag` go, and is the guard on by
+default?
+
+**Options:**
+- *A folder the command line names (`--reports <folder>`), no folder no guard.* What the visible sample and the
+  crash smoke program already do (`samples/SampleScene.Run/SampleSceneArguments.cs:25`,
+  `src/Economicon.CrashSmoke/Program.cs:127`), so one rule covers every program in the repo. Every existing
+  test of these verbs is untouched and every new test is hermetic, because a test names a folder under the
+  machine's temporary folder.
+- *The per-user folder by default (`ReportsFolder.Default(EngineInfo.Name)`).* The folder `econ report` reads
+  from when it is given none, so a crash would be found with no argument at all. But every in-process test of
+  these verbs - dozens, across test projects that run at the same time - would then write a marker into one
+  machine-wide folder, scan it and run the keep-only-so-many clean-up over it, which is both a flaky test and
+  a folder of the owner's being written to by a test run.
+- *A crash-reports folder inside the runs folder.* Hermetic as well, and tried first: it breaks the invariant
+  that a run leaves exactly one folder under `--runs`, which nine existing tests assert, so it was dropped.
+
+**Chosen:** `--reports <folder>`, and no folder means no guard: the verb then ends exactly as it did before.
+The option is on the four verbs that build and run a world in this process. `econ report list --reports` over
+that same folder reads the reports back, so the folder econ writes into is the one econ reads from.
+
+**To change it later:** one expression in `TheCrashGuardOfTheRun.InstalledFor` and the option's own help line;
+a default would also need every in-process test of these verbs to name a folder of its own.
+
+## A17 (T14, 2026-12-25): Owner review: econ can be asked on its command line to fail on purpose
+
+**Question:** How does a test crash a real `econ run` process, when nothing a command line can hand econ
+reaches an error econ does not already answer?
+
+**Options:**
+- *A `--crash` option on the verbs that run a world.* The engine answers every failure its own inputs can
+  reach: a tick that throws, a module that will not build, a pack with a fault and a save that cannot be read
+  are all caught and reported with an exit code. So a crash has to be asked for. The visible sample took the
+  same option for the same reason (`--crash frame|simulation|job-worker`), and it also gives an agent a way to
+  produce a report and read it back without a game, which is what the goal asks of the reports.
+- *A test mod whose code fails where nothing catches it.* Closer to a real crash, but a module's registration
+  failure is wrapped as a world that cannot be built (`ScenarioRun.Start`) and a tick's failure is caught by
+  the tick loop, so the mod would have to fail on a thread of its own - and a thread in a simulation-tier
+  assembly is what the determinism analyzers refuse. It would need a new mod project, a pack built into the
+  test output and a scenario naming it, for a failure further from econ's own code than the option is.
+- *Leave the guard untested across processes.* Rejected: the whole of this goal is that a crash leaves
+  something behind, and only a real process shows what a dying one writes.
+
+**Chosen:** `--crash`, listed in `econ help` like any other option. A run asked for it fails once its world
+stands, outside every catch of the verb's own, so what ends the process is the guard. A serve writes its
+connection file first and fails carrying its own control token, which stands for an error quoting the request
+it was answering: that is what proves the token is kept out of the report.
+
+**To change it later:** the option, one call in each of the three verbs that take it, and the process tests
+that use it; nothing else reads it.
