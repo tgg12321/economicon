@@ -131,3 +131,9 @@ agree with, and the step is meant to know nothing about a particular game.
 download; a zip inside a zip only makes the owner unpack twice. Linux and macOS do need an archive from the
 step, because neither a zip nor a GitHub artifact carries the executable bit, so the build would arrive
 unrunnable; `.tar.gz` is what carries it. T5 measures and builds that.
+
+Added after reading the diff: nothing proved that packing runs its own check - the four fast tests drive
+`EconomiconPackCheck` directly, so dropping the call to it from `EconomiconPack` would have gone unnoticed.
+`PackingAProjectWithNoEngineAndNoContent_NamesWhatThePlayerWouldBeMissing` packs a one-file program that is
+not a game (no engine beneath it, no content of its own) and asserts the step names the native library and
+the content it is missing; it is slow, and takes 2 s because the program is tiny.

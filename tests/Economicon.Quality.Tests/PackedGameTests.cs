@@ -30,6 +30,20 @@ public class PackedGameTests
     /// <summary>The engine's own native library, under the name the Windows build of it carries.</summary>
     private const string NativeLibrary = "SDL3.dll";
 
+    /// <summary>A program that is not a game: it publishes, and a player can do nothing with it.</summary>
+    private const string AProgram = """
+        // SPDX-License-Identifier: AGPL-3.0-only
+
+        namespace NotAGame;
+
+        /// <summary>A program, so the publish leaves something a player could in principle start.</summary>
+        public static class Fixture
+        {
+            public static int Main() => 0;
+        }
+
+        """;
+
     // A publish of the whole game takes about 25 s warm; five minutes means something is stuck.
     private static readonly TimeSpan PackTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(5));
 
@@ -157,6 +171,30 @@ public class PackedGameTests
         Assert.That(packed.Output, Does.Contain("android-arm64"));
     }
 
+    /// <summary>
+    /// Packing is the check as well as the publish: a project that is not a game - no engine beneath it and
+    /// no content of its own - publishes perfectly well and leaves a folder no player could play, so the step
+    /// itself has to say what is missing.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public async Task PackingAProjectWithNoEngineAndNoContent_NamesWhatThePlayerWouldBeMissing()
+    {
+        using var project = ScratchFolder.Create();
+        using var folder = ScratchFolder.Create();
+        var file = FixtureProject.Write(
+            project, simTier: null, AProgram, referencesCore: false, executable: true);
+
+        var packed = await PackAsync(folder.Root, Windows, PackTimeout, file);
+
+        Assert.That(packed.ExitCode, Is.Not.Zero, packed.Output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(packed.Output, Does.Contain(NativeLibrary));
+            Assert.That(packed.Output, Does.Contain("pack.json"));
+        });
+    }
+
     /// <summary>A step given no game project says so, rather than publishing nothing and reporting success.</summary>
     [Test]
     public async Task PackingWithNoGameProject_IsRefused()
@@ -179,13 +217,14 @@ public class PackedGameTests
         [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/'))];
 
-    private static Task<CommandResult> PackAsync(string folder, string system, TimeSpan timeout) =>
+    private static Task<CommandResult> PackAsync(
+        string folder, string system, TimeSpan timeout, string? project = null) =>
         Command.RunAsync(
             Worktree.Root,
             timeout,
             "dotnet",
             ["msbuild", PackTargets, "--nologo", "-verbosity:quiet",
-             $"-p:EconomiconPackProject={TheGameProject}", $"-p:EconomiconPackSystem={system}",
+             $"-p:EconomiconPackProject={project ?? TheGameProject}", $"-p:EconomiconPackSystem={system}",
              $"-p:EconomiconPackFolder={folder}"]);
 
     private static Task<CommandResult> CheckAsync(
