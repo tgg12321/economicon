@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
 using System.Numerics;
@@ -415,24 +415,31 @@ public class FrameReportTests
     [Category("Slow")]
     public void EndFrame_WhenTheFrameBeforeItWasLongAgo_CountsTheWholeIntervalBetweenThemAsTheFrameTime()
     {
+        var beforeTheFirstTwoFrames = Stopwatch.GetTimestamp();
         FrameOfSpritesInEveryDrawingPass();
+        _renderer.WaitForSubmittedFrames();
         var unhurried = CompletedSpriteTime();
-        var waitStarted = Stopwatch.GetTimestamp();
-        SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(waitStarted) >= Delay);
+        var theFirstTwoFrames = Stopwatch.GetElapsedTime(beforeTheFirstTwoFrames);
+        var idleStarted = Stopwatch.GetTimestamp();
+        SpinWait.SpinUntil(() => Stopwatch.GetElapsedTime(idleStarted) >= Delay);
 
+        var beforeTheLastTwoFrames = Stopwatch.GetTimestamp();
         var delayed = CompletedSpriteTime();
         var after = CompletedSpriteTime();
+        var theLastTwoFrames = Stopwatch.GetElapsedTime(beforeTheLastTwoFrames);
 
         // A frame time is the interval between the GPU finishing one frame and finishing the next, so a frame
-        // thread that idled reports the whole idle; a submit-to-finish duration would not. The frames either
-        // side of it are back to their own pace, so the interval is not a running total. Only the delayed
-        // frame is held to a wall-clock figure, and load can only push that one further up; the other two are
-        // compared with it rather than with the clock.
+        // thread that idled reports the whole idle; a submit-to-finish duration would not. It is that one
+        // interval and nothing carried forward, so each of the other two reports fits inside the span this
+        // test itself drove its frames in, and neither span holds any idling: a running total would put the
+        // quarter second into the frame after the delayed one as well. Only the deliberate idle is held to the
+        // clock, and load can only make that one longer; every other figure here is a span this test measured
+        // around the frames it drove, which load lifts together with the report inside it.
         Assert.Multiple(() =>
         {
             Assert.That(delayed, Is.GreaterThanOrEqualTo(Delay));
-            Assert.That(unhurried, Is.LessThan(delayed));
-            Assert.That(after, Is.LessThan(delayed));
+            Assert.That(unhurried, Is.LessThanOrEqualTo(theFirstTwoFrames));
+            Assert.That(after, Is.LessThanOrEqualTo(theLastTwoFrames));
         });
     }
 

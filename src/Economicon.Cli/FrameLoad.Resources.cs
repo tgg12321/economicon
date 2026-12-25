@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 using Economicon.Render;
@@ -49,6 +49,12 @@ internal sealed partial class FrameLoad
 
     /// <summary>Measured frames drawn while the refilled atlas's glyphs were still coming back.</summary>
     internal int FramesWhileTheGlyphsCameBack => _framesWhileTheGlyphsCameBack;
+
+    /// <summary>
+    /// Whether a measured frame has drawn the readouts with the atlas whole: false from the refill until its
+    /// glyphs are back, which is what the readouts' own counts in the report are taken from.
+    /// </summary>
+    internal bool AMeasuredFrameHasSeenTheWholeAtlas => _leastGlyphsDrawn != int.MaxValue;
 
     /// <summary>The fonts the glyph thread has read, which is three once the one read while drawing is in.</summary>
     internal int FontsRead => Volatile.Read(ref _fontsRead);

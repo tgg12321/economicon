@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
 using Economicon.Core;
@@ -16,6 +16,10 @@ public partial class GameHostTests
     private static readonly Rgba Window = new(10, 20, 30, 255);
     private static readonly Rgba Backdrop = new(60, 70, 80, 255);
     private static readonly Rgba Red = new(255, 0, 0, 255);
+
+    // Long enough that no load makes a capture late, short enough that a capture that will never finish fails
+    // the test instead of hanging the gate.
+    private static readonly TimeSpan ACaptureThatHasStopped = TimeSpan.FromSeconds(30);
 
     private string _pictures = null!;
 
@@ -63,18 +67,34 @@ public partial class GameHostTests
         var shown = host.NextFrame(Window).SubmittedFrame;
 
         var file = Path.Combine(_pictures, "panel.png");
-        var written = new ManualResetEventSlim();
+        using var tellingItsCaller = new ManualResetEventSlim();
+        using var letItFinish = new ManualResetEventSlim();
         var taken = default(CapturedFrame);
         var started = host.TryCaptureView(
-            Panel, 6, 3, Backdrop, file, picture => { taken = picture; written.Set(); },
+            Panel, 6, 3, Backdrop, file,
+            picture =>
+            {
+                taken = picture;
+                tellingItsCaller.Set();
+                letItFinish.Wait(ACaptureThatHasStopped);
+            },
             out var frame, out var shownTick);
+
+        // A capture tells its caller while it still holds its slot, so a capture held inside that call is one
+        // certainly still in flight: left to itself, a picture of eighteen pixels is written and done before
+        // the next statement here runs, and then the second capture is served instead of refused and the view
+        // draws for it (progress.md, T18). The host says when the files are there; the clock would say when
+        // this PC got round to them.
+        var told = tellingItsCaller.Wait(ACaptureThatHasStopped);
         var second = host.TryCaptureView(Panel, 6, 3, Backdrop, file, _ => { }, out _, out _);
-        Assert.That(written.Wait(5000), Is.True, "the capture was written");
+        letItFinish.Set();
+        host.WaitForEveryPicture();
         var picture = new PngDecoder().Read(File.ReadAllBytes(file), file);
         host.NextFrame(Window);
         Assert.Multiple(() =>
         {
             Assert.That(started, Is.True);
+            Assert.That(told, Is.True, "the capture told its caller");
             Assert.That(second, Is.False, "a second capture while the first is in flight");
             Assert.That(taken.Failure, Is.Null);
             Assert.That(shownTick, Is.EqualTo(7));

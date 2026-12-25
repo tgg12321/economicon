@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -43,15 +44,53 @@ public class EconProcessTests
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
-        // The job threads are the one fact about the machine in the line: the process started here may use
-        // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
-        // when*, "Visible").
-        var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
+        var assemblies = """
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"econ","tier":null}],
+            """;
+        // The two facts about the machine are read off the line the process printed and not off this one: a
+        // process started here is not always given the processors this one has (inside the agent job the test
+        // host is held to a set of them and the econ it starts was not), so what is held here is the rule
+        // between them - the logical processors less one - on the count the run itself was given
+        // (work/m1-jobs/goal.md, *Done when*, "Visible"; progress.md, T18).
+        var processors = ProcessorsThisRunCounted(econ.StandardOutput);
+        var machine = $$"""
+            "logicalProcessors":{{processors}},"jobThreads":{{Cli.JobThreads.DefaultFor(processors)}}}
             """;
         // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
         // between the JIT and the native build.
-        Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + assemblies + "\n", "")));
+        Assert.Multiple(() =>
+        {
+            Assert.That(processors, Is.Positive);
+            Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + assemblies + machine + "\n", "")));
+        });
+    }
+
+    // The processors a run may use decide its job threads, and a run is told how many it has: the runtime
+    // reads DOTNET_PROCESSOR_COUNT as the count it may use, however many the machine holds
+    // (https://learn.microsoft.com/en-us/dotnet/core/runtime-config/threading). So the rule above is held to
+    // a number neither this machine nor its load can move, which is what fails if the line is ever read as
+    // the count of the process that started it.
+    [Test]
+    public async Task InfoJson_OfARunGivenFourProcessors_SaysFourOfThemAndThreeJobThreads()
+    {
+        var econ = await RunEconGivenProcessorsAsync(FourProcessors, "info", "--json");
+
+        Assert.That(
+            econ.StandardOutput,
+            Does.Contain("""
+                "logicalProcessors":4,"jobThreads":3}
+                """));
+    }
+
+    // The count a run of this test's own is given, small enough that no machine in the gate has fewer.
+    private const int FourProcessors = 4;
+
+    // What the one JSON line says the run counted, which is the one number in it this machine cannot be
+    // asked for.
+    private static int ProcessorsThisRunCounted(string standardOutput)
+    {
+        using var line = JsonDocument.Parse(standardOutput);
+        return line.RootElement.GetProperty("logicalProcessors").GetInt32();
     }
 
     // Two processes, each writing its own file: the comparison CI makes between four machines means nothing
@@ -192,6 +231,15 @@ public class EconProcessTests
     // global .NET install, not for the dotnet on the path.
     private static Task<CommandResult> RunEconInAsync(string workingDirectory, params string[] arguments) =>
         Command.RunAsync(workingDirectory, RunTimeout, "dotnet", [Econ, .. arguments]);
+
+    // As above, with the processors the run may use fixed rather than taken from this machine.
+    private static Task<CommandResult> RunEconGivenProcessorsAsync(int processors, params string[] arguments) =>
+        Command.RunWithAsync(
+            AppContext.BaseDirectory,
+            RunTimeout,
+            ("DOTNET_PROCESSOR_COUNT", processors.ToString(CultureInfo.InvariantCulture)),
+            "dotnet",
+            [Econ, .. arguments]);
 
     // A serve writes the connection file once its world stands, so the file is the world being served.
     private static async Task<string> TheServedRunFolderIn(string runs)

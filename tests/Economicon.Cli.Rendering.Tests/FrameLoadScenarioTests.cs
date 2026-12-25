@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
 using Economicon.Core;
@@ -85,7 +85,16 @@ public class FrameLoadScenarioTests
         };
         var run = load.Start(TimeProvider.System);
 
-        DriveFrames(run, WarmupDrivenByHand + MeasuredFramesDrivenByHand);
+        // The resource work is asked for on the first measured frame, and the refill it starts empties the
+        // atlas: until its glyphs are back the readouts' own counts are the refill's and not the screen's
+        // (FrameLoad.Frames), so the frames here run on until a measured frame has drawn the whole atlas
+        // again. The count the refill is allowed is the bound; how many frames it really takes is the glyph
+        // thread's against a frame loop driven by hand, which a busy PC moves (progress.md, T18).
+        var frames = DriveFramesUntil(
+            run,
+            WarmupDrivenByHand + MeasuredFramesDrivenByHand + FrameLoad.MostFramesARefillMayCost,
+            () => load.MeasuredFrames >= MeasuredFramesDrivenByHand
+                && load.AMeasuredFrameHasSeenTheWholeAtlas);
 
         using var json = JsonDocument.Parse(load.Report());
         var report = json.RootElement;
@@ -101,7 +110,7 @@ public class FrameLoadScenarioTests
             Assert.That(report.GetProperty("targetHeight").GetInt32(), Is.EqualTo(FrameLoad.SceneHeight));
             Assert.That(
                 report.GetProperty("measuredFrames").GetInt32(),
-                Is.EqualTo(MeasuredFramesDrivenByHand));
+                Is.EqualTo(frames - WarmupDrivenByHand));
             Assert.That(drawn.GetProperty("movingSprites").GetInt32(), Is.EqualTo(FrameLoad.SceneSprites));
             Assert.That(drawn.GetProperty("figures").GetInt32(), Is.EqualTo(SampleSceneModule.DefaultFigures));
             Assert.That(drawn.GetProperty("meshInstances").GetInt32(), Is.EqualTo(FrameLoad.MeshInstancesAFrame));
@@ -144,7 +153,7 @@ public class FrameLoadScenarioTests
         // What the scene cost before it measured anything, in the log of whichever machine ran it: these are
         // full-size frames, and on a machine with no GPU they are what the test spends its time on.
         TestContext.Out.WriteLine(FormattableString.Invariant(
-            $"{PresentationSuite.FrameLoadName}: ready after {load.SetupFrames} setup frames, then {MeasuredFramesDrivenByHand} measured"));
+            $"{PresentationSuite.FrameLoadName}: ready after {load.SetupFrames} setup frames, then {frames - WarmupDrivenByHand} measured, {load.FramesWhileTheGlyphsCameBack} of them while the refill's glyphs came back"));
     }
 
     /// <summary>
@@ -209,6 +218,11 @@ public class FrameLoadScenarioTests
                 Is.Zero);
             Assert.That(load.Faults(), Is.Empty);
         });
+
+        // What the resource work cost in frames on whichever machine ran it, so a run that came close to the
+        // frames a refill is allowed says so before it goes over them.
+        TestContext.Out.WriteLine(FormattableString.Invariant(
+            $"{PresentationSuite.FrameLoadName}: {frames} frames, {load.FramesWhileTheArtArrived} while the art arrived, {load.FramesWhileTheGlyphsCameBack} of at most {FrameLoad.MostFramesARefillMayCost} while the refill's glyphs came back"));
     }
 
     /// <summary>

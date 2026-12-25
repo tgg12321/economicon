@@ -31,6 +31,18 @@ internal sealed class RunningCommand : IDisposable
         return new RunningCommand(process, $"{program} {string.Join(' ', arguments)}");
     }
 
+    /// <summary>As <see cref="Start"/>, with one more environment variable set for the program.</summary>
+    public static RunningCommand StartWith(
+        string workingDirectory, (string Name, string Value) environmentVariable, string program,
+        params string[] arguments)
+    {
+        var startInfo = StartInfoFor(workingDirectory, program, arguments);
+        startInfo.Environment[environmentVariable.Name] = environmentVariable.Value;
+        var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"{program} did not start.");
+        return new RunningCommand(process, $"{program} {string.Join(' ', arguments)}");
+    }
+
     public async Task<CommandResult> WaitAsync(TimeSpan timeout)
     {
         try
