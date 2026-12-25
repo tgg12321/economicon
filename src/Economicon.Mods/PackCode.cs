@@ -163,6 +163,46 @@ public sealed class PackCode
         return new PackModuleDeclaration(modules, null);
     }
 
+    /// <summary>
+    /// Reads what <paramref name="loaded"/> declares its screens are, and gives back a way to make each.
+    /// The presentation half of <see cref="Declared"/>: only a host that draws ever calls it, because a
+    /// headless run loads no presentation assembly at all.
+    /// </summary>
+    /// <param name="loaded">An assembly this loader loaded, which must be one that loaded without a fault.</param>
+    /// <exception cref="ArgumentException"><paramref name="loaded"/> was refused and declares nothing.</exception>
+    public PackScreensDeclaration DeclaredScreens(PackAssemblyResult loaded)
+    {
+        if (loaded.Assembly is not { } assembly)
+        {
+            throw new ArgumentException(
+                "an assembly that was refused declares nothing; read its Error instead",
+                nameof(loaded));
+        }
+
+        var declared = assembly.GetCustomAttribute<DeclaredScreensAttribute>()?.Screens ?? [];
+        if (declared.Count == 0)
+        {
+            return DeclaresScreens(
+                loaded.Path,
+                ContentErrorKind.AssemblyDeclaresNoScreens,
+                "this assembly declares no screens, so loading it would draw nothing; declare the screens it "
+                    + "brings with [assembly: DeclaredScreens(typeof(YourScreens))]");
+        }
+
+        if (WhatCannotBeScreens(declared) is { } unusable)
+        {
+            return DeclaresScreens(loaded.Path, ContentErrorKind.DeclaredScreensUnusable, unusable);
+        }
+
+        var screens = new DeclaredScreens[declared.Count];
+        for (var i = 0; i < declared.Count; i++)
+        {
+            screens[i] = new DeclaredScreens(declared[i].FullName ?? declared[i].Name, ScreenMakerOf(declared[i]));
+        }
+
+        return new PackScreensDeclaration(screens, null);
+    }
+
     // Every fault in one message rather than one load per fault: a modder who declared two wrong types sees
     // both at once. The declared types are the only ones ever looked at; nothing enumerates the assembly.
     private static string? WhatCannotBeAModule(IReadOnlyList<Type> declared)
@@ -212,10 +252,57 @@ public sealed class PackCode
     private static Func<IModule> MakerOf(Type type) =>
         () => (IModule)Activator.CreateInstance(type)!;
 
+    // The same reading as WhatCannotBeAModule, against the interface a mod's presentation side implements.
+    private static string? WhatCannotBeScreens(IReadOnlyList<Type> declared)
+    {
+        List<string>? faults = null;
+        for (var i = 0; i < declared.Count; i++)
+        {
+            var fault = declared[i] is { } type
+                ? ScreensFaultOf(type)
+                : "the type at position " + (i + 1).ToString(CultureInfo.InvariantCulture)
+                    + " of the declaration is missing";
+            if (fault is not null)
+            {
+                (faults ??= []).Add(fault);
+            }
+        }
+
+        return faults is null ? null : string.Join("; ", faults);
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2070:UnrecognizedReflectionPattern",
+        Justification = "Same as FaultOf above: the type is declared by an assembly loaded at run time from a "
+            + "pack, so no trimmer ever saw it.")]
+    private static string? ScreensFaultOf(Type type)
+    {
+        if (!typeof(IPackScreens).IsAssignableFrom(type) || type.IsAbstract)
+        {
+            return $"{type.FullName} is not screens of a pack";
+        }
+
+        return type.GetConstructor(Type.EmptyTypes) is null
+            ? $"{type.FullName} cannot be made without arguments"
+            : null;
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2067:UnrecognizedReflectionPattern",
+        Justification = "Same as MakerOf above: the declared type comes from a pack's assembly, outside any "
+            + "trimmer's view.")]
+    private static Func<IPackScreens> ScreenMakerOf(Type type) =>
+        () => (IPackScreens)Activator.CreateInstance(type)!;
+
     private PackAssemblyResult Refused(string path, ContentErrorKind kind, string message) =>
         new(path, null, default, null, Fault(path, kind, message));
 
     private PackModuleDeclaration Declares(string path, ContentErrorKind kind, string message) =>
+        new([], Fault(path, kind, message));
+
+    private PackScreensDeclaration DeclaresScreens(string path, ContentErrorKind kind, string message) =>
         new([], Fault(path, kind, message));
 
     private ContentError Fault(string path, ContentErrorKind kind, string message)

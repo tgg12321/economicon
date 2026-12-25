@@ -32,6 +32,10 @@ public class PresentationArchitectureTests
     // game's (work/m7-idle-game/progress.md, T1) are held to them too: the reader's side a game writes and the
     // program that composes it are the shape a real game ships in, so what the engine forbids itself is
     // forbidden there as well.
+    // testmods/TestMod.BadScreens and testmods/TestMod.ScreensThrow are deliberately not here. They are
+    // presentation assemblies, but they exist only to be refused by the loader, and the rules below read an
+    // assembly the test project loaded by name: referencing them would put them in the default context,
+    // which is the very thing Economicon.Mods.Tests keeps every stand-in mod out of.
     private static readonly string[] PresentationProjects =
     [
         "src/Economicon.Platform",

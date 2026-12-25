@@ -9,6 +9,13 @@
     <!-- The modules a loaded assembly declares are IModule, and the declaration itself is Sim's attribute:
          what the loader hands back is the engine's own module API, not a shape of the loader's own. -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- The presentation half of what a pack carries: the screens a pack's presentation assembly declares
+         (IPackScreens) register a view model and hand back the bindings of a screen built from a layout file,
+         which are types of the interface library. The loader is the one place that may name both halves - no
+         engine presentation project may reach the simulation at all
+         (Economicon.Quality.Tests.PresentationArchitectureTests) - so the contract between a game and a mod's
+         screens lives here. Nothing headless references this project. -->
+    <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The host-cannot-load-code decision is the seam the native-build test drives: a test must be able to

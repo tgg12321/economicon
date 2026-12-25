@@ -104,6 +104,10 @@ public sealed record ContentError
         "field-the-widget-kind-has-not",
         "style-class-nothing-styles",
         "text-nothing-words",
+        "assembly-declares-no-screens",
+        "declared-screens-unusable",
+        "screens-threw-when-made",
+        "screens-id-outside-its-pack",
     ];
 
     // Indexed by ContentStage, for the same reason: by the stage's value, which is not the order the stages

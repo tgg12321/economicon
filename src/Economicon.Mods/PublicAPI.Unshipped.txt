@@ -35,6 +35,18 @@ Economicon.Mods.DeclaredModule.Name.get -> string!
 Economicon.Mods.DeclaredModule.Name.init -> void
 Economicon.Mods.DeclaredModule.New.get -> System.Func<Economicon.Sim.IModule!>!
 Economicon.Mods.DeclaredModule.New.init -> void
+Economicon.Mods.DeclaredScreens
+Economicon.Mods.DeclaredScreens.DeclaredScreens() -> void
+Economicon.Mods.DeclaredScreens.DeclaredScreens(string! Name, System.Func<Economicon.Mods.IPackScreens!>! New) -> void
+Economicon.Mods.DeclaredScreens.Deconstruct(out string! Name, out System.Func<Economicon.Mods.IPackScreens!>! New) -> void
+Economicon.Mods.DeclaredScreens.Equals(Economicon.Mods.DeclaredScreens other) -> bool
+Economicon.Mods.DeclaredScreens.Name.get -> string!
+Economicon.Mods.DeclaredScreens.Name.init -> void
+Economicon.Mods.DeclaredScreens.New.get -> System.Func<Economicon.Mods.IPackScreens!>!
+Economicon.Mods.DeclaredScreens.New.init -> void
+Economicon.Mods.DeclaredScreensAttribute
+Economicon.Mods.DeclaredScreensAttribute.DeclaredScreensAttribute(params System.Type![]! screens) -> void
+Economicon.Mods.DeclaredScreensAttribute.Screens.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Economicon.Mods.HashedAssembly
 Economicon.Mods.HashedAssembly.Deconstruct(out string! Path, out ulong Hash) -> void
 Economicon.Mods.HashedAssembly.Equals(Economicon.Mods.HashedAssembly other) -> bool
@@ -44,6 +56,12 @@ Economicon.Mods.HashedAssembly.HashedAssembly() -> void
 Economicon.Mods.HashedAssembly.HashedAssembly(string! Path, ulong Hash) -> void
 Economicon.Mods.HashedAssembly.Path.get -> string!
 Economicon.Mods.HashedAssembly.Path.init -> void
+Economicon.Mods.IPackScreens
+Economicon.Mods.IPackScreens.Bindings(Economicon.UI.TextLibrary! texts) -> Economicon.UI.ScreenBindings!
+Economicon.Mods.IPackScreens.Id.get -> Economicon.Core.NamespacedId
+Economicon.Mods.IPackScreens.Register(Economicon.UI.ViewModelTypes! views) -> void
+Economicon.Mods.IPackScreens.Subscribe(Economicon.Sim.World! world) -> void
+Economicon.Mods.IPackScreens.TakeTheNewest() -> void
 Economicon.Mods.LoadedCode
 Economicon.Mods.LoadedCode.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.Mods.LoadedCode.Fingerprinted.get -> System.Collections.Immutable.ImmutableArray<Economicon.Sim.FingerprintedCode>
@@ -67,6 +85,7 @@ Economicon.Mods.PackAssemblyResult.Tier.get -> Economicon.Core.SimTier?
 Economicon.Mods.PackAssemblyResult.Tier.init -> void
 Economicon.Mods.PackCode
 Economicon.Mods.PackCode.Declared(Economicon.Mods.PackAssemblyResult loaded) -> Economicon.Mods.PackModuleDeclaration
+Economicon.Mods.PackCode.DeclaredScreens(Economicon.Mods.PackAssemblyResult loaded) -> Economicon.Mods.PackScreensDeclaration
 Economicon.Mods.PackCode.Load(string! path, Economicon.Content.PackAssemblyRuns runs = Economicon.Content.PackAssemblyRuns.Simulation) -> Economicon.Mods.PackAssemblyResult
 Economicon.Mods.PackCode.PackCode(Economicon.Content.ContentPack! pack) -> void
 Economicon.Mods.PackModule
@@ -94,19 +113,37 @@ Economicon.Mods.PackModules
 Economicon.Mods.PackModules.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.Mods.PackModules.Modules.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.PackModule>
 Economicon.Mods.PackModules.Ok.get -> bool
+Economicon.Mods.PackScreens
+Economicon.Mods.PackScreens.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Mods.PackScreens.Ok.get -> bool
+Economicon.Mods.PackScreens.Screens.get -> System.Collections.Immutable.ImmutableArray<Economicon.Mods.IPackScreens!>
+Economicon.Mods.PackScreensDeclaration
+Economicon.Mods.PackScreensDeclaration.Deconstruct(out System.Collections.Generic.IReadOnlyList<Economicon.Mods.DeclaredScreens>! Screens, out Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackScreensDeclaration.Equals(Economicon.Mods.PackScreensDeclaration other) -> bool
+Economicon.Mods.PackScreensDeclaration.Error.get -> Economicon.Content.ContentError?
+Economicon.Mods.PackScreensDeclaration.Error.init -> void
+Economicon.Mods.PackScreensDeclaration.Ok.get -> bool
+Economicon.Mods.PackScreensDeclaration.PackScreensDeclaration() -> void
+Economicon.Mods.PackScreensDeclaration.PackScreensDeclaration(System.Collections.Generic.IReadOnlyList<Economicon.Mods.DeclaredScreens>! Screens, Economicon.Content.ContentError? Error) -> void
+Economicon.Mods.PackScreensDeclaration.Screens.get -> System.Collections.Generic.IReadOnlyList<Economicon.Mods.DeclaredScreens>!
+Economicon.Mods.PackScreensDeclaration.Screens.init -> void
 override Economicon.Mods.CodeAssembly.GetHashCode() -> int
 override Economicon.Mods.CodePack.GetHashCode() -> int
 override Economicon.Mods.DeclaredModule.GetHashCode() -> int
+override Economicon.Mods.DeclaredScreens.GetHashCode() -> int
 override Economicon.Mods.HashedAssembly.GetHashCode() -> int
 override Economicon.Mods.PackAssemblyResult.GetHashCode() -> int
 override Economicon.Mods.PackModule.GetHashCode() -> int
 override Economicon.Mods.PackModuleDeclaration.GetHashCode() -> int
+override Economicon.Mods.PackScreensDeclaration.GetHashCode() -> int
 static Economicon.Mods.CodeAssembly.operator !=(Economicon.Mods.CodeAssembly left, Economicon.Mods.CodeAssembly right) -> bool
 static Economicon.Mods.CodeAssembly.operator ==(Economicon.Mods.CodeAssembly left, Economicon.Mods.CodeAssembly right) -> bool
 static Economicon.Mods.CodePack.operator !=(Economicon.Mods.CodePack left, Economicon.Mods.CodePack right) -> bool
 static Economicon.Mods.CodePack.operator ==(Economicon.Mods.CodePack left, Economicon.Mods.CodePack right) -> bool
 static Economicon.Mods.DeclaredModule.operator !=(Economicon.Mods.DeclaredModule left, Economicon.Mods.DeclaredModule right) -> bool
 static Economicon.Mods.DeclaredModule.operator ==(Economicon.Mods.DeclaredModule left, Economicon.Mods.DeclaredModule right) -> bool
+static Economicon.Mods.DeclaredScreens.operator !=(Economicon.Mods.DeclaredScreens left, Economicon.Mods.DeclaredScreens right) -> bool
+static Economicon.Mods.DeclaredScreens.operator ==(Economicon.Mods.DeclaredScreens left, Economicon.Mods.DeclaredScreens right) -> bool
 static Economicon.Mods.HashedAssembly.operator !=(Economicon.Mods.HashedAssembly left, Economicon.Mods.HashedAssembly right) -> bool
 static Economicon.Mods.HashedAssembly.operator ==(Economicon.Mods.HashedAssembly left, Economicon.Mods.HashedAssembly right) -> bool
 static Economicon.Mods.LoadedCode.Of(Economicon.Content.PackSet! packs, System.Collections.Immutable.ImmutableArray<string!> without = default(System.Collections.Immutable.ImmutableArray<string!>), bool draws = false) -> Economicon.Mods.LoadedCode!
@@ -117,12 +154,17 @@ static Economicon.Mods.PackModule.operator ==(Economicon.Mods.PackModule left, E
 static Economicon.Mods.PackModuleDeclaration.operator !=(Economicon.Mods.PackModuleDeclaration left, Economicon.Mods.PackModuleDeclaration right) -> bool
 static Economicon.Mods.PackModuleDeclaration.operator ==(Economicon.Mods.PackModuleDeclaration left, Economicon.Mods.PackModuleDeclaration right) -> bool
 static Economicon.Mods.PackModules.Of(Economicon.Mods.LoadedCode! code) -> Economicon.Mods.PackModules!
+static Economicon.Mods.PackScreens.Of(Economicon.Mods.LoadedCode! code) -> Economicon.Mods.PackScreens!
+static Economicon.Mods.PackScreensDeclaration.operator !=(Economicon.Mods.PackScreensDeclaration left, Economicon.Mods.PackScreensDeclaration right) -> bool
+static Economicon.Mods.PackScreensDeclaration.operator ==(Economicon.Mods.PackScreensDeclaration left, Economicon.Mods.PackScreensDeclaration right) -> bool
 ~override Economicon.Mods.CodeAssembly.Equals(object obj) -> bool
 ~override Economicon.Mods.CodeAssembly.ToString() -> string
 ~override Economicon.Mods.CodePack.Equals(object obj) -> bool
 ~override Economicon.Mods.CodePack.ToString() -> string
 ~override Economicon.Mods.DeclaredModule.Equals(object obj) -> bool
 ~override Economicon.Mods.DeclaredModule.ToString() -> string
+~override Economicon.Mods.DeclaredScreens.Equals(object obj) -> bool
+~override Economicon.Mods.DeclaredScreens.ToString() -> string
 ~override Economicon.Mods.HashedAssembly.Equals(object obj) -> bool
 ~override Economicon.Mods.HashedAssembly.ToString() -> string
 ~override Economicon.Mods.PackAssemblyResult.Equals(object obj) -> bool
@@ -131,3 +173,5 @@ static Economicon.Mods.PackModules.Of(Economicon.Mods.LoadedCode! code) -> Econo
 ~override Economicon.Mods.PackModule.ToString() -> string
 ~override Economicon.Mods.PackModuleDeclaration.Equals(object obj) -> bool
 ~override Economicon.Mods.PackModuleDeclaration.ToString() -> string
+~override Economicon.Mods.PackScreensDeclaration.Equals(object obj) -> bool
+~override Economicon.Mods.PackScreensDeclaration.ToString() -> string

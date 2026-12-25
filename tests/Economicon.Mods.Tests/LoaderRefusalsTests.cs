@@ -102,6 +102,26 @@ public sealed partial class LoaderRefusalsTests
         yield return Refusal(
             ContentErrorKind.CodeNeedsAMissingMember,
             folder => TheRefusalOf(TheWithdrawnMembersPack(folder)));
+
+        yield return Refusal(
+            ContentErrorKind.AssemblyDeclaresNoScreens,
+            folder => TheScreensRefusalOf(
+                CodePackAt(folder, "testnodeclaration", [(NoDeclaration, PackAssemblyRuns.Presentation)])));
+
+        yield return Refusal(
+            ContentErrorKind.DeclaredScreensUnusable,
+            folder => TheScreensRefusalOf(
+                CodePackAt(folder, "testbadscreens", [(BadScreens, PackAssemblyRuns.Presentation)])));
+
+        yield return Refusal(
+            ContentErrorKind.ScreensThrewWhenMade,
+            folder => TheScreensRefusalOf(
+                CodePackAt(folder, "testscreensthrow", [(ScreensThatThrow, PackAssemblyRuns.Presentation)])));
+
+        yield return Refusal(
+            ContentErrorKind.ScreensIdOutsideItsPack,
+            folder => TheScreensRefusalOf(
+                CodePackAt(folder, "elsewhere", [(Presentation, PackAssemblyRuns.Presentation)])));
     }
 
     // Each refusal is staged in a pack folder of its own, which is gone by the time the fault is read: a
@@ -131,6 +151,22 @@ public sealed partial class LoaderRefusalsTests
         var modules = PackModules.Of(code);
         Assert.That(modules.Ok, Is.False, "the loader should have refused these packs");
         return modules.Errors[0];
+    }
+
+    // The same, for the presentation half: the first fault a host that draws reaches in these packs, whether
+    // the load refused the file or making the screens refused what it declared.
+    private static ContentError TheScreensRefusalOf(params string[] packs)
+    {
+        using var set = PackSet.Open([.. packs]);
+        var code = LoadedCode.Of(set, draws: true);
+        if (!code.Ok)
+        {
+            return code.Errors[0];
+        }
+
+        var screens = PackScreens.Of(code);
+        Assert.That(screens.Ok, Is.False, "the loader should have refused these packs");
+        return screens.Errors[0];
     }
 
     // A pack shipping the second build of the stand-in library, with a mod built against a member only the
