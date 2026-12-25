@@ -23,6 +23,7 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var tooltip = tree.StateOf<TooltipWidget>(widget);
+        tooltip.Text.DrawAt(pixelSize: null, tree.Face);
         tooltip.LayOut(tree.RectangleOf(WidgetTree.Root), tooltip.OwnerBoxIn(tree));
         return 1;
     }

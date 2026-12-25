@@ -17,11 +17,11 @@ public sealed partial class TableWidget
     internal void HeaderIsStyledBy(int style) => HeaderStyle = style;
 
     /// <summary>
-    /// Lays the rows out this high and the text at this size, or at the table's own where a style sets
-    /// neither. A size that moved makes every cell stale, so the layout after a theme change reads them all
-    /// again at the new size.
+    /// Lays the rows out this high and the text at this size and in this face, or at the table's own where
+    /// there is none. A size or a face that moved makes every cell stale, so the layout after a theme change
+    /// reads them all again.
     /// </summary>
-    internal void DrawAt(int? rowHeight, int? pixelSize)
+    internal void DrawAt(int? rowHeight, int? pixelSize, IFontFace? face)
     {
         var height = rowHeight ?? _ownRowHeight;
         if (height != RowHeight)
@@ -30,14 +30,14 @@ public sealed partial class TableWidget
             MakeEverythingStale();
         }
 
-        if (_cellText.DrawAt(pixelSize))
+        if (_cellText.DrawAt(pixelSize, face))
         {
             MakeEverythingStale();
         }
 
         foreach (var header in _headers)
         {
-            header.DrawAt(pixelSize);
+            header.DrawAt(pixelSize, face);
         }
     }
 }

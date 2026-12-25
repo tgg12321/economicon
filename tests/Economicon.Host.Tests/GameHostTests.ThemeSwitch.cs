@@ -132,7 +132,6 @@ public partial class GameHostTests
         private readonly BoundValues<StockView> _bound;
         private readonly TextWidget _title;
         private readonly ButtonWidget _button;
-        private readonly int _titleWidget;
 
         private ThreadOfItsOwn? _loading;
         private TextDrawer? _text;
@@ -189,7 +188,7 @@ public partial class GameHostTests
                     work => _loading = new ThreadOfItsOwn(work));
                 _view = new StockView(_host, new NamespacedId("testpack.look:order")) { Crates = Crates };
                 _bound = new BoundValues<StockView>(_view);
-                (_title, _button, _titleWidget) = BuildTheScreen();
+                (_title, _button) = BuildTheScreen();
                 _host.OpenView(new NamespacedId("testpack.look:screen"), Draw);
             }
             catch
@@ -326,13 +325,13 @@ public partial class GameHostTests
         private static ArtTexture NoIconIsAsked(NamespacedId icon) =>
             throw new InvalidOperationException($"No texture should have been asked for, and '{icon}' was.");
 
-        private (TextWidget Title, ButtonWidget Button, int TitleWidget) BuildTheScreen()
+        private (TextWidget Title, ButtonWidget Button) BuildTheScreen()
         {
             var face = TheFaceOfTheFirstFont();
             _tree.SetLayout(
                 WidgetTree.Root, new WidgetLayout { Padding = new Padding(4, 4, 4, 4), Gap = 4 });
             var title = new TextWidget(string.Empty, face, PixelSize);
-            var titleWidget = _tree.Add(
+            _tree.Add(
                 WidgetTree.Root, _tree.KindFor(WidgetTree.Text), new WidgetLayout { Height = LabelHeight },
                 title);
             var button = new ButtonWidget(string.Empty, face, PixelSize);
@@ -350,7 +349,7 @@ public partial class GameHostTests
             _bound.Says(button.Label, _texts, new NamespacedId($"{Pack}:count"));
             _bound.Fills(button.Label, "Crates", _view.Whole);
             _tree.LayOut(Width, Height);
-            return (title, button, titleWidget);
+            return (title, button);
         }
 
         // The face the pack's first font was read into, which is what the widgets lay their text out with
@@ -392,9 +391,10 @@ public partial class GameHostTests
             }
 
             _drawnWith = set;
-            _tree.Restyle(set.Theme);
+            _font = set.Art.FontOf(set.Theme.StyleOf(WidgetTree.Text, null));
+            Assert.That(_fonts.TryFace(_font, out var face), Is.True, "the font the new look is drawn in");
+            _tree.Restyle(set.Theme, face!);
             _bound.Reword();
-            _font = set.Art.FontOf(_tree.StyleNumberOf(_titleWidget));
         }
 
         // A page texture still carrying rows refuses to be disposed, and only a frame carries them.

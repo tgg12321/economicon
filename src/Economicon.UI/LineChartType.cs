@@ -20,7 +20,7 @@ internal sealed partial class LineChartType() : WidgetType(WidgetTree.LineChart)
         // containers above it give it. The style is read every frame rather than at a restyle, so a theme
         // that changed reaches the chart in the same frame it reaches every other widget.
         var chart = tree.StateOf<LineChartWidget>(widget);
-        chart.ThemedBy(tree.StyleOf(widget));
+        chart.ThemedBy(tree.StyleOf(widget), tree.Face);
         chart.WriteDrawList(
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }

@@ -103,7 +103,9 @@ public sealed class WarmthBarType : WidgetType
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        tree.StateOf<WarmthBar>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        var bar = tree.StateOf<WarmthBar>(widget);
+        bar.DrawIn(tree.Face);
+        bar.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
 

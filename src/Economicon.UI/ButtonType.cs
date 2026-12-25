@@ -15,7 +15,7 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var button = tree.StateOf<ButtonWidget>(widget);
-        button.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        button.Label.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         button.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }

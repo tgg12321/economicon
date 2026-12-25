@@ -16,7 +16,7 @@ internal sealed partial class BarChartType() : WidgetType(WidgetTree.BarChart)
     {
         ArgumentNullException.ThrowIfNull(tree);
         var chart = tree.StateOf<BarChartWidget>(widget);
-        chart.ThemedBy(tree.StyleOf(widget));
+        chart.ThemedBy(tree.StyleOf(widget), tree.Face);
         chart.WriteDrawList(
             list, tree.ScaleOfTheLastLayout, tree.RectangleOf(widget), tree.ClipOf(widget));
     }

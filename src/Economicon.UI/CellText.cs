@@ -30,8 +30,9 @@ internal sealed class CellText
     private const int NoRow = -1;
 
     private readonly RowSource _rows;
-    private readonly IFontFace _face;
+    private readonly IFontFace _ownFace;
     private readonly int _ownPixelSize;
+    private IFontFace _face;
     private int _pixelSize;
     private readonly int _columns;
 
@@ -59,6 +60,7 @@ internal sealed class CellText
     internal CellText(RowSource rows, IFontFace face, int pixelSize)
     {
         _rows = rows;
+        _ownFace = face;
         _face = face;
         _ownPixelSize = pixelSize;
         _pixelSize = pixelSize;
@@ -73,18 +75,20 @@ internal sealed class CellText
     internal int PixelSize => _pixelSize;
 
     /// <summary>
-    /// Lays the cells out at that size, or at the table's own where a style sets none, and answers whether
-    /// the size moved, which is when every cell has to be read again.
+    /// Lays the cells out at that size and in that face, or at the table's own where there is none, and
+    /// answers whether either moved, which is when every cell has to be read again.
     /// </summary>
-    internal bool DrawAt(int? pixelSize)
+    internal bool DrawAt(int? pixelSize, IFontFace? face)
     {
         var size = pixelSize ?? _ownPixelSize;
-        if (size == _pixelSize)
+        var drawnIn = face ?? _ownFace;
+        if (size == _pixelSize && ReferenceEquals(drawnIn, _face))
         {
             return false;
         }
 
         _pixelSize = size;
+        _face = drawnIn;
         Ascent = _face.Metrics(size).Ascent;
         return true;
     }

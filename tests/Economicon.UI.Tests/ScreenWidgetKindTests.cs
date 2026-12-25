@@ -195,8 +195,8 @@ public class ScreenWidgetKindTests
         var tabs = tree.StateOf<TabsWidget>(strip);
         var inCode = new TabsWidget(["Trade", "Stock"], 24, 6, face, PixelSize);
         var box = new LaidOutRect(0, 0, 200, 24);
-        tabs.LayOut(box);
-        inCode.LayOut(box);
+        tabs.LayOut(box, face: null);
+        inCode.LayOut(box, face: null);
         Assert.Multiple(() =>
         {
             Assert.That(tabs.TabCount, Is.EqualTo(2));

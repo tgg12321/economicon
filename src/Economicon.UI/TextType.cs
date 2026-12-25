@@ -21,7 +21,7 @@ internal sealed class TextType() : WidgetType(WidgetTree.Text)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var text = tree.StateOf<TextWidget>(widget);
-        text.DrawAt(tree.StyleOf(widget).FontSize);
+        text.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         text.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }

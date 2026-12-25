@@ -165,10 +165,14 @@ public sealed class ListWidget
         _table.Select(NoRow);
     }
 
-    /// <summary>Lays the visible rows out in the box the tree gave the list, clipped to what it shows.</summary>
-    internal void LayOut(LaidOutRect box, LaidOutRect clip)
+    /// <summary>
+    /// Lays the visible rows out in the box the tree gave the list, clipped to what it shows, in the face its
+    /// screen is drawn in or in its own where there is none.
+    /// </summary>
+    internal void LayOut(LaidOutRect box, LaidOutRect clip, IFontFace? face)
     {
         _box = box;
+        _table.DrawAt(rowHeight: null, pixelSize: null, face);
         _table.LayOut(box, clip);
     }
 }

@@ -197,13 +197,18 @@ public sealed class TabsWidget
         }
     }
 
-    /// <summary>Lays every header out left to right across the strip, each as wide as its own label.</summary>
-    internal void LayOut(LaidOutRect strip)
+    /// <summary>
+    /// Lays every header out left to right across the strip, each as wide as its own label, in the face its
+    /// screen is drawn in or in its own where there is none.
+    /// </summary>
+    internal void LayOut(LaidOutRect strip, IFontFace? face)
     {
         HeaderStrip = strip;
         var x = strip.X;
         for (var tab = 0; tab < _labels.Length; tab++)
         {
+            _labels[tab].DrawAt(pixelSize: null, face);
+
             // A label wraps at the strip itself: nothing wider than the whole widget can read as one header.
             _labels[tab].LayOut(Math.Max(1, strip.Width - (2 * HeaderPadding)));
             var width = _labels[tab].LaidOut.Width + (2 * HeaderPadding);

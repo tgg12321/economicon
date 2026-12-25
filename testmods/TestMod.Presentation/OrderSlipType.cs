@@ -37,7 +37,9 @@ public sealed class OrderSlipType : WidgetType
     {
         ArgumentNullException.ThrowIfNull(tree);
 
-        tree.StateOf<OrderSlip>(widget).LayOut(tree.ContentBoxOf(widget).Width);
+        var slip = tree.StateOf<OrderSlip>(widget);
+        slip.DrawIn(tree.Face);
+        slip.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }
 

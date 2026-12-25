@@ -24,7 +24,7 @@ internal sealed class CheckboxType() : WidgetType(WidgetTree.Checkbox)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var checkbox = tree.StateOf<CheckboxWidget>(widget);
-        checkbox.Label.DrawAt(tree.StyleOf(widget).FontSize);
+        checkbox.Label.DrawAt(tree.StyleOf(widget).FontSize, tree.Face);
         checkbox.Label.LayOut(tree.ContentBoxOf(widget).Width);
         return 1;
     }

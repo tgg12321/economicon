@@ -124,6 +124,29 @@ public class WarmthBarTests
     }
 
     [Test]
+    public void Restyle_InAnotherFace_LaysTheModsOwnBarAndSlipOutInIt()
+    {
+        var slip = new OrderSlip(new FixedAdvanceFontFace(), PixelSize, mostCharacters: 8);
+        slip.Editable.Show("wool");
+        _tree.Add(WidgetTree.Root, _tree.KindFor(OrderSlipType.Kind), new WidgetLayout { Grow = 1 }, slip);
+        Draw();
+        var drawnBefore = _list.Glyphs.ToArray();
+        var face = TrueTypeFonts.Read(TestFonts.Syncopate());
+
+        _tree.Restyle(ResolvedTheme.Nothing, face);
+        Draw();
+
+        var expected = new LaidOutGlyph[5];
+        _ = TextLayout.Of("3", face, PixelSize, ScreenWidth, expected);
+        _ = TextLayout.Of("wool", face, PixelSize, ScreenWidth, expected.AsSpan(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.Glyphs.ToArray(), Is.EqualTo(expected));
+            Assert.That(expected, Is.Not.EqualTo(drawnBefore), "the two fonts lay the text out differently");
+        });
+    }
+
+    [Test]
     public void WriteDrawList_ABarWithNoWarmthAtAll_PaintsItsTrackAlone()
     {
         _bar.Warmth = 0;

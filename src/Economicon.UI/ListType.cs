@@ -20,7 +20,7 @@ internal sealed class ListType() : WidgetType(WidgetTree.List)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var rows = tree.StateOf<ListWidget>(widget);
-        rows.LayOut(tree.ContentBoxOf(widget), clip);
+        rows.LayOut(tree.ContentBoxOf(widget), clip, tree.Face);
         return rows.RowTextsRebuilt;
     }
 

@@ -30,7 +30,7 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var field = tree.StateOf<TextFieldWidget>(widget);
-        field.LayOut(tree.ContentBoxOf(widget).Width);
+        field.LayOut(tree.ContentBoxOf(widget).Width, tree.Face);
         return 1;
     }
 
