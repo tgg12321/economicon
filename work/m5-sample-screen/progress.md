@@ -1726,4 +1726,13 @@ pictures show the same screen; only antialiasing differs.
   reference per system and its provenance, the files T8's third acceptance item asks for. They are new, not
   changed: no committed picture was replaced.
 
-**Follow-ups noticed:** none new.
+**Follow-ups noticed** (not tasks, and not this goal's code):
+- `HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget`
+  (`tests/Economicon.DevTools.Tests/TimeControlsOnTheFrameThreadTests.cs:32`, from `m5-devtools-console`) went
+  red once in this session's last check at 18.2 ms against its 13.9 ms budget, with the check reporting that
+  other programs used 88% of this PC during the tests. It passed on its own and the whole fast check was
+  green on the three other runs here, including the two around the same change. The test measures wall-clock
+  frame time in the fast tier, so a frame the scheduler took away counts the same as one that waited on the
+  tick in flight; on the owner's PC, which the workflow says is never quiet, that is a flake waiting to
+  happen. Nothing here touches that code and a budget is the owner's to loosen, so it is left as it is and
+  written down for its own goal.
