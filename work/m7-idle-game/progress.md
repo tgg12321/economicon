@@ -872,3 +872,87 @@ it and twice after it, and the two projects that open a GPU device - `IdleGame.R
 was not reached: the pass took 67.6 s. So it is neither a hang nor a failing test, and nothing in this task
 reproduces it. It goes on the list T4 opened for the owner, beside the busy-PC flakes: if it returns, the
 gate would have to keep its results directory on a crash for anyone to find out where.
+
+## 2026-12-25 - T7: the whole game played from the window, by mouse alone and by keyboard alone
+
+The pack now declares four screens, not two: the upgrades screen beside the workshops and the market, and
+the yard itself, which is a screen with no panel over it so the drawn world is all a player sees. Each of
+them ends with a row of buttons that open the other three, and that row is data: a widget's layout entry
+names the screen a press on it opens (`opens`), the load checks that some pack of the same load declares
+that screen and that the kind is one something can be pressed on, and the running game reads the screen off
+the widget a press landed on and opens it between frames. The upgrades table, the buy button and the start
+over button moved off the workshops screen onto their own, and the upgrades table was renamed
+(`idle.screens:upgrades-table`) because the screen took its old ID.
+
+Two things that made the game playable by hand rather than only drivable: the row picked in a table is now
+what the next command is of (the good, the kind of workshop, the upgrade), read off the screen just before
+the command is given, so picking a row and pressing the button beneath it is all a player does; and the
+auto-sell button is a real switch, turning the standing order on from a new game and off again on the next
+press (questions.md, A8), because nothing on the screen set what it asked for before and no press from the
+window could ever start one. The report gained the widget the keyboard belongs to (`focused`), so an agent
+playing by keys sees where the focus is in every frame.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 162.6s (build 30.1s, fast tests 120.1s, guard scan 12.3s), at 77%
+foreign load. New tests: 7 in `Economicon.UI.Tests/ScreenNavigationTests` (a button that opens a screen says
+which, a kind that opens none answers null, a click and a keyboard activation both leave the screen to open on
+the widget they landed on, the screen copy carries it, a screen no pack declares is a fault at its line, an
+`opens` on a label is a fault naming the kind), 4 in `IdleGame.Rendering.Tests/PlayingByHandTests` (the
+pointer and the keyboard each reach every screen and the yard; and the two `[Category("Slow")]`
+playthroughs, each from a new game through a sale by hand, a standing order, workshops bought as the coins
+come in, an upgrade and a restart), and 4 in `ScreensFromThePackTests` (the upgrades screen from the pack,
+the yard with only the way back over it and the workshops drawn under it, every player command bound to a
+widget on some screen of the pack, and the warmed-frame allocation case per screen, now four). The command
+test was checked red: with `"command": "Restart"` taken off the pack's button it fails naming the four that
+are left. The two slow playthroughs run in 32s together.
+
+**What I looked at.** `econ content validate samples/IdleGame/pack samples/IdleGameScreens --json` exits 0 and
+lists all four screens with their file and line: workshops (defs/screens.json:29), market (:65), upgrades
+(:111), yard (:150). The program on the upgrades screen (3 ticks): 11 widgets, 83 glyphs, nothing pending,
+the table reading `[1200,0] [500,0] [200,0]`, "Buy the upgrade" submitting `BuyUpgrade`, "Start over"
+submitting `Restart`, and three buttons reporting `opens` of `idle.screens:workshops`, `idle.screens:market`
+and `idle.screens:yard`. On the yard: 5 widgets, 23 glyphs, 26 sprites in 2 draw calls, with 3 workshops on
+3 patches of yard drawn beneath it in the scene pass.
+
+### Decision: where a screen says which screen a press leads to (T7, 2026-12-25)
+**Options:** a command per screen on the game's view model; one command that walks the screens in turn; a
+field on the engine's widget def. The full comparison and what each costs is questions.md, A7.
+**Sources:** the engine's own widget def and load (`src/Economicon.UI/WidgetDef.cs`,
+`ScreenLibrary.Load.cs`, `ScreenLibrary.Bindings.cs`) and the `command` field's own checks, which the new
+field's are modelled on, all read in this session; goal.md, *Decisions already made* ("a gap in the engine is
+fixed in the engine with its own test, then used here").
+**Chosen:** the field on the widget def. It is the only one of the three a mod can reach, the engine had no
+screen navigation at all, and the checks and the reported state came out as copies of what `command` already
+does. Opening the screen stays the caller's step, never the tree's: building a screen reads the loaded defs
+and allocates, which never belongs on the thread that draws.
+
+**Routine choices.** The yard is a screen of the pack rather than a state of its own (`no screen shown`), so
+one mechanism carries every move a player makes and the yard can be asked for by `--screen` like the rest.
+The nav row reuses the headings' own wordings rather than adding four more texts. The keyboard's entry point
+on the game is named `Navigate`, after the engine's own `WidgetTree.Navigate`.
+
+**Notes for review.** `src/Economicon.UI/PublicAPI.Unshipped.txt`: the engine's declared public API, which
+gained the `opens` field on a widget def, the button's `Opens`, the tree's `ScreenOpenedBy` and the two
+`WidgetType` members behind it. `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: the game's, which
+gained the two screen IDs, `GameScreens.Focused`, `GameScreens.Navigate` and a longer `ScreenShown`; the
+`AutoSellOn` setter went, because the switch command sets it now. The four `.github/*.slnf` files and the
+`PublicAPI.Shipped.txt` files were already listed before this task (T1).
+
+`PlayerCommandTests.Click_OnTheButtonBoundToTheAutoSellSwitch_...` was rewritten and renamed, because the task
+changes that behaviour: the command turns the standing order round rather than asking for a choice made
+elsewhere (questions.md, A8). A second test of the press that turns it off again went in beside it.
+`ScreenLibrary.Load.cs` passed the 400-line guard, so the checks that resolve what a file's names point at
+moved into a partial of their own, `ScreenLibrary.Names.cs`.
+
+**Follow-ups.**
+- A pointer cannot aim at a named row of a table: a click by ID lands in the middle of the widget, and the
+  engine has no driven click on a row beside its driven sort (`WidgetTree.SortBy`). The keyboard can, with
+  the arrows, so the pointer's playthrough buys whichever upgrade the click picked rather than the cheapest.
+- Nothing wires a real window's mouse and keyboard to the screens yet: both reach them only through the
+  driven input (`GameScreens.Click`, `GameScreens.Navigate`). Every run of this game hides its window and
+  takes the keyboard from nothing, so there is no real input to wire, and every task of this goal drives the
+  game the same way. A game meant to be played by a person at the window would need that wiring.
+- The upgrades are published in the order their IDs sort in, so the dearest is the first row a new screen
+  offers (1200 before 500 before 200). A screen that showed them by cost would be a sort the layout file
+  asked for, which the widget def has no field for.
+- Four screens now fill the purse's wording from code, one line each (questions.md, A6); the fifth, T8's
+  settings screen, will make five.
