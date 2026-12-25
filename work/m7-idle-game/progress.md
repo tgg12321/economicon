@@ -766,3 +766,99 @@ gather every frame, because a frame of this game allocates nothing.
   an idle PC is against the rule he set for agents working while he plays (`docs/agents/workflow.md`), and a
   wait measured in a fixed number of milliseconds is what makes these three fail. Loosening or rewriting them
   is his to decide, not mine.
+
+## 2026-12-24 - T6: the workshops and market screens built from the base pack's own files
+
+The game's screens are data. A third content pack, `samples/IdleGameScreens`, holds the layout
+(`engine:view`, `engine:screen`, `engine:widget`), the look (`engine:ui-theme`, `engine:ui-style`) and the
+wording (`engine:ui-language`, `engine:ui-text`) of a workshops screen and a market screen with a price
+chart; `econ content validate --json` reads it with the game's own pack and lists both screens with their
+pack, file and line. At run time `IdleScreensModule` registers those seven def types, the load reads the
+packs in four stages (materials, themes, texts, screens) and `GameScreens` opens the screen the line asked
+for straight out of `ScreenLibrary`, binds it to the same `GameReadings` view model the earlier tasks built,
+and draws it in the interface pass over the yard. Nothing in code builds a widget: the tree comes from the
+file, the colours from the theme and every label from the text table. `--screen <pack:name>` says which
+screen a run shows, and the report gained a `screen` object with the screen, the look, the language, the
+glyph and sprite counts and the whole widget tree, so a click can be aimed by ID without a window.
+
+**Evidence.** `scripts/check.ps1`: GREEN in 80.0s (build 5.5s, fast tests 66.1s, guard scan 8.4s). New tests:
+6 in `IdleGame.Rendering.Tests/ScreensFromThePackTests` - the workshops screen built from the pack's files
+(IDs, the text file's wordings, the purse's gap filled, three rows per table), the market screen with its
+price chart and price wording, a `--screen` naming a screen no pack declares refused with the ones there are
+named, a click on `idle.screens:buy-workshop` by ID building a workshop and the purse on the screen falling
+(`[Category("Slow")]`), and a warmed frame over 1,000 workshops allocating 0 bytes on each screen
+(`[TestCase]` per screen, each asserting the measured frames really drew the screen's quads and glyphs). Also
+2 in `IdleGame.Run.Tests/IdleGameReportTests` (the screen as JSON, the tree as null before a layout), a new
+`--screen` case and 3 refusals in `IdleGameArgumentsTests`, and a new entry in the engine's
+`ContentValidateLayoutPackTests` sweep. The project's 5 slow tests were run on their own: all pass.
+
+**What I looked at.** The engine's own tool and the running program. `econ content validate
+samples/IdleGame/pack samples/IdleGameScreens --json` exits 0, loads both packs in dependency order and lists
+`idle.screens:workshops` (defs/screens.json:25), `idle.screens:market` (:59) and `idle.screens:dusk`
+(defs/themes.json:5), with no errors. The program on the workshops screen (84 frames, 3 ticks): look
+`idle.screens:dusk`, language `en`, 10 widgets, 113 glyphs drawn and none pending, 138 sprites in 2 draw
+calls; the tree reads "Workshops", "Coins: 0", the kinds' table `[1,17] [1,172] [1,1725]`, "Build a
+workshop" submitting `BuyWorkshop`, "Upgrades", the upgrades' table, "Buy the upgrade" and "Start over". The
+market screen (14 frames): 9 widgets, 168 glyphs, "Market", "Coins: 0", "A unit sells for 2.0003513477", the
+goods' table with stock and price, the `engine:line-chart`, "Sell a unit" and "Switch selling on its own".
+
+### Decision: where the screens' files live (T6, 2026-12-24)
+**Options:**
+- *In the game's own pack* (`samples/IdleGame`), which is where a game's content belongs. But the engine's own
+  tool registers the seven presentation def types (`src/Economicon.Cli/PresentationDefsModule.cs`, in its
+  `ModuleCatalog`) and no `engine:material` def type, which only the game registers (`IdleLookModule`), so a
+  pack holding both stops at `unknown-def-type` and lists no screens - the `testpack-mod-screens` case of
+  `ContentValidateLayoutPackTests` is exactly that failure. Acceptance 1 asks the tool to list these screens,
+  so this is out.
+- *In the look pack* (`samples/IdleGameLook`), for the same reason: it is where the materials are.
+- *A pack of its own*, `samples/IdleGameScreens`, depending on `idle` and carrying no code, laid out flat as
+  the look pack is: its manifest sits beside `defs/` rather than inside a folder of its own.
+**Sources:** the tool's module catalog and the sweep's existing `testpack-mod-screens` case, both read in
+this session.
+**Chosen:** the pack of its own. It is also what a modder replacing the whole interface would ship, so the
+screens reach the game down the path a mod uses. The flat layout matters: `SamplePackNamesTests` treats a
+sample folder whose manifest sits in a pack folder inside it, with no project beside it, as a *mod* pack that
+no test but its own may name, and the game's own content packs are not mods - the look pack already sits flat
+for that reason. The engine's CLI tests copy both shapes into `samplepacks` now, naming no pack in the build
+file.
+
+**Routine choices.** The font is the one the repository already holds (`src/Economicon.Cli/fonts/syncopate`,
+Apache-2.0 with its notice), linked into the pack's `fonts/idle.screens/body.ttf` rather than copied, as
+`SampleBasePack` links its own. The screen loading thread is a copy of the sample scene's
+(`samples/SampleScene.Run/SceneLoadingThread.cs`) because the glyph rasterizing it drives is the same work;
+sharing one would mean a helper in the engine, which is a follow-up below.
+
+**Two bugs the tests caught.** A click by ID reported the pointer to the widget but never gave the command
+the button was bound to, so nothing reached the simulation: `GameScreens.Click` now does what every other
+screen in the repo does after `WidgetTree.Click` (`BoundValues.Clicked`), and the slow click test fails
+without it. And a run that stopped moments after the atlas was refilled threw on the way out, because a
+texture whose rows are still travelling refuses to be disposed; the run now draws frames until
+`PagesWaitingForTheGpu` is zero before giving the pages up.
+
+**Two changes to what "played" means.** `HasPlayed` gained the screen: a run has played when its look is on
+the screen and no glyph its words asked for is still pending. Without the first, a 3-tick run reported a
+screen with no colours and no text; without the second, the market screen's longer words left `glyphsDrawn`
+at zero on a busy machine, which is a flake rather than a result. A screen of no words asks for no glyph and
+is played as soon as its look is on it, so a mod's wordless screen does not hang the run. The per-pass
+counters are the other half of it: the interface's quads and glyphs reach the GPU as sprites, so
+`_sprites == _workshops.Drawn` was never true once a screen was drawn and a 3-tick run drew 213,872 frames
+before the give-up clock stopped it. The run now reads the scene pass for the workshops and the interface
+pass for the screen (`FrameReport.Passes`).
+
+**Notes for review.** `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: the declared public API of the
+game's presentation assembly, which gained `GameScreens`, `ScreenLook` and `ScreenShown` and a longer
+`IdleGameReport`. The four `.github/*.slnf` files and the `IdleGame.*/PublicAPI.Shipped.txt` files were
+already listed before this task (T1).
+
+**Follow-ups.**
+- A price shows ten decimal places ("A unit sells for 2.0003513477"), because the engine's number writing
+  prints as many places as tell one value from another. A game can register `TextLibrary.FormatNumbersOf`,
+  but that is code; a wording that says how many places it wants would be data.
+- A layout file cannot say which reading fills a gap in a wording, so the game names three of them in code
+  (questions.md, A6). The engine's widget def has no field for it.
+- `ScreenLoadingThread` duplicates `SampleScene.Run/SceneLoadingThread` line for line; the engine could own
+  one.
+- The price chart records `ShownPrice` and so does `PriceHistory` from T3: two recordings of the same number,
+  one for the screen's chart and one for the report.
+- The theme names no icons, so a style that asked for one would fail the run by design (`NoIconIsAsked`).
+  Themed icons are a feature nothing in the goal needs.

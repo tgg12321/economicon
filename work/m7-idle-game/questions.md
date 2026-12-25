@@ -99,3 +99,21 @@ schedule paused while it runs so the only ticks that run are the ones the game m
 m7-idle-rules built it as: the catch-up for a host that owns its world outright, which that goal's tests use.
 **To change it later:** the slicing is 60 lines (`CatchingUp`); the alternative needs the engine to let a
 host run a session's ticks from outside its own thread, which it does not.
+
+## A6 (T6, 2026-12-24): The game names which reading fills each gap in a wording
+**Question:** A wording in the pack's text file has gaps in it ("Coins: {Purse}"), and the layout file names
+the text a widget says, but nothing in either file says which reading fills a gap. Where does that go?
+**Options:** The engine fills a gap from a bound value given in code (`BoundValues.Fills`), and a layout entry
+has no field for it: `engine:screen` widgets carry `says`, `bound`, `command` and `columns`, and nothing that
+names a fill (src/Economicon.UI/WidgetDef.cs). A number shown on its own would be a second option - a widget
+bound to the reading with no wording around it - but `engine:text` takes only text bindings, so the number
+would arrive with no words beside it and no pack could word it. Writing the gaps into the layout file would be
+an engine change: a new field on the widget def, read and checked by the load, which is m5 work and not this
+goal's.
+**Chosen:** three lines in the game's own screen code, each naming a widget by the ID its layout entry gave it
+and a reading by its property name, in one table with a comment saying why it is there
+(samples/IdleGame.Presentation/GameScreens.cs). A pack that renames a widget or moves it to another screen
+keeps working as long as the ID stays; a pack that adds a widget with a gap of its own cannot fill it without
+the game being rebuilt, which is the part a layout field would fix.
+**To change it later:** the three lines go when the widget def grows a field for it; nothing else changes,
+because the engine already fills gaps the same way underneath.
