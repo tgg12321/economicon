@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>IdleGame.Presentation</RootNamespace>
     <!-- No EconomiconSimTier: this is the idle game's drawing side, where the floating point a frame draws
@@ -42,6 +42,12 @@
          it nor the material def type above. -->
     <Content Include="../IdleGameKeys/**/*.json" CopyToOutputDirectory="PreserveNewest"
              Link="samples/IdleGameKeys/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- The engine's own navigation keys: Tab between widgets, the arrows inside one, Enter or Space to act.
+         They ship as an ordinary data pack, so the game names the folder in its load order beside its own
+         packs and a player or a mod patches those keys like any other pack's. Without it nothing in the game
+         is bound to Tab and no player could reach a widget by the keyboard (work/m7-idle-game/plan.json, T15). -->
+    <Content Include="../../packs/economicon.ui/**/*" CopyToOutputDirectory="PreserveNewest"
+             Link="samples/economicon.ui/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The font the screens' theme names, on the path the font library derives from an ID, and its licence
          beside it. It is the one font the repository holds (src/Economicon.Cli/fonts), linked rather than
          copied so the bytes exist once; the Apache-2.0 notice has to travel with them. -->

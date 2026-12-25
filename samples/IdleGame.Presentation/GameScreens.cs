@@ -1,9 +1,10 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
 using System.Text;
 using Economicon.Core;
 using Economicon.Host;
+using Economicon.Platform;
 using Economicon.Render;
 using Economicon.UI;
 
@@ -60,6 +61,11 @@ public sealed class GameScreens : IDisposable
         new LaidOutGlyph[MostGlyphs],
         new DrawPolyline[MostLines],
         new Vector2[MostLinePoints]);
+
+    // The engine's own connection from the window's input to the tree above, or null until a run gives the
+    // screens the window's input. The tree is built afresh into the same object by every Show, so one
+    // connection stands for every screen the game opens.
+    private ScreenInput? _input;
 
     private BoundValues<GameReadings>? _bound;
     private TextDrawer? _text;
@@ -207,6 +213,27 @@ public sealed class GameScreens : IDisposable
     }
 
     /// <summary>
+    /// Gives the screen on view the window's own input, which is what a person at the window plays with: the
+    /// pointer, the keyboard through the player's own bindings and the characters the system made of the keys
+    /// all reach the screen over the engine's one connection, and a press or a key the screen used never also
+    /// reaches the game behind it. What a press asks the game for is run between frames by
+    /// <see cref="PressWhatWasClicked"/>, exactly as a click by widget ID is.
+    /// </summary>
+    /// <param name="host">The host whose window the input comes from and whose bindings name the keys.</param>
+    /// <param name="clipboard">Where the screen's copying, cutting and pasting go.</param>
+    /// <param name="milliseconds">
+    /// A monotonic count of milliseconds, which is what a hover and a double click on the screen are measured
+    /// against. The caller's own clock, so no world's time reaches a screen.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    public void TakeTheWindowsInput(GameHost host, Clipboard clipboard, Func<long> milliseconds)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        _input = new ScreenInput(_tree, host.Bindings, clipboard, milliseconds);
+        host.InputStep = this.WhatTheScreenTookOfTheWindowsInput;
+    }
+
+    /// <summary>
     /// Clicks the widget <paramref name="id"/> names, as a player's pointer would: the press and the release
     /// both land on it, so a button gives the command its layout entry names.
     /// </summary>
@@ -343,6 +370,30 @@ public sealed class GameScreens : IDisposable
     {
         _reads.Dispose();
         _text?.Dispose();
+    }
+
+    // One frame of the window's input on the screen, which is the host's interface step. The widget the
+    // player pressed is written down and never acted on here: what it is bound to opens a screen and reads
+    // the loaded defs, which belongs between frames (design section 4.2). The pointer's click wins over a
+    // key's activation in the one frame that holds both, because a player who clicked is looking at what
+    // they clicked. Allocates nothing.
+    private TakenInput WhatTheScreenTookOfTheWindowsInput(InputState input)
+    {
+        // A screen built afresh has no widget's place until a frame has laid it out, and the pointer is
+        // reported against the boxes a layout gave: so until then the screen is not yet in front of the
+        // player, and the frame that opens one carries no input onto it. Nothing a player can do inside one
+        // frame is lost by that.
+        _input!.Showing = _laidOut;
+        var taken = _input.WhatTheScreenTook(input);
+        var pressed = _input.WidgetTheClickLandedOn != WidgetTree.NoWidget
+            ? _input.WidgetTheClickLandedOn
+            : _input.WidgetTheKeyboardPressed;
+        if (pressed != WidgetTree.NoWidget)
+        {
+            _clicked = pressed;
+        }
+
+        return taken;
     }
 
     // What a press on one widget asks the game for: the command it was bound to, and then the screen its

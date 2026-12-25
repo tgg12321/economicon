@@ -50,6 +50,7 @@ IdleGame.Presentation.GameScreens.PagesWaitingForTheGpu.get -> int
 IdleGame.Presentation.GameScreens.Screen.get -> Economicon.Core.NamespacedId?
 IdleGame.Presentation.GameScreens.SendGlyphsToTheGpu() -> int
 IdleGame.Presentation.GameScreens.Show(Economicon.Core.NamespacedId screen) -> void
+IdleGame.Presentation.GameScreens.TakeTheWindowsInput(Economicon.Host.GameHost! host, Economicon.Platform.Clipboard! clipboard, System.Func<long>! milliseconds) -> void
 IdleGame.Presentation.GameScreens.TreeAsJson(long frame) -> string?
 IdleGame.Presentation.GameScreens.Widgets.get -> int
 IdleGame.Presentation.GoodRow
