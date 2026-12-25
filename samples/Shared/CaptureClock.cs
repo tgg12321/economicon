@@ -2,7 +2,7 @@
 
 using System.Diagnostics;
 
-namespace SampleScene.Run;
+namespace Economicon.Samples;
 
 /// <summary>
 /// The clock a capture hands the simulation so that the picture shows the tick that was asked for: time runs
@@ -15,6 +15,11 @@ namespace SampleScene.Run;
 /// only fields two threads touch are the target a capture may move on and the moment the run was handed back
 /// to real time, both written and read as volatiles. The host's own tick cannot be used instead: it reads
 /// zero until the driver's constructor has returned, by which time the thread has already run ticks.
+/// <para>
+/// Compiled into each sample program that captures rather than shared as an assembly, the way
+/// <see cref="GlyphWorkThread"/> and the control wiring under <c>src/DrivenHost</c> are: the two programs are
+/// compositions of their own and nothing outside them consumes this.
+/// </para>
 /// </remarks>
 internal sealed class CaptureClock(long target) : TimeProvider
 {

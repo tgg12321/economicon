@@ -28,6 +28,7 @@
          (src/DrivenHost/DrivenTicks.cs says why): the run's own ticks and pictures, and its screen. -->
     <!-- The thread a sample program carries its glyphs to the GPU on, linked by both samples rather
          than written twice: the file itself says why it is not an assembly. -->
+    <Compile Include="../Shared/CaptureClock.cs" Link="CaptureClock.cs" />
     <Compile Include="../Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />

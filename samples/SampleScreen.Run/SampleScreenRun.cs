@@ -126,11 +126,7 @@ internal static class SampleScreenRun
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(content);
         var screens = TheScreensOf(packs);
-        var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));
-        var font = TheFontOf(packs, fonts);
-        var glyphs = new GlyphSupply(
-            new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1), fonts, GlyphPixelsPerFrame,
-            log.CreateLogger("engine:text"));
+        var (fonts, font, glyphs) = TheTextOf(packs, log);
         using var host = TheHost(log, arguments);
         var view = TheViewOf(screens, arguments, fonts, font, host);
         var list = TheDrawList(view, arguments.Width, arguments.Scale.LogicalAt(arguments.Height));
@@ -147,13 +143,20 @@ internal static class SampleScreenRun
         // The point of each frame where the screen stands still, for a run a client drives; a run nobody
         // drives serves nothing and pays for nothing.
         using var served = arguments.Control is null ? null : new ServedScreen(view);
-        host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs));
+
+        // A capture is one picture of one tick, so its simulation stands still on the tick the line named:
+        // without that the frames go on while the world ticks past, and which state the chart and the table
+        // had reached when the words settled is a matter of how busy the machine was. A window and a served
+        // run keep real time, which is what a player and a client drive.
+        var clock = arguments.Capture is null ? null : new CaptureClock(arguments.Tick);
+        host.StartSimulation(1, 16, 128, jobs => Start(host, view, screen, log, metrics, jobs, clock), clock);
 
         // After the simulation has started, which is what gives the host a command map at all: the one action
         // the screen's button gives, carrying the one step a click orders.
         host.Commands.Add(
             StepAction, SampleScreenModule.StepCommand, static payload => payload.WriteInt64(OneStep));
-        var ui = DrawOnTheWayTheLineAsked(host, view, screen, glyphWork, served, arguments, longestWait, error);
+        var ui = DrawOnTheWayTheLineAsked(
+            host, view, screen, glyphWork, served, arguments, clock, longestWait, error);
         var report = ReportOf(arguments, content, packs, host, view, screen, ui);
         if (arguments.Capture is { } file && report.Complete)
         {
@@ -305,6 +308,22 @@ internal static class SampleScreenRun
             + $"Published: {string.Join(", ", published)}.");
     }
 
+    // Everything the screen's words are made of: the library the font is read into, the font itself and the
+    // atlas a frame's glyphs are rasterized into. All of it is built here, off the frame path, because
+    // reading a font file is file work and a frame never waits on one (design section 4.2).
+    private static (FontLibrary Fonts, int Font, GlyphSupply Glyphs) TheTextOf(PackSet packs, JsonLinesLog log)
+    {
+        var fonts = new FontLibrary(TrueTypeFonts.Read, LargestFontBytes, log.CreateLogger("engine:text"));
+        return (
+            fonts,
+            TheFontOf(packs, fonts),
+            new GlyphSupply(
+                new GlyphAtlas(AtlasPageSize, pageCount: 1, padding: 1),
+                fonts,
+                GlyphPixelsPerFrame,
+                log.CreateLogger("engine:text")));
+    }
+
     // The font the screen's text is measured in, read from the packs here and never on a frame.
     internal static int TheFontOf(PackSet packs, FontLibrary fonts)
     {
@@ -331,7 +350,8 @@ internal static class SampleScreenRun
         DrawnScreen screen,
         JsonLinesLog log,
         MetricSampler metrics,
-        JobScheduler jobs)
+        JobScheduler jobs,
+        CaptureClock? clock)
     {
         var world = new WorldBuilder([new SampleScreenModule()])
         {
@@ -348,9 +368,29 @@ internal static class SampleScreenRun
             TimedTickCapacity = 1,
         }.Build();
 
-        // Three publications, so three views, and the lines' one goes last: views are drawn in the order they
-        // were opened, so the entries and the spread of this frame's publications are in the view model
-        // before the frame that lays the screen out reads them.
+        OpenTheScreensPublications(host, view, screen, world);
+        var network = new LoopbackNetwork(
+            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
+        var session = new PlaySessionBuilder(world, network.PeerAt(0))
+        {
+            SlotCount = 1,
+            TurnDelay = 1,
+            CommandTypes = [SampleScreenModule.StepCommand],
+        }.Build();
+
+        // Here, and not after the simulation has started: this runs on the thread that starts it, before the
+        // thread that reads the clock exists, so the session the clock follows is in place before its first
+        // tick and neither thread shares it with the other.
+        clock?.Follows(() => session.Tick);
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
+    }
+
+    // The three publications the screen reads, each as a view of its own, and the lines' one last: views are
+    // drawn in the order they were opened, so the entries and the spread of this frame's publications are in
+    // the view model before the frame that lays the screen out reads them.
+    private static void OpenTheScreensPublications(
+        GameHost host, ScreenView view, DrawnScreen screen, World world)
+    {
         host.OpenView(
             SampleScreenModule.Entries,
             view.EntryHandover,
@@ -369,18 +409,9 @@ internal static class SampleScreenRun
             () => view.SubscribeToLines(world),
             () => ScreenView.UnsubscribeFromLines(world),
             screen.Draw);
-        var network = new LoopbackNetwork(
-            1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
-        var session = new PlaySessionBuilder(world, network.PeerAt(0))
-        {
-            SlotCount = 1,
-            TurnDelay = 1,
-            CommandTypes = [SampleScreenModule.StepCommand],
-        }.Build();
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow);
     }
 
-    // Draws the frames the line asked for and on until a publication at or past the tick asked for has
+    // Draws the frames the line asked for and on until every publication at or past the tick asked for has
     // reached the screen and every word of it is on the screen. No frame waits for either: each lays out and
     // draws what has arrived and asks the glyph thread for the rest (design section 4.2), which is the policy
     // a shown window keeps too. A glyph pass that failed ends the wait at once rather than after all of it.
@@ -390,9 +421,45 @@ internal static class SampleScreenRun
         DrawnScreen screen,
         GlyphWorkThread glyphWork,
         SampleScreenArguments arguments,
+        CaptureClock? clock,
         TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
+
+        // A capture is let through the ticks one at a time, because the chart's history is the publications
+        // the screen was handed and a frame is handed only the newest one waiting for it: a run that let the
+        // world tick on while it drew would plot the few publications its frames happened to land on, and how
+        // many that is depends on how busy the machine is. A window and a served run have no clock to hold
+        // and draw whatever has arrived.
+        for (var tick = 0; clock is { } held && tick < arguments.Tick; tick++)
+        {
+            held.RunOnTo(tick);
+            DrawUntilTheScreenCatchesUp(host, screen, glyphWork, tick, frames: 1, view, waited, longestWait);
+        }
+
+        clock?.RunOnTo(arguments.Tick);
+        var ui = DrawUntilTheScreenCatchesUp(
+            host, screen, glyphWork, arguments.Tick, arguments.Frames, view, waited, longestWait);
+        RefuseAGlyphPassThatFailed(glyphWork);
+
+        // The picture is read back off the GPU after the last frame, so a capture waits for that frame to
+        // finish and its report describes a finished frame: the same frame the picture came from.
+        host.WaitForFrame();
+        return ui;
+    }
+
+    // Frames until the screen shows <paramref name="tick"/> on all three of its publications with every word
+    // of it drawn, at least <paramref name="frames"/> of them, or until the run's whole wait has gone.
+    private static PassReport DrawUntilTheScreenCatchesUp(
+        GameHost host,
+        DrawnScreen screen,
+        GlyphWorkThread glyphWork,
+        long tick,
+        int frames,
+        ScreenView view,
+        Stopwatch waited,
+        TimeSpan longestWait)
+    {
         var drawn = 0;
         PassReport ui;
         do
@@ -404,21 +471,21 @@ internal static class SampleScreenRun
             // thread that rasterizes them and carries their page to the GPU has caught up.
             glyphWork.Wake();
         }
-        while ((drawn < arguments.Frames
-                || view.ShownTick is not { } shown
-                || shown < arguments.Tick
+        while ((drawn < frames
+                || !EveryPublicationHasReached(view, tick)
                 || !EveryWordIsOnTheScreen(screen))
             && glyphWork.Failure is null
             && !host.StopRequested
             && waited.Elapsed < longestWait);
 
-        RefuseAGlyphPassThatFailed(glyphWork);
-
-        // The picture is read back off the GPU after the last frame, so a capture waits for that frame to
-        // finish and its report describes a finished frame: the same frame the picture came from.
-        host.WaitForFrame();
         return ui;
     }
+
+    // Whether all three of the screen's publications have reached the tick asked for. All three and not only
+    // the lines the run waits on: the table, the list and the chart are published apart, so a frame can show
+    // one of them a tick behind the others, and a picture of that frame is a picture of no single tick.
+    private static bool EveryPublicationHasReached(ScreenView view, long tick) =>
+        view.ShownTick >= tick && view.ShownEntryTick >= tick && view.ShownRangeTick >= tick;
 
     // Whether the last frame put every word the screen says on it: it drew glyphs, none it asked for is still
     // waiting, and no page of the atlas is still on its way to the GPU.
@@ -453,10 +520,12 @@ internal static class SampleScreenRun
         GlyphWorkThread glyphWork,
         ServedScreen? served,
         SampleScreenArguments arguments,
+        CaptureClock? clock,
         TimeSpan longestWait,
         TextWriter error)
     {
-        var ui = DrawUntilTheScreenShowsTheTickAsked(host, view, screen, glyphWork, arguments, longestWait);
+        var ui = DrawUntilTheScreenShowsTheTickAsked(
+            host, view, screen, glyphWork, arguments, clock, longestWait);
         if (arguments.Show)
         {
             return DrawUntilClosed(host, glyphWork);
