@@ -21,19 +21,16 @@ internal sealed class GrowingTextAllocationTests
     [Test]
     public void LayOut_OfATextFilledInOnceAndThenGainingADigit_AllocatesNothing()
     {
-        var text = new TextWidget(string.Empty, new FixedAdvanceFontFace(), pixelSize: 6);
-        text.Say("Coins: 9");
-        text.LayOut(wrapWidth: 1_000);
-        text.Say("Coins: 8");
-        text.LayOut(wrapWidth: 1_000);
+        // Two of them, so what the first call of anything costs falls on the one that is not measured.
+        TextWidget[] texts = [FilledInOnce(), FilledInOnce()];
 
         var bytes = Allocation.Measure(
-            warmUpRuns: 0,
+            warmUpRuns: 1,
             measuredRuns: 1,
-            _ =>
+            run =>
             {
-                text.Say("Coins: 10");
-                text.LayOut(wrapWidth: 1_000);
+                texts[run].Say("Coins: 10");
+                texts[run].LayOut(wrapWidth: 1_000);
             });
 
         Assert.That(bytes, Is.Zero);
@@ -62,5 +59,13 @@ internal sealed class GrowingTextAllocationTests
                 Is.EqualTo(FirstLength + LengthsWarmedUp + LengthsMeasured),
                 "the text did not grow as far as it was to be measured");
         });
+    }
+
+    private static TextWidget FilledInOnce()
+    {
+        var text = new TextWidget(string.Empty, new FixedAdvanceFontFace(), pixelSize: 6);
+        text.Say("Coins: 9");
+        text.LayOut(wrapWidth: 1_000);
+        return text;
     }
 }
