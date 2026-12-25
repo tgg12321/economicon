@@ -1580,3 +1580,39 @@ the PC in use, inside the agent job (16 logical processors), Direct3D 12.
 The opening time is met. The slowest frame is one frame, the one the screen opens on (over
 the limit in the first pass only; 6.1 MB allocated over the pass); the 99th percentile is 0.76 to 0.81 ms. One pass in three is over by 0.02 ms, so the budget is not held and no baseline was recorded:
 a first baseline of a scene that fails would be wrong. What is left is making that one frame cheaper.
+
+## 2026-12-25 - T10: the frame a screen opens on no longer builds it (held-measurements)
+
+**What the frame spent its time on.** Timed stage by stage in Release with other agents at work, runs of 18.4 and 18.0 ms
+that no collection landed in: `ScreenLibrary.Open` 12.9 to 13.3 ms, the first layout 2.4 to 2.5, the first draw list
+1.2 to 1.3, a second layout and draw list of the same frame 0.4, the table load 0.2. About 12 ms of it is the runtime
+compiling the opening's 29 methods on their first call, and the frame thread allocates 6.08 MB. In other runs a
+collection landed inside `Open` and added 26 to 326 ms.
+
+**What changed.** The scene's reading thread now also builds the widgets, into a tree no frame uses, and a frame takes the
+finished tree whole. The scene also laid out and drew the screen twice on that frame; it does so once now, as every other
+frame does. `ScreenLibrary.Open` needed no code: it touches only the tree it is given, its summary now says a game may
+call it on the loading thread for a tree no frame uses yet, and
+`ScreenLoadThreadTests.Open_IntoATreeOfItsOwnOnTheLoadingThread_...` holds it to the same picture. A screen bound to a view
+model that a frame is changing is still opened on the frame's thread, because binding reads the view model; nothing here
+makes that case cheaper. `RunFrame_TheFrameTheScreenOpensOn_...` was red at 6,077,944 bytes on the opening frame against
+64 KB.
+
+**Chosen over** building over several frames (the tree adds a parent's children in one go and would need a half-built state
+that is not drawn) and compiling the opening ahead by opening a small screen first (it hides the cost and leaves the
+6 MB on the frame).
+
+**Before and after, not quiet-PC numbers.** Ten pairs in alternation, inside the agent job, other agents working:
+
+| | before | after |
+|---|---|---|
+| the opening frame, ms | 13.3 to 61.4, median 29.0 | 3.2 to 6.1, median 4.1 |
+
+The slowest *other* frame of a run went from 1.7 to 71 ms in both builds with no collection in the slowest, so a pass still
+fails on a busy PC and its overall maximum says nothing there. Building took 11 to 17 ms on the reading thread in six of the
+eight earlier runs that reported it and more in two; it counts towards the 250 ms, which was over in most runs of both builds here.
+
+**Still to run on the quiet PC** (T10 stays open, no baseline recorded):
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --only engine:screen-open-under-load --json`, three
+times. Read `maximumNanoseconds` against 13,900,000 and `counts.openNanoseconds` against 250,000,000.
+`counts.openingFrameNanoseconds` and `counts.buildNanoseconds` are new: the opening frame alone, and what was moved off it.

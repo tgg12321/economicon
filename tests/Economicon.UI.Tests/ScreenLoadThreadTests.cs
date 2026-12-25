@@ -93,10 +93,49 @@ public class ScreenLoadThreadTests
             Assert.That(opening.Screens.Select(screen => screen.Id.ToString()), Does.Contain(Arriving));
         });
 
-        // The screen the load checked opens on the frame thread, which is the only part of it a frame pays
-        // for, and it holds every widget the file declared.
+        // The screen the load checked opens in the tree on view too, and holds every widget the file declared.
         opening.Open(tree, new NamespacedId(Arriving), new FixedAdvanceFontFace(), PixelSize);
         Assert.That(tree.Count - 1, Is.EqualTo(WidgetsOfTheArrivingScreen));
+    }
+
+    [Test]
+    public void Open_IntoATreeOfItsOwnOnTheLoadingThread_DrawsWhatOpeningItOnTheFrameThreadDraws()
+    {
+        using var folder = TestFolder.Create();
+        using var held = new HeldOpenType();
+        held.LetTheCheckGoOn();
+        var kinds = new WidgetTypes();
+        kinds.Register(new NamespacedId("testmod:ui"), held);
+        var screens = new ScreenLibrary(kinds, new ViewModelTypes());
+        var elsewhere = new WidgetTree(kinds);
+
+        var loader = new ThreadOfItsOwn(() =>
+        {
+            ScreenPacks.Written(screens, folder, APackOf(WidgetsOfTheArrivingScreen));
+            screens.Open(elsewhere, new NamespacedId(Arriving), new FixedAdvanceFontFace(), PixelSize);
+        });
+        loader.Join();
+        var here = new WidgetTree(kinds);
+        screens.Open(here, new NamespacedId(Arriving), new FixedAdvanceFontFace(), PixelSize);
+        var expected = Drawn(here);
+        var drawn = Drawn(elsewhere);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(elsewhere.Screen, Is.EqualTo(here.Screen));
+            Assert.That(expected.GlyphRuns.Length, Is.GreaterThan(0), "the screen has text to draw");
+            Assert.That(drawn.GlyphRuns.ToArray(), Is.EqualTo(expected.GlyphRuns.ToArray()));
+            Assert.That(drawn.Glyphs.ToArray(), Is.EqualTo(expected.Glyphs.ToArray()));
+        });
+    }
+
+    private static UiDrawList Drawn(WidgetTree tree)
+    {
+        var list = DrawListFor(WidgetsOfTheArrivingScreen);
+        tree.LayOut(AreaWidth, AreaHeight);
+        list.StartFrame(tree.RectangleOf(WidgetTree.Root));
+        tree.WriteDrawList(list);
+        return list;
     }
 
     // A screen of one column holding a text widget per row, which is the shape the scene opens at 5,000
@@ -109,7 +148,7 @@ public class ScreenLoadThreadTests
             .Append("\" },\n  { \"type\": \"engine:widget\", \"id\": \"testpack.screens:body\", ")
             .Append("\"screen\": \"")
             .Append(Arriving)
-            .Append("\", \"kind\": \"engine:column\" }");
+            .Append("\", \"kind\": \"engine:column\"").Append(ABox).Append(" }");
         for (var widget = 1; widget < widgets; widget++)
         {
             file.Append(",\n  { \"type\": \"engine:widget\", \"id\": \"testpack.screens:row-")
@@ -118,11 +157,16 @@ public class ScreenLoadThreadTests
                 .Append(Arriving)
                 .Append("\", \"kind\": \"")
                 .Append(widget == widgets - 1 ? "testmod:held-open" : "engine:text")
-                .Append("\", \"holder\": \"testpack.screens:body\", \"text\": \"row\" }");
+                .Append("\", \"holder\": \"testpack.screens:body\", \"text\": \"row\"")
+                .Append(ABox)
+                .Append(" }");
         }
 
         return file.Append("\n]\n").ToString();
     }
+
+    // A widget no higher than nothing draws nothing, so every widget of the arriving screen asks for a box.
+    private const string ABox = ", \"width\": { \"pixels\": 120 }, \"height\": { \"pixels\": 20 }";
 
     // Room for a background and a text run per widget, and five glyphs of text in each.
     private static UiDrawList DrawListFor(int widgets) =>

@@ -53,6 +53,12 @@ public sealed partial class ScreenLibrary
     /// tree holds this screen's widgets and nothing else and answers <see cref="WidgetTree.Screen"/> with its
     /// ID. <paramref name="face"/> is the font the screen's text is measured and drawn in, at
     /// <paramref name="pixelSize"/> logical pixels.
+    ///
+    /// <para>
+    /// Building a screen of thousands of widgets costs milliseconds, so a game opens such a screen in a tree no
+    /// frame is using yet, on the thread that loaded it, and has a frame draw that tree once this call is over.
+    /// Binding reads the view model, so a screen bound to one a frame is changing is opened on that frame's thread.
+    /// </para>
     /// </summary>
     /// <param name="tree">The tree the screen opens in, which this call empties first.</param>
     /// <param name="screen">The <c>pack:name</c> of the screen a load published.</param>

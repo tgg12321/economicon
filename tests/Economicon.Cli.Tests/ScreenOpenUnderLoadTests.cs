@@ -24,6 +24,10 @@ public class ScreenOpenUnderLoadTests
 
     private const int SortEveryFrames = 64;
 
+    // What the frame thread may allocate on the frame the screen opens on: the tree's own scratch for its first
+    // layout, and nothing per widget, which at 5,000 widgets is megabytes.
+    private const long MostTheOpeningFrameAllocates = 64 * 1024;
+
     /// <summary>The frames of the screen the pass runs: its first and two after it.</summary>
     private const int FramesOfTheScreen = 3;
 
@@ -36,6 +40,7 @@ public class ScreenOpenUnderLoadTests
     private ScreenOpenUnderLoad _scene = null!;
     private string _shared = null!;
     private long _frames;
+    private long _allocatedByTheOpeningFrame;
 
     [OneTimeSetUp]
     public void RunThePass()
@@ -46,10 +51,13 @@ public class ScreenOpenUnderLoadTests
         while (afterTheScreen < FramesOfTheScreen && _frames < MeasuredFrames)
         {
             _scene.BeforeFrame(_frames);
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
             _scene.RunFrame(_frames);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
             _frames++;
             if (_scene.WidgetsBuilt > 0)
             {
+                _allocatedByTheOpeningFrame = afterTheScreen == 0 ? allocated : _allocatedByTheOpeningFrame;
                 afterTheScreen++;
             }
         }
@@ -87,6 +95,13 @@ public class ScreenOpenUnderLoadTests
     }
 
     [Test]
+    public void RunFrame_TheFrameTheScreenOpensOn_TakesATreeBuiltOffTheFrameThread() =>
+        Assert.That(
+            _allocatedByTheOpeningFrame,
+            Is.LessThan(MostTheOpeningFrameAllocates),
+            "a frame that built the widgets itself would allocate the state of every one of them");
+
+    [Test]
     public void LastFrameJson_AfterTheScreenOpened_ReportsTheScreenItsWidgetsAndWhatTheOpeningCost()
     {
         var reported = JsonDocument.Parse(_scene.LastFrameJson).RootElement;
@@ -114,6 +129,9 @@ public class ScreenOpenUnderLoadTests
         {
             Assert.That(counts["widgetsBuilt"], Is.EqualTo(ScreenOpenUnderLoad.Widgets));
             Assert.That(counts["openNanoseconds"], Is.GreaterThan(0));
+            Assert.That(counts["buildNanoseconds"], Is.GreaterThan(0), "what the frames no longer pay is still reported");
+            Assert.That(counts["openingFrameNanoseconds"], Is.GreaterThan(0));
+            Assert.That(counts["openingFrameNanoseconds"], Is.LessThan(counts["openNanoseconds"]));
             Assert.That(counts["framesOfTheScreen"], Is.EqualTo(FramesOfTheScreen));
             Assert.That(counts["framesRun"], Is.EqualTo(_frames), "the table load ran under every frame");
             Assert.That(counts["visibleRows"], Is.EqualTo(Small.VisibleRows));
