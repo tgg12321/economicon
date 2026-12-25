@@ -142,6 +142,63 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Make the both-mods CI trail build the pack the mod now lays out",
+      "acceptance": [
+        "`.github/idle-mods-trail.ps1` installs both committed folders of the C# mod, builds the project that lays out its pack and reads the pack from that project's output, and a run of it exactly as CI runs it writes a trail and prints the mod's own result",
+        "`compare-trails` finds the `idlemods-*.txt` the job uploads and its `-Required \"idle:both-mods\"` step is satisfied",
+        "One check in the suite keeps the script and the test fixtures in step, so moving the mod's pack again fails a test instead of only CI; it fails when the script is pointed back at the old project"
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Sweep every folder of the game for a mention of either mod",
+      "acceptance": [
+        "The test behind \"no game or engine file names either mod\" sweeps `samples/IdleGame.Run`, `samples/IdleGame.Presentation`, `samples/IdleGameScreens`, `samples/IdleGameLook` and `samples/IdleGameKeys` as well as `src/` and `samples/IdleGame`",
+        "Each new root has the paired case proving the same search finds what it is pointed at",
+        "A mention of either mod planted in any swept root fails the test"
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Let the committed code-mod pack pass the sample-pack sweeps",
+      "acceptance": [
+        "`DefResolvingFuzzTests.Of_TheSamplePacksWithAFileGarbled_LoadsThemOrReportsEveryFaultWithPackFileAndLine` passes with the C# mod's pack committed as it is, with a progress.md line saying whether the manifest, the sweep or the committed layout changed and why",
+        "`econ content validate` still accepts the built pack beside the game's pack, and the built pack still holds its manifest, its assembly under `code/` and its content files",
+        "A test covers the committed manifest naming an assembly a build produces, and it fails when that case is reverted"
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Get the full check green on this PC, drawing tests and all",
+      "acceptance": [
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this PC with nothing else loading it, with the run's time in progress.md",
+        "`tests/IdleGame.Rendering.Tests` runs without a test-host crash over at least three runs; if the crash is real, it is fixed with a test, and if it is load alone, progress.md records what was measured and what the project now does about it",
+        "`Check_AfterEveryPublicApiChangeIsReverted_IsGreen` finishes inside its limit, or its limit is shown to be the wrong measure and the reason is in progress.md"
+      ],
+      "depends": [
+        "T10",
+        "T12"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

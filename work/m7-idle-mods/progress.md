@@ -1037,3 +1037,47 @@ pack it lays out), `samples/IdleGameMod/screens/pack.json` (the data mod's reaso
 
 **Chosen:** two packs. It is what the game and the data mod already do, it keeps the headless tools working on
 the mod, and a player installs two folders instead of one - which the readme now says.
+
+## Adversary round 1 (2026-12-25, commit 8a104d78): FIX FIRST
+
+**Verdict:** FIX FIRST, two blocking findings. The review also re-ran the fast check on a saturated PC and hit a
+test-host crash in `tests/IdleGame.Rendering.Tests`; the fast check run in this session before the review was
+green (`tests (fast)` 119.3s).
+
+**Findings that became tasks:**
+
+- *Finding 1 (goal, `.github/idle-mods-trail.ps1:48,117,120-122`).* The `idle-mods` CI job - the goal's own proof
+  of *Together* and of "CI green on all three systems" - cannot pass anywhere. T8 moved the code mod's pack into
+  `samples/IdleGameCodeMod.Screens/pack`, and the T5 trail script still copies only `samples/IdleGameCodeMod`,
+  builds `IdleGameCodeMod.csproj` and reads the pack from that project's output, where the kit lays out no pack
+  (no `pack/` folder beside it, so `EconomiconLayOutTheModsPack` never runs). The script throws, and
+  `compare-trails -Required "idle:both-mods"` then has nothing to compare. Nothing in the suite runs the script.
+  Reproduced by running it exactly as CI does. Accepted: **T10**.
+- *Finding 2 (untested, `tests/Economicon.Quality.Tests/IdleGameModsNamedByNoGameOrEngineFileTests.cs:25-27`).*
+  The test behind "No game or engine file names either mod, checked by a test" sweeps only `src/` and
+  `samples/IdleGame`, so the game's five other folders (`IdleGame.Run`, `IdleGame.Presentation`,
+  `IdleGameScreens`, `IdleGameLook`, `IdleGameKeys`) are unguarded - exactly where a hard-coded `idle.code` path
+  or the mod's button written into the game's own screens pack would hide. The property holds today, but by
+  review rather than by the check. Accepted: **T11**.
+
+**Found by the full check in this session (`check.ps1 -Full`, RED in 2,798.0s), not by the adversary:**
+
+- `DefResolvingFuzzTests.Of_TheSamplePacksWithAFileGarbled_LoadsThemOrReportsEveryFaultWithPackFileAndLine`
+  fails: the committed `samples/IdleGameCodeMod.Screens/pack/pack.json` names `code/IdleGameCodeMod.dll`, which
+  exists only after a build, and the fuzz test sweeps the sample packs as committed. Same cause as finding 1 (the
+  pack moved in T8). Accepted: **T12**.
+- `Check_AfterEveryPublicApiChangeIsReverted_IsGreen` timed out at 15:00, and the run ended with a test-host
+  crash, both while the adversary's own gate saturated the PC (150-196 `dotnet` processes). The T8 entries record
+  the same rendering crash twice. Accepted: **T13**, to confirm on a quiet PC or fix.
+
+**Notes the round settled (no task):** the `ModOutsideTheRepositoryTests.cs:49` "skips or retries a test" note is a
+false positive - the guard pattern matches the assembly-name list `["Economicon.Audio", "Economicon.Platform",
+...]`, and no test in that file is ignored, skipped or retried. Every other guard note already has its reason in a
+T5, T7 or T8 entry, and the adversary confirmed the two `PackCode.cs` trimming suppressions hide no real defect.
+
+**Follow-ups the round raised (not tasks, for the summary):** the save of a build whose code mod is gone exits 2
+where `docs/formats/save-file.md` says 3 (already a T6 follow-up); `GameScreens.Draw` refreshes a pack's screen
+only after the game's own readings publish; a second code mod with a def type of its own cannot be validated by
+`econ content validate`; a mod's module cannot read a store another module registered; appended content
+references catch content that is gone but not a pack that is added and shifts def slots; two players who each
+build the code mod in their own folders get different code fingerprints (A6), reversible with `PathMap` in the kit.
