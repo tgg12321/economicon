@@ -29,6 +29,12 @@ public class SampleSceneCrashTests
     /// <summary>What the manifest of a report is called, which only the engine's own tests read by name.</summary>
     private const string Manifest = "crash.json";
 
+    /// <summary>
+    /// The fingerprint of no content at all. A run that loaded packs and resolved their defs cannot report
+    /// it, so it tells a published fingerprint from a field left at nothing.
+    /// </summary>
+    private const string NoContentAtAll = "0x0000000000000000";
+
     /// <summary>A graphics device, a few frames and two ticks; a minute means something is stuck.</summary>
     private static readonly TimeSpan RunTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(1));
 
@@ -102,6 +108,56 @@ public class SampleSceneCrashTests
             // Exactly here, where the simulation thread is the one that failed: it advances no further, so
             // the tick the report names is the tick the run was on when it broke.
             Assert.That(report.GetProperty("tick").GetInt64(), Is.EqualTo(CrashOnPurpose.TickItFailsOn));
+            Assert.That(
+                report.GetProperty("contentFingerprint").GetString(),
+                Does.Match("^0x[0-9A-F]{16}$").And.Not.EqualTo(NoContentAtAll),
+                "the content the run had loaded, as a save and a joining client compare it");
+        });
+    }
+
+    /// <summary>
+    /// The run's own log reaches the report of a hosted game from memory: the sample's log writes to nowhere
+    /// at all, so a report holding the lines the run wrote took them from the ring the run gave its guard and
+    /// not from a file on disk. It is what the owner is told to open (goal.md, "A folder with the error,
+    /// recent log and versions"), so a folder with the manifest alone is not enough.
+    /// </summary>
+    [Test]
+    public async Task Run_AskedToFail_LeavesTheRunsOwnRecentLogBesideTheManifest()
+    {
+        var run = await RunAsync(CrashOnPurpose.InTheSimulation);
+
+        var folder = TheOneReportFolder();
+        var kept = TheOneReport().GetProperty("recentLog");
+        var lines = File.ReadAllLines(Path.Combine(folder, kept.GetProperty("file").GetString()!));
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.EqualTo(EngineError), run.Output);
+            Assert.That(lines, Has.Some.Contains(SampleSceneRun.ItsPacksAreOpen));
+            Assert.That(lines, Has.Some.Contains(SampleSceneRun.ItsSimulationStarted));
+        });
+    }
+
+    /// <summary>
+    /// The fingerprint a report names is of the content that run had loaded: the same sample with its mod
+    /// over its base pack crashes with a different one, so whoever reads two reports can tell the content of
+    /// the runs apart without the packs beside them (goal.md, "It holds the evidence").
+    /// </summary>
+    [Test]
+    public async Task Run_AskedToFailWithItsModOverItsBasePack_NamesADifferentContentFingerprint()
+    {
+        var plainly = Path.Combine(_folder, "plain-reports");
+        var withTheMod = Path.Combine(_folder, "modded-reports");
+
+        var plain = await RunAsync(CrashOnPurpose.InTheSimulation, plainly, modded: false);
+        var modded = await RunAsync(CrashOnPurpose.InTheSimulation, withTheMod, modded: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.ExitCode, Is.EqualTo(EngineError), plain.Output);
+            Assert.That(modded.ExitCode, Is.EqualTo(EngineError), modded.Output);
+            Assert.That(
+                TheOneReportIn(withTheMod).GetProperty("contentFingerprint").GetString(),
+                Is.Not.EqualTo(TheOneReportIn(plainly).GetProperty("contentFingerprint").GetString()));
         });
     }
 
@@ -179,26 +235,34 @@ public class SampleSceneCrashTests
 
     private string TheWayBackItSaved => Path.Combine(TheReportsFolder, TheWayBack.FileName);
 
-    private Task<CommandResult> RunAsync(string? crash)
+    private Task<CommandResult> RunAsync(string? crash) =>
+        RunAsync(crash, TheReportsFolder, modded: false);
+
+    private Task<CommandResult> RunAsync(string? crash, string reports, bool modded)
     {
         string[] line =
         [
             Sample,
             "--capture", Path.Combine(_folder, "scene.png"),
-            "--reports", TheReportsFolder,
+            "--reports", reports,
+            .. modded ? (string[])["--variant", SampleSceneArguments.ModdedVariant] : [],
             .. crash is null ? (string[])[] : ["--crash", crash],
         ];
         return Command.RunAsync(Worktree.Root, RunTimeout, "dotnet", line);
     }
 
-    private string TheOneReportFolder()
+    private string TheOneReportFolder() => TheOneReportFolderIn(TheReportsFolder);
+
+    private static string TheOneReportFolderIn(string reports)
     {
-        var folders = Directory.GetDirectories(TheReportsFolder);
+        var folders = Directory.GetDirectories(reports);
         Assert.That(folders, Has.Length.EqualTo(1), "one crash, one report");
         return folders[0];
     }
 
-    private JsonElement TheOneReport() =>
-        JsonDocument.Parse(File.ReadAllText(Path.Combine(TheOneReportFolder(), Manifest)))
+    private JsonElement TheOneReport() => TheOneReportIn(TheReportsFolder);
+
+    private static JsonElement TheOneReportIn(string reports) =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(TheOneReportFolderIn(reports), Manifest)))
             .RootElement;
 }

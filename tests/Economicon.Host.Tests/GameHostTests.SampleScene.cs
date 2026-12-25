@@ -5,6 +5,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.Render;
+using Economicon.Reports;
 using Economicon.Sim;
 using Economicon.Testing;
 using Economicon.UI;
@@ -21,6 +22,12 @@ public partial class GameHostTests
     // Long enough that a loaded PC still gets the picture to the GPU, short enough that a run that never
     // will fails instead of hanging. The loop is bounded by the clock, not by a frame count.
     private static TimeSpan LongestUploadWait => TimeSpan.FromSeconds(10);
+
+    // What the sample's own run gives its log and its crash guard (SampleScene.Run's Program and
+    // SampleSceneRun), so a frame measured here costs what a frame of the sample costs.
+    private const int LogLinesPerTick = 64;
+    private const int RecentLogBytes = 64 * 1024;
+    private const int RecentLogLines = 512;
 
     /// <summary>
     /// What the scene looks like is read back from an offscreen target: one sprite per published figure,
@@ -275,12 +282,29 @@ public partial class GameHostTests
     /// <summary>
     /// What a frame of the drawn scene costs in managed memory once it is running: nothing. Laying the tick
     /// out again, submitting the ground, the figures and the text, reading the published figures and
-    /// collecting both reports allocate no bytes at all on the thread that draws.
+    /// collecting both reports allocate no bytes at all on the thread that draws - with a crash guard
+    /// installed and the log keeping its recent lines for it, which is how the sample runs (goal.md's budget).
     /// </summary>
     [Test]
     public void SampleSceneFrame_AfterTheSceneIsDrawnOnce_AllocatesNothingOnTheThreadThatDraws()
     {
-        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        var reports = Directory.CreateTempSubdirectory("economicon-sample-frame-").FullName;
+        try
+        {
+            TheSampleSceneFrameAllocatesNothing(reports);
+        }
+        finally
+        {
+            Directory.Delete(reports, recursive: true);
+        }
+    }
+
+    private static void TheSampleSceneFrameAllocatesNothing(string reports)
+    {
+        // The ring and the line limit the sample's own run uses, so what is measured here is the frame the
+        // sample draws and not a cheaper one.
+        using var log = new JsonLinesLog(
+            Stream.Null, 0, LogLevel.Information, LogLinesPerTick, new RecentLines(RecentLogBytes, RecentLogLines));
         using var packs = PackSet.Open(SampleScenePacks);
         Assert.That(packs.Errors, Is.Empty);
         var view = new SceneView(
@@ -291,6 +315,7 @@ public partial class GameHostTests
             32,
             TallEnoughForTheTick,
             art: new PackArt(packs.Lookup).Open);
+        using var guard = CrashGuard.Install(reports, TimeProvider.System, () => host.Tick);
         view.Open(host, () => { }, () => { });
 
         // A tick of all ten digits, so every glyph the measured frames lay out is already in the atlas: the

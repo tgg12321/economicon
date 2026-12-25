@@ -1347,3 +1347,51 @@ program that is about a start rather than about a failure, and it leaves the fai
 **Follow-up noticed (not a task).** A hold that is never let go of still leaves the marker stale, and the
 retry wakes every 100 ms for as long as it lasts. Nothing in the repo holds a marker that way; a bound on the
 retries would need a rule for what to do when they run out, which is the owner's to want.
+
+## 2026-12-25 - T13: the sample's own log in the report the owner opens
+
+The visible sample now hands its crash guard a recent-log ring and logs through it, so the folder a crashed
+sample leaves holds `log.jsonl` beside `crash.json` and not the manifest alone - which is the folder goal.md
+tells the owner to open. `Program.Run` makes the ring (64 KiB, 512 lines) only for a run whose line named a
+reports folder, gives it to `CrashGuard.Install` through `TheCrashGuardOfTheSample.InstalledFor`, and passes
+it down to `SampleSceneRun.Draw`, whose `JsonLinesLog` keeps its recent lines in it. The log's stream is still
+`Stream.Null`, so whatever a report holds of it came from memory, exactly as in `Economicon.CrashSmoke`. The
+run writes two lines of its own - its packs are open, and its simulation is advancing on its seed - which
+bracket the load a reader wants to see a crashed start reached.
+
+The report also names the content fingerprint of what the run had loaded. The sample does a real
+`ContentLoad.Of` for the look of its scene, so `TheLookOfTheScene` now also returns
+`ContentFingerprint.Of(load, packs, defTypes, modules, [])` and `WhatThisRunIs` publishes it as
+`CrashFacts.ContentFingerprint`; the escape in the task's third item (a one-line reason why a sample that
+reads only a look cannot answer it) was not needed.
+
+**Evidence.** `scripts/check.ps1` GREEN in 149.9s (build, fast tests, guard scan); no new "Notes for review".
+`SampleSceneCrashTests` 9/9 in 28s, including the new
+`Run_AskedToFail_LeavesTheRunsOwnRecentLogBesideTheManifest` (the manifest names `log.jsonl` and that file
+holds both of the run's own lines) and
+`Run_AskedToFailWithItsModOverItsBasePack_NamesADifferentContentFingerprint` (the same crash with the sample's
+mod over its base pack reports a different fingerprint, which is what proves the number is of what that run
+loaded rather than a constant). The existing "what the run was" test now also asserts the fingerprint is a
+real sixteen-digit number and not nothing. `SampleCaptureTests` and `SampleControlTests` (20) and
+`SampleScene.Control.Tests` (9) stayed green: the ring, the line limit and the fingerprint change nothing a
+capture draws. `SampleSceneFrame_AfterTheSceneIsDrawnOnce_AllocatesNothingOnTheThreadThatDraws` now runs with
+a crash guard installed and the log keeping its recent lines in a ring of the sample's own size, and still
+measures 0 bytes a warmed frame.
+
+**Looked at, not only tested.** Crashed the sample by hand
+(`--capture ... --reports ... --crash simulation`) and read what it left: `crash.json` and `log.jsonl` in one
+folder, thirteen log lines ending with the host stopping at tick 2, the run's own two lines among them,
+`recentLog` naming the file with no lines dropped, `contentFingerprint` `0x6209E010E6047FEC`, and the same run
+with `--variant modded` reporting `0xA897B641A7CF63A9` over four packs instead of two.
+
+Chose a handful of lines at the run's own milestones over a line per tick as the smoke program writes: the
+sample has a frame path that must allocate nothing, and a log line per frame or per tick would put the run's
+own logging in the path the budget covers for no evidence a reader of the report needs.
+
+**A refactor the length limit asked for.** Draw went past the 50-line method limit, so the choice of which
+frame a run ends on (a window closed, a client's stop, the frame after a capture was ready) moved to
+`TheFrameTheRunKeeps`. Chose moving that over the load steps above it, whose `using` lifetimes belong to Draw.
+
+**Follow-up noticed (not a task).** `JsonLinesLog`'s per-tick line limit and the ring's size are now written
+in both the sample and `GameHostTests.SampleScene`, which copies them so the frame it measures costs what the
+sample's does. A game's own numbers are not the engine's to publish, so they stay copied with a comment.
