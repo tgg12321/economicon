@@ -22,7 +22,7 @@
         "The sample still publishes with NativeAOT with the tools in it and no trim or ahead-of-time warning, and the CI job that publishes it covers the mode (a CI file change, with its one-line reason in progress.md)."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
@@ -35,7 +35,9 @@
         "A theme or text file with an error leaves the look and the wording already in use in use, and the fault is reported with its pack, file and line.",
         "An allocation test shows the frame allocates nothing while the watcher runs and a reload is swapped in."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -49,7 +51,9 @@
         "The tools' own screen reloads by the same path, its pack being pack content like any other.",
         "An allocation test shows the frame allocates nothing while a layout reload is prepared and bound."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -62,7 +66,10 @@
         "Every failed reload is one log line naming the pack, the file, the line and the reason.",
         "The run reports its reloads as JSON (how many, the last fault, the content in use), so an agent reads them with no window open."
       ],
-      "depends": ["T2", "T3"],
+      "depends": [
+        "T2",
+        "T3"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -76,7 +83,9 @@
         "The driver the host uses is reachable through the engine's public API by any game's program, and the sample reaches it that way.",
         "econ serve's own reloads behave as before: its reload tests pass unchanged."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -90,7 +99,9 @@
         "When an event burst ends, file write times are compared as well, so a change the system never reported as an event still gives a reload.",
         "A file that is still being written is never read as content: the reload reads it once it is complete, or reports it and keeps the old content."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -103,7 +114,10 @@
         "econ content validate still passes on the test pack, and a broken edit to it names that mod's own pack, file and line rather than the pack it patches.",
         "pwsh scripts/check.ps1 -Full passes in tradegame-game built against this branch, with no file of that repo changed."
       ],
-      "depends": ["T3", "T4"],
+      "depends": [
+        "T3",
+        "T4"
+      ],
       "passes": false,
       "blocked_by": null
     },
@@ -115,7 +129,9 @@
         "With the mode off the same run adds 0 bytes per frame and starts no watcher, measured the same way.",
         "The scenario's first baseline is recorded on the owner's PC, with the machine and the numbers in progress.md."
       ],
-      "depends": ["T7"],
+      "depends": [
+        "T7"
+      ],
       "passes": false,
       "blocked_by": "waits on the owner lifting the 2026-12-22 pause on heavy performance runs (goal.md, Performance)"
     }

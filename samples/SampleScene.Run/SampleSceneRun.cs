@@ -79,13 +79,13 @@ internal static class SampleSceneRun
 
     /// <summary>
     /// The packs a run loads out of <paramref name="content"/>, in load order: the sample's own
-    /// (<see cref="SamplePacks.RootsFor"/>), then whatever this build's development tools bring.
+    /// (<see cref="SamplePacks.RootsFor"/>), then whatever this run's development tools bring.
     /// </summary>
     private static ImmutableArray<string> RootsFor(bool modded, string content, bool inModDevelopment) =>
         [.. SamplePacks.RootsFor(modded, content), .. ThePacksTheToolsAdd(inModDevelopment)];
 
     /// <summary>
-    /// The modules whose def types and rule values those packs are read with, which is every pack this build
+    /// The modules whose def types and rule values those packs are read with, which is every pack this run
     /// loads: a pack of a type nothing here registered would be a fault of the load.
     /// </summary>
     internal static IModule[] TheModulesItsPacksAreReadWith(bool inModDevelopment) =>
@@ -717,6 +717,13 @@ internal static class SampleSceneRun
     // how an allocation test warms up too (Economicon.Testing.Allocation).
     private static SteadyFrames SteadyFramesDrawn(GameHost host, int frames)
     {
+        // A window closed while the scene was still loading leaves nothing to draw steadily and nothing to
+        // count, and the host is not asked for another frame after it was told to stop.
+        if (host.StopRequested)
+        {
+            return new SteadyFrames(0, null);
+        }
+
         _ = host.NextFrame(Background);
         var before = GC.GetAllocatedBytesForCurrentThread();
         var drawn = 0;
