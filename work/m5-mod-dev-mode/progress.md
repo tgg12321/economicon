@@ -100,6 +100,14 @@ the build that ships the tools, with the mode off, holds neither `Economicon.Dev
 `System.IO.FileSystemWatcher` among its loaded assemblies, and its steady frames allocate 0 bytes - the same
 0 the build without the tools reports.
 
+**Measured in Debug only, and wrong in Release (corrected by T9, 2026-12-25.)** The experiment above was run
+in the `Debug` configuration, which the fast check builds; `check.ps1 -Full` and CI build `Release`, and
+*Done when* item 2 is about the build a game ships. In `Release` the compiler inlined three bodies that name
+a type of the tools into the bodies that decide whether to call them, so a mode-off run loaded both
+`Economicon.DevTools` and `Economicon.HotReload`. The assembly name in the experiment is wrong too: the
+watcher's assembly is `System.IO.FileSystem.Watcher`. The claim as it now stands, measured in `Release`, is
+in the T9 entry below; the three bodies carry `[MethodImpl(MethodImplOptions.NoInlining)]`.
+
 **Chosen:** the runtime switch, as a declared player setting, with the compile-time build kept as the
 comparison. `DevelopmentToolsOverTheScene.Over` is the only call of the run that reaches the tools' assembly
 and the only body that names one of their types; every other mention of them is a call the mode guards.

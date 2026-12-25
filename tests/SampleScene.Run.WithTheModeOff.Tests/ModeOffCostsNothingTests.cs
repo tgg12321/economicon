@@ -37,13 +37,26 @@ public sealed class ModeOffCostsNothingTests
     private const string TheToolsAssembly = "Economicon.DevTools";
 
     /// <summary>
+    /// The assembly the engine's reload driver lives in, named for the same reason. Only a run in
+    /// mod-development mode composes it, so a run with the mode off must hold it no more than the tools'.
+    /// </summary>
+    private const string TheReloadDriversAssembly = "Economicon.HotReload";
+
+    /// <summary>
     /// The assembly a file watcher's own type lives in, named for the same reason. Nothing here watches a
     /// folder until mod-development mode is on, so a run with it off never loads it.
     /// </summary>
-    private const string TheFileWatchersAssembly = "System.IO.FileSystemWatcher";
+    private const string TheFileWatchersAssembly = "System.IO.FileSystem.Watcher";
 
     /// <summary>What the tools' own pack calls itself, which this run's load order must not name.</summary>
     private const string TheToolsPack = "economicon.devtools";
+
+    /// <summary>
+    /// Every assembly mod-development mode brings with it. The check is over the whole of what the run
+    /// loaded rather than over these alone, so whatever else of the mode reached the process shows up too.
+    /// </summary>
+    private static readonly string[] TheAssembliesTheModeBrings =
+        [TheToolsAssembly, TheReloadDriversAssembly, TheFileWatchersAssembly];
 
     private string _folder = null!;
     private JsonElement _report;
@@ -105,18 +118,36 @@ public sealed class ModeOffCostsNothingTests
     }
 
     [Test]
-    public void Run_WithTheModeOff_LoadsNeitherTheToolsAssemblyNorAFileWatcher()
+    public void Run_WithTheModeOff_LoadsNoAssemblyTheModeWouldBring()
     {
         var loaded = AppDomain.CurrentDomain.GetAssemblies().Select(each => each.GetName().Name).ToArray();
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(
-                loaded,
-                Has.None.EqualTo(TheToolsAssembly),
-                "a run with the mode off reaches no line that names the tools, so it never loads them");
-            Assert.That(loaded, Has.None.EqualTo(TheFileWatchersAssembly), "and it opens no file watcher");
-        });
+        Assert.That(
+            loaded.Intersect(TheAssembliesTheModeBrings, StringComparer.Ordinal),
+            Is.Empty,
+            () => "a run with the mode off reaches no line that names the tools, their reload driver or a "
+                + $"file watcher, so it loads none of them. What it did load: {string.Join(", ", loaded)}");
+    }
+
+    /// <summary>
+    /// That the three names above are the names those assemblies are really built under, so the check over
+    /// them can fail: a misspelled one names nothing and is never found among what loaded. They cannot be
+    /// read off their own types here, that being the load this fixture forbids, so they are looked for in
+    /// the list of assemblies this process is allowed to load, which the runtime hands every program and
+    /// which holds a path for each. Reading it loads nothing.
+    /// </summary>
+    [Test]
+    public void TheAssembliesTheModeWouldBring_AreNamedAsTheyAreBuilt()
+    {
+        var loadable = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Select(Path.GetFileNameWithoutExtension)
+            .ToArray();
+
+        Assert.That(
+            TheAssembliesTheModeBrings.Except(loadable, StringComparer.Ordinal),
+            Is.Empty,
+            "each is an assembly this run could load, so finding none of them loaded says something");
     }
 
     [Test]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Economicon.Content;
 using Economicon.Core;
@@ -28,6 +29,13 @@ namespace SampleScene.Run;
 /// all that is left here is drawing: a text drawer and a glyph atlas of their own, separate from the scene's,
 /// because the console holds far more text than a tick's digits and an atlas is sized for what is written
 /// into it.
+/// <para>
+/// Every member below whose body names a type of the tools or of the reload driver is marked never to be
+/// inlined, the way <c>GameHost.Audio.cs</c> keeps SDL's device out of the frame of a host making no sound.
+/// A run with the mode off calls none of them, but the compiler of a release build inlined three of them
+/// into the bodies that decide whether to call them, and the assembly was loaded when those were compiled
+/// (work/m5-mod-dev-mode/progress.md, T9). Debug kept them as calls, so this showed only in release.
+/// </para>
 /// </remarks>
 internal sealed class DevelopmentToolsOverTheScene : IDisposable
 {
@@ -132,8 +140,13 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// assembly, and the engine's interface pack, whose bindings are the keys a screen is navigated and a
     /// field is edited with.
     /// </summary>
-    internal static ImmutableArray<string> ThePacksItAdds =>
-        [ToolsScreen.PackFolder, Path.Combine(AppContext.BaseDirectory, "packs", "economicon.ui")];
+    internal static ImmutableArray<string> ThePacksItAdds
+    {
+        // Never inlined: this body names the tools' own screen, and a release build put it inside
+        // SampleSceneRun.ThePacksTheToolsAdd, which every run compiles whether the mode is on or off.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        get => [ToolsScreen.PackFolder, Path.Combine(AppContext.BaseDirectory, "packs", "economicon.ui")];
+    }
 
     /// <summary>What those packs call themselves, which is how a load order names them.</summary>
     internal static ImmutableArray<string> ThePackIdsItAdds => ["economicon.devtools", "economicon.ui"];
@@ -310,6 +323,9 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// Registers the tools' view model, which the load that reads their pack checks every binding of their
     /// layout files against. Called before that load, as the tools ask.
     /// </summary>
+    /// <remarks>Never inlined, for the reason <see cref="ThePacksItAdds"/> is not: the caller is
+    /// <c>SampleSceneRun.TheInterfaceThisRunDraws</c>, which a run with the mode off compiles too.</remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void RegisterTheViewModel(ViewModelTypes views) => ToolsScreen.RegisterTheViewModel(views);
 
     /// <summary>
@@ -323,6 +339,12 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// Lets the atlas pages the tools' text drew from go. They are the host's renderer's textures, so this
     /// happens before the host that owns it is disposed.
     /// </summary>
+    /// <remarks>
+    /// Never inlined, for the reason <see cref="ThePacksItAdds"/> is not. A run with the mode off composes
+    /// no tools and so disposes none, but its <c>using</c> ends in this call all the same, and a release
+    /// build that inlined it read the reload driver's own field type and loaded that assembly.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public void Dispose()
     {
         _reloads?.Dispose();

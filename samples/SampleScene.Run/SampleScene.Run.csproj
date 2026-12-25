@@ -23,7 +23,9 @@
     <ProjectReference Include="../../src/Economicon.DevTools/Economicon.DevTools.csproj" />
     <!-- The engine's reload driver, which only a run in mod-development mode composes: a release build of
          the program names no line of it, and a run with the mode off reaches no method body that does, so
-         neither loads the assembly (progress.md, T1, the decision record). -->
+         neither loads the assembly (progress.md, T1, the decision record). Measured on the Release build,
+         which is the one the full gate and CI build and the one a game ships; the Debug build hid three
+         inlined bodies that loaded it anyway (progress.md, T9). -->
     <ProjectReference Include="../../src/Economicon.HotReload/Economicon.HotReload.csproj" />
     <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
