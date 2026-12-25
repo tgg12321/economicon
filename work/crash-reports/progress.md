@@ -1564,7 +1564,7 @@ interrupt is given up at the limit (5 s, same tests). Every report was whole and
 
 **Per frame: not shown yet.** `econ bench presentation` ran three times on the commit before the goal (`bffb3ed4`) and
 after it (`cb31560b`), in turn. The medians agree within 0.05 ms in every scene; the 99th percentiles of the four `host-*` scenes move
-both ways by up to 0.75 ms a pair (`host-10` higher each time, `host-40` lower each time). But that command installs no
+both ways by up to 0.92 ms a pair (`host-10` higher each time, `host-40` lower each time). But that command installs no
 guard and writes no marker, so it only shows the goal's other changes cost nothing. What T10 asks, the installed guard's own cost,
 needs the same frames timed with and without `CrashGuard.Install` in one program. T10 stays open on that.
 

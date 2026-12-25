@@ -1577,6 +1577,6 @@ the PC in use, inside the agent job (16 logical processors), Direct3D 12.
 | slowest frame, ms | **13.921** | 12.844 | 11.937 | 13.9 |
 | screen open after the request, ms | 204.8 | 202.9 | 201.9 | 250 |
 
-The opening time is met. The slowest frame is one frame, the one the screen opens on (one hitch, 6.1 MB allocated); the
-others stay under 1.3 ms. One pass in three is over by 0.02 ms, so the budget is not held and no baseline was recorded:
+The opening time is met. The slowest frame is one frame, the one the screen opens on (one hitch a pass, 6.1 MB allocated); the
+99th percentile is 0.76 to 0.81 ms. One pass in three is over by 0.02 ms, so the budget is not held and no baseline was recorded:
 a first baseline of a scene that fails would be wrong. What is left is making that one frame cheaper.
