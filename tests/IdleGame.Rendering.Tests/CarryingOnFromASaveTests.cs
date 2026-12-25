@@ -1,7 +1,10 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Text.Json;
 using Economicon.Testing;
+using Economicon.UI;
+using IdleGame.Presentation;
 using IdleGame.Run;
 using NUnit.Framework;
 
@@ -30,6 +33,25 @@ public class CarryingOnFromASaveTests
 
     /// <summary>The slot a stopped catch-up is saved into, so the save it was carried on from still stands.</summary>
     private const int TheStoppedSlot = 2;
+
+    /// <summary>
+    /// A window the pack's own panel fits in, so the frames really lay the screen out and a click by widget
+    /// ID reaches the button rather than being refused as covered. The panel is 420 by 620 pixels
+    /// (samples/IdleGameScreens/defs/screens.json).
+    /// </summary>
+    /// <summary>How many digits a number is written with, which is how many glyphs a frame has to warm.</summary>
+    private const int TheDigits = 10;
+
+    private const int PanelWidth = 480;
+
+    private const int PanelHeight = 700;
+
+    /// <summary>
+    /// How long a test that watches a catch-up puts the save down for: an hour, which the default cap runs
+    /// whole, at seventy-two thousand ticks in three hundred and sixty slices. Far more slices than the
+    /// frames below draw, so the catch-up is still running while they watch it and click its stop button.
+    /// </summary>
+    private static readonly TimeSpan LongEnoughToWatch = TimeSpan.FromHours(1);
 
     /// <summary>
     /// How long a run may draw before a test gives up on its catch-up. Far past the tenths of a second a
@@ -261,9 +283,14 @@ public class CarryingOnFromASaveTests
     public void Frame_WhileTheGameCatchesUp_AllocatesNoBytesOnTheThreadThatDraws()
     {
         ASavedGame();
-        PutTheSaveDownFor(TimeSpan.FromSeconds(600));
+        PutTheSaveDownFor(LongEnoughToWatch);
         using var game = ARunCarryingItOn(TimeAway.DefaultCapSeconds);
         WarmedFrame.Warm(game);
+
+        // The screen this run opens on says how far the catch-up has got, so its digits are warmed with the
+        // rest of the frame: the first frame that wants a glyph the atlas does not hold carries it to the
+        // GPU, which is one-off work per character (work/m7-idle-game/progress.md, T13).
+        DrawUntilEveryDigitHasBeenDrawn(game);
 
         var bytes = Allocation.Measure(warmUpRuns: 32, measuredRuns: 64, _ => game.Frame());
 
@@ -273,6 +300,150 @@ public class CarryingOnFromASaveTests
 
             // What was measured, so frames drawn after the catch-up had ended can never be read as frames
             // drawn while it ran: the ten minutes put down above are far more ticks than these frames ask for.
+            Assert.That(game.CatchingUpStill, Is.True, "the catch-up ended before the frames were measured");
+            Assert.That(game.TicksCaughtUp, Is.GreaterThan(0), "no measured frame ran a slice");
+        });
+    }
+
+    /// <summary>
+    /// The player's own way of stopping a catch-up: a click on the stop button of the screen the game opens
+    /// on, aimed by the widget ID the pack's layout gave it. The press reaches the catch-up through the
+    /// game's own binding, the world is left standing on a whole tick, and the run reports the ticks it
+    /// missed, ran and has left (work/m7-idle-game/plan.json, T13).
+    /// </summary>
+    [Test]
+    public void Click_OfTheStopButtonByItsId_StopsTheCatchUpAndLeavesTheTicksItNeverRanOwed()
+    {
+        ASavedGame();
+        PutTheSaveDownFor(LongEnoughToWatch);
+        using var game = ARunCarryingItOnInAWindowTheScreenFitsIn();
+        DrawUntilASliceHasRun(game);
+
+        var refusal = game.Screens.Click("idle.screens:stop-carrying-on", game.Frames);
+        CatchUpOf(game);
+
+        var away = game.Away();
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal, Is.EqualTo(InputRefusal.None), "the pointer could not reach the button");
+            Assert.That(away.Stopped, Is.True, "the click did not reach the catch-up");
+            Assert.That(away.TicksRun, Is.GreaterThan(0).And.LessThan(away.TicksMissed));
+            Assert.That(away.TicksLeft, Is.EqualTo(away.TicksMissed - away.TicksRun));
+            Assert.That(
+                away.TicksRun % CatchingUp.TicksPerSlice,
+                Is.Zero,
+                "a stop leaves whole slices of whole ticks run, never part of one");
+        });
+    }
+
+    /// <summary>
+    /// A click on the stop button of a game that was away no time at all does nothing and breaks nothing: a
+    /// new game opens on the same screen, and the button is there whether or not there is a catch-up to stop.
+    /// </summary>
+    [Test]
+    public void Click_OfTheStopButtonOnANewGame_DoesNothingAndThePlayPlaysOn()
+    {
+        using var game = IdleGameRun.Open(ALineShowingThePanel(TimeAway.DefaultCapSeconds), Content);
+        WarmedFrame.Warm(game);
+
+        var refusal = game.Screens.Click("idle.screens:stop-carrying-on", game.Frames);
+        game.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal, Is.EqualTo(InputRefusal.None), "the pointer could not reach the button");
+            Assert.That(game.Away().TicksMissed, Is.Zero, "a new game was away no time at all");
+            Assert.That(game.StopRequested, Is.False, "the press stopped the run");
+        });
+    }
+
+    /// <summary>
+    /// A press on the stop button after the game has carried the whole time away on stops nothing and says
+    /// so: the button is on the screen for as long as the game is, and a run that ran every tick it missed
+    /// must not report itself as cut short (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void Click_OfTheStopButtonAfterTheWholeTimeAwayWasCarriedOn_LeavesTheReportSayingNothingWasStopped()
+    {
+        ASavedGame();
+        PutTheSaveDownFor(TimeSpan.FromSeconds(5));
+        using var game = IdleGameRun.Open(
+            ALineShowingThePanel(TimeAway.DefaultCapSeconds) with { LoadSlot = TheSavedSlot }, Content);
+        CatchUpOf(game);
+        WarmedFrame.Warm(game);
+
+        var refusal = game.Screens.Click("idle.screens:stop-carrying-on", game.Frames);
+        game.Frame();
+
+        var away = game.Away();
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusal, Is.EqualTo(InputRefusal.None), "the pointer could not reach the button");
+            Assert.That(away.TicksRun, Is.EqualTo(away.TicksMissed), "the catch-up had not finished");
+            Assert.That(away.Stopped, Is.False, "a finished catch-up reported itself as stopped");
+        });
+    }
+
+    /// <summary>
+    /// How far the catch-up has got is readable while it runs, not only out of the report a finished run
+    /// prints: the screen the game opens on says it in the pack's own wording, and the run's report says the
+    /// same ticks, so an agent watching without a window sees a catch-up advance
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void CatchUp_WhileItIsStillRunning_SaysHowFarItHasGotOnTheScreenAndInTheReport()
+    {
+        ASavedGame();
+        PutTheSaveDownFor(LongEnoughToWatch);
+        using var game = ARunCarryingItOnInAWindowTheScreenFitsIn();
+        DrawUntilASliceHasRun(game);
+
+        // Drawn until the screen says a second of the time away has been carried on, which is twenty ticks:
+        // the frames are drawn far faster than the slices finish, so the first frames of a catch-up say nil.
+        DrawUntil(game, () => SecondsCarriedOnShown(game) > 0);
+
+        var report = game.Report();
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.CatchingUpStill, Is.True, "the catch-up ended before it was read");
+            Assert.That(
+                TheScreenOf(report, "idle.screens:carrying-on"),
+                Does.StartWith("Carrying on from where you left off: "),
+                "the pack's wording did not reach the screen");
+            Assert.That(
+                SecondsCarriedOnShown(game),
+                Is.EqualTo(report.Away.TicksRun / TimeAway.TicksPerSecond),
+                "the screen and the report disagree about how far the catch-up has got");
+            Assert.That(report.Away.TicksLeft, Is.GreaterThan(0), "the report says nothing is left to run");
+        });
+    }
+
+    /// <summary>
+    /// A warmed frame showing the screen the game opens on while it carries the time away on allocates
+    /// nothing on the thread that draws: the catch-up writes its progress into the screen's own numbers once
+    /// a frame, and a garbage collection in the middle of one is a hitch
+    /// (.claude/rules/performance.md, <i>Nothing allocates per tick or per frame</i>).
+    /// </summary>
+    [Test]
+    public void Frame_ShowingHowFarTheCatchUpHasGot_AllocatesNoBytesOnTheFrameThread()
+    {
+        ASavedGame();
+        PutTheSaveDownFor(LongEnoughToWatch);
+        using var game = ARunCarryingItOnInAWindowTheScreenFitsIn();
+        WarmedFrame.Warm(game);
+        DrawUntilEveryDigitHasBeenDrawn(game);
+
+        var bytes = Allocation.Measure(warmUpRuns: 32, measuredRuns: 64, _ => game.Frame());
+
+        var shown = game.Report().Screen;
+        Assert.Multiple(() =>
+        {
+            Assert.That(bytes, Is.Zero);
+
+            // What was measured, so frames that drew no screen or ran no slice can never be read as frames
+            // that allocated nothing.
+            Assert.That(shown.Screen, Is.EqualTo(IdleGameArguments.DefaultScreen));
+            Assert.That(shown.GlyphsDrawn, Is.Positive, "the measured frames drew no text");
             Assert.That(game.CatchingUpStill, Is.True, "the catch-up ended before the frames were measured");
             Assert.That(game.TicksCaughtUp, Is.GreaterThan(0), "no measured frame ran a slice");
         });
@@ -291,6 +462,15 @@ public class CarryingOnFromASaveTests
 
     private IdleGameRun ARunCarryingItOn(int capSeconds) =>
         IdleGameRun.Open(ALine(capSeconds) with { LoadSlot = TheSavedSlot }, Content);
+
+    // The same line in a window the pack's own panel fits in, which is what the tests that read and click
+    // the screen need: a widget laid out past the window's edge refuses a pointer.
+    private IdleGameArguments ALineShowingThePanel(int capSeconds) =>
+        ALine(capSeconds) with { Width = PanelWidth, Height = PanelHeight };
+
+    private IdleGameRun ARunCarryingItOnInAWindowTheScreenFitsIn() =>
+        IdleGameRun.Open(
+            ALineShowingThePanel(TimeAway.DefaultCapSeconds) with { LoadSlot = TheSavedSlot }, Content);
 
     // A game played a few ticks and saved by hand, which is what the tests here carry on from. Gives the
     // tick the save was taken at.
@@ -349,14 +529,70 @@ public class CarryingOnFromASaveTests
     // has finished, which is where the world stands on a whole tick with nothing outstanding.
     private static void StopTheCatchUpOnceItHasRunASlice(IdleGameRun game)
     {
+        DrawUntilASliceHasRun(game);
+        game.StopCatchingUp();
+        CatchUpOf(game);
+    }
+
+    // Draws frame after frame until the screen has said every digit at least once. The first frame that
+    // wants a glyph the atlas does not hold yet carries that glyph to the GPU, which is one-off work per
+    // character and not work a frame does again (Economicon.UI, GlyphSupply); a frame measured before the
+    // digits were there would count that warming as its own. The seconds the screen says climb in tens, so
+    // every digit comes round inside the first hundred of them.
+    private static void DrawUntilEveryDigitHasBeenDrawn(IdleGameRun game)
+    {
+        var digits = new SortedSet<char>();
+        DrawUntil(game, () =>
+        {
+            digits.UnionWith(game.Readings.SecondsCaughtUp.ToString(CultureInfo.InvariantCulture));
+            return digits.Count == TheDigits;
+        });
+    }
+
+    // Draws frame after frame until the catch-up has a slice behind it, which is where it has something to
+    // show and something left to stop.
+    private static void DrawUntilASliceHasRun(IdleGameRun game) =>
+        DrawUntil(game, () => game.TicksCaughtUp > 0);
+
+    // Draws frame after frame until the game says what the test is waiting for. The wait bounds a game that
+    // never reaches it rather than hanging a gate.
+    private static void DrawUntil(IdleGameRun game, Func<bool> reached)
+    {
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (game.TicksCaughtUp == 0 && waited.Elapsed < LongestCatchUp)
+        while (!reached() && waited.Elapsed < LongestCatchUp)
         {
             game.Frame();
         }
 
-        game.StopCatchingUp();
-        CatchUpOf(game);
+        Assert.That(reached(), Is.True, $"the game did not reach it in {LongestCatchUp}");
+    }
+
+    // How many seconds of the time away the screen says have been carried on, read out of the widget tree
+    // the run reports: what the test is about is the number a player sees, not the one the run counts.
+    private static long SecondsCarriedOnShown(IdleGameRun game)
+    {
+        var said = TheScreenOf(game.Report(), "idle.screens:carrying-on");
+        var from = said.IndexOf(": ", StringComparison.Ordinal) + 2;
+        var to = said.IndexOf(" of ", StringComparison.Ordinal);
+        return long.Parse(said[from..to], CultureInfo.InvariantCulture);
+    }
+
+    // What the widget of that ID says on the screen the run reports, which is the tree an agent reads and a
+    // modder patches by.
+    private static string TheScreenOf(IdleGameReport report, string id)
+    {
+        using var json = JsonDocument.Parse(report.ToJson());
+        foreach (var widget in json.RootElement
+            .GetProperty("screen").GetProperty("tree").GetProperty("widgets").EnumerateArray())
+        {
+            if (string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
+            {
+                return widget.GetProperty("text").GetString()!;
+            }
+        }
+
+        Assert.Fail($"the screen holds no widget called '{id}'");
+        return string.Empty;
     }
 
 }

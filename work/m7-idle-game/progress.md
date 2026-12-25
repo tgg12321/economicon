@@ -1521,3 +1521,97 @@ Chose a step over a schedule for the live side of the headline hash test: see A1
 **Follow-ups.** None new. A run started with `--control` and stopped with `host:stop` before it has played the
 ticks its line asked for exits 1, which is correct and is why the check above left its folder behind; noted
 only so the next agent to drive one by hand is not surprised.
+
+## 2026-12-25 - T13 Show the catch-up and let the player stop it, from the pack's own screen
+
+Adversary round 1, finding 2: *Done when* says missed time runs "with progress shown and a way to stop", and
+nothing outside the test suite called `StopCatchingUp()` or `TicksCaughtUp`. The plan's T5 softened "progress
+shown" to "readable" and no later task closed it, so a player an hour away waited about fifteen seconds with
+nothing said and nothing to press, and an agent saw the counters only in the report a finished run printed.
+
+**Where the wording and the widget now live.** Both are the pack's, not the program's:
+
+- `samples/IdleGameScreens/defs/screens.json`: `idle.screens:carrying-on` (an `engine:text` widget) and
+  `idle.screens:stop-carrying-on` (an `engine:button` whose `command` is `StopCatchingUp`), both on
+  `idle.screens:workshops`, which is the screen the game opens on and the screen a player loading a save is
+  looking at while those ticks run. The view def gained `SecondsCaughtUp` and `SecondsAway` under `shows` and
+  `StopCatchingUp` under `gives`.
+- `samples/IdleGameScreens/defs/texts.json`: `idle.screens:carrying-on.en` is
+  "Carrying on from where you left off: {SecondsCaughtUp} of {SecondsAway} seconds" and
+  `idle.screens:stop-carrying-on.en` is "Stop carrying on". A mod repoints either wording, moves either
+  widget to another screen or adds a language without touching the program.
+- `samples/IdleGame.Presentation/GameReadings.TimeAway.cs`: the two bound whole numbers the wording is filled
+  from and the bound `StopCatchingUp` command, wired by `StopsTheCatchUpWith`, as `SaveGame` is by
+  `SavesWith` (A9: saving and catching up are the program's, never the world's).
+- `samples/IdleGame.Run/IdleGameRun.cs`: the constructor wires the press to the run's own
+  `StopCatchingUp()`, and `Frame()` writes the progress into the two numbers once a frame, before the frame
+  fills its bound values.
+
+**Decisions**, all one-liners.
+
+Chose seconds over ticks for the two numbers a player reads: a tick is the simulation's unit, and the exact
+ticks missed, run and left stay in the report an agent reads (`timeAway`). Truncation is deliberate - a
+catch-up of under a second reads nil.
+
+Chose to wire the press in the run's constructor over wiring it beside the other presses
+(`WhatAPressAsksFor`): that runs before a run exists, and routing the press through the run's own
+`StopCatchingUp()` keeps one path for a press from the screen, a key or an agent. It is wired whether or not
+the run carried anything on, so a press in a new game does nothing instead of failing.
+
+Chose the opening screen alone over a widget on every screen: that is where the acceptance puts it and where
+a player loading a save is; a pack that wants it elsewhere moves or copies the entry.
+
+`CatchingUp.Stop()` now stops only a catch-up that is still running (`_stopped = this.Running`). A press after
+the whole time away had been carried on used to set `stopped` in the report of a run that was never cut short,
+which is what an agent reads to tell the two apart.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 132.6s` (build 4.7s, fast tests 107.5s, guard scan
+  20.4s), and `GREEN in 87.5s` before the task started.
+- New tests: `PlayerCommandTests.Click_OnTheButtonBoundToStoppingTheCatchUp_AsksTheProgramToStopItAndTheWorldForNothing`,
+  `StopCatchingUp_BeforeAProgramSaysWhatStopsACatchUp_IsRefused`, and in `CarryingOnFromASaveTests`
+  `Click_OfTheStopButtonByItsId_StopsTheCatchUpAndLeavesTheTicksItNeverRanOwed`,
+  `Click_OfTheStopButtonOnANewGame_DoesNothingAndThePlayPlaysOn`,
+  `Click_OfTheStopButtonAfterTheWholeTimeAwayWasCarriedOn_LeavesTheReportSayingNothingWasStopped`,
+  `CatchUp_WhileItIsStillRunning_SaysHowFarItHasGotOnTheScreenAndInTheReport` and
+  `Frame_ShowingHowFarTheCatchUpHasGot_AllocatesNoBytesOnTheFrameThread`.
+  `ScreensFromThePackTests.Run_OfTheGame_ShowsTheWorkshopsScreenBuiltFromThePacksOwnFiles` gained the two
+  wordings, and `Screens_OfThePack_HaveAWidgetBoundToEveryCommandAPlayerGives` now holds the new command to
+  having a widget of its own: every one of them fails if the pack entry, the binding or the wiring goes.
+- Each new test was red first for its own reason: the two view-model ones would not compile, the clicks threw
+  `A press on the stop button reaches no catch-up until a program says what stops one`, the progress one timed
+  out waiting for a number the screen never said, and the finished-catch-up one failed with `a finished
+  catch-up reported itself as stopped`.
+- **Looked at, not only tested.** A real run of the game, driven over the control API with no window: a save
+  put back seven days and carried on with a week's cap, `econ call ui:tree` gave
+  `Carrying on from where you left off: 175160 of 604800 seconds` with
+  `idle.screens:stop-carrying-on` carrying `"command":"StopCatchingUp"`;
+  `econ call ui:click --widget idle.screens:stop-carrying-on` answered `"refusal":"none"`, and three reads of
+  the tree seconds apart then all said `215680 of 604800 seconds` - the catch-up really standing still. The
+  report the run printed when it was stopped agreed exactly: `ticksRun 4313600` (which is 215,680 seconds at
+  twenty ticks a second), `ticksLeft 7782400`, `stopped true`, `slices 21568`.
+- Allocation: a warmed frame showing that screen during a catch-up allocates 0 bytes over 64 measured frames,
+  three runs in a row.
+
+**One test change with a reason.** `Frame_WhileTheGameCatchesUp_AllocatesNoBytesOnTheThreadThatDraws` was
+green before this task and went red at 904 bytes: the screen it draws now says a number that climbs, and the
+first frame that wants a glyph the atlas does not hold yet carries that glyph to the GPU - one-off work per
+character, not work a frame does again. Both allocation tests now draw frames until every digit has been said
+(`DrawUntilEveryDigitHasBeenDrawn`) before they measure, which is what "a warmed frame" means here; neither
+assertion was loosened, both still demand 0 bytes, and both still assert that the measured frames drew the
+screen and ran a slice. The saves they put down went from ten minutes to an hour (the cap's own ticks) so the
+catch-up outlives the warm-up and the measurement.
+
+**Notes for review this task added.** One: `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt` gained six
+lines, the two bound numbers and the two methods this task adds to the game's drawing side. Nothing was
+removed or changed.
+
+**Follow-ups noticed** (not tasks: the goal's own use does not reach them).
+
+- The wording says nil of nil seconds on a game that was away no time at all, because a widget is shown or not
+  by its pack entry and no binding turns one off. A pack that wanted it hidden until there is something to
+  carry on would need the engine to bind a widget's being shown, which no screen of this goal asks for.
+- A number whose digits a frame has never drawn costs that frame the glyph's trip to the GPU, which is why
+  both allocation tests warm the digits. Any game whose purse or score climbs past a new digit pays it once
+  per character; the engine could warm a font's digits with the rest of a look's switch.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Host;
 
@@ -116,7 +116,12 @@ internal sealed class CatchingUp
     /// Asks the catch-up to stop. The slice already asked for runs to its end, so the world is left on a
     /// whole tick, and the ticks that were never run stay in the count. Called on the thread that draws.
     /// </summary>
-    public void Stop() => _stopped = true;
+    /// <remarks>
+    /// A catch-up that has nothing left to run is not stopped by this: it ran every tick the game missed, and
+    /// a run that reported itself as stopped would tell a player and an agent that it had been cut short. The
+    /// button a press comes from is on screen for as long as the game is (work/m7-idle-game/plan.json, T13).
+    /// </remarks>
+    public void Stop() => _stopped = this.Running;
 
     // The game's own rate again, once and not every frame: the schedule was paused for the catch-up alone.
     private void LetTheGamePlayOn()

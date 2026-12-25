@@ -1,3 +1,3 @@
-**Now:** The tests that compare two games now stop them first, so a busy PC cannot fail them
+**Now:** The screen now shows the time away being carried on, with a button that stops it
 **Health:** on-track
-**Updated:** 2026-12-25T09:14:27Z
+**Updated:** 2026-12-25T10:09:00Z

@@ -131,6 +131,13 @@ internal sealed class IdleGameRun : IDisposable
         _contentRoot = contentRoot;
         this.Arguments = arguments;
         (_away, _loadRefused, _savedAt, _catchingUp) = carriedOn;
+
+        // Here and not beside the other presses (WhatAPressAsksFor), which are wired before a run exists: a
+        // press on the stop button goes through the run's own StopCatchingUp, so whatever stops a catch-up
+        // stops it by one path whether the press came from the screen, a key or an agent. It is wired
+        // whether or not this run carried anything on, because the button is on the screen either way and a
+        // press on it in a new game must do nothing rather than fail.
+        _readings.StopsTheCatchUpWith(this.StopCatchingUp);
     }
 
     /// <summary>
@@ -272,6 +279,7 @@ internal sealed class IdleGameRun : IDisposable
         // On this thread and off it: the slice is asked for here and run on the simulation's own thread, so
         // the frame below is drawn while the game catches up rather than after it.
         _catchingUp?.CarryOn();
+        this.ShowHowFarTheCatchUpHasGot();
         var drawn = _host.NextFrame(Background);
         this.Frames++;
 
@@ -497,6 +505,25 @@ internal sealed class IdleGameRun : IDisposable
         _packs.Dispose();
         _metrics.Dispose();
         _log.Dispose();
+    }
+
+    // How far the catch-up has got, in the seconds a player reads, written into the numbers the screen's own
+    // wording is filled from. Called on the thread that draws, once a frame, before the frame fills its
+    // bound values: a number that has not moved bumps no version, so a frame where no slice finished lays
+    // the wording out no second time. Seconds and not ticks, because the wording is the player's
+    // (samples/IdleGameScreens/defs/texts.json); the exact ticks stay in the report an agent reads.
+    private void ShowHowFarTheCatchUpHasGot()
+    {
+        // A run that started a new game, or carried on a save that missed no tick, has no time away to show
+        // and leaves the screen's two numbers at nil.
+        if (_catchingUp is not { } catchingUp)
+        {
+            return;
+        }
+
+        var progress = catchingUp.Progress;
+        _readings.SecondsCaughtUp = progress.TicksDone / TimeAway.TicksPerSecond;
+        _readings.SecondsAway = progress.TicksMissed / TimeAway.TicksPerSecond;
     }
 
     // Draws frames until the glyph atlas is carrying nothing to the GPU, which is what lets its pages be
