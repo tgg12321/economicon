@@ -24,8 +24,9 @@
     <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(EconomiconDevelopmentTools)' != 'true'">
-    <!-- The three files that reach the tools, left out of a release build of the program with them. -->
+    <!-- The four files that reach the tools, left out of a release build of the program with them. -->
     <Compile Remove="DevelopmentToolsOverTheScene.cs" />
+    <Compile Remove="SampleTunables.cs" />
     <Compile Remove="ToolsDefs.cs" />
     <Compile Remove="ToolsDefsModule.cs" />
   </ItemGroup>

@@ -33,6 +33,10 @@ namespace SampleScene.Run;
 /// build of it, which holds neither their assembly nor their pack.
 /// </param>
 /// <param name="ToolsDrawn">What the last frame drew of those tools over the scene, nothing when closed.</param>
+/// <param name="TunablesListed">
+/// What the tools' tunables panel lists: every tunable of the run's own world with its type, range and
+/// value, one to a line. Null is a release build of the program, which has no panel.
+/// </param>
 /// <param name="GpuBackend">The graphics API the pictures were drawn with, or null without a renderer.</param>
 /// <param name="Host">
 /// The host's own frame report as it wrote it: pass order, submitted frames against completed-frame timing,
@@ -57,6 +61,7 @@ internal sealed record SampleSceneReport(
     int GlyphsPending,
     bool DevelopmentTools,
     ToolsDrawn ToolsDrawn,
+    string? TunablesListed,
     string? GpuBackend,
     string Host)
 {
@@ -113,6 +118,7 @@ internal sealed record SampleSceneReport(
             json.WriteBoolean("developmentTools", this.DevelopmentTools);
             json.WriteNumber("toolsQuadsDrawn", this.ToolsDrawn.Quads);
             json.WriteNumber("toolsGlyphsDrawn", this.ToolsDrawn.Glyphs);
+            json.WriteString("tunablesListed", this.TunablesListed);
             json.WriteString("gpuBackend", this.GpuBackend);
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.

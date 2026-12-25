@@ -5,6 +5,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.Host;
+using Economicon.Platform;
 using Economicon.Sim;
 using Economicon.UI;
 using SampleBasePack;
@@ -42,9 +43,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// <summary>What the console answers a line it ordered the recolour for.</summary>
     internal const string TheAnswerToTheLineItRuns = "the sample's figures will be recoloured at the next tick.";
 
-    /// <summary>What the tunables panel lists, the sample's world registering none.</summary>
-    internal const string WhatThePanelLists = "this sample's world registers no tunable.";
-
     // How much the tools' drawing may hold in one frame. The console's transcript is the largest of it: two
     // dozen lines of up to the characters a typed line holds, every one of them a glyph of its own.
     private const int MostQuads = 1024;
@@ -62,6 +60,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
     private readonly GameHost _host;
     private readonly ToolsScreen _screen;
+    private readonly SampleTunables _tunables;
     private readonly DevelopmentTools _tools;
     private readonly GlyphSupply _glyphs;
     private readonly int _font;
@@ -72,10 +71,16 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     private UiDrawer? _drawer;
 
     private DevelopmentToolsOverTheScene(
-        GameHost host, ToolsScreen screen, GlyphSupply glyphs, int font, IFontFace face)
+        GameHost host,
+        ToolsScreen screen,
+        SampleTunables tunables,
+        GlyphSupply glyphs,
+        int font,
+        IFontFace face)
     {
         _host = host;
         _screen = screen;
+        _tunables = tunables;
         _glyphs = glyphs;
         _font = font;
         _tools = new DevelopmentTools(screen, host, face, PixelSize);
@@ -109,6 +114,13 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
     /// <summary>What the last frame drew of the tools, which is how a run reports them with no window open.</summary>
     internal ToolsDrawn Drawn { get; private set; }
+
+    /// <summary>
+    /// What the tunables panel lists: every tunable of the run's own world with its type, range and value,
+    /// one to a line. A run reports it, so an agent reads the panel without a window being opened
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    internal string TunablesListed => _tunables.Listing;
 
     /// <summary>Whether the tools are open over the scene right now.</summary>
     internal bool AreOpen => _screen.IsOpen;
@@ -146,12 +158,13 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             throw new InvalidOperationException("The tools' font was registered but never read.");
         }
 
+        var tunables = new SampleTunables();
         var screen = new ToolsScreen(
-            screens, themes, new TimeControls(host), TheConsole(host), ChangeATunable);
-        screen.ListTheTunables(WhatThePanelLists);
+            screens, themes, new TimeControls(host), TheConsole(host), tunables.Change);
         var tools = new DevelopmentToolsOverTheScene(
             host,
             screen,
+            tunables,
             new GlyphSupply(
                 new GlyphAtlas(AtlasPageSize, AtlasPages, padding: 1),
                 fonts,
@@ -162,6 +175,19 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         host.InputStep = tools._tools.WhatTheToolsTook;
         return tools;
     }
+
+    /// <summary>
+    /// Reads into the panel every tunable <paramref name="world"/>'s modules registered. Called where the
+    /// world is built, which is before the thread that advances it is started, so nothing here ever reads a
+    /// running world.
+    /// </summary>
+    internal void ReadTheTunablesOf(World world) => _tunables.ReadFrom(world);
+
+    /// <summary>
+    /// Takes the panel's sets as commands of <paramref name="commands"/>, the actions the host hands out
+    /// once its simulation has started. Until this, a set from the panel is refused with a reason.
+    /// </summary>
+    internal void TakeChangesFrom(ActionCommands commands) => _tunables.TakeChangesFrom(commands);
 
     /// <summary>
     /// Draws the tools over whatever <paramref name="host"/> is already showing. Called after the game's own
@@ -205,11 +231,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             return Written(TheAnswerToTheLineItRuns, answer);
         };
 
-    // The sample's world registers no tunable, so the panel lists none and every change names that rather
-    // than failing silently.
-    private static int ChangeATunable(ReadOnlySpan<char> tunable, ReadOnlySpan<char> value, Span<char> answer) =>
-        Written(WhatThePanelLists, answer);
-
     // One answer written where the tools asked for it, cut to the room they gave. The answers are all lines
     // this type already holds, so a frame that runs one allocates nothing.
     private static int Written(ReadOnlySpan<char> shown, Span<char> answer)
@@ -235,6 +256,10 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
         _text ??= new TextDrawer(frame.Renderer, _glyphs);
         _drawer ??= new UiDrawer(frame.Renderer, _text);
         _text.StartFrame();
+
+        // Told again every frame, so a set taken at a click shows in the listing on the next one. The
+        // listing is one string the tunables hold, so telling the panel what it already says costs nothing.
+        _screen.ListTheTunables(_tunables.Listing);
         _ = _screen.Refresh(_host.Tick);
         _list.StartFrame(_screen.Tree.RectangleOf(WidgetTree.Root));
         _screen.Tree.WriteDrawList(_list);

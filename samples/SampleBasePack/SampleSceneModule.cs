@@ -60,6 +60,18 @@ public sealed class SampleSceneModule : IModule
     /// </summary>
     public static readonly NamespacedId EastSpan = new("sample:scene-east-span");
 
+    /// <summary>The narrowest box <see cref="EastSpan"/> takes: one whole unit still holds every figure.</summary>
+    public const int NarrowestEastSpan = 1;
+
+    /// <summary>
+    /// The widest box it takes, which keeps a figure's place well inside the whole numbers a place is
+    /// counted in however long the scene walks.
+    /// </summary>
+    public const int WidestEastSpan = 16;
+
+    /// <summary>How far east the box reaches until a command sets it otherwise.</summary>
+    public const int DefaultEastSpan = 8;
+
     /// <summary>Why a recolour of no colours, or of more than the scene has, is refused.</summary>
     public static readonly NamespacedId StepOutOfRange = new("sample:scene-step-out-of-range");
 

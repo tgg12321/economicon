@@ -70,6 +70,7 @@ public sealed class ReleaseBuildOfTheSampleTests
         {
             Assert.That(report.DevelopmentTools, Is.False, "this build composes none");
             Assert.That(report.Packs, Has.No.Member(TheToolsPack), "so its load order has no pack of theirs");
+            Assert.That(report.TunablesListed, Is.Null, "and no panel of theirs lists its world's tunables");
         });
     }
 

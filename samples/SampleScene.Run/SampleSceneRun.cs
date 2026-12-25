@@ -161,11 +161,10 @@ internal static class SampleSceneRun
         using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
 #endif
         var clock = TheClockOf(arguments);
-        StartTheSimulation(host, view, log, metrics, arguments.Seed, clock);
 #if ECONOMICON_DEVELOPMENT_TOOLS
-
-        // After the scene's own view is open, which the simulation's start is what opens.
-        tools.DrawOverWhateverIsShowing(host);
+        StartTheSimulationUnderTheTools(host, view, log, metrics, arguments.Seed, clock, tools);
+#else
+        StartTheSimulation(host, view, log, metrics, arguments.Seed, clock);
 #endif
         var frame = DrawUntilTheSceneIsReady(host, view, loading, frames, arguments.Tick, longestWait);
 #if ECONOMICON_DEVELOPMENT_TOOLS
@@ -175,12 +174,14 @@ internal static class SampleSceneRun
         }
 
         var drawn = tools.Drawn;
+        var tunables = tools.TunablesListed;
 #else
         var drawn = default(ToolsDrawn);
+        string? tunables = null;
 #endif
         frame = TheFrameTheRunEndsOn(host, view, loading, arguments, error, clock, frame, longestWait);
         var report = ReportOf(
-            arguments, content, packs, frames, frame, view, host, TheToolsAreBuilt, drawn);
+            arguments, content, packs, frames, frame, view, host, TheToolsAreBuilt, drawn, tunables);
         WriteThePictureOfACompleteRun(host, arguments, report);
         return report;
     }
@@ -224,10 +225,37 @@ internal static class SampleSceneRun
     // The simulation the frames draw from, and the one command the scene has: the recolour goes on the
     // action the packs bound, so pressing that key plays the sample the way a game would, in a window or on
     // the one frame a capture presses it for.
-    private static void StartTheSimulation(
-        GameHost host, SceneView view, JsonLinesLog log, MetricSampler metrics, int seed, CaptureClock? clock)
+#if ECONOMICON_DEVELOPMENT_TOOLS
+
+    // The simulation started with the tools over it: the panel reads what the world registered while it is
+    // being built, the host's own actions take the panel's sets once the simulation is running, and the
+    // tools' widgets are drawn over the scene's view, which the start is what opens.
+    private static void StartTheSimulationUnderTheTools(
+        GameHost host,
+        SceneView view,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        int seed,
+        CaptureClock? clock,
+        DevelopmentToolsOverTheScene tools)
     {
-        host.StartSimulation(1, 16, 128, jobs => Start(host, view, log, metrics, jobs, seed, clock), clock);
+        StartTheSimulation(host, view, log, metrics, seed, clock, tools.ReadTheTunablesOf);
+        tools.TakeChangesFrom(host.Commands);
+        tools.DrawOverWhateverIsShowing(host);
+    }
+#endif
+
+    private static void StartTheSimulation(
+        GameHost host,
+        SceneView view,
+        JsonLinesLog log,
+        MetricSampler metrics,
+        int seed,
+        CaptureClock? clock,
+        Action<World>? readTheWorld = null)
+    {
+        host.StartSimulation(
+            1, 16, 128, jobs => Start(host, view, log, metrics, jobs, seed, clock, readTheWorld), clock);
         SceneView.MapTheRecolour(host.Commands);
     }
 
@@ -342,7 +370,8 @@ internal static class SampleSceneRun
         SceneView view,
         GameHost host,
         bool developmentTools,
-        ToolsDrawn toolsDrawn) =>
+        ToolsDrawn toolsDrawn,
+        string? tunablesListed) =>
         new(ContentRootOf(content),
             [.. packs.Packs.Select(pack => pack.Manifest.Id)],
             arguments.Variant,
@@ -360,6 +389,7 @@ internal static class SampleSceneRun
             view.TextReport.GlyphsPending,
             developmentTools,
             toolsDrawn,
+            tunablesListed,
             host.GpuBackend,
             host.Report.ToJson());
 
@@ -372,7 +402,8 @@ internal static class SampleSceneRun
         MetricSampler metrics,
         JobScheduler jobs,
         int seed,
-        CaptureClock? clock)
+        CaptureClock? clock,
+        Action<World>? readTheWorld)
     {
         var world = new WorldBuilder([new SampleSceneModule()])
         {
@@ -388,13 +419,18 @@ internal static class SampleSceneRun
             TimedTickCapacity = 1,
         }.Build();
         view.Open(host, world);
+
+        // Here, on the thread that built the world and before the thread that advances it exists: whatever
+        // else reads what the world registered - the tools' tunables panel - reads it while nothing is
+        // running, because the frame thread may not read a world another thread is advancing.
+        readTheWorld?.Invoke(world);
         var network = new LoopbackNetwork(
             1, PlaySessionBuilder.DefaultMessageByteLimit, LoopbackNetwork.DefaultInboxByteCapacity);
         var session = new PlaySessionBuilder(world, network.PeerAt(0))
         {
             SlotCount = 1,
             TurnDelay = 1,
-            CommandTypes = [SampleSceneModule.Recolour],
+            CommandTypes = [SampleSceneModule.Recolour, new NamespacedId(Tunables.CommandType)],
         }.Build();
         // Here, and not after the simulation has started: this runs on the thread that starts it, before the
         // thread that reads the clock exists, so the session the clock follows is in place before its first

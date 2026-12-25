@@ -20,16 +20,11 @@ internal sealed class SampleScene
     // a span divides into it exactly and a tick's step is a whole raw count with nothing rounded away.
     internal const long LapTicks = 64;
 
-    // How wide and how deep the scene is, in whole units: the box every figure's place stays inside. The
-    // east span is a tunable, so a panel over a run can widen or narrow the box while it walks; the north
-    // one is a constant, one tunable being all the sample needs to prove the panel reaches a run's own.
-    internal const int EastSpanWhole = 8;
+    // How deep the scene is, in whole units. How wide it is is a tunable
+    // (<see cref="SampleSceneModule.EastSpan"/>), so a panel over a run can widen or narrow the box while it
+    // walks; the depth is a constant, one tunable being all the sample needs to prove the panel reaches a
+    // run's own.
     internal const int NorthSpanWhole = 4;
-
-    // The narrowest and widest box a set may give the scene. One whole unit still holds every figure, and
-    // the widest keeps the raw span well inside what a place is counted in.
-    internal const int NarrowestEastSpan = 1;
-    internal const int WidestEastSpan = 16;
 
     private readonly Component<Fixed64> _east;
     private readonly Component<Fixed64> _north;
@@ -55,7 +50,10 @@ internal sealed class SampleScene
         _figure = builder.AddArchetype(_east, _north, _kind, _tint);
         _every = builder.AddQuery(_east, _north, _kind, _tint);
         _eastSpan = builder.AddTunable<long>(
-            SampleSceneModule.EastSpan, NarrowestEastSpan, WidestEastSpan, EastSpanWhole);
+            SampleSceneModule.EastSpan,
+            SampleSceneModule.NarrowestEastSpan,
+            SampleSceneModule.WidestEastSpan,
+            SampleSceneModule.DefaultEastSpan);
         _figures = figures;
         _tints = tints;
     }

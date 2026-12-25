@@ -104,6 +104,7 @@ public sealed class SampleSceneReportTests
             GlyphsPending: 0,
             DevelopmentTools: true,
             ToolsDrawn: new ToolsDrawn(Quads: 13, Glyphs: 111),
+            TunablesListed: "sample:scene-east-span whole 1 to 16 = 8",
             GpuBackend: backend,
             Host: """{"hostFrame":7,"render":{"passes":2}}""");
 }

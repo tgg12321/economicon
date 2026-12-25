@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using Economicon.Cli.Tests;
 using NUnit.Framework;
+using SampleBasePack;
 using SampleScene.Run;
 
 namespace SampleScene.Control.Tests;
@@ -72,6 +73,18 @@ public sealed class ToolsOverTheSampleTests
                 Is.EqualTo(SampleSceneReport.Figures),
                 "with the scene still drawing underneath them");
         });
+    }
+
+    [Test]
+    public void Capture_WithTheToolsOpen_ListsTheRunsOwnTunableInTheirPanel()
+    {
+        var report = Captured(openTheTools: true);
+
+        Assert.That(
+            report.GetProperty("tunablesListed").GetString(),
+            Is.EqualTo(FormattableString.Invariant(
+                $"{SampleSceneModule.EastSpan} whole {SampleSceneModule.NarrowestEastSpan} to {SampleSceneModule.WidestEastSpan} = {SampleSceneModule.DefaultEastSpan}")),
+            "the panel lists what the run's own world registered, not a line the program wrote down");
     }
 
     [Test]
