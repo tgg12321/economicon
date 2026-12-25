@@ -19,6 +19,7 @@ public sealed partial class TableWidget
 
     private readonly int[] _columnWidths;
     private readonly CellText _cellText;
+    private readonly int _ownRowHeight;
     private readonly RowOrder _order;
 
     /// <summary>How wide a whole row is: what a row's background quad spans.</summary>
@@ -87,6 +88,7 @@ public sealed partial class TableWidget
         ThrowIfTheHeadersAreNotTheColumns(headers, rows.ColumnCount);
 
         Rows = rows;
+        _ownRowHeight = rowHeight;
         RowHeight = rowHeight;
         _columnWidths = columnWidths.ToArray();
         BuildTheHeaders(headers, face, pixelSize);
@@ -108,15 +110,11 @@ public sealed partial class TableWidget
     public RowSource Rows { get; }
 
     /// <summary>The height of every row in logical units.</summary>
-    public int RowHeight { get; }
-
     /// <summary>
-    /// How far the rows are scrolled up, in logical units, so a table can stop between two rows. Presentation
-    /// state: it is the table's, not the source's. Any value may be set; the next layout clamps it to what the
-    /// source and the area allow, so a caller that scrolls by a row a frame, or a source that shrank under a
-    /// table scrolled to its end, never has to find the last valid offset itself.
+    /// How tall one row is, in logical units: what the style of its widget sets as a height, or the height
+    /// the table was made with where no style sets one.
     /// </summary>
-    public int ScrollOffset { get; set; }
+    public int RowHeight { get; private set; }
 
     /// <summary>
     /// How many rows the last layout laid cells out for. Never more than the rows the area shows plus the one
@@ -125,11 +123,24 @@ public sealed partial class TableWidget
     public int RowsLaidOut { get; private set; }
 
     /// <summary>
+    /// The first place in the order the table shows its rows that the last layout laid cells out for. Zero
+    /// for a table scrolled to its top, and for one the layout reached no row of.
+    /// </summary>
+    public int FirstRowLaidOut => _firstPositionLaidOut;
+
+    /// <summary>
     /// How many of the cells the last layout laid out it read and wrote the text of again, because the source
     /// reported their row changed and the value really did move, or because the row had just come into view.
     /// A frame that neither scrolls nor hears of a change rebuilds none of them.
     /// </summary>
     public int CellTextsRebuilt => _cellText.Rebuilt;
+
+    /// <summary>
+    /// How many of the rows laid out in the last layout were read again because the source reported their
+    /// values changed or another row took their place in the buffers. This is the work a frame's binding
+    /// costs the table, which a frame report carries so an agent can see it.
+    /// </summary>
+    public int RowsRebuilt { get; private set; }
 
     /// <summary>
     /// The cells the last layout produced, in position then column order. The span is the table's own buffer:
@@ -162,6 +173,12 @@ public sealed partial class TableWidget
     /// <param name="direction">Which way to sort it.</param>
     /// <exception cref="ArgumentOutOfRangeException">The source has no such column.</exception>
     public void SortBy(int column, SortDirection direction) => _order.SortBy(column, direction);
+
+    /// <summary>
+    /// The rows a reader of the screen sees: the source, the order the table shows it in, and the run of that
+    /// order the last layout laid out.
+    /// </summary>
+    internal WidgetRows TheRowsItShows() => new(Rows, SortedRows, FirstRowLaidOut, RowsLaidOut);
 
     /// <summary>
     /// The text of a cell the last layout laid out, in invariant culture. The span is the table's own buffer:
@@ -203,7 +220,14 @@ public sealed partial class TableWidget
     /// Starts a layout of the screen this table is on, whether or not the table itself is laid out in it, so
     /// that the counts of what was built report this layout and not the last one the table took part in.
     /// </summary>
-    internal void StartLayout() => _cellText.StartLayout();
+    internal void StartLayout()
+    {
+        _cellText.StartLayout();
+
+        // A screen whose table did not move is not laid out at all, and a count left over from the layout
+        // before it would read as work this frame did. The frame report adds these up over every view.
+        RowsRebuilt = 0;
+    }
 
     /// <summary>
     /// Says that nothing this table built can be kept, however little its rows moved, so the next layout
@@ -234,6 +258,7 @@ public sealed partial class TableWidget
     internal void LayOut(LaidOutRect area, LaidOutRect clip)
     {
         var rowsBox = LayOutTheHeaders(area);
+        _rowsBox = rowsBox;
 
         // Only the part of the table its clip reaches is worked on, so a table in a container narrower or
         // shorter than itself costs what that container shows and not what the table's own box would hold.
@@ -242,7 +267,8 @@ public sealed partial class TableWidget
         EnsureRoomFor(rowSlots * _columnWidths.Length);
         _cellText.EnsureRoomFor(rowSlots);
 
-        ScrollOffset = ClampedToTheSource(rowsBox.Height);
+        ScrollLimit = TheFurthestOffset(rowsBox.Height);
+        ScrollOffset = Math.Clamp(ScrollOffset, 0, ScrollLimit);
         _cellCount = 0;
         _firstPositionLaidOut = 0;
         RowsLaidOut = 0;
@@ -272,6 +298,7 @@ public sealed partial class TableWidget
         var bottom = shown.Y + shown.Height;
         var cells = 0;
         var rows = 0;
+        var reread = 0;
         var firstPosition = scrolled / RowHeight;
         _firstPositionLaidOut = firstPosition;
         for (var position = firstPosition; position < order.Length; position++)
@@ -285,6 +312,7 @@ public sealed partial class TableWidget
             var row = order[position];
             var x = area.X;
             var mustReread = _cellText.MustReread(position, row);
+            reread += mustReread ? 1 : 0;
             for (var column = 0; column < columns; column++)
             {
                 _cells[cells++] = new LaidOutCell(
@@ -304,16 +332,7 @@ public sealed partial class TableWidget
 
         _cellCount = cells;
         RowsLaidOut = rows;
-    }
-
-    /// <summary>
-    /// The scroll offset brought inside the source: never above the first row, and never past the offset that
-    /// puts the last row at the bottom of an area this tall. A source shorter than the area scrolls to its top.
-    /// </summary>
-    private int ClampedToTheSource(int areaHeight)
-    {
-        var furthest = (long)Rows.RowCount * RowHeight - areaHeight;
-        return furthest <= 0 ? 0 : (int)Math.Clamp(ScrollOffset, 0L, furthest);
+        RowsRebuilt = reread;
     }
 
     /// <summary>

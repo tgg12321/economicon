@@ -42,7 +42,25 @@
          packs both in a checkout and beside the binaries. -->
     <Content Include="../../samples/*/scenarios/*.json" LinkBase="samples"
              CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own interface keys, which ship as an ordinary data pack: the typing scene resolves its
+         keys through it exactly as a game's load order does, so no file here names a key (goal.md of
+         m5-keyboard-text-entry, *Approach*, "Default keys"). -->
+    <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The engine's own volume buses, which ship as an ordinary data pack too: econ content validate reads
+         them over a game's load order exactly as a mod's pack is read, so no file here names a bus
+         (work/engine-audio/progress.md, T4). -->
+    <Content Include="../../packs/economicon.audio/**/*" LinkBase="packs/economicon.audio" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fonts/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The looks and wordings the theme-switch scene changes between, as a data pack of their own. Its
+         two looks' fonts are Syncopate and Ultra, each linked onto the path its ID names so the binary's folder
+         is all it needs, with the Apache-2.0 licence and notice that have to travel with them. -->
+    <Content Include="packs/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/syncopate/Syncopate-Regular.ttf" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/syncopate/LICENSE.txt" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/syncopate/README.md" Link="packs/economicon.switch-load/fonts/economicon.switch-load/syncopate-README.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/ultra/Ultra-Regular.ttf" Link="packs/economicon.switch-load/fonts/economicon.switch-load/ultra.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/ultra/LICENSE.txt" Link="packs/economicon.switch-load/fonts/economicon.switch-load/ultra-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fonts/ultra/README.md" Link="packs/economicon.switch-load/fonts/economicon.switch-load/ultra-README.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- For the test assembly alone: the verb's own parts - the scenario it read, the report it writes, the
@@ -50,15 +68,44 @@
          a run through Program.Run and a catalog alone, and their tests reach them here
          (work/m2-run-reports/progress.md, T2). -->
     <InternalsVisibleTo Include="Economicon.Cli.Tests" />
+    <!-- The serve tests that need a GPU device live in a project of their own (the macOS gate leaves it
+         out), and they drive a serve with the same helpers the others do: the client that ships, over the
+         connection file in a run folder (work/m4-control-screenshots/progress.md, T7). -->
+    <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
+    <!-- And the serve tests for a machine that cannot render, which drive a serve with those same helpers
+         while SDL is unloadable (work/m4-control-screenshots/progress.md, T7). -->
+    <InternalsVisibleTo Include="Economicon.Cli.WithoutSdl.Tests" />
     <!-- EconProcessTests reads the one verb table to say which commands an unknown verb is answered with,
          so adding a verb cannot leave a second list of them behind (work/m2-control-api/progress.md, T10). -->
     <!-- The host row's test reads the presses a measured pass must answer, so the number it asserts is the
          one the pass faults on and not a copy of it (work/m4-d3d12-frame-budget/progress.md, T5). -->
+    <!-- The bind-load scene stays internal until the presentation suite registers it, and its own tests need
+         a GPU, so they live in the rendering test project (work/m5-data-binding/progress.md, T6). -->
     <InternalsVisibleTo Include="Economicon.Cli.Rendering.Tests" />
     <InternalsVisibleTo Include="Economicon.Quality.Tests" />
+    <!-- The sample's control tests drive its served run with the client that ships, so what a developer and CI
+         reach the sample with is what the test reaches it with
+         (work/m4-control-screenshots/progress.md, T9). -->
+    <InternalsVisibleTo Include="SampleScene.Control.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The fixed-advance face the table scenarios lay their cells out in, compiled in rather than shared as
+         an assembly, as the rest of that folder is (src/DrivenHost/DrivenTicks.cs says why). -->
+    <Compile Include="../DrivenHost/FixedAdvanceFace.cs" Link="FixedAdvanceFace.cs" />
+    <!-- The control methods over a screen, compiled in the same way: econ serve answers the very methods a
+         windowed host answers, so a client reading a serve and a client reading a window get the same
+         answers in the same shapes, from one piece of code rather than two
+         (work/m5-ui-control/progress.md, T8). -->
+    <Compile Include="../DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- What a crash report holds, and the one answer to what this processor is (CpuModel), which the
+         benchmark baselines are kept under. -->
+    <ProjectReference Include="../Economicon.Reports/Economicon.Reports.csproj" />
     <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
          the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->
     <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
@@ -92,6 +139,11 @@
          code calls nothing, so a verb that does not draw loads no rasterizer. -->
     <ProjectReference Include="../Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../Economicon.UI/Economicon.UI.csproj" />
+    <!-- The sound and bus def types econ content validate checks a pack's audio defs against, and the check
+         that reads every sound file and builds the bus tree: a def type reaches a load through a module of
+         the catalog and nowhere else (AudioDefsModule). The audio assembly names no device and no SDL, so
+         the verbs that make no sound load none (work/engine-audio/progress.md, T4). -->
+    <ProjectReference Include="../Economicon.Audio/Economicon.Audio.csproj" />
     <!-- The sample base pack's module, so the shipped binary knows the def types its pack declares: a pack's
          def types come from a module in the catalog and nowhere else (m3-world-content T1), and until the mod
          loader reads a pack's own assembly the only catalog the owner's command line has is this one
@@ -99,5 +151,11 @@
          content reach a real pack wherever econ was published. -->
     <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
     <ProjectReference Include="../../samples/IdleGame/IdleGame.csproj" />
+    <!-- The sample's own scene as a frame draws it, which the presentation suite's frame-load scenario draws
+         beside the three load shapes: the acceptance composes the sample rather than rebuilding it
+         (work/m4-frame-bench/goal.md, *frame-load*). The reference brings the sample's packs beside econ too,
+         which is where the scenario loads its content from. econ is not one of the headless projects the
+         presentation reference ban covers (PresentationArchitectureTests): it already holds the renderer. -->
+    <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
   </ItemGroup>
 </Project>

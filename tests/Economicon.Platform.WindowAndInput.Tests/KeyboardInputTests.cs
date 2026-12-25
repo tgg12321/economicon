@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using NUnit.Framework;
 
 namespace Economicon.Platform.WindowAndInput.Tests;
@@ -16,9 +17,10 @@ public class KeyboardInputTests
     // a game binds (SDL_scancode.h, SDL_SCANCODE_MEDIA_PLAY).
     private const Key AKeyTheEngineDoesNotName = (Key)262;
 
-    // A frame drains everything waiting, so two or three frames carry the whole burst even when the other
-    // thread is slow; a thousand is far past anything a working pump needs.
-    private const int MostFramesTheInjectionShouldNeed = 1000;
+    // A frame drains everything waiting, so the pump goes quiet a frame or two after the other thread is done.
+    // On a busy PC that thread may wait long for its first turn while empty frames go by in microseconds, so
+    // giving up is a matter of time and not of frames.
+    private const int SecondsTheInjectionMayTake = 30;
 
     private App _app;
     private Window _window;
@@ -293,13 +295,13 @@ public class KeyboardInputTests
         // A thread of the test's own, not the pool's: the pool may hand back the very thread NUnit runs on.
         var injecting = new Thread(() => PressAndReleaseEvery(keys));
         injecting.Start();
-        var frames = PumpUntilNothingArrives(keys, presses, releases, injecting);
+        var wentQuiet = PumpUntilNothingArrives(keys, presses, releases, injecting);
 
         Assert.Multiple(() =>
         {
-            // The pump went quiet, so everything injected had arrived: a frame still reporting keys at the
-            // cap would mean a key is seen again and again.
-            Assert.That(frames, Is.LessThan(MostFramesTheInjectionShouldNeed));
+            // Quiet, so everything injected had arrived: a frame still reporting keys when the time is up
+            // would mean a key is seen again and again.
+            Assert.That(wentQuiet, Is.True, "the pump went quiet");
             Assert.That(presses, Has.Count.EqualTo(keys.Length));
             Assert.That(presses.Values, Is.All.EqualTo(1));
             Assert.That(releases, Has.Count.EqualTo(keys.Length));
@@ -322,26 +324,25 @@ public class KeyboardInputTests
     // Pumps while the other thread injects and for two quiet frames after it finished, counting how often
     // each key was pressed and released, and gives back how many frames that took. The cap is what keeps a
     // pump that reports the same key for ever a failure rather than a test that never ends.
-    private int PumpUntilNothingArrives(
+    private bool PumpUntilNothingArrives(
         Key[] keys,
         Dictionary<Key, int> presses,
         Dictionary<Key, int> releases,
         Thread injecting)
     {
-        var frames = 0;
+        var started = Stopwatch.GetTimestamp();
         var quietFrames = 0;
 
-        while (quietFrames < 2 && frames < MostFramesTheInjectionShouldNeed)
+        while (quietFrames < 2 && Stopwatch.GetElapsedTime(started).TotalSeconds < SecondsTheInjectionMayTake)
         {
             _pump.NextFrame();
-            frames++;
             var arrived = CountWhatArrived(keys, presses, releases);
             quietFrames = arrived == 0 && !injecting.IsAlive ? quietFrames + 1 : 0;
         }
 
         injecting.Join();
 
-        return frames;
+        return quietFrames >= 2;
     }
 
     private int CountWhatArrived(Key[] keys, Dictionary<Key, int> presses, Dictionary<Key, int> releases)

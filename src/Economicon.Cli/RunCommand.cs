@@ -6,6 +6,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Persistence;
+using Economicon.Reports;
 using Economicon.Sim;
 
 namespace Economicon.Cli;
@@ -79,9 +80,15 @@ internal static partial class RunCommand
             return ExitCode.UsageError;
         }
 
+        // Installed once the two failures above are past, both of which econ answers itself and neither of
+        // which leaves a report, and before any world is built: a failure while the content loads has to
+        // leave one too. A line that named no reports folder installs none and ends as it did before.
+        var ticks = new TheTickTheRunReached();
+        using var guard = TheCrashGuardOfTheRun.InstalledFor(line.Options.Reports, time, ticks);
+
         return line.Peers is { } peerCount
             ? RunTheScenarioAsPeers(scenario, modules.Catalog, peerCount, line.Options, output, error, time)
-            : RunTheScenario(scenario, modules, line, output, error, time);
+            : RunTheScenario(scenario, modules, line, output, error, time, guard, ticks);
     }
 
     // What the command line asks for that a peered run cannot give, or null when it asks for none of it: peers
@@ -110,7 +117,7 @@ internal static partial class RunCommand
 
     private static int RunTheScenario(
         ScenarioFile scenario, ScenarioModules modules, RunCommandLine line, TextWriter output, TextWriter error,
-        TimeProvider time)
+        TimeProvider time, CrashGuard? guard, TheTickTheRunReached ticks)
     {
         var shared = line.Options;
         using var jobs = new JobScheduler(
@@ -128,6 +135,14 @@ internal static partial class RunCommand
         if (run is null)
         {
             return ExitCode.UsageError;
+        }
+
+        // What a report of this run would hold, published now that the world stands and before the first
+        // tick: a crash from here on names the packs it had loaded and the tick it had reached.
+        TheCrashGuardOfTheRun.WhatThisRunIs(guard, ticks, run);
+        if (shared.FailsOnPurpose)
+        {
+            FailOnPurpose.Now();
         }
 
         if (run.MissingFromTheSave is { } missing)

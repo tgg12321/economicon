@@ -107,14 +107,14 @@ public class SpritesLoadTests
     [Test]
     public void RunTick_AfterManyFrames_HasMovedEverySpriteAndKeptItOnTheTarget()
     {
-        var before = _load.Positions.ToArray();
+        var before = PositionsOf(_load);
 
         for (var frame = 0; frame < ManyFrames; frame++)
         {
             _load.RunTick();
         }
 
-        var after = _load.Positions.ToArray();
+        var after = PositionsOf(_load);
         Assert.That(after.Where((position, sprite) => position == before[sprite]), Is.Empty);
         Assert.That(after.Where(OffTheTarget), Is.Empty);
     }
@@ -203,6 +203,19 @@ public class SpritesLoadTests
             Assert.That(File.Exists(first), Is.True, first);
             Assert.That(File.Exists(second), Is.True, second);
         });
+    }
+
+    // Where every sprite of the field is now, in the order the field holds its sprites in.
+    private static Vector2[] PositionsOf(SpritesLoad load)
+    {
+        var drawn = load.Drawn;
+        var positions = new Vector2[drawn.Length];
+        for (var sprite = 0; sprite < drawn.Length; sprite++)
+        {
+            positions[sprite] = drawn[sprite].Position;
+        }
+
+        return positions;
     }
 
     private static bool OffTheTarget(Vector2 position) =>

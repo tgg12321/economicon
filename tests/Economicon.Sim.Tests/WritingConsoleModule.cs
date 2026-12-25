@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 
 namespace Economicon.Sim.Tests;
@@ -26,13 +27,13 @@ internal sealed class WritingConsoleModule : IModule
     public void Register(ModuleBuilder builder)
     {
         var purse = builder.AddTableStore(new NamespacedId(Purse), rowCount: 1, typeof(long));
-        builder.AddConsoleCommand(new ConsoleCommandDeclaration(
+        builder.AddConsoleCommand(
             new NamespacedId(Spend),
             "Takes a coin out of the purse, which is not a console command's to do.",
-            _ =>
+            (in ControlRequest _, Utf8JsonWriter answer) =>
             {
                 purse.Write<long>(Column)[0] = 0;
-                return ConsoleAnswer.Says("spent");
-            }));
+                answer.WriteStringValue("spent");
+            });
     }
 }

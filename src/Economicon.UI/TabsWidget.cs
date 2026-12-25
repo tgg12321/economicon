@@ -128,6 +128,30 @@ public sealed class TabsWidget
         return glyphs;
     }
 
+    /// <summary>
+    /// Answers one navigation action while the strip holds the focus, and whether the strip took it: the
+    /// sideways arrows choose the tab beside the chosen one and wrap round the strip, as the W3C's tab
+    /// pattern has it, Home and End choose the first and the last, and the page keys choose the tab beside
+    /// it too, as every browser's own tab strip does. A strip takes nothing else: up and down belong to
+    /// whatever the chosen tab holds, which moving the focus on reaches.
+    /// </summary>
+    internal bool Navigate(NavigationAction action) => action switch
+    {
+        NavigationAction.MoveLeft or NavigationAction.MoveUpAPage => ChooseTheTabBeside(-1),
+        NavigationAction.MoveRight or NavigationAction.MoveDownAPage => ChooseTheTabBeside(1),
+        NavigationAction.MoveToTheFirst => ChooseTheTab(0),
+        NavigationAction.MoveToTheLast => ChooseTheTab(TabCount - 1),
+        _ => false,
+    };
+
+    private bool ChooseTheTabBeside(int tabs) => ChooseTheTab((Chosen + tabs + TabCount) % TabCount);
+
+    private bool ChooseTheTab(int tab)
+    {
+        Chosen = tab;
+        return true;
+    }
+
     /// <summary>Whether the chosen tab or any header's label has moved since the last layout.</summary>
     internal bool MustLayOutAgain()
     {
@@ -173,13 +197,26 @@ public sealed class TabsWidget
         }
     }
 
-    /// <summary>Lays every header out left to right across the strip, each as wide as its own label.</summary>
-    internal void LayOut(LaidOutRect strip)
+    internal void WriteShownText(ShownText into)
+    {
+        foreach (var label in _labels)
+        {
+            label.WriteShownText(into, theStyleSizesIt: false);
+        }
+    }
+
+    /// <summary>
+    /// Lays every header out left to right across the strip, each as wide as its own label, in the face its
+    /// screen is drawn in or in its own where there is none.
+    /// </summary>
+    internal void LayOut(LaidOutRect strip, IFontFace? face)
     {
         HeaderStrip = strip;
         var x = strip.X;
         for (var tab = 0; tab < _labels.Length; tab++)
         {
+            _labels[tab].DrawAt(pixelSize: null, face);
+
             // A label wraps at the strip itself: nothing wider than the whole widget can read as one header.
             _labels[tab].LayOut(Math.Max(1, strip.Width - (2 * HeaderPadding)));
             var width = _labels[tab].LaidOut.Width + (2 * HeaderPadding);

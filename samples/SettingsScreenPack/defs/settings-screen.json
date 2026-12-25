@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// One widget for each kind of player setting the engine declares: a choice is picked by a button for each
+// option it holds, and a whole number is typed into a field that accepts the numbers the setting does. The
+// display is a choice whose options are the screens the machine has, which no file can name, so it is moved
+// on by one rather than picked from a list of names written here.
+//
+// Every widget is laid out at a size of its own, so what a frame draws is a screen a player would see.
+[
+  // What the screen reads, said in data as well as registered in code, so the engine's own tool checks the
+  // bindings of this layout with no game behind it (econ content validate).
+  { "type": "engine:view", "id": "sample.settings:options-view",
+    "shows": [
+      { "name": "WindowModeInForce", "holds": "text" },
+      { "name": "DisplayInForce", "holds": "text" },
+      { "name": "InterfaceScaleInForce", "holds": "text" }
+    ],
+    "gives": [
+      "ChooseWindowed", "ChooseBorderlessFullscreen", "ChooseMaximized", "ShowOnTheNextDisplay"
+    ] },
+
+  { "type": "engine:screen", "id": "sample.settings:options", "view": "sample.settings:options-view" },
+
+  { "type": "engine:widget", "id": "sample.settings:body",
+    "screen": "sample.settings:options", "kind": "engine:column",
+    "width": { "pixels": 640 }, "height": { "pixels": 360 } },
+
+  // The window mode: what it is in now, and one button for each option the engine declares it with.
+  { "type": "engine:widget", "id": "sample.settings:window-mode",
+    "screen": "sample.settings:options", "kind": "engine:text", "holder": "sample.settings:body",
+    "binding": "WindowModeInForce", "width": { "pixels": 640 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "sample.settings:window-mode-options",
+    "screen": "sample.settings:options", "kind": "engine:row", "holder": "sample.settings:body",
+    "width": { "pixels": 640 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "sample.settings:windowed",
+    "screen": "sample.settings:options", "kind": "engine:button",
+    "holder": "sample.settings:window-mode-options",
+    "text": "In a window", "command": "ChooseWindowed",
+    "width": { "pixels": 200 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "sample.settings:borderless-fullscreen",
+    "screen": "sample.settings:options", "kind": "engine:button",
+    "holder": "sample.settings:window-mode-options",
+    "text": "Filling the screen", "command": "ChooseBorderlessFullscreen",
+    "width": { "pixels": 200 }, "height": { "pixels": 32 } },
+  { "type": "engine:widget", "id": "sample.settings:maximized",
+    "screen": "sample.settings:options", "kind": "engine:button",
+    "holder": "sample.settings:window-mode-options",
+    "text": "Maximized", "command": "ChooseMaximized",
+    "width": { "pixels": 200 }, "height": { "pixels": 32 } },
+
+  // The display: which screen the window is on, and the button that moves it to the next one.
+  { "type": "engine:widget", "id": "sample.settings:display",
+    "screen": "sample.settings:options", "kind": "engine:text", "holder": "sample.settings:body",
+    "binding": "DisplayInForce", "width": { "pixels": 640 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "sample.settings:next-display",
+    "screen": "sample.settings:options", "kind": "engine:button", "holder": "sample.settings:body",
+    "text": "On the next screen", "command": "ShowOnTheNextDisplay",
+    "width": { "pixels": 200 }, "height": { "pixels": 32 } },
+
+  // The interface scale: the percentage in force, and the field a new one is typed into. The range is the
+  // one the engine declares the setting with; a number outside it is refused by the field itself.
+  { "type": "engine:widget", "id": "sample.settings:interface-scale",
+    "screen": "sample.settings:options", "kind": "engine:text", "holder": "sample.settings:body",
+    "binding": "InterfaceScaleInForce", "width": { "pixels": 640 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "sample.settings:interface-scale-field",
+    "screen": "sample.settings:options", "kind": "engine:number-field", "holder": "sample.settings:body",
+    "wholeRange": { "lowest": 50, "highest": 300 },
+    "width": { "pixels": 200 }, "height": { "pixels": 32 } }
+]

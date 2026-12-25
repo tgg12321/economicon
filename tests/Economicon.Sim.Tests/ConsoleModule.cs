@@ -1,28 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
+using System.Text.Json;
 using Economicon.Core;
 
 namespace Economicon.Sim.Tests;
 
 /// <summary>
-/// A module with a store of its own and a console command that says what is in it: what a console command is
-/// for, and what proves the answer a host gets is the module's own. The command takes the row to read, so a
-/// row the store has not got is the bad argument it refuses.
+/// A module with two console commands of its own, one taking arguments and one taking none: what a mod
+/// offers a console and a control client. Its ID sorts before the claim module's and its commands' names
+/// sort after that module's, so the two together tell the list's name order from the registration order.
 /// </summary>
-internal sealed class ConsoleModule : IModule
+internal sealed class ConsoleModule(string crates = ConsoleModule.Crates) : IModule
 {
-    internal const string Kept = "b:kept";
-    internal const string HowMany = "b:how-many";
-    internal const string Means = "Says how much the row of the store you name is keeping.";
+    internal const string Crates = "b:crates";
+    internal const string Lanes = "b:lanes";
 
-    /// <summary>The store's one column, and how many rows it holds.</summary>
-    internal const int Column = 0;
-    internal const int Rows = 2;
+    internal const string CratesMeans = "Answers how many crates have gone down one lane of the desk.";
+    internal const string LanesMeans = "Answers how many lanes the desk has.";
 
-    /// <summary>What the module puts in each row as it registers, so a read has something to answer.</summary>
-    internal const long InTheFirstRow = 7;
-    internal const long InTheSecondRow = 11;
+    internal static ConsoleArgument Lane { get; } = new(
+        "lane",
+        ConsoleArgumentKind.WholeNumber,
+        "Which lane of the desk to answer for, numbered from 0.");
+
+    internal static ConsoleArgument Since { get; } = new(
+        "since",
+        ConsoleArgumentKind.WholeNumber,
+        "The tick to count from; left out, the tick the world started at.",
+        Optional: true);
 
     public NamespacedId Id { get; } = new("a:console");
 
@@ -32,14 +37,14 @@ internal sealed class ConsoleModule : IModule
 
     public void Register(ModuleBuilder builder)
     {
-        var kept = builder.AddTableStore(new NamespacedId(Kept), Rows, typeof(long));
-        var rows = kept.Write<long>(Column);
-        rows[0] = InTheFirstRow;
-        rows[1] = InTheSecondRow;
-        builder.AddConsoleCommand(new ConsoleCommandDeclaration(new NamespacedId(HowMany), Means, argument =>
-            int.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out var row)
-            && row is >= 0 and < Rows
-                ? ConsoleAnswer.Says(FormattableString.Invariant($"row {row} keeps {kept.Read<long>(Column)[row]}"))
-                : ConsoleAnswer.Refuses($"'{argument}' is no row of the store: it has {Rows}.")));
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.AddConsoleCommand(new NamespacedId(Lanes), LanesMeans, AnswerTheLanes);
+        builder.AddConsoleCommand(new NamespacedId(crates), CratesMeans, AnswerTheCrates, Lane, Since);
     }
+
+    private static void AnswerTheLanes(in ControlRequest request, Utf8JsonWriter answer) =>
+        answer.WriteNumberValue(3);
+
+    private static void AnswerTheCrates(in ControlRequest request, Utf8JsonWriter answer) =>
+        answer.WriteNumberValue(ControlArguments.WholeNumber(request, Lane));
 }

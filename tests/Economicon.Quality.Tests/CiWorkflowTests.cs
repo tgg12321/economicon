@@ -37,22 +37,49 @@ public class CiWorkflowTests
         Assert.That(allowedToFail, Is.Empty);
     }
 
-    // The nightly benchmark judges a build against another build and reads no stored baseline. Recording one
-    // on a CI runner would store a number no later run can be held to - the runners of one label are not one
-    // CPU model - and a job that records on its way to green is how a budget quietly gets looser. Only the
-    // owner records a baseline (goal.md, *Owner decides*).
+    // No workflow records a baseline on its way to green: a job that did is how a budget quietly gets looser,
+    // and a runner label is not one CPU model, so a number recorded on one is one no later run can be held to.
+    // The presentation nightly is the one job that may record at all, because a runner's own CPU baselines can
+    // be measured nowhere else, and it may do it only when somebody dispatches the workflow and asks for it by
+    // name (work/m4-frame-bench/goal.md, "initialization is a recorded first-baseline operation that an
+    // ordinary run cannot perform"). A scheduled run and a push leave the input unset, so they pass no
+    // --record at all; a stored baseline is never written over and a failed run is never stored either way
+    // (BaselineRecording).
     [Test]
-    public void Workflows_RecordNoBaseline()
+    public void Workflows_RecordABaselineOnlyWhereADispatchInputAsksForItByName()
     {
         var recording = CiWorkflow.Lines()
-            // A comment is prose and runs nothing: the workflows say in one why they never record.
+            // A comment is prose and runs nothing: the workflows say in one why they record only on demand.
             .Where(line => !line.Text.TrimStart().StartsWith('#'))
             .Where(line => line.Text.Contains("--record", StringComparison.Ordinal))
             .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
             .ToArray();
 
-        Assert.That(recording, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            // Every line that can pass --record reads the guard, so none of them passes it unconditionally.
+            Assert.That(recording, Is.Not.Empty, "the recording dispatch is still wired");
+            Assert.That(recording, Is.All.Contains(TheRecordingGuard));
+
+            // The guard is fed by the dispatch input, and that input is off unless somebody turns it on.
+            Assert.That(LinesSaying($"{TheRecordingVariable}: ${{{{ inputs.{TheRecordingInput} }}}}"), Is.Not.Empty);
+            Assert.That(LinesSaying($"{TheRecordingInput}:"), Is.Not.Empty);
+            Assert.That(LinesSaying("default: false"), Is.Not.Empty);
+        });
     }
+
+    // What a step has to read before it may pass --record: the environment variable the dispatch input is put
+    // into, tested against the one value that turns recording on.
+    private const string TheRecordingVariable = "RECORD";
+    private const string TheRecordingGuard = "$env:RECORD -eq 'true'";
+    private const string TheRecordingInput = "record-presentation-baselines";
+
+    // Every non-comment line of every workflow that says this, wherever it says it.
+    private static string[] LinesSaying(string text) => CiWorkflow.Lines()
+        .Where(line => !line.Text.TrimStart().StartsWith('#'))
+        .Where(line => line.Text.Contains(text, StringComparison.Ordinal))
+        .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
+        .ToArray();
 
     // Hosted runners, the two-core Windows one above all, ran builds and gate runs the tests start past the
     // timeouts the owner's PC needs (owner, 2026-12-12). The check job lengthens them through this variable;
@@ -75,14 +102,11 @@ public class CiWorkflowTests
     [Test]
     public void NightlyWorkflow_JudgesTheWholeEngineSuite()
     {
-        var invocations = CiWorkflow.Lines()
-            .Where(line => string.Equals(line.File, "nightly.yml", StringComparison.Ordinal))
-            .Where(line => !line.Text.TrimStart().StartsWith('#'))
-            .Where(line => line.Text.Contains(" bench ", StringComparison.Ordinal))
-            .Select(line => line.Text.Trim())
+        var invocations = NightlyBenchInvocations()
+            .Where(line => line.Contains("--against", StringComparison.Ordinal))
             .ToArray();
 
-        Assert.That(invocations, Has.Length.EqualTo(1), "nightly.yml runs the bench verb exactly once");
+        Assert.That(invocations, Has.Length.EqualTo(1), "nightly.yml judges one build against another once");
 
         var words = invocations[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var suite = Array.IndexOf(words, "bench") + 1;
@@ -97,6 +121,68 @@ public class CiWorkflowTests
             Assert.That(options, Is.EquivalentTo(NightlyBenchOptions));
         });
     }
+
+    // The presentation nightly measures the drawn inventory whole or it measures nothing worth reading: the
+    // acceptance suite is the entry point that holds every scene of it, and --only would leave scenes out
+    // (PresentationAcceptance.ScenesItWouldMiss refuses such a line, and this keeps one from being written).
+    // It runs under the nightly policy and against a baseline file of its own, so a hosted software driver's
+    // frame time is never read against the owner's GPU budgets and his own entries are never touched
+    // (work/m4-frame-bench/goal.md, "Nightly CI runs every presentation scene with a separate timing policy").
+    [Test]
+    public void NightlyWorkflow_MeasuresTheWholeDrawnInventoryUnderTheNightlyPolicy()
+    {
+        var invocations = NightlyBenchInvocations()
+            .Where(line => line.Contains(PresentationAcceptanceSuite, StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invocations, Is.Not.Empty, "nightly.yml measures the acceptance suite");
+            Assert.That(invocations, Is.All.Contains("--nightly"));
+            Assert.That(invocations, Is.All.Contains(RunnerBaselines));
+            Assert.That(invocations, Has.None.Contains("--only"));
+        });
+    }
+
+    // The log is the only place a reader without the artifact can see what the nightly measured, and a
+    // recording dispatch measures the inventory once per run of a baseline. The step that writes the reports
+    // and the step that prints them agree on one name only here, so a rename of either that left the other
+    // behind would print nothing and still be green.
+    [Test]
+    public void NightlyWorkflow_PrintsEveryPassItMeasured()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                LinesSaying("report-$run.json"), Is.Not.Empty, "the measurement writes a report a pass");
+            Assert.That(
+                LinesSaying("report-*.json"), Is.Not.Empty, "the log step reads every one of them");
+        });
+    }
+
+    // A recording dispatch exists to hand back a runner's first baselines, and a run's logs are readable only
+    // once every job of it has finished. The engine comparison builds and measures two commits for over an
+    // hour and has nothing to say about a baseline, so it is left out of that dispatch exactly as it is left
+    // out of a presentation-try push; a guard lost here would make every recording window an hour longer
+    // before anybody could read what it measured.
+    [Test]
+    public void NightlyWorkflow_LeavesTheEngineComparisonOutOfARecordingDispatch()
+    {
+        Assert.That(JobNamed("bench"), Does.Contain($"&& !inputs.{TheRecordingInput}"));
+    }
+
+    // The suite the drawn inventory is measured through, and the file a runner's own baselines live in, apart
+    // from the owner's. Named here as text because the workflow names them as text.
+    private const string PresentationAcceptanceSuite = "bench presentation-acceptance";
+    private const string RunnerBaselines = "--baselines benchmarks/runner-baselines.jsonl";
+
+    // Every line of the nightly workflow that runs the bench verb, whichever job runs it.
+    private static string[] NightlyBenchInvocations() => CiWorkflow.Lines()
+        .Where(line => string.Equals(line.File, "nightly.yml", StringComparison.Ordinal))
+        .Where(line => !line.Text.TrimStart().StartsWith('#'))
+        .Where(line => line.Text.Contains(" bench ", StringComparison.Ordinal))
+        .Select(line => line.Text.Trim())
+        .ToArray();
 
     // Each machine's fingerprint file is two writes: the generated packs the CLI makes, then the sample packs
     // the engine ships. A job that did only the first would upload a file the comparison is happy with and
@@ -238,7 +324,7 @@ public class CiWorkflowTests
 
     // A finished goal's pull request is the only full run its branch gets, so losing that trigger would merge work
     // nothing checked; a push trigger wider than main brings back the runs nobody waits for. Pull requests run no
-    // Mac job, so main's push and the nightly run are where a Mac-only fault is seen.
+    // Mac job, and neither does main's push, so the nightly run is where a Mac-only fault is seen.
     [Test]
     public void CheckWorkflow_RunsOnEveryPullRequest_EveryPushToMain_EveryNight_AndByHand()
     {

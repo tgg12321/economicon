@@ -1,117 +1,155 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
 
 /// <summary>
-/// What a module registers as a console command, and what a host asking for one gets back (design section
-/// 4.6: a module registers console commands, and section 9: the console and the CLI share one registry). A
-/// console command answers the world as it stands between ticks; it never changes it, which the world's own
-/// store access check holds it to.
+/// What a module registers as a console command, and what a host reads back: the one list a console shows
+/// and a control client is given (work/m5-devtools-console/goal.md, <i>One registry</i>). The list is in
+/// ordinal name order whatever order the modules registered in, so what a host prints never depends on the
+/// order it handed the modules in.
 /// </summary>
 public class WorldConsoleCommandTests
 {
-    private const string NoSuchRow = "2";
-
     [Test]
-    public void GetConsoleCommand_OfAWorldsConsoleCommands_ListsEachWithItsIdAndWhatItMeans()
+    public void GetConsoleCommand_OfAWorldsConsoleCommands_ListsEachWithItsNameMeaningAndArguments()
     {
         using var host = new WorldHost();
         var world = host.Build([new ConsoleModule()]);
 
-        var listed = new RegisteredConsoleCommand[world.ConsoleCommandCount];
-        for (var order = 0; order < listed.Length; order++)
+        var crates = world.GetConsoleCommand(0).Declares;
+        var lanes = world.GetConsoleCommand(1).Declares;
+
+        Assert.Multiple(() =>
         {
-            listed[order] = world.GetConsoleCommand(order);
+            Assert.That(world.ConsoleCommandCount, Is.EqualTo(2));
+            Assert.That(crates.Name, Is.EqualTo(ConsoleModule.Crates));
+            Assert.That(crates.Means, Is.EqualTo(ConsoleModule.CratesMeans));
+            Assert.That(crates.Takes, Is.EqualTo(new[] { ConsoleModule.Lane, ConsoleModule.Since }));
+            Assert.That(lanes.Name, Is.EqualTo(ConsoleModule.Lanes));
+            Assert.That(lanes.Means, Is.EqualTo(ConsoleModule.LanesMeans));
+            Assert.That(lanes.Takes, Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// The list is in the commands' own name order, not in the order the modules registered them: the claim
+    /// module's ID sorts after the console module's, so it registers second, yet its command's name sorts
+    /// first and comes first in the list.
+    /// </summary>
+    [Test]
+    public void GetConsoleCommand_OfCommandsTwoModulesRegistered_ListsThemInTheirOwnNameOrder()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new ConsoleModule(), new ConsoleClaimModule()]);
+
+        var names = new string[world.ConsoleCommandCount];
+        for (var i = 0; i < names.Length; i++)
+        {
+            names[i] = world.GetConsoleCommand(i).Declares.Name;
         }
 
-        Assert.That(listed, Is.EqualTo(new[]
-        {
-            new RegisteredConsoleCommand(new NamespacedId(ConsoleModule.HowMany), ConsoleModule.Means),
-        }));
+        Assert.That(names, Is.EqualTo(new[] { ConsoleClaimModule.Claimed, ConsoleModule.Crates, ConsoleModule.Lanes }));
+    }
+
+    /// <summary>
+    /// Two modules claiming one console command fail the world's load, naming both: a console that ran
+    /// whichever of them registered first would run a different command in two hosts that handed the same
+    /// modules in in a different order.
+    /// </summary>
+    [Test]
+    public void Build_WithTwoModulesRegisteringOneConsoleCommandName_FailsTheLoadNamingBoth()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder([new ConsoleModule(), new ConsoleClaimModule(ConsoleModule.Crates)]);
+
+        var error = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            error!.Message,
+            Does.Contain(ConsoleModule.Crates).And.Contain("a:console").And.Contain("c:console-claim"));
+    }
+
+    [Test]
+    public void Build_WithOneModuleRegisteringOneNameTwice_FailsTheLoadNamingTheModule()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder([new ConsoleModule(ConsoleModule.Lanes)]);
+
+        var error = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(error!.Message, Does.Contain(ConsoleModule.Lanes).And.Contain("a:console"));
+    }
+
+    [Test]
+    public void GetConsoleCommand_OfAnIndexTheWorldHasNoCommandAt_Refuses()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new ConsoleModule()]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.GetConsoleCommand(world.ConsoleCommandCount));
     }
 
     // The bug this catches: a registry that hands the host its own answer rather than the module's, so a mod
     // registers a command the game answers for it.
     [Test]
-    public void RunConsoleCommand_OfAModulesOwnCommand_AnswersWhatThatModuleSays()
+    public void RunsOfAConsoleCommand_OfAModulesOwnCommand_AnswersWhatThatModuleSays()
     {
         using var host = new WorldHost();
-        var world = host.Build([new ConsoleModule()]);
+        var world = host.Build([new KeptRowsModule()]);
 
-        var answer = world.RunConsoleCommand(new NamespacedId(ConsoleModule.HowMany), "1");
-
-        Assert.That(answer, Is.EqualTo(ConsoleAnswer.Says($"row 1 keeps {ConsoleModule.InTheSecondRow}")));
+        Assert.That(
+            TheAnswerOf(world, KeptRowsModule.HowMany, """{"row":1}"""),
+            Is.EqualTo(KeptRowsModule.InTheSecondRow.ToString(CultureInfo.InvariantCulture)));
     }
 
-    // The bug this catches: a refusal from a module read as an answer, so a host prints what the module meant
-    // as a reason and a caller cannot tell a refused command from an answered one.
+    // A refused command leaves the world exactly as it stood: nothing it does reaches a store, so the state a
+    // save or a peer would compare is the state it was asked over.
     [Test]
-    public void RunConsoleCommand_WithAnArgumentTheModuleRefuses_AnswersTheRefusalWithItsReason()
+    public void RunsOfAConsoleCommand_WithAnArgumentTheModuleRefuses_GivesItsReasonAndLeavesTheWorldAsItStood()
     {
         using var host = new WorldHost();
-        var world = host.Build([new ConsoleModule()]);
-
-        var answer = world.RunConsoleCommand(new NamespacedId(ConsoleModule.HowMany), NoSuchRow);
+        var world = host.Build([new KeptRowsModule()]);
+        var before = world.StateHashNow();
 
         Assert.Multiple(() =>
         {
-            Assert.That(answer.Refused, Is.True);
-            Assert.That(answer.Text, Does.Contain(NoSuchRow));
+            Assert.That(
+                () => TheAnswerOf(world, KeptRowsModule.HowMany, """{"row":2}"""),
+                Throws.InvalidOperationException.With.Message.Contains("2 is no row of the store"));
+            Assert.That(world.StateHashNow(), Is.EqualTo(before));
         });
-    }
-
-    // A refused command leaves the world exactly as it stood: nothing it does reaches a store, so the state
-    // a save or a peer would compare is the state it was asked over.
-    [Test]
-    public void RunConsoleCommand_WithAnArgumentTheModuleRefuses_LeavesTheWorldAsItStood()
-    {
-        using var host = new WorldHost();
-        var world = host.Build([new ConsoleModule()]);
-        var before = world.StateHashNow();
-
-        world.RunConsoleCommand(new NamespacedId(ConsoleModule.HowMany), NoSuchRow);
-
-        Assert.That(world.StateHashNow(), Is.EqualTo(before));
-    }
-
-    [Test]
-    public void RunConsoleCommand_OfACommandNoModuleRegistered_IsRefusedByTheWorld()
-    {
-        using var host = new WorldHost();
-        var world = host.Build([new ConsoleModule()]);
-
-        Assert.That(
-            () => world.RunConsoleCommand(new NamespacedId("b:whatever"), string.Empty),
-            Throws.ArgumentException.With.Message.Contains("b:whatever"));
-    }
-
-    // The bug this catches: two mods, each with a command of the same name, loading quietly so that which one
-    // answers depends on the load order - the mistake Factorio's remote.add_interface refuses outright
-    // (lua-api.factorio.com/latest/classes/LuaRemote.html).
-    [Test]
-    public void Build_WithTwoModulesRegisteringOneConsoleCommandId_FailsTheLoadNamingIt()
-    {
-        using var host = new WorldHost();
-
-        Assert.That(
-            () => host.Build([new ConsoleModule(), new TwinConsoleModule()]),
-            Throws.TypeOf<WorldLoadException>().With.Message.Contains(ConsoleModule.HowMany));
     }
 
     // The engine's one mutation path, as a mod meets it: a console command answers the world, and a write
     // from one is refused by the same check that refuses any write outside a system's own run (design
     // principle 5).
     [Test]
-    public void RunConsoleCommand_OfACommandThatWritesAStore_IsRefusedBecauseNoSystemIsRunning()
+    public void RunsOfAConsoleCommand_ThatWritesAStore_IsRefusedBecauseNoSystemIsRunning()
     {
         using var host = new WorldHost();
         var world = host.Build([new WritingConsoleModule()]);
 
         Assert.That(
-            () => world.RunConsoleCommand(new NamespacedId(WritingConsoleModule.Spend), "1"),
+            () => TheAnswerOf(world, WritingConsoleModule.Spend, "{}"),
             Throws.TypeOf<StoreAccessException>().With.Message.Contains(WritingConsoleModule.Purse));
+    }
+
+    // What the world's one console command writes for this request, as a console and a control client get it.
+    private static string TheAnswerOf(World world, string name, string arguments)
+    {
+        var command = world.GetConsoleCommand(0);
+        Assert.That(command.Declares.Name, Is.EqualTo(name));
+        var answer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(answer);
+        command.Runs(new ControlRequest(name, default, Encoding.UTF8.GetBytes(arguments)), writer);
+        writer.Flush();
+        return Encoding.UTF8.GetString(answer.WrittenSpan);
     }
 }

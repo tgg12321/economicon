@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The half of the sample's data mod that changes what the scene sounds like: it replaces the chime by
+// shipping a file of its own at the same path, adds a sound under its own name, and turns down the volume of
+// the bus they play on. It carries no code either.
+//
+// Like the sound pack it changes, this folder is itself the pack root, with no inner folder named for a pack.
+{
+  "id": "sample.sound.mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["sample.sound", "economicon.audio"],
+  "carriesCode": false
+}

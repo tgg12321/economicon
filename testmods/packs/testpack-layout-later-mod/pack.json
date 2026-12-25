@@ -1,0 +1,9 @@
+// A second mod of data alone, patching the same widget as the mod it depends on: it loads after that mod,
+// so what it writes is what the screen shows.
+{
+  "id": "testpack.floor-later",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.floor-mod"],
+  "carriesCode": false
+}

@@ -2,7 +2,6 @@
 
 using System.Text;
 using System.Text.Json;
-using Economicon.Render;
 using Economicon.UI;
 
 namespace Economicon.Cli;
@@ -41,16 +40,6 @@ internal sealed class TableLoad
     // The share of the source's rows whose values move every frame: a tenth, which at the shape goal.md names
     // is the thousand rows of ten thousand it asks for.
     private const int ChangedRowsShare = 10;
-
-    // The colours the table draws in, which a game or a mod reads from its own content: three greys, because
-    // nothing about a colour changes what a frame costs.
-    internal static readonly TableTints Tints = new(
-        new Rgba(16, 16, 16, 255),
-        new Rgba(32, 32, 32, 255),
-        new Rgba(224, 224, 224, 255),
-        new Rgba(48, 48, 48, 255),
-        new Rgba(64, 64, 64, 255),
-        new Rgba(80, 96, 128, 255));
 
     private readonly TimeProvider _time;
     private readonly TableLoadSize _size;
@@ -110,7 +99,8 @@ internal sealed class TableLoad
             WidgetTree.Root,
             _tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Grow = 1 },
-            _table);
+            _table,
+            id: "table");
 
         // The buffers are the caller's, sized once for the most a frame can write: one row background and one
         // box a cell, a glyph run a cell, and the most glyphs a cell's text can hold.
@@ -129,6 +119,9 @@ internal sealed class TableLoad
 
     /// <summary>What the frames wrote, for a scene that draws the load rather than only costing it.</summary>
     internal UiDrawList DrawList => _list;
+
+    /// <summary>The screen the table is on, for a scene that restyles it or puts more beside the table.</summary>
+    internal WidgetTree Tree => _tree;
 
     /// <summary>The area the tree is laid out in, in logical units.</summary>
     internal (int Width, int Height) Area => (_size.AreaWidth, _size.AreaHeight);
@@ -264,7 +257,7 @@ internal sealed class TableLoad
 
         _tree.LayOut(_size.AreaWidth, _size.AreaHeight);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = Tints });
+        _tree.WriteDrawList(_list);
         var cost = _time.GetTimestamp() - start;
 
         var measured = frame - _warmUpFrames;

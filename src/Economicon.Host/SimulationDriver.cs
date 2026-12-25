@@ -3,12 +3,21 @@
 using System.Globalization;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.Reports;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Host;
 
-internal sealed class SimulationDriver : IDisposable
+internal sealed partial class SimulationDriver : IDisposable
 {
+    // The rate that holds a run where it is rather than naming ticks a second at all.
+    private const int Paused = 0;
+
+    // The rates a schedule can keep. The simulation thread waits in whole milliseconds, so an interval under
+    // one of them cannot be paced; anything slower than one tick a second is a pause with extra steps.
+    private const int SlowestTicksPerSecond = 1;
+    private const int FastestTicksPerSecond = 1000;
+
     private readonly JsonLinesLogger _logger;
     private readonly JobScheduler _jobs;
     private readonly SessionPort _session;
@@ -23,6 +32,8 @@ internal sealed class SimulationDriver : IDisposable
     private int _rejected;
     private long _tick;
     private long _waiting = -1;
+    private long _passes;
+
     private Exception? _fault;
     private bool _observed;
 
@@ -36,8 +47,9 @@ internal sealed class SimulationDriver : IDisposable
     private int _refused;
 
     internal SimulationDriver(JsonLinesLogger logger, int workers, int capacity, int payloadBytes,
-        Func<JobScheduler, SessionPort> build, TimeProvider clock)
+        Func<JobScheduler, SessionPort> build, TimeProvider clock, CrashGuard? guard)
     {
+        _guard = guard;
         _clock = clock;
         _controls = new (int, long)[capacity];
         _orders = new Order[capacity];
@@ -66,14 +78,14 @@ internal sealed class SimulationDriver : IDisposable
 
     internal long Tick => Volatile.Read(ref _tick);
     internal long WaitingOnTurn => Volatile.Read(ref _waiting);
+    internal long Passes => Volatile.Read(ref _passes);
 
     internal void CheckFault(bool stopping = false)
     {
         if ((!stopping || !_observed) && Volatile.Read(ref _fault) is { } fault)
         {
             _observed = true;
-            throw new InvalidOperationException(
-                string.Create(CultureInfo.InvariantCulture, $"Simulation failed at tick {Tick}."), fault);
+            throw TheFaultAsTheFrameSeesIt(fault);
         }
     }
 
@@ -160,7 +172,7 @@ internal sealed class SimulationDriver : IDisposable
     internal void QueueSpeed(int rate)
     {
         CheckFault();
-        var invalid = rate is not (0 or 10 or 20 or 40);
+        var invalid = rate != Paused && rate is < SlowestTicksPerSecond or > FastestTicksPerSecond;
         if (_stopping || invalid || _requested - _collected == _controls.Length)
         {
             Interlocked.Increment(ref _rejected);
@@ -172,7 +184,8 @@ internal sealed class SimulationDriver : IDisposable
 
             if (invalid)
             {
-                throw new ArgumentOutOfRangeException(nameof(rate), rate, "Expected 0, 10, 20 or 40 ticks per second.");
+                throw new ArgumentOutOfRangeException(nameof(rate), rate, string.Create(CultureInfo.InvariantCulture,
+                    $"Expected {Paused} to pause, or {SlowestTicksPerSecond} to {FastestTicksPerSecond} ticks per second."));
             }
 
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
@@ -241,6 +254,50 @@ internal sealed class SimulationDriver : IDisposable
         }
     }
 
+    /// <summary>Run one tick if the session can, and carry what it published out to the frame.</summary>
+    private bool TryRunOneTick()
+    {
+        if (!_session.TryAdvance())
+        {
+            Volatile.Write(ref _waiting, Tick);
+            return false;
+        }
+
+        Volatile.Write(ref _waiting, -1);
+        var closed = _session.Tick() - 1;
+
+        // Carried before the new tick is published, so a frame that sees the tick finds that tick's events
+        // already in the buffer. Tick is the tick the session runs next, so the one that closed is one behind.
+        _session.TakeEvents?.Invoke(closed);
+        Volatile.Write(ref _tick, closed + 1);
+        return true;
+    }
+
+    private void RunOnSchedule(int rate, ref long start)
+    {
+        // Whole clock ticks and not whole milliseconds: a rate that does not divide a second into whole
+        // milliseconds (80 ticks a second is 12.5 of them) would otherwise be rounded down to a shorter
+        // interval and run faster than it was asked to.
+        var interval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / rate);
+        var now = _clock.GetTimestamp();
+        var remaining = interval - _clock.GetElapsedTime(start, now);
+        if (remaining > TimeSpan.Zero)
+        {
+            _wake.WaitOne((int)Math.Ceiling(remaining.TotalMilliseconds));
+            return;
+        }
+
+        if (TryRunOneTick())
+        {
+            var finished = _clock.GetTimestamp();
+            start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
+        }
+        else
+        {
+            _wake.WaitOne(1);
+        }
+    }
+
     private void Run()
     {
         try
@@ -259,38 +316,31 @@ internal sealed class SimulationDriver : IDisposable
                 }
 
                 ApplyPending(ref rate, ref start);
-                if (rate == 0)
+                AnswerStateHash();
+
+                // Counted once everything the client had queued when this pass began has been answered, so
+                // a client that is waiting can tell a simulation which passed its request by from one that
+                // has not been given a core. Written by this thread alone.
+                Volatile.Write(ref _passes, _passes + 1);
+                if (Volatile.Read(ref _stepping) > 0)
+                {
+                    RunAStep(ref start);
+                }
+                else if (rate == Paused)
                 {
                     _wake.WaitOne();
-                    continue;
-                }
-
-                var interval = TimeSpan.FromMilliseconds(1000 / rate);
-                var now = _clock.GetTimestamp();
-                var remaining = interval - _clock.GetElapsedTime(start, now);
-                if (remaining > TimeSpan.Zero)
-                {
-                    _wake.WaitOne((int)Math.Ceiling(remaining.TotalMilliseconds));
-                    continue;
-                }
-
-                if (_session.TryAdvance())
-                {
-                    var finished = _clock.GetTimestamp();
-                    start = _clock.GetElapsedTime(now, finished) >= interval ? finished : now;
-                    Volatile.Write(ref _waiting, -1);
-                    Volatile.Write(ref _tick, _session.Tick());
                 }
                 else
                 {
-                    Volatile.Write(ref _waiting, Tick);
-                    _wake.WaitOne(1);
+                    RunOnSchedule(rate, ref start);
                 }
             }
         }
         catch (Exception cause)
         {
-            Volatile.Write(ref _fault, cause);
+            // The top of the simulation thread. The fault is kept for the frame to find, which is where a
+            // crash guard reports it (SimulationDriver.Crashes).
+            TheWorldBroke(cause);
         }
     }
 }

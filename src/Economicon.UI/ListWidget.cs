@@ -25,9 +25,6 @@ public sealed class ListWidget
     /// <summary>The box the last layout gave the list, which is what its rows are drawn across.</summary>
     private LaidOutRect _box;
 
-    /// <summary>How far the last layout found the rows could be scrolled, which the wheel moves inside.</summary>
-    private int _scrollLimit;
-
     /// <summary>A list of these rows, every row this high, in this face.</summary>
     /// <param name="rows">Where the rows read their values; it has one column.</param>
     /// <param name="rowHeight">The height of every row in logical units.</param>
@@ -100,6 +97,14 @@ public sealed class ListWidget
     public LaidOutRect RectangleOf(LaidOutCell row) =>
         new(_box.X, row.Rectangle.Y, _box.Width, RowHeight);
 
+    /// <summary>
+    /// The text of a row the last layout laid out, in invariant culture. The span is the list's own buffer:
+    /// the next layout writes over it.
+    /// </summary>
+    /// <param name="row">A row of <see cref="RowsShown"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The last layout did not lay that row out.</exception>
+    public ReadOnlySpan<char> TextOf(LaidOutCell row) => _table.TextOf(row);
+
     /// <summary>The glyphs of a row's text, placed from the top left corner of <see cref="RectangleOf"/>.</summary>
     public ReadOnlySpan<LaidOutGlyph> GlyphsOf(LaidOutCell row) => _table.GlyphsOf(row);
 
@@ -114,12 +119,21 @@ public sealed class ListWidget
     internal int PixelSize { get; }
 
     /// <summary>
+    /// Answers one navigation action while the list holds the focus, and whether the list took it. The rows
+    /// are the table's, so the arrows, Home, End and the page keys are the table's answer over one column
+    /// and no headers: the sideways arrows and activating are left to whoever asked.
+    /// </summary>
+    internal bool Navigate(NavigationAction action) => _table.Navigate(action);
+
+    /// <summary>
     /// Whether anything the list shows has moved since it was last laid out, which is the table's own answer
     /// over its rows, their order and where they are scrolled to.
     /// </summary>
     internal bool MustLayOutAgain() => _table.MustLayOutAgain();
 
     internal void StartLayout() => _table.StartLayout();
+
+    internal void WriteShownText(ShownText into) => _table.WriteShownText(into, theStyleSizesIt: false);
 
     internal void MakeEverythingStale() => _table.MakeEverythingStale();
 
@@ -128,17 +142,11 @@ public sealed class ListWidget
     /// if they cannot, so a list scrolled to its bottom carries on scrolling the page it sits in. The range
     /// is the one the last layout found; the next layout clamps the offset to it in any case.
     /// </summary>
-    internal bool TakeTheWheel(int notches, int stepInLogicalUnits)
-    {
-        var canScroll = notches > 0 ? ScrollOffset > 0 : ScrollOffset < _scrollLimit;
-        if (!canScroll)
-        {
-            return false;
-        }
+    internal bool TakeTheWheel(int notches, int stepInLogicalUnits) =>
+        _table.TakeTheWheel(notches, stepInLogicalUnits);
 
-        ScrollOffset -= notches * stepInLogicalUnits;
-        return true;
-    }
+    /// <summary>The rows a reader of the screen sees, which are the table's over the list's one column.</summary>
+    internal WidgetRows TheRowsItShows() => _table.TheRowsItShows();
 
     /// <summary>
     /// Picks the row drawn at a point in the pixels of the last layout, or <see cref="NoRow"/> when the point
@@ -159,13 +167,14 @@ public sealed class ListWidget
         _table.Select(NoRow);
     }
 
-    /// <summary>Lays the visible rows out in the box the tree gave the list, clipped to what it shows.</summary>
-    internal void LayOut(LaidOutRect box, LaidOutRect clip)
+    /// <summary>
+    /// Lays the visible rows out in the box the tree gave the list, clipped to what it shows, in the face its
+    /// screen is drawn in or in its own where there is none.
+    /// </summary>
+    internal void LayOut(LaidOutRect box, LaidOutRect clip, IFontFace? face)
     {
         _box = box;
+        _table.DrawAt(rowHeight: null, pixelSize: null, face);
         _table.LayOut(box, clip);
-
-        var furthest = ((long)Rows.RowCount * RowHeight) - box.Height;
-        _scrollLimit = furthest <= 0 ? 0 : (int)furthest;
     }
 }

@@ -1,8 +1,9 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Economicon.Core;
+using Economicon.Platform;
 
 namespace Economicon.UI;
 
@@ -27,16 +28,14 @@ namespace Economicon.UI;
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct UiScale
 {
-    /// <summary>The smallest and largest the player may scale the interface, as a percentage.</summary>
-    /// <remarks>
-    /// Each end is where the player's multiplier cancels the display's: half on a 4K display reporting 2
-    /// gives the 1920x1080 screen the layout is built for, and three times on a 1080p display leaves one
-    /// 305-unit sidebar taking 915 of the window's 1920 pixels, so a second panel barely fits beside it.
-    /// </remarks>
-    public const int SmallestPlayerMultiplier = 50;
+    /// <summary>
+    /// The smallest and largest the player may scale the interface, as a percentage: the range the engine
+    /// declares its own interface-scale setting with, so a value the player can choose is one this accepts.
+    /// </summary>
+    public const int SmallestPlayerMultiplier = EngineSettings.SmallestInterfaceScale;
 
     /// <inheritdoc cref="SmallestPlayerMultiplier"/>
-    public const int LargestPlayerMultiplier = 300;
+    public const int LargestPlayerMultiplier = EngineSettings.LargestInterfaceScale;
 
     // The display scale arrives as a float and is turned into the ratio it meant. A denominator this size
     // holds every scale a display reports (4/3, 5/4, 7/4, 9/8 ...) with room to spare.
@@ -96,6 +95,12 @@ public readonly record struct UiScale
     /// </summary>
     public int PixelsOf(int logical)
     {
+        // A whole number of pixels to the unit, which most displays have: nothing to round and nothing to divide.
+        if (Denominator == 1)
+        {
+            return logical * Numerator;
+        }
+
         ThrowIfNoFactoryBuiltIt();
         return (int)DMath.FloorDivide(((long)logical * Numerator) + (Denominator / 2), Denominator);
     }
@@ -113,6 +118,18 @@ public readonly record struct UiScale
             top,
             PixelsOf(logical.X + logical.Width) - left,
             PixelsOf(logical.Y + logical.Height) - top);
+    }
+
+    /// <summary>
+    /// Answers how far along a point this many pixels from somewhere stands, in logical units, rounding
+    /// down. A distance and not a size: no pixels is no units, and a point left of or above whatever it is
+    /// measured from is a negative number of units, which is how a pointer outside a widget reads.
+    /// <see cref="LogicalOf"/> is the one to ask for a size instead, which must be a whole unit at least.
+    /// </summary>
+    public int LogicalAt(int pixels)
+    {
+        ThrowIfNoFactoryBuiltIt();
+        return (int)DMath.FloorDivide((long)pixels * Denominator, Numerator);
     }
 
     /// <summary>

@@ -21,13 +21,13 @@ public class InfoCommandTests
 
         // The whole line is compared: the NativeAOT job compares this output byte for byte with the JIT
         // build's, so it may hold nothing about the runtime or the time, and of the machine only what both
-        // builds read alike on it: the job threads econ hands a scheduler by default (work/m1-jobs/goal.md,
-        // *Done when*, "Visible").
+        // builds read alike on it: the logical processors this run may use and the job threads econ hands a
+        // scheduler by default (work/m1-jobs/goal.md, *Done when*, "Visible").
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},"simulationVersion":{{EngineInfo.SimulationVersion}},
             """;
         var assemblies = $$"""
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"econ","tier":null}],"jobThreads":{{JobThreads.Default}}}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"Economicon.Platform","tier":null,"presentation":true},{"name":"Economicon.UI","tier":null,"presentation":true},{"name":"Economicon.Host","tier":null,"presentation":true},{"name":"Economicon.Audio","tier":null,"presentation":true},{"name":"econ","tier":null}],"logicalProcessors":{{Environment.ProcessorCount}},"jobThreads":{{JobThreads.Default}}}
             """;
         var expected = engine + assemblies + "\n";
         Assert.Multiple(() =>

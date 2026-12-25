@@ -20,6 +20,7 @@ public sealed class WarmthBar
 
     private readonly char[] _digits = new char[MostDigits];
     private readonly LaidOutGlyph[] _glyphs = new LaidOutGlyph[MostDigits];
+    private readonly IFontFace _ownFace;
     private readonly long _warmest;
 
     private long _warmth;
@@ -36,6 +37,7 @@ public sealed class WarmthBar
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelSize);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(warmest);
 
+        _ownFace = face;
         Face = face;
         PixelSize = pixelSize;
         _warmest = warmest;
@@ -48,7 +50,7 @@ public sealed class WarmthBar
     public static Rgba Fill => new(200, 120, 40, 255);
 
     /// <summary>The face the bar's number is laid out in.</summary>
-    public IFontFace Face { get; }
+    public IFontFace Face { get; private set; }
 
     /// <summary>How tall the bar's number is laid out, in pixels.</summary>
     public int PixelSize { get; }
@@ -68,6 +70,9 @@ public sealed class WarmthBar
             _stale = true;
         }
     }
+
+    /// <summary>The warmth the bar is full at, which the mod hands it rather than the widget holding it.</summary>
+    public long Warmest => _warmest;
 
     /// <summary>What the layout measured the bar's number to be the last time it was laid out.</summary>
     public LaidOutText LaidOut { get; private set; }
@@ -98,6 +103,20 @@ public sealed class WarmthBar
     internal bool Stale => _stale;
 
     internal void MakeStale() => _stale = true;
+
+    /// <summary>
+    /// Takes the face the screen is drawn in, or goes back to the bar's own where there is none: a theme may
+    /// have brought another font, and glyphs named by the old one would draw as other letters.
+    /// </summary>
+    internal void DrawIn(IFontFace? face)
+    {
+        var drawnIn = face ?? _ownFace;
+        if (!ReferenceEquals(drawnIn, Face))
+        {
+            Face = drawnIn;
+            MakeStale();
+        }
+    }
 
     /// <summary>
     /// Lays the warmth out as digits inside <paramref name="wrapWidth"/>. Nothing is allocated: the digits

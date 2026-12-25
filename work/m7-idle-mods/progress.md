@@ -683,3 +683,42 @@ reasons in those entries.
   each row's reference to the same name, while the game still reads the row by its index, so the two can
   disagree. An invariant that each row's reference is the def at that index would catch it loudly; nothing in
   this goal's use reaches it.
+
+## 2026-12-25, merge of goal/m7-idle-game: one developer console, main's
+
+Main now holds the reviewed developer console (work/m5-devtools-console), which gave modules a way to register
+console commands of their own. T4 of this goal had built another. Main's is the one that stays; T4's registry
+(`ConsoleCommandDeclaration`, `ConsoleAnswer`, `WorldConsole`, `World.RunConsoleCommand` and the rest, 41 public
+API lines) is gone, and `src/Economicon.Sim` and `src/Economicon.Core` are now main's exactly.
+
+**What T4 needed and main had.** A serve answers a module's command by its own name over the control connection,
+with the arguments the module declared.
+
+**What main lacked, and the smallest extension that gives it.** `econ call` knew only the names built into the
+binary, so a mod's command could not be called or listed from a shell (a follow-up of main's own goal). Now:
+
+- `world:console` takes no command any more. It answers a page of the console commands the world's modules
+  registered, each with its name, what it does and what it takes, paged as `world:tunables` is.
+- `econ call <command> --<argument> <value>`: a name the binary does not hold is looked up in that listing, and
+  from there the call is read and sent as any other. Chose this over sending unknown names through unread: the
+  world's own declaration is what says which values are numbers and which arguments there are.
+- A refusal printed by `econ call` names what was asked, so a mod's reason is always read with its command. With
+  no world served, an unknown name is a usage error, as before.
+
+The mod's command is now `econ call idle.code:yard --units 20`, and answers fields rather than a sentence. The
+stand-in mod keeps main's `testmod:crates`; this goal's `testmod:lane` asked the same question and is gone.
+`econ serve` reading the code its scenario's packs carry (T4's fix) is kept beside main's views, screen and
+crash guard.
+
+**Tests, ported.** None of T4's proofs was dropped:
+
+- `WorldConsoleCommandTests`: the module's own answer; a refusal with its reason that leaves the world as it stood
+  (two tests, now one); and a write from a console command refused, all through main's `GetConsoleCommand(..).Runs`.
+  The listing and two modules sharing a name were already covered by main's tests, which ask for more. Asking for
+  a command nobody registered is no longer a call on the world: `ConsoleRegistryTests` (`IndexOf_ANameNoEntry...`)
+  and `ServedConsoleTests` hold it.
+- `ServedConsoleTests`: all five, by the command's own name. New: a value or argument the module did not declare
+  is refused, and a command past the first page of the listing is found.
+- `IdleGameCodeModBuildTests.Console`: all three. The bad argument is now two, a haul of 0 that the mod refuses
+  itself and words where it declared a number.
+- `CallCommandTests` needs no value of its own for `world:console`, so it is main's file unchanged.

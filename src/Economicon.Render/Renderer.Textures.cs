@@ -19,6 +19,14 @@ public sealed unsafe partial class Renderer
     public long BytesTheUploadThreadAllocated => _uploads.AllocatedOnTheUploadThread;
 
     /// <summary>
+    /// The bytes the thread that reads and decodes art files has allocated, as of the last texture it
+    /// finished; none for a renderer that was given no art source. A measurement of a frame counts it beside
+    /// the upload thread's, because no thread can read another's count and work pushed off the frame is
+    /// still work the scene does.
+    /// </summary>
+    public long BytesTheLoadingThreadAllocated => _loads?.AllocatedOnTheLoadingThread ?? 0;
+
+    /// <summary>
     /// The managed id of the thread that last read and decoded an art file, or 0 if none has been loaded yet,
     /// which a test compares with the thread running frames.
     /// </summary>
@@ -31,10 +39,20 @@ public sealed unsafe partial class Renderer
     public int ThreadThatStagedTheLastTexture => _uploads.ThreadThatStagedTheLastTexture;
 
     /// <summary>
-    /// The times a frame waited for the texture handoff lock. Only an explicit request to create or
-    /// write a texture during a frame takes that lock. Copying staged rows and retiring them do not.
+    /// The times a frame waited for the texture handoff lock. Only the frame thread's own request to create or
+    /// write a texture during its frame takes that lock as a frame's. Copying staged rows, retiring them, and
+    /// another thread's request while a frame is open do not.
     /// </summary>
     public long TimesAFrameBlockedOnTheTextureHandoff => _uploads.TimesAFrameBlockedOnTheHandoff;
+
+    // Whether the caller is the thread running the open frame, so a wait for the handoff is a frame's own. A
+    // thread of the caller's own may create or write a texture while a frame is open: the scene that refills
+    // its glyph atlas does it on the thread it rasterizes on, and the wait that thread takes is not a frame's.
+    private bool TheFrameThreadIsAsking =>
+        _commands is not null && _frameThread == Environment.CurrentManagedThreadId;
+
+    /// <summary>The texture handoff, for a test that holds its gate across a frame.</summary>
+    internal TextureUploads Uploads => _uploads;
 
     /// <summary>
     /// Waits, between frames, until the upload thread has staged a chunk for the next frame or has nothing
@@ -64,7 +82,7 @@ public sealed unsafe partial class Renderer
 
         // The pixels are read on the upload thread alone, so nothing here touches them.
         var texture = new Texture(_app, width, height, pixels, this);
-        _uploads.Add(texture, duringFrame: _commands is not null);
+        _uploads.Add(texture, duringFrame: this.TheFrameThreadIsAsking);
         return texture;
     }
 
@@ -137,6 +155,6 @@ public sealed unsafe partial class Renderer
 
         // The pixels are read on the upload thread alone, so nothing here touches them.
         texture.Write(this, firstRow, rows, pixels);
-        _uploads.Add(texture, duringFrame: _commands is not null);
+        _uploads.Add(texture, duringFrame: this.TheFrameThreadIsAsking);
     }
 }

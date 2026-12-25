@@ -23,6 +23,17 @@ internal static partial class Verbs
                 new("--against", "commit", "Build that commit and judge this build against it over pairs of runs."),
                 new("--pictures", "folder", "Write the pictures each scenario draws of its pass into this folder."),
                 new("--only", "scenario", "Run only this full scenario name; repeat to select several scenarios."),
+                new(
+                    "--hitch-over",
+                    "microseconds",
+                    "Keep the CPU zones of every frame longer than this instead of every frame over the "
+                        + "scenario's own maximum. The hitches reported stay the scenario's own."),
+                VerbOption.Alone(
+                    "--nightly",
+                    "For a machine with no GPU of its own: time a drawn scene by its CPU frame less the wait "
+                        + "for a frame in flight, report its GPU-inclusive frames unjudged beside that, leave "
+                        + "each scenario's own time budgets unjudged, and fail every row beyond the looser "
+                        + "nightly share of this machine's own baseline."),
             ],
             [
                 VerbExit.Ok("every scenario stayed within its budget and allocated nothing per tick"),
@@ -32,7 +43,13 @@ internal static partial class Verbs
             ],
             (options, host) => host.Machine is { } machine
                 ? BenchCommand.Run(options, host.Output, host.Error, host.Time, machine, host.BenchScenarios)
-                : BenchSuites.Bench(options, host.Output, host.Error, host.Time, BenchmarkHost.OfThisProcess)),
+                : BenchSuites.Bench(
+                    options,
+                    host.Output,
+                    host.Error,
+                    host.Time,
+                    BenchmarkHost.OfThisProcess,
+                    host.BenchScenarios)),
         new(
             "call",
             "Asks the world an econ serve is holding to do one thing and prints the JSON it answered. With "
@@ -58,6 +75,11 @@ internal static partial class Verbs
             Takes: null,
             [
                 VerbOption.Alone("--json", "Print the run's ID and files as JSON instead of as text."),
+                new(
+                    "--reports",
+                    "folder",
+                    "Where a crash report goes if the run fails with an error nothing here answers. Without "
+                        + "it the run keeps no crash guard and such a failure ends the process as before."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
             ],
@@ -72,6 +94,10 @@ internal static partial class Verbs
                 + "asked for, or plays it as the peers of one game and compares their state as it goes.",
             "<scenario>",
             [
+                VerbOption.Alone(
+                    "--crash",
+                    "Fail on purpose once the world stands, so that the run leaves a crash report in "
+                        + "crash-reports beside the run folders and exits as an engine error."),
                 new(
                     "--from",
                     "index",
@@ -92,6 +118,11 @@ internal static partial class Verbs
                     "count",
                     "Play the scenario as this many peers of one game in this process, 2 to 8, comparing "
                         + "their state at every checkpoint instead of writing a run folder."),
+                new(
+                    "--reports",
+                    "folder",
+                    "Where a crash report goes if the run fails with an error nothing here answers. Without "
+                        + "it the run keeps no crash guard and such a failure ends the process as before."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
                 new(
                     "--save",
@@ -118,7 +149,8 @@ internal static partial class Verbs
                     "a system or an invariant threw, a peered run's start was refused because its peers "
                         + "would not simulate the same game, or a save given to --load was refused because "
                         + "its state refers to content not loaded here, which lists every missing pack and "
-                        + "name with how many references the state holds to each; the answer says where"),
+                        + "name with how many references the state holds to each; the answer says where. An "
+                        + "error nothing here answers leaves a crash report and this code as well"),
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
         new(
@@ -129,12 +161,21 @@ internal static partial class Verbs
             "<scenario>",
             [
                 VerbOption.Alone(
+                    "--crash",
+                    "Fail on purpose once the world stands, so that the run leaves a crash report in "
+                        + "crash-reports beside the run folders and exits as an engine error."),
+                VerbOption.Alone(
                     "--hitches",
                     "Record every tick over the scenario's hitch budget with its zones, as a serve does by default."),
                 VerbOption.Alone(
                     "--json",
                     "Print a bounded summary of the run as JSON when the serve ends, instead of as text."),
                 VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
+                new(
+                    "--reports",
+                    "folder",
+                    "Where a crash report goes if the run fails with an error nothing here answers. Without "
+                        + "it the run keeps no crash guard and such a failure ends the process as before."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
                 new("--threads", "count", "How many threads the systems may split their work across."),
                 VerbOption.Alone("--trace", "Write trace.json as well, holding every zone of every tick."),
@@ -145,9 +186,11 @@ internal static partial class Verbs
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError(
                     "a system threw while the world ticked, or the serve stopped listening before a client "
-                        + "stopped it; the report says where"),
+                        + "stopped it; the report says where. An error nothing here answers leaves a crash "
+                        + "report and this code as well"),
             ],
-            (options, host) => ServeCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
+            (options, host) => ServeCommand.Run(
+                options, host.Output, host.Error, host.Time, host.Catalog, host.Presentation, host.Screen)),
         new(
             "sweep",
             "Runs one scenario file once per seed of a range, every world in this process on one worker "
@@ -155,10 +198,19 @@ internal static partial class Verbs
             "<scenario> --seeds a..b",
             [
                 VerbOption.Alone(
+                    "--crash",
+                    "Fail on purpose once the world stands, so that the run leaves a crash report in "
+                        + "crash-reports beside the run folders and exits as an engine error."),
+                VerbOption.Alone(
                     "--hitches",
                     "Record every tick over the scenario's hitch budget with its zones, as a sweep does by default."),
                 VerbOption.Alone("--json", "Print a bounded summary of the sweep as JSON instead of as text."),
                 VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
+                new(
+                    "--reports",
+                    "folder",
+                    "Where a crash report goes if the run fails with an error nothing here answers. Without "
+                        + "it the run keeps no crash guard and such a failure ends the process as before."),
                 new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
                 new("--seeds", "a..b", "The seeds to run a world for, both of them run. Required."),
                 new("--skip", "n", "How many worlds to pass over before the page that is printed."),
@@ -172,7 +224,8 @@ internal static partial class Verbs
                     "a claim did not hold or a rule broke in at least one world; the report says which seeds"),
                 VerbExit.UsageError(TheCommandLineWasWrong),
                 VerbExit.EngineError(
-                    "a system or an invariant threw while one of the worlds ticked; that world's report says where"),
+                    "a system or an invariant threw while one of the worlds ticked; that world's report "
+                        + "says where. An error nothing here answers leaves a crash report and this code as well"),
             ],
             (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
     ];

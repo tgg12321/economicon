@@ -1,5 +1,6 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Economicon.UI;
@@ -94,7 +95,7 @@ public sealed class LayoutLoad : IDisposable
         var sprites = (rowSlots * (1 + TableColumns))
             + (rowSlots * TableColumns * TableWidget.CharactersPerCell);
 
-        _scene = UiScene.Of(name, widthInPixels, heightInPixels, sprites);
+        _scene = UiScene.Of(name, widthInPixels, heightInPixels, sprites, UiScene.NoLines);
         try
         {
             _rows = new TableLoadRows(TableRows, TableColumns);
@@ -217,13 +218,31 @@ public sealed class LayoutLoad : IDisposable
     /// <summary>One frame: the screen is laid out at the frame's scale, written to a draw list and drawn.</summary>
     public void RunTick()
     {
+        LayOutTheFrame();
+        DrawTheFrame();
+    }
+
+    /// <summary>
+    /// The frame's layout and draw list alone, which is the part of it the goal states a budget of its own
+    /// for (goal.md, <c>Performance</c>). <see cref="DrawTheFrame"/> draws what it wrote.
+    /// </summary>
+    internal void LayOutTheFrame()
+    {
         _tree.LayOut(_widthInPixels, _heightInPixels, _scale);
         _list.StartFrame(_tree.RectangleOf(WidgetTree.Root));
-        _tree.WriteDrawList(_list, WidgetLooks.Neutral with { Table = TableLoad.Tints });
-        _scene.DrawOneFrame(_list, _scale);
+        _tree.WriteDrawList(_list);
         _frame++;
         _framesRun++;
     }
+
+    /// <summary>Draws the list the last <see cref="LayOutTheFrame"/> wrote, at the scale it was laid out at.</summary>
+    internal void DrawTheFrame() => _scene.DrawOneFrame(_list, _scale);
+
+    /// <inheritdoc cref="UiScene.MeasuredUnder"/>
+    internal string MeasuredUnder => _scene.MeasuredUnder;
+
+    /// <summary>One frame of the scene as a bench row times it (<see cref="UiScene.FrameTick"/>).</summary>
+    internal Action<long> FrameTick(TimeProvider time) => _scene.FrameTick(RunTick, time);
 
     /// <summary>Releases the scene's GPU objects and shuts SDL down.</summary>
     public void Dispose() => _scene.Dispose();
@@ -242,8 +261,9 @@ public sealed class LayoutLoad : IDisposable
             WidgetTree.Root,
             tree.KindFor(WidgetTree.Table),
             new WidgetLayout { Height = TableHeight },
-            table);
-        var nested = tree.Add(WidgetTree.Root, columnKind, new WidgetLayout { Grow = 1 });
+            table,
+            id: "table");
+        var nested = tree.Add(WidgetTree.Root, columnKind, new WidgetLayout { Grow = 1 }, id: "nested");
 
         var remaining = widgets - tree.Count;
         for (var parent = nested; remaining > 0; parent++)
@@ -252,7 +272,11 @@ public sealed class LayoutLoad : IDisposable
             var kind = tree.KindOf(parent) == columnKind ? rowKind : columnKind;
             for (var child = 0; child < children; child++)
             {
-                tree.Add(parent, kind, new WidgetLayout { Grow = 1 });
+                tree.Add(
+                    parent,
+                    kind,
+                    new WidgetLayout { Grow = 1 },
+                    id: string.Create(CultureInfo.InvariantCulture, $"nested-{tree.Count}"));
             }
 
             remaining -= children;

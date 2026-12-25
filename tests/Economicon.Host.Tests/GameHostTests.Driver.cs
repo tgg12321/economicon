@@ -194,7 +194,7 @@ public partial class GameHostTests
     }
 
     private static SessionPort Build(JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, ITransport transport,
-        Probe probe, IModule? extra = null, NamespacedId? command = null)
+        Probe probe, IModule? extra = null, Action<long>? takeEvents = null, NamespacedId? command = null)
     {
         var world = new WorldBuilder(extra is null ? [probe] : [probe, extra])
         {
@@ -216,7 +216,7 @@ public partial class GameHostTests
             TurnDelay = 2,
             CommandTypes = command is null ? [probe.Id] : [probe.Id, command.Value],
         }.Build();
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick);
+        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow, takeEvents);
     }
 
     private sealed class Probe(ManualResetEventSlim entered, ManualResetEventSlim release) : IModule, ISystem

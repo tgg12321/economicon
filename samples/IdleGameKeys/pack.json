@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The keys the idle game answers, as a pack over the game's own: which key gives which of the game's orders
+// is a def like any other, so a mod moves one by patching it and a player moves one from the settings screen
+// (work/m7-idle-game/goal.md, "Screens").
+//
+// This folder is itself the pack root, as the look and the screens are. It is a pack of its own and not part
+// of either of them: a binding def lives in the platform library, which no simulation module may reference,
+// and the engine's own tool knows the seven presentation def types and knows no binding def type, so a pack
+// holding both could not be read by `econ content validate` (work/m7-idle-game/progress.md, T6).
+{
+  "id": "idle.keys",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle"]
+}

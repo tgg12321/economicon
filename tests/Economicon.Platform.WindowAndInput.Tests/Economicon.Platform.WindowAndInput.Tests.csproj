@@ -20,5 +20,10 @@
       The whole folder comes over, as it does for Economicon.Content.Tests, so this line names no mod.
     -->
     <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+    <!--
+      The engine's own navigation pack, which NavigationBindingTests loads as a game's load order would. The
+      whole folder comes over, as the test packs above do, so this line names no pack of its own.
+    -->
+    <Content Include="../../packs/**/*" LinkBase="packs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -38,17 +38,18 @@ on the same heap.
 
 The mod also registers a **console command** of its own, `idle.code:yard`: it says what the heap holds and
 whether the haul you are thinking of could be taken now. A console command answers the world and never
-changes it - taking the scrap is the order's work - so the engine refuses a write from one. A game has no
-console of its own yet, so the way to ask is to serve the game and call it:
+changes it - taking the scrap is the order's work - so the engine refuses a write from one. In a game whose
+developer console runs its commands you type `idle.code:yard 20`. From outside the game, serve it and call the
+command by the same name:
 
 ```
 econ serve <your scenario> --runs runs
-econ call world:console --command idle.code:yard --argument 20
+econ call idle.code:yard --units 20
 econ call world:console
 ```
 
-The last line, with no command named, lists every console command the world's modules registered with what
-asking for each does. An argument that is no haul comes back as the mod's own reason, and nothing changes.
+The last line lists the console commands the world's modules registered, with what each does and what it
+takes. A number that is no haul comes back as the mod's own reason, and nothing changes.
 
 The heap shows up in `econ inspect` with no work of the mod's own, as any store does. Run the game with
 `--snapshot`, then from the run folder it left, naming the packs that run's world was built from:

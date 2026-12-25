@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -9,9 +8,11 @@ namespace Economicon.Cli;
 /// What `econ bench` makes of one scenario's measured ticks: nothing to say when every time is within the
 /// scenario's own budget and no byte was allocated, one line for each of those that was broken when one was,
 /// and, beside either, what the baseline stored for this machine says about the same times - which is
-/// information and never a failure (goal.md, *Done when*, item 4).
+/// information and never a failure (goal.md, *Done when*, item 4), except for a scenario that declares it is
+/// judged against its baseline, whose row an acceptance run fails on a difference beyond the shares below
+/// (work/m4-frame-bench/goal.md, *Owner-PC baselines*).
 /// </summary>
-public sealed record ScenarioJudgement(
+public sealed partial record ScenarioJudgement(
     string Scenario,
     ScenarioMeasurement Measurement,
     long BytesAllowed,
@@ -19,15 +20,6 @@ public sealed record ScenarioJudgement(
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline)
 {
-    // The tolerance the difference from the stored baseline is read against: a median a tenth over it, a 99th
-    // percentile a quarter over (work/m1-measurement/progress.md, T1 — 0 of 21,170 judgements of a quiet run
-    // are beyond these). It decides what the report calls a difference worth a reader's eye and nothing else:
-    // a run beyond it still passes, because on this PC background load alone moves the 99th percentile about
-    // 15 % (work/m1-measurement/questions.md, Q1) and only --against can tell load from a slowdown. Private,
-    // because no scenario may set it (goal.md, *Moddability*).
-    private const int MedianPercentOfBaseline = 110;
-    private const int Percentile99PercentOfBaseline = 125;
-
     private const string Median = "median";
     private const string Percentile99 = "99th percentile";
 
@@ -38,6 +30,14 @@ public sealed record ScenarioJudgement(
     /// or the scenario the limit names had not run.
     /// </summary>
     public MedianLimitReading? MedianLimit { get; init; }
+
+    /// <summary>
+    /// Whether the scenario's three absolute time budgets were judged, which every run but a nightly one
+    /// does. A nightly run reports them and judges the row against its own runner baseline instead, because
+    /// the budgets are the owner's GPU's and a hosted software driver is not held to them
+    /// (work/m4-frame-bench/goal.md, nightly CPU statistics).
+    /// </summary>
+    public bool TimeBudgetsJudged { get; init; } = true;
 
     /// <summary>
     /// What this scenario's tick cost over the tick of the scenario its allowance names, and the most its
@@ -60,11 +60,17 @@ public sealed record ScenarioJudgement(
     /// scenario yet. A scenario that limits its median to a share of another's is read against
     /// <paramref name="limitedBy"/>, what that other scenario measured earlier in the same pass, which is
     /// none when it had not run. A scenario that allows its median to add a share of another's is read the
-    /// same way against <paramref name="addedCostOver"/>.
+    /// same way against <paramref name="addedCostOver"/>. <paramref name="nightly"/> says the run is judged
+    /// by the nightly policy: the scenario's three absolute time budgets are the owner's own frame budgets
+    /// and a hosted software driver is not held to them, so they are reported and not judged, while every
+    /// row is read against its own runner baseline by the looser nightly shares
+    /// (<see cref="NightlyMedianPercentOfBaseline"/>). The zero-byte rule, the scenario's own faults and
+    /// whatever it says about another scenario of the pass are judged as they always are.
     /// </summary>
     public static ScenarioJudgement Of(
         BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
-        ScenarioMeasurement? limitedBy = null, ScenarioMeasurement? addedCostOver = null)
+        ScenarioMeasurement? limitedBy = null, ScenarioMeasurement? addedCostOver = null,
+        BaselineShape? shape = null, bool nightly = false)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(measurement);
@@ -74,9 +80,12 @@ public sealed record ScenarioJudgement(
         // because an A/B comparison says whose run it was instead (ScenarioComparison). The plain verb fails
         // on both halves, which is what it is for.
         var failures = new List<string>();
-        foreach (var brokenBudget in WhatItsTimeBudgetsSay(scenario, measurement))
+        if (!nightly)
         {
-            failures.Add($"{name}: {brokenBudget}");
+            foreach (var brokenBudget in WhatItsTimeBudgetsSay(scenario, measurement))
+            {
+                failures.Add($"{name}: {brokenBudget}");
+            }
         }
 
         if (WhatTheZeroByteRuleSays(scenario, measurement) is { } allocated)
@@ -89,41 +98,15 @@ public sealed record ScenarioJudgement(
         var medianLimit = ReadItsMedianLimit(scenario, measurement, limitedBy, failures);
         var addedCost = ReadItsAddedCost(scenario, measurement, addedCostOver, failures);
 
-        var againstTheBaseline = WhatTheBaselineSays(name, measurement, baseline, failures);
+        var againstTheBaseline = WhatTheBaselineSays(scenario, measurement, baseline, shape, failures, nightly);
 
         return new ScenarioJudgement(
             name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline)
         {
             MedianLimit = medianLimit,
             AddedCost = addedCost,
+            TimeBudgetsJudged = !nightly,
         };
-    }
-
-    // What the baseline stored for this machine says about the pass, and the one failure a missing one is.
-    private static List<string> WhatTheBaselineSays(
-        string name, ScenarioMeasurement measurement, ScenarioBaseline? baseline, List<string> failures)
-    {
-        var againstTheBaseline = new List<string>();
-        if (baseline is null)
-        {
-            // Still a failure, and the one failure this goal leaves alone: a run nothing can be read against
-            // measured no history at all, and --record is how the machine gets one.
-            failures.Add(
-                $"{name}: the baseline for this machine is missing, so nothing says whether it got slower. "
-                + "Record it on a quiet machine.");
-            return againstTheBaseline;
-        }
-
-        // Only the median and the 99th percentile are read against the baseline. The maximum swung between
-        // 487 and 992 µs on unchanged code in M0, so it is held to the scenario's budget alone (goal.md,
-        // *Performance*).
-        AddTheDifference(
-            againstTheBaseline, name, Median, measurement.MedianNanoseconds, baseline.MedianNanoseconds,
-            MedianPercentOfBaseline);
-        AddTheDifference(
-            againstTheBaseline, name, Percentile99, measurement.Percentile99Nanoseconds,
-            baseline.Percentile99Nanoseconds, Percentile99PercentOfBaseline);
-        return againstTheBaseline;
     }
 
     // What only the scenario could check about its own pass, which fails it as its own budgets do: it is
@@ -280,7 +263,18 @@ public sealed record ScenarioJudgement(
         ArgumentNullException.ThrowIfNull(measurement);
 
         var allowed = BytesAllowedOf(scenario);
-        if (scenario.MayAllocate || measurement.AllocatedBytes <= allowed)
+        if (scenario.MayAllocate)
+        {
+            // The one rule a scenario-wide MayAllocate cannot switch off: a scenario that loads while its
+            // frames draw reports the loading threads' bytes and still allows the frame thread none
+            // (BenchmarkScenario.TickThreadMustAllocateNothing).
+            return scenario.TickThreadMustAllocateNothing
+                && measurement.AllocatedOnTheTickThread > allowed
+                ? $"the measured ticks allocated {measurement.AllocatedOnTheTickThread} bytes on the tick's thread alone, where the budget is zero."
+                : null;
+        }
+
+        if (measurement.AllocatedBytes <= allowed)
         {
             return null;
         }
@@ -317,34 +311,4 @@ public sealed record ScenarioJudgement(
         }
     }
 
-    // What the stored baseline says about one of the pass's times: the baseline, the difference from it, and
-    // whether the difference is beyond the tolerance. Always a line, whichever way the difference went: the
-    // baseline is the report's information about this machine's history and a reader can only read what is
-    // printed.
-    private static void AddTheDifference(
-        List<string> againstTheBaseline, string scenario, string time, long nanoseconds, long baselineNanoseconds,
-        int percent)
-    {
-        // Whole nanoseconds times a whole percent, so a time exactly at the tolerance is exactly at it and not
-        // a rounded double. Through 128 bits because a stored time times 125 can pass 64.
-        var beyondTheTolerance = (Int128)nanoseconds * 100 > (Int128)baselineNanoseconds * percent;
-
-        // A baseline file may hold a time of 0 ns (BaselineEntry reads every time from 0 upwards) and nothing
-        // is a percentage of zero, so that case says what it has instead of printing an infinity. It ends its
-        // own sentence: after "a percentage of", the other branch's trailing clause would read as part of that
-        // phrase rather than as the verdict on the difference.
-        var tolerance = percent - 100;
-        againstTheBaseline.Add(baselineNanoseconds == 0
-            ? $"{scenario}: the {time} of {nanoseconds} ns has a baseline of 0 ns, which nothing can be a "
-                + "percentage of" + (beyondTheTolerance ? $"; it is beyond the {tolerance} % tolerance." : ".")
-            : $"{scenario}: the {time} of {nanoseconds} ns is {Signed(nanoseconds, baselineNanoseconds)} % "
-                + $"against its baseline of {baselineNanoseconds} ns"
-                + (beyondTheTolerance ? $", more than the {tolerance} % tolerance." : "."));
-    }
-
-    // One decimal with its sign always shown, and invariantly: a tenth of a percent is finer than either
-    // tolerance, the sign is the whole point of a difference, and a report is never read through a culture.
-    private static string Signed(long nanoseconds, long baselineNanoseconds) =>
-        ((nanoseconds - baselineNanoseconds) * 100.0 / baselineNanoseconds)
-            .ToString("+0.0;-0.0", CultureInfo.InvariantCulture);
 }

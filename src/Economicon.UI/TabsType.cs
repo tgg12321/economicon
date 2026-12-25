@@ -1,37 +1,47 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Content;
 
 namespace Economicon.UI;
 
 /// <summary>
-/// The <c>engine:tabs</c> kind: a strip of headers along the top of the widget, the chosen one in its own
-/// colour, and the chosen tab's own child widget filling what the strip leaves. A click on a header chooses
-/// that tab.
+/// The <c>engine:tabs</c> kind: a strip of headers along the top of the widget, in the colours of the style
+/// of its kind and class with the chosen header in that style's accent, and the chosen tab's own child widget
+/// filling what the strip leaves. A click on a header chooses that tab.
 /// </summary>
 internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
 {
+    // The fields a fault about the strip points at, as a layout file writes them.
+    private const string HeadersField = "headers";
+
+    private const string HeaderHeightField = "headerHeight";
+
+    private const string HeaderPaddingField = "headerPadding";
+
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
         var tabs = tree.StateOf<TabsWidget>(widget);
         ThrowIfTheTabsHaveNoContent(tree, widget, tabs);
-        tabs.LayOut(StripOf(tree, widget, tabs));
+        tabs.LayOut(StripOf(tree, widget, tabs), tree.Face);
 
         // Every header's label is laid out again, so the runs rebuilt are the tabs there are.
         return tabs.TabCount;
     }
 
-    protected internal override void WriteDrawList(
-        WidgetTree tree, int widget, UiDrawList list, WidgetLooks looks)
+    protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         var tabs = tree.StateOf<TabsWidget>(widget);
         ThrowIfThereIsNoRoom(list, tabs);
 
-        var tints = looks.Tabs;
-        list.AddQuad(tabs.HeaderStrip, tints.Strip);
+        ref readonly var style = ref tree.StyleOf(widget);
+        var chosen = style.Accent ?? NeutralLook.ChosenHeader;
+        var header = style.Surface ?? NeutralLook.Header;
+        var ink = style.Foreground ?? NeutralLook.Text;
+        list.AddQuad(tabs.HeaderStrip, style.Background ?? NeutralLook.Background);
         for (var tab = 0; tab < tabs.TabCount; tab++)
         {
-            list.AddQuad(tabs.HeaderOf(tab), tab == tabs.Chosen ? tints.ChosenHeader : tints.Header);
+            list.AddQuad(tabs.HeaderOf(tab), tab == tabs.Chosen ? chosen : header);
         }
 
         for (var tab = 0; tab < tabs.TabCount; tab++)
@@ -39,7 +49,7 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
             var glyphs = tabs.GlyphsOf(tab);
             if (glyphs.Length > 0)
             {
-                list.AddGlyphRun(tabs.LabelBoxOf(tab), tabs.PixelSize, tints.Label, glyphs);
+                list.AddGlyphRun(tabs.LabelBoxOf(tab), tabs.PixelSize, ink, glyphs);
             }
         }
     }
@@ -47,10 +57,63 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     // A click on the header strip chooses a tab, so the tabs widget answers the pointer rather than letting
     // the click fall through. The chosen tab's own content is drawn over it and is found first where the two
     // overlap, so a button inside a tab still takes its own clicks.
+    protected internal override void ReportWhatItCannotUse(WrittenWidget written)
+    {
+        var strip = written.Written;
+        if (strip.Headers is not { Count: > 0 })
+        {
+            written.Report(
+                HeadersField,
+                ContentErrorKind.MissingField,
+                "A tabs widget shows one tab under each of its headers, so it is written with at least one "
+                    + "header and holds one widget per header.");
+        }
+
+        written.ReportASizeItCannotUse(
+            HeaderHeightField,
+            strip.HeaderHeight,
+            1,
+            "A tabs widget's headers stand in a strip along its top, so it is written with how high that "
+                + "strip is.");
+        written.ReportASizeItCannotUse(
+            HeaderPaddingField,
+            strip.HeaderPadding,
+            0,
+            "A tabs widget keeps each header's label this far from the sides of its own header.");
+    }
+
+    protected internal override bool StateReadsTheViewModel => false;
+
+    protected internal override object StateFrom(
+        WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(written);
+        return new TabsWidget(
+            [.. written.Headers!],
+            (int)written.HeaderHeight!.Pixels,
+            (int)(written.HeaderPadding?.Pixels ?? 0),
+            face,
+            pixelSize);
+    }
+
+    /// <summary>Reports which tab is chosen and how many there are to choose from.</summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        var tabs = tree.StateOf<TabsWidget>(widget);
+        state.Write("chosen", tabs.Chosen);
+        state.Write("tabCount", tabs.TabCount);
+    }
+
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => true;
+
+    // One stop for the strip of headers; what the chosen tab holds is reached by going on along the order.
+    protected internal override bool TakesFocus(WidgetTree tree, int widget) => true;
 
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<TabsWidget>(widget).ChooseTheHeaderAt(tree, frame.XInPixels, frame.YInPixels);
+
+    protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
+        tree.StateOf<TabsWidget>(widget).Navigate(action);
 
     protected internal override int ChildShown(WidgetTree tree, int widget, out LaidOutRect box)
     {
@@ -63,6 +126,9 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
 
     protected internal override bool StartLayout(WidgetTree tree, int widget) =>
         tree.StateOf<TabsWidget>(widget).MustLayOutAgain();
+
+    protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
+        tree.StateOf<TabsWidget>(widget).WriteShownText(into);
 
     protected internal override void MakeStale(WidgetTree tree, int widget) =>
         tree.StateOf<TabsWidget>(widget).MakeEverythingStale();

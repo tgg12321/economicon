@@ -22,6 +22,33 @@ public sealed class HostFrameReport
     /// <summary>One-based pump count.</summary>
     public long HostFrame { get; internal set; }
 
+    /// <summary>
+    /// The tick every view on this frame showed, null where no view drew one or they showed different ticks.
+    /// A screenshot answers it beside the picture, so the pixels can be tied to the state they stand for;
+    /// a measurement that keeps a frame's numbers past the next pump copies this out with them.
+    /// </summary>
+    public long? PublicationTick
+    {
+        get
+        {
+            if (Shown.Count == 0)
+            {
+                return null;
+            }
+
+            var common = Shown[0].Tick;
+            foreach (var view in Shown)
+            {
+                if (view.Tick != common)
+                {
+                    return null;
+                }
+            }
+
+            return common;
+        }
+    }
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
@@ -34,6 +61,28 @@ public sealed class HostFrameReport
 
     /// <summary>Mapped orders refused because the queue was full during this frame.</summary>
     public int RefusedOrders { get; internal set; }
+
+    /// <summary>Row values this frame's views applied from the newest publication, over every view.</summary>
+    public int BindingChanges { get; internal set; }
+
+    /// <summary>Row positions this frame's views compared against the publication, over every view.</summary>
+    public int RowsCompared { get; internal set; }
+
+    /// <summary>Visible rows this frame's views read again because their values changed, over every view.</summary>
+    public int RowsRebuilt { get; internal set; }
+
+    /// <summary>
+    /// Outbound events dropped by a full buffer since the simulation started, over every type. It counts up,
+    /// unlike the per-frame numbers: a frame that drops events is a frame that fell behind, and the total is
+    /// what says how much a run lost.
+    /// </summary>
+    public long DroppedEvents { get; internal set; }
+
+    /// <summary>
+    /// What the frame's sound did, null on a host no mixer was opened on (<see cref="GameHost.OpenSound(Economicon.Audio.Mixer)"/>).
+    /// Unlike the per-frame numbers above, its counts run over the whole run.
+    /// </summary>
+    public SoundFrame? Sound { get; internal set; }
 
     /// <summary>Pump to the observed GPU completion of <see cref="ResponseSubmission"/>, null until then.</summary>
     public TimeSpan? ResponseLatency { get; internal set; }
@@ -50,19 +99,18 @@ public sealed class HostFrameReport
             json.WriteStartObject();
             json.WriteNumber("hostFrame", HostFrame);
             json.WriteNumber("refusedOrders", RefusedOrders);
-            long? common = Shown.Count == 0 ? null : Shown[0].Tick;
+            json.WriteNumber("droppedEvents", DroppedEvents);
+            json.WriteNumber("bindingChanges", BindingChanges);
+            json.WriteNumber("rowsCompared", RowsCompared);
+            json.WriteNumber("rowsRebuilt", RowsRebuilt);
             json.WriteStartObject("publicationTicks");
             foreach (var view in Shown)
             {
                 WriteFrame(json, view.Id.ToString(), view.Tick);
-                if (view.Tick != common)
-                {
-                    common = null;
-                }
             }
 
             json.WriteEndObject();
-            WriteFrame(json, "publicationTick", common);
+            WriteFrame(json, "publicationTick", PublicationTick);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
             WriteFrame(json, "responseSubmission", ResponseSubmission);
@@ -75,12 +123,33 @@ public sealed class HostFrameReport
                 json.WriteNull("responseLatencyMilliseconds");
             }
 
+            WriteTheSound(json);
             json.WritePropertyName("render");
             json.WriteRawValue(Render?.ToJson() ?? "null");
             json.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // Null for a host making no sound, so a reader tells a game with the sound off from one whose mixer
+    // stood still. What the mixer itself is playing, voice by voice, is AudioStateJson's to write.
+    private void WriteTheSound(Utf8JsonWriter json)
+    {
+        if (Sound is not { } sound)
+        {
+            json.WriteNull("sound");
+            return;
+        }
+
+        json.WriteStartObject("sound");
+        json.WriteNumber("voicesPlaying", sound.VoicesPlaying);
+        json.WriteNumber("voicesRefused", sound.VoicesRefused);
+        json.WriteNumber("blocksMixed", sound.BlocksMixed);
+        json.WriteNumber("framesPlayed", sound.FramesPlayed);
+        json.WriteNumber("framesAhead", sound.FramesAhead);
+        json.WriteNumber("underruns", sound.Underruns);
+        json.WriteEndObject();
     }
 
     private static void WriteFrame(Utf8JsonWriter json, string name, long? frame)

@@ -23,10 +23,10 @@ public sealed partial class ModuleBuilder
     private readonly List<HashIntervalRegistration> _hashIntervals;
     private readonly List<StoreVersionRegistration> _storeVersions;
     private readonly List<StoreMigrationRegistration> _storeMigrations;
+    private readonly List<ConsoleCommandRegistration> _consoleCommands;
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
     private readonly WorldTunables _tunables;
-    private readonly WorldConsole _console;
     private readonly EntityTables _entities;
 
     internal ModuleBuilder(
@@ -39,10 +39,10 @@ public sealed partial class ModuleBuilder
         List<HashIntervalRegistration> hashIntervals,
         List<StoreVersionRegistration> storeVersions,
         List<StoreMigrationRegistration> storeMigrations,
+        List<ConsoleCommandRegistration> consoleCommands,
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
-        WorldConsole console,
         EntityTables entities,
         DefDatabase defs,
         WorldRules rules,
@@ -59,10 +59,10 @@ public sealed partial class ModuleBuilder
         _hashIntervals = hashIntervals;
         _storeVersions = storeVersions;
         _storeMigrations = storeMigrations;
+        _consoleCommands = consoleCommands;
         _commands = commands;
         _events = events;
         _tunables = tunables;
-        _console = console;
         _entities = entities;
         Defs = defs;
         Rules = rules;

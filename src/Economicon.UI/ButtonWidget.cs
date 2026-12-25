@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.UI;
 
 /// <summary>
@@ -16,4 +18,17 @@ public sealed class ButtonWidget
 
     /// <summary>Whether the button answers the pointer. A disabled button is drawn in its own colour.</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// The view model command a click on this button gives, or null when nothing bound it. Set by the
+    /// binding itself (<see cref="BoundValues{TView}.Gives"/>), so that a screen read as a tree says what
+    /// each button submits without a screen repeating the name.
+    /// </summary>
+    public string? Submits { get; internal set; }
+
+    /// <summary>
+    /// The screen a press on this button asks to be opened (<see cref="WidgetDef.Opens"/>), or null for a
+    /// button that moves nowhere. Read off the widget a press landed on, by whoever owns the screens.
+    /// </summary>
+    public NamespacedId? Opens { get; init; }
 }

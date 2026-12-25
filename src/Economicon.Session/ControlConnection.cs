@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
 
 namespace Economicon.Session;
 

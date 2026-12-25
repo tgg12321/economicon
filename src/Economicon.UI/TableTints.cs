@@ -6,8 +6,8 @@ using Economicon.Render;
 namespace Economicon.UI;
 
 /// <summary>
-/// The colours a table draws in, handed in by whoever draws it. A table invents no colour of its own: a game
-/// or a mod reads these from its own content and passes them per frame.
+/// The colours a table draws in, read from the resolved style of its kind and of its header class by
+/// <see cref="TableType"/>. A table invents no colour of its own; a game or a mod sets these in a theme.
 /// </summary>
 /// <param name="RowBackground">The fill behind a whole row, across every column.</param>
 /// <param name="CellBox">The fill of one cell, drawn over the row's background.</param>
@@ -16,7 +16,7 @@ namespace Economicon.UI;
 /// <param name="SortedHeader">The fill of the header of the column the table is sorted by.</param>
 /// <param name="SelectedRow">The fill behind the row a click picked, in place of the row's own.</param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct TableTints(
+internal readonly record struct TableTints(
     Rgba RowBackground,
     Rgba CellBox,
     Rgba Text,

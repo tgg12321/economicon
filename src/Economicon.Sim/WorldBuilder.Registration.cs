@@ -10,8 +10,9 @@ namespace Economicon.Sim;
 public sealed partial class WorldBuilder
 {
     // Each module in dependency order, each with a builder of its own that carries its ID into the world's
-    // load errors.
-    private void RegisterEveryModule(
+    // load errors. The console commands they registered come back as the world's own list: nothing else a
+    // module registers is read here, and they are in name order only once every module has had its turn.
+    private WorldConsoleCommands RegisterEveryModule(
         IReadOnlyList<IModule> ordered,
         List<SystemRegistration> systems, List<PartRegistration> parts,
         List<InvariantRegistration> invariants, List<StoreRegistration> stores,
@@ -20,18 +21,21 @@ public sealed partial class WorldBuilder
         RegisteredCommands commands,
         WorldEvents events,
         WorldTunables tunables,
-        WorldConsole console,
         EntityTables entities,
         WorldRules rules)
     {
+        var consoleCommands = new List<ConsoleCommandRegistration>();
         foreach (var module in ordered)
         {
             var builder = new ModuleBuilder(
                 module.Id, systems, parts, invariants, stores, publications, hashIntervals,
-                storeVersions, storeMigrations, commands, events, tunables, console, entities, Defs, rules,
-                Log, Metrics, Profiler);
+                storeVersions, storeMigrations, consoleCommands, commands, events, tunables, entities, Defs,
+                rules, Log,
+                Metrics, Profiler);
             Register(module, builder);
         }
+
+        return WorldConsoleCommands.Of(consoleCommands);
     }
 
     // The load boundary for a mod's code: whatever a module throws, the host is told which module it was (the

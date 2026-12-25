@@ -148,6 +148,29 @@ public class ActionCommandTests
         Assert.That(submitted, Is.Empty, "nothing is bound to the action the command is mapped to");
     }
 
+    // A screen gives a mapped command outright, with no key pressed: a click on a bound button is the other
+    // way a player gives the same order, so it writes the same payload and crosses the same seam.
+    [Test]
+    public void Submit_AMappedAction_SubmitsOneCommandOfThatActionsType()
+    {
+        var submitted = new List<string>();
+        var commands = Mapping(submitted, (Dispatch, DispatchCommand), (Fire, FireCommand));
+
+        commands.Submit(Dispatch);
+
+        Assert.That(submitted, Is.EqualTo([$"{DispatchCommand} payload {ThePayload}"]).AsCollection);
+    }
+
+    [Test]
+    public void Submit_AnActionNoCommandIsMappedTo_IsRefused()
+    {
+        var commands = Mapping([], (Dispatch, DispatchCommand));
+
+        var refused = Assert.Throws<ArgumentException>(() => commands.Submit(Fire));
+
+        Assert.That(refused.Message, Does.Contain(Fire.ToString()));
+    }
+
     [Test]
     public void Add_TheSameActionASecondTime_IsRefused()
     {

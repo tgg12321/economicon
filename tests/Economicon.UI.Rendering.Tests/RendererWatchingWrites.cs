@@ -51,6 +51,9 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite) =>
         inner.DrawSprite(pass, texture, material, in sprite);
 
+    public void DrawSprites(RenderPass pass, Texture texture, Material material, ReadOnlySpan<Sprite> sprites) =>
+        inner.DrawSprites(pass, texture, material, sprites);
+
     public void DrawSprite(RenderPass pass, ArtTexture art, Material material, in Sprite sprite) =>
         inner.DrawSprite(pass, art, material, in sprite);
 
@@ -58,6 +61,9 @@ internal sealed class RendererWatchingWrites(IRenderer inner) : IRenderer
 
     public void DrawRectangle(RenderPass pass, Vector2 position, Vector2 size, Rgba tint, int sortKey = 0) =>
         inner.DrawRectangle(pass, position, size, tint, sortKey);
+
+    public void DrawLine(RenderPass pass, ReadOnlySpan<Vector2> points, float width, Rgba tint, int sortKey = 0) =>
+        inner.DrawLine(pass, points, width, tint, sortKey);
 
     public FrameReport EndFrame() => inner.EndFrame();
 }

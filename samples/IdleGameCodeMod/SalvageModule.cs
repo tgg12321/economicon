@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using Economicon.Sim;
 
@@ -74,6 +75,9 @@ public sealed class SalvageModule : IModule
             });
         builder.AddCommandType(TakeScrap, taking, Haul.Read);
         builder.AddConsoleCommand(
-            new ConsoleCommandDeclaration(YardReport.Yard, YardReport.Means, argument => YardReport.Of(heap, argument)));
+            YardReport.Yard,
+            YardReport.Means,
+            (in ControlRequest request, Utf8JsonWriter answer) => YardReport.Of(heap, request, answer),
+            YardReport.Units);
     }
 }

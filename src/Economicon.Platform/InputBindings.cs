@@ -14,6 +14,11 @@ namespace Economicon.Platform;
 /// </summary>
 public sealed partial class InputBindings
 {
+    // Where the player's own keys live, if anywhere: the registry a save writes and a start reads back. A
+    // table made without one has the packs' bindings and nothing else, which every tool and test that never
+    // rebinds anything wants.
+    private readonly PlayerSettings? _player;
+
     private readonly Dictionary<string, int> _keys = Named<Key>(static key => (int)key);
 
     private readonly Dictionary<string, int> _mouseButtons = Named<MouseButton>(static button => (int)button);
@@ -25,6 +30,12 @@ public sealed partial class InputBindings
 
     private readonly Dictionary<string, int> _gamepadAxes = Named<GamepadAxis>(static axis => (int)axis);
 
+    // The keys the game was already acting on when the interface took the keyboard, which stay with the game
+    // until they come up, and a set to work the next frame's out in. Both are built once, so resolving a
+    // frame still allocates nothing.
+    private readonly KeySet _keptByTheGame = new();
+    private readonly KeySet _heldOnTheGame = new();
+
     // The actions the bindings name, sorted, so one is found by its ID without a hash table and without the
     // order depending on anything the process did before.
     private NamespacedId[] _actions = [];
@@ -34,6 +45,22 @@ public sealed partial class InputBindings
 
     // Every binding, in the order the packs declared them, each pointing at its action's index.
     private Binding[] _bindings = [];
+
+    // The same bindings as the packs declared them, before the player's own keys were laid over them: kept
+    // so that a rebinding or a reset rebuilds what a frame walks without loading the content again.
+    private Declared[] _asDeclared = [];
+
+    // The same bindings as places in _bindings, gathered by the input they are on and, within an input, the
+    // one naming the most modifiers first. Built when the content loads, so a frame walks it as it is.
+    private int[] _byInput = [];
+
+    /// <summary>
+    /// Takes the registry a rebinding is kept in, so that <see cref="Rebind"/> is saved with the player's
+    /// other settings and acts again at the next start. With none, the table holds what the packs declared
+    /// and a rebinding is refused.
+    /// </summary>
+    /// <param name="player">The run's player settings, read from the player's folder before the packs load.</param>
+    public InputBindings(PlayerSettings? player = null) => _player = player;
 
     /// <summary>
     /// The def type ID the engine's binding def is registered under: what a def file writes in its
@@ -71,21 +98,91 @@ public sealed partial class InputBindings
             _state[at].BeginFrame();
         }
 
-        foreach (var binding in _bindings)
+        var next = 0;
+        while (next < _byInput.Length)
         {
-            if (taken.PointerIsTaken && binding.Kind is BoundInput.MouseButton or BoundInput.MouseWheel)
-            {
-                continue;
-            }
-
-            ReadInto(ref _state[binding.Action], binding, input);
+            next = ReadOneInput(next, input, taken);
         }
+
+        // Which keys the game keeps through the next frame's claim: the ones it kept through this one and
+        // still holds, and whatever else is held that the interface did not take. A key let go of leaves
+        // here rather than before the read, so the frame it came up in still gives the game its release
+        // (goal.md of work/m5-keyboard-text-entry, *Approach*, "Claiming").
+        _keptByTheGame.KeepOnlyThoseIn(input.KeysHeld);
+        _heldOnTheGame.Clear();
+        _heldOnTheGame.AddAllOf(input.KeysHeld);
+        _heldOnTheGame.RemoveAllOf(taken.KeysTaken);
+        _keptByTheGame.AddAllOf(_heldOnTheGame);
 
         for (var at = 0; at < _state.Length; at++)
         {
             _state[at].EndFrame();
         }
     }
+
+    /// <summary>
+    /// Reads the run of bindings on one input, starting at <paramref name="from"/> in the gathered order,
+    /// and answers where the next input's run starts. Of the bindings on that input, only those naming as
+    /// many held modifiers as the most any of them holds act: that is what keeps Shift+Tab from also firing
+    /// whatever bare Tab is bound to. Allocates nothing.
+    /// </summary>
+    private int ReadOneInput(int from, InputState input, TakenInput taken)
+    {
+        var first = _bindings[_byInput[from]];
+        var past = from;
+        while (past < _byInput.Length && OnTheSameInput(_bindings[_byInput[past]], first))
+        {
+            past++;
+        }
+
+        if (taken.PointerIsTaken && first.Kind is BoundInput.MouseButton or BoundInput.MouseWheel)
+        {
+            return past;
+        }
+
+        if (first.Kind == BoundInput.Key && TheInterfaceHasThisKey(taken, (Key)first.Code))
+        {
+            return past;
+        }
+
+        // The run is ordered by how many modifiers each names, most first, so the first one whose modifiers
+        // are held says how long a match this frame allows on this input.
+        var longest = -1;
+        for (var at = from; at < past; at++)
+        {
+            if (Held(_bindings[_byInput[at]].Modifiers, input))
+            {
+                longest = _bindings[_byInput[at]].ModifierCount;
+                break;
+            }
+        }
+
+        for (var at = from; at < past && longest >= 0; at++)
+        {
+            var binding = _bindings[_byInput[at]];
+            if (binding.ModifierCount < longest)
+            {
+                break;
+            }
+
+            // Two bindings may name as many modifiers as each other and not the same ones, so each is still
+            // asked whether this frame held its own.
+            if (Held(binding.Modifiers, input))
+            {
+                ReadInto(ref _state[binding.Action], binding, input);
+            }
+        }
+
+        return past;
+    }
+
+    // Whether this key is the interface's over this frame rather than the game's: it named the key, and the
+    // game was not already acting on a press of it when the interface took the keyboard.
+    private bool TheInterfaceHasThisKey(TakenInput taken, Key key) =>
+        taken.KeysTaken is { } keys && keys.Contains(key) && !_keptByTheGame.Contains(key);
+
+    private static bool OnTheSameInput(Binding binding, Binding other) =>
+        binding.Kind == other.Kind && binding.Code == other.Code;
 
     /// <summary>
     /// What the action looked like over the latest frame resolved. An action no loaded binding names reads
@@ -124,6 +221,38 @@ public sealed partial class InputBindings
         }
 
         key = Key.Unknown;
+        return false;
+    }
+
+    /// <summary>
+    /// Which action one key fires on this frame's held modifiers, false when no loaded binding is on it with
+    /// its modifiers held. Of the bindings on that key the one naming the most held modifiers answers, as
+    /// <see cref="Resolve"/> chooses between them, so Tab names moving the focus on and Shift and Tab names
+    /// moving it back. The key itself need not still be down: whatever replays a frame's ordered key events
+    /// asks about events that have already happened, because an action's state over a whole frame cannot
+    /// tell one repeat of a held key from the next, and the interface's navigation is driven by those
+    /// repeats. Where two bindings name as many held modifiers as each other, the first the packs declared
+    /// answers. Allocates nothing.
+    /// </summary>
+    public bool TryAction(Key key, InputState input, out NamespacedId action)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        // The gathered order puts the bindings on one input together and the one naming the most modifiers
+        // first, so the first match on this key is the one the frame would have acted on.
+        foreach (var at in _byInput)
+        {
+            var binding = _bindings[at];
+            if (binding.Kind == BoundInput.Key
+                && binding.Code == (int)key
+                && Held(binding.Modifiers, input))
+            {
+                action = _actions[binding.Action];
+                return true;
+            }
+        }
+
+        action = default;
         return false;
     }
 
@@ -192,7 +321,11 @@ public sealed partial class InputBindings
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Binding(int Action, BoundInput Kind, int Code);
+    private readonly record struct Binding(int Action, BoundInput Kind, int Code, KeyModifier Modifiers)
+    {
+        /// <summary>How many modifiers the binding names, which decides its input against the others on it.</summary>
+        public int ModifierCount { get; } = Count(Modifiers);
+    }
 
     // One action's frame, written in place: the bindings that name it are read into it one by one, and what
     // the frame came to is worked out once they all have been.

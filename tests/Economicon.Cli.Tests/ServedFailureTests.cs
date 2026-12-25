@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Economicon.Core.Jobs;
 using Economicon.Net;
+using Economicon.Session;
 using NUnit.Framework;
 using TestMod;
 
@@ -117,7 +118,7 @@ public class ServedFailureTests
             ScenarioFile.ReadFrom(_scenarios.Write(Scenario(module, version))), catalog,
             RunFolder.New(_runs.Path, TimeProvider.System), TimeProvider.System, _jobs,
             writesTrace: false, capturesHitches: false);
-        _served = new ServedWorld(_run, _error, ControlListener.StartOnLoopback());
+        _served = new ServedWorld(_run, _error, listener: ControlListener.StartOnLoopback());
         _thread = new Thread(_served.Serve) { IsBackground = true };
         _thread.Start();
         Assert.That(SpinWait.SpinUntil(() => File.Exists(_run.Folder.PathOf(ConnectionFile.Name)), Serving.Patience), Is.True);

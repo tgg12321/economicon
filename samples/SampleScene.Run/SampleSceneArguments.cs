@@ -5,23 +5,58 @@ using System.Globalization;
 namespace SampleScene.Run;
 
 /// <summary>
-/// What a command line asks a run of the sample for. A null <see cref="Capture"/> means the run opens a
-/// window instead of writing a picture; the two are the only ways to run it and exactly one is asked for.
+/// What a command line asks a run of the sample for. There are three ways to run it and exactly one is
+/// asked for: a picture written to <see cref="Capture"/>, a window the owner watches, or a serve a control
+/// client drives from <see cref="Control"/>, which shows its window only where the line also asked for one.
 /// </summary>
-/// <param name="Capture">The file the picture is written to, or null for a windowed run.</param>
+/// <param name="Capture">The file the picture is written to, or null for a window or a serve.</param>
 /// <param name="Seed">The world seed, so two runs of the same line draw the same scene.</param>
 /// <param name="Tick">The tick the picture must show, at the earliest.</param>
 /// <param name="Width">How wide the picture is, in pixels.</param>
 /// <param name="Height">How tall the picture is, in pixels.</param>
 /// <param name="Modded">Whether the sample's data mod is loaded over its base pack.</param>
 /// <param name="Press">Whether the key the packs bind to the scene's recolour is pressed on the last frame.</param>
+/// <param name="OpenTheTools">
+/// Whether the key the tools' own pack binds is pressed, which opens the engine's development tools over the
+/// scene and leaves them open. A release build of the program composes none, so a run of one that asks for
+/// them reports that it holds none and draws the scene alone.
+/// </param>
+/// <param name="Control">
+/// The run folder a control client finds this run through, or null for no control at all: nothing is
+/// listened on, written or started unless the line names one.
+/// </param>
+/// <param name="Window">Whether the run's window is shown. A serve is hidden unless this was asked for.</param>
+/// <param name="Reports">
+/// The folder this run's crash reports go in, or null for no crash guard at all: a run that names none
+/// reports nothing, notices nothing of the run before it and behaves exactly as it did before.
+/// </param>
+/// <param name="Crash">The kind of thread this run fails on purpose on, or null for a run that plays.</param>
+/// <param name="Sound">
+/// Whether the run opens the machine's own sound device and plays what the packs hold. It is off unless the
+/// line asks for it: a capture is made on build servers and on the owner's PC while he is listening to
+/// something else, and neither should hear this program.
+/// </param>
 internal sealed record SampleSceneArguments(
-    string? Capture, int Seed, long Tick, int Width, int Height, bool Modded, bool Press)
+    string? Capture,
+    int Seed,
+    long Tick,
+    int Width,
+    int Height,
+    bool Modded,
+    bool Press,
+    bool OpenTheTools = false,
+    string? Control = null,
+    bool Window = false,
+    string? Reports = null,
+    string? Crash = null,
+    bool Sound = false)
 {
     /// <summary>How the program is called, printed with every refusal.</summary>
     public const string Usage =
-        "Usage: SampleScene.Run (--window | --capture <file.png>) [--seed <whole number>]"
-        + " [--tick <whole number>] [--size <width>x<height>] [--variant base|modded] [--press]";
+        "Usage: SampleScene.Run (--window | --capture <file.png> | [--window] --control <run folder>)"
+        + " [--seed <whole number>] [--tick <whole number>] [--size <width>x<height>]"
+        + " [--variant base|modded] [--press] [--open-the-tools] [--sound]"
+        + " [--reports <folder> [--crash frame|simulation|job-worker]]";
 
     /// <summary>The seed a run takes when the line does not name one.</summary>
     public const int DefaultSeed = 1;
@@ -58,19 +93,10 @@ internal sealed record SampleSceneArguments(
     {
         var arguments = new SampleSceneArguments(
             Capture: null, DefaultSeed, Tick: 0, DefaultWidth, DefaultHeight, Modded: false, Press: false);
-        var window = false;
         while (args.Length > 0)
         {
-            if (string.Equals(args[0], "--window", StringComparison.Ordinal))
+            if (ReadSwitch(args[0], ref arguments))
             {
-                window = true;
-                args = args[1..];
-                continue;
-            }
-
-            if (string.Equals(args[0], "--press", StringComparison.Ordinal))
-            {
-                arguments = arguments with { Press = true };
                 args = args[1..];
                 continue;
             }
@@ -90,9 +116,9 @@ internal sealed record SampleSceneArguments(
             args = args[2..];
         }
 
-        if (window == (arguments.Capture is not null))
+        if (WhatIsWrongWithTheWholeLine(arguments) is { } wrong)
         {
-            error = $"A run needs exactly one of --window and --capture <file.png>. {Usage}";
+            error = $"{wrong} {Usage}";
             return null;
         }
 
@@ -100,8 +126,57 @@ internal sealed record SampleSceneArguments(
         return arguments;
     }
 
+    // What no single option can be wrong about: the ways of running the sample are one each, and two of the
+    // options ask for input that cannot both reach the run.
+    private static string? WhatIsWrongWithTheWholeLine(SampleSceneArguments arguments)
+    {
+        // The open tools hold the whole keyboard, so the key the scene is bound to would never reach it and
+        // the run would wait out its patience for a tick that was never scheduled.
+        if (arguments.Press && arguments.OpenTheTools)
+        {
+            return "A run presses the scene's own key with --press or opens the tools with --open-the-tools, not both.";
+        }
+
+        if (arguments.Capture is not null && arguments.Control is not null)
+        {
+            return "A run writes a picture with --capture or serves control with --control, not both.";
+        }
+
+        // A served run has a window of its own, shown or hidden, so --window asks only whether it is seen.
+        if (arguments.Control is null && arguments.Window == (arguments.Capture is not null))
+        {
+            return "A run needs exactly one of --window and --capture <file.png>.";
+        }
+
+        return arguments.Crash is not null && arguments.Reports is null
+            ? "A run fails on purpose only where --reports names where its report goes."
+            : null;
+    }
+
     /// <summary>The variant's own word, as the line names it, for a report a reader has to match to a run.</summary>
     public string Variant => this.Modded ? ModdedVariant : BaseVariant;
+
+    // The options that carry no value of their own, each read into arguments. False when this is not one of them.
+    private static bool ReadSwitch(string option, ref SampleSceneArguments arguments)
+    {
+        switch (option)
+        {
+            case "--window":
+                arguments = arguments with { Window = true };
+                return true;
+            case "--press":
+                arguments = arguments with { Press = true };
+                return true;
+            case "--open-the-tools":
+                arguments = arguments with { OpenTheTools = true };
+                return true;
+            case "--sound":
+                arguments = arguments with { Sound = true };
+                return true;
+            default:
+                return false;
+        }
+    }
 
     // What was wrong with one option and its value, or null when it was read into arguments.
     private static string? Read(string option, string value, ref SampleSceneArguments arguments)
@@ -111,6 +186,17 @@ internal sealed record SampleSceneArguments(
             case "--capture":
                 arguments = arguments with { Capture = value };
                 return null;
+            case "--control":
+                arguments = arguments with { Control = value };
+                return null;
+            case "--reports":
+                arguments = arguments with { Reports = value };
+                return null;
+            case "--crash" when CrashOnPurpose.TheKinds.Contains(value, StringComparer.Ordinal):
+                arguments = arguments with { Crash = value };
+                return null;
+            case "--crash":
+                return $"--crash needs one of {CrashOnPurpose.TheKindsInWords}. Got: '{value}'.";
             case "--seed" when TryReadWholeNumber(value, out var seed, SmallestSeed):
                 arguments = arguments with { Seed = seed };
                 return null;

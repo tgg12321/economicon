@@ -26,7 +26,11 @@ public class GateSolutionTests
         "tests/Economicon.RenderSmoke.Tests/Economicon.RenderSmoke.Tests.csproj",
         "tests/Economicon.Cli.Rendering.Tests/Economicon.Cli.Rendering.Tests.csproj",
         "tests/Economicon.UI.Rendering.Tests/Economicon.UI.Rendering.Tests.csproj",
+        "tests/Economicon.DevTools.Tests/Economicon.DevTools.Tests.csproj",
         "tests/TestMod.Presentation.Tests/TestMod.Presentation.Tests.csproj",
+        "tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj",
+        "tests/IdleGame.Rendering.Tests/IdleGame.Rendering.Tests.csproj",
+        "tests/SampleScene.Run.WithoutTheTools.Tests/SampleScene.Run.WithoutTheTools.Tests.csproj",
     ];
 
     [Test]

@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The idle game's screens: the layout of every screen, the look they are drawn in and the words they say,
+// as files a mod patches by ID. Nothing of a screen is written in the game's code.
+//
+// A pack of its own over the game's, and not part of it, for the same reason the look of the workshops is
+// (samples/IdleGameLook/pack.json): every load that runs the simulation alone registers the simulation's def
+// types only, and a screen, a theme and a wording are def types of the interface library. They are kept
+// apart from the look as well, because the engine's own tool knows these seven def types and knows no
+// material def type, so a pack holding both could not be read by `econ content validate`
+// (work/m7-idle-game/progress.md, T6).
+{
+  "id": "idle.screens",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle"],
+  "carriesCode": false
+}

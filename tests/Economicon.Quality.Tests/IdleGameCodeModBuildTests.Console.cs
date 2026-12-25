@@ -7,10 +7,10 @@ using NUnit.Framework;
 namespace Economicon.Quality.Tests;
 
 /// <summary>
-/// The mod's own console command, asked of a running game from outside the process that runs it: the game
-/// has no console of its own, so a serve of it and <c>econ call world:console</c> are the whole path
-/// (work/m7-idle-mods/goal.md, "C# mod": a console command). The mod answers in its own words, a bad
-/// argument comes back as the mod's reason, and the world is not moved by either.
+/// The mod's own console command, asked of a running game from outside the process that runs it: a serve of
+/// the game and <c>econ call</c> with the command's own name are the whole path
+/// (work/m7-idle-mods/goal.md, "C# mod": a console command). The mod answers for itself, a bad argument
+/// comes back as the mod's reason, and the world is not moved by either.
 /// </summary>
 public partial class IdleGameCodeModBuildTests
 {
@@ -22,7 +22,10 @@ public partial class IdleGameCodeModBuildTests
     private const string WhatItMeans =
         "Says what the salvage yard holds and whether the haul of scrap you name could be taken now.";
 
-    /// <summary>An argument that is no whole number of units at all, so no haul the yard could take.</summary>
+    /// <summary>A whole number that is no haul, which the mod itself refuses.</summary>
+    private const string NoUnits = "0";
+
+    /// <summary>An argument that is no whole number at all, refused by what the mod declared it takes.</summary>
     private const string NotANumber = "a barrowful";
 
     /// <summary>The haul the answer is asked about, which one tick's scrap is enough for.</summary>
@@ -52,8 +55,7 @@ public partial class IdleGameCodeModBuildTests
         var run = await TheServedRunFolderIn(runs);
 
         var stepped = await EconAsync("call", "world:step", "--run", run);
-        var asked = await EconAsync("call", "world:console", "--command", TheModsConsoleCommand,
-            "--argument", TwoUnits, "--run", run);
+        var asked = await EconAsync("call", TheModsConsoleCommand, "--units", TwoUnits, "--run", run);
         var served = await StopAndWaitFor(serve, run);
 
         Assert.Multiple(() =>
@@ -61,10 +63,9 @@ public partial class IdleGameCodeModBuildTests
             Assert.That(stepped.ExitCode, Is.Zero, stepped.Output);
             Assert.That(asked.ExitCode, Is.Zero, asked.Output);
             Assert.That(served.ExitCode, Is.Zero, served.Output);
-            Assert.That(TheResultIn(asked).GetProperty("command").GetString(), Is.EqualTo(TheModsConsoleCommand));
             Assert.That(
-                TheResultIn(asked).GetProperty("says").GetString(),
-                Is.EqualTo($"the heap holds {ScrapEachTick} scrap and has given up 0; a haul of 2 can be taken"));
+                TheResultIn(asked).GetRawText(),
+                Is.EqualTo($$"""{"onTheHeap":{{ScrapEachTick}},"takenOut":0,"haul":2,"canBeTaken":true}"""));
         });
     }
 
@@ -82,8 +83,8 @@ public partial class IdleGameCodeModBuildTests
 
         _ = await EconAsync("call", "world:step", "--run", run);
         var before = await EconAsync("call", "world:state-hash", "--run", run);
-        var asked = await EconAsync(
-            "call", "world:console", "--command", TheModsConsoleCommand, "--argument", NotANumber, "--run", run);
+        var asked = await EconAsync("call", TheModsConsoleCommand, "--units", NoUnits, "--run", run);
+        var askedInWords = await EconAsync("call", TheModsConsoleCommand, "--units", NotANumber, "--run", run);
         var after = await EconAsync("call", "world:state-hash", "--run", run);
         var served = await StopAndWaitFor(serve, run);
 
@@ -92,7 +93,10 @@ public partial class IdleGameCodeModBuildTests
             Assert.That(asked.ExitCode, Is.Not.Zero, "a refused command is not an answer");
             Assert.That(asked.StandardError, Does.Contain(TheModsConsoleCommand));
             Assert.That(asked.StandardError, Does.Contain(NoHaul));
-            Assert.That(asked.StandardError, Does.Contain(NotANumber));
+            Assert.That(asked.StandardError, Does.Contain($"asked about {NoUnits},"));
+            Assert.That(askedInWords.ExitCode, Is.Not.Zero, "a refused command is not an answer");
+            Assert.That(askedInWords.StandardError, Does.Contain(TheModsConsoleCommand));
+            Assert.That(askedInWords.StandardError, Does.Contain(NotANumber));
             Assert.That(served.ExitCode, Is.Zero, served.Output);
             Assert.That(TheHashIn(after), Is.EqualTo(TheHashIn(before)));
         });
@@ -101,7 +105,7 @@ public partial class IdleGameCodeModBuildTests
     // How anyone finds the mod's command at all, with no console to type in and no code to read (the
     // visibility rule): the world being served lists it with what asking for it does.
     [Test]
-    public async Task Console_WithNoCommandNamed_ListsTheModsOwnCommandAndWhatItMeans()
+    public async Task Console_OfTheRunningGame_ListsTheModsOwnCommandAndWhatItMeans()
     {
         using var folder = ScratchFolder.Create();
         var scenario = folder.Write("listed.json", TheScenario(OneTick, command: null, taken: 0));
@@ -120,7 +124,7 @@ public partial class IdleGameCodeModBuildTests
             Assert.That(listed.ExitCode, Is.Zero, listed.Output);
             Assert.That(served.ExitCode, Is.Zero, served.Output);
             Assert.That(
-                commands.Select(command => command.GetProperty("command").GetString()),
+                commands.Select(command => command.GetProperty("name").GetString()),
                 Is.EqualTo(new[] { TheModsConsoleCommand }));
             Assert.That(commands.Single().GetProperty("means").GetString(), Is.EqualTo(WhatItMeans));
         });

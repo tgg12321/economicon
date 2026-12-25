@@ -2,20 +2,24 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 using TestMod;
 
 namespace Economicon.Cli.Tests;
 
 /// <summary>
-/// The console command of a world being served, asked from outside the process that runs it: a game has no
-/// console of its own yet, so <c>econ call world:console</c> is how a mod's own command is reached (design
-/// section 9, one command registry for the console and the CLI). The module answers in its own words, a bad
-/// argument comes back as the module's reason, and a world that has been asked is a world that has not moved.
+/// The console command of a world being served, asked from outside the process that runs it: <c>econ call</c>
+/// names a mod's own command as it names a method of the engine's, though this binary has never heard of it,
+/// and <c>world:console</c> lists the ones there are (design section 9, one command registry for the console
+/// and the CLI). The module answers for itself, a bad argument comes back as the module's reason, and a world
+/// that has been asked is a world that has not moved.
 /// </summary>
 public class ServedConsoleTests
 {
     private const int Ok = 0;
+    private const int UsageError = 2;
     private const int EngineError = 3;
 
     // Nothing here splits its work, so the served world is given the one thread that calls it.
@@ -23,7 +27,7 @@ public class ServedConsoleTests
 
     // The stand-in mod's console command, and the lane its own system fills, which has crates in it after a
     // tick and so answers with a number no empty lane would.
-    private const string TheModsConsoleCommand = "testmod:lane";
+    private const string TheModsConsoleCommand = "testmod:crates";
     private const string NoSuchLane = "9";
 
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 9, 0, 0, TimeSpan.Zero);
@@ -39,7 +43,7 @@ public class ServedConsoleTests
     // The bug this catches: a host that answers a console command itself - out of the state query it already
     // has - so what a caller reads is the engine's words about a store rather than the module's own answer.
     [Test]
-    public void Console_OfTheModsOwnCommand_AnswersInTheModulesOwnWords()
+    public void Call_OfTheModsOwnConsoleCommand_AnswersWhatTheModuleWrites()
     {
         using var scenarios = ScenarioFolder.Create();
         using var serving = StartServing(scenarios.Write(TheModsWorld));
@@ -56,18 +60,15 @@ public class ServedConsoleTests
         {
             Assert.That(asked, Is.EqualTo(Ok), refused);
             Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
-            Assert.That(result.GetProperty("command").GetString(), Is.EqualTo(TheModsConsoleCommand));
-            Assert.That(
-                result.GetProperty("says").GetString(),
-                Is.EqualTo(DispatchModule.LaneSays(
-                    DispatchModule.LaneTheModFills, DispatchModule.CratesATickByDefault)));
+            Assert.That(result.GetProperty("lane").GetInt32(), Is.EqualTo(DispatchModule.LaneTheModFills));
+            Assert.That(result.GetProperty("crates").GetInt64(), Is.EqualTo(DispatchModule.CratesATickByDefault));
         });
     }
 
     // The bug this catches: a refusal answered as though it were the answer, so a caller that asked for
     // something the module will not do reads a reason as a result and carries on.
     [Test]
-    public void Console_WithAnArgumentTheModuleRefuses_IsRefusedNamingTheCommand_AndTheWorldDoesNotMove()
+    public void Call_OfAModulesCommandWithAnArgumentTheModuleRefuses_IsRefusedNamingTheCommand_AndTheWorldDoesNotMove()
     {
         using var scenarios = ScenarioFolder.Create();
         using var serving = StartServing(scenarios.Write(TheModsWorld));
@@ -81,7 +82,7 @@ public class ServedConsoleTests
         {
             Assert.That(asked, Is.EqualTo(EngineError), "a refused command is not an answer");
             Assert.That(refused, Does.Contain(TheModsConsoleCommand));
-            Assert.That(refused, Does.Contain(DispatchModule.NoSuchLane));
+            Assert.That(refused, Does.Contain($"lane {NoSuchLane} is no lane of the dispatch desk"));
             Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
             Assert.That(TheHashIn(after), Is.EqualTo(TheHashIn(before)));
         });
@@ -90,12 +91,12 @@ public class ServedConsoleTests
     // A request is external data: a command no module of this world registered is refused with the ones it
     // does register, so a caller that misspelled one is told what it could have asked for.
     [Test]
-    public void Console_OfACommandNoModuleRegistered_IsRefusedWithTheOnesTheWorldHas()
+    public void Call_OfACommandNoModuleRegistered_IsRefusedWithTheOnesTheWorldHas()
     {
         using var scenarios = ScenarioFolder.Create();
         using var serving = StartServing(scenarios.Write(TheModsWorld));
 
-        var asked = TheBinary(TheAskingOf("testmod:no-such-command", string.Empty), out _, out var refused);
+        var asked = TheBinary(TheAskingOf("testmod:no-such-command", "0"), out _, out var refused);
         var exitCode = StopAndWaitFor(serving);
 
         Assert.Multiple(() =>
@@ -107,11 +108,55 @@ public class ServedConsoleTests
         });
     }
 
-    // How an agent or a player finds a mod's command at all, with no code to read and no console to type in
-    // (the visibility rule): asking for none lists every one the world's modules registered, each with what
-    // asking for it does.
+    // The bug this catches: a value the module declared as a whole number sent on as whatever was typed, or an
+    // argument it never declared passed over, so the command line's mistake reaches the mod's code.
+    [TestCase("--lane", "first", "whole number")]
+    [TestCase("--row", "0", "does not take '--row'")]
+    public void Call_OfAModulesCommandWithWhatItDoesNotTake_IsRefusedAgainstTheModulesOwnDeclaration(
+        string option, string value, string reason)
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = StartServing(scenarios.Write(TheModsWorld));
+
+        var asked = TheBinary(
+            ["call", TheModsConsoleCommand, option, value, "--runs", _runs.Path], out var answered, out var refused);
+        var exitCode = StopAndWaitFor(serving);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(asked, Is.EqualTo(UsageError), refused);
+            Assert.That(refused, Does.Contain(TheModsConsoleCommand).And.Contains(reason));
+            Assert.That(answered, Is.Empty);
+            Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
+        });
+    }
+
+    // The bug this catches: a client that looks for a command on the first page alone, so a mod's command is
+    // out of reach in a world whose modules registered more than a page of them.
     [Test]
-    public void Console_WithNoCommandNamed_ListsEveryOneTheWorldsModulesRegistered()
+    public void Call_OfACommandPastTheFirstPageOfTheWorldsCommands_IsAnswered()
+    {
+        using var scenarios = ScenarioFolder.Create();
+        using var serving = Serving.Start(
+            ["serve", scenarios.Write(AWorldOfTwoCommandsAPageOfOne), "--runs", _runs.Path, "--threads", OneThread],
+            _runs,
+            new FakeClock(Now),
+            new ModuleCatalog(() => new DispatchModule(), () => new FirstByNameModule()));
+
+        var asked = TheBinary(TheAskingOf(TheModsConsoleCommand, "0"), out _, out var refused);
+        var exitCode = StopAndWaitFor(serving);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(asked, Is.EqualTo(Ok), refused);
+            Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
+        });
+    }
+
+    // How an agent or a player finds a mod's command at all, with no code to read and no console to type in
+    // (the visibility rule): every one the world's modules registered, each with what it does and takes.
+    [Test]
+    public void Console_OfAServedWorld_ListsEveryOneTheWorldsModulesRegistered()
     {
         using var scenarios = ScenarioFolder.Create();
         using var serving = StartServing(scenarios.Write(TheModsWorld));
@@ -125,9 +170,13 @@ public class ServedConsoleTests
             Assert.That(asked, Is.EqualTo(Ok), refused);
             Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
             Assert.That(
-                commands.Select(command => command.GetProperty("command").GetString()),
+                commands.Select(command => command.GetProperty("name").GetString()),
                 Is.EqualTo(new[] { TheModsConsoleCommand }));
-            Assert.That(commands.Single().GetProperty("means").GetString(), Is.EqualTo(DispatchModule.LaneMeans));
+            Assert.That(commands.Single().GetProperty("means").GetString(), Is.EqualTo(DispatchModule.CratesMeans));
+            Assert.That(
+                commands.Single().GetProperty("takes").EnumerateArray()
+                    .Select(argument => argument.GetProperty("name").GetString()),
+                Is.EqualTo(new[] { DispatchModule.Lane.Name }));
         });
     }
 
@@ -136,7 +185,7 @@ public class ServedConsoleTests
     // module comes off a pack - which is every world with a code mod in it - was refused before it started,
     // and no console command of a mod could be asked of a running game.
     [Test]
-    public void Console_OfAModuleThePacksOwnCodeBrought_IsAnsweredByAServeOfThatScenario()
+    public void Call_OfAConsoleCommandThePacksOwnCodeBrought_IsAnsweredByAServeOfThatScenario()
     {
         using var packs = PackFolder.Create();
         using var scenarios = ScenarioFolder.Create();
@@ -159,9 +208,8 @@ public class ServedConsoleTests
             Assert.That(asked, Is.EqualTo(Ok), refused);
             Assert.That(exitCode, Is.EqualTo(Ok), serving.Problems);
             Assert.That(
-                TheResultIn(answered).GetProperty("says").GetString(),
-                Is.EqualTo(DispatchModule.LaneSays(
-                    DispatchModule.LaneTheModFills, DispatchModule.CratesATickByDefault)));
+                TheResultIn(answered).GetProperty("crates").GetInt64(),
+                Is.EqualTo(DispatchModule.CratesATickByDefault));
         });
     }
 
@@ -199,8 +247,39 @@ public class ServedConsoleTests
         }
         """;
 
-    private string[] TheAskingOf(string command, string argument) =>
-        ["call", "world:console", "--command", command, "--argument", argument, "--runs", _runs.Path];
+    private const string AWorldOfTwoCommandsAPageOfOne =
+        """
+        {
+          "formatVersion": 2,
+          "name": "testmod:served-console-pages",
+          "modules": [
+            { "id": "testmod:dispatch-desk", "version": "1.0.0" },
+            { "id": "test:first-by-name", "version": "1.0.0" }
+          ],
+          "seed": 7,
+          "ticks": 1,
+          "settings": { "checkpointInterval": 1, "pageSize": 1 }
+        }
+        """;
+
+    private string[] TheAskingOf(string command, string lane) =>
+        ["call", command, "--lane", lane, "--runs", _runs.Path];
+
+    /// <summary>A module whose one console command sorts ahead of the stand-in mod's.</summary>
+    private sealed class FirstByNameModule : IModule
+    {
+        public NamespacedId Id => new("test:first-by-name");
+
+        public ModuleVersion Version => new(1, 0, 0);
+
+        public IReadOnlyList<NamespacedId> DependsOn => [];
+
+        public void Register(ModuleBuilder builder) =>
+            builder.AddConsoleCommand(
+                new NamespacedId("test:first"),
+                "Answers nothing.",
+                (in ControlRequest _, Utf8JsonWriter answer) => answer.WriteNullValue());
+    }
 
     private static string? TheHashIn(string response) =>
         TheResultIn(response).GetProperty("stateHash").GetString();

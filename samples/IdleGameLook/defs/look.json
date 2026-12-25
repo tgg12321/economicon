@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// How the yard under a workshop looks. Nothing in code says this colour: a mod patches the def and the
+// picture changes.
+[
+  {
+    "type": "engine:material",
+    "id": "idle.look:yard",
+    "shader": "engine:mesh",
+    "colour": [60, 50, 40, 255],
+    "opacity": 1,
+  },
+]

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using SDL;
 using static SDL.SDL3;
 
@@ -20,6 +22,14 @@ public sealed unsafe class App : IDisposable
         | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV
         | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL;
 
+    /// <summary>
+    /// The hint that turns the GPU driver's own account of itself on: set it to "1", as a hint or as an
+    /// environment variable of the same name, and the device is created in SDL's debug mode and every message
+    /// SDL's driver writes goes to standard error. It is off by default because a debug-mode device validates
+    /// every call and so costs frame time, which a measured run must not pay.
+    /// </summary>
+    public const string DriverDiagnosticsHint = "ECONOMICON_GPU_DIAGNOSTICS";
+
     // SDL_WasInit answers for every subsystem when asked about none.
     private const SDL_InitFlags EverySubsystem = default;
 
@@ -35,6 +45,7 @@ public sealed unsafe class App : IDisposable
     // state of its own (design principle 4), and because a run that never logs or serializes input should
     // not pay for the names at all.
     private InputNames? _names;
+    private InjectedText? _injectedText;
 
     /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
     /// <param name="gpuDriver">
@@ -45,6 +56,17 @@ public sealed unsafe class App : IDisposable
     /// False for an App that only opens a window and reads input: SDL still starts, with video and events,
     /// but no GPU device is created and nothing can be drawn. A device takes a moment to create and needs a
     /// driver the machine may not have, so work that never draws does without one.
+    /// </param>
+    /// <param name="playSound">
+    /// True for an App a <see cref="SystemSoundDevice"/> plays sound through: SDL's audio subsystem starts
+    /// with the rest. It is off by default because starting it finds the machine's devices and loads its
+    /// audio library, which work that makes no sound should not pay for.
+    /// </param>
+    /// <param name="audioDriver">
+    /// SDL's name of the audio backend to use (wasapi, pulseaudio, coreaudio, dummy), or null for the one SDL
+    /// picks. A test names "dummy", SDL's backend that takes samples at a device's pace and plays none, so no
+    /// check on anyone's PC opens a real device (goal.md, *Risks and unknowns*). It is only read when
+    /// <paramref name="playSound"/> is true.
     /// </param>
     /// <param name="readGamepads">
     /// True for an App that reads gamepads, which a game host wants: with it false the input state carries no
@@ -63,7 +85,9 @@ public sealed unsafe class App : IDisposable
         string? gpuDriver = null,
         bool createGpuDevice = true,
         string? videoDriver = null,
-        bool readGamepads = false)
+        bool readGamepads = false,
+        bool playSound = false,
+        string? audioDriver = null)
     {
         // Dispose shuts all of SDL down, so a second App would lose SDL when the first is disposed.
         if (SDL_WasInit(EverySubsystem) != default)
@@ -72,7 +96,7 @@ public sealed unsafe class App : IDisposable
                 "SDL is already running in this process: only one App may exist at a time. Dispose the other first.");
         }
 
-        StartSdl(videoDriver, readGamepads);
+        StartSdl(videoDriver, readGamepads, playSound, audioDriver);
 
         // SDL's window and event functions belong to the thread that started its video subsystem, which SDL
         // itself calls the main thread (SDL_IsMainThread). A host that called them from another thread would
@@ -83,7 +107,7 @@ public sealed unsafe class App : IDisposable
 
         if (createGpuDevice)
         {
-            (GpuBackend, GpuDevice) = CreateDevice(gpuDriver);
+            (GpuBackend, GpuDevice, DriverDiagnostics) = CreateDevice(gpuDriver);
         }
     }
 
@@ -112,6 +136,13 @@ public sealed unsafe class App : IDisposable
     /// </summary>
     public string? GpuDevice { get; }
 
+    /// <summary>
+    /// True when this App's device was created in SDL's debug mode and its driver's messages are being
+    /// written to standard error, which <see cref="DriverDiagnosticsHint"/> asks for. False in an App created
+    /// without a GPU device.
+    /// </summary>
+    public bool DriverDiagnostics { get; }
+
     // How many frames have begun through this App: 0 until the pump runs its first. It belongs to the App
     // rather than to the pump because the window is created before the first frame and its log line carries
     // the frame number too, which is what puts every line of a run in order.
@@ -124,6 +155,18 @@ public sealed unsafe class App : IDisposable
     // The backend a shader has to have been compiled for, for Economicon.Render alone. Set with the device,
     // so it is there whenever the device is.
     internal string DeviceBackend => GpuBackend ?? throw NothingToDrawOn();
+
+    /// <summary>
+    /// The displays the system is showing, in the order it lists them, which is the order a window with
+    /// nowhere to go falls back to. A fresh list every call: a player plugs a display in and takes one away
+    /// while the game runs.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not list the displays or describe one of them.</exception>
+    public Display[] ListDisplays()
+    {
+        RequireOwningThread(nameof(ListDisplays));
+        return Displays.OnTheSystem();
+    }
 
     /// <summary>Releases the GPU device and shuts SDL down.</summary>
     public void Dispose()
@@ -140,6 +183,13 @@ public sealed unsafe class App : IDisposable
     // The pump begins a frame: every line the window and the input state write from here on carries this
     // number.
     internal void BeginFrame() => Frame++;
+
+    // An injected text event carries a pointer SDL neither copies nor frees, so the text lives in an arena of
+    // the App's own until the pump has copied it out (work/m5-keyboard-text-entry/progress.md, T1). Made on
+    // the first injection, so an App that never injects pins nothing.
+    internal InjectedText InjectedText => _injectedText ??= new InjectedText();
+
+    internal void ReleaseInjectedText(byte* text) => _injectedText?.Release(text);
 
     // SDL's window and event functions belong to the thread that started its video subsystem (T1's decision
     // record). Nothing but an integer comparison when the thread is right, so a frame that pumps pays nothing.
@@ -161,7 +211,7 @@ public sealed unsafe class App : IDisposable
     // over the environment, the way a named GPU driver does; with no name, a driver in SDL's SDL_VIDEO_DRIVER
     // environment variable still wins over the two below (measured: that variable set to windows puts a
     // window on screen on the owner's PC, where this default would have given the offscreen driver).
-    private void StartSdl(string? videoDriver, bool readGamepads)
+    private void StartSdl(string? videoDriver, bool readGamepads, bool playSound, string? audioDriver)
     {
         if (videoDriver is not null)
         {
@@ -173,6 +223,19 @@ public sealed unsafe class App : IDisposable
         }
 
         var subsystems = SDL_InitFlags.SDL_INIT_VIDEO;
+
+        if (playSound)
+        {
+            // SDL reads the backend from this hint as its audio subsystem starts, and an overriding hint wins
+            // over its own SDL_AUDIO_DRIVER environment variable, the way a named video driver does: that is
+            // what holds a test to the dummy backend whatever the machine it runs on has.
+            if (audioDriver is not null)
+            {
+                SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, audioDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
+            }
+
+            subsystems |= SDL_InitFlags.SDL_INIT_AUDIO;
+        }
 
         if (readGamepads)
         {
@@ -188,13 +251,36 @@ public sealed unsafe class App : IDisposable
 
         if (!SDL_InitSubSystem(subsystems))
         {
-            throw ShutDownAfter(readGamepads
-                ? "SDL could not start its video and gamepad subsystems"
-                : "SDL could not start its video subsystem");
+            throw ShutDownAfter($"SDL could not start its {Named(subsystems)}");
         }
     }
 
-    private (string Backend, string Device) CreateDevice(string? gpuDriver)
+    // The subsystems asked for, named as a person reads them, so a failure says which one SDL would not
+    // start. Only the failure path builds this, so what it allocates costs a run nothing.
+    private static string Named(SDL_InitFlags subsystems)
+    {
+        var names = new List<string>(3);
+        if (subsystems.HasFlag(SDL_InitFlags.SDL_INIT_VIDEO))
+        {
+            names.Add("video");
+        }
+
+        if (subsystems.HasFlag(SDL_InitFlags.SDL_INIT_AUDIO))
+        {
+            names.Add("audio");
+        }
+
+        if (subsystems.HasFlag(SDL_InitFlags.SDL_INIT_GAMEPAD))
+        {
+            names.Add("gamepad");
+        }
+
+        return names.Count == 1
+            ? $"{names[0]} subsystem"
+            : $"{string.Join(" and ", names)} subsystems";
+    }
+
+    private (string Backend, string Device, bool Diagnostics) CreateDevice(string? gpuDriver)
     {
         // SDL takes the driver from its hint, which its environment variable fills, before the name passed to
         // it. Only an overriding hint puts the caller's choice first.
@@ -203,7 +289,17 @@ public sealed unsafe class App : IDisposable
             SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
         }
 
-        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: false, name: (byte*)null);
+        // SDL says nothing about a driver that is failing unless it is asked to: the formatted result of a
+        // failed allocation and the Direct3D debug layer's own messages are written only by a device in debug
+        // mode, and only at a priority above the GPU category's default.
+        var diagnostics = SDL_GetHintBoolean(DriverDiagnosticsHint, default_value: false);
+        if (diagnostics)
+        {
+            SDL_SetLogPriority(SDL_LogCategory.SDL_LOG_CATEGORY_GPU, SDL_LogPriority.SDL_LOG_PRIORITY_VERBOSE);
+            SDL_SetLogOutputFunction(&WriteDriverMessage, IntPtr.Zero);
+        }
+
+        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: diagnostics, name: (byte*)null);
         if (_device is null)
         {
             throw ShutDownAfter("SDL could not create a GPU device");
@@ -216,7 +312,16 @@ public sealed unsafe class App : IDisposable
             SDL_GetStringProperty(SDL_GetGPUDeviceProperties(_device), SDL_PROP_GPU_DEVICE_NAME_STRING, default_value: default)
             ?? UnnamedDevice;
 
-        return (backend, device);
+        return (backend, device, diagnostics);
+    }
+
+    // Standard error rather than the structured log: these messages arrive while a driver is failing, and a
+    // run the driver then kills has to leave them behind. SDL calls this from whichever thread was drawing.
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void WriteDriverMessage(IntPtr userdata, int category, SDL_LogPriority priority, byte* message)
+    {
+        Console.Error.WriteLine($"SDL {priority} in category {category}: {Marshal.PtrToStringUTF8((IntPtr)message)}");
+        Console.Error.Flush();
     }
 
     private Exception NothingToDrawOn() =>

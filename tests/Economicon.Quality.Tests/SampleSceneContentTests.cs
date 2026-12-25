@@ -24,10 +24,19 @@ public class SampleSceneContentTests
     private const string BaseVariant = "base";
     private const string ModdedVariant = "modded";
 
-    // The packs the sample game itself is made of, in load order. The data pack the modded run adds is a
-    // modder's pack as far as the engine and its tests are concerned, so nothing here names it: the modded
-    // run is known by the one further pack it loads after these, which is what "loads last" means.
-    private static readonly string[] TheScenesOwnPacks = ["sample", "sample.scene"];
+    // The packs the sample game itself is made of, in load order: the engine's own audio pack holding the
+    // volume buses, the pack holding the scene's sounds, the sample's own and the one holding its look. The
+    // data packs the modded run adds are modders' packs as far as the engine and its tests are concerned, so
+    // nothing here names them: the modded run is known by the further packs it loads after these, which is
+    // what "loads last" means.
+    private static readonly string[] TheScenesOwnPacks =
+        ["economicon.audio", "sample.sound", "sample", "sample.scene"];
+
+    // The engine's own packs a development build of the sample loads after everything else: the development
+    // tools' screens and theme, and the interface pack whose bindings those screens are navigated with. This
+    // test project builds the sample as a development build, so every variant carries them, and they come
+    // last so that what they say about their own screens is not patched by anything the scene loaded.
+    private static readonly string[] ThePacksTheToolsAdd = ["economicon.devtools", "economicon.ui"];
 
     // The tint a figure the simulation has not recoloured carries, which the press moves one step on.
     private const long Untinted = 0;
@@ -77,7 +86,7 @@ public class SampleSceneContentTests
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheBaseScene")]
     [TestCase(
         SampleSceneContentTests.ModdedVariant,
-        2,
+        3,
         TestName = "SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheModdedScene")]
     [Category("Slow")]
     public async Task SampleSceneProgram_StartedOutsideTheCheckout_FindsItsContentAndCapturesTheScene(
@@ -110,8 +119,13 @@ public class SampleSceneContentTests
                     "the program loaded something other than the sample's own packs first");
                 Assert.That(
                     packs,
-                    Has.Length.EqualTo(TheScenesOwnPacks.Length + packsOverTheScenesOwn),
+                    Has.Length.EqualTo(
+                        TheScenesOwnPacks.Length + packsOverTheScenesOwn + ThePacksTheToolsAdd.Length),
                     "this variant loaded a different number of packs than it is made of");
+                Assert.That(
+                    packs.TakeLast(ThePacksTheToolsAdd.Length),
+                    Is.EqualTo(ThePacksTheToolsAdd),
+                    "a development build of the program did not load the tools' packs last");
                 Assert.That(scene.GetProperty("variant").GetString(), Is.EqualTo(variant));
                 Assert.That(scene.GetProperty("seed").GetInt32(), Is.EqualTo(CaptureSeed));
                 Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));

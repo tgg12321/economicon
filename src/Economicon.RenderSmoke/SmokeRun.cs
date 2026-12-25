@@ -88,10 +88,11 @@ public static class SmokeRun
             pixels, FrameRed, FrameGreen, LastFrame, FrameAlpha);
 
         var mesh = CheckMesh(renderer, target, pixels, width, height);
+        var line = CheckLine(renderer, target, pixels);
         var timing = new FrameTiming(FenceWait, clearsPerFrame, submitMilliseconds, frameMilliseconds);
         return new(
-            App.SdlVersion, app.GpuBackend, app.GpuDevice, width, height, [first, second, last, mesh], WarmUpFrames,
-            MeasuredFrames, (double)allocated / MeasuredFrames, timing, Quad: null, Error: null);
+            App.SdlVersion, app.GpuBackend, app.GpuDevice, width, height, [first, second, last, mesh, line],
+            WarmUpFrames, MeasuredFrames, (double)allocated / MeasuredFrames, timing, Quad: null, Error: null);
     }
 
     /// <summary>
@@ -156,6 +157,40 @@ public static class SmokeRun
         renderer.EndFrame();
         target.ReadPixels(pixels);
         return PixelCheck.OfOneColour("generated mesh instances", pixels, 56, 124, 212, 255);
+    }
+
+    // What the line smoke draws its line in, and what it clears the frame to, each with four channel values of
+    // its own so a picture in the wrong channels or left over from another frame cannot pass.
+    private static Rgba LineColour => new(18, 200, 90, 255);
+
+    private static Rgba BehindTheLine => new(60, 25, 140, 255);
+
+    // One flat line across the whole target at its vertical middle, drawn by the engine's line shader and
+    // checked row by row. Its ends sit on the target's own edges, so the half-width the quad reaches past each
+    // end is what covers the first and last columns: a form that stopped at the ends would leave them clear.
+    private static PixelCheck CheckLine(Renderer renderer, OffscreenTarget target, byte[] pixels)
+    {
+        var middle = target.Height / 2f;
+
+        // A sixteenth of the target on each side of the middle, and never less than one pixel, so the check
+        // means something on a target of any size.
+        var reach = Math.Max(1f, target.Height / 16f);
+        renderer.BeginFrame(target, BehindTheLine, clears: 1);
+        renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(target.Width, target.Height));
+        renderer.DrawLine(
+            RenderPass.Ui,
+            [new Vector2(0, middle), new Vector2(target.Width, middle)],
+            reach * 2,
+            LineColour);
+        renderer.EndFrame();
+        target.ReadPixels(pixels);
+        return PixelCheck.OfALine(
+            pixels,
+            target.Width,
+            middle,
+            reach,
+            [LineColour.Red, LineColour.Green, LineColour.Blue, LineColour.Alpha],
+            [BehindTheLine.Red, BehindTheLine.Green, BehindTheLine.Blue, BehindTheLine.Alpha]);
     }
 
     private static PixelCheck ClearAndCheck(Renderer renderer, OffscreenTarget target, byte[] pixels, Rgba colour)

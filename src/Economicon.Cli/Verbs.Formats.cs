@@ -1,6 +1,9 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Persistence;
+using Economicon.Platform;
+using Economicon.Reports;
+using Economicon.Session;
 
 namespace Economicon.Cli;
 
@@ -15,11 +18,13 @@ internal static partial class Verbs
     [
         new("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
         new("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
+        new("crash.json", ReportOnDisk.FormatVersion, "docs/formats/crash-report-file.md"),
         new("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
         new("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+        new("settings.json", SettingsFile.Format, "docs/formats/settings-file.md"),
         new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
     ];
 }

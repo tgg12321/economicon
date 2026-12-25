@@ -172,6 +172,26 @@ public interface IRenderer
     public void DrawRectangle(RenderPass pass, Vector2 position, Vector2 size, Rgba tint, int sortKey = 0);
 
     /// <summary>
+    /// Draws one line of <paramref name="width"/> world units through <paramref name="points"/>, joining each
+    /// point to the next, cut to the pass's clip and ordered among the pass's sprites and meshes by
+    /// <paramref name="sortKey"/>. A line needs no texture, so a caller draws one with nothing to load.
+    /// </summary>
+    /// <remarks>
+    /// Each segment reaches half a width past both of its ends, so two segments that meet both cover the
+    /// circle of the line's width around the point they meet at and no gap opens at the join, whatever the
+    /// angle. Two points in the same place are drawn as that circle alone.
+    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="points"/> holds fewer than two points.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass draws nothing, the width is not above 0 and finite, or a point is not a pair of finite numbers.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, this frame gave that pass no camera, or the frame already holds as many segments
+    /// as <see cref="RendererSettings.LineSegmentsPerFrame"/> allows; a line that does not fit is left out whole.
+    /// </exception>
+    public void DrawLine(RenderPass pass, ReadOnlySpan<Vector2> points, float width, Rgba tint, int sortKey = 0);
+
+    /// <summary>
     /// Takes one sprite for one of the frame's passes, drawn through the camera that pass was given. The frame
     /// draws its passes in <see cref="RenderPass"/>'s order, and within a pass draws the sprites from the
     /// lowest <see cref="Sprite.SortKey"/> to the highest, equal keys in the order they were given, however
@@ -190,6 +210,27 @@ public interface IRenderer
     /// as <see cref="RendererSettings.SpritesPerFrame"/> allows.
     /// </exception>
     public void DrawSprite(RenderPass pass, Texture texture, Material material, in Sprite sprite);
+
+    /// <summary>
+    /// Takes a run of sprites that share a pass, a texture and a material, in the order the span holds them,
+    /// drawn exactly as the same sprites given one at a time to the overload above.
+    /// </summary>
+    /// <remarks>
+    /// The pass, the texture and the material are judged once for the whole run rather than once a sprite,
+    /// which is what a view hands its sprites over in runs for; each sprite's own part of the texture is
+    /// still judged. A run whose texture has not finished reaching the GPU draws nothing and counts every
+    /// sprite it held in <see cref="FrameReport.SpritesSkipped"/>. A sprite the texture does not hold throws,
+    /// and the sprites of the run before it are drawn, as they would have been one at a time.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The pass takes no sprite, the material's filter is not one of the engine's, or one sprite's part of
+    /// its texture is not inside it.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No frame is running, this frame gave that pass no camera, or the frame already holds as many sprites
+    /// as <see cref="RendererSettings.SpritesPerFrame"/> allows.
+    /// </exception>
+    public void DrawSprites(RenderPass pass, Texture texture, Material material, ReadOnlySpan<Sprite> sprites);
 
     /// <summary>
     /// Takes one sprite drawn from a texture asked for by its ID (<see cref="LoadTexture"/>), the same as the

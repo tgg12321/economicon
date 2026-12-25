@@ -1,0 +1,12 @@
+// A data mod and nothing else: no code, one def file for the look and one for the wording. It patches a
+// colour and the font of a style the pack standing in for a game's own look declared, adds the font it
+// patches that style to, and replaces the wording of one of that pack's texts. It depends on that pack, so
+// it loads after it whatever order the sources arrive in, and a load without it is the base look and the
+// base wording again (work/m5-themes-text/goal.md, *Moddability*).
+{
+  "id": "testpack.themes-mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.themes"],
+  "carriesCode": false
+}

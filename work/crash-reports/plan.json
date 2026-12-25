@@ -1,0 +1,244 @@
+{
+  "goal": "crash-reports",
+  "outcomes": [
+    "**An unhandled error leaves a report.** An exception on the frame thread, the simulation thread, a job worker and a background task each end the game with a complete report and a non-zero exit code.",
+    "**It holds the evidence:** the full error with its inner errors, the thread and tick, the recent log up to the crash, engine, game and mod versions, packs in order with the content fingerprint, system, processor, memory, graphics device and driver, and the path of the last good save.",
+    "**A crash no code can catch is noticed too.** After a native crash, a kill or a power cut, the next start sees that the last run did not end properly and makes a report from what is on disk. A normal exit never does.",
+    "**Writing it cannot make things worse.** It works with a full disk, an unwritable folder, a second failure while reporting and an out-of-memory error, always finishes within a set time, and never overwrites a good save. A failure to report never hides the original error.",
+    "**The way back.** The host tells a game on start that the last run crashed, with the report and the last good save, so the game can offer it. The state after a crash is never saved as a good save.",
+    "**Reproducible where it can be.** When the run was recording, the report holds the command log, and a test replays it to the same error.",
+    "**Mods are named.** An error raised in a mod's code names the mod and its version; `TestMod.Throws` or a sibling proves it.",
+    "**Private by default.** Nothing is sent anywhere. Reports hold no user name, home folder path, machine name or access token: a test looks for each. Old reports are removed beyond a set number.",
+    "**Agents can read them:** `econ` lists and reads reports as JSON without starting graphics, a damaged one included.",
+    "0 bytes per warmed frame and per tick while nothing is wrong.",
+    "The full check is green on all three systems, and `tradegame-game`'s check passes unchanged."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Catch an unhandled error on every kind of thread and end with a report",
+      "acceptance": [
+        "progress.md holds the decision record: where the crash code lives (a new project outside the simulation assemblies against an existing one, given the determinism bans and that reports must be read without graphics) and how an error on each kind of thread is caught (the process-wide unhandled-error handler, a wrapper on each engine-started thread, the unobserved-task handler, the job scheduler's rethrow), with the sources opened in that session, what each one does and does not reach, and the choice with its reason. A new project is listed in Economicon.slnx and in every .github/*.slnf.",
+        "A test-only child program crashes on purpose on a frame-like loop thread, a simulation thread, a job worker and a background task; each run ends with a non-zero exit code and a report folder that holds the error.",
+        "The report names which kind of thread raised the error and the tick the simulation had reached, with a case for each of the four kinds.",
+        "The child raises no Windows error window and leaves no process behind: the test starts it, waits with a timeout, and stops only that process by its own process id, and the fast check runs the whole set.",
+        "An error already handled inside the engine (a refused command, a caught load failure) leaves no report and keeps the exit code it had before."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Write the report folder and its versioned manifest",
+      "acceptance": [
+        "progress.md records the folder and file names, the manifest's format version and what the default report location is on each system, with the reason; the report is one self-contained folder whose files are named relative to it.",
+        "The manifest is source-generated JSON holding the format version, the error with every inner error (type, message and stack, innermost last), the kind of thread, the tick, and the engine, game and mod versions.",
+        "The manifest lists the content packs in load order with their versions and the content fingerprint, taken from the live run where there is one.",
+        "Everything the report needs that cannot be read safely in a dying process (paths, buffers, version and pack text) is taken when the guard is installed: a test that makes every allocation after the error fail still gets a complete manifest.",
+        "A report is written with FileMode.CreateNew under a fresh folder, so a second crash in the same second never overwrites the first report."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Put the run's own evidence in the report: the recent log, the machine and the last good save",
+      "acceptance": [
+        "progress.md records how the recent log is kept (a bounded in-memory ring beside the existing background writer against re-reading the written file) with the bytes it costs and the choice's reason.",
+        "The report holds the recent log records up to the crash in order, with the range it kept and the number of lines dropped; adding the retention allocates nothing per logged line on a warmed path, proved by an allocation test.",
+        "The report holds the system, processor, memory, graphics device and graphics driver, each read through one source the tests can replace, and each recorded as not known when the system cannot answer rather than failing the report.",
+        "The report holds the path of the last good save, and a save written from a world that has already faulted is never recorded as the last good one.",
+        "A crash in a run that was recording puts the run's command log in the report, and a test replays it and reaches the same error."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Keep reporting from making anything worse",
+      "acceptance": [
+        "progress.md records the time limit's split between the steps of a report and the reason for it; a test that holds one step past its share proves the report is finished or given up inside the whole limit and the process still exits.",
+        "A full disk (a stream that refuses every write), an unwritable folder, and a second error raised while the report is being written each leave the original error on the error output and the same non-zero exit code, with no hang and no second report attempt.",
+        "An out-of-memory error leaves the original error and the exit code, from a path that needs no new allocation to report that it gave up.",
+        "Reporting never writes outside its own report folder and never overwrites or truncates a save: a test runs a crash with a save file in reach and finds it byte for byte unchanged.",
+        "The exit code and the error text a run ends with are the same whether reporting succeeds or fails, proved by the same crash run twice with the report folder writable and refused."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Notice a crash that no code can catch",
+      "acceptance": [
+        "A run writes a marker when it starts and removes it on a normal exit; the marker is written off the frame thread, and an allocation test proves 0 bytes per warmed frame and per tick while nothing is wrong.",
+        "After the test kills its own child by its process id, the next start finds the marker and writes a report from what is on disk (the written log, versions, packs and the last good save), marked as an unclean exit with no error object.",
+        "A run that exits normally, and a run that already wrote a crash report, leave nothing for the next start to report.",
+        "A marker belonging to a run that is still alive is not claimed: two children started together each report only their own, and a marker left by a run on another machine or an unknown format is ignored and recorded, not reported as a crash."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Keep reports private and their number bounded",
+      "acceptance": [
+        "A report written from a run that has the user name, the home folder path, the machine name and a control token in reach holds none of the four: one test per item searches every file in the report folder, including the log and the manifest.",
+        "Paths in the report are relative to the report folder or to a named root, and a test moves a finished report folder elsewhere and still reads every artifact it names.",
+        "Nothing is sent anywhere: an architecture test finds no network or HTTP API in the crash report code's assembly, and progress.md records whether .NET's own dump option is documented and left off.",
+        "Beyond a recorded number of reports the oldest are removed, oldest first, and removal touches only folders the engine wrote: a folder it does not recognise is counted and left alone, and the number kept and its reason are in progress.md."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Name the mod an error came from, and let a mod add its own lines",
+      "acceptance": [
+        "progress.md records how a mod is found from an error (walking the stack's assemblies to their load context against a registry of module types) with the choice's reason; the public surface it needs is declared in the public API file.",
+        "An error raised in a mod's code names the mod's pack id and version in the report, proved by TestMod.Throws or a sibling raising from a tick, and an error with no mod in its stack names none.",
+        "An error whose stack passes through two mods names the one the error was raised in, and the report keeps the full ordered list of mods the stack touched.",
+        "A mod adds its own lines to the report through its module, bounded in size and in time; what goes past either bound is cut and the cut is recorded.",
+        "A throw from a mod's own report lines is recorded in the report against that mod and skipped, and the rest of the report is still complete."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "List and read reports from econ as JSON",
+      "acceptance": [
+        "econ gains a report command family with help text and the documented exit codes, printing source-generated JSON, and it runs without graphics, proved in the test project that builds without the graphics library.",
+        "Listing gives each report a stable id with its time, how the run ended, a short form of the error and the mod blamed, newest first, with bounded paging and the total.",
+        "Reading one by id or by folder path gives the manifest, the whole error chain, the recent log records up to a bounded count, and the paths of the other artifacts rather than their bytes.",
+        "Process tests parse the output as JSON for an empty report root, several reports, a page of them, a report folder moved elsewhere, an unknown id, and a damaged or half-written report, with the exit code and message following the existing conventions."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Tell a game on start that the last run crashed, and crash the sample on purpose",
+      "acceptance": [
+        "origin/main is merged into the branch before this task's first change, and the host's part of the crash guard lives in files of its own.",
+        "The host tells a game on start whether the last run ended badly, with the report folder and the path of the last good save, through one small public surface; a game that ignores it starts exactly as before.",
+        "An error on the host's frame thread, on its simulation thread and in a job worker each end a hosted game with a complete report and a non-zero exit code, through the surfaces proved in the first task.",
+        "The state of a faulted world is never offered or saved as a good save, and a test proves the way back after a crash is the save from before it.",
+        "The visible sample takes a switch that crashes a named kind of thread, and started again it prints that the last run crashed with the report's folder and the last good save; the host's frame path still allocates 0 bytes per warmed frame with the guard installed."
+      ],
+      "depends": [
+        "T1",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Measure the crash report on the owner's PC",
+      "acceptance": [
+        "A crash report is complete or given up within 5 seconds for each kind of thread on the owner's PC, with the command and the measured times in progress.md and in the summary.",
+        "The marker and the installed guard cost nothing measurable per frame: the presentation benchmark is run on the owner's PC before and after, and both numbers are recorded."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Keep private text out of a report whatever case it was written in",
+      "acceptance": [
+        "A home folder path, a user name and a machine name that reach a report in a case other than the one the system answers with are still kept out of it: the four ReportPrivacyTests each gain a case-differing case, and each fails before the fix (the review's probe found \"lastGoodSave\": \"c:\\\\users\\\\<name>\\\\harvest.esav\" in crash.json, the lower-cased home folder in a copied log line, and a lower-cased machine name in an error message).",
+        "PrivateText matches case-insensitively where the platform's file system is, in the string replacement and in the byte scan of the copied log (ReplacedIn, TheOneStartingAt, Folder, Name), and progress.md says in one line why the comparison differs by platform.",
+        "An access token handed over through CrashGuard.KeepOutOfReports is still matched exactly, since a token's case is its own; a test holds a token differing only in case and proves it is left alone or replaced, whichever the fix chooses, with the reason recorded."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Never drop a marker write when something is holding the marker open",
+      "acceptance": [
+        "A picture the marker could not move into place is kept and written on the next wake rather than thrown away: a test holds the marker open with FileShare.Read and with FileShare.None, publishes a new way back, lets go, and finds the marker holding what was published (the review's probe failed in both of those two share modes and passed in the other two).",
+        "A run whose marker write was blocked and then succeeded reports the way back it last published, not the one before it, proved through the killed-run path rather than through the file alone.",
+        "Publish_WhileSomethingIsReadingTheMarker_StillReachesTheFile no longer fails at random: its helper answers none for an UnauthorizedAccessException the way it already does for the other read failures, because Windows refuses to open a name that is delete-pending between the delete and the move; twenty consecutive runs of that test are green.",
+        "progress.md records that the delete-pending window is what both the dropped write and the flaky test came from, and what the fix does about each."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Put the sample's own log in the report the owner opens",
+      "acceptance": [
+        "The visible sample hands its guard a recent-log ring and logs through it, the way Economicon.CrashSmoke does, so the folder a crashed sample leaves holds the run's recent log beside the manifest and not the manifest alone (goal.md, \"A folder with the error, recent log and versions\", which is what the owner is told to open).",
+        "SampleSceneCrashTests asserts the report of a crashed sample names its recent log and that the log file beside the manifest holds the run's own lines, so the recent log of a hosted game is proved by a real run and not only by the smoke program.",
+        "The sample's report names the content fingerprint of what it had loaded, or progress.md records in one line why a sample that reads only a look cannot answer it and what a game does instead.",
+        "The sample's frame path still allocates 0 bytes per warmed frame with the ring and the guard installed."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Catch an unhandled error in econ run as well as in a host",
+      "acceptance": [
+        "An unhandled error in the verbs that run a world ends econ with a report and an engine error's code, through the same guard the host installs (goal.md, Scope In: \"catching unhandled errors in the host and in econ run\"); a verb that only reads or prints is unchanged.",
+        "A process test crashes econ run on purpose and finds the report in the run's own reports folder, and econ report list reads it back - so the folder econ reads from is one econ also writes to.",
+        "An error econ already answers itself (a refused command line, a load failure it reports) still leaves no report and keeps the exit code and message it had before, proved by an existing case of the econ process tests.",
+        "A control listener's token is handed to CrashGuard.KeepOutOfReports wherever econ starts one, so a report of a crashed serve holds no token, with a test that looks for it."
+      ],
+      "depends": [
+        "T1",
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "Prove in a fast test which thread a kept failure says it came from",
+      "acceptance": [
+        "A fast test over CrashGuard proves that a failure marked with the thread it came from is reported as that thread and not as the thread that caught it, and that a nearer thread's own mark still wins; the review removed that branch and only a slow test caught it."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

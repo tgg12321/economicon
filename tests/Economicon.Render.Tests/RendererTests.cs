@@ -93,6 +93,34 @@ public class RendererTests
         Assert.That(Pixels.CountOtherThan(pixels, 32, 64, 128, 255), Is.Zero);
     }
 
+    // A frame's fence is SDL's own way of knowing the frame is over: its Direct3D 12 backend reads the fence
+    // of every submitted command buffer when the next one is submitted, and a fence this renderer has already
+    // released has gone back to SDL's pool, where the next submission resets it to unsignalled. SDL then
+    // never recognises that frame as finished, keeps its command buffer and everything it drew with, and a
+    // driver that keeps its pictures in main memory runs out of it (progress.md, T11). So a finished frame's
+    // fence is kept until the submission after it.
+    [Test]
+    public void EndFrame_AfterTheFramesBeforeItFinished_ReleasesTheirFencesOnlyWithItsOwnSubmission()
+    {
+        using var target = _renderer.CreateOffscreenTarget(OddWidth, OddHeight);
+        for (var frame = 0; frame < RendererSettings.DefaultFramesInFlight + 1; frame++)
+        {
+            _renderer.BeginFrame(target, new Rgba(0, 0, 0, 255), clears: 1);
+            _renderer.EndFrame();
+        }
+
+        _renderer.WaitForSubmittedFrames();
+        var held = _renderer.HeldFinishedFences;
+        _renderer.BeginFrame(target, new Rgba(0, 0, 0, 255), clears: 1);
+        _renderer.EndFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.GreaterThan(0), "a finished frame's fence is held for the next submission");
+            Assert.That(_renderer.HeldFinishedFences, Is.Zero, "the next submission releases what was held");
+        });
+    }
+
     [Test]
     [Category("Slow")]
     public void EndFrame_OfA2560By1440TargetThatOnlyClears_ReadsBackTheClearColourInEveryPixel()
@@ -365,6 +393,27 @@ public class RendererTests
         Assert.That(
             rows.Select(row => Span(row, "passBeginMilliseconds") + Span(row, "passDrawMilliseconds")),
             Is.All.LessThanOrEqualTo(rows.Max(row => Span(row, "passMilliseconds")) + 0.001));
+    }
+
+    // A pass nothing was drawn into would load and store the whole target, and clear the scene's depth, for a
+    // picture that stays as it was: the frame leaves it out, so the time spent beginning passes is exactly none.
+    [Test]
+    public void Frame_WithNothingDrawnInIt_BeginsNoPass()
+    {
+        const int Frames = 4;
+        using var renderer = new Renderer(_app, new RendererSettings(2, SpritesPerFrame, RendererSettings.DefaultUploadBytesPerFrame), _log);
+        var fences = new FenceTrace(Frames);
+        renderer.Fences = fences;
+        using var target = renderer.CreateOffscreenTarget(160, 90);
+        DrainEveryFrame(renderer, target, Frames);
+
+        using var json = JsonDocument.Parse(fences.ToJson());
+        var rows = json.RootElement.GetProperty("frames").EnumerateArray().ToArray();
+
+        Assert.That(rows.Select(row => row.GetProperty("passBeginMilliseconds").GetDouble()), Is.All.Zero);
+        var pixels = new byte[160 * 90 * OffscreenTarget.BytesPerPixel];
+        target.ReadPixels(pixels);
+        Assert.That(Pixels.CountOtherThan(pixels, 32, 64, Frames - 1, 255), Is.Zero, "pixels the clear did not leave");
     }
 
     // Which SDL calls inside the draws spend the pass: binding the sprite pipeline and its uniforms, or the
