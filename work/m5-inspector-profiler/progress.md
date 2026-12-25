@@ -1325,3 +1325,145 @@ engine needing repair. The gate before the task started was `GREEN in 340.9s`.
 - The game's gate takes no `-p:` arguments, so a shared property can only be exercised from the environment or
   by a direct `dotnet build`. If more of these properties appear, a `-Properties` pass-through on
   `scripts/check.ps1` would be worth one line.
+
+## Adversary round 2 (2026-12-25): SHIP, every round 1 fix confirmed
+
+Reviewed commit `80ccb08e`. Round 2 only confirms round 1's three items, each with a test that fails when the
+fix is reverted; it swept nothing new, as the workflow doc's *Review once per goal* requires.
+
+**Verdict:** SHIP. No findings. The reviewer's own fast gate in its own worktree was `GREEN in 366.6s`
+(build 134.0s, fast tests 224.1s, guard scan 8.4s) with the same thirteen notes round 1 had already cleared and
+no new ones. It did not re-run the slow tests, because the three fixes touch `src/Economicon.DevTools`,
+`src/Economicon.Core` and two test projects, none of whose slow tests changed; it ran the changed fast fixtures
+directly instead (`ClicksWhileThePlotsPollTests` 7/7, `MetricSamplerTests` 63/63, the two 32-plot click probes
+three runs each).
+
+### Item 1, the dropped click (round 1 finding 1): confirmed
+
+T11's commit `e89276c7` carries five separate fixes. The reviewer reverted each one alone and ran
+`dotnet test tests/Economicon.DevTools.Tests --filter ClicksWhileThePlotsPoll` (green baseline: 7 of 7).
+Exactly one test goes red per revert, and it is the one named for that fix:
+
+| Reverted | Test that failed |
+|----------|------------------|
+| the `if (_queries.Waiting) { return; }` guard in `Inspector.AskWhatWasClicked` | `AClickOnTheInspector_WithAQueryStillInFlight_WaitsForTheChannelRatherThanBeingTurnedAway` |
+| the same guard in `ProfilerPanel.AskWhatWasClicked` | `AClickOnTheProfiler_WithAQueryStillInFlight_WaitsForTheChannelRatherThanBeingTurnedAway` |
+| `Refusal = null;` on a successful read in `StateQueries.ReadWhatTheRunAnswered` | `AnAnswerTheRunWrote_AfterAnAskTheBusyChannelTurnedAway_TakesThatRefusalWithIt` |
+| `\|\| _queries.Waiting` in `MetricPlots.ReadWhatTheRunAnswered` | `APlotsQueryStillInFlight_WithARefusalLeftOnTheChannel_IsKeptRatherThanGivenUp` |
+| `\|\| _queries.Waiting` in `ProfilerPanel.ReadWhatTheRunAnswered` | `TheProfilersQueryStillInFlight_WithARefusalLeftOnTheChannel_IsKeptRatherThanGivenUp` |
+
+Round 1's own probe shape (40 clicks with 32 plots polling) is now in the suite; on fixed code it passed three
+runs in a row, with no busy refusal among the answers and all 40 pages unique.
+
+Round 1's second defect, one tool reading another's refusal, is genuinely closed rather than masked: every
+refusal path in `StateQueries.ReadWhatTheRunAnswered` (`answer.Length > buffer`, `ArgumentException`,
+`InvalidOperationException`) sets `_asked = false` *before* setting `Refusal`, so `Waiting` is false for a
+tool's own genuine refusal and the new guards cannot swallow it - the "history shrank, ask for the first page
+again" path in `MetricPlots` still runs. The guard also cannot starve a click: `ToolsView.Plots`
+reads first and asks second, and the inspector asks ahead of the profiler and the plots, so a kept click goes
+out on the first frame after the in-flight plot answer lands. The `Inspector.cs` to `Inspector.Answers.cs`
+split is line-for-line the same code plus the guard.
+
+### Item 2, the untested merged greatest (round 1 finding 2): confirmed
+
+Re-applying round 1's exact mutation in `src/Economicon.Core/MergedValues.cs`
+(`_openGreatest = long.Max(_openGreatest, greatest);` to `_openGreatest = greatest;`) now fails:
+`EndTick_AsManySamplesAsALevelMergesAndFalling_KeepsTheGreatestOfTheSpanAndNotItsLastSample` expects
+`Greatest = 10` and gets `Greatest = 1` (`Failed: 1, Passed: 62, Total: 63`). The series really falls
+(`10, 9, 8, 7, 6, 5, 4, 3, 2, 1`), so the greatest is the first sample and a merge keeping the latest value is
+caught; it is not green for an unrelated reason. A second test covers the same bug through the drawn plot.
+
+### Item 3, `tradegame-game`'s gate (the risk that became T13): confirmed, and not vacuous
+
+The reviewer reproduced the load-bearing spot check against the game checkout with `EngineRoot` pointed at its
+own worktree of the same HEAD: `-getProperty:EconomiconZones -getProperty:DefineConstants` answers `true` and
+`;ECONOMICON_ZONES;TRACE;RELEASE` at the default, `false` and `TRACE;RELEASE` with `-p:EconomiconZones=false`
+- exactly what the T13 entry records, so the new property really reaches a game's own compilation and the two
+modes really differ. `git diff main --stat -- scripts/ quality/ .editorconfig Directory.Build.* global.json`
+lists `quality/Economicon.props` alone (12 added lines), so the gate script the game forwards to is `main`'s
+and the engine that matters is the one `EngineRoot` names. The game repo stayed clean at `ea0ed96`, before and
+after, and the reviewer committed nothing there.
+
+### Also checked
+
+status.md holds the three lines and nothing else and breaks no owner-text rule; progress.md records round 1 in
+full; plan.json has T11 to T13 passing and T10 blocked on the owner's pause, which goal.md's *Performance*
+section puts out of scope until he lifts it. Nothing between `ecaf726b` and HEAD weakens a check: no test
+removed, skipped or loosened, no suppression, no budget raised, no baseline re-recorded, and the gate's note
+list is still the same thirteen. `EveryToolOpenAllocationTests`'s per-answer allocation budget is unchanged;
+its only change is clicking *after* the plots are added, the stricter order the acceptance asked for.
+
+### Non-blocking notes the reviewer left, and the risks it named
+
+- The two 40-click race tests are machine-dependent: on this PC they stayed green even on the broken code, so
+  the five held-answer tests are what actually pin the mechanism. The T11 decision record says so plainly.
+  Follow-up: were those five ever deleted, the regression could return unnoticed on this machine.
+- The reviewer's fast-test stage reported other programs using 85% of this PC, so the 3s fast-test limit was
+  not judged in its run either. Green regardless.
+- T13's game-repo gate runs are recorded rather than cheaply reproducible: round 2 re-ran the property
+  evaluation, not `check.ps1 -Full` in the game repo, so the recorded md5 equality of the copied
+  `Economicon.Core.dll` is taken on the T13 entry's word.
+- T10's timings on the owner's PC stay unmeasured under his own pause, so the goal's numbers for the inspector,
+  the plots and the profiler view on his machine are still unproven. The summary lists them as open with their
+  command and budget, which is what goal.md's *Performance* section asks for.
+
+### The full gate here, and the one red run
+
+The goal changes what the card draws, so `check.ps1 -Full` ran in this worktree at HEAD. The first attempt was
+started while the reviewer's own full build was running in a sibling worktree, and came back
+`RED in 2,178.1s`: five failures, every one an `OneTimeSetUp` in `tests/Economicon.Quality.Tests` whose nested
+`dotnet build src/Economicon.Cli --configuration Release` was stopped at its 6-minute timeout
+(`EconsReleaseBuild_HasNoPathThatWouldCrowdTheWindowsLimit`,
+`EconsReleaseBuild_CarriesTheNativeBuildOfEveryDesktopSystem`,
+`EconsReleaseBuild_CarriesNoNativeBuildForAPhoneOrATablet`, and two pass-baseline setups). No assertion
+failed; the build stage alone took 518.6s against round 1's whole-gate 1,021.2s.
+
+It was re-run twice with nothing else competing. The second run built in 20.2s (against 518.6s) and came back
+`RED in 1,379.1s` on a different test and this time on a real assertion:
+`TimeControlsOnTheFrameThreadTests.HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget`,
+longest frame 103.1 ms against a 13.9 ms budget. The third run was `GREEN in 1,179.4s`, and the test passes 3
+of 3 in isolation in Release. What that test is, and why it failed, is the entry below.
+
+## 2026-12-25, finish: the branch is 149 commits behind main, and that is what the red gate was
+
+**What the red gate was.** The failing test is not this goal's: it came in with
+`goal/m5-devtools-console` through the merge commit `6fbc9f58` ("the developer tools are in this branch",
+the orchestrator note above), and this goal's own commits never touch it or the time controls - T11's commit
+`e89276c7` does not touch `src/Economicon.DevTools/DevelopmentTools.cs`, and that file holds no reference to
+`StateQueries`, `_queries` or `Waiting`, so the new channel guard is not in the path the test measures. Every
+fixture in `tests/Economicon.DevTools.Tests` is `[NonParallelizable]`, so nothing in that assembly competes
+with it; the gate's other test projects do, and `tests/Economicon.Quality.Tests` spawns whole Release
+`dotnet build` subprocesses while it runs.
+
+**Main has already fixed it.** `origin/main`'s tip, `2bc193b4` ("test: tell a stalled machine from a slow
+engine in two timing tests", the owner's merged pull request #107), rewrites exactly this test. Main holds the
+**middling** frame of 20 pairs of clicks to the budget and retries up to five rounds, with the comment "A
+machine other programs share holds a frame back now and then, whatever this code does, so it is the middling
+frame that is held to the budget, in the quietest round." The version this branch carries holds the
+**longest** frame of one round to the same budget. That is strictly the more load-sensitive of the two, and
+`goal/m5-devtools-console` merged to main as #95 before #107 made it tolerant, so this branch is carrying a
+pre-fix variant that its own merge resurrected.
+
+**The branch is 149 commits behind `origin/main` and 45 ahead.** Its last merge of main was `8034a2a4`, before
+#107 landed. Merging `origin/main` brings main's own tolerant version of the test back and is what the workflow
+doc tells a session to do; it is not a loosened check, since it is the owner's own merged version.
+
+**Why the merge was not done in this session.** `git merge --no-commit --no-ff origin/main` leaves three
+conflicts: `src/Economicon.UI/PublicAPI.Unshipped.txt` and `src/Economicon.DevTools/PublicAPI.Unshipped.txt`,
+both mechanical (the union of two API lists), and one real one in
+`src/Economicon.Render/Renderer.Frames.cs:300`. There main adds an early skip for a pass that draws nothing
+(`if (!_sprites.Draws((RenderPass)pass)) { passes[pass] = new PassReport(..., 0, 0, 0); continue; }`) and takes
+its `before` clock reading inside the loop, while this goal's T7 hoisted `before` above the loop so that the
+reading which ends one pass starts the next. The two can be reconciled - with a `continue`, `before` still
+holds the previous drawn pass's `ended`, so the chaining stays valid - but it changes which pass the cost of
+testing a skipped pass is attributed to, which is a frame-timing judgement in code this goal itself changed,
+and the renderer is what the card draws, so it needs the full gate again. The `finish-goal` skill says a review
+session that also builds outgrows its context, so the merge was aborted (`git merge --abort`, the worktree
+clean at `80ccb08e`) and left as T14.
+
+**Where the goal stands.** The fast gate is `GREEN in 775.7s` at `80ccb08e`, the full gate `GREEN in 1,179.4s`
+at the same commit, and adversary round 2 is SHIP with no findings. The goal's work is done; what is left is
+bringing the branch up to main so a pull request can be created at all - with three conflicts, GitHub cannot
+build a merge commit, so CI, which runs on `pull_request`, would never start. No pull request was opened for
+that reason.
+

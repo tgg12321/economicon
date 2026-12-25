@@ -205,6 +205,21 @@
       "depends": [],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "Bring the branch up to origin/main so a pull request can be built and CI can run",
+      "acceptance": [
+        "origin/main is merged into goal/m5-inspector-profiler. The three conflicts are resolved: the two PublicAPI.Unshipped.txt files as the union of both lists, and src/Economicon.Render/Renderer.Frames.cs keeping both main's skip of a pass that draws nothing and T7's hoisted clock reading, with a comment saying which pass the cost of testing a skipped pass falls to.",
+        "The frame pass timing still means what T7's decision record says: a test pins the times a frame reports when a pass draws nothing, and it fails when the skip is reverted.",
+        "The branch carries main's own version of TimeControlsOnTheFrameThreadTests (2bc193b4, the middling frame over up to five rounds), not the longest-frame variant the devtools merge brought in.",
+        "pwsh -NoProfile -File scripts/check.ps1 -Full is green on the merged branch (the renderer is what the card draws), and the worktree is clean."
+      ],
+      "depends": [
+        "T13"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
