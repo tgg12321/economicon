@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 IdleGame.Presentation.GameReadings
 IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool
 IdleGame.Presentation.GameReadings.BoughtUpgrades.get -> int
@@ -346,3 +346,14 @@ IdleGame.Presentation.GameScreens.ReportAClickOn(string! id, long atMilliseconds
 IdleGame.Presentation.GameScreens.PressWhatWasClicked() -> bool
 IdleGame.Presentation.GameReadings.SavesWith(System.Action! askForASave) -> void
 IdleGame.Presentation.GameReadings.SaveGame() -> void
+IdleGame.Presentation.PlayerChoices
+IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowMode() -> Economicon.Platform.SettingEffect
+IdleGame.Presentation.PlayerChoices.ChooseTheNextWindowSize() -> Economicon.Platform.SettingEffect
+IdleGame.Presentation.PlayerChoices.Engine.get -> Economicon.Platform.EngineSettings!
+IdleGame.Presentation.PlayerChoices.PlayerChoices(Economicon.Platform.PlayerSettings! settings) -> void
+IdleGame.Presentation.PlayerChoices.ScaleTheInterface(long percent) -> Economicon.Platform.SettingEffect?
+IdleGame.Presentation.PlayerChoices.WindowModeInForce.get -> string!
+IdleGame.Presentation.PlayerChoices.WindowSize.get -> (int Width, int Height)
+IdleGame.Presentation.PlayerChoices.WindowSizeInForce.get -> string!
+static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Economicon.Core.NamespacedId
+static IdleGame.Presentation.PlayerChoices.WindowSizes.get -> System.Collections.Immutable.ImmutableArray<string!>
