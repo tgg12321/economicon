@@ -139,3 +139,7 @@ static Economicon.Host.SoundFrame.operator !=(Economicon.Host.SoundFrame left, E
 static Economicon.Host.SoundFrame.operator ==(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
 ~override Economicon.Host.SoundFrame.Equals(object obj) -> bool
 ~override Economicon.Host.SoundFrame.ToString() -> string
+Economicon.Host.CopyTheState
+Economicon.Host.GameHost.QueueStateCopy(Economicon.Host.CopyTheState! copy) -> void
+Economicon.Host.GameHost.TryReadStateCopy(out Economicon.Reports.StateOfTheMoment copied) -> bool
+virtual Economicon.Host.CopyTheState.Invoke(long tick) -> Economicon.Reports.StateOfTheMoment

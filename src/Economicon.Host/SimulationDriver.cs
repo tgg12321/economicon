@@ -317,6 +317,7 @@ internal sealed partial class SimulationDriver : IDisposable
 
                 ApplyPending(ref rate, ref start);
                 AnswerStateHash();
+                AnswerStateCopy();
 
                 // Counted once everything the client had queued when this pass began has been answered, so
                 // a client that is waiting can tell a simulation which passed its request by from one that
