@@ -1235,3 +1235,29 @@ Parked as Q1 so the owner can say how the runs are started.
   session's first gate run (measured 100.2 ms against a 50 ms sleep allowed +/- 50 ms) while other programs
   held 75% of this PC, and passed on its own immediately after. It is a wall-clock test with no room for a
   busy machine, which the workflow doc rules out; widening it is not this task's to do.
+
+## 2026-12-25: main merged in, and the four pictures did not move
+
+`origin/main` at `a5da2b55` is merged (`8854915d`). What the five conflicts came to:
+
+- **`SampleSceneRun.cs`**: main's composition (crash guard, crash on purpose, sound, `TheClockFor`) over this
+  branch's shared files. Main's `SceneLoadingThread` and this branch's `GlyphWorkThread` are the same class, so
+  only `samples/Shared/GlyphWorkThread.cs` stays. `TheClockFor` gives a controlled run the clock too, so it
+  still stops at its named tick.
+- **`PublicAPI.Unshipped.txt`** of the UI: main's file with this branch's 25 lines added and its two replaced
+  `UiFrameReport` lines gone; the analyzer accepts it as it is.
+- **The two gate filters and `PresentationArchitectureTests`**: both sides' entries.
+
+The sample screen's program needed nothing new: its pack holds no sound, bus or crash report, so it registers
+no audio def type.
+
+**The four captures match** the sha256 values listed under T7 above, all four cases, taken twice each at
+`f9b0d216` with `.github/sample-screen-capture.ps1` and a Release build on the same PC.
+
+- *`CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock` was rewritten*
+  (`f9b0d216`), because a busy PC could fail it (the follow-up noted under T7). Each reading is now bracketed by
+  two of the real clock. Seen red with the clock standing still (0 ms), still stepping (1 s) and running a
+  tenth too fast (57 ms against at most 53.6 ms).
+
+**Evidence.** Release, slow tests included: the quality project's sample and crash tests 190/190,
+`SampleScene.Control.Tests` 9/9, `SampleScene.Run.Tests` 63/63, `SampleScreen.Run.Tests` 96/96.
