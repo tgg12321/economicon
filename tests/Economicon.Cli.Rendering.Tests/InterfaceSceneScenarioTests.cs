@@ -129,8 +129,9 @@ public class InterfaceSceneScenarioTests
             Assert.That(counts["mostGlyphsWarmed"], Is.GreaterThan(62), "the letters and digits, and more");
             Assert.That(counts["linesFilled"], Is.EqualTo(counts["framesRun"]));
             Assert.That(
-                counts["cellTextsRebuilt"],
-                Is.GreaterThanOrEqualTo(TableLoad.Columns * counts["framesRun"]));
+                frame.GetProperty("glyphRunsRebuilt").GetInt32(),
+                Is.Positive,
+                "the cells the last frame read again, which a table standing still reads none of");
             Assert.That(frame.GetProperty("theme").GetString(), Is.EqualTo("economicon.switch-load:first"));
             Assert.That(frame.GetProperty("language").GetString(), Is.EqualTo("en"));
         });

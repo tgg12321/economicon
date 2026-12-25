@@ -211,11 +211,11 @@ internal sealed partial class ThemeSwitchLoad : IDisposable
             return false;
         }
 
+        CountTheSwitchDrawn(_drawnWith, set);
         _drawnWith = set;
         _load.Tree.Restyle(set.Theme);
         _font = set.Art.FontOf(_load.Tree.StyleNumberOf(_line));
         _linesFilled += _bound.Reword();
-        CountTheSwitchDrawn();
         return true;
     }
 

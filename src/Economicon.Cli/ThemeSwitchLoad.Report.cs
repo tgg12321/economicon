@@ -12,6 +12,7 @@ internal sealed partial class ThemeSwitchLoad
 {
     private int _switchesStarted;
     private int _switchesDrawn;
+    private int _switchesLeavingALookOrLanguage;
     private int _mostFramesASwitchTook;
     private int _mostGlyphsWarmed;
     private int _atlasRefills;
@@ -77,9 +78,10 @@ internal sealed partial class ThemeSwitchLoad
 
     /// <summary>
     /// What broke a promise the goal makes about switching that no time shows
-    /// (work/m5-themes-text/goal.md, <c>Performance</c>): every switch reached the screen, no load ran on the
-    /// frame thread, no frame drew with glyphs missing, and a frame that neither started a switch nor put one
-    /// in use allocated nothing, its text read by ID among the rest.
+    /// (work/m5-themes-text/goal.md, <c>Performance</c>): every switch reached the screen
+    /// and changed both the look and the language, no load ran on the frame thread, no frame drew with glyphs
+    /// missing, and a frame that neither started a switch nor put one in use allocated nothing, its text read
+    /// by ID among the rest.
     /// </summary>
     internal IReadOnlyList<string> Faults()
     {
@@ -87,6 +89,9 @@ internal sealed partial class ThemeSwitchLoad
         AddIf(
             _switchesDrawn == 0 || _switchesDrawn < _switches,
             $"{_switchesDrawn} of {_switches} switches reached the screen; the last is {_switching.State}");
+        AddIf(
+            _switchesLeavingALookOrLanguage > 0,
+            $"{_switchesLeavingALookOrLanguage} switches left the look or the language as it was");
         AddIf(_loadsOnTheFrameThread > 0, $"{_loadsOnTheFrameThread} loads ran on the frame thread");
         AddIf(_framesMissingGlyphs > 0, $"{_framesMissingGlyphs} frames drew with glyphs missing");
         AddIf(_atlasRefills > 0, $"switching refilled the atlas {_atlasRefills} times");
@@ -118,9 +123,16 @@ internal sealed partial class ThemeSwitchLoad
         return set;
     }
 
-    private void CountTheSwitchDrawn()
+    private void CountTheSwitchDrawn(PresentationSet? before, PresentationSet now)
     {
         _switchesDrawn++;
+        if (before is not null
+            && (before.Theme.Theme == now.Theme.Theme
+                || string.Equals(before.Language, now.Language, StringComparison.Ordinal)))
+        {
+            _switchesLeavingALookOrLanguage++;
+        }
+
         _mostFramesASwitchTook = Math.Max(_mostFramesASwitchTook, _switching.FramesTaken);
         _mostGlyphsWarmed = Math.Max(_mostGlyphsWarmed, _switching.GlyphsWarmed);
         _atlasRefills += _switching.Refills;
@@ -143,6 +155,7 @@ internal sealed partial class ThemeSwitchLoad
     private void ForgetTheSetupFrames()
     {
         _switchesDrawn = 0;
+        _switchesLeavingALookOrLanguage = 0;
         _mostFramesASwitchTook = 0;
         _mostGlyphsWarmed = 0;
         _atlasRefills = 0;
