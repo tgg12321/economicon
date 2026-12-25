@@ -1274,5 +1274,5 @@ artifact, already downloaded; the capture times are in the reports and in the ru
   Mac is free; the orchestrator puts it beside the others. Until then T7 stays open with only that left.
 - **For the deliberate move**, push a throwaway branch `try/m5-sample-screen-moved` holding it and say so in questions.md;
   the orchestrator starts the run and records its number here.
-- **T10 no longer waits for T8** (its acceptance names nothing of the mod's), so work T10 while a picture is missing. T8's
-  mod, validation and tree tests need no hosted picture either.
+- **The order of the tasks stays as planned.** While only the Mac's picture is missing, set T7's `blocked_by` to say so; the
+  orchestrator clears it when the picture is here.

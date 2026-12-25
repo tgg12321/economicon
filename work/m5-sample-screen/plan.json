@@ -154,8 +154,7 @@
         "The NativeAOT job publishes and runs it with warnings as errors and no pipe after the command, and a test over the workflow proves those steps are there."
       ],
       "depends": [
-        "T6",
-        "T11"
+        "T8"
       ],
       "passes": false,
       "blocked_by": null
