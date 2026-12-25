@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Xml.Linq;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -125,9 +126,26 @@ public class GamePublicApiTests
         Assert.That(build.Output, Does.Contain(Inaccessible));
     }
 
+    /// <summary>
+    /// The sources a project compiles from outside its own folder, read from the project file: the control
+    /// wiring a program serving a game host links file by file rather than referencing as an assembly
+    /// (src/DrivenHost/DrivenTicks.cs says why). They are read from the project rather than listed here, so a
+    /// program that links one more shared file is compiled here too without this test being changed.
+    /// </summary>
+    private static IEnumerable<string> TheSourcesLinkedFromOutsideTheFolder(string sources)
+    {
+        var project = Directory.EnumerateFiles(sources, "*.csproj").Single();
+        var ownFolder = sources + Path.DirectorySeparatorChar;
+        return XDocument.Load(project).Descendants("Compile")
+            .Select(linked => Path.GetFullPath(Path.Combine(sources, linked.Attribute("Include")!.Value)))
+            .Where(file => !file.StartsWith(ownFolder, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+    }
+
     // The game as its own project: its committed sources compiled against the engine assemblies the gate built
-    // beside these tests, under an assembly name the engine grants no internals to. A fixture build never
-    // builds into src/, which is why the engine arrives as built files rather than project references
+    // beside these tests, under an assembly name the engine grants no internals to, and beside them whatever
+    // the project links from outside its own folder, exactly as that project compiles it. A fixture build
+    // never builds into src/, which is why the engine arrives as built files rather than project references
     // (FixtureProject). A drawing side names no tier and is given the wider set of assemblies a frame is
     // drawn through, less the one its own sources build, which it would otherwise hold twice.
     private static string WriteTheGame(ScratchFolder folder, string sources, string? probe, string? simTier = "L")
@@ -146,6 +164,10 @@ public class GamePublicApiTests
             assemblies.Select(assembly =>
                 $"""    <Reference Include="{assembly}" HintPath="{Path.Combine(AppContext.BaseDirectory, assembly + ".dll")}" />"""));
         var tier = simTier is null ? "" : $"<EconomiconSimTier>{simTier}</EconomiconSimTier>";
+        var linked = string.Join(
+            Environment.NewLine,
+            TheSourcesLinkedFromOutsideTheFolder(sources).Select(file =>
+                $"""    <Compile Include="{file.Replace('\\', '/')}" Link="{Path.GetFileName(file)}" />"""));
 
         return folder.Write("GameOutsideTheSolution.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk">
@@ -155,6 +177,7 @@ public class GamePublicApiTests
               </PropertyGroup>
               <ItemGroup>
                 <Compile Include="{sources.Replace('\\', '/')}/*.cs" />
+            {linked}
             {references}
               </ItemGroup>
             </Project>
@@ -170,11 +193,13 @@ public class GamePublicApiTests
 
     // What a game's drawing side and its program compile against on top of those: the host that owns the
     // window and the frame, the renderer and the window system under it, the session and the network the sim
-    // is advanced through, the interface library, and the game's own two assemblies.
+    // is advanced through, the store a game is saved to and loaded from, the reports a run leaves behind
+    // (the host's own signatures name its crash guard), the interface library, and the game's own two
+    // assemblies.
     private static readonly string[] TheAssembliesAGamesDrawingSideCompilesAgainst =
     [
         .. TheEngineAssembliesAGameCompilesAgainst,
         "Economicon.Host", "Economicon.Render", "Economicon.Platform", "Economicon.Session", "Economicon.Net",
-        "Economicon.UI", "IdleGame", "IdleGame.Presentation",
+        "Economicon.Persistence", "Economicon.Reports", "Economicon.UI", "IdleGame", "IdleGame.Presentation",
     ];
 }
