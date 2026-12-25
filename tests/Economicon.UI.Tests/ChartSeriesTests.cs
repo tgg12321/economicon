@@ -158,6 +158,21 @@ internal sealed class ChartSeriesTests
         });
     }
 
+    // A mod's history may hold an average of nothing at all: drawn, it would be a dip that never happened.
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void Fill_AHistoryHoldingAValueThatIsNoNumber_ThrowsNamingItsTickAndKeepsWhatWasThere(double value)
+    {
+        var series = new ChartSeries(8, PlotColumns);
+        series.Fill([new ChartPoint(1, 10), new ChartPoint(4, 40)]);
+
+        Assert.That(
+            () => series.Fill([new ChartPoint(5, 50), new ChartPoint(7, value), new ChartPoint(9, 60)]),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Message.Contains("tick 7"));
+        Assert.That(series.PointsHeld, Is.EqualTo(2));
+    }
+
     [Test]
     public void Append_AfterAFill_CarriesOnFromTheNewestPointFilled()
     {

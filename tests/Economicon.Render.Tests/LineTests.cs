@@ -527,6 +527,26 @@ public class LineTests
         }
     }
 
+    // A caller that catches the refusal and draws on gets none of the line rather than the part that fitted.
+    [Test]
+    public void DrawLine_PastTheFramesOwnLimit_LeavesTheLineOutWholeAndDrawsTheNext()
+    {
+        var tooMany = new Vector2[SegmentsPerFrame + 2];
+        for (var point = 0; point < tooMany.Length; point++)
+        {
+            tooMany[point] = new Vector2(40 + (point % 2), 40 + (point % 3));
+        }
+
+        Draw(frame =>
+        {
+            Assert.That(
+                () => frame.DrawLine(RenderPass.Ui, tooMany, width: 2, Ink), Throws.InvalidOperationException);
+            frame.DrawLine(RenderPass.Ui, [new Vector2(8, 10), new Vector2(32, 10)], LogicalWidth, Ink);
+        });
+
+        AssertOnlyThisBlockIsInked(new PixelBlock(6, 8, 28, 4));
+    }
+
     // The points a line is drawn through and the width it is drawn at, as the interface would hand them over
     // at that display scale: logical units multiplied by the scale's exact ratio.
     private static Vector2 Scaled(int x, int y, int numerator, int denominator) =>

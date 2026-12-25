@@ -1319,3 +1319,13 @@ Tried and left out, because neither moved the row: stepping the reduction's slot
 Against the old build in alternation, five pairs on the PC other agents were using, medians in ms: old 3.753,
 3.422, 3.325, 3.276, 3.240; new 0.824, 0.823, 0.767, 0.765, 0.757. **3.33 to 0.77 against 1**, 0 bytes. The quiet-PC
 number is still to be taken, so T10 stays open.
+
+## 2026-12-25 - Review of the drawing speedups: one fault fixed
+An independent review drew the same random frames with the old and the new build: every picture matched but two kinds.
+- **A history holding a value that is no number** was refused when its axis was made, and the cheaper range scan drew it as a dip that
+  never happened. `ChartSeries.Fill` now refuses it, as `Append` does, and names its tick (three cases, the series left as it was).
+- **A line past the frame's segment limit** is left out whole, where the old build kept the segments that fitted. The exception is
+  the same, so this stays; `IRenderer.DrawLine` says so and a test holds it.
+
+Follow-ups: when the sprite limit is reached inside a run of glyphs, `GlyphsDrawn` leaves out the part of the run that was drawn; the
+picture is right. A run with both an unregistered font and a bad size now names the size.
