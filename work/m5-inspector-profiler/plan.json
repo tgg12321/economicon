@@ -191,7 +191,7 @@
         "A plots test over a series whose older samples merged covers a falling series too, so the least and the greatest are checked at the ticks they belong to and not only for being present."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

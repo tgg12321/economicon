@@ -1211,3 +1211,59 @@ frame-bounded first version was green 1 run in 5 on broken code for exactly that
   out once ("The simulation answered no query in a thousand frames") on a run where other programs used 82%
   of this PC, and passed 3 of 3 immediately after and in the following whole gate. It bounds the wait in
   frames rather than in time, which is the same trap the decision above records; worth bounding in time.
+
+## 2026-12-25, T12: a merged point keeps the greatest of its whole span, and a test says so
+
+The reviewer's second finding: nothing was red when `MergedValues.Fold` kept the latest sample as the point's
+greatest instead of the greatest of the span. Two tests now fix it, and the hole turned out to be wider than
+the mutation itself.
+
+- `MetricSamplerTests.EndTick_AsManySamplesAsALevelMergesAndFalling_KeepsTheGreatestOfTheSpanAndNotItsLastSample`
+  samples ten values falling from 10 to 1 and fixes the whole point: first tick 1, last tick 10, least 1,
+  greatest 10, average 5. Every merged-point case before it ended on a sample at or above the rest of its
+  span (`[3, 9, 1, 4, 4, 4, 4, 4, 4, 13]`, or values counting up), so the latest sample *was* the greatest and
+  the mutation changed nothing. The symmetric mutation on least was already caught, since those streams do not
+  end on their least.
+- `PlotsTests.Plots_OfASeriesWhoseOlderSamplesHaveMerged_DrawItsLeastAndGreatestAtTheTicksOfTheirSpan`
+  (renamed from `...DrawTheLeastAndGreatestOfEveryMergedPoint`, which named what it did not check) now pins the
+  merged point the plot draws as exactly `(0, 1)` and `(9, 5)`: the least at the tick the span opened on and
+  the greatest of that whole span at the tick it closed on, instead of asking whether 1 and 5 appear anywhere
+  among the points.
+
+**The wider hole.** The old test added the plot *before* the ticks ran, so the plot followed the samples as
+they arrived and ended up holding every tick: `(0,1) (1,2) (2,3) ... (25,1)`, 26 raw points and not one merged
+point. `AppendIfNewer` then dropped the merged point of ticks 0 to 9 when it finally reached the history,
+because the plot already held ticks 0 to 9 one by one. Its "reaches back past the samples the ring still
+holds" assertion passed on those raw points, so the merged drawing the test is named for was never exercised.
+The test now runs the ticks first and adds the plot afterwards, which is a developer opening the tools on a
+run already going; the plot then reads `(0,1) (9,5) (18,4) (19,5) ... (25,1)` - the merged point of ticks 0 to
+9, then the eight samples the ring still holds, A4's skip of the merged point of ticks 10 to 19 visible in the
+gap.
+
+`CountingModule` now counts *down* over its five-tick cycle (`TicksOfTheCycle - tick % TicksOfTheCycle`)
+rather than up. A span of ten ticks is two whole cycles, so a rising cycle always closed on its greatest and
+no plots test could have caught the mutation whatever it asserted. Falling, the span closes on its least (1)
+while its greatest (5) is a sample only the merge kept. Chose this over shortening the cycle to four ticks (a
+span would then close mid-cycle): falling is what the acceptance asks for, and it reads as one plain rule.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 199.7s` (build, fast tests 185.6s, guard
+scan 7.4s), with `PlotsTests` 12 of 12 green. With `_openGreatest = long.Max(_openGreatest, greatest)` changed
+to `_openGreatest = greatest` in `src/Economicon.Core/MergedValues.cs`, the same gate is `RED in 377.1s` and
+exactly those two tests fail (`Expected: MergedSample { ... Greatest = 10 ... } But was: ... Greatest = 1`, and
+`Expected: (9, 5.0d) But was: (9, 1.0d)`); the mutation was then reverted. No new "Notes for review" line: the
+renamed plots test was itself added on this branch, so the guard scan sees no test removed against `main`.
+
+**What I looked at.** The points each plot actually holds, read off the chart series the tools draw through
+(the three point lists above). `econ serve scenarios/idle-mod.json` run to tick 600 answers
+`world:query --query metric/idle:coins` with `"total":1, "samples":[{"tick":599,"value":23317}]`: a served
+world's sampler is `TheLatestTickAlone` (`ScenarioRun.cs:24`), so no merged point exists there to look at and
+the tools' own host, which sizes its sampler for history, is where this behaviour is visible.
+
+**Follow-ups noticed.**
+- A plot that has followed a run from its start never draws a merged point: by the time the history offers
+  one, the plot already holds every tick of its span and `AppendIfNewer` skips it. Harmless while the plot
+  holds the finer points, but a plot left open for hours keeps raw points the series itself has long merged
+  away, so its oldest end is finer than the sampler's and cannot be rebuilt after a restart.
+- `econ serve` keeps one sample per series, so an agent cannot see a merged point through the CLI at all. The
+  control API answers merged points (its own tests do), but no scenario setting asks the served world for a
+  sampler with history.
