@@ -172,10 +172,13 @@ public partial class GameHostTests
         using var white = WhiteTexture(host);
         host.OpenView(Panel, frame => Fill(frame, white, Red));
         var shown = host.NextFrame(Window).SubmittedFrame;
-        var written = new ManualResetEventSlim();
         host.TryCaptureView(
-            Panel, 4, 4, Backdrop, Path.Combine(_pictures, "view.png"), _ => written.Set(), out var captured, out _);
-        Assert.That(written.Wait(5000), Is.True, "the view capture was written");
+            Panel, 4, 4, Backdrop, Path.Combine(_pictures, "view.png"), _ => { }, out var captured, out _);
+
+        // Not the capture's own word: it tells its caller while it still holds its slot, so a frame captured
+        // on that word is refused for a capture in flight. The host says when its pictures are done with
+        // (progress.md, T18).
+        host.WaitForEveryPicture();
 
         var taken = host.TryCaptureFrame(Path.Combine(_pictures, "frame.png"), _ => { }, out var frame);
 

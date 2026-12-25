@@ -578,16 +578,24 @@ public class FrameReportTests
         using var target = renderer.CreateOffscreenTarget(OverdrawnSide, OverdrawnSide);
         OverdrawnFrame(target, renderer);
 
+        var beforeTheSecond = Stopwatch.GetTimestamp();
         var second = OverdrawnFrame(target, renderer);
+        var wholeFrame = Stopwatch.GetElapsedTime(beforeTheSecond);
         var waited = second.WaitedForAFrameInFlight;
         var cpu = second.CpuTimeToSubmit;
 
         TestContext.Out.WriteLine(
-            $"waited {waited.TotalMilliseconds:F3} ms for the frame in flight, CPU to submit {cpu.TotalMilliseconds:F3} ms");
+            $"waited {waited.TotalMilliseconds:F3} ms for the frame in flight, CPU to submit {cpu.TotalMilliseconds:F3} ms, the whole frame {wholeFrame.TotalMilliseconds:F3} ms");
         Assert.Multiple(() =>
         {
             Assert.That(waited, Is.GreaterThan(TimeSpan.Zero));
-            Assert.That(cpu, Is.LessThan(waited));
+
+            // The wait and the CPU time to submit are two parts of the one frame and not the same part twice,
+            // so together they fit in the span this test drove the frame in. A CPU time that still held the
+            // wait would be nearly the whole span by itself and the two would not fit. Which of the two is the
+            // larger is the machine's business and not the renderer's: on a busy PC the recording of 300
+            // overdraws has run longer than the wait (progress.md, T18).
+            Assert.That(waited + cpu, Is.LessThanOrEqualTo(wholeFrame));
         });
     }
 
