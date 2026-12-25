@@ -1,3 +1,3 @@
-**Now:** The slower checks are green again; the game is ready for its review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-25T07:32:00Z
+**Updated:** 2026-12-25T08:05:00Z

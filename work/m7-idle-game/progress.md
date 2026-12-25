@@ -1361,3 +1361,30 @@ explain.
   glob `TheIdleGamesDrawingFolders` uses. `SampleScene.Run` links four of the same shared sources and reaches
   `Economicon.Persistence`, so it would compile under the fixture as it now stands; widening the glob to
   every drawing side under `samples` is a change of its own.
+
+## 2026-12-25 - Finish session: the gate's load flake again, then green
+
+The first fast gate of this session came back `RED in 198.3s` with seven cases of
+`Economicon.Cli.Rendering.Tests` failing, while other programs used over 80% of the PC. The first failure is
+the engine's own glyph upload starving:
+`The interface scene's glyphs never all reached its atlas: 256 still pending after 64 frames`
+(`src/Economicon.Cli/UiScene.cs` `FillTheAtlas`, reached from `TypingLoad`). Its scene is then disposed with
+pixels still in flight (`Texture.Dispose`: "still being carried to the GPU"), the `App` it owns is left alive,
+and every fixture after it in that process fails with "SDL is already running in this process". That cascade
+is the shape T11's entry recorded for `IdleGame.Rendering.Tests`; this is the same failure in the engine's CLI
+scenes.
+
+**Not this goal's code, and intermittent.** `TypingLoadTests` alone: 7 of 7 green in 122 ms. The whole
+project alone: 84 of 84 green in 74 s - the failing run of the same 84 cases took 48 s, so the scenes were
+being starved, not doing more work. `git diff main...HEAD -- src/Economicon.Cli src/Economicon.Render
+src/Economicon.Platform` touches only `ServedWorld.Settings.cs`, `SettingsCommand.cs` and
+`EngineSettings.cs` (T8's settings), none of them on the glyph or texture path, and the full gate ran every
+one of these cases green on this same commit earlier today (`GREEN in 1,506.0s`, T11's entry). The same
+commit then reran `GREEN in 177.4s` (build 15.6s, fast tests 149.9s, guard scan 11.8s), the gate itself
+noting "other programs used 83% of this PC during the tests".
+
+This is the eighth gate run on this branch that failed only because the owner's PC was busy, and the second
+shape to leave a whole test project in cascade. None is this goal's code and none is mine to loosen; it
+belongs on the owner's list with the rest. A fixture that owns the `App` (or a `[OneTimeTearDown]` that
+disposes it even when setup threw) would stop one starved scene from failing a dozen unrelated cases - a
+follow-up for the engine, not for this goal.
