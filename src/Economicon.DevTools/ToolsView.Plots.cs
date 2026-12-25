@@ -59,6 +59,10 @@ internal sealed partial class ToolsView
         {
             _plots.ReadWhatTheRunAnswered();
         }
+        else if (_profiler.Waiting)
+        {
+            _ = _profiler.ReadWhatTheRunAnswered();
+        }
         else
         {
             _ = _inspector.ReadWhatTheRunAnswered();
@@ -66,10 +70,15 @@ internal sealed partial class ToolsView
 
         // Asked after the answer is read and before the values are written, so that a click refused on the
         // spot - a text that names no state, a game that answers none - says why on this frame and not the
-        // next one.
+        // next one. A developer's click goes before a plot's poll, and the inspector's before the
+        // profiler's, so neither tool loses a click to the other being answered.
         if (_inspector.WantsAnAnswer)
         {
             _inspector.AskWhatWasClicked();
+        }
+        else if (_profiler.WantsAnAnswer)
+        {
+            _profiler.AskWhatWasClicked();
         }
         else
         {
@@ -77,6 +86,7 @@ internal sealed partial class ToolsView
         }
 
         this.ShowWhatTheInspectorMoved();
+        this.ShowWhatTheProfilerMoved();
         if (!_plots.Moved)
         {
             return;

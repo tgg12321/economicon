@@ -68,6 +68,13 @@ public sealed class StateQueries
     /// <summary>Whether a query has been queued and the run has not answered it yet.</summary>
     public bool Waiting => _asked;
 
+    /// <summary>
+    /// The frame report of the run these queries are of, which the profiler reads the frame's passes off
+    /// (<see cref="ProfilerPanel"/>). It is here because this is the tools' one handle on the host they are
+    /// open over: a game composes the tools with these queries and with nothing else of its run.
+    /// </summary>
+    internal HostFrameReport Frames => _host.Report;
+
     /// <summary>The query the last answer was of, as it was asked, or the empty text before the first.</summary>
     public string Asked { get; private set; } = string.Empty;
 

@@ -145,3 +145,4 @@ Economicon.Host.SessionPort.SessionPort(System.Func<bool>! tryAdvance, Economico
 Economicon.Host.WriteState
 virtual Economicon.Host.WriteState.Invoke(Economicon.Core.StateQuery query, Economicon.Core.StatePage page, System.IO.Stream! output) -> void
 const Economicon.Host.GameHost.DefaultStateAnswerBytes = 65536 -> int
+Economicon.Host.HostFrameReport.Passes.get -> System.ReadOnlySpan<Economicon.Render.PassReport>

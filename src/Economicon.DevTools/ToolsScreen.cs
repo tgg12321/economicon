@@ -56,6 +56,10 @@ public sealed class ToolsScreen
     private const string InspectorQuery = "economicon.devtools:inspector-query";
     private const string PlotSeries = "economicon.devtools:plot-series";
 
+    // The profiler's own frame-pass widget, told its characters rather than bound because the frame's passes
+    // move every frame and a frame of the tools allocates nothing, exactly as the transcript is.
+    private const string FramePasses = "economicon.devtools:profiler-frame-passes";
+
     // What a plot's own chart widget is declared as, the plot's number after it from 1: the tools take each
     // plot's series off the widget of that name when the screen opens, so a pack that declares fewer plots
     // has fewer and one that renames a plot renames what the tools draw into (.claude/rules/moddability.md).
@@ -169,7 +173,10 @@ public sealed class ToolsScreen
     {
         _view.ReadWhatTheRunAnswered();
         _view.ReadWhatTheStateChannelAnswered();
-        return _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
+        _view.ReadTheFramesPasses();
+        return _bound.Refresh(tick)
+            + (TheTranscriptSaid() ? 1 : 0)
+            + (TheFramePassesSaid() ? 1 : 0);
     }
 
     /// <summary>
@@ -272,6 +279,17 @@ public sealed class ToolsScreen
         return widget != WidgetTree.NoWidget
             && Tree.KindOf(widget) == _textKind
             && Tree.StateOf<TextWidget>(widget).Say(_view.Transcript);
+    }
+
+    // Tells the profiler's own widget the passes of the frame last submitted, and answers whether they
+    // differ from what it was saying. A pack with no such widget is told nothing: the profiler still reads
+    // the passes and whoever asks still reads them off the view.
+    private bool TheFramePassesSaid()
+    {
+        var widget = Tree.WidgetOf(FramePasses);
+        return widget != WidgetTree.NoWidget
+            && Tree.KindOf(widget) == _textKind
+            && Tree.StateOf<TextWidget>(widget).Say(_view.FramePasses);
     }
 
     private ScreenBindings Bindings() => ScreenBindings.Of(

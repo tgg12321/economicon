@@ -20,7 +20,7 @@ namespace Economicon.DevTools.Tests;
 internal sealed class ToolsOverTheControlApi : IDisposable
 {
     /// <summary>The size the tools' own panel asks for, so a click by ID lands on the widget it names.</summary>
-    internal const int PanelWidth = 2140;
+    internal const int PanelWidth = 2560;
 
     /// <summary>The height of that panel.</summary>
     internal const int PanelHeight = 740;

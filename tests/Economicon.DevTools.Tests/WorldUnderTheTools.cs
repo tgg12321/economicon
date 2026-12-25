@@ -45,12 +45,15 @@ internal sealed class WorldUnderTheTools : IDisposable
     private readonly MemoryStream _written = new();
     private readonly HeldClock _clock = new();
     private readonly bool _plotting;
+    private readonly int _extraSystems;
     private readonly GameHost _host;
     private readonly World _world;
 
-    private WorldUnderTheTools(bool answersQueries = true, bool plotting = false, params string[] mods)
+    private WorldUnderTheTools(
+        bool answersQueries = true, bool plotting = false, int extraSystems = 0, params string[] mods)
     {
         _plotting = plotting;
+        _extraSystems = extraSystems;
         _log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         _metrics = new MetricSampler(capacity: 8);
         _profiler = new Profiler(TimeProvider.System, capacity: 8);
@@ -98,8 +101,27 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// <summary>The inspector's own way of asking the run, which a test reads the refusals off.</summary>
     internal StateQueries Queries { get; } = null!;
 
+    /// <summary>How many systems the world's modules brought, which a tick runs and times every one of.</summary>
+    internal int SystemCount => _world.SystemCount;
+
+    /// <summary>
+    /// How many systems a module of its own brings to the world the profiler is measured over, which with
+    /// the engine's own and the stand-in mod's is the world of 200 systems the goal names
+    /// (work/m5-inspector-profiler/goal.md, <i>Performance</i>).
+    /// </summary>
+    internal const int SystemsOfTheProfiledWorld = 200;
+
+    /// <summary>The module that brings those systems, which a test reads the profiler's grouping by.</summary>
+    internal static string TheProfiledModule => "testprofile:module";
+
     /// <summary>The tools with nothing loaded beside their own pack.</summary>
     internal static WorldUnderTheTools Started() => new();
+
+    /// <summary>
+    /// The same over a world of <see cref="SystemsOfTheProfiledWorld"/> systems, which is what the profiler
+    /// is driven and measured over.
+    /// </summary>
+    internal static WorldUnderTheTools StartedProfiling() => new(extraSystems: SystemsOfTheProfiledWorld);
 
     /// <summary>
     /// The same over a world that holds a metric series for every plot the tools can open, the stand-in
@@ -337,6 +359,22 @@ internal sealed class WorldUnderTheTools : IDisposable
         }
     }
 
+    // A module bringing as many systems as the profiled world needs beyond the ones the engine, the test's
+    // own module and the stand-in mod already bring. Each does nothing: what the profiler is measured over is
+    // how many systems a tick times and the panel lists, not what they do.
+    private static RegisteringModule TheModuleOfManySystems(int systems) =>
+        new RegisteringModule(TheProfiledModule, builder =>
+        {
+            for (var step = 0; step < systems; step++)
+            {
+                builder.AddSystem(
+                    new SystemDeclaration(
+                        new NamespacedId(string.Create(CultureInfo.InvariantCulture, $"testprofile:step-{step}")),
+                        SystemPhase.Update,
+                        new ContextSystem(static (in SystemContext _) => { })));
+            }
+        });
+
     // The world the tools look at: the big table, the component its one entity is in, and a system that
     // fills both on the first tick, which is how anything reaches a store that checks its access.
     private World TheWorldOf(LoadedTools loaded)
@@ -369,7 +407,9 @@ internal sealed class WorldUnderTheTools : IDisposable
 
         IModule[] modules = _plotting
             ? [module, new TestMod.CatalogueModule(), new TestMod.StockroomModule(), new CountingModule()]
-            : [module, new TestMod.CatalogueModule()];
+            : _extraSystems > 0
+                ? [module, new TestMod.CatalogueModule(), TheModuleOfManySystems(_extraSystems)]
+                : [module, new TestMod.CatalogueModule()];
 
         return new WorldBuilder(modules)
         {

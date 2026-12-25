@@ -56,6 +56,15 @@ public sealed class HostFrameReport
     /// </summary>
     public long? StateAnswerTick { get; internal set; }
 
+    /// <summary>
+    /// The passes of the picture this frame submitted, each with what it drew and what recording it cost the
+    /// frame thread (<see cref="PassReport.CpuTimeToRecord"/>), in the order the frame ran them. Empty before
+    /// the host has submitted a frame. This is what a profiler screen shows beside the systems' times, and it
+    /// is always there: no capture has to be switched on for it (work/m5-inspector-profiler/goal.md,
+    /// <i>Profiler view</i>).
+    /// </summary>
+    public ReadOnlySpan<PassReport> Passes => Render is { } render ? render.Passes : default;
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 

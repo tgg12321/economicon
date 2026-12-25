@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Economicon.Render;
+
+namespace Economicon.DevTools;
+
+/// <summary>
+/// What the tools' profiler shows of a running game: the world's systems grouped by the module that brought
+/// them, each with what its latest, middle and worst tick cost, and the passes of the frame being drawn with
+/// what each of them cost the frame thread. The systems are a <c>systems</c> state query answered at a tick
+/// boundary (<see cref="StateQueries"/>), so the panel shows exactly what <c>econ inspect systems</c> and the
+/// control API answer; the passes are read off the host's own frame report, which carries them on every frame
+/// with no capture switched on (<see cref="Economicon.Host.HostFrameReport.Passes"/>).
+/// </summary>
+/// <remarks>
+/// The systems listing is built when an answer arrives, which is when a developer clicked, and never on a
+/// frame of its own. The frame's passes move every frame, so they are kept as characters in a buffer of this
+/// panel's own and never as a string, exactly as the console's transcript is: the frame writes those
+/// characters straight into the widget and allocates nothing (work/m5-devtools-console/progress.md, T7).
+/// </remarks>
+internal sealed class ProfilerPanel
+{
+    /// <summary>What the profiler says before the run has been asked for its systems.</summary>
+    internal const string NothingAskedYet = "Nothing asked yet.";
+
+    // The one query the profiler asks. Written here rather than built, so a click costs no string.
+    private const string TheSystems = "systems";
+
+    // What one line of the frame's passes holds at the widest: the pass's name, a space, and the time, which
+    // is a frame of milliseconds and so never long. One line a pass, each ended by a newline.
+    private const int CharactersAPassLine = 32;
+
+    // How many passes a frame runs, which is every value RenderPass declares: the buffer above holds a line
+    // for each of them.
+    private const int PassesAFrameRuns = (int)RenderPass.Ui + 1;
+
+    private readonly StateQueries _queries;
+    private readonly Host.HostFrameReport _frames;
+    private readonly StringBuilder _lines = new();
+    private readonly char[] _passes = new char[PassesAFrameRuns * CharactersAPassLine];
+
+    private int _passesLength;
+    private int _from;
+    private int? _wantedFrom;
+
+    internal ProfilerPanel(StateQueries queries, Host.HostFrameReport frames)
+    {
+        _queries = queries;
+        _frames = frames;
+    }
+
+    /// <summary>Which tick boundary the systems on show came from, or that the run has not answered yet.</summary>
+    internal string Showing { get; private set; } = NothingAskedYet;
+
+    /// <summary>
+    /// Which part of the systems listing is shown: where the page starts, how many systems the world runs and
+    /// where the next page starts. Also where a refusal is said, because a refusal answers the asking.
+    /// </summary>
+    internal string Page { get; private set; } = NothingAskedYet;
+
+    /// <summary>
+    /// The world's systems, grouped under the module that brought each, with the latest, middle and worst
+    /// tick of every one of them in microseconds.
+    /// </summary>
+    internal string Systems { get; private set; } = "Nothing shown yet.";
+
+    /// <summary>
+    /// The passes of the frame last submitted, one to a line with what recording it cost, as characters: what
+    /// the tools' own widget is told to say every frame.
+    /// </summary>
+    internal ReadOnlySpan<char> FramePasses => _passes.AsSpan(0, _passesLength);
+
+    /// <summary>Where the next page of the systems on show starts, or null where it reached the end.</summary>
+    internal int? Next { get; private set; }
+
+    /// <summary>Whether the profiler asked the run for the systems and the run has not answered yet.</summary>
+    internal bool Waiting { get; private set; }
+
+    /// <summary>Whether a click is waiting for the one state channel to be free before it is asked.</summary>
+    internal bool WantsAnAnswer => _wantedFrom is not null;
+
+    /// <summary>Whether what the profiler shows moved since the tools last wrote it into their widgets.</summary>
+    internal bool Moved { get; private set; }
+
+    /// <summary>Takes what moved, so the next frame writes nothing until something moves again.</summary>
+    internal void TakeWhatMoved() => Moved = false;
+
+    /// <summary>Asks the run for its systems from the first page.</summary>
+    internal void Ask() => _wantedFrom = 0;
+
+    /// <summary>
+    /// Asks for the next page of systems. A page that reached the end is asked again rather than walked
+    /// past, as the inspector's is, so clicking on at the end shows the same last page.
+    /// </summary>
+    internal void PageForward() => _wantedFrom = Next ?? _from;
+
+    /// <summary>Asks for the page before the one on show, stopping at the first.</summary>
+    internal void PageBack() => _wantedFrom = int.Max(_from - StateQueries.RowsAPage, 0);
+
+    /// <summary>
+    /// Asks the run for what the last click wanted. Called by whoever owns the channel, on a frame where
+    /// nothing is outstanding, so a click is never lost to a plot being answered.
+    /// </summary>
+    internal void AskWhatWasClicked()
+    {
+        var from = _wantedFrom!.Value;
+        _wantedFrom = null;
+        if (!_queries.Ask(TheSystems, from) && _queries.Refusal is { } refused)
+        {
+            Page = refused;
+            Moved = true;
+            return;
+        }
+
+        _from = from;
+        Waiting = true;
+    }
+
+    /// <summary>
+    /// Takes whatever the run has answered the profiler, and answers whether what it shows moved. A frame
+    /// with nothing of the profiler's outstanding reads nothing.
+    /// </summary>
+    internal bool ReadWhatTheRunAnswered()
+    {
+        if (!Waiting)
+        {
+            return false;
+        }
+
+        if (!_queries.ReadWhatTheRunAnswered())
+        {
+            if (_queries.Refusal is not { } refused)
+            {
+                return false;
+            }
+
+            Waiting = false;
+            Page = refused;
+            Moved = true;
+            return true;
+        }
+
+        Waiting = false;
+        using var answer = JsonDocument.Parse(_queries.Answer);
+        Read(answer.RootElement);
+        Moved = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the passes of the frame the host last submitted into this panel's own buffer. Called between
+    /// frames, on the thread that owns the host; allocates nothing, on this frame or any other.
+    /// </summary>
+    internal void ReadTheFramesPasses()
+    {
+        var written = 0;
+        foreach (var pass in _frames.Passes)
+        {
+            var line = _passes.AsSpan(written, CharactersAPassLine);
+            var name = NameOf(pass.Pass);
+            name.CopyTo(line);
+            line[name.Length] = ' ';
+
+            // Milliseconds with three places, as the rest of the engine's reports say a frame's times, and
+            // written into the buffer rather than formatted into a string: a frame writes this one and
+            // allocates nothing.
+            if (!pass.CpuTimeToRecord.TotalMilliseconds.TryFormat(
+                line[(name.Length + 1)..], out var figures, "F3", CultureInfo.InvariantCulture))
+            {
+                figures = 0;
+            }
+
+            written += name.Length + 1 + figures;
+            if (pass.Pass != RenderPass.Ui)
+            {
+                _passes[written++] = '\n';
+            }
+        }
+
+        _passesLength = written;
+    }
+
+    // The name the engine's own frame report writes a pass under (FrameReport), so the panel and the JSON an
+    // agent reads call the same pass the same thing.
+    private static string NameOf(RenderPass pass) => pass switch
+    {
+        RenderPass.Shadows => "shadows",
+        RenderPass.Scene => "scene",
+        RenderPass.Overlays => "overlays",
+        _ => "ui",
+    };
+
+    private void Read(JsonElement answer)
+    {
+        Next = answer.TryGetProperty("next", out var next) && next.ValueKind == JsonValueKind.Number
+            ? next.GetInt32()
+            : null;
+        Showing = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Systems of the world at tick {_queries.AnsweredAt}, timed over {Whole(answer, "ticksTimed")} ticks");
+        var total = Whole(answer, "total");
+        var from = Whole(answer, "from");
+        Page = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{from} to {from + Listed(answer) - 1} of {total}, next {(Next is { } at ? at.ToString(CultureInfo.InvariantCulture) : "none")}");
+        Systems = TheModulesAndTheirSystems(answer);
+    }
+
+    // A module's ID on a line of its own with its systems under it, each with the three times the answer
+    // carries, so which module spent the tick is read off the shape of the listing.
+    private string TheModulesAndTheirSystems(JsonElement answer)
+    {
+        _lines.Clear();
+        if (!answer.TryGetProperty("modules", out var modules))
+        {
+            return Systems;
+        }
+
+        for (var at = 0; at < modules.GetArrayLength(); at++)
+        {
+            var module = modules[at];
+            _lines.Append(module.GetProperty("module").GetString()).Append('\n');
+            var systems = module.GetProperty("systems");
+            for (var system = 0; system < systems.GetArrayLength(); system++)
+            {
+                WriteTheSystem(systems[system]);
+            }
+        }
+
+        if (_lines.Length > 0 && _lines[^1] == '\n')
+        {
+            _lines.Length--;
+        }
+
+        return _lines.ToString();
+    }
+
+    private void WriteTheSystem(JsonElement system) => _lines
+        .Append("  ")
+        .Append(system.GetProperty("system").GetString())
+        .Append(' ')
+        .Append(system.GetProperty("phase").GetString())
+        .Append(CultureInfo.InvariantCulture, $" {Microseconds(system, "latestNanoseconds"):F1}")
+        .Append(CultureInfo.InvariantCulture, $" {Microseconds(system, "medianNanoseconds"):F1}")
+        .Append(CultureInfo.InvariantCulture, $" {Microseconds(system, "worstNanoseconds"):F1}")
+        .Append('\n');
+
+    // A system's time in the microseconds a developer reads a tick in: a tick of a hundred systems is
+    // milliseconds, so a system is tenths of a microsecond at its smallest and nanoseconds read as noise.
+    private static double Microseconds(JsonElement system, string name) =>
+        system.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
+            ? value.GetInt64() / 1000.0
+            : 0;
+
+    // How many systems the page holds, over all the modules it names: what the page line counts to.
+    private static int Listed(JsonElement answer)
+    {
+        if (!answer.TryGetProperty("modules", out var modules))
+        {
+            return 0;
+        }
+
+        var listed = 0;
+        for (var at = 0; at < modules.GetArrayLength(); at++)
+        {
+            listed += modules[at].GetProperty("systems").GetArrayLength();
+        }
+
+        return listed;
+    }
+
+    private static int Whole(JsonElement answer, string name) =>
+        answer.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
+            ? value.GetInt32()
+            : 0;
+}
