@@ -1102,8 +1102,12 @@ New `TimeControlsOnTheFrameThreadTests` over a host on `TimeProvider.System` who
 - `HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget`: the tools opened on
   their key, the run put on its fastest speed so that it is inside a tick far more often than not, and forty
   real-pointer clicks on hold and go on. Longest frame **under 13.9 ms**; before the change the same test
-  measured **20.99 ms**, and the adversary's own probe measured 26.13 ms for one click and 63.39 ms for the
-  worst `Pause()` of twenty pairs.
+  measured **20.99 ms** once here, and the adversary's own probe measured 26.13 ms for one click and 63.39 ms
+  for the worst `Pause()` of twenty pairs. **Corrected in round 2:** the adversary put the old spin back and
+  this test passed three times out of three, because in this harness a hold or go-on click lands in the
+  driver's between-tick `_wake.WaitOne(interval)` window and is answered at once. So the 20.99 ms was a lucky
+  catch and this test is not what guards the budget; the step test below is. Recorded as a follow-up to
+  retarget it.
 - `Step_BeforeTheRunHasFinishedIt_SaysSoInTheTimeStripAndShowsTheBoundaryOnceItArrives`: the step and not the
   hold, because a held run answers a step only after running the whole tick, so the wait is a tick away
   however the frames fall. The strip says it is waiting, the frame the click landed in is under the budget,
@@ -1266,7 +1270,7 @@ in one capture.
 
 ## 2026-12-25, finish (round 2 session): the gates before the second review
 
-**The fast gate is GREEN in 198.9 s** (build 110.0 s, fast tests 79.4 s, guard scan 8.5 s, 12 notes for
+**The fast gate is GREEN in 198.9 s** (build 110.0 s, fast tests 79.4 s, guard scan 8.5 s, 14 note lines for
 review, every one already carrying its reason in an entry above). That is the gate this branch is judged by
 between steps, and it is the one the Stop hook holds.
 
@@ -1309,3 +1313,51 @@ worktree's path with its trailing slash and the working directory in that repo,
 there changed and no commit was made there, only its git-ignored build output. This goal's additions to
 `Economicon.Core` are additions only, and it changed nothing under `quality/`, which is the rest of what that
 repo imports.
+
+## Adversary round 2 (2026-12-25): SHIP
+
+Reviewed at `94bb62eb`, in the adversary's own worktree (since removed; this branch untouched, `git status`
+clean). Round 2 only confirmed round 1's four fixes, as the workflow asks. Verdict **SHIP**, **no findings**.
+Its own fast check was GREEN in 166.0 s with 14 note lines, each carrying a reason; Release slow tests of what
+the fixes touched: `SampleScene.Control.Tests` 14/14 (40 s), `SampleScene.Run.WithoutTheTools.Tests` 3/3; fast
+suites point-wise `Economicon.DevTools.Tests` 61/61, the sample's tunables 6/6, the session's publication 6/6.
+It swept `5282a100..HEAD` for process files, removed, skipped or loosened tests, new suppressions, raised
+budgets and re-recorded baselines and found none, and it checked that T11's and T13's rewritten tests each
+keep the behaviour they asserted.
+
+**Each fix holds, and each revert probe fails as it should.**
+- **T11.** Spin restored in `QueuedASpeedOf` and `StepOneTick`: the step test fails on the real frame
+  measurement, 49.17 ms against the 13.9 ms budget, and 12 of 13 `TimeControlsTests` fail with it. Restored,
+  all 15 pass. T7's allocation tests, untouched by the fixes, still report zero bytes.
+- **T12.** `_pausedAt < 0 &&` deleted from `ChangeSpeedTo`: the new over-a-real-clock test fails on the tick
+  past the held one, with the five `ChangeSpeedTo_WhileHeld_...` cases. Restored, 13/13.
+- **T13.** `ReadWhatWasTyped()` deleted from `ToolsScreen.ReportPointerAndGiveWhatIsBound`: exactly the three
+  real-pointer tests fail (58 passed, 3 failed). Restored, 61/61.
+- **T14.** Three separate reverts, each failing its own test: the listing back to the constant (5 of 6
+  `SampleTunablesTests`), the range check deleted (the out-of-range case), and the walk reading the default
+  instead of the tunable (the publication test). It ran the real program itself and read
+  `"tunablesListed":"sample:scene-east-span whole 1 to 16 = 8"` out of its report. A9 says what was chosen.
+
+**The one note worth fixing, fixed in this session (no further review).** With the old spin put back,
+`HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget` passed three times out
+of three: in that harness a hold or go-on click lands in the driver's between-tick wait and is answered at
+once, so the 20.99 ms T11 recorded was a lucky catch and the step test is what actually guards the budget.
+T11's entry above is corrected to say so. **Follow-up (not a task):** retarget or drop that test; the budget
+stays guarded by the step test either way.
+
+**Its other notes, all follow-ups for the owner's list, none blocking.**
+- A speed clicked while a control is outstanding is dropped and `_speed` is not recorded, so the click
+  vanishes with no sign in the strip; recording the speed anyway is one line (A10 covers refusing it).
+- A step clicked while a pause is outstanding replaces the waiting line with "hold it first".
+- `SampleTunables.RowOf` and `Change` allocate per click (an `Id.ToString()` per row, an interpolated answer);
+  click-time only, nothing per frame, but it is the path a modder's panel will copy.
+- The sample's panel lists the value last submitted, not what the world holds, so a tunable set from the
+  control API leaves the panel's line stale until the next set from the panel.
+- A SET click in the real sample program is still not driven end to end (A11's follow-up); the listing is.
+- `check.ps1` prints 14 note lines (4 csproj `Compile Remove`, 4 `.slnf`, 6 public API files), not the 12 the
+  round 1 entry says; the count above is corrected.
+
+**Its risks, carried to the owner.** `TimeControls` and `DrivenTicks` still read the host's two answer slots,
+so in a `--control` run the tools can take an answer a client queued first (pre-existing, narrowed by T11).
+The frame-thread budget is proved on this PC under load; CI does not run that timing on an idle machine, so a
+future regression could show up only as a flake.
