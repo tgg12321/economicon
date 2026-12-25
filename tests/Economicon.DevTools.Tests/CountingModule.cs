@@ -18,8 +18,11 @@ internal sealed class CountingModule : IModule
     /// <summary>The pack every series this module brings is named in.</summary>
     internal const string Pack = "testplot";
 
-    /// <summary>How many ticks a series takes to run from its least count back to its least again.</summary>
+    /// <summary>How many ticks a series takes to fall from its greatest count to its least.</summary>
     internal const int TicksOfTheCycle = 5;
+
+    /// <summary>The least a series counts in a tick, which is what it counts at the end of every cycle.</summary>
+    internal const int LeastOfTheCycle = 1;
 
     private readonly Counter<long>[] _counted = new Counter<long>[ToolsScreen.MostPlots];
 
@@ -49,12 +52,13 @@ internal sealed class CountingModule : IModule
                 new ContextSystem(this.Count)));
     }
 
-    // Each series gains its own number of counts a tick, and that number rises and falls over five ticks, so
-    // the thirty-two plots hold thirty-two lines of different heights, each with a least and a greatest of
-    // its own for a merged point to keep.
+    // Each series gains its own number of counts a tick, and that number falls from its greatest to its
+    // least over five ticks, so the thirty-two plots hold thirty-two lines of different heights, each with a
+    // least and a greatest of its own for a merged point to keep. Falling, so a span of ten ticks closes on
+    // its least and its greatest is a sample the merge had to keep rather than the latest one it took.
     private void Count(in SystemContext context)
     {
-        var over = (int)(context.Tick % TicksOfTheCycle) + 1;
+        var over = TicksOfTheCycle - (int)(context.Tick % TicksOfTheCycle);
         for (var series = 0; series < _counted.Length; series++)
         {
             _counted[series].Add((series + 1) * over);

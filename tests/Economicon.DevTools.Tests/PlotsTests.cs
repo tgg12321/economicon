@@ -30,6 +30,11 @@ public class PlotsTests
 
     private const int FramesForEveryPlot = 8 * ToolsScreen.MostPlots;
 
+    // The tick a world under the tools takes first, and how many of them the finest merged level covers.
+    private const long FirstTick = 0;
+
+    private const long TicksAMergedPointCovers = 10;
+
     [Test]
     public void Plots_BeforeASeriesIsChosen_SayHowToAddOneRatherThanStandingBlank()
     {
@@ -99,31 +104,34 @@ public class PlotsTests
         Assert.That(points, Has.All.GreaterThan(1), "every plot of the screen gained points");
     }
 
-    // goal.md, Plots: a series whose older samples have merged is drawn whole. The merged point of the
-    // oldest samples is drawn as the two its least and greatest came to, so the extremes of a span the
-    // series no longer holds a sample for are still in the plot and the value axis covers them.
+    // goal.md, Plots: a series whose older samples have merged is drawn whole. A plot added after the run
+    // has ticked past its finest level reads that merged point out of the history rather than following the
+    // samples as they arrive, and draws it as the two its least and greatest came to, each at the tick of
+    // the span it was sampled at. The series falls over its cycle, so the span closes on its least and its
+    // greatest is a sample the merge had to keep: a merge that kept the latest value would be drawn here.
     [Test]
-    public void Plots_OfASeriesWhoseOlderSamplesHaveMerged_DrawTheLeastAndGreatestOfEveryMergedPoint()
+    public void Plots_OfASeriesWhoseOlderSamplesHaveMerged_DrawItsLeastAndGreatestAtTheTicksOfTheirSpan()
     {
         using var game = WorldUnderTheTools.StartedPlotting();
+        game.RunTicks(TicksPastTheFinestLevel);
+
         game.TypeTheSeries(CountingModule.Series(1));
         game.Click(Add);
-
-        game.RunTicks(TicksPastTheFinestLevel);
         game.Frames(FramesForEveryPlot);
 
+        var ticks = game.TicksOfPlot(1);
         var held = game.ValuesOfPlot(1);
         var drawn = game.TheRangeDrawnByPlot(1);
         Assert.Multiple(() =>
         {
             Assert.That(
-                game.TicksOfPlot(1),
-                Has.Some.LessThan(TicksPastTheFinestLevel - 8),
-                "the plot reaches back past the samples the ring still holds, into the merged point");
+                (ticks[0], held[0]),
+                Is.EqualTo((FirstTick, (double)CountingModule.LeastOfTheCycle)),
+                "the merged point of the run's first ten ticks is drawn as its least, at the tick it opened on");
             Assert.That(
-                held,
-                Has.Some.EqualTo(1.0).And.Some.EqualTo((double)CountingModule.TicksOfTheCycle),
-                "the least and the greatest the merged point of the first samples kept");
+                (ticks[1], held[1]),
+                Is.EqualTo((FirstTick + TicksAMergedPointCovers - 1, (double)CountingModule.TicksOfTheCycle)),
+                "and as the greatest of that whole span, at the tick it closed on");
             Assert.That(
                 held,
                 Has.All.InRange(drawn.Lowest, drawn.Highest),

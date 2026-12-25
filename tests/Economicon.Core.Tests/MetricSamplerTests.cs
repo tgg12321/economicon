@@ -335,6 +335,22 @@ public class MetricSamplerTests
         });
     }
 
+    // The point keeps the greatest of its whole span and not the sample it closed on: over a stream that
+    // falls the greatest is the first sample, which a merge that took the latest value would have lost.
+    [Test]
+    public void EndTick_AsManySamplesAsALevelMergesAndFalling_KeepsTheGreatestOfTheSpanAndNotItsLastSample()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var stock = sampler.CreateMeter("testmod").CreateGauge<long>("testmod:stock");
+
+        SampleValues(sampler, stock, firstTick: 1, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+
+        // The ten values sum to 55, so their average over the ten ticks is 5.
+        Assert.That(
+            sampler.GetSampleAt(level: 1, series: 0, sample: 0),
+            Is.EqualTo(new MergedSample(FirstTick: 1, LastTick: 10, Least: 1, Greatest: 10, Average: 5)));
+    }
+
     [Test]
     public void EndTick_FewerSamplesThanALevelMerges_HoldsNoPointOfThatLevelYet()
     {
