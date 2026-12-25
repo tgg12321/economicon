@@ -13,4 +13,6 @@ namespace SampleScreen.Run;
 [JsonSerializable(typeof(ViewDef))]
 [JsonSerializable(typeof(ScreenDef))]
 [JsonSerializable(typeof(WidgetDef))]
+[JsonSerializable(typeof(ThemeDef))]
+[JsonSerializable(typeof(StyleDef))]
 internal sealed partial class ScreenDefs : JsonSerializerContext;

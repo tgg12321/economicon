@@ -45,7 +45,7 @@ internal sealed class SampleScreenTreeTests
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
-        var screens = SampleScreenRun.TheScreensOf(_packs);
+        var (screens, themes) = SampleScreenRun.TheScreensOf(_packs);
         _fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(_packs, _fonts);
@@ -57,6 +57,7 @@ internal sealed class SampleScreenTreeTests
             SampleScreenModule.DefaultLines,
             SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
+            themes.Resolve(SampleScreenRun.ScreenTheme),
             // Nothing here clicks the step button, so no order is ever given: a step ordered from a test that
             // wired none would fail here rather than quietly do nothing (SampleScreenCommandTests orders one).
             () => Assert.Fail("The screen ordered a step from a test that wired none."));

@@ -58,6 +58,12 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
 
     protected internal override bool OpensAScreen => true;
 
+    protected internal override NamespacedId? ScreenItOpens(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        return tree.StateOf<ButtonWidget>(widget).Opens;
+    }
+
     protected internal override bool CanBeTurnedOff => true;
 
     protected internal override object? StateFrom(

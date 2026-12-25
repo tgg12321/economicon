@@ -23,6 +23,11 @@ public sealed class ScreenView
 {
     private readonly SampleScreenView _view;
     private readonly BoundValues<SampleScreenView> _bound;
+    private readonly ScreenLibrary _screens;
+    private readonly IFontFace _face;
+    private readonly int _pixelSize;
+    private readonly ResolvedTheme _theme;
+    private readonly ScreenBindings _bindings;
 
     /// <summary>
     /// Opens <paramref name="screen"/> out of <paramref name="screens"/> into a tree of its own and keeps
@@ -36,6 +41,11 @@ public sealed class ScreenView
     /// <param name="lines">How many lines the sample's publication holds.</param>
     /// <param name="entries">How many rows the table's publication holds.</param>
     /// <param name="bufferCount">How many buffers the hand-over keeps.</param>
+    /// <param name="theme">
+    /// The look the packs declared, resolved, which every widget of the screen is drawn in. The sample's own
+    /// pack declares it, so the colours on this screen are pack data a mod patches and no C# of the sample's
+    /// names one (goal.md, <i>Moddability</i>).
+    /// </param>
     /// <param name="stepTheLines">
     /// What a click on the screen's step button orders. A delegate and not the engine's own map of a click to
     /// a command, because that map belongs to the host's window and input side, which a game's interface code
@@ -58,12 +68,19 @@ public sealed class ScreenView
         int lines,
         int entries,
         int bufferCount,
+        ResolvedTheme theme,
         Action stepTheLines)
     {
         ArgumentNullException.ThrowIfNull(screens);
+        ArgumentNullException.ThrowIfNull(theme);
         _view = new SampleScreenView(bufferCount, lines, entries, stepTheLines);
         _bound = new BoundValues<SampleScreenView>(_view);
-        screens.Open(this.Tree, screen, face, pixelSize, TheBindingsOf(_view, _bound));
+        _bindings = TheBindingsOf(_view, _bound);
+        _screens = screens;
+        _face = face;
+        _pixelSize = pixelSize;
+        _theme = theme;
+        this.Open(screen);
     }
 
     // The ID the sample's layout files name its view model by, which is the one its pack declares.
@@ -151,12 +168,40 @@ public sealed class ScreenView
     public InputRefusal Click(string id, long atMilliseconds)
     {
         var refusal = this.Tree.Click(id, atMilliseconds);
-        if (refusal == InputRefusal.None)
+        if (refusal != InputRefusal.None)
         {
-            _bound.Clicked(this.Tree, this.Tree.WidgetOf(id));
+            return refusal;
+        }
+
+        var widget = this.Tree.WidgetOf(id);
+        _bound.Clicked(this.Tree, widget);
+
+        // A press on a button whose layout named a screen opens that screen, which is what lets a pack with
+        // no code of its own add a screen and reach it: the screen is read off the button and no C# of the
+        // sample's names one (WidgetDef.Opens).
+        if (this.Tree.ScreenOpenedBy(widget) is { } opens)
+        {
+            this.Open(opens);
         }
 
         return refusal;
+    }
+
+    /// <summary>
+    /// Opens <paramref name="screen"/> in this view's tree, in the look the packs declared, replacing
+    /// whatever it was showing. A screen bound to the sample's view model is opened through that view model's
+    /// bindings and one bound to none through no bindings at all, which is what <see cref="ScreenLibrary"/>
+    /// requires of each.
+    /// </summary>
+    /// <param name="screen">The <c>pack:name</c> of a screen the loaded packs published.</param>
+    /// <exception cref="ArgumentException">
+    /// No loaded pack published a screen of that ID, or that screen is bound to another view model than the
+    /// sample's.
+    /// </exception>
+    public void Open(NamespacedId screen)
+    {
+        _screens.Open(this.Tree, screen, _face, _pixelSize, this.BindingsFor(screen));
+        this.Tree.Restyle(_theme);
     }
 
     /// <summary>Drops the lines' subscription, from the thread that owns the world.</summary>
@@ -278,6 +323,11 @@ public sealed class ScreenView
         list.StartFrame(this.Tree.RectangleOf(WidgetTree.Root));
         this.Tree.WriteDrawList(list);
     }
+
+    // The bindings a screen is opened through: the sample's view model for a screen bound to it, and none at
+    // all for a screen bound to nothing, which is what a screen a data mod adds is (samples/SampleScreenModPack).
+    private ScreenBindings? BindingsFor(NamespacedId screen) =>
+        _screens.Screens.FirstOrDefault(each => each.Id.Equals(screen))?.View is null ? null : _bindings;
 
     // What the screen's widgets read through: the view model's own readers, of the kinds it holds and no
     // others. Two lists of rows, two fractional values and one command are all it holds, so a widget bound to

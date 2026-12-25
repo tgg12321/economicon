@@ -34,7 +34,7 @@ internal sealed class OpenedScreen : IDisposable
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
-        var screens = SampleScreenRun.TheScreensOf(_packs);
+        var (screens, themes) = SampleScreenRun.TheScreensOf(_packs);
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(_packs, fonts);
@@ -46,6 +46,7 @@ internal sealed class OpenedScreen : IDisposable
             SampleScreenModule.DefaultLines,
             SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
+            themes.Resolve(SampleScreenRun.ScreenTheme),
             stepTheLines);
         this.World = new WorldBuilder([new SampleScreenModule()])
         {

@@ -51,7 +51,7 @@ internal sealed class SampleScreenChartTests
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
-        var screens = SampleScreenRun.TheScreensOf(_packs);
+        var (screens, themes) = SampleScreenRun.TheScreensOf(_packs);
         _fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(_packs, _fonts);
@@ -63,6 +63,7 @@ internal sealed class SampleScreenChartTests
             SampleScreenModule.DefaultLines,
             SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
+            themes.Resolve(SampleScreenRun.ScreenTheme),
             () => Assert.Fail("The screen ordered a step from a test that wired none."));
         _world = new WorldBuilder([new SampleScreenModule()])
         {

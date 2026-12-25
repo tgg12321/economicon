@@ -901,6 +901,7 @@ Economicon.UI.WidgetTree.ScrollBy(string! id, int notches, long atMilliseconds) 
 Economicon.UI.WidgetTree.ScrollByWheel(int widget, int notches, int stepInLogicalUnits) -> void
 Economicon.UI.WidgetTree.ScrollOffsetOf(int widget) -> int
 Economicon.UI.WidgetTree.ScrollTo(int widget, int offset) -> void
+Economicon.UI.WidgetTree.ScreenOpenedBy(int widget) -> Economicon.Core.NamespacedId?
 Economicon.UI.WidgetTree.SetLayout(int widget, Economicon.UI.WidgetLayout layout) -> void
 Economicon.UI.WidgetTree.SortBy(string! id, int column, long atMilliseconds) -> Economicon.UI.InputRefusal
 Economicon.UI.WidgetTree.StaleSweeps.get -> int
@@ -1120,6 +1121,7 @@ virtual Economicon.UI.WidgetType.MakeStale(Economicon.UI.WidgetTree! tree, int w
 virtual Economicon.UI.WidgetType.Navigate(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.NavigationAction action) -> bool
 virtual Economicon.UI.WidgetType.Noted(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.TooltipWidget! note) -> void
 virtual Economicon.UI.WidgetType.OpensAScreen.get -> bool
+virtual Economicon.UI.WidgetType.ScreenItOpens(Economicon.UI.WidgetTree! tree, int widget) -> Economicon.Core.NamespacedId?
 virtual Economicon.UI.WidgetType.RowsOf(Economicon.UI.WidgetTree! tree, int widget) -> Economicon.UI.WidgetRows
 virtual Economicon.UI.WidgetType.Scrolls(Economicon.UI.WidgetTree! tree, int widget) -> bool
 virtual Economicon.UI.WidgetType.SortableColumns(Economicon.UI.WidgetTree! tree, int widget) -> int

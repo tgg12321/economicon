@@ -46,6 +46,8 @@ internal sealed class SampleScreenCommandTests
     private MetricSampler _metrics = null!;
     private JobScheduler _jobs = null!;
     private ScreenLibrary _screens = null!;
+
+    private ThemeLibrary _themes = null!;
     private int _font;
     private World _world = null!;
     private ScreenView _view = null!;
@@ -58,7 +60,7 @@ internal sealed class SampleScreenCommandTests
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
-        _screens = SampleScreenRun.TheScreensOf(_packs);
+        (_screens, _themes) = SampleScreenRun.TheScreensOf(_packs);
         _fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         _font = SampleScreenRun.TheFontOf(_packs, _fonts);
@@ -283,6 +285,7 @@ internal sealed class SampleScreenCommandTests
             SampleScreenModule.DefaultLines,
             SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
+            _themes.Resolve(SampleScreenRun.ScreenTheme),
             stepTheLines);
 
     private World AWorld(JobScheduler? jobs = null, MetricSampler? metrics = null) =>

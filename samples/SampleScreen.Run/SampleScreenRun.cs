@@ -122,13 +122,13 @@ internal static class SampleScreenRun
         using var log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         using var metrics = new MetricSampler(8);
         using var packs = OpenPacks(content);
-        var screens = TheScreensOf(packs);
+        var (screens, themes) = TheScreensOf(packs);
         // Before the host: a name no pack publishes is a mistake in the line, and a machine that can make
         // no device would otherwise report rendering as what failed and hide it.
         var screenId = TheScreenAsked(arguments, screens);
         var (fonts, font, glyphs) = TheTextOf(packs, log);
         using var host = TheHost(log, arguments);
-        var view = TheViewOf(screens, screenId, fonts, font, host);
+        var view = TheViewOf(screens, themes, screenId, fonts, font, host);
         var list = TheDrawList(view, arguments.Width, arguments.Scale.LogicalAt(arguments.Height));
 
         // After the host, so its atlas pages go before the renderer whose textures they are, however the
@@ -172,6 +172,7 @@ internal static class SampleScreenRun
     // map is there whenever the delegate runs.
     private static ScreenView TheViewOf(
         ScreenLibrary screens,
+        ThemeLibrary themes,
         NamespacedId screenId,
         FontLibrary fonts,
         int font,
@@ -183,6 +184,7 @@ internal static class SampleScreenRun
             SampleScreenModule.DefaultLines,
             SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
+            themes.Resolve(ScreenTheme),
             () => host.Commands.Submit(StepAction));
 
     // Room for everything one frame of this screen can write. A widget writes a run of text and up to
@@ -280,14 +282,19 @@ internal static class SampleScreenRun
             visible: arguments.Show,
             focusable: arguments.Show);
 
-    // Reads the screens the packs declare, as any game reads its content: the defs are bound and checked here,
-    // on the thread that opened the packs, before any frame.
-    internal static ScreenLibrary TheScreensOf(PackSet packs)
+    /// <summary>The look the sample's pack declares, which a later pack patches the colours of.</summary>
+    public static NamespacedId ScreenTheme => new("samplescreen:plain");
+
+    // Reads the screens and the look the packs declare, as any game reads its content: the defs are bound and
+    // checked here, on the thread that opened the packs, before any frame. Both stages run over the one load,
+    // so a style class a layout names is checked against the styles of the same packs.
+    internal static (ScreenLibrary Screens, ThemeLibrary Themes) TheScreensOf(PackSet packs)
     {
         IModule[] modules = [new ScreenDefsModule()];
         var screens = new ScreenLibrary(new WidgetTypes(), ScreenView.ViewModels());
+        var themes = new ThemeLibrary();
         var load = ContentLoad.Of(
-            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), screens.Load);
+            packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), themes.Load, screens.Load);
         if (!load.Ok)
         {
             throw new InvalidOperationException(
@@ -295,7 +302,7 @@ internal static class SampleScreenRun
                 + string.Join("; ", load.Errors.Select(error => error.Message)));
         }
 
-        return screens;
+        return (screens, themes);
     }
 
     // The screen the line asked for, refused here with the screens the packs do publish rather than left to

@@ -331,6 +331,13 @@ public abstract class WidgetType
     protected internal virtual bool OpensAScreen => false;
 
     /// <summary>
+    /// The screen a press on this widget opens, for a kind that answers true to
+    /// <see cref="OpensAScreen"/> and whose layout named one, or null for every other widget. A host reads
+    /// it through <see cref="WidgetTree.ScreenOpenedBy"/>, so it never asks what kind the widget is.
+    /// </summary>
+    protected internal virtual NamespacedId? ScreenItOpens(WidgetTree tree, int widget) => null;
+
+    /// <summary>
     /// Binds the state of one widget of this kind to the view model property and command the layout file
     /// wrote on it, by handing that state to <paramref name="binding"/>. Called once per widget as a screen is
     /// built, never on a frame, and only after a load that reported nothing, so the names it carries are names

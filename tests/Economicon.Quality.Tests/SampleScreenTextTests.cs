@@ -170,7 +170,7 @@ public class SampleScreenTextTests
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var packs = SampleScreenRun.OpenPacks(SampleScreenRun.BesideTheProgram);
-        var screens = SampleScreenRun.TheScreensOf(packs);
+        var (screens, themes) = SampleScreenRun.TheScreensOf(packs);
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(packs, fonts);
@@ -182,6 +182,7 @@ public class SampleScreenTextTests
             SampleScreenModule.DefaultLines,
             SampleScreenModule.DefaultEntries,
             PublicationHandover<PublishedLine>.MinimumBufferCount,
+            themes.Resolve(SampleScreenRun.ScreenTheme),
             () => Assert.Fail("The screen ordered a step from a test that wired none."));
         view.Draw(Width, Height, UiScale.One, ADrawList());
         var table = BoxOf(view, Table);

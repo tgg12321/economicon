@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.UI;
 
 // What a reader of the screen asks every widget, whatever kind it is: what it says, whether it is turned on
@@ -28,6 +30,19 @@ public sealed partial class WidgetTree
         ThrowIfNotAWidget(widget);
         var type = _types.TypeOf(_widgets[widget].Kind);
         return type is null || type.IsEnabled(this, widget);
+    }
+
+    /// <summary>
+    /// The screen a press on this widget opens, as its layout file named it
+    /// (<see cref="WidgetDef.Opens"/>), or null for a widget that opens none. A host reads this off the
+    /// widget a press landed on and opens that screen; which bindings the next screen gets is the host's, so
+    /// nothing here opens anything. Asked of the kind, so a kind a mod brings answers it too.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="widget"/> is no widget of this tree.</exception>
+    public NamespacedId? ScreenOpenedBy(int widget)
+    {
+        ThrowIfNotAWidget(widget);
+        return _types.TypeOf(_widgets[widget].Kind)?.ScreenItOpens(this, widget);
     }
 
     /// <summary>
