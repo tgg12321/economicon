@@ -24,6 +24,13 @@ internal sealed partial class ToolsView
     /// <summary>How many of the console's most recent lines the transcript shows.</summary>
     internal const int LinesOfTheTranscript = 24;
 
+    // What the time strip says between a control being queued and the run answering it. Literals, so a click
+    // that only asks costs no string and the one string a control costs is the boundary it answered with.
+    private const string WaitingToHold = "Waiting for the run to hold at a tick boundary.";
+    private const string WaitingToGoOn = "Waiting for the run to go on.";
+    private const string WaitingToStep = "Waiting for the run to finish the step.";
+    private const string WaitingToTakeTheSpeed = "Waiting for the run to take the speed.";
+
     private readonly TimeControls _time;
     private readonly ConsoleRun _run;
     private readonly TunableChange _change;
@@ -79,17 +86,17 @@ internal sealed partial class ToolsView
     /// </summary>
     internal ReadOnlySpan<char> Transcript => _transcript.AsSpan(0, _transcriptLength);
 
-    /// <summary>Holds the run at the tick it has finished.</summary>
+    /// <summary>Asks the run to hold at the tick it has finished.</summary>
     [Bound("pause")]
-    public void Hold() => ShowTheTime(_time.Pause());
+    public void Hold() => AskedTheRun(_time.Pause(), WaitingToHold);
 
-    /// <summary>Lets the run go on at the speed it is set to.</summary>
+    /// <summary>Asks the run to go on at the speed it is set to.</summary>
     [Bound("resume")]
-    public void GoOn() => ShowTheTime(_time.Resume());
+    public void GoOn() => AskedTheRun(_time.Resume(), WaitingToGoOn);
 
     /// <summary>
-    /// Runs exactly one tick of a held run. A run that is going on is not stepped: stepping counts from a
-    /// boundary, so the panel says to hold it first rather than holding it unasked.
+    /// Asks a held run for exactly one more tick. A run that is going on is not stepped: stepping counts from
+    /// a boundary, so the panel says to hold it first rather than holding it unasked.
     /// </summary>
     [Bound("step")]
     public void Step()
@@ -100,28 +107,28 @@ internal sealed partial class ToolsView
             return;
         }
 
-        ShowTheTime(_time.StepOneTick());
+        AskedTheRun(_time.StepOneTick(), WaitingToStep);
     }
 
     /// <summary>Goes on at the slowest of the five speeds.</summary>
     [Bound("speed-1")]
-    public void Slowest() => ShowTheTime(_time.ChangeSpeedTo(1));
+    public void Slowest() => GoOnAt(1);
 
     /// <summary>Goes on at the second of the five speeds.</summary>
     [Bound("speed-2")]
-    public void Slow() => ShowTheTime(_time.ChangeSpeedTo(2));
+    public void Slow() => GoOnAt(2);
 
     /// <summary>Goes on at the host's own rate, which is the middle of the five.</summary>
     [Bound("speed-3")]
-    public void Normal() => ShowTheTime(_time.ChangeSpeedTo(TimeControls.NormalSpeed));
+    public void Normal() => GoOnAt(TimeControls.NormalSpeed);
 
     /// <summary>Goes on at the fourth of the five speeds.</summary>
     [Bound("speed-4")]
-    public void Fast() => ShowTheTime(_time.ChangeSpeedTo(4));
+    public void Fast() => GoOnAt(4);
 
     /// <summary>Goes on at the fastest of the five speeds.</summary>
     [Bound("speed-5")]
-    public void Fastest() => ShowTheTime(_time.ChangeSpeedTo(TimeControls.FastestSpeed));
+    public void Fastest() => GoOnAt(TimeControls.FastestSpeed);
 
     /// <summary>
     /// Runs what is standing in the console's entry and shows the line and what it was answered with. An
@@ -224,6 +231,42 @@ internal sealed partial class ToolsView
         }
 
         _transcriptLength = written;
+    }
+
+    /// <summary>
+    /// Takes whatever the run has answered the control the strip is waiting on, and shows the boundary it
+    /// reached. A frame with nothing outstanding reads nothing and writes nothing.
+    /// </summary>
+    internal void ReadWhatTheRunAnswered()
+    {
+        if (_time.ReadWhatTheRunAnswered())
+        {
+            ShowTheTime(_time.AnsweredAt);
+        }
+    }
+
+    // What the strip says once a control has been given: the run was asked and the strip waits for it, or it
+    // still owes an answer to the control before and the strip is already saying so.
+    private void AskedTheRun(bool asked, string waiting)
+    {
+        if (asked)
+        {
+            State = waiting;
+        }
+    }
+
+    // A speed is the tools' own and takes effect at once on a held run, which is asked nothing for it, so
+    // that one shows the boundary the run is still held at rather than waiting for an answer.
+    private void GoOnAt(int speed)
+    {
+        if (_time.ChangeSpeedTo(speed))
+        {
+            State = WaitingToTakeTheSpeed;
+        }
+        else if (!_time.Waiting)
+        {
+            ShowTheTime(_time.AnsweredAt);
+        }
     }
 
     private void ShowTheTime(long tick)

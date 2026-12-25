@@ -10,7 +10,9 @@ namespace Economicon.DevTools.Tests;
 /// <summary>
 /// The tools' time controls over a host with no window and a run of nothing but ticks behind it: every
 /// advance is taken and the clock moves only when a test moves it, so the tick a control answers is the one
-/// the host's own speed and step controls left the run at and nothing else could have moved it.
+/// the host's own speed and step controls left the run at and nothing else could have moved it. A control is
+/// queued and never waited on, so every test here takes the answer where a frame would
+/// (<see cref="TimeControls.ReadWhatTheRunAnswered"/>).
 /// </summary>
 [NonParallelizable]
 public class TimeControlsTests
@@ -22,12 +24,12 @@ public class TimeControlsTests
         using var host = HostOfCountedTicks.Started(log, new HeldClock());
         var controls = new TimeControls(host);
 
-        var held = controls.Pause();
-        var first = controls.StepOneTick();
-        var second = controls.StepOneTick();
-        var released = controls.Resume();
+        var held = TheBoundaryAnswered(controls, controls.Pause());
+        var first = TheBoundaryAnswered(controls, controls.StepOneTick());
+        var second = TheBoundaryAnswered(controls, controls.StepOneTick());
+        var released = TheBoundaryAnswered(controls, controls.Resume());
         var goingOn = controls.Paused;
-        var heldAgain = controls.Pause();
+        var heldAgain = TheBoundaryAnswered(controls, controls.Pause());
 
         Assert.Multiple(() =>
         {
@@ -42,18 +44,54 @@ public class TimeControlsTests
     }
 
     [Test]
+    public void Pause_Queued_LeavesTheRunOwingAnAnswerAndTakesItOnlyWhenItIsRead()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = HostOfCountedTicks.Started(log, new HeldClock());
+        var controls = new TimeControls(host);
+
+        var asked = controls.Pause();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(asked, Is.True, "the run was asked to hold");
+            Assert.That(controls.Waiting, Is.True, "the control was queued and not waited on");
+            Assert.That(controls.Paused, Is.False, "the run was held before it had answered");
+        });
+        Assert.That(TheBoundaryAnswered(controls, asked), Is.Zero);
+        Assert.That(controls.Waiting, Is.False);
+    }
+
+    [Test]
+    public void Pause_WhileTheRunStillOwesAnAnswer_AsksItNothingMore()
+    {
+        using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
+        using var host = HostOfCountedTicks.Started(log, new HeldClock());
+        var controls = new TimeControls(host);
+        controls.Pause();
+
+        var askedAgain = controls.Pause();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(askedAgain, Is.False, "a second control was queued while the first was unanswered");
+            Assert.That(controls.Waiting, Is.True);
+        });
+    }
+
+    [Test]
     public void StepOneTick_RunsExactlyOneTick_AndLeavesTheRunHeldThroughTheTimeThatFollows()
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         var clock = new HeldClock();
         using var host = HostOfCountedTicks.Started(log, clock);
         var controls = new TimeControls(host);
-        controls.Pause();
+        TheBoundaryAnswered(controls, controls.Pause());
 
-        var stepped = controls.StepOneTick();
+        var stepped = TheBoundaryAnswered(controls, controls.StepOneTick());
 
         clock.Add(TimeSpan.FromSeconds(5));
-        var stillHeldAt = controls.Pause();
+        var stillHeldAt = TheBoundaryAnswered(controls, controls.Pause());
         Assert.Multiple(() =>
         {
             Assert.That(stepped, Is.EqualTo(1));
@@ -78,19 +116,20 @@ public class TimeControlsTests
         using var host = HostOfCountedTicks.Started(log, clock);
         var controls = new TimeControls(host);
         var interval = TimeSpan.FromMilliseconds(millisecondsATick);
-        controls.Pause();
+        TheBoundaryAnswered(controls, controls.Pause());
 
-        controls.ChangeSpeedTo(speed);
+        var asked = controls.ChangeSpeedTo(speed);
 
-        var stillHeldAt = controls.Pause();
+        var stillHeldAt = TheBoundaryAnswered(controls, controls.Pause());
         Assert.Multiple(() =>
         {
+            Assert.That(asked, Is.False, "a held run was asked something for a speed it takes when it goes on");
             Assert.That(controls.Speed, Is.EqualTo(speed));
             Assert.That(controls.TicksPerSecond, Is.EqualTo((int)(1000 / millisecondsATick)));
             Assert.That(controls.Paused, Is.True);
             Assert.That(stillHeldAt, Is.Zero, "changing the speed ran a tick");
         });
-        Assert.That(controls.Resume(), Is.Zero);
+        Assert.That(TheBoundaryAnswered(controls, controls.Resume()), Is.Zero);
         clock.Add(interval - TimeSpan.FromTicks(1));
         clock.Settle();
         Assert.That(host.Tick, Is.Zero, "a tick ran before the speed's own interval was up");
@@ -106,11 +145,11 @@ public class TimeControlsTests
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var host = HostOfCountedTicks.Started(log, new HeldClock());
         var controls = new TimeControls(host);
-        controls.Pause();
+        TheBoundaryAnswered(controls, controls.Pause());
 
         var refused = Assert.Throws<ArgumentOutOfRangeException>(() => controls.ChangeSpeedTo(speed));
 
-        var stillHeldAt = controls.Pause();
+        var stillHeldAt = TheBoundaryAnswered(controls, controls.Pause());
         Assert.Multiple(() =>
         {
             Assert.That(refused!.Message, Does.Contain(speed.ToString(CultureInfo.InvariantCulture)));
@@ -130,5 +169,17 @@ public class TimeControlsTests
         var refused = Assert.Throws<InvalidOperationException>(() => controls.StepOneTick());
 
         Assert.That(refused!.Message, Does.Contain("not paused"));
+    }
+
+    // The boundary a queued control was answered at, read where a frame reads it: the control itself leaves
+    // at once, so a test that wants its answer asks for it until the simulation thread has written one.
+    private static long TheBoundaryAnswered(TimeControls controls, bool asked)
+    {
+        Assert.That(asked, Is.True, "the run was asked for the control");
+        Assert.That(
+            SpinWait.SpinUntil(controls.ReadWhatTheRunAnswered, 5000),
+            Is.True,
+            "the run answered the control that was queued");
+        return controls.AnsweredAt;
     }
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Core;
 using Economicon.Host;
 using Economicon.Platform;
@@ -31,11 +32,21 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>A started game with the tools closed over it and one frame of nothing already pumped.</summary>
     /// <param name="mods">Pack folders loaded after the tools' own, such as one that rebinds their key.</param>
     public GameUnderTheTools(params string[] mods)
+        : this(new HeldClock(), default, mods)
+    {
+    }
+
+    /// <summary>
+    /// The same game over a clock of the caller's own and a run whose every tick costs
+    /// <paramref name="whatATickCosts"/>, for a test of what a control clicked while a tick is in flight
+    /// costs the frame thread.
+    /// </summary>
+    public GameUnderTheTools(TimeProvider clock, TimeSpan whatATickCosts, params string[] mods)
     {
         _log = new JsonLinesLog(Stream.Null, 0, Microsoft.Extensions.Logging.LogLevel.Information);
         try
         {
-            _host = HostOfCountedTicks.Started(_log, new HeldClock());
+            _host = HostOfCountedTicks.Started(_log, clock, whatATickCosts);
         }
         catch
         {
@@ -106,6 +117,9 @@ internal sealed class GameUnderTheTools : IDisposable
     /// <summary>The tick the host has published, which is what the tools' frame refreshes against.</summary>
     public long Tick => _host.Tick;
 
+    /// <summary>What the frame this harness last pumped cost the thread that pumped it.</summary>
+    public TimeSpan WhatTheLastFrameTook { get; private set; }
+
     public bool ToolsAreOpen => this.Screen.IsOpen;
 
     /// <summary>Whether the game's own screen still shows the widget it was built with.</summary>
@@ -150,6 +164,14 @@ internal sealed class GameUnderTheTools : IDisposable
         _host.Injection.PressMouseButton(MouseButton.Left, x, y);
         _host.Injection.ReleaseMouseButton(MouseButton.Left, x, y);
         this.Frame();
+    }
+
+    /// <summary>What one of the tools' text widgets says, read out of the tree as an agent reads it.</summary>
+    public string WhatIsShownIn(string id)
+    {
+        var widget = this.Screen.Tree.WidgetOf(id);
+        Assert.That(widget, Is.Not.EqualTo(WidgetTree.NoWidget), $"the tools' pack declares {id}");
+        return this.Screen.Tree.StateOf<TextWidget>(widget).Text;
     }
 
     /// <summary>What is standing in one of the tools' entry fields, as a person typing into it left it.</summary>
@@ -203,7 +225,14 @@ internal sealed class GameUnderTheTools : IDisposable
     private void Frame()
     {
         var before = _host.Report.HostFrame;
+        var started = Stopwatch.GetTimestamp();
         _host.NextFrame(default);
+
+        // The game's own draw step, which is where a program writes what moved into the tools' widgets and
+        // takes whatever the run has answered one of the time controls (DevelopmentToolsOverTheScene.Draw).
+        // Inside the timing, so what a frame is said to have cost covers the whole of what the tools take.
+        _ = this.Screen.Refresh(_host.Tick);
+        this.WhatTheLastFrameTook = Stopwatch.GetElapsedTime(started);
         Assert.That(_host.Report.HostFrame, Is.GreaterThan(before), "the frame pumped");
     }
 }

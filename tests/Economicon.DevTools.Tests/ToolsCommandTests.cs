@@ -149,11 +149,12 @@ public class ToolsCommandTests
             {
                 var console = new ConsoleOfKnownLines();
                 var tunables = new ListedTunables();
+                var time = new TimeControls(host);
                 var screen = new ToolsScreen(
-                    loaded.Screens, loaded.Themes, new TimeControls(host), console.Run, tunables.Change);
+                    loaded.Screens, loaded.Themes, time, console.Run, tunables.Change);
                 screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
                 screen.Tree.LayOut(900, 700);
-                return new DrivenTools(log, host, screen);
+                return new DrivenTools(log, host, screen, time);
             }
             catch
             {
@@ -170,7 +171,7 @@ public class ToolsCommandTests
 
     /// <summary>The tools open over a started host, driven by widget ID as an agent drives them.</summary>
     private sealed record DrivenTools(
-        JsonLinesLog Log, Economicon.Host.GameHost Host, ToolsScreen Screen) : IDisposable
+        JsonLinesLog Log, Economicon.Host.GameHost Host, ToolsScreen Screen, TimeControls Time) : IDisposable
     {
         private long _milliseconds;
 
@@ -187,6 +188,19 @@ public class ToolsCommandTests
             Assert.That(
                 this.Screen.ClickAndGiveWhatIsBound(id, ++_milliseconds), Is.EqualTo(InputRefusal.None), id);
             this.Screen.Refresh(-1);
+
+            // A time control is queued and answered on a later frame, so the frames that wait for it are
+            // drawn here, exactly as a game's own loop draws them (TimeControls).
+            Assert.That(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        this.Screen.Refresh(-1);
+                        return !this.Time.Waiting;
+                    },
+                    5000),
+                Is.True,
+                $"the run answered what the click on {id} asked it");
             this.Screen.Tree.LayOut(900, 700);
         }
 

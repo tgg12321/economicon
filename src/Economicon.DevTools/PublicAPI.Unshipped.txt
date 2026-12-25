@@ -1,11 +1,14 @@
 #nullable enable
 Economicon.DevTools.TimeControls
-Economicon.DevTools.TimeControls.ChangeSpeedTo(int speed) -> long
-Economicon.DevTools.TimeControls.Pause() -> long
+Economicon.DevTools.TimeControls.AnsweredAt.get -> long
+Economicon.DevTools.TimeControls.ChangeSpeedTo(int speed) -> bool
+Economicon.DevTools.TimeControls.Pause() -> bool
 Economicon.DevTools.TimeControls.Paused.get -> bool
-Economicon.DevTools.TimeControls.Resume() -> long
+Economicon.DevTools.TimeControls.ReadWhatTheRunAnswered() -> bool
+Economicon.DevTools.TimeControls.Resume() -> bool
 Economicon.DevTools.TimeControls.Speed.get -> int
-Economicon.DevTools.TimeControls.StepOneTick() -> long
+Economicon.DevTools.TimeControls.StepOneTick() -> bool
+Economicon.DevTools.TimeControls.Waiting.get -> bool
 Economicon.DevTools.TimeControls.TicksPerSecond.get -> int
 Economicon.DevTools.TimeControls.TimeControls(Economicon.Host.GameHost! host) -> void
 const Economicon.DevTools.TimeControls.FastestSpeed = 5 -> int

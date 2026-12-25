@@ -126,8 +126,10 @@ public class ToolsOverTheControlApiTests
         using var tools = ToolsOverTheControlApi.Open();
 
         Drove(tools, "ui:click", Pause);
+        tools.DrawFramesUntilTheRunHasAnswered();
         var held = TextOf(tools, TimeState);
         Drove(tools, "ui:click", Step);
+        tools.DrawFramesUntilTheRunHasAnswered();
         var stepped = TextOf(tools, TimeState);
         Drove(tools, "ui:click", Speed);
 

@@ -30,6 +30,8 @@ internal sealed class ToolsOverTheControlApi : IDisposable
     private readonly ScreenReads _reads = new();
     private readonly IReadOnlyList<(string Name, ControlMethod Method)> _methods;
     private readonly MemoryStream _written = new();
+    private readonly TimeControls _time;
+
     private long _milliseconds;
     private long _frame;
 
@@ -45,8 +47,9 @@ internal sealed class ToolsOverTheControlApi : IDisposable
         this.Loaded = loaded;
         this.Console = console;
         this.Tunables = tunables;
+        _time = new TimeControls(host);
         this.Screen = new ToolsScreen(
-            loaded.Screens, loaded.Themes, new TimeControls(host), console.Run, tunables.Change);
+            loaded.Screens, loaded.Themes, _time, console.Run, tunables.Change);
         this.Screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
         this.Screen.Tree.LayOut(PanelWidth, PanelHeight);
         _methods = ScreenControl.MethodsFor(
@@ -120,6 +123,23 @@ internal sealed class ToolsOverTheControlApi : IDisposable
         writer.Flush();
         return Encoding.UTF8.GetString(_written.GetBuffer(), 0, (int)_written.Length);
     }
+
+    /// <summary>
+    /// Draws frames until the run has answered the time control the last click queued, which is what a client
+    /// clicking one of those buttons draws before it reads the time strip: the control leaves the frame
+    /// thread at once and its boundary arrives on a later frame (<see cref="TimeControls"/>).
+    /// </summary>
+    internal void DrawFramesUntilTheRunHasAnswered() =>
+        Assert.That(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    this.DrawAFrame();
+                    return !_time.Waiting;
+                },
+                5000),
+            Is.True,
+            "the run answered the time control the click queued");
 
     /// <summary>
     /// Draws frames until the host has published a tick past <paramref name="tick"/>, which is what a change

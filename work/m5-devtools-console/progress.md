@@ -1085,3 +1085,62 @@ adversary's own added, removed and restyled widgets of the console strip; `PackO
 depends on `economicon.devtools` after it, so the sample loading the tools last does not stop a mod restyling
 them; `ServedMethods` differs from the merge base by one addition (`world:tunables`) and no rename, and the
 `ui:*` names are untouched, so T1's risk item holds; a lone surrogate in a typed line does not throw.
+
+## 2026-12-25, T11: the time controls leave the frame thread at once
+
+Adversary finding 1. `TimeControls.Pause/Resume/StepOneTick/ChangeSpeedTo` spun on the frame thread until the
+simulation answered, so a click stalled the whole game for as long as the tick in flight. They now queue the
+control and leave; the boundary the run reaches is taken by `ReadWhatTheRunAnswered`, which
+`ToolsScreen.Refresh` calls once a frame, and the panel's own redraw is what shows it. Until then the time
+strip says the run has not answered yet ("Waiting for the run to hold at a tick boundary.", and one line each
+for going on, finishing a step and taking a speed), as `DrivenTicks` keeps drawing while it waits. A speed
+clicked on a held run asks the run nothing at all and shows at once: the speed is what letting it go runs at.
+
+**Evidence.** `pwsh scripts/check.ps1` GREEN in 199.1 s (build 13.2 s, fast tests 167.1 s, guard scan 18.7 s).
+New `TimeControlsOnTheFrameThreadTests` over a host on `TimeProvider.System` whose every advance spins out
+30 ms:
+- `HoldAndGoOn_ClickedOverAndOverWhileTicksRun_LeaveEveryFrameTheyLandInInsideTheBudget`: the tools opened on
+  their key, the run put on its fastest speed so that it is inside a tick far more often than not, and forty
+  real-pointer clicks on hold and go on. Longest frame **under 13.9 ms**; before the change the same test
+  measured **20.99 ms**, and the adversary's own probe measured 26.13 ms for one click and 63.39 ms for the
+  worst `Pause()` of twenty pairs.
+- `Step_BeforeTheRunHasFinishedIt_SaysSoInTheTimeStripAndShowsTheBoundaryOnceItArrives`: the step and not the
+  hold, because a held run answers a step only after running the whole tick, so the wait is a tick away
+  however the frames fall. The strip says it is waiting, the frame the click landed in is under the budget,
+  and the next tick's boundary shows once it arrives. Putting the old spin back into `StepOneTick` fails it.
+- `Pause_Queued_LeavesTheRunOwingAnAnswerAndTakesItOnlyWhenItIsRead` and
+  `Pause_WhileTheRunStillOwesAnAnswer_AsksItNothingMore` cover the queue itself.
+
+The single-click form of the frame measurement was written first and dropped: with a 30 ms tick and a 12.5 ms
+interval the run is between ticks about three times in ten, so one click passed as often as it failed (26.59,
+then two runs under the budget). Forty clicks cannot all miss.
+
+Looked at it, not only at the tests: a Release `SampleScene.Run --capture --open-the-tools --size 900x700`
+draws the tools over the scene with the strip reading "Tick 0, running at speed 3 (20 ticks a second)", 13
+quads and 111 glyphs, and the windowed Release test
+`ToolsOverTheSampleTests.Run_WithAWindowAndTheToolsOpen_DrawsThemOverTheSceneInTheWindowsOwnFrames` passes.
+
+**Test changes, with their reasons (tests rule, "a legitimate test change").**
+- `TimeControlsTests`: every control used to answer a boundary and now answers whether the run was asked, so
+  each test takes the boundary where a frame takes it (`TheBoundaryAnswered`). The behaviour each asserts is
+  unchanged; what changed is where the answer comes from. `ChangeSpeedTo_WhileHeld_...` also asserts that a
+  held run is asked nothing for a speed, which is what makes T12's guard reachable.
+- `ToolsCommandTests.DrivenTools.Click` and the new `ToolsOverTheControlApi.DrawFramesUntilTheRunHasAnswered`:
+  a click by widget ID used to come back with the answer already in the strip. Both now draw frames until the
+  run has answered, which is what a game's loop and a control client do. Without it those tests read
+  "Waiting ..." or the old text at random, which is a race the old code hid.
+- `HostOfCountedTicks.Started` takes a `TimeProvider` and how long one advance costs; `GameUnderTheTools`
+  takes the same pair and times the frame it pumps. The harness also refreshes the tools after each frame it
+  pumps, which is the game's own draw step and where the run's answer is read.
+
+**Notes for review this change added.** None new. `src/Economicon.DevTools/PublicAPI.Unshipped.txt` was
+already noted: the four controls now answer `bool` (whether the run was asked) instead of the boundary, and
+`Waiting`, `AnsweredAt` and `ReadWhatTheRunAnswered` are declared.
+
+Decision recorded as A10: one control outstanding at a time, so the tools hold one entry of the host's control
+ring and never read an answer they did not ask for (a run serving a control client answers `TryReadSpeed` and
+`TryReadStep` from the same two slots, so reading unasked would steal `DrivenTicks`' answers).
+
+**Follow-up (not a task).** `TimeControls` and `DrivenTicks` still keep their own "is it paused" mirror, so in
+a `--control` run the tools and the control API can disagree until the next click. The adversary noted it;
+this change narrows it (the tools now read only what they asked for) but does not close it.

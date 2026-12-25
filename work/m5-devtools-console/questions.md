@@ -209,3 +209,24 @@ are what the run's report and the capture show, so an agent can see the refusal 
 
 **To change it later:** the two delegates the sample hands the tools, and the sample's expectations in the
 control tests. The tools themselves do not change.
+
+## A10 (T11, 2026-12-25): One time control at a time, with the strip saying the run has not answered yet
+**Question:** A time control no longer waits for the simulation, so what happens to a second one clicked
+before the run has answered the first?
+
+**Options:**
+- *Refuse it while one is outstanding.* The tools hold one entry of the host's control ring, whatever a
+  developer does with the mouse, and nothing has to remember what each queued control meant. The strip is
+  already saying the run has not answered, so a click that does nothing is a click the panel explains.
+- *Queue every click.* Each would be answered in turn, but the host's ring is sized by the game's settings
+  and a developer holding a button down would exhaust it and be refused by an exception out of a frame.
+- *Hold a count and read every answer the host has.* The same as queueing, and it would take answers that
+  belong to anything else driving the same host: a control client's pause, in a run that serves control, is
+  read off the same two slots.
+
+**Chosen:** one at a time. The tools queue a control only when the run owes them nothing, and read an answer
+only for a control they asked for, so a run serving a control client keeps its own answers. `Waiting` says
+which state the panel is in and the time strip shows it in words.
+
+**To change it later:** a count instead of the two flags in `TimeControls`, and a ring of what each queued
+control meant. Nothing outside that type reads the flags.

@@ -134,11 +134,17 @@ public sealed class ToolsScreen
     public void Close() => ScreenLibrary.Close(Tree, Screen);
 
     /// <summary>
-    /// Writes every value the tools show that has moved into its widget, and answers how many widgets it
-    /// wrote into. <paramref name="tick"/> is the tick of the publication the frame is drawing, as every
-    /// other screen's refresh takes it. Allocates nothing.
+    /// Takes whatever the run has answered a time control, then writes every value the tools show that has
+    /// moved into its widget, and answers how many widgets it wrote into. <paramref name="tick"/> is the tick
+    /// of the publication the frame is drawing, as every other screen's refresh takes it. This is the redraw
+    /// a boundary a click asked for arrives on: the control itself never waited for it
+    /// (<see cref="TimeControls"/>). Allocates nothing on a frame the run answered nothing in.
     /// </summary>
-    public int Refresh(long tick) => _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
+    public int Refresh(long tick)
+    {
+        _view.ReadWhatTheRunAnswered();
+        return _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
+    }
 
     /// <summary>
     /// Clicks <paramref name="id"/> and gives whatever command the widget the click landed on was bound to,
