@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Economicon.UI;
@@ -85,6 +86,25 @@ internal sealed record SampleScreenReport(
     /// </summary>
     public bool Complete =>
         this.Widgets >= SmallestScreen && this.PublicationTick >= this.RequestedTick && this.WordsDrawn;
+
+    /// <summary>
+    /// What an incomplete run got as far as drawing, in one line: a screen that opened without widgets, one
+    /// that never saw a publication and one whose words never arrived read differently here, so whoever
+    /// started the run is told which it was without reading the whole report.
+    /// </summary>
+    public string WhatItDrewInstead =>
+        $"The sample laid out {this.Widgets} widgets of screen '{this.Screen}' showing tick "
+        + $"{this.PublicationTick?.ToString(CultureInfo.InvariantCulture) ?? "none"}, and tick "
+        + $"{this.RequestedTick} was asked for, in {this.Frames} frames. {this.WhatItsWordsDid} "
+        + "No picture was written.";
+
+    // What the last frame's text drawing got as far as, which is the one thing the numbers above cannot say:
+    // a screen with every widget on it and none of its labels looks finished until this is read.
+    private string WhatItsWordsDid =>
+        this.WordsDrawn
+            ? $"It drew {this.Text.GlyphsDrawn} glyphs."
+            : $"It drew {this.Text.GlyphsDrawn} glyphs, is still waiting for {this.Text.GlyphsPending}, and "
+                + $"{this.Text.PagesWaitingForTheGpu} of its atlas pages had not reached the GPU.";
 
     /// <summary>The report as one line of JSON, written by hand so no reflecting serializer is needed.</summary>
     public string ToJson()

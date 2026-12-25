@@ -1002,3 +1002,110 @@ leaves unchanged, so a test driving Tab keeps working when a pack rebinds it.
 - A controlled run free-runs its frames: the driven run above drew some twenty thousand frames in a few
   seconds. Nothing is wrong with it, but a served run that waited between frames would cost a hosted runner
   far less.
+
+## 2026-12-25, T11: the screen's glyphs carried to the GPU on every frame the run draws
+
+**What changed.** The sample screen's capture held every box it draws and not one of its words: the program
+built a text drawer and a glyph atlas and never asked anything to rasterize into them, so every glyph a frame
+wanted came back pending and was skipped. A capture now holds the screen's text, and a run that could not get
+its glyphs says so rather than writing a wordless picture.
+
+- **A thread of the run's own for the glyph work** (`samples/Shared/GlyphWorkThread.cs`). Rasterizing a glyph
+  and expanding an atlas page into colours may not happen on the thread that draws (design section 4.2), and
+  the engine hands out the work and not the thread. The scene sample already owned such a thread; it is now
+  one file both sample programs link, renamed from `SceneLoadingThread`, rather than a second copy of it. Every
+  frame of the screen - the capture's, the hidden window's and a served run's, which draws only the frames its
+  client asks for - wakes it and goes on; no frame waits for a glyph.
+- **`DrawnScreen.SendGlyphsToTheGpu` and `DrawnScreen.Text`**: the one pass that thread runs, and what the
+  last frame's text drawing did. The drawer is built on the first frame, because it needs the renderer that
+  frame carries, so both go through `Volatile` and a run with no frame yet reports no glyph drawn.
+- **The run waits for its words.** The capture loop already drew on until the tick its line asked for had
+  reached the screen; it now also draws on until the frame drew glyphs, is waiting for none it asked for and
+  has no atlas page still on its way to the GPU. A glyph pass that threw ends the wait at once and the run
+  fails naming it, rather than reporting a screen whose words never arrived.
+- **`text` in the run's report**, the engine's own `TextFrameReport` nested whole beside `host` and `ui`, and
+  `Complete` now reads it: a run whose words are missing writes no picture and exits 1. That is what keeps a
+  wordless reference from being committed for T7 as if it were the screen. The line such a run prints names
+  the glyphs it drew, the ones it is still waiting for and the pages that never reached the GPU, so the cause
+  is in the failure itself and not only in the report beside it; the sentence moved out of the program and
+  onto the report, beside the numbers it describes, which is what lets a test drive it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 232.3s (build, fast tests, guard scan). Slow
+tests run here because this changes what the GPU draws: `Economicon.Quality.Tests` filtered to `SampleScreen`
+34/34 (the two new ones among them), `SampleScene.Run.Tests` 50/50 and `SampleScene.Control.Tests` 9/9, which
+are what say the moved thread left the scene sample as it was.
+
+**Each acceptance item against the test that proves it.**
+
+1. *The capture holds the text its widgets say.*
+   `SampleScreenPicture_OfTheScreenAsItIsCaptured_HoldsTheInkOfItsHeadingButtonAndRows`
+   (`tests/Economicon.Quality.Tests/SampleScreenTextTests.cs`) starts the program as a player's machine would,
+   reads the picture it wrote and counts the pixels of the screen's own ink inside the heading's box, the step
+   button's box and the lower half of the table's box, which holds its rows and not its header. The boxes come
+   from the same packs laid out at the same size, not from numbers written down in the test, so a layout that
+   moves moves them with it. *Turns red when the glyphs stop being carried:* shown by hand. With the glyph
+   pass made a no-op and the two waits that notice it taken out - the run exactly as it was before this task -
+   the test failed on all three boxes, each on its own line ("the heading's own box holds no text", the
+   button's, the table's), and the report test failed on "the frame the picture came from handed the renderer
+   no glyph at all". Both pass again with the probe reverted.
+2. *The run reports none pending and no page waiting, and says so.*
+   `SampleScreenProgram_AskedForAPicture_ReportsEveryGlyphItAskedForDrawnAndNoPageWaiting` reads `text` off
+   the run's own line of JSON: glyphs drawn above nothing, none pending, no page waiting, and an atlas holding
+   glyphs. That a run which cannot say that writes no picture is held by
+   `Complete_OfARunWhoseGlyphsDidNotAllReachThePicture_IsFalse`
+   (`tests/SampleScreen.Run.Tests/SampleScreenReportTests.cs`), three cases: no glyph drawn at all, glyphs
+   still pending, a page still on its way. `ToJson_OfARunThatDrewTheScreen_CarriesWhatItsTextDrawingDid` holds
+   the field itself.
+3. *A warmed frame still allocates nothing.*
+   `Frame_WhileTheTableScrollsSortsAndTakesChangedRows_AllocatesNothing` at the reduced size (960x540) now
+   wakes a glyph thread in each measured frame, as a run's frame does, and still measures 0 bytes over 8
+   frames after 16 warm-up ones. It also asserts the thread it woke really ran, so the zero is a zero over a
+   frame that woke it and not over a wake that went nowhere.
+
+**What was looked at, not only the tests.** The capture at 1920x1080, opened: the screen now reads its
+heading, both buttons, both tab headers, the list's values, the table's four headers and every cell on show,
+and both of the chart's axes - where before it was boxes and two coloured lines on a dark field. A served run
+driven with the shipped client over the control API, which is the path a client and CI use:
+
+| asked | answered |
+|-------|----------|
+| `world:screenshot` | a 1920x1080 picture, 32 frames timed, longest 86.7 ms |
+| `host:stop` | `{"stopping":true}`, exit 0, nothing on the error stream |
+| the run's own line | `"text":{"glyphsDrawn":701,"glyphsPending":0,"pagesWaitingForTheGpu":0,...}` |
+
+Counting the ink in that screenshot by hand gave 244 pixels inside the heading, 266 inside the step button and
+4,804 inside the table's rows, and 0 in a strip of background beside the chart - the same three places and the
+same measure the test uses, from the served path rather than the capture one.
+
+**Routine choices**, one line each:
+- *One glyph thread file shared by both sample programs.* Chose to move the scene sample's thread to
+  `samples/Shared/` and link it from both over writing a second one, because it is the same work for the same
+  reason and the repo already shares program composition this way (`src/DrivenHost`); the scene sample's own
+  50 and 9 tests say the move changed nothing there.
+- *The text report is nested whole, not flattened into the run's own fields.* Chose the engine's writer over
+  three fields of the sample's own, as `host` and `ui` already are, so a number the engine adds arrives here
+  without the sample being edited.
+- *A wordless capture is a failed run.* Chose to fail rather than write the picture, because T7 commits these
+  pictures as per-system references and a wordless one would be committed as if it were the screen; the cost
+  is that a machine that cannot carry glyphs now exits 1 where it used to exit 0 with a picture.
+- *How a test says a pixel is the text's ink.* Chose "grey, opaque, at least three quarters of the way to the
+  ink and no brighter than it" over an exact colour match, because the glyphs are antialiased: measured on a
+  real capture, the exact ink colour appears 38 times in the whole picture and not once inside the heading or
+  the button, while the chosen band finds 244, 266 and 4,240 pixels in the three boxes and 0 in background
+  beside them. This is a test for ink being present, not a reference comparison: it neither is nor touches the
+  exact-pixel comparison and tolerance T7 commits references against.
+- *The test reads the widget boxes by laying the screen out itself.* Chose to open the same packs and lay the
+  same screen out in the test over writing the boxes down or driving a second run for its tree, which is why
+  `samples/SampleScreen.Run` now makes its internals visible to `Economicon.Quality.Tests` as it already does
+  to its own two test projects.
+
+**Notes for review the change added**, with the reason for each: none. The guard scan's list is unchanged from
+T9's.
+
+**Follow-ups noticed** (not tasks):
+- `samples/SampleScreen.Run/SampleScreen.Run.csproj` still names `SampleScreen.Control.Tests` as a friend
+  assembly and no such project exists: T9 put the screen's control tests in `Economicon.Quality.Tests`
+  instead. Harmless, and one line to drop when something else touches that file.
+- The atlas pages are never written out by this run (`atlasPages` is always empty). `TextDrawer.WritePages`
+  exists and would let an agent look at what the atlas is holding when a glyph goes missing; nothing needs it
+  yet.

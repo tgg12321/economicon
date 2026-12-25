@@ -1,3 +1,3 @@
-**Now:** Clicks, keys and typing now answer on the very next frame of the screen, on all three systems
+**Now:** The screen now shows its words; next it gets reference pictures on all three systems
 **Health:** slowed
-**Updated:** 2026-12-25T06:22:00Z
+**Updated:** 2026-12-25T07:16:24Z

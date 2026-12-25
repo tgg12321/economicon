@@ -92,6 +92,23 @@ public class SampleScreenReportTests
         Assert.That(report.Complete, Is.False);
     }
 
+    /// <summary>
+    /// And what it says it got as far as, which is the line whoever started the run is given: a screen with
+    /// every widget on it and none of its words would otherwise read as a run that simply came up short of
+    /// its tick.
+    /// </summary>
+    [Test]
+    public void WhatItDrewInstead_OfARunWhoseWordsNeverArrived_NamesTheGlyphsItIsWaitingFor()
+    {
+        var report = Drew(widgets: 2, publicationTick: 0, Text(drawn: 4, pending: 7, waiting: 1));
+
+        Assert.That(
+            report.WhatItDrewInstead,
+            Does.Contain("drew 4 glyphs")
+                .And.Contain("waiting for 7")
+                .And.Contain("1 of its atlas pages had not reached the GPU"));
+    }
+
     /// <summary>How many glyphs a settled frame of the screen drew, which the report carries through.</summary>
     private const int GlyphsOnTheScreen = 123;
 

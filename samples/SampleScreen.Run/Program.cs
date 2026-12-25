@@ -44,7 +44,7 @@ internal static class Program
                 return ExitCode.Ok;
             }
 
-            error.WriteLine(WhatItDrewInstead(report));
+            error.WriteLine(report.WhatItDrewInstead);
             return ExitCode.CheckFailed;
         }
         catch (DllNotFoundException unavailable)
@@ -73,13 +73,6 @@ internal static class Program
             return ExitCode.CheckFailed;
         }
     }
-
-    // What an incomplete run got as far as drawing, so a screen that opened without widgets or never saw a
-    // publication can be told from one that never started.
-    private static string WhatItDrewInstead(SampleScreenReport report) =>
-        $"The sample laid out {report.Widgets} widgets of screen '{report.Screen}' showing tick "
-        + $"{report.PublicationTick?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}, "
-        + $"and tick {report.RequestedTick} was asked for, in {report.Frames} frames. No picture was written.";
 
     // Writing the picture is the last thing a run does, so a destination the file system refuses only once it
     // is opened (a file another program holds, a folder that denies the write) costs a drawn screen. Both
