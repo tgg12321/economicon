@@ -113,7 +113,8 @@ public class AutosaveLoadAllocationTests
                 Highest(small.Saves),
                 Is.GreaterThan(Lowest(small.Saves)),
                 "the save the smaller world collected through counts more bytes than the same save counts "
-                + "over a window no collection landed in, which is why collections are held off for the others. " + Told(small.UncompressedBytes, small.Saves));
+                + "over a window no collection landed in, which is why collections are held off for the others. "
+                + Told(small.UncompressedBytes, small.Saves));
         });
     }
 
