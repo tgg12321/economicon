@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Runtime.InteropServices;
-
 namespace Economicon.Sim;
 
 /// <summary>
@@ -13,8 +11,9 @@ namespace Economicon.Sim;
 /// <remarks>
 /// Nothing here draws or knows of a screen: a view's rows go out as the JSON of a state query, which the
 /// tools, <c>econ inspect</c> and the control API all read, so what a panel shows and what an agent reads
-/// can never disagree (.claude/rules/visibility.md). Both parts of a row are taken as spans, so a view that
-/// formats a number into a buffer of its own allocates nothing to write one.
+/// can never disagree (.claude/rules/visibility.md). A view is asked for only when someone looks, never in a
+/// tick or on a frame, so a row is the text itself and not a span into a buffer the caller keeps
+/// (work/m5-inspector-profiler/progress.md, T5, the decision record).
 /// </remarks>
 public sealed class InspectorRows
 {
@@ -27,14 +26,8 @@ public sealed class InspectorRows
 
     private readonly int _from;
     private readonly int _size;
-
-    // The page's rows as the characters of their labels and values one after another, with where each row's
-    // label begins and how long its two parts are. A page holds a few rows, so one buffer grown to the
-    // longest page a world answered is the whole of what this costs.
-    private readonly List<char> _text = [];
-    private readonly List<int> _begins = [];
-    private readonly List<int> _labelLengths = [];
-    private readonly List<int> _valueLengths = [];
+    private readonly List<string> _labels = [];
+    private readonly List<string> _values = [];
 
     internal InspectorRows(int from, int size)
     {
@@ -46,7 +39,7 @@ public sealed class InspectorRows
     internal int Count { get; private set; }
 
     /// <summary>How many of them the page holds.</summary>
-    internal int Held => _begins.Count;
+    internal int Held => _labels.Count;
 
     /// <summary>
     /// Adds one row: what it is called and what it holds, both as the view's own text. Rows outside the page
@@ -54,11 +47,14 @@ public sealed class InspectorRows
     /// </summary>
     /// <param name="label">What the row is called, which is what a reader looks for it by.</param>
     /// <param name="value">What it holds, as the view prints it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="label"/> or <paramref name="value"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
     /// The view has written <see cref="MostRowsAViewMayWrite"/> rows already.
     /// </exception>
-    public void Add(ReadOnlySpan<char> label, ReadOnlySpan<char> value)
+    public void Add(string label, string value)
     {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(value);
         if (Count == MostRowsAViewMayWrite)
         {
             throw new InvalidOperationException(
@@ -72,18 +68,13 @@ public sealed class InspectorRows
             return;
         }
 
-        _begins.Add(_text.Count);
-        _text.AddRange(label);
-        _text.AddRange(value);
-        _labelLengths.Add(label.Length);
-        _valueLengths.Add(value.Length);
+        _labels.Add(label);
+        _values.Add(value);
     }
 
     /// <summary>The label of the page's <paramref name="held"/>th row, from 0.</summary>
-    internal ReadOnlySpan<char> LabelAt(int held) =>
-        CollectionsMarshal.AsSpan(_text).Slice(_begins[held], _labelLengths[held]);
+    internal string LabelAt(int held) => _labels[held];
 
     /// <summary>The value of the page's <paramref name="held"/>th row, from 0.</summary>
-    internal ReadOnlySpan<char> ValueAt(int held) =>
-        CollectionsMarshal.AsSpan(_text).Slice(_begins[held] + _labelLengths[held], _valueLengths[held]);
+    internal string ValueAt(int held) => _values[held];
 }

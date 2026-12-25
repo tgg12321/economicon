@@ -16,6 +16,10 @@ internal sealed partial class ToolsView
     // Written here rather than built, so the click costs no string.
     private const string TheIdTable = "ids";
 
+    // The query that names every inspector view the world's modules registered, the engine's own and a mod's
+    // alike, which is what a reader asks before it asks for the rows of one.
+    private const string TheViews = "views";
+
     // What is standing in the inspector's one entry field, read off it before a command is given: a command
     // takes no argument, as the console's does not.
     private readonly char[] _query = new char[ToolsScreen.MostCharactersALineHolds];
@@ -48,6 +52,14 @@ internal sealed partial class ToolsView
     [Bound("inspector-def")]
     public partial string InspectorDef { get; set; }
 
+    /// <summary>Every inspector view the world's modules registered, each with its title.</summary>
+    [Bound("inspector-views")]
+    public partial string InspectorViews { get; set; }
+
+    /// <summary>A page of the chosen view's rows, as the module that registered it wrote them.</summary>
+    [Bound("inspector-view-rows")]
+    public partial string InspectorViewRows { get; set; }
+
     /// <summary>
     /// Opens whatever is standing in the inspector's field: a store, one of its rows, an entity or a def,
     /// whichever the text names (<c>docs/formats/state-query.md</c>). An empty field asks nothing.
@@ -58,6 +70,10 @@ internal sealed partial class ToolsView
     /// <summary>Asks what the world holds, which is the table of every store and def the run gave an ID.</summary>
     [Bound("inspect-ids")]
     public void InspectWhatTheWorldHolds() => _inspector.Ask(TheIdTable);
+
+    /// <summary>Asks which inspector views the world's modules registered, the engine's and a mod's alike.</summary>
+    [Bound("inspect-views")]
+    public void InspectWhichViewsTheWorldHas() => _inspector.Ask(TheViews);
 
     /// <summary>Asks for the page after the one on show.</summary>
     [Bound("page-forward")]
@@ -80,6 +96,8 @@ internal sealed partial class ToolsView
         InspectorRows = _inspector.Rows;
         InspectorEntity = _inspector.Entity;
         InspectorDef = _inspector.Def;
+        InspectorViews = _inspector.Views;
+        InspectorViewRows = _inspector.ViewRows;
     }
 
     /// <summary>
@@ -104,5 +122,7 @@ internal sealed partial class ToolsView
         InspectorRows = _inspector.Rows;
         InspectorEntity = _inspector.Entity;
         InspectorDef = _inspector.Def;
+        InspectorViews = _inspector.Views;
+        InspectorViewRows = _inspector.ViewRows;
     }
 }

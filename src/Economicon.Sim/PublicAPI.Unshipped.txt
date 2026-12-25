@@ -1091,7 +1091,7 @@ static Economicon.Sim.BindLoadModule.ValueId(int value) -> Economicon.Core.Names
 Economicon.Sim.IModule.WriteCrashReportLines(System.IO.TextWriter! lines) -> void
 Economicon.Sim.InspectorRowWriter
 Economicon.Sim.InspectorRows
-Economicon.Sim.InspectorRows.Add(System.ReadOnlySpan<char> label, System.ReadOnlySpan<char> value) -> void
+Economicon.Sim.InspectorRows.Add(string! label, string! value) -> void
 Economicon.Sim.InspectorView
 Economicon.Sim.InspectorView.Deconstruct(out Economicon.Core.NamespacedId Id, out string! Title, out Economicon.Sim.InspectorRowWriter! Writes) -> void
 Economicon.Sim.InspectorView.Equals(Economicon.Sim.InspectorView other) -> bool

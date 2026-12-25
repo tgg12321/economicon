@@ -33,6 +33,10 @@
     "screen": "economicon.devtools:tools", "kind": "engine:button",
     "holder": "economicon.devtools:inspector-buttons", "text": "What it holds", "command": "inspect-ids",
     "width": { "pixels": 130 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-which-views",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:inspector-buttons", "text": "Views", "command": "inspect-views",
+    "width": { "pixels": 82 }, "height": { "pixels": 24 } },
   { "type": "engine:widget", "id": "economicon.devtools:inspector-back",
     "screen": "economicon.devtools:tools", "kind": "engine:button",
     "holder": "economicon.devtools:inspector-buttons", "text": "Back", "command": "page-back",
@@ -49,8 +53,10 @@
     "holder": "economicon.devtools:inspector", "binding": "inspector-page",
     "height": { "pixels": 20 } },
 
-  // The four listings, each keeping the last answer of its own kind, so the strip shows a store's rows, an
-  // entity and a def at once rather than one at a time.
+  // The six listings, each keeping the last answer of its own kind, so the strip shows a store's rows, an
+  // entity, a def and an inspector view at once rather than one at a time. The views listing is what a
+  // reader picks a view out of: the engine's own and a mod's stand in it side by side, since a module
+  // registers both the same way (work/m5-inspector-profiler/goal.md, Mods).
   { "type": "engine:widget", "id": "economicon.devtools:inspector-stores",
     "screen": "economicon.devtools:tools", "kind": "engine:text",
     "holder": "economicon.devtools:inspector", "binding": "inspector-stores",
@@ -66,5 +72,13 @@
   { "type": "engine:widget", "id": "economicon.devtools:inspector-def",
     "screen": "economicon.devtools:tools", "kind": "engine:text",
     "holder": "economicon.devtools:inspector", "binding": "inspector-def",
-    "height": { "pixels": 110 } }
+    "height": { "pixels": 110 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-views",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-views",
+    "height": { "pixels": 60 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector-view-rows",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:inspector", "binding": "inspector-view-rows",
+    "height": { "pixels": 70 } }
 ]

@@ -65,8 +65,10 @@ internal static class ServedMethods
         "query",
         ConsoleArgumentKind.Text,
         $"What to read, as '{StateQuery.Form}', '{StateQuery.EntityForm}', '{StateQuery.SeriesForm}', "
-            + $"'{StateQuery.DefForm}' for a def of the content the world is running on, or "
-            + $"'{StateQuery.IdsForm}' for the table mapping its numbers back to IDs.");
+            + $"'{StateQuery.DefForm}' for a def of the content the world is running on, "
+            + $"'{StateQuery.IdsForm}' for the table mapping its numbers back to IDs, "
+            + $"'{StateQuery.ViewsForm}' for the inspector views its modules registered, or "
+            + $"'{StateQuery.ViewForm}' for the rows of one.");
 
     /// <summary>Which row of that state <c>world:query</c> answers from.</summary>
     public static readonly ConsoleArgument RowToStartAt = new(

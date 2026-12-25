@@ -2,7 +2,8 @@
 
 A state query is one line of text that names state of a world: a whole store, one row of it, one field of
 one row, one entity in every component it is in, one metric series, one def of the content the world was
-built from, or the table of every dense ID the run gave out. Every verb that reads state is given
+built from, the table of every dense ID the run gave out, or the inspector views the world's modules
+registered and the rows of one. Every verb that reads state is given
 one of these, and a scenario file's claims are written in the same text (`docs/formats/scenario-file.md`), so
 one text means the same state wherever it is written down.
 
@@ -23,6 +24,8 @@ appear in an ID: what a part is never depends on what a store is called.
 | `metric/pack:name` | One metric series, over the ticks that were sampled. |
 | `def/pack:name` | One def of the world's content, every field of it. |
 | `ids` | The whole ID table: every dense ID the run gave, and the `pack:name` it stands for. |
+| `views` | Every inspector view the world's modules registered, with the title of each. |
+| `view/pack:name` | One inspector view's rows, as the module that registered it writes them. |
 
 `econ help --json` lists these under `stateQuery`, with this file as where they are written down, so a tool
 reads the forms off the binary it is about to run.
@@ -47,12 +50,16 @@ reads the forms off the binary it is about to run.
   they have in the def, not by a number, so they are in the answer rather than in the query.
 - **The ID table** is the word `ids` on its own. It is of the whole run, not of one store or one pack, so it
   takes no second part.
+- **The inspector views** are the word `views` on its own, as the ID table is: a reader asks which views the
+  world has before it asks for the rows of one. **One view** is named after `view/`, by the `pack:name` the
+  module registered it under. Nothing follows it: a view's rows are its module's own, named by their labels
+  rather than by a number, so they are in the answer and not in the query.
 
 ## The answers
 
 Every answer is one JSON object, bounded: it never holds a whole store, every component of an entity or a
-whole series. It opens with `query`, the text that was asked, and `shape`, which of the nine forms it
-was read as (`store`, `row`, `field`, `entity`, `series`, `def`, `ids`). A listing then carries `total`,
+whole series. It opens with `query`, the text that was asked, and `shape`, which of the eleven forms it
+was read as (`store`, `row`, `field`, `entity`, `series`, `def`, `ids`, `views`, `view`). A listing then carries `total`,
 `from` where the page started, its rows under their own name, and `next`, where the next page starts, or
 null when the page reached the end. What a page may hold comes from the host's limits, not from the query.
 
@@ -65,6 +72,8 @@ null when the page reached the end. What a page may hold comes from the host's l
 | `series` | `series`, then `samples`, a page of them: a sample of one tick carries that `tick` and its `value`, a merged one the `firstTick` and `lastTick` it spans with the `least`, `greatest` and `average` sampled over them. |
 | `def` | `def`, its `slot`, then `fields`, a page of them, each a `path`, a `kind`, a `value` and the `pack` that value was written in. |
 | `ids` | `ids`, a page of entries, each a `section`, the `dense` number inside it and the `name` it stands for. |
+| `views` | `views`, a page of them, each the `view` it is named by and its `title`. |
+| `view` | `view`, its `title`, then `rows`, a page of them, each a `label` and a `value`. |
 
 A whole entity's answer is paged over the components the entity is in, in the order the world holds its
 stores, which is the order the modules registered them: the same entity in the same run always answers in the
@@ -85,6 +94,16 @@ patch was applied, and each field's `pack` is the pack of the last write that se
 value nothing patched, a mod's for a value that mod patched, and the def's own pack for a value it took from a
 parent def rather than writing itself. Which file and line inside that pack a value was written at is what
 `econ content def` says; a query of a running world answers the pack alone.
+
+An inspector view is a listing a module offers of its own state, under a stable `pack:name` and with a title
+a reader sees: the engine's tunables view (`engine:tunables`, every tunable with what it is set to and the
+range it was registered with) and a mod's view of its own stores arrive through the same registration and are
+listed together, in ordinal ID order whatever order the modules registered in. Two modules registering one
+view ID fail the world's load, naming both. A view's rows are written by that module when the query is
+answered, between two ticks, where anything may read a store; it reads and never writes, and whatever it
+throws is the answer's refusal, naming the view and its module, rather than the run's end. A view may write
+at most 4096 rows, and a page of them is answered like any other listing: a view that writes past that bound
+is refused naming it.
 
 The ID table lists the stores first and then the defs, each numbered inside its own section
 (`engine:stores`, `engine:content`), so one page walk reads the whole table and no number is given twice.
@@ -149,6 +168,8 @@ message names the part that is wrong and the form that was expected. Examples, a
 - `metric` - `'metric' names a metric series, 'metric/pack:name', and nothing more`
 - `def/iron` - `its def 'iron' must be a 'pack:name' ID: ...`
 - `ids/engine:content` - `'ids' names the whole ID table, 'ids', and nothing more`
+- `views/engine:tunables` - `'views' names every inspector view, 'views', and nothing more`
+- `view` - `'view' names one inspector view, 'view/pack:name', and nothing more`
 
 Whether a store of that name exists, whether the row is in range and whether the entity was ever spawned
 depend on the world, not on the text, and are refused by the verb that answers the query. Those refusals name

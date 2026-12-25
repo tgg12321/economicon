@@ -12,7 +12,8 @@ namespace Economicon.DevTools.Tests;
 
 /// <summary>
 /// The tools over a game whose world holds something to look at: a table store of a million rows, one live
-/// entity in a component of its own, and the defs of whatever packs were loaded. The host answers the
+/// entity in a component of its own, the defs of whatever packs were loaded, and the stand-in mod's own
+/// module, which brings a store, a tunable and an inspector view of its own. The host answers the
 /// inspector's queries through the world's own writer, bound the way a game's composition code binds it
 /// (<see cref="SessionPort"/>), so what these tests drive is the one path a game or a mod has.
 /// </summary>
@@ -254,7 +255,7 @@ internal sealed class WorldUnderTheTools : IDisposable
                 });
         });
 
-        return new WorldBuilder([module])
+        return new WorldBuilder([module, new TestMod.CatalogueModule()])
         {
             Seed = new WorldSeed(20_261_225),
             Time = TimeProvider.System,

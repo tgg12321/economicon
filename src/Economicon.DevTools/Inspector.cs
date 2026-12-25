@@ -8,7 +8,8 @@ namespace Economicon.DevTools;
 
 /// <summary>
 /// What the tools' inspector shows of a running world: what it holds, a page of one store's rows, one
-/// entity in every component it is in, and one def's fields with the pack each value came from. Every one of
+/// entity in every component it is in, one def's fields with the pack each value came from, and the
+/// inspector views its modules registered with the rows of the one chosen. Every one of
 /// them is a state query answered at a tick boundary (<see cref="StateQueries"/>), read out of the answer's
 /// own JSON, so the inspector shows exactly what <c>econ inspect</c> and the control API answer and the two
 /// can never disagree (.claude/rules/visibility.md).
@@ -55,6 +56,12 @@ internal sealed class Inspector
 
     /// <summary>One def's fields, each with its value and the pack that value was written in.</summary>
     internal string Def { get; private set; } = NothingShown;
+
+    /// <summary>Every inspector view the world's modules registered, each with its title.</summary>
+    internal string Views { get; private set; } = NothingShown;
+
+    /// <summary>A page of the chosen view's rows, as the module that registered it wrote them.</summary>
+    internal string ViewRows { get; private set; } = NothingShown;
 
     /// <summary>Where the next page of the answer on show starts, or null where it reached the end.</summary>
     internal int? Next { get; private set; }
@@ -158,6 +165,12 @@ internal sealed class Inspector
                 break;
             case "def":
                 Def = Listed(answer, "fields", Field);
+                break;
+            case "views":
+                Views = Listed(answer, "views", View);
+                break;
+            case "view":
+                ViewRows = Listed(answer, "rows", Row);
                 break;
             default:
                 Rows = RowsOfTheAnswer(answer);
@@ -263,6 +276,18 @@ internal sealed class Inspector
         into.Append(" = ");
         Write(into, entry.GetProperty("values"));
     }
+
+    // An inspector view by the ID a query names it and the title a reader chooses it by.
+    private static void View(StringBuilder into, JsonElement entry) => into
+        .Append(Text(entry, "view"))
+        .Append(' ')
+        .Append(Text(entry, "title"));
+
+    // One row of a view, as the module that registered it wrote the two parts.
+    private static void Row(StringBuilder into, JsonElement entry) => into
+        .Append(Text(entry, "label"))
+        .Append(' ')
+        .Append(Text(entry, "value"));
 
     // A def's field with the pack its value was written in, which is what says whether a mod set it.
     private static void Field(StringBuilder into, JsonElement entry) => into

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.DevTools.Tests;
@@ -24,10 +25,18 @@ public class InspectorTests
     private const string Rows = "economicon.devtools:inspector-rows";
     private const string Entity = "economicon.devtools:inspector-entity";
     private const string Def = "economicon.devtools:inspector-def";
+    private const string Views = "economicon.devtools:inspector-views";
+    private const string ViewRows = "economicon.devtools:inspector-view-rows";
+    private const string WhichViews = "economicon.devtools:inspector-which-views";
+
+    // Frames enough to warm every path the tools' own frame takes, then the frames whose bytes are counted,
+    // as the tools' own allocation tests count them (ToolsFrameAllocationTests).
+    private const int WarmUpFrames = 40;
+    private const int MeasuredFrames = 200;
 
     // The widgets the inspector shows its answers in: the tick it is of, which part of the answer it is, and
-    // the four listings. A frame of a page lays out these and never a widget per row.
-    private const int TheInspectorsOwnWidgets = 6;
+    // the six listings. A frame of a page lays out these and never a widget per row.
+    private const int TheInspectorsOwnWidgets = 8;
 
     // The widget def a mod patches the text of in the restyle pack beside the tools' own, which is the def
     // this test opens to see a value a mod set.
@@ -131,6 +140,88 @@ public class InspectorTests
             Assert.That(secondPage, Does.Contain("16 to 31").And.Contain("next 32"));
             Assert.That(backAgain, Does.Contain("0 to 15"), "and back again is the page before it");
         });
+    }
+
+    // Every view a module registered, the engine's own tunables view and the stand-in mod's beside it: one
+    // registration, one list, whoever brought it (work/m5-inspector-profiler/goal.md, Mods).
+    [Test]
+    public void Inspector_AskedWhichViewsTheWorldHas_NamesTheEnginesAndAModsAlike()
+    {
+        using var game = WorldUnderTheTools.Started();
+
+        game.ClickAndWaitForTheAnswer(WhichViews);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.WhatItShows(Views), Does.Contain(Sim.Tunables.View).And.Contain(Sim.Tunables.ViewTitle));
+            Assert.That(
+                game.WhatItShows(Views),
+                Does.Contain(TestMod.CatalogueModule.View).And.Contain(TestMod.CatalogueModule.ViewTitle));
+        });
+    }
+
+    // The rows of a mod's own view, written by the mod off its own store: the inspector shows what the mod
+    // wrote and the engine names neither the view nor its rows.
+    [Test]
+    public void Inspector_AskedForAModsOwnView_ShowsTheRowsTheModWrote()
+    {
+        using var game = WorldUnderTheTools.Started();
+
+        game.TypeTheQuery("view/" + TestMod.CatalogueModule.View);
+        game.ClickAndWaitForTheAnswer(Open);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(game.WhatItShows(ViewRows), Does.Contain("batch").And.Contain("on order"));
+            Assert.That(game.WhatItShows(Page), Does.Contain("0 to 1 of 2"));
+        });
+    }
+
+    // The engine's own view reads what the store alone cannot say: a tunable's name, its range and what it
+    // is set to, together.
+    [Test]
+    public void Inspector_AskedForTheEnginesTunablesView_ShowsEachTunableWithItsRangeAndValue()
+    {
+        using var game = WorldUnderTheTools.Started();
+
+        game.TypeTheQuery("view/" + Sim.Tunables.View);
+        game.ClickAndWaitForTheAnswer(Open);
+
+        Assert.That(
+            game.WhatItShows(ViewRows),
+            Does.Contain(TestMod.CatalogueModule.BatchesOrdered).And.Contain("of 1 to 99 (whole-number)"));
+    }
+
+    // A view's rows are shown the way every other answer is: written into a bound value when the answer
+    // arrives and never on a frame of its own, so a warmed frame with a view on show touches no heap
+    // (work/m5-inspector-profiler/goal.md, Performance).
+    [Test]
+    public void Inspector_WithAViewsRowsOnShow_AllocatesNothingPerWarmedFrame()
+    {
+        using var game = WorldUnderTheTools.Started();
+        game.TypeTheQuery("view/" + TestMod.CatalogueModule.View);
+        game.ClickAndWaitForTheAnswer(Open);
+
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => game.Frame());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(game.WhatItShows(ViewRows), Does.Contain("batch"), "and the rows stayed on show");
+        });
+    }
+
+    [Test]
+    public void Inspector_AskedForAViewTheWorldDoesNotHold_SaysWhatItHoldsAndGoesOnAnswering()
+    {
+        using var game = WorldUnderTheTools.Started();
+
+        game.TypeTheQuery("view/testinspect:nothing");
+        game.ClickAndWaitForTheAnswer(Open);
+
+        Assert.That(
+            game.WhatItShows(Page),
+            Does.Contain("no inspector view 'testinspect:nothing'").And.Contain(Sim.Tunables.View));
     }
 
     [Test]

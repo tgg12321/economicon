@@ -15,6 +15,10 @@
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
     <!-- Allocation.Measure, which counts the bytes the tools' own frame costs the frame thread. -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The stand-in mod, whose own module registers the inspector view the tools must show beside the
+         engine's: a mod's view reaches the panel through the same registration, and no engine file names it
+         (work/m5-inspector-profiler/goal.md, Mods). -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The packs the key tests load beside the tools' own: the one a game's own bindings stand in as, and

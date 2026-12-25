@@ -53,17 +53,15 @@ internal sealed class InspectorViewModule(
         }
 
         var held = _store.Read<long>(0)[0];
-        Span<char> value = stackalloc char[32];
         for (var row = 0; row < rows; row++)
         {
-            _ = (held + row).TryFormat(value, out var written, provider: CultureInfo.InvariantCulture);
-            into.Add(NameOfRow(row), value[..written]);
+            into.Add(NameOfRow(row), (held + row).ToString(CultureInfo.InvariantCulture));
         }
     }
 
     private static void WriteTheCrates(InspectorRows into) => into.Add("crates", "12");
 
-    private static ReadOnlySpan<char> NameOfRow(int row) => row switch
+    private static string NameOfRow(int row) => row switch
     {
         0 => "top",
         1 => "middle",
