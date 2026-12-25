@@ -170,3 +170,42 @@ call answering a string would put the allocation back in the game's wiring.
 **To change it later:** when a view model can hold text as characters, the transcript goes back to being a
 bound value by adding one field to one def and one property to the view; `Say` can stay public either way,
 since nothing in the engine would be worse for it.
+
+## A8 (T10, 2026-12-25): Owner review: while the tools are open they hold the whole keyboard and the pointer
+**Question:** When the tools are open over a running game, which input still reaches the game?
+
+**Options:**
+- *The tools take every key and the pointer while they are open*, and the game's bindings resolve to nothing
+  until they close. One rule, nothing to get wrong: a console you type into cannot also steer the game, and
+  the engine already has the seam for it (the input step answers which keys and the pointer are taken).
+- *The tools take only the keys their own widgets use*, so the game keeps the rest. Every letter the console
+  needs is a letter some game binds, so a typed line would still order the game about; which keys leak would
+  differ from game to game.
+- *The tools take nothing and the game filters*: every game that adds the tools repeats the same filter, and
+  one that forgets it has a console that fights its own controls.
+
+**Chosen:** the tools take every key and the pointer while open, and nothing while closed. A test proves a
+click on their own button gives the game no order, and another proves a click with them closed still reaches
+it. This also moved the tools' layout and input onto `DevelopmentTools` itself, so its constructor takes the
+game host rather than the bindings (declared in the public API file).
+
+**To change it later:** the one method that answers what the tools took, and the tests of the three cases
+above. Nothing in a game's program or in the packs changes, because the game only draws the view.
+
+## A9 (T10, 2026-12-25): The sample's console runs its own recolour and its tunables panel lists none
+**Question:** What does the console in the sample program actually run, and what does its tunables panel show?
+
+**Options:**
+- *The sample's own command and nothing else.* The sample advances its world on its own thread, so nothing on
+  the frame thread may read that world; a console that reached into it would be a data race, and the sample
+  exists to prove the tools compose and draw, not to drive a world.
+- *The whole command registry over the sample's world.* It would need the world's state read from the frame
+  thread, or a queue built only for the sample; neither belongs in a sample, and the registry is already
+  proven over a real world headlessly by this goal's earlier tasks.
+
+**Chosen:** the console submits the scene's `recolour` command for that one line and refuses anything else
+with a plain message; the tunables panel answers that this sample's world registers no tunable. Both lines
+are what the run's report and the capture show, so an agent can see the refusal as easily as the success.
+
+**To change it later:** the two delegates the sample hands the tools, and the sample's expectations in the
+control tests. The tools themselves do not change.

@@ -902,3 +902,107 @@ not sit there; no case's packs or expectations changed.
 ways shows one fault per run and a modder fixes them one at a time. Running the stages that do not depend on
 each other and gathering every fault would be kinder, and is a change to `ContentLoad` rather than to anything
 this goal touches.
+
+## 2026-12-25, T10: the sample program opens the tools over its own scene
+
+**What changed.** The sample the owner runs (`samples/SampleScene.Run`) now composes the development tools
+over its scene, and a build with the tools switched off composes none of them.
+
+- `DevelopmentTools` took over the tools' whole frame step. Its constructor now takes the `GameHost` instead
+  of the bindings, and it lays the tree out over `host.Size` every frame while the tools are open, walks the
+  frame's input events once (open/close, typed text, composition, navigation and editing keys), reports the
+  pointer through the new `ToolsScreen.ReportPointerAndGiveWhatIsBound`, and answers `TakenInput` with the
+  pointer and the keyboard taken while they are open. A game's view now only draws.
+- `samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs` is the sample's composition: the two packs the
+  tools need, their def types, the view model, its own font library, glyph supply and atlas, a `ToolsScreen`
+  with time controls, a console that submits the scene's `recolour`, and a tunables panel.
+- `samples/SampleScene.Run/SampleScene.Run.csproj` gained `EconomiconDevelopmentTools` (default `true`),
+  which defines `ECONOMICON_DEVELOPMENT_TOOLS`, references `Economicon.DevTools`, carries the UI pack, and
+  when off removes the three tools files from the compilation.
+- The run reports what it did: `developmentTools`, `toolsQuadsDrawn` and `toolsGlyphsDrawn` in the run's
+  JSON, so an agent sees the tools from the CLI without a window. `--open-the-tools` presses the key the
+  tools' own pack binds and draws until they are up; it is refused together with `--press`, which would fight
+  the tools for the keyboard.
+- `tests/SampleScene.Run.WithoutTheTools.Tests` **is** the release build: it compiles the sample's sources
+  with `EconomiconDevelopmentTools=false` and without the `Economicon.DevTools` reference, and asserts the run
+  composes no tools, loads no pack of theirs, has no tools assembly loaded, and draws the scene alone even
+  when asked to open them.
+
+**Evidence.** `scripts/check.ps1` GREEN in 153.9s (build 57.4s, fast tests 82.9s, guard scan 13.6s).
+Key tests: `WhatTheToolsTook_TextTypedAfterAClickOnTheConsolesEntry_PutsItIntoThatField`,
+`WhatTheToolsTook_AClickOnOneOfTheirButtons_GivesNoOrderToTheGame`,
+`WhatTheToolsTook_AClickWithTheToolsClosed_LeavesThePointerToTheGame`,
+`Capture_WithTheKeyTheToolsPackBindsPressed_DrawsTheirWidgetsOverTheScenesOwn`,
+`Capture_WithThatKeyLeftAlone_DrawsTheSceneAlone`,
+`Capture_OfADevelopmentBuild_HoldsTheToolsOwnPackInItsLoadOrder`,
+`Run_WithAWindowAndTheToolsOpen_DrawsThemOverTheSceneInTheWindowsOwnFrames`,
+`Draw_OfThisBuild_SaysItComposedNoDevelopmentToolsAndLoadedNoPackOfTheirs`,
+`Draw_OfThisBuildAskedToOpenTheTools_DrawsTheSceneAloneRatherThanOpeningAnything`,
+`Draw_OfThisBuild_LoadsNoToolsAssembly`. Both `ToolsFrameAllocationTests` still pass, so the per-frame
+layout, event walk and pointer report the tools took on allocate 0 bytes; the whole DevTools suite is 53/53.
+
+**What I looked at, not only the tests.**
+`--capture tmp/tools-open.png --size 1024x768 --tick 5 --open-the-tools` reported
+`packs:["sample","sample.scene","economicon.devtools","economicon.ui"]`, `developmentTools:true`,
+`toolsQuadsDrawn:13`, `toolsGlyphsDrawn:111`, `figuresDrawn:8`, `gpuBackend:"direct3d12"`, and the picture
+shows the time controls (HOLD, GO ON, STEP, 1 to 5), the tunables heading with "this sample's world
+registers no tunable.", SET, CONSOLE and RUN over the scene's eight figures with the tick still drawn at the
+bottom left. The same capture without the flag reports `toolsQuadsDrawn:0`, `toolsGlyphsDrawn:0` and the
+scene alone. A capture at `--seed 1 --tick 120 --size 2560x1440 --variant base` hashes to
+`21a70e6f7b7af9cc5c856a5a09894d7d73eb9e090b4d770d7876a86dd99c4971`, identical to the committed
+`.github/sample-references/sample-windows-x64-base.provenance.json`: this work does not move the sample's
+reference picture.
+
+### Decision: who owns the tools' layout and input once a real game draws them (T10, 2026-12-25)
+**Options:**
+- *The game's program does it*, as the DevTools tests did before this task: every program that adds the tools
+  repeats the layout call, the event walk, the clipboard and the pointer clock, and each one can get the
+  order wrong (the sample's first attempt typed into no field because the pointer was never reported).
+- *`DevelopmentTools` owns the frame step* and the program only hands it the host and draws the view. One
+  place decides the order of "lay out, read the keyboard, report the pointer"; the cost is a wider
+  constructor (`GameHost` rather than `InputBindings`) and the tools reaching into `host.Size`.
+**Sources:** the repo itself: `GameHost.InputStep` already exists for exactly this (a `TakeInput` delegate
+run after the pump and before bindings resolve), and `ToolsFrameAllocationTests` measures the frame, so a
+step moved inside `DevelopmentTools` is still measured. No external source was needed; this is composition,
+not a mechanism with a published trade-off.
+**Chosen:** `DevelopmentTools` owns it. The tools are one feature with one correct frame order, and a game
+that gets that order wrong sees a console it cannot type into. The host is what the tools already need
+(size, injection, commands), so taking it is not a new dependency.
+
+### Decision: how a release build is proved to carry none of the tools (T10, 2026-12-25)
+**Options:**
+- *Assert on the development build* that a switch is off: cheap, but it proves nothing about what the
+  compiler and the linker did, and the assembly is still referenced.
+- *A test project that is the release build*: it links the sample's sources with
+  `EconomiconDevelopmentTools=false` and drops the `Economicon.DevTools` reference, so the assertions run
+  inside the build being claimed. It costs one more project in the solution and the gate filters.
+**Sources:** the repo's own gate (`Economicon.slnx`, `.github/*.slnf`, `GateSolutionTests`) makes adding a
+project cheap and checked; an experiment settled it: the new project's output folder holds no
+`Economicon.DevTools.dll` and no `packs/` folder at all.
+**Chosen:** the test project that is the release build. A *Done when* item says a release build has neither
+the key nor the assembly loaded, and only a build without the reference can show that.
+
+**Routine choices.** The sample gets its own font library, glyph supply and glyph atlas rather than sharing
+the scene's: the scene's text drawer is sized for one line of tick text, and the tools' 32768 glyphs would
+change what the scene's own reference picture measures. The tools keep their own clipboard and pointer
+clock, the same way the DevTools tests had them.
+
+**Notes for review this change added.**
+- `samples/SampleScene.Run/SampleScene.Run.csproj:28,29,30` (`<Compile Remove=...>`): that is how the build
+  without the tools is built. The three files are the tools' composition; a build with
+  `EconomiconDevelopmentTools=false` has no `Economicon.DevTools` reference, so they cannot compile.
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt`: declares the new
+  `ToolsScreen.ReportPointerAndGiveWhatIsBound` and the changed `DevelopmentTools` constructor, which now
+  takes the `GameHost` (see the decision above).
+- `.github/gate-rest.slnf`, `Economicon.slnx` and `GateSolutionTests.TestsThatNeedAGpuDevice`: the one new
+  test project registered in the gate and excluded from the macOS filter, which draws no GPU work.
+
+**Follow-up (not a task): the tools' panel paints no background.** `economicon.devtools:plain-column` sets
+`"background": "#14181ce6"` and its comment calls it "the background the tools cover the game with", but a
+capture shows only the buttons' surface and the text over the scene: counting the 1024x768 picture's colours
+gives 766066 pixels of the scene's own background and 11344 of the button surface, and the 13 quads are 10
+buttons and 3 text fields with none for the panel. The cause is in the UI, not the pack:
+`WidgetTypes` registers `Row`, `Column` and `Scroll` with `LaidOutByTheTree` (`WidgetTypes.cs:25-27`), which
+gives them no type, and `WriteDrawList` only calls a widget's type, so no container ever paints its style's
+background. Nothing in this goal's *Done when* depends on it, and whether containers draw is a UI change
+rather than a tools change, so it is a follow-up: the tools are legible but transparent.
