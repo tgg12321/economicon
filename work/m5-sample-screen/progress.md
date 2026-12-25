@@ -1109,3 +1109,129 @@ T9's.
 - The atlas pages are never written out by this run (`atlasPages` is always empty). `TextDrawer.WritePages`
   exists and would let an agent look at what the atlas is holding when a glyph goes missing; nothing needs it
   yet.
+
+## 2026-12-25, T7: one picture per size case, captured and compared per machine
+
+**What changed.** The screen's capture could not be a reference: repeats of the same command gave different
+pictures. The run drew on while the world went on ticking, so which state the chart and the table were showing
+when the words settled was a matter of how busy the machine was - measured here, nine captures of
+`--tick 120 --size 1920x1080` gave four different pictures, two of them with the three publications the screen
+reads at different ticks (entries at 119 while the lines were at 120) and one taken at tick 123. A capture now
+holds its simulation on the tick its line names, and the capture and comparison this goal needs are in CI.
+
+- **The capture holds its tick and is let through the ticks one at a time** (`samples/SampleScreen.Run/SampleScreenRun.cs`).
+  The clock the scene sample already captures with moved to `samples/Shared/CaptureClock.cs` and is linked by
+  both programs, as `GlyphWorkThread` is. A capture gives the simulation that clock, so nothing runs past the
+  target; the run then lets it through tick by tick, drawing frames until all three publications show that
+  tick, because the chart's history is the publications a frame was handed and a frame is handed only the
+  newest one waiting. A window and a served run have no clock and are untouched.
+- **Every publication, not only the one the run waited on.** `EveryPublicationHasReached` holds the wait to
+  the entries, the spread and the lines together; before, a frame could show one of them a tick behind the
+  others and the picture was of no single tick.
+- **`.github/sample-screen-capture.ps1`**: one named size case at one recorded specification, leaving the
+  picture, the report the sample wrote beside it and both streams under `screen-<system>-<architecture>-<case>`.
+  The four cases are the goal's own: `fullhd` (1920x1080, scale 1/1), `quadhd` (2560x1440, 4/3), `ultrahd`
+  (3840x2160, 2/1) and `playerscaled` (1920x1080 at a player scale of 1.25, 5/4). The scales are the case's
+  and no argument moves them.
+- **`.github/sample-screen-comparison.ps1`**: `econ compare-pictures` against this machine's own reference,
+  found from the system and the architecture the script reads itself. **The rule and the tolerance are the
+  scene sample's: `exact-pixels`, tolerance 0 per channel, neither widened nor raised for this screen**
+  (`SampleScreenComparison_OfACaseMatchingItsReference_Holds_AndKeepsTheReportBesideTheCapture` asserts both
+  fields). No argument names a machine, and the tests prove a second machine's and a second case's reference
+  sitting beside it are not read.
+- **CI**: four capture steps, four comparison steps and four uploads on each machine whose references are
+  committed, each bound, each run whatever the step before it did, none with a pipe.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 139.1s. New tests: `SampleScreenPictureTests`
+2, `SampleScreenCaptureTests` 20, `SampleScreenComparisonTests` 13, `SampleScreenCaptureStepsTests` 17.
+`SampleScene.Run.Tests` 50/50 after the clock moved, and `SampleScreen.Run.Tests` 96/96.
+
+**What was looked at, not only the tests.** The four captures opened. The full-HD one now reads its heading,
+both buttons, both tab headers, the list, the table's four headers and rows, and a chart with both series
+drawn as a 120-point history over labelled axes - where a capture taken before this task showed a chart of two
+line segments or of whatever history the frames had happened to catch. The player-scaled one is the reflow A5
+records: right down the left and top, cut off on the right and at the bottom, with the chart off the picture.
+
+### Decision: how a capture of this screen is made the same picture every time (T7, 2026-12-25)
+**Options:** (a) hold the simulation on the tick asked for with the clock the scene sample captures with, and
+let it through the ticks one at a time so the screen is handed every publication; (b) hold it on the tick and
+let the run free-run to it, which is what the scene sample does; (c) pause the simulation and step it with
+`DrivenTicks`, the mechanism the control API drives a run by.
+**Sources:** measured here, on this PC, with the program this checkout built. Nine captures of one
+specification before the change: four distinct pictures (sha256 `0cce79f0`, `e77b29a6`, `51d8c0b7`, `d6c9794c`
+and two more), differing in the line segments the chart drew (204, 208, 214, 236, 240) and in the publication
+ticks the report showed (119/120/120, 120/120/120, 123/123/123). With (b): six captures, one picture, but the
+chart held 2 line segments instead of 240 - the 120 publications were coalesced into the handful of frames
+that happened to be drawn while each arrived. With (a): six captures of each of the four cases, one picture
+each, chart at 240 segments. (c) was not built: `Thread.Sleep` is banned in this project (RS0030, "Never
+sleep; wait on a real condition"), and stepping would have needed a paused simulation whose first boundary is
+itself a race unless a clock holds it there, so (c) is (a) with a second mechanism on top.
+**Chosen:** (a). It is the only one of the three that both repeats exactly and draws the screen the goal
+describes - a chart of a published history rather than of the few points a fast machine caught. It costs the
+capture the tick's own schedule: the run waits out the simulation's interval at each of the 120 ticks, which
+is about six seconds of the wall time measured below and is why a capture's cost barely follows its size.
+
+**Measured capture times on this PC** (Windows 11, RTX 3090, Direct3D 12, Release build, two runs each, wall
+time of the whole process):
+
+| case | picture | wall | frames | bytes |
+|------|---------|------|--------|-------|
+| `fullhd` | 1920x1080 at 1/1 | 13.2s, 9.1s | 21,331 / 25,863 | 87,282 |
+| `quadhd` | 2560x1440 at 4/3 | 10.4s, 8.0s | 30,731 / 33,302 | 105,677 |
+| `ultrahd` | 3840x2160 at 2/1 | 11.1s, 11.6s | 31,245 / 12,735 | 151,429 |
+| `playerscaled` | 1920x1080 at 5/4 | 12.2s, 7.8s | 29,436 / 21,033 | 65,163 |
+
+The four sha256 values this machine's captures gave, which are the references to commit for windows-x64:
+`0cce79f0d0a2db3f5dcd4a4967ef6b703b54044fb4287c2b3247153b3c09a64d` (fullhd, 87,282 bytes),
+`717fb13db52c65607b8b48b45ac02d9277ee5f9fb1c7ac2738836255224f25ba` (quadhd, 105,677),
+`20a29bd62249dcf4cbb1bbbc601369bb28527b3131a18da9c8f219b3bd1cc4c5` (ultrahd, 151,429),
+`9a78b9cdc9274ee90115d3ef49377a146fea47305dbc649be7165c90eeec9245` (playerscaled, 65,163),
+all at revision `1285122a`.
+
+**Routine choices**, one line each:
+- *The cases are named `fullhd`, `quadhd`, `ultrahd` and `playerscaled`.* Chose one word each over `1080p`
+  and the like, because the name is a single token in every file name and the comparison reads the case back
+  out of it by its last dash.
+- *The capture checks the reported scale and not the two scales apart.* Chose the one field the report
+  already writes (`"scale":"5/4"`), because it is the product of the two and is what tells the full-HD case
+  from the player-scaled one, which are the same number of pixels.
+- *A capture is red when its frame was still waiting for a glyph or an atlas page.* Chose to say so in the
+  helper as well as in the program, because the helper's message names the numbers and T11's exit code alone
+  does not.
+- *The screen's helpers are their own files beside the scene's.* Chose two more scripts over parameterising
+  `sample-capture.ps1`, because the two programs take different command lines and write different reports;
+  what they do share - the naming, the stream keeping, the stale-file removal - is twenty lines of each.
+
+**Notes for review the change added**, with the reason for each:
+- `.github/sample-screen-capture.ps1`, `.github/sample-screen-comparison.ps1` and `.github/workflows/ci.yml`:
+  the capture, the comparison and the twelve CI steps this task's second and fourth acceptance items ask for.
+
+**Blocked, and on what.** Three of the five acceptance items need a check run on this branch, which an
+unattended session cannot start: `main` runs a branch in full only on its pull request, and a run by hand is
+the owner's (`.github/workflows/ci.yml`, and the same note in work/m4-sample-ci/progress.md, where T7's runs
+were started by the orchestrator). What waits:
+1. **The references.** A reference per system is committed only once each system has drawn the screen and
+   printed its own sha256, the way the scene sample's six were. This machine's four are measured above; the
+   Linux and macOS ones are whatever their runners print.
+2. **The capture times under software rendering**, which the first acceptance item asks the choice of which
+   cases are drawn at full resolution to be recorded against. Nothing here can measure them: this PC has a
+   graphics card and the hosted runners do not. On the numbers above the cost of a capture is mostly the 120
+   ticks' own schedule and not the drawing, so all four cases are expected to hold at full resolution inside
+   the 15-minute step bound; that is an expectation until a runner has drawn them.
+3. **The deliberate move of one widget**, which has to be red against committed references, so it comes after
+   them, on a throwaway branch of its own.
+
+Parked as Q1 so the owner can say how the runs are started.
+
+**Follow-ups noticed** (not tasks):
+- `CaptureClockTests` stays in `tests/SampleScene.Run.Tests` though the clock is now linked by both sample
+  programs. It tests the file, not the scene, and would sit as well under a test project of the shared files'
+  own; nothing needs one yet.
+- A capture's frames are mostly spent redrawing one screen while the simulation waits out its tick interval
+  (21,000 frames for 120 ticks here). Nothing is wrong with it on a machine with a graphics card, and on a
+  software renderer the loop draws far fewer; a capture that waited on the publication rather than on frames
+  would cost a hosted runner less.
+- `CaptureClockTests.GetTimestamp_OnceTheRunIsHandedBackToRealTime_FollowsTheRealClock` failed once in this
+  session's first gate run (measured 100.2 ms against a 50 ms sleep allowed +/- 50 ms) while other programs
+  held 75% of this PC, and passed on its own immediately after. It is a wall-clock test with no room for a
+  busy machine, which the workflow doc rules out; widening it is not this task's to do.

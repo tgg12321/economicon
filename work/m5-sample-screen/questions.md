@@ -1,7 +1,8 @@
 # Questions for the owner
 
-No question is parked: nothing in this goal is a creative choice, a weakened check or a process file. The two
-decisions below were taken at planning and are marked for your review; reverse either and the work follows.
+One question is parked (Q1): how the three kinds of machine are made to draw the screen, which everything
+left in this goal waits on. The decisions below were taken as the work went and are marked for your review
+where they are worth one; reverse any of them and the work follows.
 
 ## A1 (planning, 2026-12-24): Owner review: the menu screen is its own sample program, beside the scene one
 
@@ -152,3 +153,43 @@ from outside now says the same thing. A pack that puts those moves on other keys
 **To change it later:** the method name and its one argument would change, and with them the two lines of the
 sample screen's own check that drive Tab and an arrow key. Nothing stored anywhere carries it, so the cost is
 a rename.
+
+## Q1 (T7, 2026-12-25): How should the three machines be made to draw the screen?
+**Decision:** Shall I open this goal's pull request now so the three machines draw the screen on every push?
+**Why it matters:** The stored pictures the screen is checked against have to come from each of the three
+kinds of machine. Until those machines have drawn it once, there is nothing to store and nothing to check.
+**Choices:**
+- **Open the pull request now** (recommended): the three machines draw the screen from here on, the pictures
+  get stored and proved in the next sessions, and the rest of the goal carries on. You see it early.
+- **Start a check by hand when you next look**: nothing changes about how the goal reaches you; everything
+  that needs those machines waits until then, and so do the two later pieces of work.
+- **Leave the pictures for the very end**: the goal is handed over with the pictures and their proof done in
+  one last session, after you start a check.
+**Recommendation:** The first. It costs nothing but an early sight of the goal, and without it the work that
+is left all waits on the same thing, so the goal stops here until you look.
+**Question:** How is a check run started on `goal/m5-sample-screen` so the Windows, Linux and macOS runners
+capture the four size cases and print each picture's sha256?
+**Context:** `.github/workflows/ci.yml` runs on `push` to `main`, on `pull_request`, nightly on `main` and on
+`workflow_dispatch`. A push to a goal branch starts nothing (`ci.yml:6-13`, owner 2026-12-22), and
+`gh workflow run` is outside the set of `gh` commands a session may use; `gh pr create` is inside it. The same
+need was met in `work/m4-sample-ci/progress.md:525` by the orchestrator starting the runs by hand.
+**Options:** opening the pull request early (every push then runs in full, and the goal's own pull request
+exists sooner than `finish-goal` would make it); the owner or an orchestrating session starting a run by hand
+on this branch, which is what `m4-sample-ci` did; or leaving every reference and the deliberate-red proof to
+one session after a run exists, with T8 and T10 reordered in front of them.
+**Answer:** _(owner)_
+
+## A7 (T7, 2026-12-25): Owner review: a captured picture is now of one tick, with the chart's whole history
+**Question:** A capture of the screen gave a different picture nearly every time it was taken, because the
+world went on ticking while the run drew. What should a capture be a picture of?
+**Options:** the tick the line asks for, with the run let through the ticks before it one at a time so the
+chart is handed every reading the world published; the tick the line asks for, reached as fast as the machine
+can, which repeats exactly but leaves the chart with two points instead of a hundred and twenty; or whatever
+the run was showing when its words had settled, which is what it did before and never repeats.
+**Chosen:** the first. It is the only one that both gives the same picture on every run and draws the screen
+the goal describes, a chart of a published history. The cost is that a capture waits out the world's own tick
+interval at each tick, about six seconds of a ten-second capture, and that a capture's cost therefore barely
+follows how big the picture is.
+**To change it later:** one clock given to the simulation and one loop in the sample's own program
+(`samples/SampleScreen.Run/SampleScreenRun.cs`); nothing in the engine and nothing in the pack. Every stored
+reference would have to be taken again, because the pictures would change.
