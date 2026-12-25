@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 using Economicon.UI;
 
@@ -56,6 +57,7 @@ public sealed class ToolsScreen
     private readonly ToolsView _view;
     private readonly ScreenReload _reload;
     private BoundValues<ToolsView> _bound;
+    private ContentError? _showing;
     private int _textKind;
     private int _fieldKind;
 
@@ -243,6 +245,28 @@ public sealed class ToolsScreen
         }
 
         return clicked;
+    }
+
+    /// <summary>
+    /// Shows what a reload of the packs was refused for - its pack, file and line - or clears the message
+    /// where <paramref name="fault"/> is null, which is what a reload that reached the screen leaves behind
+    /// (<c>PresentationReload.TheLastFault</c>). Answers whether the message changed. A game calls it on the
+    /// frames the reload says it moved; told the fault it is already showing, it writes nothing and allocates
+    /// nothing.
+    /// </summary>
+    public bool ShowWhatAReloadReported(ContentError? fault)
+    {
+        if (fault == _showing)
+        {
+            return false;
+        }
+
+        _showing = fault;
+
+        // The one string a mistake costs, which is paid once per mistake and not once per frame: the whole
+        // line is what the pack, the file, the line and the reason read as (ContentError.ToString).
+        _view.Fault = fault?.ToString() ?? string.Empty;
+        return true;
     }
 
     /// <summary>

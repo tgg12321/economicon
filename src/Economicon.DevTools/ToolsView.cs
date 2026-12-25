@@ -72,6 +72,13 @@ internal sealed partial class ToolsView
     [Bound("state")]
     public partial string State { get; set; }
 
+    /// <summary>
+    /// What a reload of the packs was refused for, with its pack, file and line, or nothing at all while
+    /// nothing is wrong. A bound value, so a pack shows it wherever and however it likes.
+    /// </summary>
+    [Bound("fault")]
+    public partial string Fault { get; set; }
+
     /// <summary>Every tunable of the world with its type, range and value, one to a line.</summary>
     [Bound("tunables")]
     public partial string Tunables { get; set; }

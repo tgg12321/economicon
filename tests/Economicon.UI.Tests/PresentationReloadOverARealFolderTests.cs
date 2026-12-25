@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
+using System.Text.Json;
 using Economicon.Core;
 using Economicon.HotReload;
 using Economicon.Render;
@@ -101,6 +102,70 @@ public class PresentationReloadOverARealFolderTests
                 FormattableString.Invariant(
                     $"the saved layout reached the open screen in {saved.ElapsedMilliseconds} ms"));
         });
+    }
+
+    [Test]
+    public void SomethingWasSaved_WhenAnEditorSavesAMistakeAndThenFixesIt_ReportsBothToAnAgentAsJson()
+    {
+        using var scene = new SwitchScene(
+            ReloadDefs.ThemesColoured(TheColourItWasLoadedWith),
+            SwitchDefs.Texts,
+            SwitchDefs.Fonts(),
+            mostFramesAWarmingTakes: MostFrames);
+        scene.Switching.Begin(scene.Content.Switching(Plain, "en"), UiScale.One);
+        scene.WaitForTheLoad();
+        Assert.That(scene.FramesUntilItSwitches(MostFrames), Is.GreaterThan(0), "the first look is in use");
+        var reload = scene.Reloading();
+        using var watch = PackWatch.Over(SwitchScene.Pack, scene.PackFolder, TimeProvider.System);
+
+        scene.Save("defs/themes.json", ReloadDefs.ThemesWithABackgroundOf("#not-a-colour"));
+        var refused = TheReportTheFramesSettleOn(scene, reload, watch, run => run.TheLastFault is not null);
+        scene.Save("defs/themes.json", ReloadDefs.ThemesColoured(TheColourItWasSavedWith));
+        var fixedAgain = TheReportTheFramesSettleOn(scene, reload, watch, run => run.Reloads > 0);
+
+        Assert.Multiple(() =>
+        {
+            var fault = refused.GetProperty("fault");
+            Assert.That(fault.GetProperty("pack").GetString(), Is.EqualTo(SwitchScene.Pack));
+            Assert.That(fault.GetProperty("path").GetString(), Is.EqualTo("defs/themes.json"));
+            Assert.That(fault.GetProperty("line").GetInt32(), Is.GreaterThan(0));
+            Assert.That(refused.GetProperty("reloads").GetInt32(), Is.Zero, "nothing reached the screen");
+            Assert.That(
+                refused.GetProperty("inUse").GetProperty("theme").GetString(),
+                Is.EqualTo(SwitchScene.Plain),
+                "and the look the mistake was turned away in favour of is still in use");
+            Assert.That(fixedAgain.GetProperty("fault").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(fixedAgain.GetProperty("reloads").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
+    // The frame loop again, run until the report says what the save left: a mistake with its place, or
+    // nothing wrong and one more reload on the screen. Answers the report as an agent reads it.
+    private static JsonElement TheReportTheFramesSettleOn(
+        SwitchScene scene, PresentationReload reload, PackWatch watch, Func<PresentationReload, bool> until)
+    {
+        if (!SpinWait.SpinUntil(
+            () =>
+            {
+                while (watch.TryTakeEdit(out _))
+                {
+                    reload.SomethingWasSaved();
+                }
+
+                reload.BeginWhatIsDue(Plain, "en", UiScale.One);
+                scene.Frame();
+                reload.TakeWhatTheReadLeft();
+                return until(reload);
+            },
+            GiveUpAfter))
+        {
+            throw new TimeoutException("The save never came to what the run reports.");
+        }
+
+        using var output = new MemoryStream();
+        PresentationReloadJson.Write(reload, output);
+        using var read = JsonDocument.Parse(output.ToArray());
+        return read.RootElement.Clone();
     }
 
     // The same frame loop with a screen open over it: a frame that takes a new set starts the build of that

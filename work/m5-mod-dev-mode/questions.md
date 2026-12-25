@@ -54,3 +54,36 @@ thread, or wait for the frame that brings the new look in?
 it costs one extra step in a path that already had one.
 **To change it later:** the reading and the putting in use would be one call again; the content load's own
 path is unchanged either way, so nothing else would move.
+
+## A4 (T4, 2026-12-25): The tools keep showing a bad edit until a reload of that file succeeds
+**Question:** How long does a mistake stay on show, given that the engine forgets what a read reported the
+moment the next read starts?
+**Options:**
+- *Show whatever the last read reported.* The message blinks out for as long as the next read takes - roughly
+  a tenth of a second - every time the modder saves again, even when that save is still wrong, so a file saved
+  over and over flickers between a message and nothing.
+- *Keep it until a read reaches the screen (chosen).* The message a modder is reading stays put while they
+  edit and save again, and only a save that loaded cleanly clears it. A later save that is wrong in another
+  way replaces it with its own place and reason.
+**Chosen:** keep it. It is what the goal asks for ("fixing it clears the message"), it costs one small record
+of the last fault beside the counts the reload already keeps, and it allocates nothing on the frames in
+between: the tools are told the mistake only on the frame it changed.
+**To change it later:** the record and the one call that takes it would go, and whoever shows the message
+would read the switch's own faults instead; nothing else depends on it.
+
+## A5 (T4, 2026-12-25): Owner review: the sample program reports its reloads once it drives one
+**Question:** The goal asks that a run report its reloads as readable data. Where should that report be
+written from, now that the engine can write it but no program the repo ships drives a reload yet?
+**Options:**
+- *Wait for the program.* Leave the report unwritten until the sample drives a reload, and write both at
+  once. The engine's reload would then have no readable form at all until that work lands, and the tests of
+  this task could only check numbers in memory.
+- *Write it in the engine now (chosen).* Any game's program hands its reload to one call and gets the whole
+  report: how many saves were seen, how many reads they came to, how many reached the screen, the last
+  mistake with its pack, file and line, and the look and wording still in use. This task's own tests drive it
+  over real saves in a real folder and read the report the way an agent would.
+**Chosen:** write it in the engine now. The sample draws its scene with a look of its own rather than through
+the engine's look-and-wording switch, so giving it a reload of the whole interface is the task that edits a
+mod's layout while the sample runs, which also needs it; that task names the sample's own report.
+**To change it later:** nothing: the report is one call over the public API, and the program that drives a
+reload nests what it answers in its own report.

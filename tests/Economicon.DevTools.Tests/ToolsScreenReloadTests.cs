@@ -30,7 +30,7 @@ public class ToolsScreenReloadTests
         using var opened = Tools();
         var screen = opened.Screen;
         screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
-        screen.Tree.LayOut(900, 700);
+        screen.Tree.LayOut(900, 730);
         TypeIntoTheConsole(screen);
         var before = screen.Tree;
 

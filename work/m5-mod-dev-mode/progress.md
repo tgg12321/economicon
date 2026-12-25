@@ -313,3 +313,78 @@ the pack, file and line a saved mistake is reported with.
   per request, not keep one: a reload hands over another tree. Nothing in the repo registers it yet.
 - `ScreenReload` reports nothing when a saved layout renamed or removed the screen on view; it leaves it on
   view and answers false. T4 is where a fault reaches the tools.
+
+## 2026-12-25 - T4: Show a bad edit in the tools and clear it when it is fixed
+
+A reload that is refused now leaves something behind: the tools show the pack, the file, the line and the
+reason in a widget of their own pack while the content in use goes on being drawn, a reload that reaches the
+screen clears that message, the log holds one line per refused read naming the same place and reason, and a
+run's reloads read as JSON with no window open.
+
+**What was built.**
+- `src/Economicon.UI/PresentationReload.cs`: `TakeWhatTheReadLeft` takes the outcome of the read that
+  finished, on the frame thread, and answers whether what is to be shown moved; `TheLastFault` is the first
+  fault of the last refused read and stays until a read reaches the screen; `Reloads` counts the reads that
+  did. A frame with nothing finished takes nothing and allocates nothing.
+- `src/Economicon.UI/PresentationReloadJson.cs`: the whole report in one call - `savesSeen`, `reads`,
+  `reloads`, `fault` (the content error as every other report writes one) and `inUse` (the theme, language and
+  style count, written by `PresentationSwitchJson`'s own writer, now `internal` so one shape serves both).
+- `src/Economicon.UI/PresentationSwitch.cs`: the refusal's log line now names where the first fault is and
+  what it says, not only how many there were.
+- `src/Economicon.DevTools/ToolsScreen.cs` and `ToolsView.cs`: `ShowWhatAReloadReported(ContentError?)` writes
+  the message into the tools' own bound value `fault`, or clears it, and answers whether it changed; told the
+  same fault again it writes nothing.
+- `packs/economicon.devtools/defs/tools.json`: the view model declares `fault`, and
+  `economicon.devtools:reload-fault` is the text widget it is bound to, at the top of the panel. The panel is
+  730 logical pixels tall rather than 700, which is the 24-pixel strip and its gap; the tests that lay the
+  tools out were given the same number.
+- `testmods/packs/testpack-devtools-restyle-mod/defs/tools.json`: the restyle mod patches that widget's style
+  class, which is how a data mod restyles the message like any other widget of theirs.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 181.2s (build 78.1s, fast tests 95.5s, guard
+scan 7.6s). New tests: `ToolsReloadFaultTests` (4, the message read out of the tree the control API answers),
+`PresentationReloadTests.TakeWhatTheReadLeft_*` (3) and
+`BeginWhatIsDue_AfterAReadWasRefused_WritesOneLogLineNamingThePackFileLineAndReason`,
+`PresentationReloadJsonTests` (3), `ToolsFrameAllocationTests.AFrameOfTheTools_ShowingTheMistakeTheyWereAlreadyShowing_AllocatesNothing`,
+and the slow `PresentationReloadOverARealFolderTests.SomethingWasSaved_WhenAnEditorSavesAMistakeAndThenFixesIt_ReportsBothToAnAgentAsJson`,
+which saves a broken theme file in a real folder, waits for the watcher and the read, reads the report, saves
+the file fixed and reads it again. Slow tests run here: that one and the six of `ToolsOverTheSampleTests`
+(8s), which draw the tools over the sample and so cover the taller panel.
+
+**Measurements.** The frames of a game in mod-development mode still allocate **0 bytes** over 2,000 measured
+frames with the watcher running and over the frames a reload warms in (`PresentationReloadAllocationTests`,
+which now takes the read's outcome every frame as well), and 200 measured frames of the tools showing the
+mistake they are already showing allocate **0 bytes**. One mistake costs one string, built on the frame the
+message changes and not on the frames after it.
+
+**What was looked at.** `econ content validate packs/economicon.devtools --json` reads the tools' pack clean
+with 37 engine defs (36 before), and `econ content def packs/economicon.devtools --id
+economicon.devtools:reload-fault --json` answers the new widget with its binding `fault`, its holder and its
+place in `defs/tools.json`, which is the pack a mod patches. The message itself was read as an agent reads
+it, out of the `ui:tree` the control API answers, in the new tests.
+
+**Decisions.**
+- The message is kept by the tools and only written on the frame it changed, rather than read off the switch
+  every frame: `PresentationSwitch.Begin` empties its faults, so a message read from there would blink out
+  for the length of every later read (questions.md, A4).
+- The first fault of a read, not all of them: a content load stops at the stage that found one, so the faults
+  of one read all belong to that stage, and the first is the one to fix first. The whole list stays on the
+  switch for whoever wants it.
+- `ContentError.ToString` is the message: the pack, the file, the line, the kind and the reason, in the exact
+  shape `econ content validate` prints, so a modder reads the same line in the tools and in the tool.
+- Chose a fault strip at the top of the panel over the bottom: it is where a modder who has just saved is
+  looking, and the strips under it keep the heights they had.
+
+**Notes for review, and why.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt : changed` - declares `PresentationReloadJson`, `Reloads`,
+  `TheLastFault` and `TakeWhatTheReadLeft`.
+- `src/Economicon.DevTools/PublicAPI.Unshipped.txt : changed` - declares `ShowWhatAReloadReported`.
+
+**Follow-ups (not tasks).**
+- No program the repo ships drives a presentation reload yet, so the report is written by the engine and read
+  by this goal's tests rather than by a run of the sample (questions.md, A5). T7 is where the sample's own
+  program drives one - it has to, to edit a data mod's layout while it runs - and where its report nests what
+  `PresentationReloadJson` answers.
+- The one line a game's frame loop needs (take what the read left, and tell the tools when it moved) is not
+  written anywhere in the repo yet; it lands with that wiring.
+- `RestyledToolsTests`'s own summary still says the mod patches one widget of the tools; it patches two now.
