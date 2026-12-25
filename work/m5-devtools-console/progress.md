@@ -586,7 +586,8 @@ progress.md while that twenty-minute run was going on, so the two could not matc
 `PublicApiGateTests.Check_AfterEveryPublicApiChangeIsReverted_IsGreen` runs the whole gate on a copy of the
 worktree under a five-minute limit (`tests/Economicon.Quality.Tests/RepoCopy.cs:14`), and the same session's
 own gate runs took 92s to 272s depending on what else held the PC. Both are `[Category("Slow")]`, so neither
-is in the fast check; CI runs them on a tree nothing is writing to.
+is in the fast check. Confirmed rather than assumed: the two fixtures were re-run on the committed tree with
+nothing writing to it and all 12 of their tests passed in 7m 4s.
 
 **Notes for review this change added (one line each).** The check lists one:
 `src/Economicon.DevTools/PublicAPI.Unshipped.txt` changed, because `ToolsScreen` and the two delegates a game
