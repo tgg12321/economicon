@@ -2,8 +2,8 @@
 
 A state query is one line of text that names state of a world: a whole store, one row of it, one field of
 one row, one entity in every component it is in, one metric series or every one the world holds, one def of the
-content the world was built from, the table of every dense ID the run gave out, or the inspector views the
-world's modules registered and the rows of one. Every verb that reads state is given
+content the world was built from, the table of every dense ID the run gave out, the inspector views the
+world's modules registered and the rows of one, or every system the world runs with what its ticks cost. Every verb that reads state is given
 one of these, and a scenario file's claims are written in the same text (`docs/formats/scenario-file.md`), so
 one text means the same state wherever it is written down.
 
@@ -27,6 +27,7 @@ appear in an ID: what a part is never depends on what a store is called.
 | `metrics` | Every metric series the world holds, with how long a history each of them holds. |
 | `views` | Every inspector view the world's modules registered, with the title of each. |
 | `view/pack:name` | One inspector view's rows, as the module that registered it writes them. |
+| `systems` | Every system the world runs, grouped by the module that brought it, with what its ticks cost. |
 
 `econ help --json` lists these under `stateQuery`, with this file as where they are written down, so a tool
 reads the forms off the binary it is about to run.
@@ -58,12 +59,15 @@ reads the forms off the binary it is about to run.
   world has before it asks for the rows of one. **One view** is named after `view/`, by the `pack:name` the
   module registered it under. Nothing follows it: a view's rows are its module's own, named by their labels
   rather than by a number, so they are in the answer and not in the query.
+- **The systems** are the word `systems` on its own. It is of the whole world, as `ids` is: the systems a
+  tick runs are the world's own and belong to no store, so nothing follows the word.
 
 ## The answers
 
 Every answer is one JSON object, bounded: it never holds a whole store, every component of an entity or a
-whole series. It opens with `query`, the text that was asked, and `shape`, which of the twelve forms it
-was read as (`store`, `row`, `field`, `entity`, `series`, `metrics`, `def`, `ids`, `views`, `view`). A listing then carries `total`,
+whole series. It opens with `query`, the text that was asked, and `shape`, which of the thirteen forms it
+was read as (`store`, `row`, `field`, `entity`, `series`, `metrics`, `def`, `ids`, `views`, `view`,
+`systems`). A listing then carries `total`,
 `from` where the page started, its rows under their own name, and `next`, where the next page starts, or
 null when the page reached the end. What a page may hold comes from the host's limits, not from the query.
 
@@ -79,6 +83,7 @@ null when the page reached the end. What a page may hold comes from the host's l
 | `ids` | `ids`, a page of entries, each a `section`, the `dense` number inside it and the `name` it stands for. |
 | `views` | `views`, a page of them, each the `view` it is named by and its `title`. |
 | `view` | `view`, its `title`, then `rows`, a page of them, each a `label` and a `value`. |
+| `systems` | `ticksTimed`, how many ticks every system's times are of, then `modules`, each the `module` it is named by with its own `systems`: each of those a `system`, its `phase`, its `order` in the tick, and `latestNanoseconds`, `medianNanoseconds` and `worstNanoseconds`. |
 
 A whole entity's answer is paged over the components the entity is in, in the order the world holds its
 stores, which is the order the modules registered them: the same entity in the same run always answers in the
@@ -99,6 +104,17 @@ patch was applied, and each field's `pack` is the pack of the last write that se
 value nothing patched, a mod's for a value that mod patched, and the def's own pack for a value it took from a
 parent def rather than writing itself. Which file and line inside that pack a value was written at is what
 `econ content def` says; a query of a running world answers the pack alone.
+
+The systems answer is what a profiler screen shows: every system a tick runs under the module that brought
+it, the modules in the order their first system runs and each module's systems in the order the tick runs
+them, so a mod's systems sit together under the mod and the engine's under the engine. A world times every
+system of every tick whatever is being profiled, keeping the latest ticks (the world's own
+`TimedTickCapacity`), so the three times of each system are read off what is already there: `latest` is the
+tick it ran most recently, `median` the middle of the ticks held - the upper of the two middles where the
+count is even, so every number answered is a time some tick really took - and `worst` the longest of them.
+`ticksTimed` is how many ticks they are over, said once because every system is timed over the same ticks,
+and it is 0 on a world that has run none, where the three times are 0 too. The page is over the systems, not
+the modules: a page that begins inside a module lists that module again with the systems the page holds.
 
 An inspector view is a listing a module offers of its own state, under a stable `pack:name` and with a title
 a reader sees: the engine's tunables view (`engine:tunables`, every tunable with what it is set to and the
@@ -176,6 +192,7 @@ message names the part that is wrong and the form that was expected. Examples, a
 - `metrics/engine:ticks` - `'metrics' names every metric series, 'metrics', and nothing more`
 - `views/engine:tunables` - `'views' names every inspector view, 'views', and nothing more`
 - `view` - `'view' names one inspector view, 'view/pack:name', and nothing more`
+- `systems/engine:tick` - `'systems' names every system of the world, 'systems', and nothing more`
 
 Whether a store of that name exists, whether the row is in range and whether the entity was ever spawned
 depend on the world, not on the text, and are refused by the verb that answers the query. Those refusals name

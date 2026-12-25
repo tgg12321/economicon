@@ -33,6 +33,7 @@ public class StateQueryTests
         "metrics",
         "views",
         "view/pack:name",
+        "systems",
     ];
 
     // One text of each shape the form has, as a scenario file or a command line writes it.
@@ -48,6 +49,7 @@ public class StateQueryTests
     private const string EveryMetricSeries = "metrics";
     private const string EveryInspectorView = "views";
     private const string OneInspectorView = "view/testmod:catalogue";
+    private const string EverySystem = "systems";
 
     [TestCase(EveryRowOfAStore, StateQueryShape.Store)]
     [TestCase(OneRow, StateQueryShape.Row)]
@@ -61,6 +63,7 @@ public class StateQueryTests
     [TestCase(EveryMetricSeries, StateQueryShape.Metrics)]
     [TestCase(EveryInspectorView, StateQueryShape.Views)]
     [TestCase(OneInspectorView, StateQueryShape.View)]
+    [TestCase(EverySystem, StateQueryShape.Systems)]
     public void ReasonItIsNotAQuery_OfAShapeOfTheForm_IsNoReason_AndTheQueryIsOfThatShape(
         string text, StateQueryShape shape)
     {
@@ -87,6 +90,7 @@ public class StateQueryTests
     [TestCase(EveryMetricSeries)]
     [TestCase(EveryInspectorView)]
     [TestCase(OneInspectorView)]
+    [TestCase(EverySystem)]
     public void ToString_OfEveryShapeOfTheForm_IsTheTextItWasWrittenIn(string text)
     {
         StateQuery.ReasonItIsNotAQuery(text, out var query);
@@ -208,6 +212,7 @@ public class StateQueryTests
     [TestCase("view", "view", TestName = "ReasonItIsNotAQuery_OfTheWordViewOnItsOwn_NamesTheViewForm")]
     [TestCase("view/catalogue", "view", "'pack:name'", TestName = "ReasonItIsNotAQuery_OfAnInspectorViewThatIsNoId_NamesTheForm")]
     [TestCase("view/testmod:catalogue/0", "view", TestName = "ReasonItIsNotAQuery_OfAnInspectorViewWithAnExtraPart_NamesTheViewForm")]
+    [TestCase("systems/testmod:cataloguing", "systems", TestName = "ReasonItIsNotAQuery_OfTheSystemListWithAnExtraPart_NamesTheSystemsForm")]
     public void ReasonItIsNotAQuery_OfTextOfNoShapeOfTheForm_IsARefusalNamingThePart(
         string text, params string[] whatItMustSay)
     {

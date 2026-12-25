@@ -140,6 +140,15 @@ public class WorldStateJsonTests
 
     private static readonly StateLimits Limits = StateLimits.Of(defaultPageSize: 2, largestPageSize: 100);
 
+    // What one reading of the systems test's clock moves it on by. The clock counts microseconds
+    // (FakeTime.Frequency), so one of its units is a thousand of the nanoseconds the answer is written in.
+    private const long StepOfTheClock = 10;
+
+    private const long NanosecondsPerClockUnit = 1_000;
+
+    // How many ticks ALedgerOf runs, which is how many of them the world holds its systems' times for.
+    private const int TicksOfTheLedger = 2;
+
     [Test]
     public void Write_AStore_WritesTheFirstPageWithTheTotalAndTheRowToAskNextFor()
     {
@@ -452,6 +461,127 @@ public class WorldStateJsonTests
         Assert.That(
             JsonOf(world, "metrics", StatePage.Of(Limits, from: 0, limit: 8)),
             Is.EqualTo(EveryMetricSeries));
+    }
+
+    // goal.md, Profiler view: a profiler screen shows the systems grouped by the module that brought them,
+    // so the grouping is the answer's own and not something a reader has to work out. The modules come in
+    // the order their first system runs and each module's systems in run order, which is one order on every
+    // machine.
+    [Test]
+    public void Write_EverySystemOfAWorld_GroupsThemUnderTheModuleThatBroughtEach()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        using var answer = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 100)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.RootElement.GetProperty("shape").GetString(), Is.EqualTo("systems"));
+            Assert.That(answer.RootElement.GetProperty("total").GetInt32(), Is.EqualTo(world.SystemCount));
+            Assert.That(ModulesAndSystemsIn(answer.RootElement), Is.EqualTo(EverySystemGroupedByModule(world)));
+        });
+    }
+
+    // Every system of the world under its module, as the answer writes it: one entry per system, so a
+    // system listed under the wrong module or left out of the listing shows up as a different sequence.
+    private static List<string> ModulesAndSystemsIn(JsonElement answer)
+    {
+        var listed = new List<string>();
+        foreach (var module in answer.GetProperty("modules").EnumerateArray())
+        {
+            foreach (var system in module.GetProperty("systems").EnumerateArray())
+            {
+                listed.Add(module.GetProperty("module").GetString() + " " + system.GetProperty("system").GetString());
+            }
+        }
+
+        return listed;
+    }
+
+    // The same sequence read off the world itself: the modules in the order their first system runs, each
+    // module's systems in run order.
+    private static List<string> EverySystemGroupedByModule(World world)
+    {
+        var listed = new List<string>();
+        var modules = new List<string>();
+        for (var order = 0; order < world.SystemCount; order++)
+        {
+            var module = world.GetModule(order).ToString();
+            if (!modules.Contains(module))
+            {
+                modules.Add(module);
+            }
+        }
+
+        foreach (var module in modules)
+        {
+            for (var order = 0; order < world.SystemCount; order++)
+            {
+                if (string.Equals(world.GetModule(order).ToString(), module, StringComparison.Ordinal))
+                {
+                    listed.Add(module + " " + world.GetSystem(order));
+                }
+            }
+        }
+
+        return listed;
+    }
+
+    // Every reading of this world's clock moves it on by the same step, so every tick of every system cost
+    // the same and a system's latest, middle and worst tick are one number: what the answer says a system
+    // cost is then the world's own reading and not whatever the machine was doing.
+    [Test]
+    public void Write_EverySystemOfAWorld_SaysWhatItsLatestMiddleAndWorstTickCost()
+    {
+        using var host = new WorldHost(clockStep: StepOfTheClock);
+        var world = ALedgerOf(host, Rows);
+        var kept = world.GetSystemTime(0, world.TimedTickCount - 1) * NanosecondsPerClockUnit;
+
+        using var answer = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 100)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(answer.RootElement.GetProperty("ticksTimed").GetInt32(), Is.EqualTo(TicksOfTheLedger));
+            Assert.That(kept, Is.GreaterThan(0), "the world timed its systems on a clock that moved");
+            Assert.That(TimesIn(answer.RootElement), Has.Count.EqualTo(world.SystemCount));
+            Assert.That(TimesIn(answer.RootElement), Has.All.EqualTo((kept, kept, kept)));
+        });
+    }
+
+    private static List<(long Latest, long Median, long Worst)> TimesIn(JsonElement answer)
+    {
+        var times = new List<(long, long, long)>();
+        foreach (var module in answer.GetProperty("modules").EnumerateArray())
+        {
+            foreach (var system in module.GetProperty("systems").EnumerateArray())
+            {
+                times.Add((
+                    system.GetProperty("latestNanoseconds").GetInt64(),
+                    system.GetProperty("medianNanoseconds").GetInt64(),
+                    system.GetProperty("worstNanoseconds").GetInt64()));
+            }
+        }
+
+        return times;
+    }
+
+    [Test]
+    public void Write_ACallersOwnLimitOnTheSystemListing_WritesThatManyAndTheOneToAskNextFor()
+    {
+        using var host = new WorldHost();
+        var world = ALedgerOf(host, Rows);
+
+        using var page = JsonDocument.Parse(
+            JsonOf(world, "systems", StatePage.Of(Limits, from: 0, limit: 1)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ModulesAndSystemsIn(page.RootElement), Has.Count.EqualTo(1));
+            Assert.That(page.RootElement.GetProperty("next").GetInt32(), Is.EqualTo(1));
+        });
     }
 
     [Test]

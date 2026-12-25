@@ -34,4 +34,9 @@ public enum StateQueryShape
 
     /// <summary>Every metric series the world holds, with how much history each of them holds.</summary>
     Metrics,
+
+    /// <summary>
+    /// Every system the world runs, grouped by the module that brought it, each with what its ticks cost.
+    /// </summary>
+    Systems,
 }

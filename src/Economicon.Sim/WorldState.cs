@@ -30,11 +30,11 @@ public static class WorldState
         ArgumentNullException.ThrowIfNull(world);
         if (query.Shape is StateQueryShape.Entity or StateQueryShape.Series
             or StateQueryShape.Def or StateQueryShape.Ids or StateQueryShape.Metrics
-            or StateQueryShape.Views or StateQueryShape.View)
+            or StateQueryShape.Views or StateQueryShape.View or StateQueryShape.Systems)
         {
             throw new ArgumentException(
                 FormattableString.Invariant(
-                    $"Query '{query}' names an entity, a metric series, a def, the ID table or an inspector view, which is no one store of a world."),
+                    $"Query '{query}' names an entity, a metric series, a def, the ID table, an inspector view or the world's systems, which is no one store of a world."),
                 nameof(query));
         }
 

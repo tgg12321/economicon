@@ -64,6 +64,20 @@ public readonly partial record struct StateQuery
         return null;
     }
 
+    // systems and nothing else: the listing is of every system the world runs, so there is nothing of one
+    // system to name after it.
+    private static string? EverySystem(string[] parts, out StateQuery query)
+    {
+        query = default;
+        if (parts.Length != 1)
+        {
+            return $"'{SystemsKind}' names every system of the world, '{SystemsForm}', and nothing more";
+        }
+
+        query = new StateQuery(StateQueryShape.Systems, default, 0, null, 0);
+        return null;
+    }
+
     private static string? EveryInspectorView(string[] parts, out StateQuery query)
     {
         query = default;

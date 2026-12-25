@@ -850,3 +850,5 @@ override Economicon.Core.RecentLinesKept.GetHashCode() -> int
 ~override Economicon.Core.RecentLinesKept.ToString() -> string
 static Economicon.Core.RecentLinesKept.operator !=(Economicon.Core.RecentLinesKept left, Economicon.Core.RecentLinesKept right) -> bool
 static Economicon.Core.RecentLinesKept.operator ==(Economicon.Core.RecentLinesKept left, Economicon.Core.RecentLinesKept right) -> bool
+Economicon.Core.StateQueryShape.Systems = 10 -> Economicon.Core.StateQueryShape
+const Economicon.Core.StateQuery.SystemsForm = "systems" -> string!

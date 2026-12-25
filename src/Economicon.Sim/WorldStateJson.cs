@@ -86,6 +86,9 @@ public static partial class WorldStateJson
             case StateQueryShape.Ids:
                 WriteTheIdTable(world, query, page, output);
                 break;
+            case StateQueryShape.Systems:
+                WriteTheSystems(world, query, page, output);
+                break;
             case StateQueryShape.Views:
                 WriteTheInspectorViews(world, query, page, output);
                 break;
@@ -332,6 +335,7 @@ public static partial class WorldStateJson
         StateQueryShape.Ids => "ids",
         StateQueryShape.Metrics => "metrics",
         StateQueryShape.Views => "views",
+        StateQueryShape.Systems => "systems",
         StateQueryShape.View => "view",
         _ => "field",
     };

@@ -39,6 +39,9 @@ public readonly partial record struct StateQuery
     /// <summary>The shape that names one inspector view's rows.</summary>
     public const string ViewForm = ViewKind + "/pack:name";
 
+    /// <summary>The shape that names every system the world runs, which is the word on its own.</summary>
+    public const string SystemsForm = SystemsKind;
+
     // The words that make a first part a kind and not a store. No pack ID can be mistaken for one, since an
     // ID holds a colon and these do not: a pack really called "metric" still names its own stores.
     private const string SeriesKind = "metric";
@@ -52,6 +55,8 @@ public readonly partial record struct StateQuery
     private const string ViewsKind = "views";
 
     private const string ViewKind = "view";
+
+    private const string SystemsKind = "systems";
 
     private const char Separator = '/';
 
@@ -87,6 +92,7 @@ public readonly partial record struct StateQuery
         MetricsForm,
         ViewsForm,
         ViewForm,
+        SystemsForm,
     ];
 
     /// <summary>What the query names, and so what answering it reads.</summary>
@@ -177,6 +183,7 @@ public readonly partial record struct StateQuery
             MetricsKind => EveryMetricSeries(parts, out query),
             ViewsKind => EveryInspectorView(parts, out query),
             ViewKind => AnInspectorView(parts, out query),
+            SystemsKind => EverySystem(parts, out query),
             _ => parts[0].Contains(ReuseMark, StringComparison.Ordinal)
                 ? AnEntityOnItsOwn(parts, out query)
                 : OfAStore(parts, out query),
@@ -196,6 +203,7 @@ public readonly partial record struct StateQuery
         StateQueryShape.Ids => IdsKind,
         StateQueryShape.Metrics => MetricsKind,
         StateQueryShape.Views => ViewsKind,
+        StateQueryShape.Systems => SystemsKind,
         StateQueryShape.View => FormattableString.Invariant($"{ViewKind}{Separator}{Id}"),
         _ => Entity.HasValue
             ? FormattableString.Invariant($"{Id}{Separator}{Entity.Value}{Separator}{Field}")
