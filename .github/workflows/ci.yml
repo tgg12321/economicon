@@ -349,10 +349,10 @@ jobs:
           name: screen-${{ matrix.trail }}-control
           path: ${{ runner.temp }}/screen-control/screen-${{ matrix.trail }}-control.*
           if-no-files-found: error
-      # The sample screen at each of the goal's size cases, drawn at the one recorded specification each
-      # reference picture is taken at (.github/sample-screen-capture.ps1), on the machines whose references
-      # are committed. One step per case, each run whatever the step before it did: the four pictures are
-      # what the four comparisons need, and one case failing must not take the others with it. The helper
+      # The sample screen at each of the goal's cases, drawn at the one recorded specification each reference
+      # picture is taken at (.github/sample-screen-capture.ps1), on the machines whose references are
+      # committed. One step per case, each run whatever the step before it did: the five pictures are what
+      # the five comparisons need, and one case failing must not take the others with it. The helper
       # stops a sample that hangs after ten minutes; the step bound ends a run that never got that far.
       - name: Capture the full HD sample screen
         if: ${{ matrix.captures && !cancelled() }}
@@ -386,6 +386,17 @@ jobs:
           pwsh -NoProfile -File .github/sample-screen-capture.ps1
           -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
           -Case playerscaled -Into "$env:RUNNER_TEMP/screen-captures"
+      # The same screen with the sample's data mod loaded over its base pack: the mod's colours, its font,
+      # the widget it moved and the widgets it added are all in this picture and in none of the others, so
+      # this comparison is the one a change to the mod turns red.
+      - name: Capture the modded sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case modded -Into "$env:RUNNER_TEMP/screen-captures"
       # Each picture against this machine's own committed reference (.github/sample-screen-references), one
       # step per case, after every capture and before the uploads: the comparison report, and the difference
       # picture a failure leaves, are written beside the capture, so the case's artifact carries them. The
@@ -424,6 +435,14 @@ jobs:
           pwsh -NoProfile -File .github/sample-screen-comparison.ps1
           -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Case playerscaled -Captures "$env:RUNNER_TEMP/screen-captures"
+      - name: Compare the modded screen capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case modded -Captures "$env:RUNNER_TEMP/screen-captures"
       # The picture, the report beside it, both streams and the comparison the case was held to, one
       # artifact per case so a failed capture's evidence downloads on its own. The names are the helper's,
       # which are the system, the architecture and the case. `error` because an upload that found nothing
@@ -455,6 +474,13 @@ jobs:
         with:
           name: screen-${{ matrix.trail }}-playerscaled
           path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-playerscaled.*
+          if-no-files-found: error
+      - name: Upload the modded screen capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-modded
+          path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-modded.*
           if-no-files-found: error
 
   # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).

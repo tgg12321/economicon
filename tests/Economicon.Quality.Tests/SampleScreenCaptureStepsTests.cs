@@ -23,11 +23,11 @@ public class SampleScreenCaptureStepsTests
     // Set on the machines whose reference pictures are committed, and on no other (ci-machines.ps1).
     private const string OnlyWhereReferencesLive = "matrix.captures";
 
-    /// <summary>The goal's four size cases, which are the four references committed per machine.</summary>
-    private static readonly string[] Cases = ["fullhd", "quadhd", "ultrahd", "playerscaled"];
+    /// <summary>The goal's five cases, which are the five references committed per machine.</summary>
+    private static readonly string[] Cases = ["fullhd", "quadhd", "ultrahd", "playerscaled", "modded"];
 
-    // Each case is captured by a step of its own, so a failed full-HD capture still leaves the other three
-    // to run: one step doing all four would stop at the first and say nothing about the rest.
+    // Each case is captured by a step of its own, so a failed full-HD capture still leaves the other four
+    // to run: one step doing all five would stop at the first and say nothing about the rest.
     [Test]
     public void CheckJob_CapturesEverySizeCaseOfTheScreen_EachInAStepOfItsOwn()
     {
@@ -54,8 +54,8 @@ public class SampleScreenCaptureStepsTests
         });
     }
 
-    // Without this every step is skipped the moment anything before it failed, and three cases would be
-    // hidden by the first one failing - exactly what four steps are for.
+    // Without this every step is skipped the moment anything before it failed, and four cases would be
+    // hidden by the first one failing - exactly what a step per case is for.
     [Test]
     public void CheckJob_CapturesAndComparesEveryCase_WhateverTheStepsBeforeItDid()
     {
@@ -159,6 +159,7 @@ public class SampleScreenCaptureStepsTests
     [TestCase("quadhd")]
     [TestCase("ultrahd")]
     [TestCase("playerscaled")]
+    [TestCase("modded")]
     public void CheckJob_UploadsAScreenCapture_UnderANameCarryingTheSystemArchitectureAndCase(string sizeCase)
     {
         var upload = UploadStepFor(sizeCase);
@@ -177,6 +178,7 @@ public class SampleScreenCaptureStepsTests
     [TestCase("quadhd")]
     [TestCase("ultrahd")]
     [TestCase("playerscaled")]
+    [TestCase("modded")]
     public void CheckJob_IsRedWhenAScreenCaptureUploadFindsNothing(string sizeCase)
     {
         Assert.That(UploadStepFor(sizeCase), Does.Contain("if-no-files-found: error"));

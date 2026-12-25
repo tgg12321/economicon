@@ -5,14 +5,15 @@
 # (work/m5-sample-screen/goal.md, T7). The reference pictures every machine is compared against are taken at
 # these same specifications, so they live here and nowhere else.
 #
-# The four cases are the goal's own: one layout at three display sizes, and the reflow a player who scales
-# the interface up gets. Each is one documented command anybody can run by hand, in this checkout, on any
-# machine:
+# The five cases are the goal's own: one layout at three display sizes, the reflow a player who scales the
+# interface up gets, and the same screen with the sample's data mod loaded over its base pack. Each is one
+# documented command anybody can run by hand, in this checkout, on any machine:
 #
-#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100
-#   SampleScreen.Run --capture <picture> --tick 120 --size 2560x1440 --display-scale 4/3 --player-scale 100
-#   SampleScreen.Run --capture <picture> --tick 120 --size 3840x2160 --display-scale 2   --player-scale 100
-#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 125
+#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100 --variant base
+#   SampleScreen.Run --capture <picture> --tick 120 --size 2560x1440 --display-scale 4/3 --player-scale 100 --variant base
+#   SampleScreen.Run --capture <picture> --tick 120 --size 3840x2160 --display-scale 2   --player-scale 100 --variant base
+#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 125 --variant base
+#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100 --variant modded
 #
 # The run holds its simulation on the tick asked for and is let through the ticks before it one at a time, so
 # every publication the screen reads is that tick's and the chart's history is the whole published history:
@@ -56,9 +57,10 @@ param(
     [Parameter(Mandatory)][string]$Sample,
     [string]$Assembly,
 
-    # Which of the goal's size cases to draw. The case decides the picture's size and the two scales; nothing
-    # on the command line can move them, because the committed reference is the picture of that case.
-    [Parameter(Mandatory)][ValidateSet('fullhd', 'quadhd', 'ultrahd', 'playerscaled')][string]$Case,
+    # Which of the goal's cases to draw. The case decides the picture's size, the two scales and the packs
+    # the run loads; nothing on the command line can move them, because the committed reference is the
+    # picture of that case.
+    [Parameter(Mandatory)][ValidateSet('fullhd', 'quadhd', 'ultrahd', 'playerscaled', 'modded')][string]$Case,
 
     # Which build drew it, added to the capture's name: the regular runtime passes none, and the published
     # binary passes 'aot', so the two builds' captures of one case sit in one folder without one overwriting
@@ -89,14 +91,17 @@ $ErrorActionPreference = 'Stop'
 # CI log than the runtime's own message.
 $PSNativeCommandUseErrorActionPreference = $false
 
-# The four cases, each the whole specification of one picture: how big it is, what the display reports its
-# own scale as and what the player asked the interface to be scaled by. The scale the screen is laid out at
-# is the two multiplied, which is the one field the report answers with and the one these are checked by.
+# The five cases, each the whole specification of one picture: how big it is, what the display reports its
+# own scale as, what the player asked the interface to be scaled by, and which set of packs it loads. The
+# scale the screen is laid out at is the two scales multiplied, which is one of the two fields the report
+# answers with and these are checked by; the variant is the other. The modded case is drawn at the full HD
+# specification, so what differs between its picture and the full HD one is the mod and nothing else.
 $specifications = @{
-    fullhd       = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1' }
-    quadhd       = @{ Width = 2560; Height = 1440; DisplayScale = '4/3'; PlayerScale = 100; Scale = '4/3' }
-    ultrahd      = @{ Width = 3840; Height = 2160; DisplayScale = '2';   PlayerScale = 100; Scale = '2/1' }
-    playerscaled = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 125; Scale = '5/4' }
+    fullhd       = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1'; Variant = 'base' }
+    quadhd       = @{ Width = 2560; Height = 1440; DisplayScale = '4/3'; PlayerScale = 100; Scale = '4/3'; Variant = 'base' }
+    ultrahd      = @{ Width = 3840; Height = 2160; DisplayScale = '2';   PlayerScale = 100; Scale = '2/1'; Variant = 'base' }
+    playerscaled = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 125; Scale = '5/4'; Variant = 'base' }
+    modded       = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1'; Variant = 'modded' }
 }
 
 $specification = $specifications[$Case]
@@ -128,6 +133,7 @@ $line = $beforeTheArguments + @(
     '--size', "${Width}x${Height}"
     '--display-scale', $specification.DisplayScale
     '--player-scale', "$($specification.PlayerScale)"
+    '--variant', $specification.Variant
 )
 
 # Start-Process is not used: its argument list is joined into one string, and ProcessStartInfo.ArgumentList
@@ -195,6 +201,12 @@ else {
     # terms. A run given the wrong scales reports a scale no other case has.
     if ($report.scale -ne $specification.Scale) {
         $problems.Add("$name reported scale $($report.scale), not the $($specification.Scale) the $Case case is drawn at.")
+    }
+
+    # The other field that says which case was drawn: which set of packs the run loaded. A run given the
+    # wrong one draws the other variant's picture at the same size and scale as this one.
+    if ($report.variant -ne $specification.Variant) {
+        $problems.Add("$name reported variant $($report.variant), not the $($specification.Variant) the $Case case is drawn with.")
     }
 
     if ($report.requestedTick -ne $Tick) {

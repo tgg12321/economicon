@@ -11,7 +11,7 @@ namespace Economicon.Quality.Tests;
 /// The reference pictures the sample screen's captures are compared against
 /// (<c>.github/sample-screen-references</c>) and the provenance committed beside each of them
 /// (work/m5-sample-screen/goal.md, T7). A reference nobody can trace is one nobody can judge: these hold
-/// each picture to the size case it was taken at and to the run that drew it, hold a machine to all four of
+/// each picture to the case it was taken at and to the run that drew it, hold a machine to all five of
 /// its cases, and keep a picture no machine compares against from sitting in the folder looking like
 /// evidence.
 /// </summary>
@@ -20,17 +20,17 @@ namespace Economicon.Quality.Tests;
 public class SampleScreenReferenceTests
 {
     /// <summary>
-    /// The four size cases and the one specification each is captured at
-    /// (<c>.github/sample-screen-capture.ps1</c>). A reference drawn at any other size or scale is not the
-    /// picture CI captures and compares.
+    /// The five cases and the one specification each is captured at
+    /// (<c>.github/sample-screen-capture.ps1</c>). A reference drawn at any other size, scale or set of
+    /// packs is not the picture CI captures and compares.
     /// </summary>
-    private static readonly (string Case, int Width, int Height, string DisplayScale, int PlayerScale, string Scale)[]
-        Cases =
+    private static readonly Specification[] Cases =
         [
-            ("fullhd", 1920, 1080, "1", 100, "1/1"),
-            ("quadhd", 2560, 1440, "4/3", 100, "4/3"),
-            ("ultrahd", 3840, 2160, "2", 100, "2/1"),
-            ("playerscaled", 1920, 1080, "1", 125, "5/4"),
+            new("fullhd", 1920, 1080, "1", 100, "1/1", "base"),
+            new("quadhd", 2560, 1440, "4/3", 100, "4/3", "base"),
+            new("ultrahd", 3840, 2160, "2", 100, "2/1", "base"),
+            new("playerscaled", 1920, 1080, "1", 125, "5/4", "base"),
+            new("modded", 1920, 1080, "1", 100, "1/1", "modded"),
         ];
 
     /// <summary>The tick every reference shows, which is the tick the helper captures at.</summary>
@@ -39,9 +39,9 @@ public class SampleScreenReferenceTests
     private static readonly string References =
         Path.Combine(Worktree.Root, ".github", "sample-screen-references");
 
-    // A machine that captures and has no reference for one of the four cases is a machine whose comparison
+    // A machine that captures and has no reference for one of the five cases is a machine whose comparison
     // has nothing to compare with, which is a red step in CI and no reference here to fix it with. Read from
-    // the machines that capture, not from the folder, so a machine missing all four is caught too.
+    // the machines that capture, not from the folder, so a machine missing all five is caught too.
     [Test]
     public async Task SampleScreenReferences_AreCommittedForEveryCase_OfEveryMachineTheCheckCapturesOn()
     {
@@ -123,10 +123,7 @@ public class SampleScreenReferenceTests
         Assert.That(TrailsCovered(), Is.SubsetOf(capturing));
     }
 
-    private static void AssertProvenance(
-        JsonElement provenance,
-        string name,
-        (string Case, int Width, int Height, string DisplayScale, int PlayerScale, string Scale) specification)
+    private static void AssertProvenance(JsonElement provenance, string name, Specification specification)
     {
         var trail = TrailOf(name);
         var picture = Path.Combine(References, $"{name}.png");
@@ -157,6 +154,7 @@ public class SampleScreenReferenceTests
         Assert.That(Text(capture, "displayScale"), Is.EqualTo(specification.DisplayScale));
         Assert.That(capture.GetProperty("playerScale").GetInt32(), Is.EqualTo(specification.PlayerScale));
         Assert.That(Text(capture, "scale"), Is.EqualTo(specification.Scale));
+        Assert.That(Text(capture, "variant"), Is.EqualTo(specification.Variant));
         Assert.That(capture.GetProperty("publicationTick").GetInt64(), Is.EqualTo(CaptureTick));
 
         // The arguments as the helper passes them, so the picture can be drawn again by hand from the
@@ -165,7 +163,8 @@ public class SampleScreenReferenceTests
             Text(capture, "arguments"),
             Is.EqualTo(
                 $"--tick {CaptureTick} --size {specification.Width}x{specification.Height} "
-                + $"--display-scale {specification.DisplayScale} --player-scale {specification.PlayerScale}"));
+                + $"--display-scale {specification.DisplayScale} --player-scale {specification.PlayerScale} "
+                + $"--variant {specification.Variant}"));
 
         // How the file was obtained and why it is the reference, and the fingerprint that ties the words to
         // this picture: a provenance that no longer answers for the file beside it is not provenance.
@@ -182,7 +181,7 @@ public class SampleScreenReferenceTests
         provenance.GetProperty(field).GetString() ?? string.Empty;
 
     /// <summary>Every reference picture in the folder, with the specification its case is captured at.</summary>
-    private static (string Name, (string Case, int Width, int Height, string DisplayScale, int PlayerScale, string Scale) Specification)[]
+    private static (string Name, Specification Specification)[]
         Committed() =>
     [
         .. TrailsCovered().SelectMany(trail => Cases.Select(specification =>
@@ -204,4 +203,14 @@ public class SampleScreenReferenceTests
 
     private static string PictureOf(string trail, string sizeCase) =>
         Path.Combine(References, $"screen-{trail}-{sizeCase}.png");
+
+    /// <summary>One case as the capture helper records it: what it is drawn at, and from which packs.</summary>
+    private sealed record Specification(
+        string Case,
+        int Width,
+        int Height,
+        string DisplayScale,
+        int PlayerScale,
+        string Scale,
+        string Variant);
 }

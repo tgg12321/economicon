@@ -39,7 +39,7 @@ param(
     [Parameter(Mandatory)][string]$Econ,
     [string]$Assembly,
 
-    [Parameter(Mandatory)][ValidateSet('fullhd', 'quadhd', 'ultrahd', 'playerscaled')][string]$Case,
+    [Parameter(Mandatory)][ValidateSet('fullhd', 'quadhd', 'ultrahd', 'playerscaled', 'modded')][string]$Case,
 
     # Which build drew the capture, as .github/sample-screen-capture.ps1 marked it: the regular runtime
     # passes none, the published binary passes 'aot'. It names the capture and the two files written beside

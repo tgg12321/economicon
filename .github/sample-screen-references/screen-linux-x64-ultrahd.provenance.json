@@ -8,13 +8,14 @@
   "revision": "7360e7b9445bf8b5a3c4aee61bd1db620571d569",
   "capture": {
     "helper": ".github/sample-screen-capture.ps1",
-    "arguments": "--tick 120 --size 3840x2160 --display-scale 2 --player-scale 100",
+    "arguments": "--tick 120 --size 3840x2160 --display-scale 2 --player-scale 100 --variant base",
     "tick": 120,
     "width": 3840,
     "height": 2160,
     "displayScale": "2",
     "playerScale": 100,
     "scale": "2/1",
+    "variant": "base",
     "publicationTick": 120
   },
   "sha256": "55e49882369e0c55ce5151676e079b2db5dea0750e5c8d39d22c8a85167b8a28",

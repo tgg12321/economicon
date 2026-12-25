@@ -32,6 +32,7 @@ public class SampleScreenCaptureTests
     private const string QuadHd = "quadhd";
     private const string UltraHd = "ultrahd";
     private const string PlayerScaled = "playerscaled";
+    private const string Modded = "modded";
 
     // The word the NativeAOT job marks its captures with, which is what the published binary's files carry.
     private const string NativeBuild = "aot";
@@ -79,11 +80,12 @@ public class SampleScreenCaptureTests
         _report = run.StandardOutput;
     }
 
-    [TestCase(SampleScreenCaptureTests.FullHd, "1/1", TestName = "SampleScreenCapture_OfTheFullHdCase_HoldsAndKeepsWhatItDid")]
-    [TestCase(SampleScreenCaptureTests.QuadHd, "4/3", TestName = "SampleScreenCapture_OfTheQuadHdCase_HoldsAndKeepsWhatItDid")]
-    [TestCase(SampleScreenCaptureTests.UltraHd, "2/1", TestName = "SampleScreenCapture_OfTheUltraHdCase_HoldsAndKeepsWhatItDid")]
-    [TestCase(SampleScreenCaptureTests.PlayerScaled, "5/4", TestName = "SampleScreenCapture_OfThePlayerScaledCase_HoldsAndKeepsWhatItDid")]
-    public async Task SampleScreenCapture_OfACase_HoldsAndKeepsWhatItDid(string sizeCase, string scale)
+    [TestCase(SampleScreenCaptureTests.FullHd, "1/1", "base", TestName = "SampleScreenCapture_OfTheFullHdCase_HoldsAndKeepsWhatItDid")]
+    [TestCase(SampleScreenCaptureTests.QuadHd, "4/3", "base", TestName = "SampleScreenCapture_OfTheQuadHdCase_HoldsAndKeepsWhatItDid")]
+    [TestCase(SampleScreenCaptureTests.UltraHd, "2/1", "base", TestName = "SampleScreenCapture_OfTheUltraHdCase_HoldsAndKeepsWhatItDid")]
+    [TestCase(SampleScreenCaptureTests.PlayerScaled, "5/4", "base", TestName = "SampleScreenCapture_OfThePlayerScaledCase_HoldsAndKeepsWhatItDid")]
+    [TestCase(SampleScreenCaptureTests.Modded, "1/1", "modded", TestName = "SampleScreenCapture_OfTheModdedCase_HoldsAndKeepsWhatItDid")]
+    public async Task SampleScreenCapture_OfACase_HoldsAndKeepsWhatItDid(string sizeCase, string scale, string variant)
     {
         using var folder = ScratchFolder.Create();
 
@@ -104,6 +106,10 @@ public class SampleScreenCaptureTests
             // The scale is what one case differs from another by, and the two sizes that share a picture
             // size - full HD and the player-scaled reflow - differ by nothing else.
             Assert.That(screen.GetProperty("scale").GetString(), Is.EqualTo(scale));
+
+            // And the packs: the modded case is drawn at the full-HD specification, so the mod being loaded
+            // is the whole difference between its picture and the full-HD one.
+            Assert.That(screen.GetProperty("variant").GetString(), Is.EqualTo(variant));
             Assert.That(screen.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));
             Assert.That(screen.GetProperty("height").GetInt32(), Is.EqualTo(CaptureHeight));
             Assert.That(screen.GetProperty("requestedTick").GetInt64(), Is.EqualTo(CaptureTick));
@@ -282,6 +288,7 @@ public class SampleScreenCaptureTests
     [TestCase("\"height\":192", "\"height\":193", "height", TestName = "SampleScreenCapture_WhenTheReportedHeightDiffers_ExitsRed")]
     [TestCase("\"scale\":\"1/1\"", "\"scale\":\"5/4\"", "scale", TestName = "SampleScreenCapture_WhenTheReportedScaleDiffers_ExitsRed")]
     [TestCase("\"requestedTick\":3", "\"requestedTick\":4", "tick", TestName = "SampleScreenCapture_WhenTheReportedRequestedTickDiffers_ExitsRed")]
+    [TestCase("\"variant\":\"base\"", "\"variant\":\"modded\"", "variant", TestName = "SampleScreenCapture_WhenTheReportedVariantDiffers_ExitsRed")]
     public async Task SampleScreenCapture_WhenTheReportDisagreesWithTheCommandLine_ExitsRed_AndNamesTheField(
         string reported, string insteadOf, string says)
     {
