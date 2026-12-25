@@ -29,10 +29,15 @@ TestMod.Presentation.FloorLedger.TableCells.get -> System.ReadOnlySpan<Economico
 TestMod.Presentation.FloorLedger.TableClip.get -> Economicon.UI.LaidOutRect
 TestMod.Presentation.FloorLedger.TableRectangle.get -> Economicon.UI.LaidOutRect
 TestMod.Presentation.FloorLedger.Text.get -> Economicon.UI.TextFrameReport
+TestMod.Presentation.FloorMoment
+TestMod.Presentation.FloorMoment.FloorMoment(Economicon.Moments.MomentReporting! reporting, Economicon.Core.JsonLinesLog! log, float warmthWorthReporting) -> void
+TestMod.Presentation.FloorMoment.Note.get -> string?
+TestMod.Presentation.FloorMoment.ReportTheFloorIfItGotTooHot() -> bool
+TestMod.Presentation.FloorMoment.TheFloorAsItWasDrawn(System.ReadOnlySpan<TestMod.Presentation.FloorCell> cells) -> void
 TestMod.Presentation.FloorView
 TestMod.Presentation.FloorView.FloorView(int bufferCount) -> void
 TestMod.Presentation.FloorView.Handover.get -> Economicon.Sim.PublicationHandover<TestMod.Presentation.FloorCell>!
-TestMod.Presentation.FloorView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world) -> void
+TestMod.Presentation.FloorView.Open(Economicon.Host.GameHost! host, Economicon.Sim.World! world, TestMod.Presentation.FloorMoment? moment = null) -> void
 TestMod.Presentation.FloorView.Subscribe(Economicon.Sim.World! world) -> void
 TestMod.Presentation.FloorView.Write(System.ReadOnlySpan<Economicon.Core.EntityId> ids, System.Span<TestMod.Presentation.FloorCell> rows) -> void
 TestMod.Presentation.FloorView.Write(int column, System.ReadOnlySpan<Economicon.Core.Fixed64> values, System.Span<TestMod.Presentation.FloorCell> rows) -> void
@@ -88,6 +93,7 @@ TestMod.Presentation.WidgetSign.Dispose() -> void
 TestMod.Presentation.WidgetSign.Paint(int grade, System.Span<byte> pixels) -> Economicon.Render.FrameReport!
 TestMod.Presentation.WidgetSign.WidgetSign(Economicon.Platform.App! app, Economicon.Core.JsonLinesLog! log) -> void
 const TestMod.Presentation.FloorBenchmark.Cells = 40 -> int
+const TestMod.Presentation.FloorMoment.LogCategory = "testmod.floor" -> string!
 const TestMod.Presentation.FloorBenchmark.FrameHeight = 1440 -> int
 const TestMod.Presentation.FloorBenchmark.FrameWidth = 2560 -> int
 const TestMod.Presentation.FloorBenchmark.PictureBytes = 14745600 -> int
