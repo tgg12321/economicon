@@ -1290,3 +1290,74 @@ that a gate run has failed only because the owner's PC was busy, and the third s
 host killed outright at 84% load and `CaptureClockTests` miss a 100 ms bound at 65%, T5 saw two fixed
 two-second waits in `Economicon.Host.Tests` time out at 81% and 87%. None is this goal's code and none is
 mine to loosen. It belongs with the rest on his list.
+
+## 2026-12-25 - T11: the public-API probe builds the program as the program is built
+
+`GamePublicApiTests` wrote its probe project from the game's own folder alone (`{sources}/*.cs`) and a
+reference list written in the test. Three things had moved since T1 wrote that list, so
+`samples/IdleGame.Run` could not compile outside the solution:
+
+- **The linked sources.** T9 put the program on `Economicon.DrivenHost`, which is not an assembly but the
+  shared source folder each program serving a game host links file by file
+  (`src/DrivenHost/DrivenTicks.cs` says why). `IdleGame.Run.csproj` links seven of those files; the probe's
+  glob reached none of them, so `using Economicon.DrivenHost;` could not resolve.
+- **`Economicon.Persistence`**, T4's saves, which the reference list did not name.
+- **`Economicon.Reports`**, found while fixing the first two: the host's own `StartSimulation` signature
+  names its crash guard, so the program needs that assembly in metadata (CS0012) even though its own code
+  never says the name.
+
+Both are public engine assemblies with their own `PublicAPI.*.txt` files, so nothing here was the game
+reaching past the public API - the gap was the fixture's, as the task said.
+
+**What changed.** `tests/Economicon.Quality.Tests/GamePublicApiTests.cs` only. A new
+`TheSourcesLinkedFromOutsideTheFolder` reads the `Compile` items out of the folder's project file with
+`XDocument`, keeps the ones that resolve outside the folder, and `WriteTheGame` compiles each of them beside
+the folder's own sources under its file name - so a program that links one more shared file is covered here
+without this test being changed (acceptance 4, done rather than named). `Economicon.Persistence` and
+`Economicon.Reports` joined `TheAssembliesAGamesDrawingSideCompilesAgainst`. Chose reading the project file
+over listing the seven files in the test: the list would go stale exactly as the reference list did, and
+`ProjectReferences` already reads project files this way, so the repo does it like this.
+
+**Nothing else moved.** No engine source went into the game and no reference was added to make the probe
+pass: `git diff 6a61e445 -- samples/IdleGame.Run/IdleGame.Run.csproj` is empty, so the game's own build comes
+out of this task unchanged (acceptance 5).
+
+**Evidence.** Red first: `dotnet test tests/Economicon.Quality.Tests --filter
+"FullyQualifiedName~Build_OfAGamesDrawingSideOutsideTheSolution"` failed 2 of 4 with the 11 CS0234/CS0246
+errors the finish session recorded. Green after: `--filter "FullyQualifiedName~Build_OfAGame"` passes 8 of 8,
+which is both probes over all four folders - `samples/IdleGame`, `samples/SampleBasePack`,
+`samples/IdleGame.Presentation` and `samples/IdleGame.Run`.
+`Build_OfAGamesDrawingSideOutsideTheSolution_ReachingPastThePublicApi_Fails` has its teeth back for
+`samples/IdleGame.Run`: it still asserts the build carries CS0122, and because the positive case over the
+same source set is now error-free, the only error the probe adds is the inaccessible engine internal
+(acceptance 3). `scripts/check.ps1`: `GREEN in 167.6s` (build 29.8s, fast tests 131.7s, guard scan 6.1s).
+`scripts/check.ps1 -Full`: **`GREEN in 1,506.0s`** (build 267.1s, all tests 1,187.9s, guard scan 49.7s) -
+acceptance 6.
+
+**What was looked at.** The seven files the fixture now picks out of `IdleGame.Run.csproj`, read back with
+the same rule the fixture uses: all seven are `src/DrivenHost/*.cs` and every one resolves outside the game's
+folder, so the probe compiles exactly the set the project compiles.
+
+**Reason for this change's note for review.** `GamePublicApiTests` is a changed test: the task is to make the
+probe build the program the way the program is built. No test was removed, renamed or skipped, so the gate
+listed no new note for it; the notes both gates printed are the ones the earlier tasks' entries already
+explain.
+
+**Follow-ups.**
+- The first fast gate of this session came back red with twelve cases of `IdleGame.Rendering.Tests` all
+  saying "SDL is already running in this process: only one App may exist at a time", while other programs
+  used 65% to 89% of the PC. One `App` in that process was not disposed and everything after it cascaded; the
+  name of the first failure was lost to the output limit. Both failure paths inside the constructor shut SDL
+  down (`CreateDevice` and `StartSdl` throw through `ShutDownAfter`), so the leak is a test's own `App`, not
+  the constructor's. The project alone reran 59 of 59 green and the full gate ran every one of them green, so
+  nothing reproduces; it is written down here because the shape is new and it turns one hiccup into twelve
+  failures. A `[OneTimeTearDown]` or a fixture that owns the `App` would stop the cascade.
+- The sixth and seventh load flakes of this branch, both this session: the first fast gate above, and a
+  second that came back `RED in 251.1s` with `test host: The active test run was aborted. Reason: Test host
+  process crashed` and no test named, at 65% load - the same shape T4 saw. The same commit then ran
+  `GREEN in 167.6s` and `GREEN in 1,506.0s`. None is this goal's code and none is mine to loosen.
+- `samples/SampleScene.Presentation` and `samples/SampleScene.Run` are probed by neither case source: they
+  name no tier, so `TheGamesSourceFolders` passes them over, and they do not match the `IdleGame.*.csproj`
+  glob `TheIdleGamesDrawingFolders` uses. `SampleScene.Run` links four of the same shared sources and reaches
+  `Economicon.Persistence`, so it would compile under the fixture as it now stands; widening the glob to
+  every drawing side under `samples` is a change of its own.

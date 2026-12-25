@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the slower checks found before the review runs
-**Health:** slowed
-**Updated:** 2026-12-25T07:05:00Z
+**Now:** The slower checks are green again; the game is ready for its review
+**Health:** on-track
+**Updated:** 2026-12-25T07:32:00Z
