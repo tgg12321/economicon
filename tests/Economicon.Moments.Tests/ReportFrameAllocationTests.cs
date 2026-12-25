@@ -101,6 +101,11 @@ public class ReportFrameAllocationTests
             measuredRuns: 10_000,
             at => logger.Write(LogLevel.Information, "the market cleared {Lots} lots", at));
 
+        // After the measurement, so the wait costs it nothing: the stream is written by a thread of the
+        // log's own, and on a PC with little left to give that thread may not have run yet when the lines
+        // stop coming. Flush is what the log promises returns with every line of them in the stream.
+        log.Flush();
+
         Assert.Multiple(() =>
         {
             Assert.That(allocated, Is.Zero);
