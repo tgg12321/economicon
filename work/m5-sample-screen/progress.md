@@ -1477,3 +1477,24 @@ measured red by 88,715 pixels, largest channel difference 190 (entry above).
 **Follow-ups noticed** (not tasks):
 - The references folder is 410 KB of PNG over twelve files and grows with every machine and case. Nothing
   needs doing at this size; worth remembering before a fifth case or a fourth capturing machine.
+
+## 2026-12-25 - Orchestrator: the moved widget is red on all three systems
+
+Run 51765688128 of `try/m5-sample-screen-moved` at 60f9e879, started by hand. All four comparison steps failed with `PixelsDiffer`
+(exact pixels, tolerance 0, largest channel difference 190) and exit code 1 on each system, and every other capture step passed:
+
+| Case | Windows x64 | Linux x64 | macOS ARM64 | of |
+|---|---|---|---|---|
+| fullhd | 88,733 | 88,733 | 88,868 | 2,073,600 |
+| quadhd | 119,232 | 119,232 | 119,315 | 3,686,400 |
+| ultrahd | 206,986 | 206,986 | 206,986 | 8,294,400 |
+| playerscaled | 51,495 | 51,495 | 51,501 | 2,073,600 |
+
+That is T7's last acceptance item. **The Mac's gate was red as well, and one of the two reasons is this goal's:**
+`Run_WithAScreenNameNoPackPublishes_NamesItAndTheOnesTheyDo_AndWritesNoPicture` expected exit 1 and got 3, "SDL could not create a
+GPU device: No supported SDL_GPU backend found!", in the gate step, although the capture steps draw on Metal. See how the other tests
+that need a device behave in that step. A screen no pack publishes can be refused before a device is made; prefer that to
+skipping the test. Fix it first. The other reason, `Ready_OverATrackFarLongerThanItsRing_...` (1.50 MB held against 1.05 MB), is the
+audio library's and the orchestrator takes it: do not touch it.
+
+**Then merge `origin/main`**, which gained the developer tools and the new speed scenes since this branch last did.
