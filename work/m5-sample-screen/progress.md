@@ -1276,3 +1276,137 @@ artifact, already downloaded; the capture times are in the reports and in the ru
   the orchestrator starts the run and records its number here.
 - **The order of the tasks stays as planned.** While only the Mac's picture is missing, set T7's `blocked_by` to say so; the
   orchestrator clears it when the picture is here.
+
+## 2026-12-25 - T7: the Windows and Linux reference pictures are stored and proved
+
+**What changed.** `.github/sample-screen-references/` now holds eight files per machine's worth of evidence:
+the four size cases of `windows-x64` and of `linux-x64`, each picture beside a `.provenance.json` recording
+the system, the architecture, the card and backend that drew it, the 40-character revision, the capture
+helper and its exact arguments, the size, the two scales and the scale they multiply to, the tick and the
+publication tick, the sha256 and the byte count, how the file was obtained and why it is the reference. The
+pictures are run 51755783928's own uploaded artifacts at revision `7360e7b9`, which the orchestrator
+downloaded into `tmp/ci-51755783928/`.
+
+`tests/Economicon.Quality.Tests/SampleScreenReferenceTests.cs` (5 tests, `Slow`) holds that folder to:
+
+- every committed machine has a picture for **all four** cases (a machine with three has a comparison step
+  with nothing to compare against);
+- each picture is the pixel size its case is captured at;
+- each provenance answers for the file beside it - the sha256 and byte count are recomputed, the machine in
+  the file name must be the machine the provenance names, the case must match, and the capture arguments must
+  be exactly what `.github/sample-screen-capture.ps1` passes for that case;
+- the folder holds nothing but those pictures and their provenance;
+- no reference is committed for a machine `ci-machines.ps1` does not capture on.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` GREEN in 97.6s. The new slow tests run on their own:
+`SampleScreenReferenceTests` 5/5 (red first with 5 failures, on a references folder that did not exist).
+
+**What was looked at, not only the tests.** The four Windows captures from the run were put in a folder and
+compared with the committed references through the real helper,
+`.github/sample-screen-comparison.ps1 -Case <case> -Captures tmp/screen-verify`: all four printed `Same`,
+`rule: exact-pixels, tolerance 0 per channel`, `0 of N pixels differ, largest channel difference 0`, exit 0,
+against the reference the script found for this machine by itself - 2,073,600 pixels for `fullhd` and
+`playerscaled`, 3,686,400 for `quadhd`, 8,294,400 for `ultrahd`. The full-HD reference was opened: heading,
+both buttons, both tab headers, the list, the table's four headers and rows, and the chart's two series over
+labelled axes, which is the screen goal.md describes.
+
+**The two hosted machines drew the same bytes on different backends.** `windows-latest` drew on Direct3D 12's
+Microsoft Basic Render Driver (WARP) and `ubuntu-latest` on Vulkan's llvmpipe (LLVM 22.1.2), and the two
+machines' pictures are byte-identical in all four cases (`61d61788` fullhd / 87,291 bytes, `e312d8dd` quadhd /
+105,647, `55e49882` ultrahd / 151,365, `8e51e188` playerscaled / 65,164). Two unrelated software rasterizers
+agreeing to the byte is evidence these pixels are the screen's and not one backend's rounding. They are not
+this PC's pictures: an RTX 3090 on Direct3D 12 draws `0cce79f0` for `fullhd`, confirmed again in this session
+at `cb0e719a`.
+
+### Which size cases are drawn at full resolution in CI, and why (T7, 2026-12-25)
+**All four, at their full pixel size: 1920x1080, 2560x1440, 3840x2160 and 1920x1080 at a player scale of
+1.25. None is reduced.**
+
+The cost of a capture is the simulation's own 120-tick schedule, not the drawing. Measured on the hosted
+runners, which have no graphics card: the capture step's own wall time, taken from the step boundaries in the
+log of run 51755783928, beside the frames each capture drew and what its last frame cost (frame report):
+
+| case | pixels | step, WARP / llvmpipe | frames drawn | last frame |
+|------|--------|-----------------------|--------------|------------|
+| `fullhd` | 1920x1080 | 8.1 s / 11.3 s | 666 / 748 | 9.53 ms / 7.06 ms |
+| `quadhd` | 2560x1440 | 8.0 s / 9.5 s | 382 / 478 | 24.36 ms / 12.29 ms |
+| `ultrahd` | 3840x2160 | 9.8 s / 8.4 s | 224 / 241 | 37.16 ms / 27.69 ms |
+| `playerscaled` | 1920x1080 | 8.3 s / 8.7 s | 533 / 753 | 12.66 ms / 7.34 ms |
+
+Four times the pixels costs a capture nothing: a frame at ultra HD costs about four times a frame at full HD
+under software rendering, and the capture simply draws about four times fewer of them in the same span, so
+every case takes between 8 and 11.3 seconds. The 15-minute step bound and the helper's own 600-second stop
+are two orders of magnitude away from the largest case, and dropping ultra HD to a smaller picture would save
+nothing while losing the only case that proves the screen lays out at a 2/1 scale.
+
+**The comparison and its tolerance are the scene sample's, unchanged.** `exact-pixels`, tolerance 0 per
+channel, as every line of output above shows. Nothing in this task widened a rule or raised a tolerance.
+
+### The deliberate move, pushed as its own branch (T7, 2026-12-25)
+`try/m5-sample-screen-moved` (`fbe78f1c`, pushed) is this branch plus one four-pixel move and nothing else:
+`samplescreen:lines` is 436 logical pixels wide instead of 440. The layout golden records what that moves -
+the list's own box, and the table and the chart four pixels left with it (`samplescreen:lines 0,184 436x896`,
+`samplescreen:entries 436,184`, `samplescreen:spread 1476,184`) - so the gate is green on that branch and the
+capture steps actually run. No reference picture and no tolerance is touched. (The branch's commit message
+says the move shifts the list's edge alone; the golden above is the accurate account.)
+
+Proved here before pushing, on this PC at Release: the unmoved capture is `0cce79f0...` of 87,282 bytes and
+the moved one `5f3de8b0d882d44aa48a33802c603a0f6d6ef29ce8606f863bfdf74ddd39f3d6` of 87,507 bytes, and the real
+comparison helper held the second against the first and printed `PixelsDiffer`, `rule: exact-pixels, tolerance
+0 per channel`, `88715 of 2073600 pixels differ, largest channel difference 190`, wrote the difference picture
+and the report beside the capture, and exited 1. A four-pixel move is red by 88,715 pixels; the branch now
+needs the same on the three hosted machines, which is a run the orchestrator starts.
+
+**Routine choices**, one line each:
+- *The provenance carries a `case` field and the helper's argument line.* Chose writing the specification out
+  over referring to the helper, because a reference taken at another size or scale is then a failing test and
+  not a picture nobody can date.
+- *The reference tests are `Slow`.* Chose it because one of the five starts pwsh to read the machines that
+  capture, the same reason `SampleReferenceTests` is slow.
+
+**Notes for review the change added**, with the reason for each:
+- `.github/sample-screen-references/*` (16 files): the reference pictures and provenance this task's third
+  acceptance item asks for. The scan calls anything under `.github` a CI change.
+
+**The Mac drew its four after all, later in the same run.** The macOS job was refused a runner on its first
+attempt ("The job was not acquired by Runner of type hosted even after multiple attempts") and ran at the
+second, as job 160007795569 of run 51755783928, at the same revision `7360e7b9`. It captured all four cases
+on Metal and uploaded them as `screen-macos-arm64-<case>`. Its pictures are its own, not the two software
+renderers': the log prints `cd99d8748c1ea7659477586d9e6dd9fc7d75b8bcc61d539a91edfd6a347d17c2` of 87,439 bytes
+(fullhd), `bac3fa79846a95a7e9130b3cbd46ebf3ee19b13e60c93b1e197f5d4be3055498` of 105,743 (quadhd),
+`3d6a4e09a9c29e20141e689e9efb40ba34067d158ead0e28b12ccf2d6788face` of 151,704 (ultrahd) and
+`9fec03ffbcbe45e25b158316fcd05728f27e01e6603030d2f7ea2852971df938` of 65,260 (playerscaled). A real graphics
+card draws this screen differently from WARP and llvmpipe, which is exactly why a reference is per system.
+Its capture steps took 17.4, 16.7, 16.3 and 16.9 seconds - again flat across four times the pixels.
+
+**A machine with no reference is a red step, not a quiet pass**, which that job also showed: all four of its
+comparison steps failed with `The reference picture '.../screen-macos-arm64-fullhd.png' is not there.` and a
+nonzero exit, because the references in this entry were committed after that run started.
+
+**Blocked, and on what.** Only on getting the Mac's four files here: `gh run download` is outside the set of
+commands a session may use, so the orchestrator or the owner has to download
+`screen-macos-arm64-{fullhd,quadhd,ultrahd,playerscaled}` from run 51755783928 the way the Windows and Linux
+artifacts were downloaded into `tmp/ci-51755783928/`. A session cannot rebuild those bytes: unlike the m4
+scene references, whose hosted pictures a local capture reproduced byte for byte, the Mac's are a real GPU's
+and no machine here draws them. What waits on them:
+1. **The four `macos-arm64` references and their provenance**, whose sha256 and byte counts are already
+   known from the log above, so the download can be checked against them.
+2. **The coverage test**, `every machine that captures has four committed references`, which is the strict
+   form of the first test above and is red until the Mac's four are in. The weaker direction is already
+   tested (no reference for a machine that does not capture), and a machine with no reference at all is a red
+   comparison step in CI, never a quiet pass.
+3. **The deliberate-move run** on `try/m5-sample-screen-moved`, which can only be red on three machines once
+   all three have references.
+
+**Follow-ups noticed** (not tasks):
+- A capture's own elapsed time is in the workflow log's step boundaries and not in the frame report it writes.
+  A capture that printed its elapsed time would put that number in the artifact instead of only in the log,
+  which is kept for ninety days.
+
+## 2026-12-25 - Orchestrator: the Mac's pictures are here
+
+All four `screen-macos-arm64-<case>` artifacts of run 51755783928 are in `tmp/ci-51755783928/`, and their sha256 are the four
+in the entry above. Next for T7: commit them with their provenance and the strict coverage test, then merge this branch
+into `try/m5-sample-screen-moved` and push it. **A run starts by itself on each new head of that branch** (the
+orchestrator watches it) and takes 30 to 60 minutes, so do not wait for it in a session: say in `blocked_by` that T7 waits
+on that run only.

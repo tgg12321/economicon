@@ -1,3 +1,3 @@
-**Now:** The screen's pictures are captured and compared; waiting on the three machines to draw them
-**Health:** stuck
-**Updated:** 2026-12-25T08:22:26Z
+**Now:** Two machines' pictures are stored and proved; the Mac has drawn its four and they need fetching
+**Health:** slowed
+**Updated:** 2026-12-25T09:34:20Z

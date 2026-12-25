@@ -181,6 +181,12 @@ one session after a run exists, with T8 and T10 reordered in front of them.
 blocker; the owner may reverse it. No early pull request: a pull request's run has no Mac. The orchestrator starts
 the runs by hand instead. Run 51755783928, on 7360e7b9, drew all four cases on Windows and Linux; its Mac was still
 queued. The orchestrator also starts the run for the deliberate move, on a throwaway branch a session pushes.
+That branch is `try/m5-sample-screen-moved` (pushed 2026-12-25, `fbe78f1c`): it holds the committed references and one
+widget moved four pixels, with the layout golden updated so the gate is green and the capture steps run. Its four
+comparison steps on each machine must be red. It is never merged.
+The Mac was refused a runner on its first attempt and ran at the second, in the same run: it drew all four cases on
+Metal and uploaded them. Fetching a runner's uploaded files is still outside a session's set of commands, so the
+orchestrator downloads those four the way it downloaded the Windows and Linux ones.
 
 ## A7 (T7, 2026-12-25): Owner review: a captured picture is now of one tick, with the chart's whole history
 **Question:** A capture of the screen gave a different picture nearly every time it was taken, because the

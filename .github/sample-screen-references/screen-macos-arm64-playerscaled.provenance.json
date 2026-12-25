@@ -1,0 +1,24 @@
+{
+  "picture": "screen-macos-arm64-playerscaled.png",
+  "system": "macos",
+  "architecture": "arm64",
+  "case": "playerscaled",
+  "gpuBackend": "metal",
+  "gpu": "The Apple Paravirtual device, the virtualised Apple GPU of the macos-latest runner, drawing through Metal. Unlike the other two runners this is a real graphics card and not a software rasterizer.",
+  "revision": "7360e7b9445bf8b5a3c4aee61bd1db620571d569",
+  "capture": {
+    "helper": ".github/sample-screen-capture.ps1",
+    "arguments": "--tick 120 --size 1920x1080 --display-scale 1 --player-scale 125",
+    "tick": 120,
+    "width": 1920,
+    "height": 1080,
+    "displayScale": "1",
+    "playerScale": 125,
+    "scale": "5/4",
+    "publicationTick": 120
+  },
+  "sha256": "9fec03ffbcbe45e25b158316fcd05728f27e01e6603030d2f7ea2852971df938",
+  "bytes": 65260,
+  "obtained": "The macos-latest runner drew this picture in the playerscaled capture step of run 51755783928 at revision 7360e7b9, in job 160007795569, the second attempt at that job after the first was refused a hosted runner; the file committed here is that step's own uploaded artifact, sha256 9fec03ffbcbe45e25b158316fcd05728f27e01e6603030d2f7ea2852971df938 of 65260 bytes. It is this machine's own picture and no other's: a Metal GPU draws the screen differently from the Direct3D and Vulkan software rasterizers the other two runners use, whose playerscaled pictures are byte-identical to each other and not to this one. That is why a reference is per system.",
+  "reason": "The committed picture the macos-arm64 check compares its playerscaled capture with. The picture is read and never written by a run, so a changed picture is a red step in CI and a reviewed change to this file and its reason, never a quiet update."
+}
