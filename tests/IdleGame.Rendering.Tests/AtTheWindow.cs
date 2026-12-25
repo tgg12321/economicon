@@ -172,16 +172,7 @@ internal static class AtTheWindow
     public static int RowPicked(IdleGameRun game, string id)
     {
         using var json = JsonDocument.Parse(game.Report().ToJson());
-        var tree = json.RootElement.GetProperty("screen").GetProperty("tree");
-        foreach (var widget in tree.GetProperty("widgets").EnumerateArray())
-        {
-            if (string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
-            {
-                return widget.GetProperty("state").GetProperty("selectedRow").GetInt32();
-            }
-        }
-
-        Assert.Fail($"the screen holds no widget called '{id}'");
-        return -1;
+        var widgets = json.RootElement.GetProperty("screen").GetProperty("tree").GetProperty("widgets");
+        return widgets[TheWidgetCalled(widgets, id)].GetProperty("state").GetProperty("selectedRow").GetInt32();
     }
 }

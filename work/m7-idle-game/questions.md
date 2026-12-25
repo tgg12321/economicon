@@ -312,3 +312,24 @@ by a real caller today; neither was added on speculation.
 **To change it later:** the type is public and declared in `src/Economicon.UI/PublicAPI.Unshipped.txt`, so
 moving it later is a public API change that every game using it would follow. Nothing outside it knows where
 it lives, so moving the file within the interface assembly costs nothing.
+
+## A17 (T15, 2026-12-25): The game's screens copy and paste within themselves, not to the PC's clipboard
+
+**Question:** What does the idle game hand its screen connection as the clipboard that copying, cutting and
+pasting in a text field go through?
+
+**Options:**
+- **A clipboard of the game's own** (`InMemoryClipboard`, `src/Economicon.Platform/InMemoryClipboard.cs`):
+  cutting and pasting work inside the game's own fields, which is what the settings screen's interface-size
+  field needs; nothing crosses between the game and the rest of the PC. No engine change.
+- **A new seam on the host to the PC's clipboard.** `GameHost` has no clipboard of its own today
+  (`grep -rn "Clipboard" src/Economicon.Host` finds none) and `Economicon.Platform.Clipboard` has only the
+  in-memory implementation in the repo, so this would mean a new SDL-backed clipboard, a new host property,
+  and the public API change on both. T15 asks for the window's input on the screens, not for a new engine
+  capability, and no goal item needs text to travel between the game and other programs.
+
+**Chosen:** the clipboard of the game's own, built in `samples/IdleGame.Run/IdleGameRun.cs` and handed to
+`GameScreens.TakeTheWindowsInput`. The code says so at the field.
+
+**To change it later:** the game would pass the host's clipboard instead of its own - one argument at one
+call site - once the engine has one. Nothing else in the game would change.

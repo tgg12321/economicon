@@ -1922,3 +1922,108 @@ picture is the shared path carrying a real key in a real window's input.
 - `src/Economicon.Cli/UiScene.cs` and `src/Economicon.Cli/TypingLoad.cs` drive a widget tree from the
   keyboard with loops of their own. They are not a window's input and not a host's frame, so they were left
   alone; whether they can share this is worth a look when the CLI's screens next change.
+
+## 2026-12-25 - T15: the game opens in a window a person can play
+
+**What changed.** The idle game can be opened, clicked and typed into like a game, and every screen it has is
+now played in the tests the way a person plays it: by pixels and by keys, through the window's own input.
+
+- `samples/IdleGame.Run/IdleGameArguments.cs`: `--window`, a flag with no value. Without it every run stays
+  hidden exactly as before; with it the run gets a visible, focusable window titled "Economicon idle game",
+  and `--window --control` shows the window of a driven run.
+- `samples/IdleGame.Run/Program.cs`: a run asked for a window plays frame after frame until the window is
+  closed or the game asks to stop - no tick count and no time limit ends it - then waits for the saves it
+  asked for and writes its report. `IdleGameRun.Report` now says `visible` truthfully rather than always
+  `false`.
+- `samples/IdleGame.Presentation/GameScreens.cs`: `TakeTheWindowsInput(host, clipboard, milliseconds)` builds
+  the engine's `ScreenInput` over the game's widget tree and hands it to the host as the interface's input
+  step. The pointer, its buttons and wheel, Tab and the arrows, activation, typed text, an input method's
+  composition and every key the player rebound reach the open screen through it, and the widget a click or a
+  key pressed becomes the one the game then acts on between frames. The step holds the screen "not showing"
+  until the first frame has laid it out, because a screen rebuilt by `Show` has no widget's place yet.
+- `samples/IdleGame.Run/IdleGameRun.cs`: the game loads `packs/economicon.ui` first, so the engine's own
+  navigation and editing bindings (Tab, the arrows, Return and Space to activate, Escape to cancel) are in
+  the game's bindings; its own pack only ever bound its letter keys. Its clipboard is one of its own (A17),
+  and one clock serves both real clicks and driven ones.
+- `src/Economicon.UI/ScreenInput.cs`: `WidgetTheKeyboardPressed`, the keyboard's half of
+  `WidgetTheClickLandedOn`, so an owner that runs what a widget is bound to answers a player at the keyboard
+  alone; and a window that loses the focus while a widget is held now ends that press where it was, with no
+  click and nothing left hovered.
+- `src/Economicon.UI/TableWidget.Pointer.cs` and `TableType.cs`: a table reports the row at its top and the
+  very box a click picks that row in (`firstRowShown`, `firstRowXInPixels`, `firstRowYInPixels`,
+  `rowWidthInPixels`, `rowHeightInPixels`), so an agent clicking a row reads where the row is instead of
+  dividing the table's height by its rows - which lands in the header strip of any table that has headers.
+
+**The red proof** (acceptance 3). With the one line that connects the input step removed
+(`host.InputStep = ...` in `GameScreens.TakeTheWindowsInput`), the by-hand suite went **9 of 10 red**
+(`Failed: 9, Passed: 1`; the one that passed only reads the bindings), and the two settings tests driven at
+pixels and at the keyboard went **2 of 2 red**. Restored, all of them pass. The focus fix has its own red
+proof: before it, `NextFrame_WhenTheWindowLosesTheFocusWhileAWidgetIsHeld_LandsNoClickOnIt` reported
+`Expected: -1, But was: 1` - alt-tabbing while holding a button ran what the button was bound to.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: **`GREEN in 265.6s`** (build 157.4s, fast tests
+98.8s, guard scan 9.1s). `dotnet test tests/IdleGame.Rendering.Tests` (fast and slow): **74 of 74**.
+`dotnet test tests/Economicon.Host.Tests`: **184 of 184**. `dotnet test tests/Economicon.UI.Tests`:
+**1753 of 1753**. `dotnet test tests/IdleGame.Run.Tests --filter IdleGameArgumentsTests`: **29 of 29**.
+The tests that carry the task: `Play_FromANewGameToTheFirstRestart_ByThePointerAlone` and
+`...ByTheKeyboardAlone` (a whole game to the first restart, injected as the system's own events, at pixel
+positions and by key, never by widget ID), `Click_AtTheRowOfAnUpgrade_PicksTheRowUnderThePointer` (three
+rows), `Click_AtThePixelsOfTheNextSizeAndMode_ChoosesAnotherOfEach` and
+`Typed_ANewInterfaceSizeAtTheKeyboard_IsInForceAndTheScreenIsLaidOutLarger` (the settings screen's window
+size, window mode and interface size, with the layout following),
+`PressTheKeyBoundToSelling_WhileAFieldHoldsTheKeyboard_DoesNotSellTheGoods` (a press on the interface does
+not also reach the yard), `Frame_AfterTheWindowWasClosed_AsksTheRunToStop`,
+`Frame_WithThePointerMovingOverTheScreen_AllocatesNoBytesOnTheFrameThread` (zero bytes, idle and while the
+pointer moves), and `Bindings_OfANewGame_NameAKeyForMovingTheFocusAndForActivating`.
+
+**Looked at, not only tested.** One manual start, the one acceptance 7 allows:
+`IdleGame.Run.exe --window --size 900x700 --report tmp/t15/window.json`. The window opened with the title
+"Economicon idle game" on it, stayed open with no tick count to end it, and closing it by the window's own
+close button ended the run with exit code 0. Its report says `"visible": true`, `"frames": 18`,
+`"tick": 66`, `"played": true`, `"gpuBackend": "direct3d12"` on an RTX 3090, and the packs
+`["economicon.ui", "idle", "idle.keys", "idle.look", "idle.screens"]`. The window was closed within six
+seconds of opening. A hidden run of the upgrades screen
+(`--ticks 3 --size 480x700 --screen idle.screens:upgrades --report ...`) gave the 12-widget tree with every
+widget's pixel box and the upgrades table's three rows, which is what the pixel clicks in the tests aim at.
+
+**Notes for review, and why.**
+- `src/Economicon.UI/PublicAPI.Unshipped.txt`: `ScreenInput.WidgetTheKeyboardPressed` and
+  `TableWidget.TheTopmostRowShown`, both needed by a game or an agent outside the assembly.
+- `samples/IdleGame.Presentation/PublicAPI.Unshipped.txt`: `GameScreens.TakeTheWindowsInput`, which the run
+  calls from the other assembly.
+- `tests/Economicon.UI.Tests/ScreenCopyRowsJson.verified.txt`: regenerated for the five row-geometry fields a
+  table now reports. Intended format change; nothing was removed from it.
+- The test that said no line can show the window
+  (`Run_HasNoWayToShowItsWindow_AndReportsThatItWasHidden`) is replaced by
+  `Run_OfALineThatDoesNotAskForAWindow_PlaysHiddenAndReportsThatItWasHidden`, which says the narrower thing
+  that is now true: a line without `--window` plays hidden and reports it. Acceptance 7 asks for exactly this
+  swap. No automated test or check shows or focuses a window; the one manual start above is the one the task
+  allows.
+- The three `DeclareWhereThereIsNoScreen_*` notes and the CI file notes are from earlier tasks on this branch
+  and already have their reasons there.
+
+**Left for the owner's eye** (acceptance 4). Closing the window, choosing another window size, another window
+mode and another interface size are all held by tests in a hidden run, and the engine's own smoke suite holds
+resizing and the window modes on a real hidden window. What no test on this PC can hold is dragging the window
+border by hand and watching the layout follow it live, because nothing here may show a window: that is the one
+thing to try in the manual run.
+
+**Routine choices.**
+- Chose to load the engine's `economicon.ui` pack in the game over binding Tab and the arrows in the game's
+  own pack: the engine ships those bindings for every game, and a game that copied them would drift from them.
+- Chose to read the row's box off the table's reported state in the test helper over computing it from the
+  table's height: the computed one is wrong for every table with headers, which is how this was found.
+
+**Follow-ups noticed** (not tasks).
+- The pointer *leaving* the window is still not carried: SDL's mouse-leave event is not read in
+  `src/Economicon.Platform/InputState.cs`, so a screen keeps its hover until the window loses the focus.
+- The development tools' own buttons (`src/Economicon.DevTools/ToolsScreen.cs`) act on clicks only; a player
+  at the keyboard alone cannot press them now that the engine names the widget a key activated.
+- `idle.screens:upgrades-to-yard` is laid out at x 396 with width 124 inside a 420-wide panel, so only a
+  24-pixel sliver of it is clickable. The tests click the part that is really there; the layout is worth a fix.
+- `ListType` reports no row geometry, so a list's rows cannot be clicked the way a table's rows now can.
+- `src/Economicon.Cli/UiScene.cs` and `TypingLoad.cs` still drive widget trees with loops of their own
+  (carried over from T16).
+- A shown window ran 18 frames in six seconds in the manual start, with 252 ms of frame time of which 251 ms
+  waited on a frame in flight. The run was inside the agent job (below normal priority, off the game's cores),
+  so this is no measurement; the frame budget on a shown window belongs to T10.
