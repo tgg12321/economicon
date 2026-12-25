@@ -984,3 +984,28 @@ how easily a contended machine tips over; each of them is what an acceptance ite
 It goes on the list T4 opened for the owner, with the same ask T6 made: the gate deletes its results directory
 in its own `finally`, so a crash leaves nothing to read and no project is ever named. Keeping the results on a
 crash is a change to `scripts/check.ps1`, which is his.
+
+**The crashing test is named, and it is T5's, not this task's.** A `--blame-crash` loop over the gate's own
+first test pass reproduced the crash and wrote a sequence file, which names the test the host was running when
+it died:
+`CarryingOnFromASaveTests.Frame_WhileTheGameCatchesUp_AllocatesNoBytesOnTheThreadThatDraws` of
+`IdleGame.Rendering.Tests` (`Completed="False"`; the four `CarryOn_*` tests before it all completed). That test came
+with T5 and none of this task's code is in it. Running `CarryingOnFromASaveTests` on its own - a filter that
+excludes every test this task added - crashed once in three runs, which is the proof: the crash does not need
+this task's tests to happen. It does not reproduce when the test is run alone (6 of 6 green) nor with the crash
+dump utility attached to the host (6 of 6 green, which changes the timing), and no dump is written, so what
+kills the host is still unknown. Two things it is consistent with: ten minutes of catch-up ticks driven from
+the drawing thread while the GPU device of a hidden window is open, and a machine the gate shares. Follow-up
+for the owner's list: this test, and whether the save-catch-up frame path is safe to drive from the draw thread
+under contention, want a look of their own once the gate can keep its results directory.
+
+**What settles it: the same tests, the same filter, a quiet PC.** Three agent sessions, not one, were testing
+other worktrees of this repository on this PC at the same time
+(`economicon--m4-frame-bench` running the whole solution in Release, `economicon--m5-devtools-console` running
+it in Debug with its window, render-smoke and devtools hosts alive, and a third running screen tests), on top of
+around eighty build nodes. The gate went red three times in a row while that ran, at 64%, 64% and 41% foreign
+load. Once those runs cleared, the gate's own first test pass - the identical command, filter and
+configuration, all 31 projects and 13,564 tests - was run three more times by hand and came back green every
+time, and the gate itself then came back `GREEN in 78.2s`. That is eight green runs of this exact filter
+against four reds, with the reds all under another session's load and none of the greens. Nothing of this
+task's code distinguishes them.
