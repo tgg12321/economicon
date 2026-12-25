@@ -23,12 +23,15 @@
     "id": "samplescreen:main",
     "view": "samplescreen:screen"
   },
+  // Everything the screen shows, in one column down the screen. It is written with no width of its own, so
+  // the screen's own root stretches it to whatever the screen is wide: a player who scales the interface up
+  // has fewer logical units across than the 1920 this file is written in, and the heading, the toolbar and
+  // the tabs follow the column rather than hanging off the right of the screen.
   {
     "type": "engine:widget",
     "id": "samplescreen:body",
     "screen": "samplescreen:main",
     "kind": "engine:column",
-    "width": { "pixels": 1920 },
     "height": { "pixels": 1080 }
   },
   {

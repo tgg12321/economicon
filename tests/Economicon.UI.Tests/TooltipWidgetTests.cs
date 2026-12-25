@@ -163,6 +163,29 @@ internal sealed class TooltipWidgetTests
         Assert.That(_tree.IsShown(_note), Is.False);
     }
 
+    /// <summary>
+    /// A tooltip is laid out against the screen and the widget it is about rather than by the container
+    /// holding it, so the box in the tree is not the box it is drawn in. An agent driving a screen has to be
+    /// able to read where a note really stands and how big the padding of its layout file made it
+    /// (.claude/rules/visibility.md), which is what the kind reports.
+    /// </summary>
+    [Test]
+    public void Take_AnOpenTooltip_ReportsTheBoxItIsReallyDrawnIn()
+    {
+        Point(Owner / 2, 0);
+        Point(Owner / 2, Delay);
+        _tree.LayOut(Screen, Screen);
+
+        var copy = new ScreenCopy();
+        copy.Take(_tree, frame: 1);
+
+        // Under the widget it is about, which starts the screen's own column, so it is at the left edge and
+        // one owner's height down; as wide and as tall as its one line of text inside its own padding.
+        Assert.That(
+            Fields.Of(copy, _note),
+            Is.EqualTo($"x=0 y={Owner} width={Width} height={Height}"));
+    }
+
     [Test]
     public void IsOpen_ATooltipWhoseWidgetIsGone_IsClosed()
     {

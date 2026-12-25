@@ -29,9 +29,6 @@ internal sealed class SampleScreenCommandTests
     /// <summary>The player slot a click's order comes from: this world has one.</summary>
     private const int TheOnlySlot = 0;
 
-    /// <summary>How far the pointer has to rest before the note opens, past the engine's own delay.</summary>
-    private const long RestedLongEnough = 10_000;
-
     /// <summary>The query text an agent types to read how far the lines have been stepped on.</summary>
     private const string StepsQuery = "samplescreen:steps/0/0";
 
@@ -93,7 +90,7 @@ internal sealed class SampleScreenCommandTests
     {
         Assert.That(StepsRead(), Is.Zero, "nothing has been ordered yet");
 
-        Assert.That(_view.Click(StepButton, RestedLongEnough), Is.EqualTo(InputRefusal.None));
+        Assert.That(_view.Click(StepButton, ScreenFrames.RestedLongEnough), Is.EqualTo(InputRefusal.None));
         DrawTheNextTick();
 
         Assert.That(StepsRead(), Is.EqualTo(1));
@@ -109,7 +106,7 @@ internal sealed class SampleScreenCommandTests
     {
         var (atTheSameTick, aTickLater) = AnUnsteppedScreensRows();
 
-        Assert.That(_view.Click(StepButton, RestedLongEnough), Is.EqualTo(InputRefusal.None));
+        Assert.That(_view.Click(StepButton, ScreenFrames.RestedLongEnough), Is.EqualTo(InputRefusal.None));
         DrawTheNextTick();
 
         using var tree = TreeJson.Of(_view.Tree);
@@ -124,7 +121,7 @@ internal sealed class SampleScreenCommandTests
     [Test]
     public void Click_TheButtonTheLayoutFileTurnedOffById_IsRefusedAsDisabledAndOrdersNothing()
     {
-        var refusal = _view.Click(HeldButton, RestedLongEnough);
+        var refusal = _view.Click(HeldButton, ScreenFrames.RestedLongEnough);
         DrawTheNextTick();
 
         Assert.Multiple(() =>
@@ -302,17 +299,8 @@ internal sealed class SampleScreenCommandTests
             TimedTickCapacity = 1,
         }.Build();
 
-    // Two pointer frames over the middle of the step button, the second long enough after the first that the
-    // note's delay has passed: a tooltip's clock is the frames reported to the screen and nothing else.
-    private void RestThePointerOnTheStepButton()
-    {
-        var box = _view.Tree.PixelRectangleOf(_view.Tree.WidgetOf(StepButton));
-        var x = box.X + (box.Width / 2);
-        var y = box.Y + (box.Height / 2);
-        _view.Tree.ReportPointer(new PointerFrame(x, y) { AtMilliseconds = 0 });
-        _view.Tree.ReportPointer(new PointerFrame(x, y) { AtMilliseconds = RestedLongEnough });
-        _view.Draw(Width, Height, TreeJson.ADrawList());
-    }
+    private void RestThePointerOnTheStepButton() =>
+        ScreenFrames.RestThePointerOn(_view, StepButton, Width, Height, UiScale.One);
 
     // One tick of the sample's world and the one frame that draws what it published, as a run does.
     private void DrawTheNextTick() => DrawTheNextTickOf(_world, _view);

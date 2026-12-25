@@ -27,6 +27,22 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         return 1;
     }
 
+    /// <summary>
+    /// Reports the box the note is really drawn in. A tooltip is laid out against the screen and the widget
+    /// it is about rather than by the container holding it, so the rectangle the tree keeps for it is not
+    /// where it stands: without this an agent could read that a note is shown but never where, nor how big
+    /// the padding of its layout file made it.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var box = tree.StateOf<TooltipWidget>(widget).Box;
+        state.Write("x", box.X);
+        state.Write("y", box.Y);
+        state.Write("width", box.Width);
+        state.Write("height", box.Height);
+    }
+
     protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
         if (!ShownNow(tree, widget))
