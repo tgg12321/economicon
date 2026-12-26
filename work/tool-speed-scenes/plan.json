@@ -31,7 +31,7 @@
         "A fast test runs a short version of both rows and holds the commands run per frame, the table's rows, the tools screen being open in the one row and closed in the other, and 0 bytes per frame."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

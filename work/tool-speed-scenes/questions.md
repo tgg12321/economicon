@@ -23,3 +23,23 @@ has to know the screen owes an answer before it runs the frame that gives it.
 
 **To change it later:** Remove the reading and the one line of declared API, and the scene goes back to
 counting the agent's wake-up with the screen's own answer; nothing else uses it.
+
+## A2 (T2, 2026-12-26): The 0.05 ms the tools may add is read between the open and the closed run
+
+**Question:** The tools' goal allows 0.05 ms "added to the median" on the row with them closed. Added over
+what: the same scene with them open, or the drawn table with no tools composed at all?
+
+**Options:** (a) Read it between this scene's own two runs, the one with the tools open over the one with them
+closed, which is what this goal's own task asks for ("the difference between the two medians"). (b) Read the
+closed run against the existing bare drawn-table row.
+
+**Chosen:** (a). (b) cannot be measured: the bare table row draws into an offscreen target of its own, while
+these two runs draw through a host window, because the tools read the host's frame report and queue its
+commands, and only one app may exist in a process at a time. Comparing a median across the two mechanisms
+would measure the mechanisms. The evidence that (a) is the number the goal meant: the tools' own frame step
+was measured at a median of 0.004 ms over 5,000 open frames (work/m5-devtools-console/summary.md), which is a
+fiftieth of the allowance, where drawing the whole tools screen over a bare table could not be. The Release
+pass of this task read 0.0279 ms of the 0.05 ms allowed.
+
+**To change it later:** Move the allowance onto the closed row and name the row it is over; the scene itself
+does not change, only which row carries the limit.

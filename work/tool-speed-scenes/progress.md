@@ -149,3 +149,75 @@ it, and a time limit would answer a different question.
 - Five scenes now carry a `FillTheAtlas` loop of their own, the same eight-quiet-frame shape each time
   (`WidgetsLoad`, `ChartLoad`, `DrawnTableLoad`, `LayoutLoad`, and now `TreeReadLoad`). A shared helper on
   `UiScene` would delete four copies; out of scope here.
+
+## 2026-12-26, T2: the tools open over the drawn table, one console line a frame
+
+Two rows of `econ bench presentation`, `presentation:devtools-console-closed` and
+`presentation:devtools-console` (`DevToolsConsoleLoad`, `.Setup.cs`, `.Report.cs`;
+`PresentationSuite.DevToolsConsole.cs`): the `table-load` table of 10,000 rows by 8 columns drawn at 2560x1440
+with the engine's own development tools composed over it the way the sample program composes them, closed in
+the first row and open in the second with one line of their console run on every frame. Both rows are held to
+a 99th percentile of 6.9 ms and a maximum of 13.9 ms and to 0 bytes a frame on the frame thread and on every
+thread they hand work to; the open row carries the goal's 0.05 ms allowance over the closed one, and the
+report says whether it held.
+
+The composition is the sample's (`SampleScene.Run.DevelopmentToolsOverTheScene`): the tools' pack opened
+through `PackSet`, read against the engine's presentation def types, its theme and screens loaded into
+libraries of their own and the key it binds read into the host's own bindings; the tools handed to the host as
+its interface step; the table drawn in one view and the tools' widget tree in a second over it. A line is
+typed into the console's entry once and the Run button clicked by widget ID inside every frame's input step,
+where a real click of the pointer is answered.
+
+**Why a host and not the offscreen scene every other drawn row uses.** `ToolsScreen` needs a `GameHost`: its
+time controls queue the host's speed and step commands and its state queries read the host's own frame report.
+`UiScene` owns an `App` of its own and only one may exist in a process, so a scene cannot have both. The rows
+therefore draw through a hidden host window at 2560x1440, which is what `presentation:host-*` and
+`presentation:frame-load` already measure under. This is why the closed row cannot be compared with
+`presentation:drawn-table-load` (questions.md, A2).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 236.9s`. The tests of the two rows:
+`DevToolsConsoleLoadTests` (open) and `DevToolsConsoleClosedLoadTests` (closed) in
+`Economicon.Cli.Rendering.Tests`, 9 tests, which hold the console lines run against the frames run, the table's
+rows, the tools open in the one row and closed in the other, 0 bytes a frame on the frame thread and on the
+others, and the row's own faults empty; and
+`InterfaceSceneBudgetTests.DevToolsConsole_MayAdd50MicrosecondsOverTheSameSceneWithTheToolsClosed`, which holds
+the 0.05 ms allowance, the row it is over, the order the two run in and the 10,000 measured frames.
+`PresentationSuiteTests.Scenarios_OfThePresentationSuite_AreEveryDrawnSceneInTheOrderAPassRunsThem` gained the
+two rows (a test the task changes by adding rows to the suite).
+
+**What I looked at, not only the tests.** `econ bench presentation --only presentation:devtools-console-closed
+--only presentation:devtools-console --json` in Release on this PC, which the owner was using. Both rows ran
+10,288 frames of 60 visible rows out of 10,000 at 2560x1440 on direct3d12, 72 sorts, 0 bytes allocated on the
+frame thread and on the others:
+
+| Row | Median | 99th percentile | Maximum | Hitches | Tools drawn | Console lines |
+|-----|--------|-----------------|---------|---------|-------------|---------------|
+| tools closed | 0.300 ms | 0.798 ms | 2.452 ms | 0 | nothing | 0 |
+| tools open | 0.328 ms | 1.093 ms | 32.057 ms | 1 | 62 boxes, 1,183 characters | 10,288 |
+
+The open row ran exactly one console line on every frame, refused none, and drew the tools in 4 interface draw
+calls against the closed row's 2. **The added cost the row reports: a median of 0.0279 ms over the closed row,
+against the 0.05 ms allowed - it held.** These numbers are not the quiet-PC measurement; they say the rows work
+and, the maximum apart, sit inside their limits on a busy machine.
+
+**The one frame over the maximum, and its suspected cause.** The open row's slowest frame was 32.06 ms, of
+which 0.53 ms was the time to submit: the frame spent 31.5 ms neither drawing nor submitting, which is a frame
+that was descheduled. The check beside it reported other programs using 68 to 77 % of this PC, and the closed
+row - the same table, the same pump, the same 10,288 frames - had no frame over 2.45 ms while the open row's
+99th percentile is 1.09 ms. So the suspected cause is the machine at that moment and not the tools. Making
+anything faster is out of scope here; T9's quiet-window run is what decides it.
+
+**Notes for review this change adds.** None that the guard scan flags. Two build-file changes the scene needs,
+each with its reason in the project file: `Economicon.Cli` now references `Economicon.DevTools` (the suite
+composes the tools; no verb that draws nothing makes that suite, so no run of `econ` that draws nothing loads
+it), and ships `packs/economicon.devtools` beside the binary as it already ships the interface and audio packs
+(the scene reads the tools' screens, theme and key out of it through the ordinary load path).
+
+**Follow-ups noticed.**
+- The fast tests of these two rows run the window at the full 2560x1440, unlike the other drawn scenes' tests,
+  because the tools lay themselves out over the whole window and a narrow one leaves the console's Run button
+  covered by the widget beside it. The frames and the rows are what keep them in the fast tier; both fixtures
+  together finish in about a second.
+- `DevToolsConsoleLoad` builds its own font library, glyph supply, glyph thread and interface drawer over the
+  host, which is the third place in this project that does so (`FrameLoad`, `UiScene`). A shared piece for
+  "an interface drawn over a host" would delete two copies; out of scope here.

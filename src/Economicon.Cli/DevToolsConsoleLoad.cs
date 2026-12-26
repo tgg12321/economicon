@@ -181,9 +181,10 @@ internal sealed partial class DevToolsConsoleLoad : IDisposable
         new(toolsOpen, TableLoadSize.Full, warmUpFrames, measuredFrames, sortEveryFrames);
 
     /// <summary>
-    /// The same scene over a smaller table in a smaller window, which is how the test suite runs it: the same
+    /// The same scene over a table and a window of the caller's, which is how the test suite runs it: the same
     /// table changing, scrolling and re-sorting, the same tools out of the same pack and the same line run
-    /// every frame, through the same code.
+    /// every frame, through the same code. The tools lay themselves out over the whole window, so a test runs
+    /// the window at the scene's own size and keeps itself short by the rows and the frames instead.
     /// </summary>
     internal static DevToolsConsoleLoad AtSize(
         bool toolsOpen,
