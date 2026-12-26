@@ -204,3 +204,5 @@ it - is built on those four, and none of them needs a fifth idea.
 ```pwsh run
 pwsh -NoProfile -File scripts/check.ps1
 ```
+
+Next: [on the screen](5-on-the-screen.md).

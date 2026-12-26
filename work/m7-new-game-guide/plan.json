@@ -87,7 +87,7 @@
         "The guide's last step adds a small mod over the created game's pack with no file of the created game edited, and the test shows the mod's change in the running game."
       ],
       "depends": ["T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -122,3 +122,48 @@ guide says so.
 
 **To change it later:** the three pages and the tests they write. Nothing in the starter, the engine or any
 game already created.
+
+## A6 (T6, 2026-12-26): A created game loads mods from a folder its command line names
+
+**Question:** The guide's last page adds a mod over the created game's pack. How does a run of that game find
+a mod, given the starter opens exactly one pack folder beside its binaries
+(`src/Economicon.Cli/starter/GameWorld.cs.template`, `PackSet.Open([GamePack.Folder])`)?
+
+**Options:**
+- *A folder named on the command line (chosen).* `--mods <folder>` and every folder inside it is a pack. The
+  run program sorts them and hands them to the world, which opens them beside its own.
+- *A fixed folder beside the binaries.* No option to type, but the folder a reader drops a mod into is then
+  `src/Game.Run/bin/Debug/net10.0/mods`, which is a path no guide should ask anybody to type, and which a
+  rebuild may clear.
+- *A folder beside the game's own source.* Same as the first but with no way to point at another one, which
+  a test and a second install both want.
+
+**Chosen:** the first. It is the one shape where the folder a reader types is the folder they can see, a test
+can point at a pack of its own, and nothing depends on where the binaries ended up. The sources are sorted
+with an ordinal comparison before they are opened, because the order a file system lists a folder in is not a
+promise and the content a game loaded has to be the same content on every machine.
+
+**To change it later:** three short methods of the created game's run program and one argument of its world
+and its run; nothing in the engine, the starter or a mod.
+
+## A7 (T6, 2026-12-26): Owner review: a save refuses to load into content it was not made for
+
+**Question:** The engine's save format can carry a fingerprint of the content behind a save - every pack,
+its version, the modules and a hash of the load - and `SaveContents.Content` is optional. Does the guide
+teach a game that records one and checks it, or the simpler save that does not?
+
+**Options:**
+- *Record it and refuse a save that does not match (chosen).* A save made with a mod will not load into a
+  game without that mod; the refusal names the pack that differs
+  (`ContentFingerprint.ReasonItDiffersFrom`). The cost is about twenty lines in the created game and a
+  promise players feel: install a mod, and old saves stop loading until it is installed again.
+- *Leave the fingerprint out.* Ten fewer lines, and a save of modded content would load into a game without
+  the mod, reading its rows into stores that mean something else. Nothing would say so.
+
+**Chosen:** record it. A save that silently loads into other content is the kind of bug a reader would
+inherit from the guide and never find; and the fingerprint is what makes the last page's claim true, that a
+mod cannot change a save behind your back. The refusal happens before a byte reaches a store: the head is
+read first, compared, and only then is the save loaded.
+
+**To change it later:** one property of the created game's world, one line of its save writer and one check
+in its loader. Saves already written would keep their fingerprint and simply stop being checked.

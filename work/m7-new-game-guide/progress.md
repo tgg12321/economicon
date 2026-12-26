@@ -626,3 +626,114 @@ reverse, because every block already names its path: turning the blocks into inc
 - The guide's `prints` holds a command's output to what the guide says, line by line with spacing collapsed.
   Nothing yet holds a `prints` block to being about the command *immediately* before it rather than any
   earlier one in the same block - the guide writes only one command before each.
+
+## 2026-12-26 - T6: the guide's remaining steps (a screen, a bot, a save, a mod)
+
+Four more pages, each one applied and run end to end by the guide test:
+
+- **`5-on-the-screen.md`**: how simulation state reaches a screen at all - a second publication of the boosts
+  store, a row struct, a second reader and a second `[Bound]` value on the view model, and the table widget
+  in the pack's layout that shows them. The created game's screen now holds six widgets, and the page ends
+  with a picture run whose printed tree is held to the new widget's ID and to the click landing on it.
+- **`6-a-bot.md`**: a rule (`game:stock-never-falls`, an `IInvariant` reading the stock and comparing against
+  the tick before) and a bot that plays with no window, switching on every boost the content declares and
+  submitting through the same command door a window uses. `--bot` plays it from the command line. The page
+  also teaches the created game to open packs beside its own, because the only honest way to show the rule
+  biting is content that breaks it: a test pack patches the game's boost to a negative number, the bot
+  switches it on, and the first tick stops with the rule's name.
+- **`7-a-save.md`**: `WorldSnapshot.Of` / `SaveWriter.Write` and `SaveReader.ReadMetadata` / `SaveReader.Load`
+  wrapped in the game's own `GameSave`, with `--save` and `--load`. The game now takes a content fingerprint
+  when it loads its packs and a save records it, so a save of other content is refused before a byte reaches
+  a store. The page's two commands write a save of a bot's run and then start the game again over it; its
+  `prints` block holds the second run to tick 30 and a count of 90, which is the acceptance item "loads that
+  save and finds the state the guide said it would".
+- **`8-a-mod.md`**: `--mods <folder>` through both the headless and the drawn path, then two JSON files in
+  `mods/more-boosts/` that `patch` the game's boost and `add` one of their own. The last step edits no file
+  of the created game. The modded run comes to 180 instead of 60 and the modded picture's boosts table has
+  two rows where it had one, both held by `prints`.
+
+Page 4 now links page 5.
+
+**Evidence:** `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~Guide"` 27 passed in
+3m49s, including `GuideTests.EveryPageOfTheGuide_FollowedInOrderFromAnEmptyFolder_BuildsAndPlaysTheGameItDescribes`,
+which creates a game beside a copy of this engine, applies all eight pages in order, runs every command on
+them (the created game's own gate twice, its tests six times) and now also asserts the save file, the mod's
+pack file and the modded picture exist and that the walk really ran `--load game.save` and `--mods mods`.
+Fast check GREEN in 166.6s. The created game's own tests grew from 14 to 24.
+
+**Looked at:** read the drawn screen's widget tree out of the created game twice through
+`--picture ... --json` - once with the game's own content (six widgets, the boosts table holding one row of
+`0`, the click on `game:boosts` reported as taken and the row selected) and once with the mod loaded (the
+same six widgets, the boosts table holding two rows). Also ran the modded save into a game without the mod by
+hand and read the refusal: "the pack list differs: pack 'more' 1.0.0 here and pack 'more' missing in the
+other fingerprint", which is the message page 8 quotes.
+
+### Decision: how the guide proves an invariant bites (T6, 2026-12-26)
+
+**Question:** goal.md's acceptance for this task asks that "the test fails when an invariant breaks". A rule
+the created game cannot break is not proven by anything. What breaks it?
+
+**Options:**
+- *Content the game did not ship (chosen).* A pack patches the game's own boost to a negative number, so the
+  boosting system subtracts; the bot switches it on and the next check fails. The engine already loads
+  several packs (`PackSet.Open(ImmutableArray<string> sources, ...)`,
+  `src/Economicon.Content/PublicAPI.Unshipped.txt:883`) and a def file already supports `add`, `patch`,
+  `replace` and `remove` over another pack's defs (`samples/SampleDataMod/pack/defs/changes.json`,
+  `samples/IdleGameMod/pack/defs/changes.json`), so the mechanism is the engine's, not the guide's.
+- *A second module in the test project that writes the stock down.* The created game builds its world from
+  one module list in one place (`GameWorld`), so this needs a second way to build a world that exists only
+  for tests - guide scaffolding in every game anybody creates.
+- *A direct unit test of the rule object.* Impossible: `InvariantContext.Fail` on a default context throws
+  rather than collecting, because "a default context belongs to no check"
+  (`src/Economicon.Sim/InvariantContext.cs:44-52`). A rule can only be checked by a world.
+
+**Sources:** the three files above, all read in this session, and the experiment: the test the page writes
+(`BotTests.AWorldOverAPackWhoseBoostTakesStockAway_StopsTheTickNamingTheRuleAndTheTick`) fails on the
+created game's very first tick with `InvariantFailedException`, `Failures` naming `game:stock-never-falls`
+and the message "fell from".
+
+**Chosen:** content the game did not ship. It costs the created game one argument on its world and one on its
+test helper - both of which the last page needs anyway for a mod - and it is the case a reader will actually
+meet: the thing most likely to break a game's rules is content, including content somebody else wrote.
+
+### Other choices
+
+- The boosts are a second publication rather than a second column of the holdings publication: a
+  publication's rows are the rows of the columns it copies (`PublicationDeclaration`), and a mod may give the
+  game another thing without giving it another boost, so one publication over both stores would be a row
+  count that happens to agree today.
+- The fingerprint names the modules the world is built from and not the modules the content is read against.
+  A save's head carries only the content hash, the packs and the code (`SaveWriter.WriteTheContent`,
+  `src/Economicon.Persistence/SaveWriter.cs:85-118`), and the reader rebuilds the fingerprint's module list
+  from the save's own module list, which is `SavedModule.AllOf(world)`. Naming the screen module as well made
+  every save refuse itself; that was found by the round-trip test on its first run.
+- The created game's command-line parsing split in two (`WithTheFlag`, `WithTheValue`) on page 7, because the
+  game's own analyzers refused the grown method (`CA1502` at a cyclomatic complexity of 16, `MA0051` at 54
+  lines). The page says so: it is the same rule the engine holds itself to, and a reader meets it the moment
+  their own program grows.
+- `--bot` is refused together with a window or a picture: a bot owns the ticks and a host that draws owns
+  them itself.
+- A missing mods folder is a message and exit code 1, not a `DirectoryNotFoundException` out of the run.
+- The bot's test numbers come from the engine's own rule that a command is submitted for the tick about to
+  run, so the first tick is boosted too; the first draft expected the tick after and was wrong.
+
+### Notes for review this change adds
+
+- None. No setting, golden file, analyzer or test of anything existing was touched. `GuideTests.cs` gained
+  assertions and `4-a-command.md` gained a link; everything else this task added is a new file.
+
+### Follow-ups
+
+- The created game's `GameReadings` requires at least one boost, as it already required at least one thing,
+  because a publication hand-over needs a row capacity of at least one
+  (`PublicationHandover{T}.cs:108`). A pack that removed the game's only boost would fail to open the screen
+  with an argument error rather than a content message. Nothing in the guide reaches that, and no page tells
+  a reader to remove a boost.
+- Page 8 adds no test to the created game: the mod it writes lives in the game's own `mods/` folder, which no
+  test of `tests/Game.Tests` can name without walking out of its output folder. Loading a pack beside the
+  game's own is covered by page 6's `breaking-boost` tests in the fast tier; loading one *through the run
+  program* is covered only by the guide test, in the slow tier.
+- The guide now runs the created game's own gate twice and its tests six times. The whole guide test is
+  3m49s on this PC; if the slow tier gets tight, the earliest `dotnet test` blocks are the cheapest to drop.
+- `docs/guide/` still has no index page, and page 8 ends by pointing at a map of the engine that does not
+  exist yet. T8 writes both.

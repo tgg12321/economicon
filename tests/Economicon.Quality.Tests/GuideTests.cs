@@ -65,6 +65,31 @@ public class GuideTests
                     Path.Combine(walk.At, "screen.png"),
                     Does.Exist,
                     "the guide's picture of the screen was never drawn.");
+
+                // The save step: the guide writes a save, then starts the game again over that file, and its
+                // own 'prints' block holds the second run to the tick and the counts the save was taken at.
+                Assert.That(
+                    Path.Combine(walk.At, "game.save"),
+                    Does.Exist,
+                    "the guide's save step wrote no save.");
+                Assert.That(
+                    followed,
+                    Has.Some.Contains("--load game.save"),
+                    "the guide never started the game again over the save it had just written.");
+
+                // The mod step: a pack beside the game, and a run of the game over it.
+                Assert.That(
+                    Path.Combine(walk.At, "mods", "more-boosts", "pack.json"),
+                    Does.Exist,
+                    "the guide's last step added no mod beside the game.");
+                Assert.That(
+                    followed,
+                    Has.Some.Contains("--mods mods"),
+                    "the guide never ran the game over the mod it added.");
+                Assert.That(
+                    Path.Combine(walk.At, "with-the-mod.png"),
+                    Does.Exist,
+                    "the guide drew no picture of the game with the mod in it.");
             });
         }
         finally
