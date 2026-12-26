@@ -39,6 +39,14 @@ public sealed record StyleDef
     /// <summary>The fill behind the whole widget, written as <c>#rrggbb</c> or <c>#rrggbbaa</c>.</summary>
     public string? Background { get; init; }
 
+    /// <summary>
+    /// The fill a container paints across its whole box, written as <c>#rrggbb</c> or <c>#rrggbbaa</c>, or
+    /// nothing for a container that paints none. A row, a column or a scroll view has no widget kind of its
+    /// own to draw a <see cref="Background"/> with, so naming this is how a pack asks for one to be painted
+    /// at all; a theme that names none leaves every container drawing nothing, as they always did.
+    /// </summary>
+    public string? Backdrop { get; init; }
+
     /// <summary>The fill of a box drawn over that background, such as a table's cell.</summary>
     public string? Surface { get; init; }
 

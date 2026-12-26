@@ -133,6 +133,15 @@ static Economicon.Host.SoundFrame.operator !=(Economicon.Host.SoundFrame left, E
 static Economicon.Host.SoundFrame.operator ==(Economicon.Host.SoundFrame left, Economicon.Host.SoundFrame right) -> bool
 ~override Economicon.Host.SoundFrame.Equals(object obj) -> bool
 ~override Economicon.Host.SoundFrame.ToString() -> string
+Economicon.Host.CopyTheState
+Economicon.Host.GameHost.QueueStateCopy(Economicon.Host.CopyTheState! copy) -> void
+Economicon.Host.GameHost.TryReadStateCopy(out Economicon.Reports.StateOfTheMoment copied) -> bool
+virtual Economicon.Host.CopyTheState.Invoke(long tick) -> Economicon.Reports.StateOfTheMoment
+Economicon.Host.GameHost.AFrameHasBeenShown.get -> bool
+Economicon.Host.GameHost.PicturesHeldAtOnce.get -> int
+Economicon.Host.GameHost.PicturesHeldAtOnce.set -> void
+Economicon.Host.HostFrameReport.ViewShownAt(int index) -> Economicon.Reports.ViewInThePicture
+Economicon.Host.HostFrameReport.ViewsShown.get -> int
 Economicon.Host.GameHost.QueueStateQuery(Economicon.Core.StateQuery query, Economicon.Core.StatePage page) -> void
 Economicon.Host.GameHost.StartSimulation(int workers, int capacity, int payloadBytes, System.Func<Economicon.Core.Jobs.JobScheduler!, Economicon.Host.SessionPort!>! build, System.TimeProvider? clock = null, int playerSlot = 0, Economicon.Reports.CrashGuard? guard = null, int stateAnswerBytes = 65536) -> void
 Economicon.Host.GameHost.TryReadStateQuery(out long tick, out System.ReadOnlySpan<byte> answer) -> bool

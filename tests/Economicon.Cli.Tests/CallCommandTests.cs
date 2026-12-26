@@ -354,6 +354,7 @@ public class CallCommandTests
     [TestCase("ui:tree", "from,limit,fromRow,rowLimit")]
     [TestCase("ui:click", "widget")]
     [TestCase("ui:focus", "widget")]
+    [TestCase("ui:navigate", "action")]
     [TestCase("ui:type", "widget,text")]
     [TestCase("ui:scroll", "widget,notches")]
     [TestCase("ui:sort", "widget,column")]

@@ -30,12 +30,11 @@
     <Content Include="../../packs/economicon.ui/**/*" LinkBase="packs/economicon.ui" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(EconomiconDevelopmentTools)' != 'true'">
-    <!-- The files that reach the tools, left out of a release build of the program with them. -->
+    <!-- The files that reach the tools, left out of a release build of the program with them. The def types
+         their packs are read with are every pack's (ScreenDefsModule), so both builds compile those. -->
     <Compile Remove="DevelopmentToolsOverTheScene.cs" />
     <Compile Remove="PresentationReloadOverTheScene.cs" />
     <Compile Remove="SampleTunables.cs" />
-    <Compile Remove="ToolsDefs.cs" />
-    <Compile Remove="ToolsDefsModule.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
@@ -57,6 +56,10 @@
   <ItemGroup>
     <!-- The control wiring both this sample and the engine's smoke program serve a game host with, compiled
          into each of them rather than shared as an assembly (src/DrivenHost/DrivenTicks.cs says why). -->
+    <!-- The thread a sample program carries its glyphs to the GPU on, linked by both samples rather
+         than written twice: the file itself says why it is not an assembly. -->
+    <Compile Include="../Shared/CaptureClock.cs" Link="CaptureClock.cs" />
+    <Compile Include="../Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
     <Compile Include="../../src/DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
@@ -82,6 +85,9 @@
     <!-- The crash guard a game installs, and the save a crashed run sends the player back to. -->
     <ProjectReference Include="../../src/Economicon.Reports/Economicon.Reports.csproj" />
     <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
+    <!-- The moment report a player collects with one key. Its own pack travels with the reference, under
+         packs/economicon.moments, and is in every build's load order (TheMomentsOfTheSample.ThePackItAdds). -->
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
     <!-- The engine's public audio API, for the sound, music and bus def types this program registers and the
          mixer it hands the host when its sound switch is on. -->
     <ProjectReference Include="../../src/Economicon.Audio/Economicon.Audio.csproj" />

@@ -17,6 +17,14 @@ namespace Economicon.UI;
 /// <param name="GlyphRunsRebuilt">
 /// How many glyph runs that layout built again, which is <see cref="WidgetTree.GlyphRunsRebuilt"/>.
 /// </param>
+/// <param name="RowsLaidOut">
+/// How many rows of the widgets whose content is rows that layout laid out again, which is
+/// <see cref="WidgetTree.RowsLaidOut"/>: a table of ten thousand rows counts the few dozen its area shows.
+/// </param>
+/// <param name="RowsDrawn">
+/// How many of those rows the frame's draw list holds, which is <see cref="WidgetTree.RowsDrawn"/>: the rows
+/// on show, counted again on a frame that laid none of them out.
+/// </param>
 /// <param name="UiDrawCalls">How many times the frame's interface pass told the GPU to draw.</param>
 /// <param name="HitTests">
 /// How many points the frame tested the screen at, which is <see cref="WidgetTree.HitTests"/>.
@@ -30,6 +38,8 @@ namespace Economicon.UI;
 public readonly record struct UiFrameReport(
     int WidgetsLaidOut,
     int GlyphRunsRebuilt,
+    int RowsLaidOut,
+    int RowsDrawn,
     int UiDrawCalls,
     int HitTests,
     int FocusedWidget)
@@ -56,6 +66,12 @@ public readonly record struct UiFrameReport(
         }
 
         return new UiFrameReport(
-            tree.WidgetsLaidOutAgain, tree.GlyphRunsRebuilt, ui.DrawCalls, tree.HitTests, tree.Focused);
+            tree.WidgetsLaidOutAgain,
+            tree.GlyphRunsRebuilt,
+            tree.RowsLaidOut,
+            tree.RowsDrawn,
+            ui.DrawCalls,
+            tree.HitTests,
+            tree.Focused);
     }
 }

@@ -1,3 +1,3 @@
-**Now:** A modding mode players can switch on is finished; looking inside the running game is next
+**Now:** The example screen, live mod editing and looking inside a running game are finished; jumping around a replay is under way
 **Health:** on-track
-**Updated:** 2026-12-26T02:05:00Z
+**Updated:** 2026-12-26T04:17:44Z

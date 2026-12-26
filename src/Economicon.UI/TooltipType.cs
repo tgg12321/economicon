@@ -28,15 +28,31 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
         return 1;
     }
 
+    /// <summary>
+    /// Reports the box the note is really drawn in. A tooltip is laid out against the screen and the widget
+    /// it is about rather than by the container holding it, so the rectangle the tree keeps for it is not
+    /// where it stands: without this an agent could read that a note is shown but never where, nor how big
+    /// the padding of its layout file made it.
+    /// </summary>
+    protected internal override void WriteState(WidgetTree tree, int widget, ReportedState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var box = tree.StateOf<TooltipWidget>(widget).Box;
+        state.Write("x", box.X);
+        state.Write("y", box.Y);
+        state.Write("width", box.Width);
+        state.Write("height", box.Height);
+    }
+
     protected internal override void WriteDrawList(WidgetTree tree, int widget, UiDrawList list)
     {
-        var tooltip = tree.StateOf<TooltipWidget>(widget);
-        ref readonly var style = ref tree.StyleOf(widget);
-        if (!tooltip.IsOpen(tree, style.Delay ?? NeutralLook.TooltipDelay))
+        if (!ShownNow(tree, widget))
         {
             return;
         }
 
+        var tooltip = tree.StateOf<TooltipWidget>(widget);
+        ref readonly var style = ref tree.StyleOf(widget);
         var glyphs = tooltip.Text.LaidOut.GlyphCount;
         if (list.RoomForQuads < 1)
         {
@@ -69,13 +85,32 @@ internal sealed class TooltipType() : WidgetType(WidgetTree.Tooltip)
     // A tooltip is a note about another widget: the pointer belongs to that widget, not to the note over it.
     protected internal override bool TakesPointer(WidgetTree tree, int widget) => false;
 
+    /// <summary>
+    /// A tooltip is on the screen only while it is open, so an agent reading the screen as a tree reads a
+    /// closed one as a widget the screen is not showing rather than as a note that is on it.
+    /// </summary>
+    protected internal override bool ShownNow(WidgetTree tree, int widget)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        return tree.StateOf<TooltipWidget>(widget)
+            .IsOpen(tree, tree.StyleOf(widget).Delay ?? NeutralLook.TooltipDelay);
+    }
+
     protected internal override bool BelongsToAnotherWidget => true;
 
+    // Both ways round: the note learns which widget it opens over, and that widget learns it has a note. A
+    // chart fills its own note with the reading under the pointer, so a chart told of none answers the
+    // pointer with nothing at all, however the file wrote the note beside it.
     protected internal override void BelongsTo(WidgetTree tree, int widget, int another)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        tree.StateOf<TooltipWidget>(widget).Owner = tree.HandleOf(another);
+        var note = tree.StateOf<TooltipWidget>(widget);
+        note.Owner = tree.HandleOf(another);
+        tree.Types.TypeOf(tree.KindOf(another))?.Noted(tree, another, note);
     }
+
+    protected internal override WidgetFields FieldsItReads =>
+        WidgetFields.Text | WidgetFields.WidestLine | WidgetFields.Padding;
 
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {

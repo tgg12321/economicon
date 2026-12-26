@@ -12,6 +12,6 @@ namespace SampleScene.Run;
 /// <param name="Themes">The themes and styles those screens are drawn in.</param>
 /// <param name="Texts">
 /// The languages and wordings they are written in, or null for a run that reads none: a run that is not in
-/// mod-development mode draws no screen of the engine's own and has no wording to read.
+/// mod-development mode draws no screen but the note box, whose words are written in its own layout.
 /// </param>
 internal sealed record SceneInterface(ScreenLibrary Screens, ThemeLibrary Themes, TextLibrary? Texts);

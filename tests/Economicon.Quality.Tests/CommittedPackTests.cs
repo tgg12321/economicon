@@ -58,6 +58,10 @@ public class CommittedPackTests
         // The engine's own in-game tools, whose ID sorts behind the audio pack and ahead of every other
         // (work/m5-devtools-console/progress.md, T5).
         "economicon.devtools IdTieBreak -",
+
+        // The engine's own moment reports, whose ID sorts between the tools' pack and the rest
+        // (work/report-hotkey/progress.md, T4).
+        "economicon.moments IdTieBreak -",
         "economicon.switch-load IdTieBreak -",
         "economicon.ui IdTieBreak -",
         "idle IdTieBreak -",
@@ -71,6 +75,10 @@ public class CommittedPackTests
         "idlegame.odd-workshops IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
+
+        // The sample screen's own base pack, which holds that screen as layout data and the def types its
+        // simulation side brings (work/m5-sample-screen/progress.md, T1).
+        "samplescreen IdTieBreak -",
 
         // The pack of the mod that adds a panel of its own to the development tools, built of a widget kind
         // that mod registered (work/m5-inspector-profiler/progress.md, T9). Its ID sorts ahead of every
@@ -104,6 +112,12 @@ public class CommittedPackTests
         "testpack.floor-later IdTieBreak -",
         "testpack.fonts-base IdTieBreak -",
         "testpack.fonts-mod FollowsDependency testpack.fonts-base",
+
+        // The mod that moves the key a moment report is collected on, which depends on the engine's own
+        // report pack but does not follow it: that pack sorts far ahead of this one
+        // (work/report-hotkey/progress.md, T8).
+        "testpack.momentkey IdTieBreak -",
+
         "testpack.rebind IdTieBreak -",
         "testpack.themes IdTieBreak -",
         "testpack.themes-mod FollowsDependency testpack.themes",

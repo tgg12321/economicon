@@ -238,7 +238,7 @@ public class RunMarkerFileTests
     }
 
     private static CrashedRun ARunThatHasSavedOnce() =>
-        new(new CrashFacts { Game = "1.4.0" }) { LastGoodSave = "saves/harvest.esav" };
+        new(new RunFacts { Game = "1.4.0" }) { LastGoodSave = "saves/harvest.esav" };
 
     // Every write the marker makes, and the thread it was made on: a write that was refused and one that
     // was not look the same in the file, so the count is how a test sees that a refused one is tried again.

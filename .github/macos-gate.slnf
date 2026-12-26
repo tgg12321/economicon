@@ -29,6 +29,9 @@
       "samples/SampleBasePack/SampleBasePack.csproj",
       "samples/SampleScene.Presentation/SampleScene.Presentation.csproj",
       "samples/SampleScene.Run/SampleScene.Run.csproj",
+      "samples/SampleScreenPack/SampleScreenPack.csproj",
+      "samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj",
+      "samples/SampleScreen.Run/SampleScreen.Run.csproj",
       "testmods/TestMod/TestMod.csproj",
       "testmods/TestMod.Authority/TestMod.Authority.csproj",
       "testmods/TestMod.Presentation/TestMod.Presentation.csproj",
@@ -70,10 +73,12 @@
       "tests/Economicon.HotReload.Tests/Economicon.HotReload.Tests.csproj",
       "tests/Economicon.UI.Tests/Economicon.UI.Tests.csproj",
       "src/Economicon.Mods/Economicon.Mods.csproj",
+      "src/Economicon.Moments/Economicon.Moments.csproj",
       "src/Economicon.Reports/Economicon.Reports.csproj",
       "src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj",
       "tests/Economicon.Mods.Tests/Economicon.Mods.Tests.csproj",
       "tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj",
+      "tests/SampleScreen.Run.Tests/SampleScreen.Run.Tests.csproj",
       "tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj",
       "tests/Economicon.Audio.Tests/Economicon.Audio.Tests.csproj"
     ]

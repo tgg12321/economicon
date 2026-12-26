@@ -34,8 +34,10 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
     /// Registers the floor as a view of the mod's own, each cell a filled rectangle in its warmth at one
     /// pixel per cell. Laid out from the frame it is handed, never from the host's own size, so the same
     /// view draws a window's frame and an offscreen picture of whatever size was asked for.
+    /// <paramref name="moment"/>, where a game gave the mod one, is told the warmth of every frame this
+    /// draws, which is what the mod decides to report a moment by (<see cref="FloorMoment"/>).
     /// </summary>
-    public void Open(GameHost host, World world)
+    public void Open(GameHost host, World world, FloorMoment? moment = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(world);
@@ -52,6 +54,8 @@ public sealed class FloorView : IPublicationWriter<FloorCell>
                     frame.Renderer.DrawRectangle(
                         RenderPass.Scene, position, Vector2.One, new Rgba(warmth, 0, 0, 255));
                 }
+
+                moment?.TheFloorAsItWasDrawn(cells);
             });
     }
 

@@ -639,6 +639,8 @@ Economicon.UI.PackStyle
 Economicon.UI.PackStyle.<Clone>$() -> Economicon.UI.PackStyle!
 Economicon.UI.PackStyle.Accent.get -> Economicon.Render.Rgba?
 Economicon.UI.PackStyle.Accent.init -> void
+Economicon.UI.PackStyle.Backdrop.get -> Economicon.Render.Rgba?
+Economicon.UI.PackStyle.Backdrop.init -> void
 Economicon.UI.PackStyle.Background.get -> Economicon.Render.Rgba?
 Economicon.UI.PackStyle.Background.init -> void
 Economicon.UI.PackStyle.Caret.get -> Economicon.Render.Rgba?
@@ -838,6 +840,8 @@ Economicon.UI.ReportedState.Write(string! name, long whole) -> void
 Economicon.UI.ResolvedStyle
 Economicon.UI.ResolvedStyle.Accent.get -> Economicon.Render.Rgba?
 Economicon.UI.ResolvedStyle.Accent.init -> void
+Economicon.UI.ResolvedStyle.Backdrop.get -> Economicon.Render.Rgba?
+Economicon.UI.ResolvedStyle.Backdrop.init -> void
 Economicon.UI.ResolvedStyle.Background.get -> Economicon.Render.Rgba?
 Economicon.UI.ResolvedStyle.Background.init -> void
 Economicon.UI.ResolvedStyle.Caret.get -> Economicon.Render.Rgba?
@@ -1007,6 +1011,8 @@ Economicon.UI.StyleDef
 Economicon.UI.StyleDef.<Clone>$() -> Economicon.UI.StyleDef!
 Economicon.UI.StyleDef.Accent.get -> string?
 Economicon.UI.StyleDef.Accent.init -> void
+Economicon.UI.StyleDef.Backdrop.get -> string?
+Economicon.UI.StyleDef.Backdrop.init -> void
 Economicon.UI.StyleDef.Background.get -> string?
 Economicon.UI.StyleDef.Background.init -> void
 Economicon.UI.StyleDef.Caret.get -> string?
@@ -1059,6 +1065,7 @@ Economicon.UI.StyleDef.Widget.get -> string!
 Economicon.UI.StyleDef.Widget.init -> void
 Economicon.UI.StyleField
 Economicon.UI.StyleField.Accent = 3 -> Economicon.UI.StyleField
+Economicon.UI.StyleField.Backdrop = 22 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.Background = 0 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.Caret = 18 -> Economicon.UI.StyleField
 Economicon.UI.StyleField.Composition = 19 -> Economicon.UI.StyleField
@@ -1257,7 +1264,6 @@ Economicon.UI.UiDrawer
 Economicon.UI.UiDrawer.Draw(Economicon.UI.UiDrawList! list, Economicon.UI.UiScale scale, int font) -> void
 Economicon.UI.UiDrawer.UiDrawer(Economicon.Render.IRenderer! renderer, Economicon.UI.TextDrawer! text) -> void
 Economicon.UI.UiFrameReport
-Economicon.UI.UiFrameReport.Deconstruct(out int WidgetsLaidOut, out int GlyphRunsRebuilt, out int UiDrawCalls, out int HitTests, out int FocusedWidget) -> void
 Economicon.UI.UiFrameReport.Equals(Economicon.UI.UiFrameReport other) -> bool
 Economicon.UI.UiFrameReport.FocusedWidget.get -> int
 Economicon.UI.UiFrameReport.FocusedWidget.init -> void
@@ -1268,7 +1274,6 @@ Economicon.UI.UiFrameReport.HitTests.init -> void
 Economicon.UI.UiFrameReport.UiDrawCalls.get -> int
 Economicon.UI.UiFrameReport.UiDrawCalls.init -> void
 Economicon.UI.UiFrameReport.UiFrameReport() -> void
-Economicon.UI.UiFrameReport.UiFrameReport(int WidgetsLaidOut, int GlyphRunsRebuilt, int UiDrawCalls, int HitTests, int FocusedWidget) -> void
 Economicon.UI.UiFrameReport.WidgetsLaidOut.get -> int
 Economicon.UI.UiFrameReport.WidgetsLaidOut.init -> void
 Economicon.UI.UiFrameReportJson
@@ -1376,6 +1381,23 @@ Economicon.UI.WidgetDef.WidgetDef() -> void
 Economicon.UI.WidgetDef.WidgetDef(Economicon.UI.WidgetDef! original) -> void
 Economicon.UI.WidgetDef.Width.get -> Economicon.UI.PixelsDef?
 Economicon.UI.WidgetDef.Width.init -> void
+Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Colour = 16384 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Column = 8192 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Columns = 512 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.HeaderHeight = 8 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.HeaderPadding = 16 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Headers = 4 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.None = 0 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Padding = 256 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.PointsHeld = 4096 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.RowHeight = 1024 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Says = 2 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Series = 2048 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.StepRange = 64 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.Text = 1 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.WholeRange = 32 -> Economicon.UI.WidgetFields
+Economicon.UI.WidgetFields.WidestLine = 128 -> Economicon.UI.WidgetFields
 Economicon.UI.WidgetHandle
 Economicon.UI.WidgetHandle.Deconstruct(out int Widget, out int Serial) -> void
 Economicon.UI.WidgetHandle.Equals(Economicon.UI.WidgetHandle other) -> bool
@@ -1905,6 +1927,7 @@ virtual Economicon.UI.WidgetType.ColumnsShown(Economicon.UI.WidgetDef! written) 
 virtual Economicon.UI.WidgetType.Compose(Economicon.UI.WidgetTree! tree, int widget, System.ReadOnlySpan<char> text, int caret) -> bool
 virtual Economicon.UI.WidgetType.DrawnOverEverything.get -> bool
 virtual Economicon.UI.WidgetType.Edit(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.EditAction action, Economicon.Platform.Clipboard! clipboard) -> bool
+virtual Economicon.UI.WidgetType.FieldsItReads.get -> Economicon.UI.WidgetFields
 virtual Economicon.UI.WidgetType.GivesACommand.get -> bool
 virtual Economicon.UI.WidgetType.HeaderOfColumn(Economicon.UI.WidgetTree! tree, int widget, int column) -> Economicon.UI.LaidOutRect
 virtual Economicon.UI.WidgetType.Hovered(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.PointerFrame frame) -> void
@@ -2000,3 +2023,30 @@ Economicon.UI.ScreenLibrary.Types.get -> Economicon.UI.WidgetTypes!
 Economicon.UI.SeriesDef.Binding.get -> string?
 ~override Economicon.UI.WrittenWidget.Equals(object obj) -> bool
 ~override Economicon.UI.WrittenWidget.ToString() -> string
+Economicon.UI.LineChartWidget.LabelsDrawn.get -> int
+Economicon.UI.LineChartWidget.Values.get -> Economicon.UI.ChartAxis
+Economicon.UI.UiFrameReport.Deconstruct(out int WidgetsLaidOut, out int GlyphRunsRebuilt, out int RowsLaidOut, out int RowsDrawn, out int UiDrawCalls, out int HitTests, out int FocusedWidget) -> void
+Economicon.UI.UiFrameReport.RowsDrawn.get -> int
+Economicon.UI.UiFrameReport.RowsDrawn.init -> void
+Economicon.UI.UiFrameReport.RowsLaidOut.get -> int
+Economicon.UI.UiFrameReport.RowsLaidOut.init -> void
+Economicon.UI.UiFrameReport.UiFrameReport(int WidgetsLaidOut, int GlyphRunsRebuilt, int RowsLaidOut, int RowsDrawn, int UiDrawCalls, int HitTests, int FocusedWidget) -> void
+Economicon.UI.WidgetTree.PointAt(string! id, long atMilliseconds) -> Economicon.UI.InputRefusal
+virtual Economicon.UI.WidgetType.Noted(Economicon.UI.WidgetTree! tree, int widget, Economicon.UI.TooltipWidget! note) -> void
+Economicon.UI.WidgetTree.RowsDrawn.get -> int
+Economicon.UI.WidgetTree.RowsLaidOut.get -> int
+Economicon.UI.WidgetDef.TurnedOff.get -> Economicon.UI.TruthDef?
+Economicon.UI.WidgetDef.TurnedOff.init -> void
+Economicon.UI.TruthDef
+Economicon.UI.TruthDef.<Clone>$() -> Economicon.UI.TruthDef!
+Economicon.UI.TruthDef.Equals(Economicon.UI.TruthDef? other) -> bool
+Economicon.UI.TruthDef.Truth.get -> bool
+Economicon.UI.TruthDef.Truth.init -> void
+Economicon.UI.TruthDef.TruthDef() -> void
+override Economicon.UI.TruthDef.Equals(object? obj) -> bool
+override Economicon.UI.TruthDef.GetHashCode() -> int
+override Economicon.UI.TruthDef.ToString() -> string!
+static Economicon.UI.TruthDef.operator !=(Economicon.UI.TruthDef? left, Economicon.UI.TruthDef? right) -> bool
+static Economicon.UI.TruthDef.operator ==(Economicon.UI.TruthDef? left, Economicon.UI.TruthDef? right) -> bool
+virtual Economicon.UI.WidgetType.CanBeTurnedOff.get -> bool
+virtual Economicon.UI.WidgetType.ShownNow(Economicon.UI.WidgetTree! tree, int widget) -> bool

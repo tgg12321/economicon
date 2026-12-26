@@ -45,6 +45,12 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// </summary>
     private const int MillisecondsAClickMayWaitForItsTurn = 2_000;
 
+    /// <summary>
+    /// How long one tick the clock asked for may take to run. Far longer than one takes: the thread that runs it
+    /// waits for a processor beside a full check of every project, and two seconds were too few there.
+    /// </summary>
+    private const int MillisecondsATickMayTakeToRun = 30_000;
+
     /// <summary>What the world's one entity holds in its component, which the inspector shows.</summary>
     internal const long WhatTheEntityHolds = 7;
 
@@ -210,6 +216,14 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// </summary>
     internal static WorldUnderTheTools StartedWithEveryToolToFill() =>
         new(plotting: true, extraSystems: SystemsOfTheProfiledWorld);
+
+    /// <summary>
+    /// The same with <paramref name="pages"/> pages of systems of its own, so a click that asks the profiler
+    /// for the next page has one to go to every time.
+    /// </summary>
+    /// <param name="pages">How many whole pages of systems the world holds beside the engine's own.</param>
+    internal static WorldUnderTheTools StartedWithPagesOfSystems(int pages) =>
+        new(plotting: true, extraSystems: pages * StateQueries.RowsAPage);
 
     /// <summary>The same, with <paramref name="mods"/> loaded after the tools' own pack.</summary>
     internal static WorldUnderTheTools StartedWith(params string[] mods) => new(mods: mods);
@@ -399,7 +413,9 @@ internal sealed class WorldUnderTheTools : IDisposable
     {
         var before = this.WhatItShows(shows);
         this.Click(id);
-        return this.FramesUntilWhatItShowsMoves(shows, before);
+        var after = this.FramesUntilWhatItShowsMoves(shows, before);
+        Assert.That(after, Is.Not.EqualTo(before), $"the click on '{id}' moved what '{shows}' shows");
+        return after;
     }
 
     /// <summary>Draws <paramref name="frames"/> frames of the tools with the run standing where it is.</summary>
@@ -526,7 +542,7 @@ internal sealed class WorldUnderTheTools : IDisposable
             _clock.Add(TheIntervalOfATick);
             _clock.Settle();
             Assert.That(
-                SpinWait.SpinUntil(() => _host.Tick > ran, 2000),
+                SpinWait.SpinUntil(() => _host.Tick > ran, MillisecondsATickMayTakeToRun),
                 Is.True,
                 "the run took a tick the clock asked for");
             this.Frame();

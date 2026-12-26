@@ -1,0 +1,25 @@
+{
+  "picture": "screen-windows-x64-playerscaled.png",
+  "system": "windows",
+  "architecture": "x64",
+  "case": "playerscaled",
+  "gpuBackend": "direct3d12",
+  "gpu": "The Microsoft Basic Render Driver (WARP), Direct3D's software rasterizer, on the windows-latest runner, which has no graphics card.",
+  "revision": "7360e7b9445bf8b5a3c4aee61bd1db620571d569",
+  "capture": {
+    "helper": ".github/sample-screen-capture.ps1",
+    "arguments": "--tick 120 --size 1920x1080 --display-scale 1 --player-scale 125 --variant base",
+    "tick": 120,
+    "width": 1920,
+    "height": 1080,
+    "displayScale": "1",
+    "playerScale": 125,
+    "scale": "5/4",
+    "variant": "base",
+    "publicationTick": 120
+  },
+  "sha256": "8e51e18845fb822c43d2c7e9fe8cab42a4ffed9f6cf79f17b690ef234a1a32cc",
+  "bytes": 65164,
+  "obtained": "The windows-latest runner drew this picture in the playerscaled capture step of run 51755783928 at revision 7360e7b9, and the file committed here is that step's own uploaded artifact, sha256 8e51e18845fb822c43d2c7e9fe8cab42a4ffed9f6cf79f17b690ef234a1a32cc of 65164 bytes. The windows-latest and ubuntu-latest runners drew byte-identical pictures of this case on two different backends, Direct3D 12's WARP and Vulkan's llvmpipe, so these pixels are not one backend's rounding.",
+  "reason": "The committed picture the windows-x64 check compares its playerscaled capture with. The picture is read and never written by a run, so a changed picture is a red step in CI and a reviewed change to this file and its reason, never a quiet update."
+}

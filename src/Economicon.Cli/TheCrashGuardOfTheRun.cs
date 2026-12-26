@@ -30,7 +30,7 @@ internal static class TheCrashGuardOfTheRun
     /// Tells <paramref name="guard"/> what this run is, as a game's host does once it has loaded: the tick
     /// the run has reached and the packs it loaded in order, with the fingerprint of what they came out as.
     /// The version of a game is left as none, because econ is the engine running on its own
-    /// (<see cref="CrashFacts.Game"/>). A report names whatever was published last.
+    /// (<see cref="RunFacts.Game"/>). A report names whatever was published last.
     /// </summary>
     public static void WhatThisRunIs(CrashGuard? guard, TheTickTheRunReached ticks, ScenarioRun run)
     {
@@ -40,7 +40,7 @@ internal static class TheCrashGuardOfTheRun
             return;
         }
 
-        guard.Facts = new CrashFacts
+        guard.Facts = new RunFacts
         {
             Packs = ThePacksInOrder(run.Packs),
             ContentFingerprint = run.Fingerprint.ToString(),

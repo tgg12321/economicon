@@ -234,6 +234,41 @@ internal sealed class ScrollingAndSortingByIdTests
         Assert.That(_tree.SortBy("ghost", 0, At), Is.EqualTo(InputRefusal.NoSuchWidget));
     }
 
+    /// <summary>
+    /// A tabs widget shows a strip of headers a press chooses a tab by, exactly as a table shows a strip of
+    /// column headers a press sorts by, so the one input that presses a header by index reaches both. Without
+    /// it a screen's tabs could be chosen only by a pointer at coordinates, which an agent driving a screen it
+    /// cannot see has none of (work/m5-sample-screen, T2).
+    /// </summary>
+    [Test]
+    public void SortBy_ATabStripsSecondHeaderById_ChoosesThatTabAndShowsItInTheNextTree()
+    {
+        var tabs = AddATabStrip();
+        _tree.LayOut(Screen, Screen);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.SortBy("sheets", 1, At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.StateOf<TabsWidget>(tabs).Chosen, Is.EqualTo(1));
+            Assert.That(TheStateOf(tabs), Does.Contain("chosen=1"));
+        });
+    }
+
+    [Test]
+    public void SortBy_ATabTheStripDoesNotHave_SaysWhichWidgetAndHowManyHeadersItHas()
+    {
+        AddATabStrip();
+        _tree.LayOut(Screen, Screen);
+
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => _tree.SortBy("sheets", 2, At));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(thrown!.Message, Does.Contain("sheets"));
+            Assert.That(thrown.Message, Does.Contain(2.ToString(CultureInfo.InvariantCulture)));
+        });
+    }
+
     [Test]
     public void SortBy_ATableTheChosenTabDoesNotShow_RefusesAsHidden()
     {
@@ -302,6 +337,21 @@ internal sealed class ScrollingAndSortingByIdTests
             list,
             id: "rows");
         return list;
+    }
+
+    // A strip of two headers, each with a container of its own, which is what a layout file's tabs widget
+    // holds: one child per header, in header order.
+    private int AddATabStrip()
+    {
+        var tabs = _tree.Add(
+            WidgetTree.Root,
+            _tree.KindFor(WidgetTree.Tabs),
+            new WidgetLayout { Grow = 1 },
+            new TabsWidget(["one", "two"], RowHeight, PixelSize, Face, PixelSize),
+            id: "sheets");
+        _tree.Add(tabs, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 });
+        _tree.Add(tabs, _tree.KindFor(WidgetTree.Row), new WidgetLayout { Grow = 1 });
+        return tabs;
     }
 
     private TableWidget AddATable(string[] headers)

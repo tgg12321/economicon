@@ -44,11 +44,14 @@ public class PresentationArchitectureTests
         "src/Economicon.Host",
         "src/Economicon.UI",
         "src/Economicon.DevTools",
+        "src/Economicon.Moments",
         "src/Economicon.Audio",
         "samples/SampleScene.Presentation",
         "samples/SampleScene.Run",
         "samples/IdleGame.Presentation",
         "samples/IdleGame.Run",
+        "samples/SampleScreen.Presentation",
+        "samples/SampleScreen.Run",
     ];
 
     // The presentation assemblies that read a def type of their own out of a pack and so carry a reader a
@@ -58,12 +61,34 @@ public class PresentationArchitectureTests
     // metadata the mod's own assembly carries, or the engine would have to name it. And this assembly, read
     // by the test that proves what that exemption is.
     private static readonly string[] AssembliesThatReadADefTypeOfTheirOwn =
-        ["SampleScene.Run", "IdleGame.Run", "TestMod.Presentation"];
+        ["SampleScene.Run", "IdleGame.Run", "SampleScreen.Run", "TestMod.Presentation"];
 
     private const string ThisAssembly = "Economicon.Quality.Tests";
 
+    // The projects that carry the renderer and the window system behind it, which the sample screen's own
+    // interface code reaches neither of. One name a line: the guard scan reads a bracket followed by the
+    // word Platform as a test marked for one operating system, which on one line this would be.
+    private static readonly string[] TheRendererProjects =
+    [
+        "Economicon.Render",
+        "Economicon.Platform",
+    ];
+
+    // What a project file writes to stop a reference arriving through another project, read back as the one
+    // setting it is: a list, because a project file may write a property more than once.
+    private static readonly string[] TrueAlone = ["true"];
+
     // The in-game development tools, named here because the rule below is about what may reach them.
     private const string TheDevelopmentTools = "Economicon.DevTools";
+
+    // The surface a game collects a moment report through, named here for the same reason.
+    private const string TheReportSurface = "Economicon.Moments";
+
+    // What this repo calls its own games, samples and stand-in mods, which no engine assembly may name:
+    // a report has to work for any game, so the engine's side of it knows none of them
+    // (work/report-hotkey/goal.md, "One ordinary bound action starts a report in a hosted game").
+    private static readonly string[] NamesOfThisReposGamesAndMods =
+        ["SampleScene", "SampleBasePack", "SamplePack", "IdleGame", "TestMod", "testpack", "sample:", "idle:"];
 
     // The headless projects, which carry no tier stamp and must still stay free of presentation.
     private static readonly string[] HeadlessProjects =
@@ -138,7 +163,7 @@ public class PresentationArchitectureTests
                 "Economicon.Authority", "Economicon.Content", "Economicon.Core", "Economicon.CrashSmoke",
                 "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
                 "Economicon.Reports", "Economicon.Session", "Economicon.Sim", "Economicon.Testing",
-                "IdleGame", "IdleGameCodeMod", "SampleBasePack",
+                "IdleGame", "IdleGameCodeMod", "SampleBasePack", "SampleScreenPack",
                 "TestMod", "TestMod.Authority", "TestMod.BadDeclaration", "TestMod.LateLibrary",
                 "TestMod.NeedsLibrary", "TestMod.NeedsWithdrawn", "TestMod.NoDeclaration",
                 "TestMod.Rebuilt.One", "TestMod.Rebuilt.Two", "TestMod.Shelf", "TestMod.Throws",
@@ -184,6 +209,49 @@ public class PresentationArchitectureTests
     }
 
     /// <summary>
+    /// The report surface is the game's program's to compose, exactly as the tools are: the host it collects
+    /// a moment from never references it, so a game that reports no moments does not carry it and no pack of
+    /// the engine's that a host loads binds the report's key by itself.
+    /// </summary>
+    [Test]
+    public void TheReportSurface_IsReachedByNoHeadlessOrSimulationProject_AndNotByTheGameHost()
+    {
+        string[] mustNotReachIt =
+        [
+            .. ProjectsHeldApartFromPresentation(),
+            "src/Economicon.Host/Economicon.Host.csproj",
+        ];
+
+        Assert.That(
+            mustNotReachIt.Select(
+                project => ProjectReferences.ReachedFrom(Path.Combine(Worktree.Root, project))),
+            Has.All.Not.Contains(TheReportSurface));
+    }
+
+    /// <summary>
+    /// None of the engine assemblies a moment report is collected and written by names one of this repo's
+    /// own games, samples or stand-in mods. A report has to work for any game through the public surface
+    /// alone, so the engine's side of it cannot know which game is reporting (work/report-hotkey/goal.md,
+    /// "One ordinary bound action starts a report in a hosted game"). Econ is left out on purpose: it carries
+    /// the presentation bench suite, which runs the sample (<see cref="Econ_ReachesPresentation_ForThePresentationBenchSuiteItRuns"/>).
+    /// </summary>
+    [TestCase("src/Economicon.Moments")]
+    [TestCase("src/Economicon.Reports")]
+    [TestCase("src/Economicon.Host")]
+    public void EngineProjectAMomentReportIsMadeBy_NamesNoGameSampleOrStandInModOfThisRepo(string project)
+    {
+        var named = Directory
+            .EnumerateFiles(Path.Combine(Worktree.Root, project), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(file => File.ReadAllLines(file).Select(line => $"{file}: {line}"))
+            .Where(line => Array.Exists(NamesOfThisReposGamesAndMods,
+                name => line.Contains(name, StringComparison.Ordinal)));
+
+        Assert.That(named, Is.Empty);
+    }
+
+    /// <summary>
     /// A game host serves the control API out of that headless library and reaches no part of econ: econ
     /// holds the renderer for its presentation bench suite and carries every verb, scenario and format of
     /// the command-line tool, none of which belongs in a game's build.
@@ -206,6 +274,45 @@ public class PresentationArchitectureTests
             .Select(project => project.Attribute("Path")!.Value.Split('/')[0]);
 
         Assert.That(solution.Distinct(StringComparer.Ordinal), Is.SubsetOf(ProjectFolders));
+    }
+
+    /// <summary>
+    /// The sample screen's own interface code draws through the engine's and never through a renderer of its
+    /// own (work/m5-sample-screen/goal.md, <i>Only engine UI</i>): it names no renderer project and takes
+    /// none through another either, which is what the property below settles. A game's own screens are
+    /// written this way, so a renderer call there does not compile
+    /// (<see cref="SampleScreenRendererBuildTests"/>).
+    /// </summary>
+    [Test]
+    public void TheSampleScreensInterfaceCode_NamesNoRendererProject_AndTakesNoneThroughAnother()
+    {
+        var project = Path.Combine(
+            Worktree.Root, "samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ProjectReferences.DirectlyFrom(project),
+                Has.None.AnyOf(TheRendererProjects),
+                "the sample screen's interface code names a renderer project of its own");
+            Assert.That(
+                XDocument.Load(project).Descendants("DisableTransitiveProjectReferences").Select(set => set.Value),
+                Is.EqualTo(TrueAlone),
+                "a renderer reached through Economicon.UI would compile there");
+        });
+    }
+
+    /// <summary>
+    /// And the program that composes the host keeps its renderer reference: the draw list the screen writes
+    /// is given to the renderer there, so the split above is a split and not a screen nothing draws.
+    /// </summary>
+    [Test]
+    public void TheSampleScreensProgram_KeepsItsRendererReference()
+    {
+        var reached = ProjectReferences.DirectlyFrom(
+            Path.Combine(Worktree.Root, "samples/SampleScreen.Run/SampleScreen.Run.csproj"));
+
+        Assert.That(reached, Contains.Item("Economicon.Render"));
     }
 
     /// <summary>

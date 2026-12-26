@@ -246,8 +246,10 @@ public class HelpCommandTests
         {
             ("commands.ecmd", CommandLogWriter.Format, "docs/formats/command-log-file.md"),
             ("control.json", ConnectionFile.Format, "docs/formats/connection-file.md"),
-            ("crash.json", Reports.ReportOnDisk.FormatVersion, "docs/formats/crash-report-file.md"),
+            ("crash.json", Reports.ReportOnDisk.FormatVersionOf(Reports.ReportKind.Crash), "docs/formats/crash-report-file.md"),
             ("failure.ebun", FailureBundleWriter.Format, "docs/formats/failure-bundle-file.md"),
+            ("moment.json", Reports.ReportOnDisk.FormatVersionOf(Reports.ReportKind.Moment),
+                "docs/formats/moment-report-file.md"),
             ("replay.erpl", ReplayWriter.Format, "docs/formats/replay-file.md"),
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("save.esav", SaveWriter.Format, "docs/formats/save-file.md"),
@@ -402,6 +404,38 @@ public class HelpCommandTests
 
     private static JsonElement TheVerbNamed(string json, string verb) => VerbsOf(json)
         .Single(entry => string.Equals(entry.GetProperty("name").GetString(), verb, StringComparison.Ordinal));
+
+    /// <summary>
+    /// What an agent needs out of help to read a report it has never seen: that both kinds of report are
+    /// there, where they sit when nothing names a folder, how to name another, that the listing pages, and
+    /// where each manifest is written down (goal.md, "Agents find, list and read reports").
+    /// </summary>
+    [Test]
+    public void Help_WithJson_SaysWhereReportsAreHowToPageThemAndWhereBothManifestsAreWrittenDown()
+    {
+        TheBinary(["help", "--json"], out var output, out _);
+
+        var report = TheVerbNamed(output, "report");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.GetProperty("summary").GetString(),
+                Does.Contain("docs/formats/crash-report-file.md")
+                    .And.Contain("docs/formats/moment-report-file.md"),
+                "both manifests are written down where the verb's own help names them");
+            Assert.That(MeansOf(report, "--reports"),
+                Does.Contain(Reports.ReportsFolder.Default(EngineInfo.Name)),
+                "the folder a reader finds reports in when it names none");
+            Assert.That(MeansOf(report, "--limit"), Is.Not.Empty);
+            Assert.That(MeansOf(report, "--skip"), Does.Contain("page"),
+                "how a listing of more reports than one page holds is read");
+        });
+    }
+
+    private static string MeansOf(JsonElement verb, string option) =>
+        verb.GetProperty("options").EnumerateArray()
+            .Single(listed => string.Equals(
+                listed.GetProperty("name").GetString(), option, StringComparison.Ordinal))
+            .GetProperty("means").GetString()!;
 
     private static string[] EveryVerb() => [.. Verbs.All.Select(verb => verb.Name)];
 

@@ -54,9 +54,13 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         }
     }
 
+    protected internal override WidgetFields FieldsItReads => WidgetFields.Text | WidgetFields.Says;
+
     protected internal override bool GivesACommand => true;
 
     protected internal override bool StateReadsTheViewModel => false;
+
+    protected internal override bool CanBeTurnedOff => true;
 
     protected internal override object? StateFrom(
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
@@ -64,6 +68,8 @@ internal sealed class ButtonType() : WidgetType(WidgetTree.Button)
         ArgumentNullException.ThrowIfNull(written);
         return new ButtonWidget(written.Text ?? "", face, pixelSize)
         {
+            Enabled = written.TurnedOff is not { Truth: true },
+
             // A load that reported nothing is behind this, so a screen named here is one a pack declares.
             Opens = written.Opens is { } screen ? new NamespacedId(screen) : null,
         };

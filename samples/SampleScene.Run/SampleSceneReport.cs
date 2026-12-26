@@ -57,6 +57,10 @@ namespace SampleScene.Run;
 /// draw, instance and glyph counts and the pumped and response frames of injected input. Nested whole so the
 /// run adds nothing to it and nothing of it is lost.
 /// </param>
+/// <param name="MomentReport">
+/// The folder the moment report this run collected went to, or null where it collected none. An agent reads
+/// it to find the bundle without watching the window the note was typed in.
+/// </param>
 internal sealed record SampleSceneReport(
     string ContentRoot,
     IReadOnlyList<string> Packs,
@@ -80,7 +84,8 @@ internal sealed record SampleSceneReport(
     int SteadyFrames,
     long? SteadyFrameBytes,
     string? GpuBackend,
-    string Host)
+    string Host,
+    string? MomentReport = null)
 {
     /// <summary>How many figures the scene publishes, which is what a run has to draw to show a whole scene.</summary>
     public const int Figures = SampleSceneModule.DefaultFigures;
@@ -146,6 +151,7 @@ internal sealed record SampleSceneReport(
             json.WriteNumber("steadyFrames", this.SteadyFrames);
             WriteNumberOrNull(json, "steadyFrameBytes", this.SteadyFrameBytes);
             json.WriteString("gpuBackend", this.GpuBackend);
+            json.WriteString("momentReport", this.MomentReport);
 
             // The host's report is already JSON: written raw, so the run neither reads it nor reshapes it.
             json.WritePropertyName("host");

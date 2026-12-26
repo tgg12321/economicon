@@ -88,6 +88,15 @@ public partial class ContentValidateLayoutPackTests
             ],
             Fault: null),
 
+        // The sample screen's own base pack: the screen this goal's program shows, with its layout, theme
+        // and text, read on its own as a game's pack is.
+        new(
+            "samplepacks/SampleScreenPack/pack",
+            ["samplepacks/SampleScreenPack/pack"],
+            Ok,
+            ["samplescreen:main"],
+            Fault: null),
+
         // The example settings screen, a pack of its own that a game ships as it stands or copies from.
         new(
             "samplepacks/SettingsScreenPack",
@@ -192,9 +201,15 @@ public partial class ContentValidateLayoutPackTests
     // Where the committed packs are copied beside these tests: the test packs and the sample games' own.
     private static readonly string[] PackRoots = ["testpacks", "samplepacks"];
 
+    // The folder a sample pack of files alone keeps its manifest in, inside the folder it was committed as.
+    private const string ThePackFolder = "pack";
+
     // A pack is a layout pack when one of its files declares a screen or a widget, read off disk rather than
     // listed, so a layout pack committed later is run through the tool the day it is written. A pack is a
     // folder holding a manifest, which is what the tool is handed, and is named by its path from here.
+    // The sample packs that are files alone are left out: such a pack is a modder's pack, which no test file
+    // but its own may name (Economicon.Quality.Tests/SamplePackNamesTests), so each is held to this verb in a
+    // test file of its own beside this one.
     private static IEnumerable<string> LayoutPackFolders() =>
         PackRoots
             .Select(root => Path.Combine(AppContext.BaseDirectory, root))
@@ -206,7 +221,24 @@ public partial class ContentValidateLayoutPackTests
                 .Any(file => File.ReadAllText(file).Contains("\"engine:screen\"", StringComparison.Ordinal)
                     || File.ReadAllText(file).Contains("\"engine:widget\"", StringComparison.Ordinal)))
             .Select(folder => Path.GetRelativePath(AppContext.BaseDirectory, folder).Replace('\\', '/'))
+            .Where(folder => !IsASamplePackOfFilesAlone(folder))
             .Order(StringComparer.Ordinal);
+
+    // A sample pack of files alone is one the checkout committed under its samples with no project of its
+    // own; files and nothing else is what a data mod is. Its files arrive beside these tests one folder
+    // deeper than a game's own content pack (Economicon.Cli.Tests.csproj), and which checkout folder they
+    // came from is read off disk, so this file names none of them.
+    private static bool IsASamplePackOfFilesAlone(string folder)
+    {
+        var parts = folder.Split('/');
+        if (parts.Length != 3 || !string.Equals(parts[2], ThePackFolder, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var committed = Path.Combine(Checkout.Root, "samples", parts[1]);
+        return Directory.Exists(committed) && !Directory.EnumerateFiles(committed, "*.csproj").Any();
+    }
 
     private static string[] ScreensListed(JsonElement report) =>
     [

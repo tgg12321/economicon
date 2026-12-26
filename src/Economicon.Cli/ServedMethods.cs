@@ -71,7 +71,10 @@ internal static class ServedMethods
 
     public static readonly ConsoleEntry Screenshot = new(
         "world:screenshot",
-        [ServedArguments.ViewToPicture, ServedArguments.PictureWidth, ServedArguments.PictureHeight, ServedArguments.ActionToPress],
+        [
+            ScreenshotArguments.ViewToPicture, ScreenshotArguments.PictureWidth,
+            ScreenshotArguments.PictureHeight, ScreenshotArguments.ActionToPress,
+        ],
         "Saves the picture a game host is showing into this run's folder, drawing no frame for it, and "
             + "answers where that picture is, how big it is, which view it is of and which frame and tick it "
             + "holds. Named a view and a size, it draws that one view alone at that size instead, leaving "

@@ -1,0 +1,17 @@
+// The key one moment report is collected on. It is a binding def of this pack like any other, so a player's
+// or a mod's pack moves the report onto another key by patching this one, and no file the engine ships names
+// a key in code (goal.md, "One ordinary bound action starts a report in a hosted game").
+//
+// F12 because it is the key most games put a screenshot on, so it is where a hand already goes for "keep
+// what is on the screen", and a report is a screenshot with the state and the log beside it. It is a
+// function key, so it is in the same place on every keyboard layout and never competes with what the note
+// box is being typed with (work/report-hotkey/questions.md, A1).
+[
+  {
+    "type": "engine:input-binding",
+    "id": "economicon.moments:report-a-moment-on-f12",
+    "action": "economicon.moments:report-a-moment",
+    "device": "keyboard",
+    "input": "F12"
+  }
+]
