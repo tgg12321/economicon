@@ -45,6 +45,12 @@ internal sealed class WorldUnderTheTools : IDisposable
     /// </summary>
     private const int MillisecondsAClickMayWaitForItsTurn = 2_000;
 
+    /// <summary>
+    /// How long one tick the clock asked for may take to run. Far longer than one takes: the thread that runs it
+    /// waits for a processor beside a full check of every project, and two seconds were too few there.
+    /// </summary>
+    private const int MillisecondsATickMayTakeToRun = 30_000;
+
     /// <summary>What the world's one entity holds in its component, which the inspector shows.</summary>
     internal const long WhatTheEntityHolds = 7;
 
@@ -526,7 +532,7 @@ internal sealed class WorldUnderTheTools : IDisposable
             _clock.Add(TheIntervalOfATick);
             _clock.Settle();
             Assert.That(
-                SpinWait.SpinUntil(() => _host.Tick > ran, 2000),
+                SpinWait.SpinUntil(() => _host.Tick > ran, MillisecondsATickMayTakeToRun),
                 Is.True,
                 "the run took a tick the clock asked for");
             this.Frame();
