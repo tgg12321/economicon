@@ -19,6 +19,23 @@ internal sealed class BenchHostTraceOptionsTests
         Assert.That(options, Is.Not.Null);
         Assert.That(options!.Value.FramesInFlight, Is.EqualTo(PresentationSuite.HostFramesInFlight));
         Assert.That(options.Value.TraceFences, Is.False);
+        Assert.That(options.Value.VisibleWindow, Is.False);
+    }
+
+    /// <summary>
+    /// The report flow's own option: a word of its own with no value after it, so the scenario named by
+    /// <c>--only</c> after it is still read as a scenario (BenchOptions.Of). A scene that draws is hidden
+    /// unless the line asks for the window.
+    /// </summary>
+    [Test]
+    public void Of_TheVisibleWindow_AsksForItAndLeavesTheRestOfTheLineReadable()
+    {
+        var options = BenchOptions.Of(
+            "presentation", ["--visible-window", "--only", PresentationSuite.MomentReportName]);
+
+        Assert.That(options, Is.Not.Null);
+        Assert.That(options!.Value.VisibleWindow, Is.True);
+        Assert.That(options.Value.Only, Is.EqualTo(new[] { PresentationSuite.MomentReportName }));
     }
 
     [TestCase("1", 1)]

@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Rendering.Tests;
+
+/// <summary>
+/// The <c>moment-report</c> scene at a size the fast tier can run: the same sample out of the same packs with
+/// the report pack in the same load order, the same key pressed, the same note typed and submit clicked, and
+/// the same two reports - the plain one and the one whose background completion is held - collected through
+/// the same code the measured row runs, drawn into a hidden window over a grid small enough that a save of it
+/// is written in milliseconds.
+/// </summary>
+/// <remarks>
+/// One pass for the whole fixture: a pass owns SDL's process-wide state for its life and only one <c>App</c>
+/// may exist in a process at a time (<c>PresentationSuite.ReleaseTheLatestPass</c>). The window is the size
+/// the budget names, because the note box is laid out over a game's window and a narrower one would lay it
+/// out differently from the measured row; what keeps the fixture in the fast tier is the frames, not the
+/// pixels.
+/// </remarks>
+[TestFixture]
+[NonParallelizable]
+public sealed class MomentReportLoadTests
+{
+    // Few warm-up frames, because the owner games on this PC while agents work and every frame here waits for
+    // the GPU; the 512 of the measured row are the benchmark's.
+    private const int WarmUpFrames = 2;
+
+    // A grid of 4,096 cells rather than the row's million: the scene saves and copies it the same way at any
+    // size, and a save of this one is written in milliseconds (AutosaveLoadModule).
+    private const int GridSide = 64;
+
+    // The frames the hold waits for here. Four is evidence that the frames went on without waiting, and few
+    // enough that the hold is milliseconds even where the machine draws in software.
+    private const int FramesTheHoldWaitsFor = 4;
+
+    // Far longer than the flow takes and only ever reached by a stage that never answers: a passing pass is a
+    // capture, a copy, two small saves and a few dozen frames.
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(60);
+
+    // The stages a report passes through, in the order a report is collected in: written out here so a scene
+    // that renamed or reordered one is a change this test shows rather than one it follows.
+    private static readonly string[] TheStagesInOrder =
+    [
+        "the press", "the request", "the picture", "the evidence", "the note", "the submit", "the bundle",
+    ];
+
+    // The frames of the warmed idle report path the pass runs before its press, where the row runs a
+    // thousand: enough that the byte count is a number about something, few enough for the fast tier.
+    private const int FramesBeforeTheFirstPress = 8;
+
+    private MomentReportLoad _load = null!;
+
+    [OneTimeSetUp]
+    public void RunThePass()
+    {
+        _load = MomentReportLoad.AtShape(new MomentReportShape
+        {
+            Width = MomentReportLoad.SceneWidth,
+            Height = MomentReportLoad.SceneHeight,
+            GridWidth = GridSide,
+            GridHeight = GridSide,
+            ReportsFolder = MomentReportLoad.TheReportsFolder("moment-report-test"),
+            WarmUpFrames = WarmUpFrames,
+            FramesBeforeTheFirstPress = FramesBeforeTheFirstPress,
+            FramesTheHoldWaitsFor = FramesTheHoldWaitsFor,
+        });
+        try
+        {
+            _load.StartTheSession(TimeProvider.System);
+            var waited = Stopwatch.StartNew();
+            while (waited.Elapsed < GiveUpAfter && _load.TheFlowIsStillRunning)
+            {
+                _load.BeforeTick();
+                _load.RunFrame();
+            }
+        }
+        catch
+        {
+            _load.Dispose();
+            throw;
+        }
+    }
+
+    [OneTimeTearDown]
+    public void ReleaseTheScene() => _load?.Dispose();
+
+    /// <summary>
+    /// The whole flow, twice: a press that opened a box, a picture, a copy of the world, a save and a log
+    /// written in the background, a note typed into the box, a submit clicked and a bundle closed. A scene
+    /// that pressed a key no pack bound, typed into a box the host had not given the keyboard, or clicked
+    /// where the submit control was not would publish no report here.
+    /// </summary>
+    [Test]
+    public void Pass_OfTheReportFlow_PublishesEveryReportItAsksFor() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(_load.ReportsPublished, Is.EqualTo(MomentReportLoad.Reports), "reports published");
+            Assert.That(_load.Faults(), Is.Empty, "faults");
+        });
+
+    /// <summary>
+    /// Each report's stages happened in the order a report is collected in, and the note was typed after the
+    /// evidence was ready and before the submit. A scene that typed before the evidence, or that measured the
+    /// bundle from the press rather than from the submit, would show another order here.
+    /// </summary>
+    [TestCase(0)]
+    [TestCase(MomentReportLoad.TheHeldReport)]
+    public void Stages_OfEachReport_RanInTheOrderAReportIsCollectedIn(int report)
+    {
+        var stages = _load.Stages.Where(stage => stage.Report == report).Select(stage => stage.What).ToArray();
+
+        Assert.That(stages, Is.EqualTo(TheStagesInOrder));
+    }
+
+    /// <summary>
+    /// The two latencies are times of their own with the typing between them in neither: the press to the
+    /// evidence, and the submit to the bundle, which together are less than the whole press-to-bundle span the
+    /// stages recorded. A scene that timed either from the press, or that folded the typing into one of them,
+    /// would make the two sum past that span.
+    /// </summary>
+    [Test]
+    public void TheTwoLatencies_OfTheFirstReport_AreTimedApartWithTheTypingInNeither()
+    {
+        var whole = _load.Stages
+            .Single(stage => stage.Report == 0 && string.Equals(stage.What, "the bundle", StringComparison.Ordinal))
+            .After;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_load.RequestToEvidenceReady, Is.GreaterThan(TimeSpan.Zero), "the evidence");
+            Assert.That(_load.SubmitToComplete, Is.GreaterThan(TimeSpan.Zero), "the bundle");
+            Assert.That(
+                _load.RequestToEvidenceReady + _load.SubmitToComplete,
+                Is.LessThan(whole),
+                "the two latencies against the whole flow");
+        });
+    }
+
+    /// <summary>
+    /// The frames went on while the second report's background completion was held, and each of them took a
+    /// time of its own: this is the promise that nothing on the frame path waits for a report being written,
+    /// measured rather than asserted. A frame thread that waited on the report thread would draw none of them
+    /// and the hold would be given up instead.
+    /// </summary>
+    [Test]
+    public void Pass_WhileTheReportsCompletionWasHeld_WentOnDrawingTimedFrames()
+    {
+        var times = _load.TheHeldFramesMicroseconds.ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                _load.FramesWhileTheWriteWasHeld,
+                Is.GreaterThanOrEqualTo(FramesTheHoldWaitsFor),
+                "frames drawn while completion was held");
+            Assert.That(_load.TheHoldWasGivenUp, Is.False, "the hold was given up");
+            Assert.That(_load.TheHoldTook, Is.GreaterThan(TimeSpan.Zero), "how long it was held");
+            Assert.That(times, Has.Length.GreaterThanOrEqualTo(FramesTheHoldWaitsFor), "times kept");
+            Assert.That(times, Has.All.Positive, "every held frame was timed");
+        });
+    }
+
+    /// <summary>
+    /// Each report's picture was written inside the second the accepted capture promises, measured as the
+    /// frames bound it: the first frame that finds no capture in flight is the latest the file can have been
+    /// closed. A capture that waited for a frame, or one the report never started, would pass that bound.
+    /// </summary>
+    [Test]
+    public void TheScreenshot_OfEachReport_WasWrittenInsideTheCapturesOwnSecond() =>
+        Assert.That(
+            _load.Counts()["theScreenshotTookMicroseconds.plain"],
+            Is.GreaterThan(0).And.LessThanOrEqualTo((long)MomentReportLoad.TheScreenshotsBound.TotalMicroseconds));
+
+    /// <summary>
+    /// The frames with no report collecting - the warmed idle report path, where every frame still asks the
+    /// report surface what it took of the frame - allocate no byte on the frame thread. A surface that read an
+    /// id out of its text, built a set or boxed a key every frame would show its bytes here.
+    /// </summary>
+    [Test]
+    public void IdleFrames_OfTheWarmedReportPath_AllocateNoByteOnTheFrameThread() =>
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                _load.IdleFrames,
+                Is.GreaterThanOrEqualTo(FramesBeforeTheFirstPress),
+                "idle frames counted");
+            Assert.That(_load.BytesOfIdleFrames, Is.Zero, "bytes those frames allocated");
+        });
+
+    /// <summary>
+    /// The pass reports the background's own cost beside the frame times: the bytes the save wrote off the
+    /// frame, the bytes the copy took on the simulation thread, and the memory still held once the last file
+    /// of the last report is closed. A scene that reported none of them would leave the goal's own numbers
+    /// unmeasured.
+    /// </summary>
+    [Test]
+    public void Counts_OfThePass_HoldTheBackgroundsOwnCostBesideTheFrameTimes()
+    {
+        var counts = _load.Counts();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(counts["bytesTheSaveWroteInTheBackground"], Is.Positive, "the save's own bytes");
+            Assert.That(counts["bytesTheCopyAllocatedOnTheSimulationThread"], Is.Positive, "the copy's bytes");
+            Assert.That(counts["copyOfTheWorldMicroseconds"], Is.Positive, "what the copy took");
+            Assert.That(counts.ContainsKey("memoryStillHeldAfterTheLastFileClosed"), Is.True, "memory held");
+            Assert.That(counts["gridCells"], Is.EqualTo(GridSide * GridSide), "the grid the save copied");
+        });
+    }
+}

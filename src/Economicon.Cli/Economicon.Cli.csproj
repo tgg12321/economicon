@@ -183,6 +183,10 @@
          which is where the scenario loads its content from. econ is not one of the headless projects the
          presentation reference ban covers (PresentationArchitectureTests): it already holds the renderer. -->
     <ProjectReference Include="../../samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
+    <!-- The engine's moment reports, which the presentation suite's report-flow scene composes over a host
+         the way a game's own program composes them, and whose pack - the key a moment is collected on and the
+         note box's own layout and theme - travels beside econ with the reference (MomentsOverAHost). -->
+    <ProjectReference Include="../Economicon.Moments/Economicon.Moments.csproj" />
     <!-- The idle game's own program, whose composition the idle suite's drawn rows time: the frame of each
          screen, the frame while the game saves itself, and the catch-up of time away all run through the
          game a player starts rather than through a second assembly of it, and the game's packs travel beside

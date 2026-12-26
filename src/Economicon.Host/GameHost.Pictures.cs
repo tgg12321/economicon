@@ -47,6 +47,13 @@ public sealed partial class GameHost
         }
     }
 
+    /// <summary>
+    /// How many pictures this host has begun writing and not yet closed. A caller that asked for one knows it
+    /// is on disk once this is back to none, which is how the time a screenshot took is read from outside the
+    /// capture's own thread (.claude/rules/visibility.md). None for a host that has never been asked for one.
+    /// </summary>
+    public int PicturesBeingWritten => _captures?.CapturesInFlight ?? 0;
+
     /// <summary>Downloads the last picture into an exactly sized RGBA buffer.</summary>
     public void ReadPixels(Span<byte> pixels)
     {

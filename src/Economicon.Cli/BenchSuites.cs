@@ -83,6 +83,7 @@ internal static class BenchSuites
         {
             FramesInFlight = asked?.FramesInFlight ?? PresentationSuite.HostFramesInFlight,
             TraceFences = asked?.TraceFences ?? false,
+            VisibleWindow = asked?.VisibleWindow ?? false,
         };
         return BenchCommand.Run(options, output, error, time, host, presentation.Scenarios());
     }

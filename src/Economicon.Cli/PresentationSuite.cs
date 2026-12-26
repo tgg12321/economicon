@@ -80,7 +80,8 @@ public sealed partial class PresentationSuite : IDisposable
          WidgetsLoadScenario(), TypingLoadScenario(), ChartLoadScenario(), TreeReadScenario(),
          DevToolsConsoleScenario(toolsOpen: false), DevToolsConsoleScenario(toolsOpen: true),
          DevToolsInspectorScenario(),
-         ModDevModeScenario(modeIsOn: false), ModDevModeScenario(modeIsOn: true)];
+         ModDevModeScenario(modeIsOn: false), ModDevModeScenario(modeIsOn: true),
+         MomentReportScenario()];
 
     /// <summary>Closes the window or GPU device of the latest pass and shuts SDL down.</summary>
     public void Dispose()

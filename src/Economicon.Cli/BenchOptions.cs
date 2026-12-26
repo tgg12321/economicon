@@ -36,7 +36,10 @@ internal readonly record struct BenchOptions(
             }
 
             options = next;
-            rest = rest[(rest[0] is "--json" or "--record" or "--trace-fences" or "--nightly" ? 1 : 2)..];
+            rest = rest[(
+                rest[0] is "--json" or "--record" or "--trace-fences" or "--nightly" or "--visible-window"
+                    ? 1
+                    : 2)..];
         }
 
         return options;
@@ -62,12 +65,20 @@ internal readonly record struct BenchOptions(
     /// </summary>
     internal bool Nightly { get; init; }
 
+    /// <summary>
+    /// Whether a scene that asks for it draws into a visible window (<c>--visible-window</c>). Off by
+    /// default, because a scene that draws runs offscreen; the report flow's own acceptance asks for the
+    /// visible window on the command line (<c>PresentationSuite.VisibleWindow</c>).
+    /// </summary>
+    internal bool VisibleWindow { get; init; }
+
     // A word starting with '-' is a missing value, so another option cannot become a scenario name.
     private static BenchOptions? ReadOption(ReadOnlySpan<string> rest, BenchOptions options) => rest switch
     {
         ["--json", ..] => options with { Json = true },
         ["--record", ..] => options with { Record = true },
         ["--trace-fences", ..] => options with { TraceFences = true },
+        ["--visible-window", ..] => options with { VisibleWindow = true },
         ["--nightly", ..] => options with { Nightly = true },
         ["--frames-in-flight", var depth, ..] when int.TryParse(depth, CultureInfo.InvariantCulture, out var frames)
             && frames is >= RendererSettings.FewestFramesInFlight and <= RendererSettings.MostFramesInFlight =>

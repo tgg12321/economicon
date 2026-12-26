@@ -541,3 +541,120 @@ the `-test` suffix, which fails if the two ever share a folder again.
   the warm-up and are reported apart. A row whose warm-up were much longer than its absence would fault on
   "the catch-up was over before the measured window opened" rather than report a short number, which the fast
   test's thirty-minute absence is picked to stay clear of.
+
+## 2026-12-26, T6: the report flow from the press to the bundle written
+
+`presentation:moment-report` draws the sample at 2560x1440 over the representative snapshot world (the
+sample's own world plus the million-row grid the snapshot and save budgets were set on) and runs the whole
+report flow twice through the keyboard and the pointer: the hotkey press, the request, the screenshot, the
+world copy, the note typed, submit, the bundle written. It runs hidden and takes a real window from
+`econ bench presentation --only presentation:moment-report --visible-window`.
+
+New: `src/Economicon.Cli/MomentsOverAHost.cs` (the engine's moment reports composed over a `GameHost` through
+the public module API, the way a game's program does it), `MomentReportLoad*.cs` (the scene, its setup, its
+flow and its report), `MomentReportShape.cs`, `MomentReportLookModule.cs`,
+`PresentationSuite.MomentReport.cs`, and `tests/Economicon.Cli.Rendering.Tests/MomentReportLoadTests.cs`.
+`--visible-window` is a new `econ bench` word; `GameHost.PicturesBeingWritten` is a new property on the host.
+
+### What it reports
+
+Request-to-evidence-ready and submit-to-complete are two separate times with the typing between them left
+out, per report, beside the bytes the copy allocated on the simulation thread, the bytes the save wrote in
+the background, the frame thread's own bytes split into idle frames and flow frames, and the memory still
+held after the last file is closed. The screenshot stage is reported as the first poll at which no picture is
+still being written, which is an upper bound on it. The second report's completion is held inside the scene's
+own save write until 64 frames have been drawn, and the output reports those frames as a count and as their
+individual times rather than asserting they ran.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 12.0s`, `[ok] tests (fast) 152.8s`,
+  `[ok] guard scan 9.2s` — green in 174.1s.
+- `dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~MomentReportLoadTests"`:
+  8 of 8 green. The ones that carry the acceptance:
+  `Pass_OverTheReportFlow_PublishesEveryReportWithNoFault`,
+  `Pass_OfEachReport_RanItsStagesInTheOrderTheFlowAsksFor`,
+  `TheTwoLatencies_OfTheFirstReport_AreTimedApartWithTheTypingInNeither`,
+  `Pass_WhileTheReportsCompletionWasHeld_WentOnDrawingTimedFrames`,
+  `Pass_OfTheScreenshot_FinishedInsideItsUpstreamSecond`,
+  `Pass_OfTheIdleFrames_AllocatedNoByteOnTheFrameThread`.
+- `dotnet test tests/Economicon.Cli.Tests --filter "...BenchHostTraceOptionsTests|...InterfaceSceneBudgetTests"`:
+  31 of 31 green.
+- Falsified both measurements: with the hold removed,
+  `Pass_WhileTheReportsCompletionWasHeld_WentOnDrawingTimedFrames` fails at 0 frames and the row reports the
+  fault; with submit-to-complete timed from the press instead of the submit,
+  `TheTwoLatencies_OfTheFirstReport_AreTimedApartWithTheTypingInNeither` fails (0.1847 s against a 0.0975 s
+  span). Both reverted.
+
+### The numbers on this PC (the owner was gaming; direct3d12, 2560x1440, hidden, 1,000,000 grid cells)
+
+`econ bench presentation --only presentation:moment-report --pictures ... --json`, 10,240 measured frames:
+median **43.0 µs**, 99th percentile **131.3 µs** — both far inside the 6.9 ms budget — and a maximum of
+**73.5 ms**, which **misses the 13.9 ms budget**, so the row reports it as a failure. The single frame over
+budget is the first press: `frame:pump` 61.4 ms (the picture is selected, the capture's slot and thread are
+made on the first capture, and the note box's screen is built and laid out for the first time) plus
+`frame:views` 10.9 ms (the box's first draw). The second, warm press costs about 1.2 ms. Per goal.md this is
+reported with its evidence and its suspected cause, not fixed here (*Out of scope: Making anything faster*).
+
+Both reports published. Cold report: evidence ready 203.4 ms after the press, bundle 24.1 ms after the
+submit, screenshot at most 74.9 ms. Held report: 109.7 ms, 0.8 ms, at most 9.2 ms. 64 frames were drawn and
+timed while completion was held, over a 2.7 ms hold. `frameThreadBytesOfIdleFrames 0` over 1,024 idle frames,
+`frameThreadBytesOfFlowFrames 131,832`, `bytesTheCopyAllocatedOnTheSimulationThread 67,117,704`,
+`bytesTheSaveWroteInTheBackground 1,083,552`, `copyOfTheWorldMicroseconds 8,056`,
+`memoryStillHeldAfterTheLastFileClosed 48,979,728`. The second failure the row prints is the missing baseline
+for this machine, which is T9's to record on the quiet PC.
+
+I also looked at the row's picture (`--pictures`): the last frame shows the note box open over the sample's
+figures, which is what the flow should be showing when the pass ends.
+
+### Decision: where the moment reports are composed for the scene (T6, 2026-12-26)
+**Options:** (a) compose them in econ over a `GameHost` through the public module API, the way
+`ToolsOverAHost` already does for the developer tools; (b) reference `samples/SampleScene.Run` and use its
+`TheMomentsOfTheSample`, as T5 referenced the idle game.
+**Sources:** `samples/SampleScene.Run/SampleScene.Run.csproj` and its `extern alias` of `src/DrivenHost`
+(referencing it from econ gives CS0436 on the duplicated host types); `src/Economicon.Cli/ToolsOverAHost.cs`,
+which is the same composition done in econ; `Economicon.Moments.MomentReporting` and `Economicon.Reports`.
+**Chosen:** (a). `TheMomentsOfTheSample` is internal to a program econ cannot reference without the alias
+clash, and the scene has to own the save's `WriteTheState` delegate so it can hold background completion
+inside the write, which a composition it does not own cannot give it. The cost is that econ now composes the
+box itself (one file) and carries a project reference to `Economicon.Moments`, which also carries the
+`economicon.moments` pack beside econ.
+
+### Decision: what world the flow runs over (T6, 2026-12-26)
+**Options:** (a) the sample's own world, whose copy is small; (b) the sample's world plus `AutosaveLoadModule`'s
+1,000x1,000 grid, the world the snapshot and save budgets were set on.
+**Sources:** `src/Economicon.Cli/AutosaveLoad*.cs` (the grid and its budgets); goal.md T6, "over the
+representative snapshot world".
+**Chosen:** (b). The picture stage stays the sample's, and the copy and save stages are the size the
+snapshot budget was set at — 67 MB copied in 8.1 ms, 1.08 MB written — which is what makes the two latencies
+mean anything.
+
+### Decision: how the held frames are measured rather than asserted (T6, 2026-12-26)
+**Options:** (a) block the report's completion inside the scene's own save-write delegate until the frame
+thread has counted its frames, and report each frame's time; (b) read the host's frame counter before and
+after the background work and report the difference.
+**Chosen:** (a), one line: (b) would report a count the scene cannot pin to the window the hold was open, and
+the acceptance asks for the frames' times, not only that frames ran. The hold gives up after 2 s and reports
+a fault if the frames do not arrive, so the row cannot hang.
+
+### Notes for review this change adds
+
+- `src/Economicon.Host/PublicAPI.Unshipped.txt`: `GameHost.PicturesBeingWritten` is declared, because the
+  screenshot stage cannot be timed from outside the capture thread any other way — the capture callback runs
+  there and a row must read the stage from the frame thread.
+- `tests/Economicon.Cli.Tests/PresentationSuiteTests.cs`:
+  `Scenarios_OfThePresentationSuite_AreEveryDrawnSceneInTheOrderAPassRunsThem` lists the new row, because this
+  task adds one to the suite.
+- The `src/Economicon.UI/PublicAPI.Unshipped.txt` note the scan still reports is T1's, with its reason there.
+
+### Follow-ups noticed
+
+- The first press costs 73.5 ms because three first-time costs land in one frame (the capture's slot and
+  thread, the box's screen build and layout, its first draw). Warming any of them during setup would take the
+  row's maximum to about its second press, but goal.md puts making anything faster out of scope; T9 will
+  record it as it stands.
+- `MomentsOverAHost` duplicates the sample's composition of the box. Once a second scene needs it, the two
+  should become one helper; today only this row does.
+- The scene times the screenshot as "no picture still being written", an upper bound that includes the poll
+  interval of one frame. A stage time from the capture itself would need the host to report when a capture
+  ended, which nothing else needs yet.

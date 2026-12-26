@@ -94,6 +94,31 @@ public class InterfaceSceneBudgetTests
     }
 
     /// <summary>
+    /// The report flow's row: the two frame times the goal states, the 10,000 frames a drawn scene is measured
+    /// over, the window held open until both reports have ended, and its bytes reported rather than judged,
+    /// because the flow's own frames open a box, type into it and click it and the report is written on
+    /// threads of its own (work/report-hotkey/goal.md, <c>Performance</c>).
+    /// </summary>
+    [Test]
+    public void MomentReport_IsHeldToItsGoalsTimesAndMeasuresUntilBothReportsHaveEnded()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = ScenarioNamed(presentation, PresentationSuite.MomentReportName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Percentile99.TotalMilliseconds, Is.LessThanOrEqualTo(FrameAt144Fps));
+            Assert.That(scenario.Budget.Maximum.TotalMilliseconds, Is.LessThanOrEqualTo(TwiceThatFrame));
+            Assert.That(scenario.MeasuredTicks, Is.GreaterThanOrEqualTo(10_000));
+            Assert.That(scenario.MoreMeasuredTicksNeeded is not null, Is.True);
+            Assert.That(scenario.MayAllocate, Is.True);
+            Assert.That(scenario.Faults is not null, Is.True);
+        });
+    }
+
+    /// <summary>
     /// The two rows of mod-development mode: the 13.9 ms its goal states for a frame while a save lands, the
     /// window held open until the last save is drawn, and the one row allowed its reload's bytes while the
     /// other is held to none at all, which is that row's whole promise

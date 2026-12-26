@@ -82,7 +82,7 @@
         "A fast test runs a short hidden version and holds the stages running in order, frames continuing while completion is held, and the screenshot stage finishing inside its upstream one-second bound."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
