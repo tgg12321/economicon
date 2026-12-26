@@ -1,3 +1,3 @@
-**Now:** A jump no longer blocks a frame; one timing task waits for the quiet window
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-26T13:36:21Z
+**Updated:** 2026-12-26T13:39:21Z
