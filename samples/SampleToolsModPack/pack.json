@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The half of the sample's data mod that patches the engine's own development tools: one widget of their
+// console, and no line of code. It is the pack a modder edits while the sample runs, so the live edit this
+// goal is about is made in content that ships with the sample (work/m5-mod-dev-mode/goal.md, *Moddability*).
+//
+// It depends on the pack the tools arrive in, which a run reads only in mod-development mode, so a modded run
+// outside that mode loads it not at all: there would be no widget of theirs to patch.
+//
+// Like the look pack of the scene, this folder is itself the pack root, with no inner folder named for a pack:
+// the engine's command line loads every pack folder it finds under an inner pack folder of the samples folder
+// beside itself with the simulation modules alone, and those cannot register a widget def type
+// (work/m4-sample/questions.md, A2 and A6).
+{
+  "id": "sample.tools.mod",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.devtools"],
+  "carriesCode": false
+}

@@ -51,4 +51,24 @@ public class IdleGameFailureTests
             Directory.Delete(empty, recursive: true);
         }
     }
+
+    // A player types the folder of a mod himself. The bug this catches: a line naming a folder with no pack
+    // in it reaching the window and the device, so what a player is told is whatever the renderer said
+    // rather than which folder of his own could not be read.
+    [Test]
+    public void Run_WithAModFolderThatHoldsNoPack_NamesThatFolderAndWritesNothing()
+    {
+        var nowhere = Path.Combine(Path.GetTempPath(), $"economicon-idle-no-mod-{Guid.NewGuid():N}");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var code = Program.Run(["--mod", nowhere], output, error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code, Is.EqualTo(ExitCode.CheckFailed));
+            Assert.That(error.ToString(), Does.Contain(nowhere));
+            Assert.That(output.ToString(), Is.Empty);
+        });
+    }
 }

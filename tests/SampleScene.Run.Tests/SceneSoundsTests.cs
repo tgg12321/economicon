@@ -38,7 +38,7 @@ internal sealed class SceneSoundsTests
     [Test]
     public void PlayTheChime_WithTheScenesOwnPacksAlone_PlaysTheSoundPacksFileAtTheVolumeItsDefAsksFor()
     {
-        using var packs = SampleSceneRun.OpenPacks(modded: false, Content);
+        using var packs = SampleSceneRun.OpenPacks(modded: false, Content, inModDevelopment: false);
         using var sounds = new SceneSounds(packs.Lookup);
         var load = Load(packs, sounds);
 
@@ -56,7 +56,7 @@ internal sealed class SceneSoundsTests
     [Test]
     public void PlayTheChime_WithTheDataModLoaded_PlaysTheModsFileUnderTheScenesOwnIdAtTheBusItTurnedDown()
     {
-        using var packs = SampleSceneRun.OpenPacks(modded: true, Content);
+        using var packs = SampleSceneRun.OpenPacks(modded: true, Content, inModDevelopment: false);
         using var sounds = new SceneSounds(packs.Lookup);
         var load = Load(packs, sounds);
 
@@ -85,10 +85,10 @@ internal sealed class SceneSoundsTests
     [Test]
     public void Play_ForTheSoundOnlyTheDataModAdds_IsPlayedWithTheModAndRefusedWithoutIt()
     {
-        using var modded = SampleSceneRun.OpenPacks(modded: true, Content);
+        using var modded = SampleSceneRun.OpenPacks(modded: true, Content, inModDevelopment: false);
         var withTheMod = new Mixer(SceneSounds.Voices);
         var added = SoundsOf(modded, withTheMod);
-        using var plain = SampleSceneRun.OpenPacks(modded: false, Content);
+        using var plain = SampleSceneRun.OpenPacks(modded: false, Content, inModDevelopment: false);
         var withoutIt = new Mixer(SceneSounds.Voices);
         var nothingAdded = SoundsOf(plain, withoutIt);
 
@@ -118,7 +118,7 @@ internal sealed class SceneSoundsTests
     private static PackSounds SoundsOf(PackSet packs, Mixer mixer)
     {
         var sounds = new PackSounds(packs.Lookup, mixer);
-        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith;
+        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith(inModDevelopment: false);
         var load = ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), sounds.Load);
         Assert.That(load.Ok, Is.True, Faults(load));
@@ -127,7 +127,7 @@ internal sealed class SceneSoundsTests
 
     private static ContentLoad Load(PackSet packs, SceneSounds sounds)
     {
-        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith;
+        var modules = SampleSceneRun.TheModulesItsPacksAreReadWith(inModDevelopment: false);
         return ContentLoad.Of(
             packs, ModuleDefTypes.Of(modules), ModuleRuleValues.Of(modules), sounds.Load);
     }

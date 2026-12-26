@@ -1,0 +1,25 @@
+[
+  // Room for the mod's own panel. The tools' own four fill the strip they sit in side by side, so the mod
+  // narrows the one it sits beside; a patch over one widget of the tools' layout changes that widget alone.
+  { "type": "engine:widget", "id": "economicon.devtools:console-and-tunables",
+    "patch": { "width": { "pixels": 680 } } },
+
+  // The mod's panel, last in the strip and so to the right of the engine's own tools. Everything about it is
+  // written here, in the mod's own pack: nothing the engine ships names this panel or anything in it.
+  { "type": "engine:widget", "id": "testmod.devtools:panel",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 200 }, "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "testmod.devtools:heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "testmod.devtools:panel", "text": "Workshop floor", "styleClass": "heading",
+    "height": { "pixels": 20 } },
+
+  // A widget of the mod's own kind, in the tools' own screen: the kind is registered in code through the
+  // same public registry the engine's kinds go through, and its 'warmest' is a property no engine def type
+  // has a name for, so the entry is written under the def type the mod declares beside the kind.
+  { "type": "testmod:warmth-bar-widget", "id": "testmod.devtools:warmth",
+    "screen": "economicon.devtools:tools", "kind": "testmod:warmth-bar",
+    "holder": "testmod.devtools:panel", "warmest": 20,
+    "width": { "pixels": 160 }, "height": { "pixels": 24 } }
+]

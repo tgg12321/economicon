@@ -19,7 +19,7 @@ public class ContentValidateRestyledToolsPackTests
 
     private const int ContentFaults = 1;
 
-    /// <summary>A restyle that holds: one style of the tools' theme and one widget of their console.</summary>
+    /// <summary>A restyle that holds: one style of the tools' theme and the heading of each of their tools.</summary>
     private const string TheRestyle = "testpack-devtools-restyle-mod";
 
     /// <summary>A restyle whose added widget names a kind nothing registers.</summary>

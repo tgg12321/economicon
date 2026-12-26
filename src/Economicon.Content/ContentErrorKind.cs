@@ -311,4 +311,20 @@ public enum ContentErrorKind
     /// <summary>A widget of a layout names a text no pack of the load words, so the widget would show the
     /// ID itself rather than a line of the game.</summary>
     TextNothingWords = 86,
+
+    /// <summary>The pack's presentation assembly declares no screens, so loading it would draw nothing: a
+    /// mod's presentation code reaches the interface through the screens its assembly declares and through
+    /// nothing else.</summary>
+    AssemblyDeclaresNoScreens = 87,
+
+    /// <summary>A type the assembly declares as its screens cannot be used as such: it does not implement
+    /// the screens interface, or it cannot be made without arguments.</summary>
+    DeclaredScreensUnusable = 88,
+
+    /// <summary>Making the screens a pack's presentation code declares threw, so they reach no game.</summary>
+    ScreensThrewWhenMade = 89,
+
+    /// <summary>The screens a pack brings call themselves by an ID under another pack's name, which would let
+    /// one mod claim the screens of a pack the player never installed.</summary>
+    ScreensIdOutsideItsPack = 90,
 }

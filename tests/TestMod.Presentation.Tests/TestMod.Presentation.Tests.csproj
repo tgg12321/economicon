@@ -35,6 +35,8 @@
     <Compile Include="../Economicon.UI.Tests/Themes.cs" Link="Themes.cs" />
     <Compile Include="../Economicon.UI.Tests/ThemePacks.cs" Link="ThemePacks.cs" />
     <Compile Include="../Economicon.UI.Tests/ThemeModule.cs" Link="ThemeModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenModule.cs" Link="ScreenModule.cs" />
+    <Compile Include="../Economicon.UI.Tests/ScreenDefs.cs" Link="ScreenDefs.cs" />
     <Compile Include="../Economicon.UI.Tests/ThemeDefs.cs" Link="ThemeDefs.cs" />
     <!-- The switch of a look a mod's own kinds are on screen for (WarmthBarTests). -->
     <Compile Include="../Economicon.UI.Tests/SwitchScene.cs" Link="SwitchScene.cs" />

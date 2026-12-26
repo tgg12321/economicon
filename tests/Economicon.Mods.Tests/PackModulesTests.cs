@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using Economicon.Content.Tests;
@@ -261,6 +261,28 @@ public sealed class PackModulesTests
                 modules.Errors[0].Message,
                 Does.Contain("TestMod.NeedsWithdrawn.CounterOnAWithdrawnMember"));
             Assert.That(modules.Errors[0].Message, Does.Contain("Withdrawn"));
+        });
+    }
+
+    // A presentation assembly declares screens, not modules, so the modules of a load a drawing host took come
+    // from its simulation assemblies alone: without this the load would be refused for a presentation assembly
+    // that declares no module, which is every one of them.
+    [Test]
+    public void Of_ALoadAHostThatDrawsTook_BringsTheModulesOfItsSimulationAssembliesAlone()
+    {
+        using var folder = TestFolder.Create();
+        var only = CodePackAt(
+            folder,
+            "testmod",
+            [(Lockstep, PackAssemblyRuns.Simulation), (Presentation, PackAssemblyRuns.Presentation)]);
+
+        using var packs = PackSet.Open([only]);
+        var modules = PackModules.Of(LoadedCode.Of(packs, draws: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(modules.Ok, Is.True, Faults(modules));
+            Assert.That(modules.Modules.Select(module => module.Id), Is.EqualTo(LockstepModules));
         });
     }
 

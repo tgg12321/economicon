@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.HotReload;
 using Economicon.Persistence;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
@@ -98,7 +99,7 @@ internal sealed partial class ScenarioRun
             var claims = ScenarioAssertions.Over(scenario, world);
             var watching = RunWatches.Over(world, log, watches ?? [], watchesFrom, scenario.Settings.PageSize);
             var reloading = watchesPacks
-                ? RunReloads.Over(world, log, scenario.Packs, modules, scenario.Settings.PageSize)
+                ? PackReloads.Over(world, log, scenario.Packs, modules, scenario.Settings.PageSize)
                 : null;
             var scripted = ScriptedCommands.Over(scenario, world);
             var played = ThePlayedWorldOf(builder, world, modules, fingerprint, folder, scenario.Slots);

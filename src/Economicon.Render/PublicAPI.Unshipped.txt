@@ -416,3 +416,5 @@ Economicon.Render.Renderer.DrawLine(Economicon.Render.RenderPass pass, System.Re
 Economicon.Render.RendererSettings.LineSegmentsPerFrame.get -> int
 Economicon.Render.RendererSettings.LineSegmentsPerFrame.init -> void
 const Economicon.Render.RendererSettings.DefaultLineSegmentsPerFrame = 65536 -> int
+Economicon.Render.PassReport.CpuTimeToRecord.get -> System.TimeSpan
+Economicon.Render.PassReport.CpuTimeToRecord.init -> void

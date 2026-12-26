@@ -6,6 +6,7 @@ using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Host;
+using Economicon.Mods;
 using Economicon.Net;
 using Economicon.Persistence;
 using Economicon.Platform;
@@ -99,6 +100,11 @@ internal sealed class IdleGameRun : IDisposable
     private readonly string _contentRoot;
     private readonly TimeAway _away;
     private readonly string? _loadRefused;
+
+    // The screens the run's packs brought, which take the newest publication of their own once a frame.
+    // Empty for a run with no pack of its own loaded, which is every run of the game alone.
+    private readonly ImmutableArray<IPackScreens> _fromThePacks;
+
     private readonly DateTimeOffset? _savedAt;
 
     // Null where the run started a new game or the save it carried on had missed no tick at all.
@@ -127,7 +133,7 @@ internal sealed class IdleGameRun : IDisposable
         JsonLinesLog log, MetricSampler metrics, PackSet packs, GameHost host, WorkshopsView workshops,
         GameScreens screens, ScreenLoadingThread loading, GameReadings readings, PriceHistory prices,
         SaveSlots slots, SavedGames saves, PlayerChoices choices, SettingsFile settings, string contentRoot,
-        IdleGameArguments arguments, CarriedOn carriedOn)
+        IdleGameArguments arguments, CarriedOn carriedOn, ImmutableArray<IPackScreens> fromThePacks)
     {
         _log = log;
         _metrics = metrics;
@@ -144,6 +150,7 @@ internal sealed class IdleGameRun : IDisposable
         _settings = settings;
         _contentRoot = contentRoot;
         this.Arguments = arguments;
+        _fromThePacks = fromThePacks;
         (_away, _loadRefused, _savedAt, _catchingUp) = carriedOn;
 
         // Here and not beside the other presses (WhatAPressAsksFor), which are wired before a run exists: a
@@ -210,7 +217,8 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>
     /// Whether the run has played what it was asked for: its world has reached <paramref name="ticks"/>, a
-    /// frame has drawn every workshop the game published, each on its own patch of yard, and the screen over
+    /// frame has drawn every workshop the game published at that tick or a later one - the world ticks on
+    /// while a slow frame is still drawing an earlier one - each on its own patch of yard, and the screen over
     /// them has been drawn in its own look with every glyph its words asked for. Reaching the tick is not
     /// enough, because the picture, the yard's geometry and the screen's glyphs all arrive in the background
     /// and no frame waits for them (design section 4.2): a run that stopped on the tick alone would report a
@@ -220,7 +228,8 @@ internal sealed class IdleGameRun : IDisposable
     /// </summary>
     public bool HasPlayed(long ticks) =>
         _host.Tick >= ticks
-        && _workshops.ShownTick is >= FirstPublishedTick
+        && _workshops.ShownTick is { } shown
+        && shown >= Math.Max(ticks, FirstPublishedTick)
         && _workshops.Ready
         && _sprites == _workshops.Drawn
         && _patches == _workshops.Drawn
@@ -248,21 +257,21 @@ internal sealed class IdleGameRun : IDisposable
         // give way to the keys the player moved them onto.
         var (choices, settings) = ThePlayersChoices(log, arguments);
 
-        var packs = OpenThePacks(contentRoot);
+        var packs = OpenThePacks(contentRoot, arguments.Mods);
         var host = TheHost(log, packs, arguments, choices);
-        var (defs, rules, materials, look, fingerprint) = TheContent(packs, log, host.Bindings);
+        var content = TheContent(packs, log, host.Bindings);
 
         // The look is read here, on the thread that opened the packs, and the view is handed the table it
         // resolves a material from: reading packs is heavy one-off work and never belongs on the thread that
         // draws (design section 4.2).
         var workshops = new WorkshopsView(
-            MostWorkshops, PublicationHandover<long>.MinimumBufferCount, materials);
+            MostWorkshops, PublicationHandover<long>.MinimumBufferCount, content.Materials);
 
         // Before the world: a line that named a screen no pack declares is refused here, before a simulation
         // has been started for a run that can show nothing.
-        var screen = TheScreenAskedFor(look, arguments.Screen, packs, metrics, log, host, settings);
+        var screen = TheScreenAskedFor(content.Look, arguments.Screen, packs, metrics, log, host, settings);
 
-        var readings = TheReadings(defs);
+        var readings = TheReadings(content.Defs);
         var prices = new PriceHistory();
         prices.Follow(readings);
 
@@ -272,7 +281,7 @@ internal sealed class IdleGameRun : IDisposable
 
         var slots = new SaveSlots(arguments.Saves ?? SaveSlots.DefaultFolder);
         var (saves, carriedOn) = StartTheSimulation(
-            log, metrics, defs, rules, host, workshops, readings, slots, fingerprint, arguments);
+            log, metrics, content, host, workshops, readings, slots, arguments);
 
         WhatAPressAsksFor(host, readings, prices, saves!, arguments);
 
@@ -281,11 +290,12 @@ internal sealed class IdleGameRun : IDisposable
         // of their own.
         readings.ChangesSettingsWith(choices, host.Bindings);
 
-        var screens = TheScreensOf(look, readings, screen, host);
+        var screens = TheScreensOf(
+            content, readings, screen, host, TheLanguageChosen(content.Look, choices));
         var loading = new ScreenLoadingThread(() => screens.SendGlyphsToTheGpu());
         return new IdleGameRun(
             log, metrics, packs, host, workshops, screens, loading, readings, prices, slots, saves!, choices,
-            settings, TheContentRootUnder(contentRoot), arguments, carriedOn);
+            settings, TheContentRootUnder(contentRoot), arguments, carriedOn, content.Screens);
     }
 
     /// <summary>
@@ -309,6 +319,15 @@ internal sealed class IdleGameRun : IDisposable
         // the frame below is drawn while the game catches up rather than after it.
         _catchingUp?.CarryOn();
         this.ShowHowFarTheCatchUpHasGot();
+
+        // Before the frame draws, as the game's own views take theirs inside it: a screen of a pack shows
+        // the numbers of the newest publication its own simulation side handed over. Allocates nothing, and
+        // a run with no pack of its own loaded reads one length and leaves.
+        foreach (var brought in _fromThePacks)
+        {
+            brought.TakeTheNewest();
+        }
+
         var drawn = _host.NextFrame(Background);
         this.Frames++;
 
@@ -462,23 +481,30 @@ internal sealed class IdleGameRun : IDisposable
             Away());
 
     // The world the game plays in, built on the thread that owns it.
+    // The language the player chose, over the languages the packs brought: a pack that adds one adds an
+    // option here, and a choice of a language this run's packs do not hold is kept for a run that does hold
+    // it (TextLibrary.UseTheLanguageSetting). It is declared after the content load, and so after the
+    // player's file was read, because its options are the languages that load brought.
+    private static string TheLanguageChosen(ScreenLook look, PlayerChoices choices) =>
+        look.Texts.UseTheLanguageSetting(choices.Settings).Chosen;
+
     // The screen the run opens on, built out of the pack before the first frame and on the thread that read
     // the packs: building one reads the loaded defs and never belongs on the thread that draws (design
     // section 4.2). The look it is drawn in is put on with it, so the first frame styles and words it.
     private static GameScreens TheScreensOf(
-        ScreenLook look, GameReadings readings, NamespacedId screen, GameHost host)
+        GameContent content, GameReadings readings, NamespacedId screen, GameHost host, string language)
     {
-        var screens = new GameScreens(look, readings);
+        var look = content.Look;
+        var screens = new GameScreens(look, readings, content.ScreenBindings);
         screens.Show(screen);
         screens.Open(host);
-        look.Switching.Begin(look.Content.Switching(GameScreens.Dusk, GameScreens.Language), UiScale.One);
+        look.Switching.Begin(look.Content.Switching(GameScreens.Dusk, language), UiScale.One);
         return screens;
     }
 
     private static World TheWorld(
-        JsonLinesLog log, MetricSampler metrics, DefDatabase defs, CompiledRules rules, JobScheduler jobs,
-        int seed) =>
-        new WorldBuilder([new IdleModule()])
+        JsonLinesLog log, MetricSampler metrics, GameContent content, JobScheduler jobs, int seed) =>
+        new WorldBuilder(content.Modules)
         {
             // A line names a seed as a whole number; the world takes the whole range, of which that is part.
             Seed = new WorldSeed((ulong)seed),
@@ -487,8 +513,8 @@ internal sealed class IdleGameRun : IDisposable
             Metrics = metrics,
             Jobs = jobs,
             Profiler = new Profiler(TimeProvider.System, ProfilerZones),
-            Defs = defs,
-            Rules = rules,
+            Defs = content.Defs,
+            Rules = content.Rules,
             ChunkSize = ChunkSize,
             MaximumLiveEntityIds = MostWorkshops,
             TimedTickCapacity = TimedTicks,
@@ -505,14 +531,25 @@ internal sealed class IdleGameRun : IDisposable
             SlotCount = 1,
             TurnDelay = 1,
 
-            // Every command a player of this game gives. They are declared here, where the session is built,
-            // because a session carries only the command types it was built with.
-            CommandTypes =
-            [
-                IdleModule.Sell, IdleModule.SwitchAutoSell, IdleModule.BuyWorkshop, IdleModule.BuyUpgrade,
-                IdleModule.Restart,
-            ],
+            // Every command type the world's own modules registered, the game's and whatever its packs'
+            // code brought. Read off the world rather than written out here, because a session carries only
+            // the command types it was built with: a list of the game's own would leave a mod's own order
+            // refused by the session that was supposed to carry it.
+            CommandTypes = TheCommandTypesOf(world),
         }.Build();
+    }
+
+    // The command types a world's modules registered, as a session is handed them and as a command log's
+    // header names them.
+    private static NamespacedId[] TheCommandTypesOf(World world)
+    {
+        var types = new NamespacedId[world.CommandTypeCount];
+        for (var order = 0; order < types.Length; order++)
+        {
+            types[order] = world.GetCommandType(order);
+        }
+
+        return types;
     }
 
     public void Dispose()
@@ -584,7 +621,7 @@ internal sealed class IdleGameRun : IDisposable
 
     // What a screen shows and what a price chart plots, sized from the content that was just read: a pack
     // that brings a good, a kind of workshop or an upgrade of its own is shown like any other.
-    private static GameReadings TheReadings(DefDatabase defs) =>
+    internal static GameReadings TheReadings(DefDatabase defs) =>
         new(PublicationHandover<long>.MinimumBufferCount,
             defs.AllOf<GoodDef>().Length,
             defs.AllOf<WorkshopKindDef>().Length,
@@ -693,7 +730,7 @@ internal sealed class IdleGameRun : IDisposable
     // material nor a screen def type (samples/IdleGameLook/pack.json,
     // samples/IdleGameScreens/pack.json). The engine's navigation keys come first, under everything, so the
     // game's own keys and a player's rebinding both land over them.
-    private static PackSet OpenThePacks(string contentRoot)
+    internal static PackSet OpenThePacks(string contentRoot, ImmutableArray<string> mods)
     {
         ImmutableArray<string> roots =
         [
@@ -702,6 +739,10 @@ internal sealed class IdleGameRun : IDisposable
             TheLookRootUnder(contentRoot),
             TheScreensRootUnder(contentRoot),
             TheKeysRootUnder(contentRoot),
+
+            // After the game's own, because a pack that patches another loads after it. Which folders these
+            // are is the line's to say and the game knows nothing of them: they are packs like any other.
+            .. mods,
         ];
         var packs = PackSet.Open(roots);
         if (packs.Ok)
@@ -718,19 +759,67 @@ internal sealed class IdleGameRun : IDisposable
     // Everything the packs say, read once on the thread that opened them: the defs and rules the world is
     // built from, the material defs a frame draws the yard with, and the fingerprint of the lot, which is
     // what a save of this game records so a load can say what it was saved with and what it needs.
-    private static (DefDatabase Defs, CompiledRules Rules, PackMaterials Materials, ScreenLook Look,
-        ContentFingerprint Fingerprint) TheContent(PackSet packs, JsonLinesLog log, InputBindings bindings)
+    internal static GameContent TheContent(PackSet packs, JsonLinesLog log, InputBindings bindings)
     {
+        // Both halves of whatever code the packs carry, because this run draws: the modules a mod adds to the
+        // world and the screens it adds to the interface come out of one load, in one resolved order, so the
+        // same packs bring the same code in the same order on every machine.
+        var code = TheCodeThePacksCarry(packs);
+        var brought = ThatCodesModules(code);
+        var broughtScreens = ThatCodesScreens(code);
         IModule[] modules =
-            [new IdleModule(), new IdleLookModule(), new IdleScreensModule(), new IdleKeysModule()];
+        [
+            new IdleModule(), new IdleLookModule(), new IdleScreensModule(), new IdleKeysModule(),
+
+            // After the game's own, so a mod's module registers over a world the game's module has already
+            // put the goods, the workshops and the coins into.
+            .. brought,
+        ];
         var defTypes = ModuleDefTypes.Of(modules);
         var materials = new PackMaterials();
         var themes = new ThemeLibrary();
         var texts = new TextLibrary(log.CreateLogger("engine:text"));
-        var screens = new ScreenLibrary(new WidgetTypes(), TheViewModelsTheScreensRead());
+        var screens = new ScreenLibrary(new WidgetTypes(), TheViewModelsTheScreensRead(broughtScreens));
 
-        // The look and the wording stages run before the screens', because a layout names the style classes
-        // and the texts they declare and the screens' own stage checks a name against them.
+        var content = TheLoadOf(packs, defTypes, modules, materials, bindings, themes, texts, screens);
+        return new GameContent
+        {
+            Defs = content.Database!,
+            Rules = content.Rules,
+            Materials = materials,
+            Look = TheLookOfTheScreens(packs, log, themes, texts, screens),
+
+            // Taken here, while the pack set is still open: the fingerprint is of the load, the packs and
+            // whatever code they carry together, so a save of this game names its packs, their versions and
+            // the assemblies it needs (docs/formats/save-file.md, *A save says what it needs*).
+            Fingerprint = ContentFingerprint.Of(
+                content,
+                packs,
+                defTypes,
+                [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))],
+                code.Fingerprinted),
+
+            // The game's own module and the packs' own, which is what the world is built from. The other
+            // three of the load bring def types and no state, so no world is built with them.
+            Modules = [new IdleModule(), .. brought],
+            Screens = broughtScreens,
+            ScreenBindings = [.. broughtScreens.Select(screens => TheViewAndItsBindings(screens, texts))],
+        };
+    }
+
+    // Everything the packs' files say, read in one load. The look and the wording stages run before the
+    // screens', because a layout names the style classes and the texts they declare and the screens' own
+    // stage checks a name against them.
+    private static ContentLoad TheLoadOf(
+        PackSet packs,
+        DefTypeRegistry defTypes,
+        IModule[] modules,
+        PackMaterials materials,
+        InputBindings bindings,
+        ThemeLibrary themes,
+        TextLibrary texts,
+        ScreenLibrary screens)
+    {
         var content = ContentLoad.Of(
             packs,
             defTypes,
@@ -740,37 +829,83 @@ internal sealed class IdleGameRun : IDisposable
             themes.Load,
             texts.Load,
             screens.Load);
-        if (!content.Ok)
+        if (content.Ok)
         {
-            throw new InvalidOperationException(
-                "The idle game's content could not be read: "
-                + string.Join("; ", content.Errors.Select(error => error.Message)));
+            return content;
         }
 
-        // Taken here, while the pack set is still open: the fingerprint is of the load and the packs
-        // together, and the packs bring no code of their own, so a save of this game names its packs and
-        // their versions (docs/formats/save-file.md, *A save says what it needs*).
-        var fingerprint = ContentFingerprint.Of(
-            content,
-            packs,
-            defTypes,
-            [.. modules.Select(module => new FingerprintedModule(module.Id, module.Version))],
-            []);
-        return (
-            content.Database!,
-            content.Rules,
-            materials,
-            TheLookOfTheScreens(packs, log, themes, texts, screens),
-            fingerprint);
+        throw new InvalidOperationException(
+            "The idle game's content could not be read: "
+            + string.Join("; ", content.Errors.Select(error => error.Message)));
+    }
+
+    // One pack's screens as the game's own screens take them: the view model they read, and bindings of it
+    // made afresh for each opening. The view is read off a set of bindings made here and thrown away, which
+    // is the pack's own word for what its screens read; a pack is asked rather than its manifest believed,
+    // exactly as the loader asks a module for its own ID.
+    private static ScreensOfAPack TheViewAndItsBindings(IPackScreens screens, TextLibrary texts) =>
+        new(screens.Bindings(texts).View, () => screens.Bindings(texts));
+
+    // Both halves of the code the packs carry, loaded because this run draws: a headless run of the same
+    // packs opens the simulation half alone and says why it opened no other (LoadedCode.Of).
+    private static LoadedCode TheCodeThePacksCarry(PackSet packs)
+    {
+        var code = LoadedCode.Of(packs, draws: true);
+        if (code.Ok)
+        {
+            return code;
+        }
+
+        throw new InvalidOperationException(
+            "The code the idle game's packs carry could not be loaded: "
+            + string.Join("; ", code.Errors.Select(error => error.Message)));
+    }
+
+    // The modules that code brings, made once: the same instances register the def types, the rule values,
+    // the world's own stores and systems and the fingerprint, so nothing of a mod is made twice.
+    private static ImmutableArray<IModule> ThatCodesModules(LoadedCode code)
+    {
+        var brought = PackModules.Of(code);
+        if (!brought.Ok)
+        {
+            throw new InvalidOperationException(
+                "The modules the idle game's packs bring could not be read: "
+                + string.Join("; ", brought.Errors.Select(error => error.Message)));
+        }
+
+        return [.. brought.Modules.Select(module => module.New())];
+    }
+
+    // The screens that code brings, made once, in the packs' own load order.
+    private static ImmutableArray<IPackScreens> ThatCodesScreens(LoadedCode code)
+    {
+        var brought = PackScreens.Of(code);
+        if (!brought.Ok)
+        {
+            throw new InvalidOperationException(
+                "The screens the idle game's packs bring could not be read: "
+                + string.Join("; ", brought.Errors.Select(error => error.Message)));
+        }
+
+        return brought.Screens;
     }
 
     // The view models the screens' layouts may name, which is the one this game has. A screen's view and
     // every binding of its widgets is checked against these when the layout loads, so a name the view model
     // has not is a fault of the pack rather than a widget that opens showing nothing.
-    private static ViewModelTypes TheViewModelsTheScreensRead()
+    private static ViewModelTypes TheViewModelsTheScreensRead(ImmutableArray<IPackScreens> fromThePacks)
     {
         var views = new ViewModelTypes();
         views.Register(new NamespacedId("idle.screens:screens"), ViewModelType.Of<GameReadings>(GameScreens.View));
+
+        // Through the same call, so a mod's layout file reaches a mod's data the way the game's layout
+        // reaches the game's: a screen naming a view model nothing registered is a fault of the pack either
+        // way. Before the content load, which is what checks the layouts against this registry.
+        foreach (var brought in fromThePacks)
+        {
+            brought.Register(views);
+        }
+
         return views;
     }
 
@@ -866,13 +1001,11 @@ internal sealed class IdleGameRun : IDisposable
     private static (SavedGames Saves, CarriedOn CarriedOn) StartTheSimulation(
         JsonLinesLog log,
         MetricSampler metrics,
-        DefDatabase defs,
-        CompiledRules rules,
+        GameContent content,
         GameHost host,
         WorkshopsView workshops,
         GameReadings readings,
         SaveSlots slots,
-        ContentFingerprint fingerprint,
         IdleGameArguments arguments)
     {
         var savedAt = arguments.LoadSlot is { } loading ? slots.Listed(loading).WrittenAt : null;
@@ -887,7 +1020,7 @@ internal sealed class IdleGameRun : IDisposable
             OrderCapacity,
             OrderPayloadBytes,
             jobs => TheGame(
-                log, metrics, defs, rules, jobs, host, workshops, readings, slots, fingerprint, arguments,
+                log, metrics, content, jobs, host, workshops, readings, slots, arguments,
                 out saves, out refused));
 
         // The rate this game plays at, named here rather than left to whatever the host schedules by
@@ -908,19 +1041,17 @@ internal sealed class IdleGameRun : IDisposable
     private static SessionPort TheGame(
         JsonLinesLog log,
         MetricSampler metrics,
-        DefDatabase defs,
-        CompiledRules rules,
+        GameContent content,
         JobScheduler jobs,
         GameHost host,
         WorkshopsView workshops,
         GameReadings readings,
         SaveSlots slots,
-        ContentFingerprint fingerprint,
         IdleGameArguments arguments,
         out SavedGames saves,
         out string? refused)
     {
-        var world = TheWorld(log, metrics, defs, rules, jobs, arguments.Seed);
+        var world = TheWorld(log, metrics, content, jobs, arguments.Seed);
 
         // Before the views and before anything is published: a save restores the stores whole, so a view
         // subscribed first would publish the new game the save is about to replace. A slot that is refused
@@ -933,6 +1064,15 @@ internal sealed class IdleGameRun : IDisposable
         // first publish, and the view reads the buffers it is handed and never the world itself.
         workshops.Open(host, world);
         readings.Open(host, world);
+
+        // And a mod's own screens to a mod's own publications, through the same call on the same thread and
+        // for the same reason: a screen of a pack reads the buffers the simulation handed it and never the
+        // world itself.
+        foreach (var brought in content.Screens)
+        {
+            brought.Subscribe(world);
+        }
+
         var session = TheSession(world);
 
         // The session the save was taken in, given back to this one: a world restored without it would be a
@@ -945,7 +1085,7 @@ internal sealed class IdleGameRun : IDisposable
         // Here too, and not above: the first copy of the world is taken on the thread that owns it, between
         // two ticks, which is the only place a snapshot may be taken at all.
         saves = new SavedGames(
-            world, session, slots, fingerprint, TimeProvider.System,
+            world, session, slots, content.Fingerprint, TimeProvider.System,
             TimeSpan.FromSeconds(arguments.AutosaveSeconds));
 
         // The save is taken through the hook the host runs on the simulation thread after every tick that

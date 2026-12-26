@@ -48,6 +48,29 @@ public class ToolsWithTheRealPointerTests
         });
     }
 
+    // The layout file saved while the tools are open is another tree on view, and the keyboard and the pointer
+    // have to follow it there: input still going to the tree before it would leave the tools dead to a person
+    // from the first edit on.
+    [Test]
+    public void Run_ALineTypedAndClickedWithTheRealPointerAfterTheLayoutWasReadAgain_ShowsTheLineAndItsAnswer()
+    {
+        using var game = TheToolsOpen();
+        game.TheLayoutIsReadAgain();
+
+        game.ClickOn(ConsoleEntry);
+        game.Type(ConsoleOfKnownLines.TheLineItRuns);
+        game.ClickOn(ConsoleRun);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                game.WhatIsShownIn(Transcript),
+                Is.EqualTo(
+                    "> " + ConsoleOfKnownLines.TheLineItRuns + "\n" + ConsoleOfKnownLines.TheAnswerItGives));
+            Assert.That(game.Console.LinesRun, Is.EqualTo(1));
+        });
+    }
+
     [Test]
     public void Set_ATunableAndValueTypedAndTheButtonClickedWithTheRealPointer_ChangesItToWhatWasTyped()
     {

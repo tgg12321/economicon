@@ -31,6 +31,18 @@ public static class Tunables
     /// </summary>
     public const string CommandType = "engine:set-tunable";
 
+    /// <summary>
+    /// The engine's own inspector view: every tunable of the world, each with what it is set to and the
+    /// range it was registered with. The store holds the values alone, so this is where their names,
+    /// their types and their bounds are read together (work/m5-inspector-profiler/goal.md,
+    /// <i>World inspector</i>). A world whose packs registered no tunable has no such view, as it has no
+    /// store of them.
+    /// </summary>
+    public const string View = "engine:tunables";
+
+    /// <summary>What the engine's tunables view is called where a reader chooses between views.</summary>
+    public const string ViewTitle = "Tunables, with what each is set to";
+
     /// <summary>Why a set is refused: no module of the world registered a tunable with that key.</summary>
     public const string NoSuchTunable = "engine:no-such-tunable";
 

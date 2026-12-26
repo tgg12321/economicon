@@ -6,13 +6,34 @@
   { "type": "engine:view", "id": "economicon.devtools:tools-view",
     "shows": [
       { "name": "state", "holds": "text" },
+      { "name": "fault", "holds": "text" },
+      { "name": "kept", "holds": "text" },
       { "name": "tunables", "holds": "text" },
-      { "name": "answer", "holds": "text" }
+      { "name": "answer", "holds": "text" },
+      { "name": "inspector-state", "holds": "text" },
+      { "name": "inspector-page", "holds": "text" },
+      { "name": "inspector-stores", "holds": "text" },
+      { "name": "inspector-rows", "holds": "text" },
+      { "name": "inspector-entity", "holds": "text" },
+      { "name": "inspector-def", "holds": "text" },
+      { "name": "inspector-metrics", "holds": "text" },
+      { "name": "inspector-views", "holds": "text" },
+      { "name": "inspector-view-rows", "holds": "text" },
+      { "name": "plots", "holds": "text" },
+      { "name": "plots-answer", "holds": "text" },
+      { "name": "profiler-state", "holds": "text" },
+      { "name": "profiler-page", "holds": "text" },
+      { "name": "profiler-systems", "holds": "text" },
+      { "name": "profiler-hitch-state", "holds": "text" },
+      { "name": "profiler-hitches", "holds": "text" }
     ],
     "gives": [
       "pause", "resume", "step",
       "speed-1", "speed-2", "speed-3", "speed-4", "speed-5",
-      "run", "set"
+      "run", "set",
+      "inspect", "inspect-ids", "inspect-metrics", "inspect-views", "page-forward", "page-back",
+      "add-plot", "remove-plot",
+      "profile", "profile-back", "profile-forward"
     ] },
 
   // One screen for all three tools, so they open as one view over the running screen and close again in one
@@ -27,14 +48,53 @@
   // order they were declared, and the order the tools are read in belongs in one place.
   { "type": "engine:widget", "id": "economicon.devtools:panel",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
-    "width": { "pixels": 900 }, "height": { "pixels": 700 } },
+    "width": { "pixels": 2540 }, "height": { "pixels": 760 } },
+
+  // What a reload of the packs refused, with its pack, file and line, at the top of the panel where a modder
+  // who has just saved is looking. Empty while nothing is wrong. It is a widget like any other, so a pack
+  // may move it, restyle it or give it a class of its own (work/m5-mod-dev-mode/goal.md, "A mistake is safe").
+  { "type": "engine:widget", "id": "economicon.devtools:reload-fault",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:panel", "binding": "fault",
+    "height": { "pixels": 24 } },
+  // And why the world is still running on the numbers it had, where the engine itself will not make a reload
+  // the saved files loaded cleanly for: its own words, under the strip that names a file's own mistake, so a
+  // modder reads what is wrong with the file and what is wrong for this running world in two places of their
+  // own (work/m5-mod-dev-mode/goal.md, "Game values reload").
+  { "type": "engine:widget", "id": "economicon.devtools:reload-kept",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:panel", "binding": "kept",
+    "height": { "pixels": 24 } },
   { "type": "engine:widget", "id": "economicon.devtools:time",
     "screen": "economicon.devtools:tools", "kind": "engine:row",
     "holder": "economicon.devtools:panel", "height": { "pixels": 32 } },
+
+  // The tools below the time strip, side by side rather than one under the other: every one of them is open
+  // at once and a window of the height a game runs at shows all of them, which a column of four tools would
+  // outgrow (work/m5-inspector-profiler/progress.md, T4).
+  { "type": "engine:widget", "id": "economicon.devtools:tools-below-the-time",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:panel", "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-and-tunables",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 880 }, "height": { "pixels": 680 } },
   { "type": "engine:widget", "id": "economicon.devtools:tunables",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
-    "holder": "economicon.devtools:panel", "height": { "pixels": 280 } },
+    "holder": "economicon.devtools:console-and-tunables", "height": { "pixels": 280 } },
   { "type": "engine:widget", "id": "economicon.devtools:console",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
-    "holder": "economicon.devtools:panel", "height": { "pixels": 380 } }
+    "holder": "economicon.devtools:console-and-tunables", "height": { "pixels": 380 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 600 }, "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "economicon.devtools:plots",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 620 }, "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 420 }, "height": { "pixels": 680 } }
 ]

@@ -55,7 +55,8 @@ public static class PresentationSwitchJson
     };
 
     // Null before the first switch finished, which is what a game that has loaded nothing yet looks like.
-    private static void WriteTheSetInUse(Utf8JsonWriter writer, PresentationSet? set)
+    // Internal, because a reload's own report names the same set under the same key (PresentationReloadJson).
+    internal static void WriteTheSetInUse(Utf8JsonWriter writer, PresentationSet? set)
     {
         if (set is null)
         {

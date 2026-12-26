@@ -245,6 +245,22 @@ jobs:
           -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Into "$env:RUNNER_TEMP/sample-control"
           -RunFolder "$env:RUNNER_TEMP/sample-control-runs/modded"
+      # A data mod's layout file saved over while that same sample runs, with the engine's development tools
+      # open and its packs read out of a copy of them (.github/sample-reload.ps1): the heading the mod patches
+      # is read over the control API before and after each save, a mistake saved into the file has to be
+      # reported against that mod's own pack, file and line, and the file saved fixed has to clear it. This is
+      # the live edit on every machine the sample draws on, including macOS, where the suite's own case cannot
+      # run at all: a device is made on the main thread there, and a test owns neither.
+      - name: Edit a data mod's layout while the sample runs
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-reload.ps1
+          -Sample dotnet -Assembly samples/SampleScene.Run/bin/Release/net10.0/SampleScene.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Into "$env:RUNNER_TEMP/sample-reload"
+          -RunFolder "$env:RUNNER_TEMP/sample-reload-runs/modded"
       # Both pictures a client took of the held frame against this machine's one committed reference for that
       # variant: the window frame and the scene's own view, which are the two capture modes. A reference is
       # never named by a step and never written, so a changed picture is a red step here and a reference
@@ -356,6 +372,16 @@ jobs:
         with:
           name: idle-${{ matrix.trail }}
           path: ${{ runner.temp }}/idle-control/idle-${{ matrix.trail }}-*
+          if-no-files-found: error
+
+      # What the live edit left: the report the run printed, every request with the reply it got, and both
+      # streams. Uploaded after a failed edit too, which is where the saves that never arrived are read.
+      - name: Upload the live edit of the data mod
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sample-${{ matrix.trail }}-reload
+          path: ${{ runner.temp }}/sample-reload/sample-${{ matrix.trail }}-reload.*
           if-no-files-found: error
 
   # The tests that the check job leaves out on Windows and Linux, in two parts (.github/ci-machines.ps1).
@@ -855,6 +881,23 @@ jobs:
           pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-capture.ps1"
           -Sample "$RUNNER_TEMP/sample-aot/SampleScene.Run"
           -Variant modded -Build aot -Into "$RUNNER_TEMP/sample-captures"
+      # The switch in the build games ship as: the published binary draws the development tools over the scene
+      # when the launch option turns mod-development mode on, and the captures above show the same binary
+      # drawing the scene alone without it (work/m5-mod-dev-mode/goal.md, *Done when*, "The switch"). Trimming
+      # could leave the tools' screens reachable only from code it dropped, which no managed build would show.
+      - name: The published binary draws the tools in mod-development mode
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        working-directory: ${{ runner.temp }}/sample-aot
+        run: |
+          mkdir -p "$RUNNER_TEMP/mod-development-capture"
+          "$RUNNER_TEMP/sample-aot/SampleScene.Run" \
+            --capture "$RUNNER_TEMP/mod-development-capture/scene.png" \
+            --size 1024x768 --tick 5 --mod-development --open-the-tools \
+            > "$RUNNER_TEMP/mod-development.json"
+          cat "$RUNNER_TEMP/mod-development.json"
+          jq -e '.developmentTools and .toolsQuadsDrawn > 0 and .toolsGlyphsDrawn > 0 and .steadyFrameBytes == 0' \
+            "$RUNNER_TEMP/mod-development.json"
       # Each native picture against this machine's own committed reference, through the helper the check job
       # uses: the build games ship as is held to the same stored bytes as every other build on this system.
       - name: Compare the native base capture with its reference
@@ -1101,10 +1144,44 @@ jobs:
           ./.github/release-numbers.ps1
           -Folder "$env:RUNNER_TEMP/release-numbers" -Expected ${{ needs.machines.outputs.builds }}
 
+  # The idle game's two sample mods run together, on every machine of the run: the data mod and the C# mod
+  # over the game's pack, from the scenario the C# mod ships beside it. A job of its own because the C# mod is
+  # built the way a modder builds it - the committed folder copied out and the engine restored from a feed
+  # this checkout's packages make - which is a pack of the solution and a restore no other job needs
+  # (work/m7-idle-mods/goal.md, *Done when*, "Together"). What it writes is compared byte for byte by the
+  # comparing job below.
+  idle-mods:
+    needs: machines
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.check) }}
+    runs-on: ${{ matrix.os }}
+    # The limit only stops a run that hangs: the pack builds the solution from cold and the restore reaches
+    # nuget.org for the packages the engine itself depends on.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build econ for the run
+        shell: pwsh
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      - name: Run the idle game with both mods and write what it printed
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/idle-mods-trail.ps1
+          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Work "$env:RUNNER_TEMP/idle-mods" -Out "$env:RUNNER_TEMP/idlemods-${{ matrix.trail }}.txt"
+      - name: Upload what both mods printed
+        uses: actions/upload-artifact@v7
+        with:
+          name: idlemods-${{ matrix.trail }}
+          path: ${{ runner.temp }}/idlemods-${{ matrix.trail }}.txt
+          if-no-files-found: error
+
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.
   compare-trails:
-    needs: [machines, check, native-aot]
+    needs: [machines, check, native-aot, idle-mods]
     # Not a skip, and no step of it is allowed to fail: when a producing job fails, this job still runs and
     # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
     if: ${{ !cancelled() }}
@@ -1169,3 +1246,22 @@ jobs:
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/codefingerprints" -Expected ${{ needs.machines.outputs.codetrails }}
           -Reference "codefingerprint-linux-x64.txt" -Required "testmods:code-pack"
+      # What the idle game printed with both of its sample mods on, the same way: one file a machine, holding
+      # the hash of every checkpoint the run took and what each of the scenario's claims found. The count is
+      # the machines' own, as the code pack's is - the native build runs no mod code and writes no file here.
+      # -Required names the trail's own line: files that never had a line appended compare equal, so without
+      # it the job would be green having said nothing about the run with both mods in it.
+      - name: Download what both mods printed on every machine
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/idlemods
+          pattern: idlemods-*
+          merge-multiple: true
+      - name: What the idle game printed with both mods is the same bytes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/idlemods" -Expected ${{ needs.machines.outputs.codetrails }}
+          -Reference "idlemods-linux-x64.txt" -Required "idle:both-mods"

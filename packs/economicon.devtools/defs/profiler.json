@@ -1,0 +1,78 @@
+[
+  // The profiler: the world's systems under the module that brought each, with what their ticks cost, and
+  // the passes of the frame being drawn with what each cost the frame thread. The systems are an answer the
+  // running game wrote at a tick boundary, which is the one way a game or a mod reads a running world's state
+  // (work/m5-inspector-profiler/goal.md, Never from live state); the frame's passes are of the frame itself
+  // and are there on every frame with nothing switched on.
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "text": "Profiler", "styleClass": "heading",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-state",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "binding": "profiler-state",
+    "height": { "pixels": 20 } },
+
+  // The clicks that ask the run for its systems and walk the pages of them, as the inspector's do: a world
+  // of hundreds of systems is read a page at a time and never all at once.
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-buttons",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:profiler", "height": { "pixels": 28 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-systems-button",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:profiler-buttons", "text": "Systems", "command": "profile",
+    "width": { "pixels": 100 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-back",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:profiler-buttons", "text": "Back", "command": "profile-back",
+    "width": { "pixels": 72 }, "height": { "pixels": 24 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-forward",
+    "screen": "economicon.devtools:tools", "kind": "engine:button",
+    "holder": "economicon.devtools:profiler-buttons", "text": "Forward", "command": "profile-forward",
+    "width": { "pixels": 92 }, "height": { "pixels": 24 } },
+
+  // Which part of the systems listing is on show, which is also where a refused asking says why.
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-page",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "binding": "profiler-page",
+    "height": { "pixels": 20 } },
+
+  // The systems of the page, each line a system under the module that brought it: its name, the part of the
+  // tick it runs in, and its latest, middle and worst tick in microseconds.
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-systems-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler",
+    "text": "By module: system, phase, latest, middle, worst tick (microseconds)",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-systems",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "binding": "profiler-systems",
+    "height": { "pixels": 440 } },
+
+  // The passes of the frame being drawn, each with what recording it cost. This one is written by the tools
+  // every frame and follows no view model property: a frame that showed it again allocates nothing.
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-frame-passes-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "text": "Frame passes (milliseconds)",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-frame-passes",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "text": "",
+    "height": { "pixels": 92 } },
+
+  // The frames of the run that went over the hitch budget, each with the zones that frame was in under it:
+  // why a frame was slow, read off the run rather than guessed. A shipped game opens no zone and says so
+  // here (work/m5-inspector-profiler/goal.md, Profiler view).
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-hitch-heading",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "text": "Hitches: frame, time, then its zones (microseconds)",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-hitch-state",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "binding": "profiler-hitch-state",
+    "height": { "pixels": 20 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler-hitches",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:profiler", "binding": "profiler-hitches",
+    "height": { "pixels": 180 } }
+]

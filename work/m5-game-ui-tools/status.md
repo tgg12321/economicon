@@ -1,3 +1,3 @@
-**Now:** The in-game console, tuning and speed is finished; a sample screen full of menus is next
+**Now:** A modding mode players can switch on is finished; looking inside the running game is next
 **Health:** on-track
-**Updated:** 2026-12-25T10:05:00Z
+**Updated:** 2026-12-26T02:05:00Z

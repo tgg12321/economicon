@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The look of one screen, restyled by a mod with no code in it. The game's theme styles each kind of widget
+// once, so a colour patched onto one of its styles would change every screen that holds that kind. To
+// restyle a single screen instead, this mod does two things: it patches every widget of the market screen to
+// carry a style class of its own, and it declares styles for that class under the game's own theme. A class
+// style is laid over the plain style of its kind field by field, so each entry here names only what it
+// changes and the market screen keeps the game's spacing, sizes and fonts.
+//
+// Every other screen is untouched, and a run without this pack is the game's own look again.
+[
+  // What the market screen's widgets are styled by. The class is this mod's own name for it; nothing but
+  // these styles reads it.
+  { "type": "engine:widget", "id": "idle.screens:market-panel", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-heading", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-purse", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-price", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:goods", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:price-chart", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:sell", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:switch-auto-sell", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-ways", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-workshops", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-upgrades", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-settings", "patch": { "styleClass": "market" } },
+  { "type": "engine:widget", "id": "idle.screens:market-to-yard", "patch": { "styleClass": "market" } },
+
+  // The styles of that class, under the game's own theme: a market lit like a market hall rather than like
+  // the dusk the rest of the game is drawn in.
+  {
+    "type": "engine:ui-style", "id": "idle.mod.screens:market-column",
+    "theme": "idle.screens:dusk", "widget": "engine:column", "styleClass": "market",
+    "background": "#1a1208", "surface": "#3b2a14", "foreground": "#f2e4c8", "accent": "#e0a33c",
+    "hoveredSurface": "#50391c"
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.mod.screens:market-row",
+    "theme": "idle.screens:dusk", "widget": "engine:row", "styleClass": "market",
+    "background": "#1a1208", "surface": "#3b2a14", "foreground": "#f2e4c8", "accent": "#e0a33c",
+    "hoveredSurface": "#50391c"
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.mod.screens:market-text",
+    "theme": "idle.screens:dusk", "widget": "engine:text", "styleClass": "market",
+    "background": "#1a1208", "surface": "#3b2a14", "foreground": "#f2e4c8", "accent": "#e0a33c"
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.mod.screens:market-table",
+    "theme": "idle.screens:dusk", "widget": "engine:table", "styleClass": "market",
+    "background": "#1a1208", "surface": "#3b2a14", "foreground": "#f2e4c8", "accent": "#e0a33c",
+    "hoveredSurface": "#50391c", "disabledSurface": "#241a0c", "disabledForeground": "#8a7a5c"
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.mod.screens:market-button",
+    "theme": "idle.screens:dusk", "widget": "engine:button", "styleClass": "market",
+    "background": "#1a1208", "surface": "#6b4a1e", "foreground": "#f2e4c8", "accent": "#e0a33c",
+    "hoveredSurface": "#8a6128", "disabledSurface": "#241a0c", "disabledForeground": "#8a7a5c"
+  },
+  {
+    "type": "engine:ui-style", "id": "idle.mod.screens:market-line-chart",
+    "theme": "idle.screens:dusk", "widget": "engine:line-chart", "styleClass": "market",
+    "background": "#120d06", "surface": "#120d06", "foreground": "#c9b48c", "accent": "#e0a33c",
+    "hoveredSurface": "#241a0c", "grid": "#5a4220"
+  }
+]

@@ -1,9 +1,10 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using Economicon.Content;
 using Economicon.Core;
 using Economicon.Core.Jobs;
+using Economicon.HotReload;
 using Economicon.Persistence;
 using Economicon.Sim;
 
@@ -54,7 +55,7 @@ internal sealed partial class ScenarioRun : IDisposable
     private readonly HitchCapture? _hitches;
     private readonly ScenarioAssertions _claims;
     private readonly RunWatches? _watches;
-    private readonly RunReloads? _reloads;
+    private readonly PackReloads? _reloads;
 
     private readonly PlayedWorld _played;
 
@@ -66,7 +67,7 @@ internal sealed partial class ScenarioRun : IDisposable
         ScenarioFile scenario, ModuleCatalog catalog, RunFolder folder, TimeProvider time, bool writesTrace,
         bool capturesHitches, bool keepsSnapshot, JobScheduler jobs, FileStream logFile, JsonLinesLog log,
         MetricSampler metrics, Profiler profiler, World world, ScenarioAssertions claims, RunWatches? watches,
-        RunReloads? reloads, PlayedWorld played, ScriptedCommands scripted, long codeLoadNanoseconds,
+        PackReloads? reloads, PlayedWorld played, ScriptedCommands scripted, long codeLoadNanoseconds,
         ImmutableArray<FingerprintedCode> hashedCode)
     {
         _scenario = scenario;
@@ -158,7 +159,7 @@ internal sealed partial class ScenarioRun : IDisposable
     /// The reloads of the run, or null where it watches no pack: only a served world watches, since a run
     /// of a fixed number of ticks is the same run whatever its packs say afterwards.
     /// </summary>
-    public RunReloads? Reloads => _reloads;
+    public PackReloads? Reloads => _reloads;
 
     /// <summary>
     /// Plays one tick and records what it cost: the whole tick's time and each system's, every metric

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The sound of the Economicon engine: the mixer, the sounds a content pack holds and the voices they play on.</Description>
     <RootNamespace>Economicon.Audio</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

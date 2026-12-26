@@ -1056,3 +1056,10 @@ Run 51871771829 was red in `release` on Windows and Linux: "a .NET SDK is on the
 moves the SDK's folder aside, which also keeps a build that is not self-contained from finding it where the system
 installs it; `ReleaseBuildStepsTests` holds the step to that. `release-numbers` was red only because no numbers arrived.
 `full-size-acceptance` was red on `main`'s autosave memory test, which goes to `main` on its own with the mixer's.
+
+## 2026-12-25 - Orchestrator: T6 can start
+
+`goal/m7-idle-mods` (reviewed, on its way to main) and all of `main` are merged in, so T6 is open. The mods to install
+are `samples/IdleGameMod` and `samples/IdleGameCodeMod` with `samples/IdleGameCodeMod.Screens`. The online release jobs
+were green at `99fc2a2a` on Windows and Linux. The summary is gone until the review has seen T6. Pass `-m:8` to every
+build and test you start; up to five other agents share this PC.

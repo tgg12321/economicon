@@ -10,17 +10,20 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The sample's own sources, minus the three files that reach the tools, which is exactly what its
+    <!-- The sample's own sources, minus the files that reach the tools, which is exactly what its
          project leaves out when EconomiconDevelopmentTools is off, and minus its entry point, which a test
          assembly has one of already. Linked rather than referenced: a project reference would bring the
          development build next door, and then the assembly this is about would be in the output. -->
     <Compile Include="../../samples/SampleScene.Run/*.cs"
-             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/ToolsDefs.cs;../../samples/SampleScene.Run/ToolsDefsModule.cs"
+             Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/PresentationReloadOverTheScene.cs;../../samples/SampleScene.Run/ToolsDefs.cs;../../samples/SampleScene.Run/ToolsDefsModule.cs"
              LinkBase="SampleScene.Run" />
     <!-- The control wiring the sample compiles into itself, for the same reason it does. -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
     <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/DecimalNumberPrinter.cs" Link="DecimalNumberPrinter.cs" />
     <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
   </ItemGroup>
   <ItemGroup>

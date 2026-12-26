@@ -102,7 +102,7 @@
         "T2"
       ],
       "passes": false,
-      "blocked_by": "waits on `m7-idle-mods` reaching main"
+      "blocked_by": null
     },
     {
       "id": "T7",

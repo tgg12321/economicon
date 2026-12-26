@@ -36,6 +36,16 @@ public sealed class IdleModule : IModule
     /// </summary>
     public const int SaleBonus = 1;
 
+    /// <summary>
+    /// The column of <see cref="Prices"/> naming the good its row stands for. One of the four below: every
+    /// row of a store the game keeps per def stands for one def of the loaded content, in that content's own
+    /// order, and a dense content ID means nothing outside the run that gave it (design section 4.3). The
+    /// reference is what puts the def's <c>pack:name</c> in a save's ID table, so a save read back where a
+    /// pack it was made with is gone is refused naming that pack (design section 6) rather than restoring
+    /// one good's numbers onto another. Written once when the world is built and never again.
+    /// </summary>
+    public const int PricedGood = 2;
+
     /// <summary>The column of <see cref="Coins"/> holding how many coins the game has to spend.</summary>
     public const int CoinCount = 0;
 
@@ -71,8 +81,14 @@ public sealed class IdleModule : IModule
     /// </summary>
     public const int WorkshopsOwed = 4;
 
+    /// <summary>The column of <see cref="Kinds"/> naming the workshop kind its row stands for.</summary>
+    public const int OwnedKind = 5;
+
     /// <summary>The column of <see cref="Owned"/> holding whether the player has bought that upgrade.</summary>
     public const int UpgradeOwned = 0;
+
+    /// <summary>The column of <see cref="Owned"/> naming the upgrade its row stands for.</summary>
+    public const int TheUpgrade = 1;
 
     /// <summary>The column of <see cref="Restarted"/> holding how often the player has taken that restart.</summary>
     public const int TimesTaken = 0;
@@ -82,6 +98,9 @@ public sealed class IdleModule : IModule
     /// <see cref="Restarts.NoTick"/> while no run has been.
     /// </summary>
     public const int LastRunEndedOn = 1;
+
+    /// <summary>The column of <see cref="Restarted"/> naming the restart its row stands for.</summary>
+    public const int TheRestart = 2;
 
     /// <summary>The number of ticks a run of a workshop kind's recipe takes, which an upgrade may change.</summary>
     public const string WorkTicksValue = "idle.work.ticks";
@@ -263,13 +282,15 @@ public sealed class IdleModule : IModule
         var goods = builder.Defs.AllOf<GoodDef>();
         var stock = builder.AddTableStore(Stock, goods.Length, typeof(long), typeof(long), typeof(long));
         var coins = builder.AddTableStore(Coins, 1, typeof(long), typeof(long));
-        var prices = builder.AddTableStore(Prices, goods.Length, typeof(Fixed64), typeof(Fixed64));
+        var prices = TheRowsOfEachDef<GoodDef>(
+            builder, Prices, PricedGood, typeof(Fixed64), typeof(Fixed64));
         var market = new Market(prices, goods);
         var sales = builder.AddTableStore(Sales, goods.Length, typeof(long), typeof(long));
         var orders = builder.AddTableStore(AutoSell, goods.Length, typeof(long));
-        var kinds = builder.AddTableStore(
+        var kinds = TheRowsOfEachDef<WorkshopKindDef>(
+            builder,
             Kinds,
-            builder.Defs.AllOf<WorkshopKindDef>().Length,
+            OwnedKind,
             typeof(long),
             typeof(long),
             typeof(long),
@@ -355,12 +376,11 @@ public sealed class IdleModule : IModule
             [(WorkTicksValue, kinds.RowCount), (RunOutputValue, kinds.RowCount), (SaleBonusValue, goods)];
         var upgrades = new Upgrades(
             builder,
-            builder.AddTableStore(Owned, builder.Defs.AllOf<UpgradeDef>().Length, typeof(long)),
+            TheRowsOfEachDef<UpgradeDef>(builder, Owned, TheUpgrade, typeof(long)),
             targets);
         var restarts = new Restarts(
             builder,
-            builder.AddTableStore(
-                Restarted, builder.Defs.AllOf<RestartDef>().Length, typeof(long), typeof(long)),
+            TheRowsOfEachDef<RestartDef>(builder, Restarted, TheRestart, typeof(long), typeof(long)),
             targets);
         builder.AddSystem(
             new SystemDeclaration(
@@ -543,6 +563,36 @@ public sealed class IdleModule : IModule
 
     private static InvalidOperationException Missing(NamespacedId good) =>
         new($"The good '{good}' is in the loaded content but has no slot of its own.");
+
+    // A store of one row per def of TDef, with a last column naming the def each row stands for
+    // (PricedGood): the stores whose rows are the content's own order and whose other columns the game
+    // writes as it plays.
+    private static TableStore TheRowsOfEachDef<TDef>(
+        ModuleBuilder builder, NamespacedId id, int naming, params ReadOnlySpan<Type> columnTypes)
+        where TDef : class
+    {
+        var store = builder.AddTableStore(
+            id, builder.Defs.AllOf<TDef>().Length, [.. columnTypes, typeof(ContentRef)]);
+        NameTheDefOfEachRow<TDef>(builder.Defs, store, naming);
+        return store;
+    }
+
+    // Writes into naming the def each row of store stands for, which is the def of TDef at that row of the
+    // load's own order. Once, as the world is built: the content of a world never changes under it, and a
+    // save read into it rewrites the column to this run's numbers for the names the save gave them.
+    private static void NameTheDefOfEachRow<TDef>(DefDatabase defs, TableStore store, int naming)
+        where TDef : class
+    {
+        var references = store.Write<ContentRef>(naming);
+        var all = defs.AllOf<TDef>();
+        for (var row = 0; row < all.Length; row++)
+        {
+            references[row] = defs.TryGetSlot(all[row].Id, out var slot)
+                ? ContentRef.Of(slot)
+                : throw new InvalidOperationException(
+                    $"The def '{all[row].Id}' is in the loaded content but has no slot of its own.");
+        }
+    }
 
     // The system that stands the workshops the game owes the world: what a new game or a restart starts
     // with, and what the player bought.

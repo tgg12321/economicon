@@ -33,6 +33,12 @@ public class ScreensFromThePackTests
     private const int TheRowsOfThePack = 3;
 
     /// <summary>
+    /// The language the committed pack words the game in and every line falls back to, which is the one a
+    /// player who chose none is shown.
+    /// </summary>
+    private const string TheGamesOwnLanguage = "en";
+
+    /// <summary>
     /// What the yard screen holds: the root, the column and row its buttons sit in, and one button per screen it leads back to.
     /// </summary>
     private const int TheWidgetsOfTheYard = 7;
@@ -104,7 +110,7 @@ public class ScreensFromThePackTests
         {
             Assert.That(shown.GetProperty("screen").GetString(), Is.EqualTo("idle.screens:workshops"));
             Assert.That(shown.GetProperty("look").GetString(), Is.EqualTo("idle.screens:dusk"));
-            Assert.That(shown.GetProperty("language").GetString(), Is.EqualTo(GameScreens.Language));
+            Assert.That(shown.GetProperty("language").GetString(), Is.EqualTo(TheGamesOwnLanguage));
             Assert.That(shown.GetProperty("widgets").GetInt32(), Is.Positive, "the screen holds no widget");
             Assert.That(shown.GetProperty("glyphsDrawn").GetInt32(), Is.Positive, "no text was drawn");
             Assert.That(shown.GetProperty("sprites").GetInt32(), Is.Positive, "the screen drew nothing");
