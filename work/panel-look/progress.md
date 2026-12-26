@@ -81,3 +81,81 @@ what goal.md's *Permissions* allows.
 - A style may name a `backdrop` on a kind that is not a container (a button, a table); nothing draws it there
   and nothing says so. T2 reports properties a *widget's kind* does not read, not style fields a kind does not
   read, so this stays a follow-up rather than a new task.
+
+## 2026-12-25 - T2: a field the widget's kind reads none of
+
+Every widget kind now says which fields of a widget def it reads (`WidgetType.FieldsItReads`, a
+`[Flags] WidgetFields` over the fifteen fields of `WidgetDef` a kind reads for itself), and the load reports
+anything a layout wrote past that (`ScreenLibrary.Fields.cs`, `ReportTheFieldsItsKindReadsNone`) as
+`field-the-widget-kind-has-not`, naming the pack, the file, the line, the screen, the widget, the field and
+the fields that kind does read. A container has no kind object at all, so it reads none and the idle game's
+`padding` on four columns is now a fault: those four lines are gone, and T3 gives those panels their margin
+through a style class of the theme. A kind a mod registers declares what it reads through the same member
+(`GaugeType` in the UI tests does, and a field it does not name is reported exactly as the engine's kinds'
+are).
+
+The six fields the tree reads for every kind (screen, kind, holder, width, height, style class) belong to no
+kind and are in neither the enum nor the check; `binding`, `command`, `opens` and `belongsTo` already have a
+member each (`ShowsBoundValue`, `GivesACommand`, `OpensAScreen`, `BelongsToAnotherWidget`) and are reported
+through those, so nothing is reported twice. `TextFieldType.ReportARangeWrittenOnATextField` was deleted:
+the number field declares both ranges and the text field declares neither, so the general check is what
+reports a range on a text field now, and the existing test for it passes unchanged.
+
+A widget with a field nothing reads is still a widget of its screen. The first cut dropped it, and one
+padded column turned into nine more faults about the widgets it holds; design section 7 says no fault of a
+layout is a follow-on of another, so the check runs after the widget is read and the value alone is the
+fault. Proved by `Load_APaddedColumnHoldingATextWidget_ReportsThePaddingAndNothingAboutWhatItHolds` and by
+the experiment below.
+
+`Chose an instance field over a static one for the field table: a presentation assembly holds no static
+field of its own (PresentationArchitectureTests.PresentationAssembly_HasNoStaticFieldOfItsOwn), so one
+process can run many games; the table is built once per ScreenLibrary.`
+
+**Evidence:**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 394.2s`, one note for review (below).
+- `dotnet test tests/Economicon.UI.Tests --filter FullyQualifiedName~WidgetFieldsReadTests`: 23 passed, and
+  with `~ScreenLoadThreadTests` beside it 25 passed.
+- `dotnet test tests/Economicon.Cli.Tests --filter "~ContentValidateScreenTests|~ContentValidateLayoutPackTests"`:
+  22 passed.
+- Key tests: `Load_AColumnWrittenWithAPadding_NamesTheScreenTheWidgetAndTheField`,
+  `Load_AColumnWrittenWithAnyFieldAKindReads_ReportsThatFieldByName` (one case per field of `WidgetFields`),
+  `EveryFieldAKindCanRead_IsWrittenByOneOfTheseCases` (a field added to the enum with nothing to write it
+  turns this red, so a new field cannot go unreported unnoticed),
+  `Load_AModsOwnKindWrittenWithAFieldItSaysNothingAbout_ReportsItAsTheEnginesKindsAre`,
+  `Load_AModsOwnKindWrittenWithTheFieldItSaysItReads_ReportsNothing`,
+  `Load_ATextFieldGivenANumberFieldsRange_ReportsThatItReadsNoRangeAtAll`,
+  `Load_AColumnWrittenWithTwoFieldsNothingReads_ReportsBothInTheOneRun`, and
+  `ContentValidate_AColumnGivenAPadding_NamesThePackTheScreenTheWidgetAndTheFieldBothWays` (the text run and
+  the `--json` run).
+- **Every pack in the repo is clean, and the sweep goes red when one gains such a field.** Experiment: one
+  `"padding"` put back on `idle.screens:workshops-panel` turned
+  `ContentValidate_ALayoutPackThisRepoCommits_EndsAndListsItsScreensTheWayItSaysHere(samplepacks/IdleGameScreens)`
+  red with `"errors":{"total":1` and the fault at `defs/screens.json:46`; the pack was then put back. That
+  test finds layout packs on disk rather than listing them, and `packs/economicon.devtools` is read with the
+  restyle mod's case, so every committed pack of widgets is covered.
+
+**Looked at, not only tested:** `econ content validate tmp/panel-look/look.padding`, a scratch pack of a
+column written with `padding` and a text widget written with `rowHeight` (removed afterwards; a pack under
+`tmp/` is nobody's committed pack, which `CommittedPackTests` is what taught me). The text run:
+
+```
+2 faults
+  checks look.padding/defs/screens.json:5:16: field-the-widget-kind-has-not: A widget of kind 'engine:column' reads no 'padding', so nothing would read the one widget 'look.padding:panel' of screen 'look.padding:main' is written with. That kind reads none of a widget's own fields.
+  checks look.padding/defs/screens.json:8:71: field-the-widget-kind-has-not: A widget of kind 'engine:text' reads no 'rowHeight', so nothing would read the one widget 'look.padding:heading' of screen 'look.padding:main' is written with. That kind reads 'text', 'says'.
+```
+
+and the `--json` run says the same with `"pack":"look.padding"`, `"path":"defs/screens.json"`, `"line":5`,
+`"column":16` and `"ids":["look.padding:panel"]`.
+
+**Assumption for the owner:** A2 in questions.md - a refusal, not a warning. Evidence: every field a kind
+cannot use is already a refusal under this same fault kind, and `ContentError` has no severity at all.
+
+**Notes for review:** `src/Economicon.UI/PublicAPI.Unshipped.txt` changed - `WidgetFields` and
+`WidgetType.FieldsItReads` are public API additions, which goal.md's *Permissions* allows (a kind a mod
+registers has to be able to say what it reads).
+
+**Follow-ups noticed:**
+- A field of a mod's own derived def record is the mod's kind to report; nothing here checks those, which is
+  right, but no test of the repo shows a mod reporting one beside the general check.
+- The comment above `TabsType.ReportWhatItCannotUse` describes `TakesPointer`, which is 50 lines below it.
+  Pre-existing; left alone.

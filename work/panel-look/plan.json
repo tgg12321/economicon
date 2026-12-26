@@ -31,7 +31,7 @@
         "Every pack in the repo is clean, and a test over all of them goes red when one gains such a property"
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
