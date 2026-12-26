@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using Economicon.DevTools.Tests;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Persistence.Tests;
@@ -48,6 +49,12 @@ internal sealed class ScrubbedRecordingInTheToolsTests
     private const int TicksToPlayThrough = 600;
 
     private const long ALongJump = CoreLoadTicks - 100;
+
+    // The frames the allocation test draws: enough warm ones that nothing one-off is counted, as every other
+    // allocation test of the tools counts them (ToolsFrameAllocationTests).
+    private const int WarmedFrames = 40;
+
+    private const int MeasuredFrames = 200;
 
     // Recorded once: a replay is read-only to every playback of it, and recording it is the costliest part
     // of the test that uses it.
@@ -320,6 +327,37 @@ internal sealed class ScrubbedRecordingInTheToolsTests
                 tools.Scrub.StateHashNow(),
                 Is.EqualTo(hashThere),
                 "the world the playback holds is the one the jump landed on");
+        });
+    }
+
+    /// <summary>
+    /// What a frame costs with the tools open over a real recording held on a tick: nothing at all. The whole
+    /// chain is in it - the program reading where its playback stands, the panel writing that line, the three
+    /// other tools and the host's own frame - because a developer scrubbing watches the frame go on
+    /// (work/m5-replay-scrubber/goal.md, <i>Done when</i>: 0 bytes per warmed frame while idle on a tick).
+    /// </summary>
+    /// <remarks>
+    /// A frame while a jump is running is measured over the playback stand-in, whose ticks a test moves
+    /// itself (<c>Economicon.DevTools.Tests.ScrubberFrameAllocationTests</c>): how far a jump of a real
+    /// recording gets in 240 frames is the PC's business, and a measurement that needed the jump to outlast
+    /// them would pass or fail by how busy the machine was.
+    /// </remarks>
+    [Test]
+    public void AFrameOverARecordingHeldOnATick_AfterItIsWarm_AllocatesNothing()
+    {
+        using var tools = TheToolsOver(TheRecording, RecordedRuns.ReplayOf(Ticks));
+        OpenedTheRecording(tools, TheRecording);
+        TookTheScrubberTo(tools, TheCheckpointThatIsHashed);
+
+        var allocated = Allocation.Measure(WarmedFrames, MeasuredFrames, _ => tools.Frame());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero, "the thread that draws the frame");
+            Assert.That(
+                tools.Shown(ScrubberInTheTools.State),
+                Is.EqualTo($"Recording {TheRecording}: tick {TheCheckpointThatIsHashed} of {TheLastTick}"),
+                "the playback stood on that tick over every one of those frames");
         });
     }
 
