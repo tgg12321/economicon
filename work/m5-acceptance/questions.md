@@ -124,3 +124,58 @@ pins the refusal so nobody widens it by accident.
 **To change it later:** the asynchronous console above. Nothing written here blocks it: the console keeps its
 own small list, and a queue-and-read seam would replace that list rather than work around it. Listed in the
 summary as a follow-up.
+
+## A5 (T5, 2026-12-26): A jump reads as landed on the recording's own state from the playback's own stop line
+
+**Question:** How does one driven run show that the tick the replay scrubber jumped to holds the state the
+recording recorded there, when the client driving it is a shell script and the recording is a binary file?
+
+**Options:**
+
+- *Read the playback's own stop line.* The engine's playback compares every checkpoint it plays against the
+  hash the recording holds for that tick and stops with a sentence naming the tick and both hashes where one
+  differs (`src/Economicon.Persistence/ReplayScrubStop.Of(ReplayDifference)`); the panel shows that sentence
+  on `economicon.devtools:scrub-stop` and the run reports it as `scrubbing.stopped`. A jump that landed at
+  the tick asked for with both of those empty is the world standing at the recorded state of every tick the
+  playback walked through to get there. The recording of a scrubbing run of the sample checkpoints every one
+  of its 32 ticks, which is what `ScrubbedRecordingOfTheSampleTests` reads a single tick's hash out of.
+- *Read the recording file from the script.* `replay.erpl` is a binary format (`docs/formats/replay-file.md`),
+  so a shell script would have to decode it, and no shipped verb prints a recording's hash at a tick:
+  `econ replay --json` gives the final hash only, and it cannot play this recording at all - it knows the
+  engine's modules (`ModuleCatalog.OfTheEngine`) and the recording names the sample's own.
+- *Add a hash to the scrubber panel or the run's report.* Rejected: new interface for one check, which this
+  goal's scope puts out, and the stop line already carries the comparison.
+
+**Chosen:** the stop line, with two jumps whose hashes must differ (the recorded recolour at tick 16 lies
+between them, so a jump that went nowhere cannot read as one that landed) and a tick past the end refused by
+the panel's own sentence, which is a panel that is reading the recording it opened. The typed assertion
+against a single tick's recorded hash stays where it already is,
+`ScrubbedRecordingOfTheSampleTests.TheScrubber_TakenForwardAndBackByWidgetId_LeavesTheHostHoldingTheRecordingsOwnStateThere`.
+
+**To change it later:** a hash per tick in the run's JSON report, and one more comparison in the script.
+
+## A6 (T5, 2026-12-26): The driven run shows the tunable landing at a tick; the command log stays its own test
+
+**Question:** The task asks the driven run to show a tunable set from the panel arriving as a command at the
+next tick *and standing in the command log*. A run of the sample writes no command log - its session is built
+with none (`samples/SampleScene.Run/SampleSceneRun.TheSessionOver`), and only the recording a scrubbing run
+makes of itself writes one. Where is the command-log half shown?
+
+**Options:**
+
+- *Leave it where the engine already proves it.* `TunablesFromTheToolsTests.SetTunable_TypedIntoTheConsole_IsInTheRunsCommandLogWithTheValueThatWasSet`
+  reads the run's own `commands.ecmd` back and finds the engine's set-tunable command carrying the value the
+  tools set, and `TheSetTheConsoleMade_PlaysBackToTheSameHashAtTheSameTick` replays it. Both are the same
+  path the panel submits through (`SampleTunables.Submitting`, the host's `ActionCommands` onto
+  `Tunables.CommandType`). The driven run then shows the half no per-tool test can: the panel itself, by
+  widget ID, setting a tunable whose value the world takes at the tick after the set and not while it is held.
+- *Give the sample's controlled run a command log* and read it in the script. Against it: a binary log a shell
+  script cannot read, a new option on a sample program for one check, and a clash with the file a scrubbing
+  run's recording already writes into its run folder.
+
+**Chosen:** the first. The world's own value is read through the engine's `engine:tunables` store over
+`world:query`, not off the panel's listing, which says what the run was last told to set; held at a tick the
+world still reads 8, and the one tick the panel's own Step button runs leaves it at 1. A set that reached the
+world beside the command path would show the new value with no tick run at all.
+
+**To change it later:** a command log on the sample's controlled run and a reader for it.

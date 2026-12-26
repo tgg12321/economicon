@@ -479,3 +479,85 @@ by a stand-in that exits 3) and a run whose replies hold a refusal or a frame of
 - `sample:things` is the sample scene's only table store and holds two rows, so the inspector's paging is
   driven on the world's own listing (204 entries) rather than on a store's rows. A sample world with a store
   of more than a page would let both be one step.
+
+## 2026-12-26, T5: The three tools that change the run, and the driven run on all three systems in CI
+
+`.github/ui-acceptance.ps1` now reaches every tool of the epic's list. Two tools joined the run it already
+drove, and the one whose world is a recording got a run of its own.
+
+- **The time controls**, on the tools' own panel: the run is held (`Tick 6, held at speed 3 (20 ticks a
+  second)`), stepped exactly one tick, put on speed 5 and let go again, each read back off
+  `economicon.devtools:time-state`. The hold is what makes the step below mean something, and the going-on is
+  what the four reading tools are driven over, as a developer's run is.
+- **The tunables panel**, behind it: `sample:scene-east-span` named and set to 1 by widget ID. The panel
+  answers `sample:scene-east-span will be 1 from the next tick.`, the world still reads 8 while it is held,
+  and the one tick the panel's Step button runs leaves it at 1 at that tick. The world's own value is read
+  through the engine's `engine:tunables` store over `world:query`, never off the panel's listing, which says
+  what the run was last told to set (questions.md A6).
+- **The replay scrubber**, over a third run started with `--scrub` into its own run folder, which records 32
+  ticks of itself before it serves anything: the recording opened by name, the playback taken to tick 31 and
+  back to tick 2 with the state hash read at each, nothing on either of the playback's stop lines, the two
+  hashes different, and tick 32 refused with the engine's own sentence (questions.md A5).
+- **Tool by tool, the widgets each was driven on.** The summary now lists every tool of the list with the
+  widget IDs this run drives it by and fails when one of them was never named in a request, rather than only
+  when a tool said nothing. `UiAcceptanceJobTests` pins the CI step and `M5AcceptanceRecordTests`
+  row 7, now `met`, names the script and the job.
+
+### Decision: where the time controls and the tunables panel are driven in the run (T5, 2026-12-26)
+
+**Options:** *after the four reading tools*, which is where they were first written, and *before them*.
+The first does not work and the run says why: the inspector and the plots poll the run's single state-query
+slot on every frame once they are open, so `world:query` for the tunable's value comes back
+`A state query is already queued. Read its answer before asking another.` three times over. Measured here,
+not reasoned about: the first run of the finished script failed on exactly that.
+
+**Sources:** the run's own refusals, kept in `ui-windows-x64-tools.replies.json` of that failed pass;
+`src/DrivenHost/HostControl.TheStateOf`, which answers `world:query` out of the same `DrivenTicks` queue the
+tools' own asks go through.
+
+**Chosen:** before them, with the run let go again from `economicon.devtools:resume` at the end of the block,
+so each reading tool is still driven over a running world. The plots drew 7 points instead of 6, which is the
+one tick the step added.
+
+### Notes for review, and why
+
+- `.github/workflows/ci.yml : changed (CI)` is this task's own step and the upload beside it: the driven run
+  on every machine that renders the samples, which is the three systems the item is accepted on, with every
+  reply, tree and stream of all three runs uploaded as `ui-acceptance-<system>-<arch>`. Nothing was removed.
+- `.github/ui-acceptance.ps1 : changed (CI)` is T4's script, extended here. The two `nightly.yml` lines and
+  `samples/SampleScreen.Presentation/PublicAPI.Unshipped.txt` are T2's and T3's notes, carried along unchanged.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 228.4s** (build 5.0s, tests (fast) 208.1s, guard scan
+  15.3s; the 3 s fast-test limit went unjudged, other programs used 50 % of this PC).
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~UiAcceptanceTests"`: 3 passed,
+  0 failed in 58 s - the driven run of all three holds, keeps 7, 26 and 12 trees and 16, 72 and 33 requests,
+  names what it drove on each of the seven tools, and leaves the playback at tick 2 of 31 with nothing
+  stopped. Red first: the same three cases against T4's script had no `scrubber` files to read and none of
+  the three new names in the log.
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~UiAcceptanceJobTests|FullyQualifiedName~M5AcceptanceRecordTests"`:
+  20 passed, 0 failed in 2 m 11 s.
+- **A tool left undriven is a failure with a name.** A copy of the script with one more time-control widget in
+  the list and nothing driving it exits 1 with `the time controls was never driven on
+  economicon.devtools:speed-1, which is 1 of the 5 widget(s) this run drives it by.`
+- What was looked at, not only the tests. The script run by hand on this PC (RTX 3090, direct3d12) printed
+
+      the tunables panel: 'sample:scene-east-span' set to 1 by widget ID, which the world took at tick 7
+        and not while it was held at tick 6
+      the time controls: the run held at tick 6, stepped to tick 7, put on speed 5 and let go
+        (Tick 7, running at speed 5 (80 ticks a second))
+      the replay scrubber: the recording of this run's own 32 ticks opened by name, jumped to tick 31
+        (a50c4ff6aa38997e) and back to tick 2 (eaac28d045aef3c3) with nothing stopped, and tick 32 refused
+        by name
+
+  and left 15 files. The tools run's three state queries read `tick 6 [[8]]`, `tick 6 [[8]]` and
+  `tick 7 [[1]]`: the set landed at the tick after it and at no earlier one. The scrubbing run's report says
+  the playback stands at tick 2 of 31 of its own run folder, jumping false, stopped and refused null.
+
+### Follow-ups (not tasks)
+
+- The inspector and the plots hold the run's one state-query slot while they are open, so nothing else can
+  ask the run for state over the control API once a developer has a page or a chart up. It is why this run
+  reads the tunable before opening them. A second slot, or a query that waits its turn rather than being
+  refused, would let an agent read state beside a developer's own panels.
