@@ -1105,3 +1105,86 @@ with the rest.
   engine's own rows. It is the convention this command needs (the added cost needs its pair in one pass) and
   every future run of `econ bench speed-scenes` measures the same group the same way, so the rows stay
   comparable with themselves. Worth a line in that README when someone next edits it.
+
+## 2026-12-26, finish: Adversary round 1
+
+**Verdict: FIX FIRST**, over `goal/tool-speed-scenes` at f92cc8ab. Three findings, all of them accepted; three
+tasks added (T10, T11, T12). The review ran its own `scripts/check.ps1` in a clean detached worktree and read
+**RED in 604.2s** (build ok, 16 fast-test failures, guard scan ok with the two declared-API notes).
+
+### The local full check, which this goal owed
+
+The goal changed `src/Economicon.UI`, `src/Economicon.Host` and seven presentation benches, so the workflow
+asks for one local `scripts/check.ps1 -Full` at finish. It had not been run; it was run here and is
+**RED in 1,549.3s**: `[ok] build 139.2s`, `[FAIL] tests (all) 1,403.4s`, `[ok] guard scan 6.6s`. The failures
+are the same ones the review found, independently reproduced:
+
+- `TreeReadLoadTests.RunTick_FrameAfterFrameWhileAnAgentReadsTheTree_AllocatesNothing` (0 answers written),
+  `TreeReadLoadTests.Faults_AfterARunInsideItsLimits_FindsNothingWrong` ("no answer was written over the
+  pass's 20 frames") and `InterfaceSceneScenarioTests.TreeRead_AtASmallSize_AnswersTheWholeTreeFrameAfterFrame`
+  ("no input was applied over the pass's 28 frames") - finding 2.
+- Fifteen unrelated drawn fixtures failing their one-time setup with "SDL is already running in this process",
+  which the review traced to `TreeReadLoad.Dispose()` hanging its 30 s patience and then throwing before the
+  app is released - finding 1.
+- `ReplayScrubLoadTests.Pass_OfTheScene_HadNoFaultOfItsOwn` on the playback's tick median (1,998,847 ns
+  against 110 % of 1,703,935 ns), the load-sensitive assertion T7 and T8 already logged.
+
+This run overlapped the review's own build, so its timings mean nothing, but the failures are not an artefact
+of that: the review reproduced the first two in a clean worktree on its own, and its probe reproduces finding 1
+deterministically.
+
+### The findings, and what each became
+
+1. **[bug] `TreeReadLoad.Dispose()` can hang 30 s and then throw, leaking the SDL app**
+   (`src/Economicon.Cli/TreeReadLoad.cs:307-330` with `TreeReadLoad.Agent.cs:74-78`). `ReleaseTheAgent` sets
+   `_stopping` before draining, so an agent that wakes after an ask was lodged returns without clearing
+   `_askInFlight`; `ServeUntilTheAgentIsIdle` then spins out its patience and throws, and `_scene.Dispose()`
+   never runs. Fifteen passing tests in three unrelated fixtures died of it in the check, and the same
+   `Dispose` runs inside the bench (`PresentationSuite.cs:113,121`), where `presentation:tree-read` is the
+   first of the pass's seven scenes - so a throw there takes the other six down with it. The review's probe
+   reproduces it with every core busy. **Accepted: T10**, with that probe as its test.
+
+2. **[untested] the scene's fast tests need a quiet PC and a wall clock**
+   (`tests/Economicon.Cli.Rendering.Tests/TreeReadLoadTests.cs:137-166`,
+   `InterfaceSceneScenarioTests.cs:151-177`). They assert that the agent was scheduled inside a 20 to 28 frame
+   window and that an answer came inside 100 ms of wall clock, which is exactly what goal.md's *Done when*
+   item 2 says a scene's test must not need. **Accepted: T11** - wait for the answer rather than assume it,
+   and leave the 100 ms bound to the measured row, which still reports it.
+
+3. **[visibility] `--visible-window` is a word of `econ bench` the CLI never names.** It is the switch behind
+   the one reading the owner is being asked to decide about, and neither `econ bench`'s usage nor `econ help`
+   nor `benchmarks/speed-scenes.md` mentions it; only this goal's own notes do. An agent reading the CLI
+   cannot find it, which the repo's "agents must be able to see everything" rule does not allow.
+   **Accepted: T12.**
+
+### Notes the review raised, and what they are
+
+Non-blocking; none was fixed in this session, each is a follow-up or already recorded:
+
+- At full size `presentation:tree-read` reports `quietFrames: 0`, so the summary's "0 bytes over the frames
+  nobody asked at" is a number over no frames. The row is really judged on 0 bytes over all 1,061 measured
+  frames (`MayAllocate = false`), which does hold. **The summary will say that instead** when it is written
+  after the fixes.
+- The agent answers only part of the frames (823 of 1,061 in the review's pass, 514 of 1,061 on the quiet PC),
+  so the row's median blends served and unserved frames; the maximum and the answer time, which are the limits
+  the task names, still bind.
+- The 13 new baselines are stored under 16 logical processors, the affinity `scripts/agent-job.ps1` gives
+  agents, so they read back only from inside the agent job. This matches the repo's existing rows
+  (`idle:game-load`); worth a line in `benchmarks/README.md`, with the `--only` grouping T9 already noted.
+- `SceneResult`'s own doc says one is written per scene into a folder; nothing writes a file per scene. Stale
+  sentence, a follow-up.
+- `SpeedScenes.Passes` is a closed list in C#, so a game repo's own speed scene cannot join
+  `econ bench speed-scenes` without editing the engine, and `IdleGameSuite.Screens` is a hard-coded list, so a
+  mod-added screen is not measured. That was decision (c) of T5, taken for baseline stability; a follow-up for
+  whoever makes the speed scenes extensible.
+- `report-hotkey` T10's state-copy figures (6.196 ms, 67,117,704 bytes) are reported against no limit of this
+  scene's own; they rest on the existing snapshot rows staying green.
+- The two declared-API notes are both legitimate, with their reasons in T1 and T6, and the baselines diff is
+  thirteen insertions and nothing else.
+
+### Risks the review listed
+
+`ReplayScrubLoadTests`, `ModDevModeLoadTests`'s one-second reload bound, `MomentReportLoadTests`'s screenshot
+bound and T3's inspector allocation count are all fast-tier assertions that move with machine load; the replay
+one has now failed three times. T11 fixes the tree-read pair the check went red on; whether the other three
+should also leave the fast tier is a question for its session, and the follow-up stays logged either way.

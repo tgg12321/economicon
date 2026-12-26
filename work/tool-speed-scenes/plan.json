@@ -30,7 +30,9 @@
         "Both rows report the bytes allocated per frame on the frame thread and on every other thread they use, so the 0-byte limit is read off the output.",
         "A fast test runs a short version of both rows and holds the commands run per frame, the table's rows, the tools screen being open in the one row and closed in the other, and 0 bytes per frame."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -43,7 +45,9 @@
         "The memory one metric series costs after 1,000 and after 1,000,000 ticks is measured and reported, by the scene itself or by a documented command named in progress.md.",
         "A fast test runs a short version and holds the row, page, plot and system counts, and the two metric-series readings being reported."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -55,7 +59,9 @@
         "The same scene with the mode off is a row of its own, reporting its bytes allocated per frame and that no watcher thread was started.",
         "A fast test runs a short version of both rows and holds the three edits taking effect on screen, the watcher being present in the one row and absent in the other, and 0 bytes per frame with the mode off."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -68,7 +74,9 @@
         "A row of its own catches a normal game up on eight hours away and reports what it took and what it did, with no limit to hold, so the epic can set a budget from it.",
         "A fast test runs a short version of each row and holds the workshops standing, the screen each row drew, and the autosave being written inside the measured frames."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -81,7 +89,9 @@
         "The output reports the frames that ran while background completion was held, as a count and their times, rather than asserting they ran.",
         "A fast test runs a short hidden version and holds the stages running in order, frames continuing while completion is held, and the screenshot stage finishing inside its upstream one-second bound."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -93,7 +103,9 @@
         "Its output says whether no frame went over 13.9 ms, and reports the playback's tick median beside `core-load`'s own median at eight threads so the 10 % limit can be read off it.",
         "A fast test runs a short version over a shorter recording and an earlier tick and holds the recording's tick count, the tick jumped to and the thread count."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -107,7 +119,15 @@
         "The documentation under `benchmarks/` says how to run the command, what it leaves behind, and which of the seven open measurements each scene answers.",
         "A test runs the command over short versions of the scenes and holds that every scene of this goal appears in the result and that a miss in one still leaves a result for the rest."
       ],
-      "depends": ["T1", "T2", "T3", "T4", "T5", "T6", "T7"],
+      "depends": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7"
+      ],
       "passes": true,
       "blocked_by": null
     },
@@ -120,8 +140,54 @@
         "The report flow's visible 2560x1440 run and the metric-series memory readings after 1,000 and after 1,000,000 ticks are among the numbers recorded.",
         "summary.md lists each of the seven open tasks with its limit, its number and whether its acceptance is met."
       ],
-      "depends": ["T8"],
+      "depends": [
+        "T8"
+      ],
       "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Release the tree-read scene without hanging or leaking the app when an ask is still lodged",
+      "acceptance": [
+        "`TreeReadLoad.Dispose()` returns without throwing and releases the scene when an ask is lodged and the agent thread has not been scheduled: a test that lodges an ask with every core busy and then disposes holds that it finished well inside its patience and threw nothing (the review's probe).",
+        "The scene's app and panels are released even when the agent cannot be drained, so a later drawn fixture in the same process starts: a test builds a second scene after such a release and holds that it was built.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Whole` is green, with `TypingLoadTests`, `WidgetsLoadTests` and `WidgetsLoadCountTests` passing in the same run as `TreeReadLoadTests`.",
+        "The bench's release path is covered too: a pass of `presentation:tree-read` followed by another interface scene in the same process leaves the second scene measurable."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Make the tree-read scene's fast tests hold on a busy PC without a wall clock",
+      "acceptance": [
+        "`TreeReadLoadTests` and `InterfaceSceneScenarioTests`'s tree-read scenario wait for the agent's answer to reach the screen rather than assume it arrived inside a fixed frame window; no fast test of this scene asserts an answer's wall-clock time.",
+        "The 100 ms bound on an answer is judged by the measured bench row, which still reports it and still says whether it held.",
+        "Both fixtures pass with every core of this PC loaded, and the run is recorded in progress.md.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this branch and its summary line is recorded in progress.md."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Name the visible-window option in the CLI's own usage and the speed-scenes documentation",
+      "acceptance": [
+        "`econ bench`'s usage line and `econ help` both name the visible-window option, and the test that holds the help against the verb's usage covers it.",
+        "`benchmarks/speed-scenes.md` says which pass takes the option, what it does and which measurement it produces.",
+        "A test fails when the option is dropped from either list."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
       "blocked_by": null
     }
   ]
