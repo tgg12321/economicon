@@ -17,7 +17,9 @@ namespace Economicon.Cli.WithoutSdl.Tests;
 /// makes, and no GPU has to be broken to reach it.
 /// </summary>
 [NonParallelizable]
-public class ServedScreenWithoutSdlTests
+// An instance to each test: a serve given up on may still open its screen later, and must not hand it to the next.
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public sealed class ServedScreenWithoutSdlTests : IDisposable
 {
     // Design section 9: 0 ok, 3 an engine error.
     private const int Ok = 0;
@@ -45,8 +47,7 @@ public class ServedScreenWithoutSdlTests
     [SetUp]
     public void MakeTheRunsFolder() => _runs = RunsFolder.Create();
 
-    [TearDown]
-    public void RemoveTheRunsFolder()
+    public void Dispose()
     {
         _screen?.Dispose();
         _screen = null;

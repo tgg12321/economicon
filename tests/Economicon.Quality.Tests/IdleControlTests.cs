@@ -266,8 +266,10 @@ public class IdleControlTests
 
     /// <summary>
     /// A stand-in for the client: each request is a process of its own, so what the game would hold is kept in
-    /// a file beside the connection. Only what the script asks of a run is answered, and only the numbers it
-    /// reads are in the answers.
+    /// a file beside the connection. Only what the script asks of a run is answered. Each row of the two
+    /// tables carries the name content gave it first and its numbers after, the way the game publishes them
+    /// (IdleGame.Presentation, KindRow and UpgradeRow), so a script reading a column short is handed the
+    /// name here as well.
     /// </summary>
     private static string WriteAClientThatPlaysFromAState(ScratchFolder folder, int chargesForAWorkshop) =>
         folder.Write(
@@ -328,25 +330,31 @@ public class IdleControlTests
                         widgets = @(
                             @{
                                 id = 'idle.screens:kinds'
-                                rows = @{ rows = @(@{ cells = @($state.owned, {{CostOfAWorkshop}}) }) }
+                                rows = @{ rows = @(@{ cells = @(
+                                    'a kind of workshop', $state.owned, {{CostOfAWorkshop}}) }) }
                             }
                             @{ id = 'idle.screens:workshops-purse'; text = "Coins: $($state.purse)" }
                             @{ id = 'idle.screens:upgrades-purse'; text = "Coins: $($state.purse)" }
                             @{
                                 id = 'idle.screens:upgrades-table'
                                 state = @{ selectedRow = 0 }
-                                rows = @{ rows = @(@{ cells = @({{CostOfAnUpgrade}}, $state.bought) }) }
+                                rows = @{ rows = @(@{ cells = @(
+                                    'an upgrade', {{CostOfAnUpgrade}}, $state.bought) }) }
                             })
                     }
                 }
-                'host:stop' {
-                    Set-Content -LiteralPath (Join-Path $run 'stop') -Value 'stop' -NoNewline
-                    @{ stopped = $true }
-                }
+                'host:stop' { @{ stopped = $true } }
                 default { @{} }
             }
 
             $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath -NoNewline
+
+            # Last: the game reads the state as soon as it sees this file, and a state still being written reads
+            # as no state at all (pull request run 51945206343).
+            if ($method -eq 'host:stop') {
+                Set-Content -LiteralPath (Join-Path $run 'stop') -Value 'stop' -NoNewline
+            }
+
             @{ result = $result } | ConvertTo-Json -Depth 8
             """);
 

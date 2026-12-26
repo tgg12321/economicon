@@ -70,9 +70,19 @@ public class CommittedPackTests
         "idlegame.doubled-input IdTieBreak -",
         "idlegame.doubled-late-input IdTieBreak -",
         "idlegame.free-restart IdTieBreak -",
+
+        // The pack that gives a good, a kind of workshop and an upgrade a name longer than one cell of a
+        // table holds, so a test can show the column cuts it (work/idle-game-polish/progress.md, T3). Its ID
+        // sorts between the two around it and it depends on idle like them.
+        "idlegame.long-names IdTieBreak -",
         "idlegame.many IdTieBreak -",
         "idlegame.odd-market IdTieBreak -",
         "idlegame.odd-workshops IdTieBreak -",
+
+        // The pack of the mod that binds a key to an action of its own and words that action itself, so a
+        // test can show the settings screen reading the mod's wording (work/idle-game-polish/progress.md,
+        // T6). Its ID sorts between the two around it and it depends on idle like them.
+        "idlegame.own-key IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
 
@@ -250,18 +260,36 @@ public class CommittedPackTests
         .. PackFolders()
             .Where(static folder => RepoPathOf(folder).StartsWith("samples/", StringComparison.Ordinal)
                 && !Directory.EnumerateFiles(Path.GetDirectoryName(folder)!, "*.csproj").Any())
-            .Select(static folder => PackManifest
-                .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
-                .Manifest!)
+            .Select(static folder => ManifestIn(folder))
             .OrderBy(static manifest => manifest.Id, StringComparer.Ordinal),
     ];
 
     /// <summary>
     /// Each committed pack that is a pack where it is committed, as the loading call takes it: the folder its
-    /// manifest sits in.
+    /// manifest sits in. A pack that depends on one a build lays out is left out with it: the mod it needs is
+    /// not among the folders this sweep can hand the loader, so loading it here would say only that its
+    /// dependency is missing. The pack that mods the sample mod loads over it in SampleCodeModRunTests, where
+    /// that mod has been built.
     /// </summary>
-    private static string[] PackFolders() =>
-        [.. Manifests().Select(manifest => Path.GetDirectoryName(manifest)!).Where(IsNotLaidOutByABuild)];
+    private static string[] PackFolders()
+    {
+        var laidOut = ThePackFoldersABuildLaysOut()
+            .Select(folder => ManifestIn(folder).Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. Manifests()
+                .Select(manifest => Path.GetDirectoryName(manifest)!)
+                .Where(folder => IsNotLaidOutByABuild(folder)
+                    && !ManifestIn(folder).Dependencies.Any(dependency => laidOut.Contains(dependency.Id))),
+        ];
+    }
+
+    private static PackManifest ManifestIn(string folder) =>
+        PackManifest
+            .Read(RepoPathOf(folder), File.ReadAllBytes(Path.Combine(folder, PackManifest.FileName)))
+            .Manifest!;
 
     /// <summary>
     /// Whether the folder is a pack as it stands. A mod whose code is built from a project beside its pack

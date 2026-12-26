@@ -42,6 +42,9 @@ internal sealed class ListedTunables
     /// <summary>The value the run holds right now, which the panel's listing says.</summary>
     internal long Value => _value;
 
+    /// <summary>Whether a change this stand-in took is waiting for the tick that applies it.</summary>
+    internal bool AChangeIsWaiting => _asked is not null;
+
     /// <summary>Submits one change, as the <see cref="TunableChange"/> a game's program hands in.</summary>
     internal int Change(ReadOnlySpan<char> tunable, ReadOnlySpan<char> value, Span<char> answer)
     {

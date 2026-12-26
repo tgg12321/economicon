@@ -136,8 +136,10 @@ Economicon.Core.ConsoleArgumentKind.Text = 1 -> Economicon.Core.ConsoleArgumentK
 Economicon.Core.ConsoleArgumentKind.WholeNumber = 0 -> Economicon.Core.ConsoleArgumentKind
 Economicon.Core.ConsoleEntry
 Economicon.Core.ConsoleEntry.<Clone>$() -> Economicon.Core.ConsoleEntry!
-Economicon.Core.ConsoleEntry.ConsoleEntry(string! Name, System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>! Takes, string! Means) -> void
-Economicon.Core.ConsoleEntry.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>! Takes, out string! Means) -> void
+Economicon.Core.ConsoleEntry.ChangesTheWorld.get -> bool
+Economicon.Core.ConsoleEntry.ChangesTheWorld.init -> void
+Economicon.Core.ConsoleEntry.ConsoleEntry(string! Name, System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>! Takes, string! Means, bool ChangesTheWorld = false) -> void
+Economicon.Core.ConsoleEntry.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<Economicon.Core.ConsoleArgument>! Takes, out string! Means, out bool ChangesTheWorld) -> void
 Economicon.Core.ConsoleEntry.Equals(Economicon.Core.ConsoleEntry? other) -> bool
 Economicon.Core.ConsoleEntry.Means.get -> string!
 Economicon.Core.ConsoleEntry.Means.init -> void
@@ -870,3 +872,6 @@ static Economicon.Core.RecentLinesKept.operator !=(Economicon.Core.RecentLinesKe
 static Economicon.Core.RecentLinesKept.operator ==(Economicon.Core.RecentLinesKept left, Economicon.Core.RecentLinesKept right) -> bool
 Economicon.Core.StateQueryShape.Systems = 10 -> Economicon.Core.StateQueryShape
 const Economicon.Core.StateQuery.SystemsForm = "systems" -> string!
+Economicon.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten, int decimalPlaces) -> bool
+const Economicon.Core.Fixed64.EveryPlace = -1 -> int
+const Economicon.Core.Fixed64.MostPlaces = 10 -> int

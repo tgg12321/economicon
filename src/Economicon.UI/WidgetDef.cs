@@ -196,4 +196,20 @@ public record WidgetDef
     /// which is what a widget is unless a pack says otherwise.
     /// </summary>
     public TruthDef? TurnedOff { get; init; }
+
+    /// <summary>
+    /// The name of the bound truth property of the screen's view model that says whether this widget is on
+    /// the screen at all, or nothing for a widget that is on it whenever whatever holds it is. A widget the
+    /// reading hides takes no space in the container it sits in, is not drawn, takes no click and takes no
+    /// keyboard (<see cref="WidgetTree.IsShown"/>). Resolved against the same lookup
+    /// <see cref="Binding"/> is, so a name no view model has, or one that holds anything but truth, is a
+    /// fault of the pack.
+    /// </summary>
+    /// <remarks>
+    /// Read by the tree for every kind, as <see cref="Width"/> and <see cref="StyleClass"/> are, and not by
+    /// the kind itself: a container reads it too, which is how a pack hides a line and its button together.
+    /// It is apart from <see cref="TurnedOff"/>, which a pack sets once and only some kinds carry: a
+    /// turned-off button keeps its place on the screen and is drawn as a button nobody may press.
+    /// </remarks>
+    public string? ShownWhile { get; init; }
 }

@@ -15,6 +15,7 @@ namespace Economicon.UI;
 /// <param name="Header">The fill of a column's header, across the strip above the rows.</param>
 /// <param name="SortedHeader">The fill of the header of the column the table is sorted by.</param>
 /// <param name="SelectedRow">The fill behind the row a click picked, in place of the row's own.</param>
+/// <param name="SelectedRowText">The colour that row's glyphs are drawn in, over that fill.</param>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct TableTints(
     Rgba RowBackground,
@@ -22,4 +23,5 @@ internal readonly record struct TableTints(
     Rgba Text,
     Rgba Header,
     Rgba SortedHeader,
-    Rgba SelectedRow);
+    Rgba SelectedRow,
+    Rgba SelectedRowText);

@@ -65,7 +65,7 @@ internal sealed class SampleScreenSizeTests
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(modded: false, SampleScreenRun.BesideTheProgram);
-        var (screens, themes) = SampleScreenRun.TheScreensOf(_packs);
+        var (screens, themes, _) = SampleScreenRun.TheScreensOf(_packs);
         _fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(_packs, _fonts);

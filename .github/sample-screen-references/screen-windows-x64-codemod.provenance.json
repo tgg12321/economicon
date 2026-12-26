@@ -1,0 +1,25 @@
+{
+  "picture": "screen-windows-x64-codemod.png",
+  "system": "windows",
+  "architecture": "x64",
+  "case": "codemod",
+  "gpuBackend": "direct3d12",
+  "gpu": "The Microsoft Basic Render Driver (WARP), Direct3D's software rasterizer, on the windows-latest runner, which has no graphics card.",
+  "revision": "c452591232fcbf613d5675c7ce4906ae15a16f8b",
+  "capture": {
+    "helper": ".github/sample-screen-capture.ps1",
+    "arguments": "--tick 120 --size 1920x1080 --display-scale 1 --player-scale 100 --variant base",
+    "tick": 120,
+    "width": 1920,
+    "height": 1080,
+    "displayScale": "1",
+    "playerScale": 100,
+    "scale": "1/1",
+    "variant": "base",
+    "publicationTick": 120
+  },
+  "sha256": "f306ebc6c2ab36a60fa334904c9c662c9cdf4edaa3c68b0dfea413ab3fc4d233",
+  "bytes": 20541,
+  "obtained": "The windows-latest runner drew this picture in the codemod capture step of run 51906762663 at revision c4525912, in job 160482980672, and the file committed here is that step's own uploaded artifact, sha256 f306ebc6c2ab36a60fa334904c9c662c9cdf4edaa3c68b0dfea413ab3fc4d233 of 20541 bytes. The helper adds the two packs of the sample C# mod and the screen it opens on to the arguments above, both built from the packed packages by .github/sample-mod-screen.ps1. The windows-latest and ubuntu-latest runners drew byte-identical pictures of this case on two different backends, Direct3D 12's WARP and Vulkan's llvmpipe, so these pixels are not one backend's rounding.",
+  "reason": "The committed picture the windows-x64 check compares its codemod capture with: the screen the sample C# mod brings, showing the mod's own store and drawn over the sample screen's base pack. The picture is read and never written by a run, so a changed picture is a red step in CI and a reviewed change to this file and its reason, never a quiet update."
+}

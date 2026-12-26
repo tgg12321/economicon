@@ -1,0 +1,14 @@
+# The gate for this game: build, tests and the guard scan, exactly as the engine runs them. It forwards to
+# the engine's own scripts/check.ps1 rather than holding a copy, so the game is always checked the way the
+# engine checks itself and an engine that gains a check gains it here too.
+#
+#   pwsh -NoProfile -File scripts/check.ps1          # fast: build, the fast tests, the guard scan
+#   pwsh -NoProfile -File scripts/check.ps1 -Full    # Release, slow tests too; this is what CI runs
+#
+# The engine is the checkout named economicon beside this repo, found by walking up, the same place
+# Directory.Build.props looks for it.
+$dir = $PSScriptRoot
+while ($dir -and -not (Test-Path (Join-Path $dir 'economicon' 'scripts' 'check.ps1'))) { $dir = Split-Path $dir -Parent }
+if (-not $dir) { throw 'No Economicon engine checkout beside this repo: no folder above it holds economicon/scripts/check.ps1.' }
+& (Join-Path $dir 'economicon' 'scripts' 'check.ps1') @args
+exit $LASTEXITCODE

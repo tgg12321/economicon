@@ -15,8 +15,9 @@
 #   (work/m4-sample-ci/progress.md, T2);
 #
 #   the reports the two runs printed, field by field, except where two runs of the same scene are allowed to
-#   differ: how long a frame took (anything in milliseconds, and which frames went over their budget), where on the machine the files were
-#   (contentRoot, capture), which of the host's own frames the picture came out of and how many frames the run
+#   differ: how long a frame took (anything in milliseconds, which frames went over their budget and why, and
+#   which view took longest), how much of the art had loaded when the window's first picture was shown
+#   (docs/formats/late-frames.md), where on the machine the files were (contentRoot, capture), which of the host's own frames the picture came out of and how many frames the run
 #   took to get there. Everything else is compared, so a field the sample gains later is compared without this
 #   script being touched.
 #
@@ -70,6 +71,9 @@ $transient = @(
     'responseSubmission'
     'fenceObservation'
     'hitches'
+    'lateFrames'
+    'slowestView'
+    'firstPicture'
 )
 
 $system = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'macos' } else { 'linux' }

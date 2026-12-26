@@ -1,6 +1,5 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using Economicon.Core;
 using Economicon.Platform;
 using Economicon.UI;
@@ -17,12 +16,12 @@ namespace IdleGame.Presentation;
 public sealed partial class GameReadings
 {
     /// <summary>
-    /// What a setting's change says about when it acts, as the engine's own two effects. Machine names, as
-    /// the window mode's own options are, so a pack words them and the screen shows the pack's wording.
+    /// What a setting's change says about when it acts, as the engine's own two effects. The ID of a wording
+    /// and not words of its own, so the pack says it and the screen reads what the pack says.
     /// </summary>
-    private const string ActsAtOnce = "at-once";
+    private const string ActsAtOnce = "idle.screens:at-once";
 
-    private const string ActsAtTheNextStart = "at-the-next-start";
+    private const string ActsAtTheNextStart = "idle.screens:at-the-next-start";
 
     /// <summary>The key a player's choice of key starts from, and how many letters there are to cycle.</summary>
     private const Key FirstLetter = Key.A;
@@ -38,9 +37,7 @@ public sealed partial class GameReadings
     private int _rebinding;
 
     // What the texts below were last written from, so a frame where nothing moved writes nothing and
-    // allocates nothing. Nothing is in force at zero: the scale's lowest is well above it and Unknown is no
-    // key the engine names.
-    private int _scaleShown;
+    // allocates nothing. Nothing is in force at zero: Unknown is no key the engine names.
     private int _actionShown = -1;
     private Key _keyShown = Key.Unknown;
 
@@ -54,7 +51,7 @@ public sealed partial class GameReadings
 
     /// <summary>How large the player wants the interface, as the percentage they chose.</summary>
     [Bound]
-    public partial string InterfaceScaleInForce { get; set; }
+    public partial long InterfaceScaleInForce { get; set; }
 
     /// <summary>
     /// The action whose key the screen is showing, named <c>pack:name</c>. It is the ID and not a wording
@@ -69,11 +66,18 @@ public sealed partial class GameReadings
     public partial string KeyInForce { get; set; }
 
     /// <summary>
-    /// When the last change a player made acts: at once, or not until the game is started again. Empty
-    /// until a player has changed something, so a screen just opened says nothing about a change nobody made.
+    /// When the last change a player made acts: at once, or not until the game is started again, as the
+    /// <c>pack:name</c> of the wording that says so. Empty until a player has changed something.
     /// </summary>
     [Bound]
     public partial string WhenTheChangeActs { get; set; }
+
+    /// <summary>
+    /// Whether a player has changed a setting on this screen yet, which is what keeps the line about when a
+    /// change acts off a screen just opened: it would otherwise say a change nobody had made takes effect.
+    /// </summary>
+    [Bound]
+    public partial bool AChangeWasMade { get; set; }
 
     /// <summary>
     /// Says what the settings screen changes, which a program does once, after its host's bindings have been
@@ -157,14 +161,7 @@ public sealed partial class GameReadings
         this.WindowSizeInForce = choices.WindowSizeInForce;
         this.WindowModeInForce = choices.WindowModeInForce;
 
-        // The two that have to be formatted are the two read before they are shown: the others are strings
-        // the registry and the engine already hold.
-        var scale = choices.Engine.InterfaceScalePercent;
-        if (scale != _scaleShown)
-        {
-            _scaleShown = scale;
-            this.InterfaceScaleInForce = scale.ToString(CultureInfo.InvariantCulture);
-        }
+        this.InterfaceScaleInForce = choices.Engine.InterfaceScalePercent;
 
         // Both are compared, because two actions may answer to one key: a mod that binds its own action to
         // a key this game's pack already uses would otherwise leave the action on view behind.
@@ -228,6 +225,9 @@ public sealed partial class GameReadings
         return actions;
     }
 
-    private void ShowWhenItActs(SettingEffect effect) =>
+    private void ShowWhenItActs(SettingEffect effect)
+    {
         this.WhenTheChangeActs = effect == SettingEffect.AtOnce ? ActsAtOnce : ActsAtTheNextStart;
+        this.AChangeWasMade = true;
+    }
 }

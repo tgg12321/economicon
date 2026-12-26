@@ -88,6 +88,15 @@ internal sealed partial class SimulationDriver
     }
 
     /// <summary>
+    /// The boundary an answer is of, which is the session's own next tick and not the last tick this driver
+    /// ran: a simulation that moves between the host's ticks - a playback of a recording that a scrub jumps -
+    /// stands at another tick than the one the host last closed
+    /// (work/m5-replay-scrubber/plan.json, T3). For every session the host alone advances the two are the
+    /// same number, because that is what the driver published when it last ran a tick.
+    /// </summary>
+    private long BoundaryItStandsAt => _session.Tick();
+
+    /// <summary>
     /// Ask for a copy of the world as it stands at the next boundary, running no tick for it. One at a time:
     /// the copy waits to be collected and a second would take its place.
     /// </summary>
@@ -132,7 +141,7 @@ internal sealed partial class SimulationDriver
             return;
         }
 
-        _copied = copy(Tick);
+        _copied = copy(BoundaryItStandsAt);
 
         // Last, as every other answer is: it is what tells the frame the copy beside it is complete.
         Volatile.Write(ref _copyIsIn, 1);
@@ -146,7 +155,7 @@ internal sealed partial class SimulationDriver
         }
 
         _hashState = _session.StateHash();
-        Volatile.Write(ref _hashTick, Tick);
+        Volatile.Write(ref _hashTick, BoundaryItStandsAt);
     }
 
     private void RunAStep(ref long start)

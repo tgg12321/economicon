@@ -1,0 +1,6 @@
+<Project>
+  <!-- Everything under tests/ is a test project: the engine's shared test settings bring the test runner,
+       the assertions and the rules a test is held to, on top of the settings every project here gets. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <Import Project="$(EconomiconQualityDir)Economicon.Tests.props" />
+</Project>

@@ -60,7 +60,12 @@ internal sealed partial class ToolsView
     private int _next;
     private int _transcriptLength;
 
-    internal ToolsView(TimeControls time, ConsoleRun run, TunableChange change, StateQueries state)
+    internal ToolsView(
+        TimeControls time,
+        ConsoleRun run,
+        TunableChange change,
+        StateQueries state,
+        ReplayScrubbing? scrubbing)
     {
         _time = time;
         _run = run;
@@ -68,10 +73,12 @@ internal sealed partial class ToolsView
         _inspector = new Inspector(state);
         _plots = new MetricPlots(state);
         _profiler = new ProfilerPanel(state, state.Frames);
+        _scrubber = new ReplayScrubber(scrubbing);
         ShowTheTime(0);
         ShowTheInspectorBeforeAnythingIsAsked();
         ShowThePlotsBeforeAnyIsAdded();
         ShowTheProfilerBeforeAnythingIsAsked();
+        ShowTheScrubberBeforeARecordingIsOpened();
     }
 
     /// <summary>Where the run stands: the tick it is at, whether it is held, and the speed it goes on at.</summary>
@@ -174,6 +181,15 @@ internal sealed partial class ToolsView
     [Bound("set")]
     public void Set()
     {
+        // A set is a command, so a program whose host plays a recording back takes none of them: the panel
+        // says so rather than handing the game a change its own playback would refuse frames later
+        // (work/m5-replay-scrubber/plan.json, T6).
+        if (_scrubber.WhyTheWorldTakesNoCommand is { } why)
+        {
+            Answer = why;
+            return;
+        }
+
         if (_tunableLength == 0)
         {
             Answer = "Name the tunable to change.";
