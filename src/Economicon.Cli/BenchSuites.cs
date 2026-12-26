@@ -43,23 +43,22 @@ internal static class BenchSuites
                 options, output, error, time, host, suite, drawnScenesFromTheCaller);
         }
 
-        // The sample game's own suite, which the binary holds because it holds the game's module
-        // (ModuleCatalog): a game in a repo of its own declares its suite the same way and hands it to the
-        // verb the same way (IdleGameSuite).
-        if (string.Equals(suite, IdleGameSuite.Name, StringComparison.Ordinal))
+        // The inventory of speed scenes, which builds no suite of its own: its scenes belong to two suites and
+        // each pass of them runs in a process of its own (SpeedScenesRun).
+        if (string.Equals(suite, SpeedScenesRun.Name, StringComparison.Ordinal))
         {
-            using var idle = new IdleGameSuite();
-            return BenchCommand.Run(options, output, error, time, host, idle.Scenarios());
+            return SpeedScenesRun.Run(options[1..], output, error);
         }
 
-        // Both suites out of the one list: the engine declares its own scenarios and the rendering scene
-        // together, and the verb keeps whichever the asked-for name belongs to, so the scene that needs a GPU
-        // is reached only by asking for the rendering suite (questions.md, A5).
+        if (string.Equals(suite, IdleGameSuite.Name, StringComparison.Ordinal))
+        {
+            return BenchTheIdleGame(options, output, error, time, host);
+        }
+
         if (string.Equals(suite, EngineSuite.Name, StringComparison.Ordinal)
             || string.Equals(suite, EngineSuite.RenderSuiteName, StringComparison.Ordinal))
         {
-            using var engine = new EngineSuite { AloneInItsProcess = true };
-            return BenchCommand.Run(options, output, error, time, host, engine.Scenarios());
+            return BenchTheEngine(options, output, error, time, host);
         }
 
         // Said here, before a suite is made, so the message names every suite of the engine where the one that
@@ -68,7 +67,27 @@ internal static class BenchSuites
             error,
             suite,
             $"{EngineSuite.Name}, {EngineSuite.RenderSuiteName}, {IdleGameSuite.Name}, "
-            + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}");
+            + $"{PresentationSuite.Name}, {PresentationAcceptance.Name}, {SpeedScenesRun.Name}");
+    }
+
+    // Both suites out of the one list: the engine declares its own scenarios and the rendering scene together,
+    // and the verb keeps whichever the asked-for name belongs to, so the scene that needs a GPU is reached
+    // only by asking for the rendering suite (questions.md, A5).
+    private static int BenchTheEngine(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host)
+    {
+        using var engine = new EngineSuite { AloneInItsProcess = true };
+        return BenchCommand.Run(options, output, error, time, host, engine.Scenarios());
+    }
+
+    // The sample game's own suite, which the binary holds because it holds the game's module (ModuleCatalog):
+    // a game in a repo of its own declares its suite the same way and hands it to the verb the same way
+    // (IdleGameSuite).
+    private static int BenchTheIdleGame(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host)
+    {
+        using var idle = new IdleGameSuite();
+        return BenchCommand.Run(options, output, error, time, host, idle.Scenarios());
     }
 
     // The host rows' queue depth and fence trace are read here, because a scenario is declared before the

@@ -13,6 +13,8 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(ScenarioJson))]
 [JsonSerializable(typeof(DiagRun))]
 [JsonSerializable(typeof(BenchReport))]
+[JsonSerializable(typeof(ScenesReport))]
+[JsonSerializable(typeof(SceneResult))]
 [JsonSerializable(typeof(ComparisonReport))]
 [JsonSerializable(typeof(PictureComparison))]
 [JsonSerializable(typeof(ContentReport))]
