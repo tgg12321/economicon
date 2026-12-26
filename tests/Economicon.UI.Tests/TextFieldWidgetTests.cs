@@ -38,6 +38,8 @@ internal sealed class TextFieldWidgetTests
 
     private static readonly Rgba Composing = new(7, 7, 7, 255);
 
+    private static readonly Rgba PickedInk = new(8, 8, 8, 255);
+
     /// <summary>
     /// A theme styling the field kind in those colours and marking no focus at all, so the quads of a frame
     /// are the field's own: the mark round a focused widget is the screen's and has its own tests.
@@ -53,6 +55,7 @@ internal sealed class TextFieldWidgetTests
             "accent": "#050505",
             "caret": "#060606",
             "composition": "#070707",
+            "selectedForeground": "#080808",
             "thickness": { "pixels": {{CaretThickness}} }
             """),
         Themes.Style(WidgetTree.FocusMark, """
@@ -155,6 +158,92 @@ internal sealed class TextFieldWidgetTests
             Assert.That(selection.X, Is.EqualTo(box.X + ("grain ".Length * Advance)));
             Assert.That(selection.Width, Is.EqualTo("depot".Length * Advance));
             Assert.That(selection.Height, Is.EqualTo(box.Height));
+        });
+    }
+
+    /// <summary>
+    /// The characters inside the selection are drawn in the ink the style keeps for picked text, so they
+    /// are read against the accent the selection is filled with. Drawn in the field's plain ink they all but
+    /// disappeared on a pale accent, which is what the settings screen's size field showed as it opened with
+    /// the whole size selected (work/idle-game-polish/goal.md, <i>Readable at a glance</i>).
+    /// </summary>
+    [Test]
+    public void WriteDrawList_AFieldWithSomethingSelected_DrawsThoseCharactersInTheInkKeptForPickedText()
+    {
+        _field.Editable.Show("grain depot");
+        _tree.Focus(_widget);
+        _field.Editable.Move(CaretStep.WordLeft, extendingTheSelection: true);
+
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.SelectedText.ToString(), Is.EqualTo("depot"));
+            Assert.That(_list.GlyphRuns.Length, Is.EqualTo(2), "what is before the selection, and it");
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Ink), "the plain ink before the selection");
+            Assert.That(
+                _list.GlyphRuns[0].GlyphCount,
+                Is.EqualTo("grain".Length),
+                "the space before the selection draws nothing");
+            Assert.That(_list.GlyphRuns[1].Tint, Is.EqualTo(PickedInk), "the picked ink inside it");
+            Assert.That(_list.GlyphRuns[1].GlyphCount, Is.EqualTo("depot".Length));
+        });
+    }
+
+    /// <summary>
+    /// A selection with text on both sides of it is three runs, each placed from the start of the text, so
+    /// every glyph stands where the one layout put it whichever run it is drawn in.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_AFieldWithAWordSelectedInTheMiddle_DrawsWhatIsEitherSideOfItInThePlainInk()
+    {
+        _field.Editable.Show("grain depot yard");
+        _tree.Focus(_widget);
+        _field.Editable.Move(CaretStep.WordLeft, extendingTheSelection: false);
+        _field.Editable.Move(CaretStep.WordLeft, extendingTheSelection: true);
+
+        Draw();
+
+        var box = _tree.ContentBoxOf(_widget);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_field.Editable.SelectedText.ToString(), Is.EqualTo("depot "));
+            Assert.That(_list.GlyphRuns.Length, Is.EqualTo(3), "before the selection, inside it, and after");
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Ink));
+            Assert.That(_list.GlyphRuns[0].GlyphCount, Is.EqualTo("grain".Length));
+            Assert.That(_list.GlyphRuns[1].Tint, Is.EqualTo(PickedInk));
+            Assert.That(_list.GlyphRuns[1].GlyphCount, Is.EqualTo("depot".Length));
+            Assert.That(_list.GlyphRuns[2].Tint, Is.EqualTo(Ink));
+            Assert.That(_list.GlyphRuns[2].GlyphCount, Is.EqualTo("yard".Length));
+            Assert.That(_list.GlyphRuns[0].X, Is.EqualTo(box.X), "placed from the start of the text");
+            Assert.That(_list.GlyphRuns[1].X, Is.EqualTo(box.X), "and so is the selection's run");
+            Assert.That(_list.GlyphRuns[2].X, Is.EqualTo(box.X), "and the one after it");
+        });
+    }
+
+    /// <summary>
+    /// A style naming no ink for picked text leaves the selection's characters in the field's plain ink, as
+    /// one run, which is what every theme written before that field said.
+    /// </summary>
+    [Test]
+    public void WriteDrawList_AFieldStyledWithNoInkForPickedText_DrawsTheWholeTextInThePlainInk()
+    {
+        _tree.Restyle(Themes.Resolved(Themes.Style(WidgetTree.TextField, """
+            "foreground": "#030303",
+            "accent": "#050505"
+            """)));
+        _field.Editable.Show("grain depot");
+        _tree.Focus(_widget);
+        _field.Editable.Move(CaretStep.WordLeft, extendingTheSelection: true);
+
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_list.GlyphRuns.Length, Is.EqualTo(1), "one run for the whole text");
+            Assert.That(_list.GlyphRuns[0].Tint, Is.EqualTo(Ink));
+            Assert.That(
+                _list.GlyphRuns[0].GlyphCount, Is.EqualTo("grain".Length + "depot".Length));
         });
     }
 

@@ -43,7 +43,13 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
         var caret = tree.IsFocused(widget) && thickness > 0;
         var composing = field.Editable.IsComposing && thickness > 0;
         var quads = 1 + (field.Editable.HasSelection ? 1 : 0) + (caret ? 1 : 0) + (composing ? 1 : 0);
-        ThrowIfThereIsNoRoom(list, quads, glyphs.Length);
+
+        // The ink for the characters the selection covers, where the style keeps one and anything is
+        // selected. That splits the text into three runs at most - before the selection, inside it, after it
+        // - and the room for all three is taken even where a boundary run turns out to hold no glyph, so
+        // nothing is written before it is known to fit.
+        var picked = PickedInkOf(field, style);
+        ThrowIfThereIsNoRoom(list, quads, picked, glyphs.Length);
 
         // Text wider than the field hangs out of its box, so the field cuts it at its own edges rather than
         // at the clip of whatever container it sits in.
@@ -57,7 +63,7 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
 
         if (glyphs.Length > 0)
         {
-            WriteTheText(field, box, style, list);
+            WriteTheText(field, box, style, picked, list);
         }
 
         if (composing)
@@ -296,15 +302,50 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
     // sees which field he has to put right without a message anywhere near it.
     // The run's own area is what the clip is judged against, so it covers the whole text: a field scrolled on
     // by a few characters starts its run left of its box and must not be dropped for it.
+    // The ink the characters the selection covers are drawn in, and nothing where the style keeps none for
+    // picked text or the field has nothing selected: the text is then one run in the field's plain ink,
+    // which is what every theme written before that field said.
+    private static Rgba? PickedInkOf(TextFieldWidget field, in ResolvedStyle style) =>
+        field.Editable.HasSelection ? style.SelectedForeground : null;
+
+    // The characters the selection covers are drawn in the ink the style keeps for picked text, so they are
+    // read against the accent the selection is filled with instead of all but disappearing into it. Every
+    // run is placed from the start of the text, because a glyph's x is measured from there and not from the
+    // run it ends up in.
     private static void WriteTheText(
-        TextFieldWidget field, LaidOutRect box, in ResolvedStyle style, UiDrawList list) =>
-        list.AddGlyphRun(
-            new LaidOutRect(box.X - field.Editable.ScrollInPixels, box.Y, field.TextWidth, box.Height),
-            field.PixelSize,
-            field.Enabled
-                ? style.Foreground ?? NeutralLook.Text
-                : style.DisabledForeground ?? NeutralLook.DisabledText,
-            field.Glyphs);
+        TextFieldWidget field, LaidOutRect box, in ResolvedStyle style, Rgba? picked, UiDrawList list)
+    {
+        var area = new LaidOutRect(
+            box.X - field.Editable.ScrollInPixels, box.Y, field.TextWidth, box.Height);
+        var plain = field.Enabled
+            ? style.Foreground ?? NeutralLook.Text
+            : style.DisabledForeground ?? NeutralLook.DisabledText;
+        var glyphs = field.Glyphs;
+        if (picked is not { } ink)
+        {
+            list.AddGlyphRun(area, field.PixelSize, plain, glyphs);
+            return;
+        }
+
+        var text = field.Editable.Text;
+        var from = TextLayout.GlyphsBefore(
+            text[..field.Editable.SelectionFrom], field.Face, field.PixelSize);
+        var to = TextLayout.GlyphsBefore(text[..field.Editable.SelectionTo], field.Face, field.PixelSize);
+        WriteARunOf(list, area, field.PixelSize, plain, glyphs[..from]);
+        WriteARunOf(list, area, field.PixelSize, ink, glyphs[from..to]);
+        WriteARunOf(list, area, field.PixelSize, plain, glyphs[to..]);
+    }
+
+    // A run of no glyphs is no run: a selection at either end of the text would otherwise leave an empty
+    // entry in the list for a renderer to walk over.
+    private static void WriteARunOf(
+        UiDrawList list, LaidOutRect area, int pixelSize, Rgba ink, ReadOnlySpan<LaidOutGlyph> glyphs)
+    {
+        if (glyphs.Length > 0)
+        {
+            list.AddGlyphRun(area, pixelSize, ink, glyphs);
+        }
+    }
 
     private static Rgba TheFaceOf(TextFieldWidget field, in ResolvedStyle style)
     {
@@ -369,9 +410,9 @@ internal sealed partial class TextFieldType(NamespacedId id) : WidgetType(id)
 
     // Room for the whole field is checked before any of it is written, so a list too small leaves no
     // half-written frame behind.
-    private static void ThrowIfThereIsNoRoom(UiDrawList list, int quads, int glyphs)
+    private static void ThrowIfThereIsNoRoom(UiDrawList list, int quads, Rgba? picked, int glyphs)
     {
-        var runs = glyphs > 0 ? 1 : 0;
+        var runs = glyphs > 0 ? (picked is null ? 1 : 3) : 0;
         if (list.RoomForQuads >= quads && list.RoomForGlyphRuns >= runs && list.RoomForGlyphs >= glyphs)
         {
             return;
