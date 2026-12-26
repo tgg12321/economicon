@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+﻿# SPDX-License-Identifier: AGPL-3.0-only
 #
 # CI's driven game of the idle sample: the game started with --control behind the hidden window every run of it
 # draws into, and played from a new game to a saved game carried on, by widget ID alone, over the control API with the client that ships

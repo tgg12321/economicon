@@ -1,3 +1,3 @@
-**Now:** Fixing one problem the final review found in the automatic checks
-**Health:** slowed
-**Updated:** 2026-12-26T16:35:00Z
+**Now:** The automatic checks play the game through again; every step of the goal is done
+**Health:** on-track
+**Updated:** 2026-12-26T17:01:00Z

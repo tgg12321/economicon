@@ -1069,3 +1069,69 @@ Two further facts worth recording:
 - T9's clip decision record reasons from "a renderer starts a batch wherever the clip moves", but
   `src/Economicon.Render/IRenderer.cs:152` says a clip never splits a batch; the chosen option is still the
   cheaper one, so nothing follows from the slip.
+
+## 2026-12-26 - T11: the CI drive reads each number in the column its row holds it in
+
+**What changed.** `.github/idle-control.ps1` named the four columns it reads and reads them by those names:
+`$standingColumn = 1`, `$nextCostColumn = 2`, `$upgradeCostColumn = 1`, `$upgradeBoughtColumn = 2`, used at all
+seven reads (the next workshop's cost, the standing count before and after a build, an upgrade's cost, whether
+it is bought, and the standing count twice in the carried-on run). That is the order `KindRow` and `UpgradeRow`
+declare their fields in since T3 put the row's name first, so no cell the script reads as a whole number is a
+name any more.
+
+**The test that catches it.** `tests/Economicon.Quality.Tests/IdleControlColumnsTests.cs`, fast and five cases:
+four hold each named column against the index the row struct declares that field at (read with `GetFields` over
+the sequential layout, the way `Economicon.Sim/ComponentLayout.cs:56` reads a component's own), and
+`IdleControl_NamesEveryColumnItReads_RatherThanCountingThemByHand` holds the set of columns every `Get-Cell`
+call is given to exactly those four names, so a read left counting by hand, or a fifth column read without a
+name, is red here. Reverted to the old indices, all five fail; this is a fast test precisely because the
+driven run that would otherwise catch it is three quarters of an hour of CI.
+
+**The stand-in the driven tests use had to follow.** `IdleControlTests`' stand-in client published
+`cells = @($state.owned, 17)` and `cells = @(500, $state.bought)` - the two-column rows of before T3 - so the
+fixed script read a cost where a count was and the three stand-in tests went red. Its two tables now carry a
+name first (`'a kind of workshop'`, `'an upgrade'`), which is what the real game publishes; a name that cannot
+be read as a whole number is also what makes those tests prove the script reads past it. A legitimate test
+change: T11 changes which column each number sits in, and that stand-in stands in for the game's own tree.
+
+**Chose naming the columns over moving the numbers back:** the row order is the screens' and the pack author's
+(the name first is what T3 was for), and a named column is changed in one place when a column moves again.
+
+**Evidence.**
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~IdleControlColumnsTests"`: 5 passed,
+  40 ms. Red before the script change (5 failed), green after.
+- `dotnet test tests/Economicon.Quality.Tests -c Release --filter "FullyQualifiedName~IdleControlTests.IdleControl_When"`:
+  4 passed, 2 m 20 s - the three stand-in driven tests among them.
+- The script run by hand with the arguments the test passes (Debug `IdleGame.Run.dll` and `econ.dll`):
+  exit 0, report written, "played, saved, carried on and hashed alike", the carried-on and live runs hashing
+  `a4d0a00e9ca86832` alike. It no longer dies on `Cannot convert value "digsite" to type "System.Int64"`.
+- **Looked at what it reads**, not only at the tests: the replies the by-hand run kept hold the kinds table as
+  `['digsite', '1', '17']` and `['pressworks', '1', '172']`, and the upgrades table as
+  `['better prices', '1200', '0']`, `['better tools', '500', '0']`; over the run the standing count the script
+  reads goes 1 to 2 and the picked upgrade's bought cell 0 to 1, which is the name first and the numbers after.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 1,315.4s** (build 240.2s, tests (all) 1,060.2s,
+  guard scan 15.0s). The run before it was RED in 2,982.9s with `tests (all)` 2,894.5s: the 45-minute timeout
+  of `IdleControl_DrivenAsCiDrivesIt_PlaysTheGameSavesItAndCarriesItOn` is gone, and the test phase is now a
+  third of what it was.
+
+**The two other failures of that first full run were load, not this goal.** `Inspector_AskedWhichMetricsTheWorldHolds_NamesEveryRegisteredSeries`
+("the run answered nothing in a thousand frames") and, inside the nested gate of
+`Check_AfterEveryPublicApiChangeIsReverted_IsGreen`, `Screenshot_OfARegisteredView_WritesThatViewsPictureIntoTheRunFolder_AtTheSizeAsked`
+("more pixels than that many frames carry to the GPU") each passed alone in Release and did not recur in the
+green run. The nested gate runs the fast suite inside the full suite, so its GPU tests compete with the outer
+run's.
+
+**No second driver is left reading a name as a number.** `.github/idle-control.ps1:308` is the only place
+outside the test projects that reads a cell of either table by index: `grep -rn "Get-Cell"` over `.github/` and
+`scripts/` finds only this script, `grep -rn "\.cells"` over every `.ps1`, `.md`, `.yml` and `.json` of the repo
+finds only its own line, and `cells\[` over the source finds nothing else that indexes a row of these tables.
+The test projects that do (`PlayingByHandTests`, `ScreensFromThePackTests`) hold the columns as named constants
+T3 already moved.
+
+**Notes for review this change adds.** `.github/idle-control.ps1 : changed (CI)` - the CI drive had to read the
+columns T3 moved; it is the change this task is.
+
+**Follow-up noticed.** The pre-existing one the adversary raised still stands and this task does not touch it:
+a terminating error in the script exits `pwsh` without stopping the runs it started, so the orphan holds the
+output pipe and the gate spends its whole patience. With the columns right the script no longer fails there,
+but a `try/finally` stopping every run it opened would make any later failure of it a fast one.
