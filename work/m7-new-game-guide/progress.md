@@ -1033,3 +1033,54 @@ other test this page is held by.
   simulation version and was already held for the format version, the stores and the modules. Nothing holds
   the same for a content fingerprint that differs, which `SaveLoad` checks elsewhere; the page does not lean
   on it, so this is a note.
+
+## Adversary round 2 (2026-12-26, commit 496f1363)
+
+**Verdict: SHIP.** No blocking findings. The round confirmed round 1's three fixes only, as the workflow doc
+asks of a second round; it swept nothing new. `check.ps1 -Whole` was green for it in 170.8s with no notes for
+review, and it re-ran the relevant slow sets in Release in a throwaway worktree: `EngineUpdateTests` and
+`UpdatePageTests` 5 passed in 1m12s, `SaveReaderTests` 11 passed.
+
+### The three fixes, each confirmed with a revert test
+
+- **T9, the update page's saves claim.** The page now names the simulation version, the refusal at the save's
+  first bytes and the two choices, and the old promise is gone from the whole guide (grepped, not only the new
+  section). Reverting the page to its round-1 wording fails 3 of the 4 `UpdatePageTests`, exactly as the T9
+  entry records. The adversary also wrote a *vague* version that keeps the two choices but drops the refusal:
+  that still fails, so the drift the acceptance names is caught. Neutralising the comparison in
+  `SaveMetadata.cs:136` fails both the new load probe and the pre-existing browse test, and the probe asserts
+  both version numbers appear in the message.
+- **`econ help` for `new-game`.** `Verbs.cs:137` now names the game, program and test projects, which matches
+  the three `.csproj` files `GameStarter` writes; checked by running `econ help`, not only by reading it.
+- **Page 1's grey-box claim.** Every opening fence on all eight numbered pages was enumerated against
+  `GuideBlock`/`GuideDirective`: the forms are `run`, `change=`, `file=`, `matches=`, `prints` and `aside`, and
+  `aside` is the only one the walk does nothing with, so the new sentence is true of every box the numbered
+  pages use.
+
+It also read the whole `5efa8cf0..HEAD` diff for a weakened check and found none: nothing removed, skipped,
+renamed or loosened, no suppression, budget, golden, package or CI change, goal.md untouched.
+
+### Notes fixed in this session
+
+- Page 1 said "every command and code box on these pages is run by a test", and a reader who follows the link
+  to `updating-the-engine.md` lands on five `pwsh` boxes that the walk does not run (three of them carry
+  `<the old commit>` placeholders and are not meant to be pasted). Page 1 now says the eight numbered pages,
+  and says the side pages are held by tests of their own that each page names. `updating-the-engine.md`'s
+  *How this page is kept true* now opens by saying its own commands are not part of that walk. No test
+  asserted either sentence; the fast check is green after the edit.
+
+### Notes taken as follow-ups
+
+- `UpdatePageTests` holds the page by substrings, so a page that keeps the vocabulary and reverses the meaning
+  would still pass - the adversary demonstrated it with "never refuses the save". The behaviour itself stays
+  held by `SaveReaderTests`, so the exposure is prose only, and the guard the adversary could suggest (banning
+  a list of negative phrases) is no less fragile. Worth a better idea than a word list, not a task.
+- The new probe's `WritesNoStore` half is weak: both worlds are built and advanced the same way, so a refusal
+  moved to *after* the store load would still pass. It copies the pattern of the
+  `Load_OfALaterFormatVersion_...` test beside it, so it is not a regression; a save of a differently-advanced
+  world would make those two lines bite.
+
+### Round 1 items, unchanged
+
+None of round 1's seven follow-ups or three recorded risks was made worse by the fixes, and none is re-opened
+here. *Done when* item 6 stays half-evidenced locally; the pull request's three-system run settles it.
