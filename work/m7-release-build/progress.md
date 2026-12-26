@@ -1264,3 +1264,50 @@ whether it holds.
 **Follow-up noticed** (not a task): `MissingDependency`'s half of the rule is unreachable today, because a
 pack the set has not got cannot be a pack installed beside the program. It is fixed with its twin because it
 is the same rule and the same two-ID fault shape, not because a test reaches it.
+
+## 2026-12-26 - T13: test the refusal an agent and a player actually see
+
+Round 3's second finding, fixed. The mods a run left out reached nobody's test: the only test naming
+`refusedMods` asserted it was *empty*, so emptying `IdleGameRun.Report()`'s list of them
+(`samples/IdleGame.Run/IdleGameRun.cs:509`) left the whole fast check green, and `Program`'s line on the
+error stream was tested nowhere at all. Three tests now stand over both.
+
+**The run's own report, end to end** (`tests/IdleGame.Rendering.Tests/ModsRefusedInTheReportTests.cs`,
+`Report_OfARunWithAModNeedingOneThePlayerHasNot_NamesItInTheRefusedModsOfItsJson`). The game is opened as its
+own program opens it, with a mods folder holding one mod that needs a mod nobody installed, and the assertion
+reads `refusedMods` out of `IdleGameReport.ToJson()` - the same JSON the control API and the start script read.
+It lives in `IdleGame.Rendering.Tests` because opening the game asks for a GPU device and
+`IdleGame.Run.Tests` makes SDL unloadable for its whole process (`IdleGameWithoutSdlTests`), so no run of the
+real game can be opened there.
+
+**What the program says** (`tests/IdleGame.Run.Tests/IdleGameReportTests.cs`). `Program.Written` went from
+private to internal, which is the one production change here: what a player watching a console is told is
+now tested without a device. `Written_OfARunThatRefusedAMod_NamesItOnTheErrorStreamAsWellAsInTheReport`
+asserts the one line naming the mods folder and the refusal, and that the report still goes to the output;
+`Written_OfARunThatRefusedNoMod_SaysNothingOnTheErrorStream` holds the silence of a build nobody installed a
+mod into. `ToJson_OfARunThatRefusedAMod_CarriesEveryRefusalInRefusedMods` covers the key with a list of two,
+where before only an empty one was covered.
+
+Chose testing `Written` over driving `Program.Run` with a mods folder planted beside the test binaries: the
+latter needs a GPU in the assembly that cannot have one, and a `mods` folder in a test project's own output
+is a path into loading no modder has (the rendering project's own note on why it ships no mod).
+
+**Evidence.** Fast check `GREEN in 155.7s`, and the change added no line under "Notes for review" (the list
+is the same as at `63c143ac`). The mutation the finding was proved with is dead: with
+`RefusedMods = []` put back at `IdleGameRun.cs:509` the new report test fails
+(`Failed: 1, Passed: 0`), and passes again with it reverted (`Failed: 0, Passed: 1`, the test itself
+1.02s of the 3s fast limit, measured from its own trx). `IdleGameReportTests` goes from 15 tests to 18,
+all green.
+
+**Looked at it, not only the tests.** Built the game, put `mods/ASalvageMod` (a pack needing
+`nothing.installed`) beside the program and ran it for 5 ticks. It exits 0, plays the game's own five packs,
+and says the same thing twice as it should: one line on the error stream, `This mod in the mods folder was not
+loaded: salvage/pack.json:5:28: pack 'salvage' depends on pack 'nothing.installed', which is not among the
+packs being loaded`, and that sentence as the one entry of `refusedMods` in the report.
+
+**The branch's CI is red on the same two jobs as at T12, and for the one reason.** Run 51899437465: the
+`ubuntu-latest Engine half` job fails on the audio memory test T12's entry analysed (load-sensitive on a
+hosted runner, green on `main`, nothing in this branch's diff under `src/Economicon.Audio`), and
+`compare-trails` fails only because that job's trail artifact never arrived - its own comparison of the three
+trails that did arrive is green ("All 3 trails are the same bytes"), and the idle-mods trails match on all
+three systems. Nothing new to fix here; loosening that budget stays the owner's call.

@@ -1,3 +1,3 @@
-**Now:** The mod blamed for a fault is the one at fault; one review finding left to cover
-**Health:** slowed
-**Updated:** 2026-12-26T07:13:00Z
+**Now:** A mod the game leaves out is now named in a test, as a player and an agent see it
+**Health:** on-track
+**Updated:** 2026-12-26T07:43:00Z
