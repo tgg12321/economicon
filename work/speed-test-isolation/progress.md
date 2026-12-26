@@ -43,3 +43,14 @@ be worked now.
 
 No question is parked for the owner: every decision the plan names is an agent's, with the trade-offs logged
 in questions.md as assumptions.
+
+## 2026-12-26 - The guard scan is red on the goal statement, parked as Q1
+
+`check.ps1` is red on this branch for a reason no session caused and no agent may fix: the guard scan's
+`Test-OwnGoalStatement` allows a goal branch to hold goal.md only when the branch's commits hold one version
+of it, and this branch holds two (`42176fd1` added it, `087dfd37` revised it), both already pushed. The three
+ways out are the owner's: the statement on `main` and merged in, a line in `quality/approved-exceptions.txt`,
+or a force push. Parked as Q1 with the first recommended, because it keeps the guard watching the statement.
+
+The build and the fast tests are green; the guard scan is the only red step. Work on T1 to T7 is not blocked
+by it, but no session of this goal can end green until it is answered.

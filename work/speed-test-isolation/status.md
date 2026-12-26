@@ -1,3 +1,3 @@
-**Now:** Planned in 8 steps; starting with one speed test measured in a program of its own
-**Health:** on-track
-**Updated:** 2026-12-26T11:40:00Z
+**Now:** Planned in 8 steps; the check needs your answer on how the goal statement was written
+**Health:** stuck
+**Updated:** 2026-12-26T11:55:00Z
