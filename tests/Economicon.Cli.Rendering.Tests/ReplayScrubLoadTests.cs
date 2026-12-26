@@ -119,6 +119,10 @@ public sealed class ReplayScrubLoadTests
                 Is.EqualTo(MeasuredFrames),
                 "the measured frames drawn while the jump ran");
             Assert.That(counts["jumpTicksTimed"], Is.GreaterThan(0), "the playback's ticks timed");
+            Assert.That(
+                _load.PlaybackIsHeld,
+                Is.True,
+                "the tools hold the playback, so the only ticks of the pass are the jump's");
         });
     }
 
@@ -140,6 +144,28 @@ public sealed class ReplayScrubLoadTests
                 counts["playbackTickMedianPercentOfTheRecordedRun"],
                 Is.GreaterThan(0),
                 "the playback's median as a percentage of the recorded run's");
+        });
+    }
+
+    /// <summary>
+    /// No thread of the pass allocated a byte while the jump ran: not the frame thread, not the pool the
+    /// playback's chunks go to, not the host's loading threads, not the thread the panel's glyphs are
+    /// rasterized on and not the watch that times the playback's ticks
+    /// (.claude/rules/performance.md). The panel writes the tick it stands at, so a digit the setup never
+    /// drew would be rasterized inside the window and show here.
+    /// </summary>
+    [Test]
+    public void Pass_WhileTheJumpRan_AllocatedNoByteOnAnyThreadOfTheScene()
+    {
+        var counts = _load.Counts();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_load.BytesTheFrameThreadAllocated, Is.Zero, "the frame thread");
+            Assert.That(counts["bytesTheGlyphThreadAllocatedInTheWindow"], Is.Zero, "the glyph thread");
+            Assert.That(counts["bytesTheLoadingThreadsAllocatedInTheWindow"], Is.Zero, "the loading threads");
+            Assert.That(counts["bytesThePoolAllocatedInTheWindow"], Is.Zero, "the playback's pool");
+            Assert.That(counts["bytesTheTickWatchAllocated"], Is.Zero, "the watch that times the ticks");
         });
     }
 

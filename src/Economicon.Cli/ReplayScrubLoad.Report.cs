@@ -17,8 +17,21 @@ internal sealed partial class ReplayScrubLoad
     private const int Percent = 100;
 
 
+    /// <summary>
+    /// The bytes the frames drawn while the jump ran allocated on the frame thread, which the row's own
+    /// zero-byte rule is about (.claude/rules/performance.md). The bench counts the same thing over its
+    /// measured window; this is what a caller running the frames itself reads.
+    /// </summary>
+    internal long BytesTheFrameThreadAllocated => _frameThreadBytes;
+
     /// <summary>The frames the pass has run, the setup's forgotten.</summary>
     internal long FramesRun => _framesRun;
+
+    /// <summary>
+    /// Whether the tools hold the playback where it stands, which the setup asks them for on their own hold
+    /// button: a run going on at its own rate would play ticks of its own beside the jump.
+    /// </summary>
+    internal bool PlaybackIsHeld => _controls.Paused;
 
     /// <summary>The characters of the scrubber panel the last frame drew.</summary>
     internal int PanelGlyphsDrawn => _panelGlyphs;
@@ -34,7 +47,7 @@ internal sealed partial class ReplayScrubLoad
     /// (<c>EngineSuite.CoreLoadReplayScenario</c>).
     /// </summary>
     internal long BytesTheOtherThreadsAllocated =>
-        _host.BytesTheLoadingThreadsAllocated + _work.BytesAllocated + _playbackTicks.BytesAllocated;
+        _host.BytesTheLoadingThreadsAllocated + _work.BytesAllocated + _workers.Read();
 
     /// <summary>The backend, target and window the pass was drawn under, and the playback beside it.</summary>
     internal string MeasuredUnder =>
@@ -124,6 +137,13 @@ internal sealed partial class ReplayScrubLoad
             ["recordedTickPercentile99Nanoseconds"] = _recordedTicks.AtPercent(99),
             ["recordedTickMaximumNanoseconds"] = _recordedTicks.MaximumNanoseconds,
             ["playbackTickMedianPercentOfTheRecordedRun"] = ShareOf(playbackMedian, recordedMedian),
+            ["bytesTheLoadingThreadsAllocatedInTheWindow"] =
+                _host.BytesTheLoadingThreadsAllocated - _loadingBytesAtTheJump,
+            ["bytesTheGlyphThreadAllocatedInTheWindow"] = _work.BytesAllocated - _glyphBytesAtTheJump,
+            ["bytesThePoolAllocatedInTheWindow"] = _workers.Read() - _poolBytesAtTheJump,
+            ["bytesTheTickWatchAllocated"] = _playbackTicks.BytesAllocated,
+            ["bytesTheFrameThreadAllocatedInTheWindow"] = _frameThreadBytes,
+            ["playbackIsHeld"] = this.PlaybackIsHeld ? 1 : 0,
             ["panelQuads"] = _panelQuads,
             ["panelGlyphs"] = _panelGlyphs,
             ["uiDrawCalls"] = UiDrawCalls,

@@ -658,3 +658,134 @@ a fault if the frames do not arrive, so the row cannot hang.
 - The scene times the screenshot as "no picture still being written", an upper bound that includes the poll
   interval of one frame. A stage time from the capture itself would need the host to report when a capture
   ended, which nothing else needs yet.
+
+## 2026-12-26 — T7: a jump to tick 9,000 of a 10,000-tick `core-load` recording
+
+`main` had taken the replay scrubber while this goal ran, so the branch merged `main` first, as goal.md
+directs. The merge was clean but not green: `idle-game-polish` had moved the idle game's yard screen into the
+sample mod, so T5's row list named a screen the game's pack no longer declares. The yard row and its name in
+`IdleFrameLoadTests` are gone; the game declares four screens and four rows measure them
+(`fix: drop the idle game's yard row, whose screen moved into the sample mod`).
+
+### What the scene is
+
+`presentation:replay-scrub` (`ReplayScrubLoad.cs`, `.Recording.cs`, `.Setup.cs`, `.Report.cs`,
+`ReplayScrubShape.cs`, `PlaybackTickTimes.cs`, row in `PresentationSuite.ReplayScrub.cs`).
+
+Setup, none of it measured: a `ScenarioRun` of the shipped `core-load` scenario on a pool of eight writes a
+10,000-tick recording and times every tick of it past the world's fill ticks and `core-load`'s own 300-tick
+warm-up; the recording is read back and opened on a `ReplayScrub`; a `GameHost` is started with every
+delegate of its session port a member of that playback, the development tools are composed over it through
+`ToolsOverAHost` with their scrubber wired to the same playback, opened on the key their own pack binds, and
+the playback is held by clicking the tools' own hold button by widget ID; a jump of the setup's own carries
+the playback to tick 1,234 with frames drawn all through it, so every digit the panel writes a tick in is in
+the glyph atlas, and then back to tick 0, which rebuilds its world.
+
+Measured: at the first measured frame the scene orders `JumpTo(9000)` and the 10,240 frames that follow are
+drawn while the jump re-simulates. The row's budget judges the frames; the scene times the playback's ticks
+itself and faults the pass on the tenth.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 16.6s`, `[ok] tests (fast) 66.5s`,
+  `[ok] guard scan 6.3s` — green in 89.5s.
+- `dotnet test tests/Economicon.Cli.Rendering.Tests --filter "FullyQualifiedName~ReplayScrubLoadTests"`:
+  7 of 7 green in 3 s, over a 3,000-tick recording of a 4,000-entity `core-load` world, jumping to tick
+  2,900 on the same eight threads. The ones that carry the acceptance:
+  `Counts_OfThePass_HoldTheRecordingTheTickJumpedToAndTheThreads`,
+  `Jump_OfThePass_ReachedTheTickItWasAskedFor`,
+  `Pass_WhileTheJumpRan_DrewAndTimedEveryMeasuredFrame`,
+  `Pass_OfTheJump_ReportsThePlaybacksTickMedianBesideTheRecordedRuns`,
+  `Pass_WhileTheJumpRan_AllocatedNoByteOnAnyThreadOfTheScene`.
+- `dotnet test tests/Economicon.Cli.Tests --filter "...InterfaceSceneBudgetTests|...PresentationSuiteTests"`:
+  35 of 35 green.
+- Falsified both measurements. With the panel's own warm jump removed,
+  `Pass_WhileTheJumpRan_AllocatedNoByteOnAnyThreadOfTheScene` fails at 4,840 bytes on the glyph thread — the
+  same 4,840 the measured row reported before the warm-up was added. With the measured jump shortened to one
+  tick so it lands inside the window, four tests fail and the scene's own faults report all four conditions
+  ("the jump was for tick 2900 and the playback stands at 1", "2 of the 6 measured frames were drawn while
+  the jump ran", "the jump timed 1 of the playback's ticks, where a median needs at least 16", "the
+  playback's tick median ... is over its limit of 110 %"). Both reverted.
+
+### The numbers on this PC (direct3d12, 2560x1440, hidden, a playback on 8 threads)
+
+`econ bench presentation --only presentation:replay-scrub --json`, 10,240 measured frames, Release:
+
+| | median | 99th | maximum |
+|---|---|---|---|
+| frame | **0.070 ms** | **0.103 ms** | **1.576 ms** |
+| the playback's tick | **1.663 ms** | 2.0 ms | — |
+| the recorded run's tick | **1.712 ms** | 1.9 ms | — |
+
+**No frame went over 13.9 ms** — 0 hitches, and the slowest frame is an eighth of the budget. The playback's
+tick median is **97 %** of the median of the run that recorded it, inside the tenth the goal allows. Every
+thread of the measured window allocated **0 bytes**: the frame thread, the pool the playback's chunks go to,
+the host's loading threads, the glyph thread and the watch that times the ticks. The jump reached tick 9,000
+of a 10,000-tick recording of 210,170 bytes, 9,000 of its ticks timed and none missed, 10,240 of 10,240
+measured frames drawn while it ran. The row's one remaining failure is the missing baseline for this machine,
+which is T9's to record.
+
+Four runs in all. One of them, while the owner's game was running beside it, read a playback tick median of
+2.073 ms against the recorded run's 1.769 ms — **117 %**, over the tenth — with a slowest playback tick of
+470 ms. The three quieter runs read 94 %, 97 % and 98 %. The limit is a ratio of two medians measured minutes
+apart in one pass, so a load that lands on the second half of the pass moves it; T9's quiet window settles it.
+
+I looked at the row's picture (`--pictures`): the scrubber panel reads "recording : jumping to 9000, at tick
+409 of 9999" with the time strip saying "Tick 0, held at speed 3", which is what the panel should be showing
+on the last frame of a jump under a held run.
+
+### Decision: what the playback's tick median is read against (T7, 2026-12-26)
+**Options:** (a) the ticks of the `core-load` run that wrote the recording, timed in the same pass; (b) a
+second, unrecorded `core-load` world built beside it, ticked for its own 300 + 1,001 ticks, as
+`engine:core-load` measures itself.
+**Sources:** `src/Economicon.Cli/EngineSuite.ReplayLoad.cs`, whose `MedianLimit` reads
+`engine:core-load-replay` against `engine:core-load-run-report` at the same 110 % — the repo's existing
+answer to this exact question; `src/Economicon.Cli/EngineSuite.CoreLoad.cs`
+(`ACoreLoadWorldFilledToSize`), the ~30 lines a second world would duplicate.
+**Chosen:** (a). It is the engine's own convention for a replay's tenth, the two medians are then of the same
+world over the same ticks on the same threads in one pass and differ in the recording and the playback alone,
+and it costs no duplicated world builder. Its known bias is that the reference carries the recording's own
+per-tick cost, which `engine:core-load-run-report` holds to `econ bench`'s regression tolerances against
+plain `core-load`, so the reference is at most a few percent high — the forgiving direction. Hitch capture is
+off on the recording run, where `core-load-run-report` has it on, so nothing the goal does not ask for is in
+the reference.
+
+### Decision: how the playback's ticks are timed (T7, 2026-12-26)
+**Options:** (a) a watch thread of the scene's own that reads the tick the playback publishes and times the
+interval between two of them; (b) the per-system times the world already keeps, summed per tick
+(`WorldSystemTimes`); (c) a fixture module in both the recorded world and the playback with a system at each
+end of the tick.
+**Sources:** `src/Economicon.Persistence/ReplayScrub.Playing.cs` — the jump runs on the playback's own thread
+and publishes its tick per tick, and nothing it exposes reports what a tick took; `src/Economicon.Sim/World.cs`
+(`GetSystemTime`, `TimedTickCapacity`); `src/Economicon.Persistence/ReplayRecordedElsewhereException.cs`,
+which refuses a playback whose module list differs from the recording's.
+**Chosen:** (a). (b) measures the span of the schedule and leaves the playback's own extra per-tick work -
+reading the recording's commands and comparing its checkpoint - outside the number, which is exactly the cost
+the tenth is about, so the ratio would read near 1 by construction. (c) would have to go into the recorded
+world as well to keep the module lists equal, and still measures only the schedule. (a) measures the whole
+tick, as published, which is what the goal's limit is a promise about. It costs one thread that yields rather
+than spins, it counts the ticks it did not get between rather than timing them as one (`jumpTicksMissed`, 0
+in every run here), and its own thread allocated 0 bytes.
+
+### Notes for review this change adds
+
+- `src/Economicon.Cli/ToolsOverAHost.cs` gains two optional arguments, the time controls and the playback the
+  scrubber panel moves, because this scene holds the run through the tools' own controls and wires their
+  scrubber to the playback its host is running. Both are null for every caller that had neither.
+- The `src/Economicon.Host/PublicAPI.Unshipped.txt` and `src/Economicon.UI/PublicAPI.Unshipped.txt` notes the
+  scan still reports are T6's and T1's, with their reasons there.
+
+### Follow-ups noticed
+
+- The scene counts every thread it can read exactly - the frame thread, the host's loading threads, the glyph
+  thread, the playback's pool and the tick watch - and not the playback's own thread, whose byte counter no
+  other thread can read. That a replayed tick allocates nothing on the thread that plays it is already
+  measured by `engine:core-load-replay`, which runs the same `PlayTo` on its own tick thread and is held to
+  zero there.
+- `DevToolsInspectorLoadTests.RunTick_OnAFrameThatNeitherAsksForAPageNorIsAnsweredOne_AllocatesNothingOnTheFrameThread`
+  (T3's) failed once at 1,816 bytes in a check run while other programs used 47 % of this PC, and passed
+  alone, beside this task's fixture, and in the green check afterwards (15 % busy). An allocation count that
+  moves with the load is worth a look; nothing else of T3 moved.
+- The scene composes the tools over its host itself, as the console and inspector scenes do. Four scenes now
+  share that composition through `ToolsOverAHost`; a fifth would be the point to fold the view opening and
+  the atlas fill into it too.

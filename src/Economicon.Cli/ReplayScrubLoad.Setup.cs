@@ -2,21 +2,20 @@
 
 using System.Diagnostics;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.DevTools;
 using Economicon.Host;
-using Economicon.Persistence;
 using Economicon.Platform;
 using Economicon.Render;
-using Economicon.Sim;
 using Economicon.UI;
 
 namespace Economicon.Cli;
 
 /// <summary>
-/// Everything the scene does before its first measured frame: the <c>core-load</c> recording written by a run
-/// of the shipped scenario and timed tick by tick, that recording opened on the playback, the host started
-/// over it and held, the tools opened on their own key with the scrubber panel showing, and the setup frames
-/// that fill the glyph atlas.
+/// Everything the scene does between a written recording and its first measured frame: the host started over
+/// the playback and held there, the tools opened on their own key with the scrubber panel showing, the
+/// recording opened, and the setup frames that carry the panel's every digit into the glyph atlas. The
+/// recording itself is written in <c>ReplayScrubLoad.Recording.cs</c>.
 /// </summary>
 internal sealed partial class ReplayScrubLoad
 {
@@ -29,130 +28,27 @@ internal sealed partial class ReplayScrubLoad
     // its own over is what makes the two medians comparable.
     private const int WarmUpTicksOfTheRecording = 300;
 
+    // The widget of the tools' own pack the setup clicks to hold the playback, which is how a developer holds
+    // one (.claude/rules/visibility.md: a screen is driven by widget ID).
+    private const string HoldButton = "economicon.devtools:pause";
+
+    // How far a jump of the setup's own carries the playback before the measured window. The panel writes the
+    // tick the playback stands at, so the atlas holds only the digits of the ticks it has drawn: a four-digit
+    // count carries every digit through it, and a digit first drawn inside the window would be rasterized
+    // there and cost the glyph thread bytes the row is held to none of (progress.md, T7).
+    private const int TicksThatWarmThePanel = 1_234;
+
+    // How many frames that warm jump may take before the scene gives up on it. It is a jump of a thousand
+    // ticks beside frames of tens of microseconds, so it takes tens of thousands of them.
+    private const int MostFramesWarmingThePanel = 1 << 20;
+
     // How long the setup gives the host to answer the control that holds the playback: generous, because it
     // is a deadline against a hang on a PC the owner games on and not a budget.
     private static readonly TimeSpan GiveUpOnTheControl = TimeSpan.FromSeconds(60);
 
     private readonly ModuleCatalog _catalog = null!;
     private readonly TimeControls _controls = null!;
-
-    /// <summary>The ticks the recorded run timed, which its own median is taken from.</summary>
-    internal long RecordedTicksTimed => _recordedTicks.Count;
-
-    // The recording, written by the same run the econ run verb writes one with, over the shipped core-load
-    // scenario at the shape's own world size and thread count. Hitch capture is off and no trace is written:
-    // what this run's median is used for is the plain cost of a core-load tick on these eight threads, read
-    // against the playback's, so nothing the goal does not ask for is in it.
-    private ScenarioRun TheRecordedRun()
-    {
-        var file = ScenarioFile.ReadFrom(EngineSuite.ShippedCoreLoadScenario);
-        var scenario = file with
-        {
-            Ticks = _shape.RecordingTicks,
-            Settings = file.Settings with
-            {
-                MaximumEntities = _shape.Entities,
-                WorkerThreads = _shape.Threads,
-            },
-        };
-        var run = ScenarioRun.Start(
-            scenario,
-            _catalog,
-            RunFolder.New(_runs.Path, TimeProvider.System),
-            TimeProvider.System,
-            _jobs,
-            writesTrace: false,
-            capturesHitches: false);
-        try
-        {
-            this.RecordEveryTickOf(run);
-            return run;
-        }
-        catch
-        {
-            run.Dispose();
-            throw;
-        }
-    }
-
-    // Every tick of the recording, each timed on the wall clock the bench times a tick by
-    // (ScenarioMeasurement). The world's fill ticks and core-load's own warm-up are left out: they are the
-    // world's setup and not a tick at the size it churns at.
-    private void RecordEveryTickOf(ScenarioRun run)
-    {
-        var untimed = TheFillTicks() + int.Min(WarmUpTicksOfTheRecording, _shape.RecordingTicks / 2);
-        for (var tick = 0; tick < _shape.RecordingTicks; tick++)
-        {
-            var at = Stopwatch.GetTimestamp();
-            var advanced = run.AdvanceTick();
-            var took = Stopwatch.GetTimestamp() - at;
-            if (!advanced)
-            {
-                throw new InvalidOperationException(
-                    "A tick of the recorded run did not advance: "
-                    + string.Join("; ", run.Errors.Select(error => error.Message)));
-            }
-
-            if (tick >= untimed)
-            {
-                _recordedTicks.Add(ScenarioMeasurement.Nanoseconds(took, Stopwatch.Frequency));
-            }
-        }
-    }
-
-    // The ticks the world spends reaching the size it churns at, each spawning one churn's worth and removing
-    // none (CoreLoadModule.FillTicks).
-    private int TheFillTicks() => _shape.Entities / _shape.ChurnPerTick;
-
-    // The recording as the run left it on disk. The run still holds the file open for writing, so it is
-    // opened for sharing rather than through File.OpenRead, as the engine suite's replay scenario opens it.
-    private Replay TheRecordingItWrote()
-    {
-        // Flushed and not finished: every command and checkpoint of every tick reaches the file, while the run
-        // keeps its report open so its own numbers stay readable.
-        _recordedRun.FlushTheReplay();
-
-        using var file = new FileStream(
-            _recordedRun.Folder.PathOf(RunFiles.Replay),
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.ReadWrite);
-        _replayBytes = file.Length;
-        return Replay.ReadFrom(file, new ReplayReadLimits());
-    }
-
-    // The playback the scrub builds, and builds again for a jump behind where it stands. It runs on the
-    // scene's own pool of eight - the pool the recorded run ticked on - so the two tick medians of one pass
-    // are of the same threads. Called on the scrub's own thread.
-    private ReplayedRun ThePlaybackOf(Replay replay)
-    {
-        // A sampler of its own for every world: a world registers its series into the sampler it is given and
-        // a sampler takes the series of one world alone. They are disposed with the scene, once the scrub's
-        // thread has been joined.
-        var metrics = new MetricSampler(SamplesKept);
-        lock (_playbackMetrics)
-        {
-            _playbackMetrics.Add(metrics);
-        }
-
-        return ReplayedRun.Of(
-            replay,
-            _catalog.New,
-            new ReplayWorldHost
-            {
-                Time = TimeProvider.System,
-                Log = _log,
-                Metrics = metrics,
-                Profiler = new Profiler(TimeProvider.System, SamplesKept, _shape.Threads),
-                Jobs = _jobs,
-            });
-    }
-
-    // The catalog the recording and the playback are both built from: the engine's own core-load module at the
-    // shape's size. Its ID and version are the module's own whatever its size, so the recording's module list
-    // is the playback's and a smaller world replays exactly as the full one does.
-    private ModuleCatalog TheCatalogOfTheShape() =>
-        new(() => new CoreLoadModule(_shape.Entities, _shape.ChurnPerTick, _shape.FieldRows));
+    private WorkerBytes _workers = null!;
 
     private GameHost TheHost() =>
         new(
@@ -246,6 +142,7 @@ internal sealed partial class ReplayScrubLoad
         ToolsOverAHost.OpenOnTheirOwnKey(_host, _screen, this.RunFrame);
         this.HoldThePlayback();
         this.OpenTheRecording();
+        this.WarmThePanelOverAJumpOfItsOwn();
         this.FillTheAtlas();
     }
 
@@ -254,22 +151,28 @@ internal sealed partial class ReplayScrubLoad
     // playback's tick times would be two measurements under one name.
     private void HoldThePlayback()
     {
-        if (!_controls.Pause())
+        var refusal = _screen.ClickAndGiveWhatIsBound(HoldButton, _tools.AtMilliseconds);
+        if (refusal != InputRefusal.None)
         {
-            throw new InvalidOperationException("The playback would not take the control that holds it.");
+            throw new InvalidOperationException(
+                $"The button that holds the playback was not clicked: {refusal}.");
         }
 
+        // The tools read what the run answered in their own refresh, which is inside the frame below.
         var giveUpAt = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * GiveUpOnTheControl.TotalSeconds);
         while (_controls.Waiting)
         {
             if (Stopwatch.GetTimestamp() > giveUpAt)
             {
-                throw new InvalidOperationException(
-                    "The playback never answered the control that holds it.");
+                throw new InvalidOperationException("The playback never answered the control that holds it.");
             }
 
             this.RunFrame();
-            _ = _controls.ReadWhatTheRunAnswered();
+        }
+
+        if (!_controls.Paused)
+        {
+            throw new InvalidOperationException("The playback did not hold where the control asked it to.");
         }
     }
 
@@ -285,6 +188,24 @@ internal sealed partial class ReplayScrubLoad
             throw new InvalidOperationException(FormattableString.Invariant(
                 $"The scene's own recording was refused at tick {stop.Tick}: {stop.Reason}"));
         }
+    }
+
+    // A jump of the setup's own, with frames drawn all the way through it, so the panel has written the tick
+    // in every digit before the measured window begins. The playback is then carried back to the recording's
+    // first tick, which rebuilds its world, so the measured jump re-simulates the whole recording as a jump
+    // from a standing start does.
+    private void WarmThePanelOverAJumpOfItsOwn()
+    {
+        _scrub.JumpTo(long.Min(TicksThatWarmThePanel, _shape.TickJumpedTo - 1));
+        for (var frame = 0; frame < MostFramesWarmingThePanel && _scrub.Jumping; frame++)
+        {
+            this.RunFrame();
+            _work.WaitForThePassAskedFor();
+        }
+
+        _scrub.WaitUntilItStands();
+        _scrub.JumpTo(0);
+        _scrub.WaitUntilItStands();
     }
 
     // Every character the panel draws reaches the atlas and the GPU before the first frame a caller runs, so
@@ -313,6 +234,9 @@ internal sealed partial class ReplayScrubLoad
             frames++;
         }
 
+        // One reading of the pool for every pass, made here so the threads it meets are the threads that will
+        // run the jump's ticks, as every core-load scenario's reading is (EngineSuite.CoreLoadScenario).
+        _workers = new WorkerBytes(_jobs, _shape.Threads);
         _frame = 0;
         _framesRun = 0;
         _framesWhileJumping = 0;
@@ -320,12 +244,7 @@ internal sealed partial class ReplayScrubLoad
 
     // What the host runs after its pump and before its bindings resolve, which is the one point of a frame on
     // the thread that draws where the tools' tree may be swapped (GameHost.InputStep).
-    private TakenInput TakeTheFramesInput(InputState input)
-    {
-        var took = _tools.WhatTheToolsTook(input);
-        _ = _controls.ReadWhatTheRunAnswered();
-        return took;
-    }
+    private TakenInput TakeTheFramesInput(InputState input) => _tools.WhatTheToolsTook(input);
 
     // The panel's own view: the tools' tree refreshed - which is where the panel reads where the playback
     // stands - laid out over the window and written to a draw list.

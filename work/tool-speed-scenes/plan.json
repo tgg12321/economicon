@@ -94,7 +94,7 @@
         "A fast test runs a short version over a shorter recording and an earlier tick and holds the recording's tick count, the tick jumped to and the thread count."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

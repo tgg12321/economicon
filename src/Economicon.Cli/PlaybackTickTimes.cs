@@ -73,10 +73,12 @@ internal sealed class PlaybackTickTimes : IDisposable
     internal void TimeTheTicksFromNow() => _timing = true;
 
     /// <summary>
-    /// Stops timing, so a tick played after the jump a caller measured - a host letting the playback go on at
-    /// its own rate, say - is no reading of that jump's.
+    /// Stops timing and ends the watch, so a tick played after the jump a caller measured - a host letting
+    /// the playback go on at its own rate, say - is no reading of that jump's. Joining the watch here is also
+    /// what lets the times be read from another thread: the histogram is written on the watch's own thread
+    /// alone, and a join is the edge that makes those writes visible.
     /// </summary>
-    internal void StopTimingTheTicks() => _timing = false;
+    internal void StopTimingTheTicks() => this.StopTheWatch();
 
     /// <summary>
     /// The tick at <paramref name="percent"/> by nearest rank, the rule every percentile of this engine's
@@ -85,8 +87,11 @@ internal sealed class PlaybackTickTimes : IDisposable
     internal long AtPercent(int percent) => _times.AtPercent(percent);
 
     /// <summary>Stops the watch and waits for its thread.</summary>
-    public void Dispose()
+    public void Dispose() => this.StopTheWatch();
+
+    private void StopTheWatch()
     {
+        _timing = false;
         _stopping = true;
         if (_watch.IsAlive)
         {

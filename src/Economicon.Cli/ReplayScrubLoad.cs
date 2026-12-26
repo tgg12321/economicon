@@ -169,6 +169,10 @@ internal sealed partial class ReplayScrubLoad : IDisposable
     private bool _jumpHasStood;
     private int _panelQuads;
     private int _panelGlyphs;
+    private long _frameThreadBytes;
+    private long _loadingBytesAtTheJump;
+    private long _glyphBytesAtTheJump;
+    private long _poolBytesAtTheJump;
     private ScrubbedPlayback _lastPlayback;
 
     private ReplayScrubLoad(ReplayScrubShape shape)
@@ -249,6 +253,9 @@ internal sealed partial class ReplayScrubLoad : IDisposable
         }
 
         _playbackTicks.TimeTheTicksFromNow();
+        _loadingBytesAtTheJump = _host.BytesTheLoadingThreadsAllocated;
+        _glyphBytesAtTheJump = _work.BytesAllocated;
+        _poolBytesAtTheJump = _workers.Read();
         _scrub.JumpTo(_shape.TickJumpedTo);
         _jumpOrdered = true;
     }
@@ -283,14 +290,21 @@ internal sealed partial class ReplayScrubLoad : IDisposable
         }
 
         var jumping = _scrub.Jumping;
+        var bytes = GC.GetAllocatedBytesForCurrentThread();
         _render = _host.NextFrame(default);
         _work.Wake();
         _frame++;
         _framesRun++;
-        if (jumping && _jumpOrdered)
+        if (!jumping || !_jumpOrdered)
         {
-            _framesWhileJumping++;
+            return;
         }
+
+        _framesWhileJumping++;
+
+        // Counted frame by frame rather than over the window, so what is counted is the frames themselves and
+        // nothing a caller does between them. Reading the counter allocates nothing.
+        _frameThreadBytes += GC.GetAllocatedBytesForCurrentThread() - bytes;
     }
 
     /// <inheritdoc cref="UiScene.SavePicture"/>
