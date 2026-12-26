@@ -257,3 +257,49 @@ measurement rather than committed, so no test was removed from the suite.
 **Follow-ups noticed.** `GpuStart.Used` repeats what `App.GpuBackend` already says; once T4 carries the record
 through `GameHost` and T6 prints it, one of the two may be worth dropping. Not done here: `App.GpuBackend` is
 public API several benchmarks and the CLI read.
+
+## 2026-12-26: T3, the environment first, the player's choice next, and an unknown name reported clearly
+
+`GpuStart.OrderFor` is the one place the precedence lives: SDL's own `SDL_GPU_DRIVER` environment variable
+stands alone with nothing behind it, so a measured run gets the backend it named or no device at all; a
+player's choice is asked for first with the platform's own order behind it, so a choice this system cannot
+start never keeps the game from starting; and with neither, the platform's order stands as T2 left it. `App`
+takes the choice as `chosenGpuDriver`, separate from the existing `gpuDriver`, which still measures that driver
+or throws (questions.md A1) and whose three tests are untouched. `GpuStart.AskedForByTheEnvironment` says which
+of the two asked.
+
+A chosen driver that is also the platform's own is asked for once, not twice: SDL compares driver names without
+regard to case (`SDL_strcasecmp` in `SDL_gpu.c`, T1's sources), so the order behind the choice drops it the same
+way.
+
+**Evidence.** `GREEN in 224.4s` (build 93.7s, fast tests 123.9s, guard scan 6.7s), and
+`Economicon.Platform.Tests` 153 passed. The precedence tests:
+`GpuStartTests.OrderFor_WhenTheEnvironmentNamesADriver_AsksForThatOneAndNothingBehindIt`,
+`OrderFor_WithAPlayersChoiceThePlatformDoesNotName_AsksForItFirstAndKeepsThePlatformOrderBehindIt`,
+`OrderFor_WithAPlayersChoiceThePlatformAlsoNames_AsksForItOnlyOnceAndFirst` (vulkan, VULKAN),
+`OrderFor_WithAPlayersChoiceWhereThePlatformNamesNone_KeepsSdlsOwnPickBehindIt`,
+`OrderFor_WithNothingChosenAndNothingInTheEnvironment_IsThePlatformsOwnOrder`; and against real SDL,
+`AppLifetimeTests.Create_WhenSdlsEnvironmentVariableNamesADriver_UsesItWhateverThePlayerChoseAndSaysSoInTheRecord`,
+`Create_WhenSdlsEnvironmentVariableNamesADriverThatCannotStart_DoesNotFallBackToThePlayersChoice`,
+`Create_WithAChosenDriverThisSystemOffers_UsesItAndSaysTheEnvironmentDidNotAskForIt` and
+`Create_WithAChosenDriverThisSystemDoesNotOffer_StartsOnAnotherAndNamesTheUnknownOne`.
+
+**What I looked at besides the tests.** `SDL_GPU_DRIVER=vulkan dotnet run --project src/Economicon.RenderSmoke`
+- a real window and real drawing - wrote `"gpuBackend": "vulkan"` to `runs/render-smoke/report.json` with no
+failed pixel check, against `"gpuBackend": "direct3d12"` from the same program with the variable unset. The gate
+and the benchmarks force a backend exactly that way, so the override they rely on still reaches a running
+program and not only a test.
+
+Two choices worth a line, neither with a trade-off to weigh. *The environment's driver is named outright rather
+than left for SDL to read*: it is the same driver either way, and naming it is what lets the record say what was
+asked for in the one field `AskedFor`, so the record needs no second place to keep a name. The T2 test that
+covered this was renamed accordingly
+(`..._LeavesThatDriverToSdlRatherThanNamingItsOwn` to `..._DoesNotFallBackToThePlayersChoice`) and now also
+passes a choice, because the behaviour it guards is the one T3 added. *Naming both `gpuDriver` and
+`chosenGpuDriver` uses the strict one*, documented on the parameter: nothing in the engine or a game passes
+both, and a benchmark's named backend must win over whatever a player happens to have chosen.
+
+**Notes for review.** `src/Economicon.Platform/PublicAPI.Unshipped.txt`: the constructor's new
+`chosenGpuDriver` parameter and `GpuStart.AskedForByTheEnvironment`, both of which T4 hands through `GameHost`.
+
+**Follow-ups noticed.** None.

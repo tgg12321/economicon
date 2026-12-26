@@ -50,7 +50,7 @@
         "The existing exact driver argument keeps its strict behaviour, so a benchmark that names a driver measures that driver or fails, and the existing App tests for it stay green unchanged."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "questions.md A1 records the precedence and the split between the strict argument and the player's choice. The tests that must stay green are Create_WithAGpuDriverSdlDoesNotHave_..., Create_WithAGpuDriver_AsksSdlForItOverADriverSdlWasToldOfElsewhere and Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames (tests/Economicon.Platform.Tests/AppLifetimeTests.cs:63-105). A small task: the session may pair it with T2, which it builds straight on."
     },
