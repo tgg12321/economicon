@@ -19,6 +19,14 @@ public sealed partial class GameHost
     public Profiler? Profiler { get; set; }
 
     /// <summary>
+    /// The time source a view's own drawing is timed on, so the frame can name the view that took the
+    /// longest of it (<see cref="HostFrameReport.SlowestView"/>). The system's, which is the stopwatch the
+    /// frame's own numbers come from, unless a test hands in one of its own: a view that is slow has to be
+    /// nameable without a wall clock (work/even-frames/plan.json, T4).
+    /// </summary>
+    internal TimeProvider ViewClock { get; init; } = TimeProvider.System;
+
+    /// <summary>
     /// The frames of this run that went over the budget a capture was armed with, each with the zones that
     /// frame was in, or null until <see cref="CaptureHitchesOver"/> arms one. The frame report carries it
     /// too, so a tool or an agent reads the hitches wherever it reads the frame.
@@ -100,10 +108,7 @@ public sealed partial class GameHost
                 InterfaceScalePercent,
                 PixelSize,
                 WindowUnitSize);
-            foreach (var view in _views)
-            {
-                view.Draw(frame);
-            }
+            Report.SlowestView = DrawEveryView(frame);
         }
         finally
         {
@@ -123,6 +128,29 @@ public sealed partial class GameHost
         return report;
     }
 
+    // Every open view, in registration order, each inside a profiler zone of its own and each timed, so a
+    // frame says which view took the longest of its drawing. Null where no view drew: a frame with nothing
+    // open names no view rather than naming one that cost nothing.
+    private SlowestView? DrawEveryView(ViewFrame frame)
+    {
+        SlowestView? slowest = null;
+        foreach (var view in _views)
+        {
+            using (OpenTheZoneOf(view.Id))
+            {
+                var started = ViewClock.GetTimestamp();
+                view.Draw(frame);
+                var cost = ViewClock.GetElapsedTime(started);
+                if (slowest is not { } longest || cost > longest.CpuTime)
+                {
+                    slowest = new SlowestView(view.Id, cost);
+                }
+            }
+        }
+
+        return slowest;
+    }
+
     // What a frame does once its picture is away: attribute the completions the GPU has finished, and judge
     // the frame against the hitch budget. The judging is last, so what a hitch is judged on is the whole host
     // frame - pump, views, submission, sound and attribution. A frame that threw is never judged; the run is
@@ -131,7 +159,8 @@ public sealed partial class GameHost
     {
         AttributeCompletedResponse(report);
         ReadWhereTheFrameWent(report);
-        Report.LateFrames?.FrameClosed(report.SubmittedFrame, Report.WhereTheFrameWent);
+        Report.LateFrames?.FrameClosed(
+            report.SubmittedFrame, Report.WhereTheFrameWent, Report.SlowestView);
         this.Hitches?.FrameClosed(
             report.SubmittedFrame,
             Report.WhereTheFrameWent.CpuTime,
@@ -197,6 +226,7 @@ public sealed partial class GameHost
     {
         Report.ResponseLatency = null;
         Report.ResponseSubmission = null;
+        Report.SlowestView = null;
         Report.RefusedOrders = 0;
         Report.BindingChanges = 0;
         Report.RowsCompared = 0;

@@ -21,10 +21,10 @@ public sealed class LateFramesTests
     {
         var late = new LateFrames(Budget);
 
-        late.FrameClosed(1, AFrameTheEngineWasSlowIn);
-        late.FrameClosed(2, AFrameTheWindowHeldBack);
-        late.FrameClosed(3, AFrameTheRuntimeCollectedIn);
-        late.FrameClosed(4, AFrameTheWindowHeldBack);
+        late.FrameClosed(1, AFrameTheEngineWasSlowIn, slowest: null);
+        late.FrameClosed(2, AFrameTheWindowHeldBack, slowest: null);
+        late.FrameClosed(3, AFrameTheRuntimeCollectedIn, slowest: null);
+        late.FrameClosed(4, AFrameTheWindowHeldBack, slowest: null);
 
         Assert.Multiple(() =>
         {
@@ -48,10 +48,10 @@ public sealed class LateFramesTests
         // good frame would leave a tool reading a cause of NotLate between hitches, and the owner asks what
         // the late frames were, not what the newest frame was (goal.md, How the owner will check it).
         var late = new LateFrames(Budget);
-        late.FrameClosed(7, AFrameTheRuntimeCollectedIn);
+        late.FrameClosed(7, AFrameTheRuntimeCollectedIn, slowest: null);
 
-        late.FrameClosed(8, AFrameInsideTheBudget);
-        late.FrameClosed(9, AFrameInsideTheBudget);
+        late.FrameClosed(8, AFrameInsideTheBudget, slowest: null);
+        late.FrameClosed(9, AFrameInsideTheBudget, slowest: null);
 
         Assert.Multiple(() =>
         {

@@ -237,3 +237,19 @@ static Economicon.Host.FrameNumbers.operator !=(Economicon.Host.FrameNumbers lef
 static Economicon.Host.FrameNumbers.operator ==(Economicon.Host.FrameNumbers left, Economicon.Host.FrameNumbers right) -> bool
 ~override Economicon.Host.FrameNumbers.Equals(object obj) -> bool
 ~override Economicon.Host.FrameNumbers.ToString() -> string
+Economicon.Host.HostFrameReport.SlowestView.get -> Economicon.Host.SlowestView?
+Economicon.Host.LateFrames.LatestSlowestView.get -> Economicon.Host.SlowestView?
+Economicon.Host.SlowestView
+Economicon.Host.SlowestView.CpuTime.get -> System.TimeSpan
+Economicon.Host.SlowestView.CpuTime.init -> void
+Economicon.Host.SlowestView.Deconstruct(out Economicon.Core.NamespacedId View, out System.TimeSpan CpuTime) -> void
+Economicon.Host.SlowestView.Equals(Economicon.Host.SlowestView other) -> bool
+Economicon.Host.SlowestView.SlowestView() -> void
+Economicon.Host.SlowestView.SlowestView(Economicon.Core.NamespacedId View, System.TimeSpan CpuTime) -> void
+Economicon.Host.SlowestView.View.get -> Economicon.Core.NamespacedId
+Economicon.Host.SlowestView.View.init -> void
+override Economicon.Host.SlowestView.GetHashCode() -> int
+static Economicon.Host.SlowestView.operator !=(Economicon.Host.SlowestView left, Economicon.Host.SlowestView right) -> bool
+static Economicon.Host.SlowestView.operator ==(Economicon.Host.SlowestView left, Economicon.Host.SlowestView right) -> bool
+~override Economicon.Host.SlowestView.Equals(object obj) -> bool
+~override Economicon.Host.SlowestView.ToString() -> string

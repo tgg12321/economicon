@@ -89,6 +89,13 @@ public sealed class HostFrameReport
     public FrameNumbers WhereTheFrameWent { get; internal set; }
 
     /// <summary>
+    /// The view that took the longest of this frame's drawing, or null where no view drew. Of this frame
+    /// alone, like the numbers beside it: it says which view drew longest, not that the frame was late or
+    /// that the view is why (<see cref="LateFrames.LatestSlowestView"/>).
+    /// </summary>
+    public SlowestView? SlowestView { get; internal set; }
+
+    /// <summary>
     /// The cause of the latest late frame of this run and how many frames each cause took over the budget,
     /// or null until a game arms the counting (<see cref="GameHost.CountLateFramesOver"/>). Like the hitches
     /// beside it this is not of one frame but of the run, so a reader that keeps a frame's numbers past the
@@ -186,6 +193,7 @@ public sealed class HostFrameReport
             }
 
             WriteWhereTheFrameWent(json);
+            Economicon.Host.SlowestView.WriteTo(json, "slowestView", this.SlowestView);
             WriteTheLateFrames(json);
             WriteTheSound(json);
             WriteTheHitches(json);

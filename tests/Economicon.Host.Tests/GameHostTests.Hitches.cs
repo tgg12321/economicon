@@ -36,7 +36,7 @@ public partial class GameHostTests
         Assert.That(hitches.GetHitch(0).Frame, Is.EqualTo(1));
         Assert.That(
             ZoneNamesOf(hitches, 0),
-            Is.EqualTo(new[] { FrameZones.Pump, FrameZones.Views, FrameZones.Submit }));
+            Is.EqualTo(new[] { FrameZones.Pump, "test:hitches", FrameZones.Views, FrameZones.Submit }));
     }
 
     [Test]
@@ -83,7 +83,7 @@ public partial class GameHostTests
         Assert.That(hitches.GetHitch(1).Frame, Is.EqualTo(2));
         Assert.That(
             ZoneNamesOf(hitches, 1),
-            Is.EqualTo(new[] { FrameZones.Pump, FrameZones.Views, FrameZones.Submit }));
+            Is.EqualTo(new[] { FrameZones.Pump, "test:hitches", FrameZones.Views, FrameZones.Submit }));
     }
 
     [Test]
@@ -156,7 +156,7 @@ public partial class GameHostTests
             Assert.That(captured[0].GetProperty("zonesOmitted").GetInt32(), Is.Zero);
             Assert.That(
                 ZoneNamesIn(captured[0]),
-                Is.EqualTo(new[] { FrameZones.Pump, FrameZones.Views, FrameZones.Submit }));
+                Is.EqualTo(new[] { FrameZones.Pump, "test:hitches", FrameZones.Views, FrameZones.Submit }));
             Assert.That(
                 captured[0].GetProperty("zones")[0].GetProperty("startNanoseconds").GetInt64(), Is.Zero);
         });

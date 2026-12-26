@@ -47,6 +47,15 @@ public sealed class LateFrames
     public long? LatestFrame { get; private set; }
 
     /// <summary>
+    /// The view that took the longest of the latest late frame's drawing, null until a frame goes over the
+    /// budget and null again for a late frame that drew no view. It is which view drew longest in that
+    /// frame, not why the frame was late: only a frame put down to
+    /// <see cref="LateFrameCause.TheEnginesOwnWork"/> is one the view it names is to blame for
+    /// (docs/formats/late-frames.md).
+    /// </summary>
+    public SlowestView? LatestSlowestView { get; private set; }
+
+    /// <summary>
     /// How many frames of this run <paramref name="cause"/> took over the budget. Always zero for
     /// <see cref="LateFrameCause.NotLate"/>, which is no cause of a late frame.
     /// </summary>
@@ -81,7 +90,8 @@ public sealed class LateFrames
     /// </summary>
     /// <param name="frame">The submission the frame became.</param>
     /// <param name="numbers">Where that frame's wall clock went.</param>
-    internal void FrameClosed(long frame, FrameNumbers numbers)
+    /// <param name="slowest">The view that took the longest of that frame's drawing, or null where none drew.</param>
+    internal void FrameClosed(long frame, FrameNumbers numbers, SlowestView? slowest)
     {
         var cause = numbers.WhyItWasLate(this.Budget);
         if (cause == LateFrameCause.NotLate)
@@ -93,6 +103,7 @@ public sealed class LateFrames
         this.Total++;
         this.LatestCause = cause;
         this.LatestFrame = frame;
+        this.LatestSlowestView = slowest;
     }
 
     /// <summary>
@@ -113,6 +124,8 @@ public sealed class LateFrames
         {
             json.WriteNull("latestFrame");
         }
+
+        SlowestView.WriteTo(json, "latestSlowestView", this.LatestSlowestView);
 
         // From the cause after NotLate: a frame that met the budget is no cause of a late one, and a count
         // for it would read as if some late frame had not been late.
