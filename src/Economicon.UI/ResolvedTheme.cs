@@ -47,6 +47,7 @@ public sealed class ResolvedTheme
         _widgets = widgets;
         _classes = classes;
         _sources = sources;
+        NamesABackdrop = AnyStyleNamesABackdrop(styles);
     }
 
     /// <summary>
@@ -65,6 +66,14 @@ public sealed class ResolvedTheme
     /// <see cref="NothingStyled"/>.
     /// </summary>
     public int Count => _styles.Length;
+
+    /// <summary>
+    /// Whether any style of this theme names a <see cref="ResolvedStyle.Backdrop"/>. Answered once, while
+    /// the theme is resolved, so the drawing descent asks it once a frame instead of reading the style of
+    /// every container to find out that none paints anything: a theme that names no backdrop costs a screen
+    /// of containers nothing (work/panel-look/progress.md, T5).
+    /// </summary>
+    internal bool NamesABackdrop { get; }
 
     /// <summary>
     /// The number the style of this widget kind and style class is read by. A class no style of the kind
@@ -147,6 +156,19 @@ public sealed class ResolvedTheme
         ArgumentOutOfRangeException.ThrowIfNegative((int)field, nameof(field));
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)field, FieldCount, nameof(field));
         return _sources[(style * FieldCount) + (int)field];
+    }
+
+    private static bool AnyStyleNamesABackdrop(ResolvedStyle[] styles)
+    {
+        foreach (ref readonly var style in styles.AsSpan())
+        {
+            if (style.Backdrop is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void ThrowIfNotAStyle(int style)

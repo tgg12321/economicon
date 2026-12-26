@@ -116,6 +116,25 @@ internal sealed class ContainerBackdropTests
         });
     }
 
+    /// <summary>
+    /// What the drawing descent asks once a frame instead of asking each container: a theme no style of
+    /// which names a backdrop answers that none does, so a screen of containers under a theme that paints no
+    /// panels reads no style at all for them (work/panel-look, T5).
+    /// </summary>
+    [Test]
+    public void NamesABackdrop_AThemeWhoseStyleNamesOne_IsTrueAndAThemeWithNoneSaysSo()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Panelled.NamesABackdrop, Is.True, "a theme whose panel class names one");
+            Assert.That(Bare.NamesABackdrop, Is.False, "a theme whose containers only set a background");
+            Assert.That(
+                ResolvedTheme.Nothing.NamesABackdrop,
+                Is.False,
+                "and the theme a screen carries before a host gives it one");
+        });
+    }
+
     [Test]
     public void WriteDrawList_AContainerWhoseStyleNamesNoBackdrop_DrawsNothingOfItsOwn()
     {

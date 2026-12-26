@@ -23,6 +23,10 @@ public sealed partial class WidgetTree
     {
         ArgumentNullException.ThrowIfNull(list);
         ThrowIfWaitingToBeBound();
+        // Asked once a frame and not once a container: a theme that names no backdrop leaves every container
+        // of the screen drawing nothing, and reading each one's style to find that out costs a screen of
+        // containers half as much again as the whole descent (work/panel-look/progress.md, T5).
+        var anyBackdrop = _theme.NamesABackdrop;
         var waiting = 0;
         _descent[waiting] = Root;
         _descentClips[waiting++] = _widgets[Root].Rectangle;
@@ -34,7 +38,10 @@ public sealed partial class WidgetTree
             var type = _types.TypeOf(_widgets[widget].Kind);
             if (type is null)
             {
-                WriteTheBackdrop(list, widget, clip);
+                if (anyBackdrop)
+                {
+                    WriteTheBackdrop(list, widget, clip);
+                }
             }
             else if (!type.DrawnOverEverything)
             {
