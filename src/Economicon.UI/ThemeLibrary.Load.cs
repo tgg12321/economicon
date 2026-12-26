@@ -123,6 +123,7 @@ public sealed partial class ThemeLibrary
             Widget = TheId(def, WidgetField, written.Widget, faults),
             StyleClass = TheStyleClass(def, written.StyleClass, faults),
             Background = TheColour(def, "background", written.Background, faults),
+            Backdrop = TheColour(def, "backdrop", written.Backdrop, faults),
             Surface = TheColour(def, "surface", written.Surface, faults),
             Foreground = TheColour(def, "foreground", written.Foreground, faults),
             Accent = TheColour(def, "accent", written.Accent, faults),

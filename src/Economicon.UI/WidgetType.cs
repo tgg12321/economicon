@@ -285,6 +285,14 @@ public abstract class WidgetType
     }
 
     /// <summary>
+    /// Which fields of <see cref="WidgetDef"/> this kind reads of the widgets a layout writes for it. A
+    /// field a layout wrote that this names none of is read by nobody, and a load reports it with the pack,
+    /// the screen, the widget and the field rather than dropping the value in silence. A kind that reads
+    /// none of a widget's own fields - a container the tree lays out itself - leaves this alone.
+    /// </summary>
+    protected internal virtual WidgetFields FieldsItReads => WidgetFields.None;
+
+    /// <summary>
     /// The kind of value a widget of this kind shows when a layout file binds one to it
     /// (<see cref="WidgetDef.Binding"/>), or null for a kind that shows no bound value at all, which is what a
     /// container answers. A load checks the bound property a file named against this, so a text widget bound to

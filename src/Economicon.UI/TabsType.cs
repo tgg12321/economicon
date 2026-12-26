@@ -54,6 +54,9 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
         }
     }
 
+    protected internal override WidgetFields FieldsItReads =>
+        WidgetFields.Headers | WidgetFields.HeaderHeight | WidgetFields.HeaderPadding;
+
     // A click on the header strip chooses a tab, so the tabs widget answers the pointer rather than letting
     // the click fall through. The chosen tab's own content is drawn over it and is found first where the two
     // overlap, so a button inside a tab still takes its own clicks.
