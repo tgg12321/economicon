@@ -25,7 +25,23 @@ internal static class ToolsOverAHost
     /// through are the host's own.
     /// </summary>
     /// <exception cref="InvalidOperationException">The tools' pack beside the binary did not load.</exception>
-    internal static ToolsScreen Opened(GameHost host, ConsoleRun run, TunableChange change)
+    /// <param name="host">The host the tools are composed over.</param>
+    /// <param name="run">What a line typed into their console is run by.</param>
+    /// <param name="change">What a tunable change is submitted through.</param>
+    /// <param name="time">
+    /// The time controls the panel drives the run with, for a scene that drives them itself as well, or null
+    /// for controls of the tools' own.
+    /// </param>
+    /// <param name="scrubbing">
+    /// The playback the scrubber panel moves, for a scene whose host is playing a recording back, or null
+    /// where the scene scrubs nothing and the panel says so.
+    /// </param>
+    internal static ToolsScreen Opened(
+        GameHost host,
+        ConsoleRun run,
+        TunableChange change,
+        TimeControls? time = null,
+        ReplayScrubbing? scrubbing = null)
     {
         var views = new ViewModelTypes();
         ToolsScreen.RegisterTheViewModel(views);
@@ -46,7 +62,14 @@ internal static class ToolsOverAHost
         }
 
         return new ToolsScreen(
-            screens, themes, new TimeControls(host), run, change, new StateQueries(host));
+            screens,
+            themes,
+            time ?? new TimeControls(host),
+            run,
+            change,
+            new StateQueries(host),
+            inTheBackground: null,
+            scrubbing);
     }
 
     /// <summary>
