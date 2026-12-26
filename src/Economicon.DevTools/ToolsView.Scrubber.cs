@@ -58,6 +58,15 @@ internal sealed partial class ToolsView
         ShowWhatTheScrubberMoved();
     }
 
+    /// <summary>Whether the scrubber opened the name that was standing in the panel's own field.</summary>
+    internal bool ScrubberTookTheName => _scrubber.TookTheName;
+
+    /// <summary>Whether the scrubber asked for the tick that was standing in the panel's own field.</summary>
+    internal bool ScrubberTookTheTick => _scrubber.TookTheTick;
+
+    /// <summary>Takes what the scrubber used, once the tools have emptied those fields.</summary>
+    internal void ForgetWhatTheScrubberTook() => _scrubber.TakeWhatItUsed();
+
     /// <summary>What is standing in the field a recording is named in.</summary>
     internal void TypedAsTheRecording(ReadOnlySpan<char> named) =>
         _recordingNamedLength = Copied(named, _recordingNamed);

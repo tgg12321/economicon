@@ -48,12 +48,21 @@ internal sealed class PlaybackUnderAHost : IDisposable
     private readonly JsonLinesLog _log = new(Stream.Null, world: 0, LogLevel.Information);
     private readonly Func<NamespacedId, IModule?> _modules;
 
-    internal PlaybackUnderAHost(Replay recording, Func<NamespacedId, IModule?> modules)
+    /// <summary>
+    /// A host playing <paramref name="recording"/>, or one with nothing open yet where it is null: a test
+    /// that opens a recording from the tools' own panel starts the host before there is one
+    /// (work/m5-replay-scrubber/plan.json, T4).
+    /// </summary>
+    internal PlaybackUnderAHost(Replay? recording, Func<NamespacedId, IModule?> modules)
     {
         _modules = modules;
         Scrub = new ReplayScrub(TheRunOf);
-        Scrub.Open(recording);
-        Scrub.WaitUntilItStands();
+        if (recording is not null)
+        {
+            Scrub.Open(recording);
+            Scrub.WaitUntilItStands();
+        }
+
         Host = new GameHost(
             _log,
             new RendererSettings(RenderPasses, RenderTargets, RendererSettings.DefaultUploadBytesPerFrame),
@@ -71,6 +80,7 @@ internal sealed class PlaybackUnderAHost : IDisposable
                 takeEvents: null,
                 Scrub.WriteTheState));
         Controls = new TimeControls(Host);
+        WhatAFrameReads = () => _ = Controls.ReadWhatTheRunAnswered();
     }
 
     internal ReplayScrub Scrub { get; }
@@ -79,10 +89,17 @@ internal sealed class PlaybackUnderAHost : IDisposable
 
     internal TimeControls Controls { get; }
 
+    /// <summary>
+    /// What one frame reads of whatever the run answered a control. A screen open over this host reads that
+    /// in its own refresh (<see cref="DevTools.ToolsScreen.Refresh"/>) and a control's answer is taken once,
+    /// so a fixture that opens one puts its frame here instead.
+    /// </summary>
+    internal Action WhatAFrameReads { get; set; }
+
     /// <summary>A frame as a game runs one, with the tools taking whatever the run answered a control.</summary>
     internal void Frame()
     {
-        _ = Controls.ReadWhatTheRunAnswered();
+        WhatAFrameReads();
         _ = Host.NextFrame(default);
     }
 

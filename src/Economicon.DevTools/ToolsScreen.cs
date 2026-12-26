@@ -226,6 +226,7 @@ public sealed partial class ToolsScreen
         if (refusal == InputRefusal.None)
         {
             _bound.Clicked(Tree, Tree.WidgetOf(id));
+            EmptyWhatTheScrubberTook();
         }
 
         return refusal;
@@ -252,6 +253,7 @@ public sealed partial class ToolsScreen
         // standing in a field, and a frame that answered no click pays nothing for this.
         ReadWhatWasTyped();
         _bound.Clicked(Tree, clicked);
+        EmptyWhatTheScrubberTook();
     }
 
     /// <summary>
@@ -268,6 +270,36 @@ public sealed partial class ToolsScreen
         _textKind = this.Tree.KindFor(WidgetTree.Text);
         _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
         _chartKind = this.Tree.KindFor(WidgetTree.LineChart);
+    }
+
+    // A field whose text the scrubber has taken is emptied, so the next recording or tick typed into it
+    // stands alone rather than after the last one: text reaches a field at its caret, exactly as a typed key
+    // does, and nothing a developer or an agent can ask for empties one (progress.md, T4). A field the panel
+    // refused what was typed in is left exactly as it was, so the mistake can be corrected.
+    private void EmptyWhatTheScrubberTook()
+    {
+        if (_view.ScrubberTookTheName)
+        {
+            Empty(ScrubName);
+        }
+
+        if (_view.ScrubberTookTheTick)
+        {
+            Empty(ScrubTick);
+        }
+
+        _view.ForgetWhatTheScrubberTook();
+    }
+
+    // Empties one of the tools' own fields. A pack that removed it, or made it another kind, has nothing to
+    // empty, as it has nothing to read.
+    private void Empty(string id)
+    {
+        var widget = Tree.WidgetOf(id);
+        if (widget != WidgetTree.NoWidget && Tree.KindOf(widget) == _fieldKind)
+        {
+            _ = Tree.StateOf<TextFieldWidget>(widget).Editable.Show(default);
+        }
     }
 
     private void ReadWhatWasTyped()

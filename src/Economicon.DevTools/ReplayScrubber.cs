@@ -69,6 +69,23 @@ internal sealed class ReplayScrubber
     internal bool Moved { get; private set; }
 
     /// <summary>
+    /// Whether the name standing in the panel's field was opened, and the tick standing in its own field was
+    /// asked for: the tools empty a field whose text the panel has taken, so the next name or tick typed into
+    /// it stands alone (<see cref="ToolsScreen"/>). Nothing is emptied where the panel refused what was typed.
+    /// </summary>
+    internal bool TookTheName { get; private set; }
+
+    /// <summary>Whether the tick standing in the panel's own field was asked for.</summary>
+    internal bool TookTheTick { get; private set; }
+
+    /// <summary>Takes what the panel used, so the fields are emptied once and not on every frame.</summary>
+    internal void TakeWhatItUsed()
+    {
+        this.TookTheName = false;
+        this.TookTheTick = false;
+    }
+
+    /// <summary>
     /// Where the playback stands, as characters: the recording open, the tick it stands at, the last tick
     /// that recording holds, and the tick a jump in progress is heading for.
     /// </summary>
@@ -106,6 +123,7 @@ internal sealed class ReplayScrubber
         }
 
         _recordingLength = Copied(named, _recording);
+        this.TookTheName = true;
         Answered(string.Empty);
     }
 
@@ -151,6 +169,7 @@ internal sealed class ReplayScrubber
         }
 
         scrubbing.JumpTo(asked);
+        this.TookTheTick = true;
         Answered(string.Empty);
     }
 
