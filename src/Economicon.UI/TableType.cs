@@ -45,6 +45,9 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
         return written.Columns?.Count ?? 0;
     }
 
+    protected internal override WidgetFields FieldsItReads =>
+        WidgetFields.Columns | WidgetFields.RowHeight;
+
     protected internal override void ReportWhatItCannotUse(WrittenWidget written)
     {
         var table = written.Written;

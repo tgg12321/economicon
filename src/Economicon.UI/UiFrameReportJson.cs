@@ -12,6 +12,10 @@ namespace Economicon.UI;
 /// <c>widgetsLaidOut</c>, <c>glyphRunsRebuilt</c>: what the frame's layout reached and what text it built
 /// again.
 /// </description></item>
+/// <item><description>
+/// <c>rowsLaidOut</c>, <c>rowsDrawn</c>: how many rows of the widgets whose content is rows that layout
+/// worked on and how many the frame drew, which is the rows on show and never a whole source.
+/// </description></item>
 /// <item><description><c>uiDrawCalls</c>: how many draw calls the interface pass issued.</description></item>
 /// <item><description><c>hitTests</c>: how many points the frame tested the screen at.</description></item>
 /// <item><description>
@@ -36,6 +40,8 @@ public static class UiFrameReportJson
         writer.WriteStartObject();
         writer.WriteNumber("widgetsLaidOut", report.WidgetsLaidOut);
         writer.WriteNumber("glyphRunsRebuilt", report.GlyphRunsRebuilt);
+        writer.WriteNumber("rowsLaidOut", report.RowsLaidOut);
+        writer.WriteNumber("rowsDrawn", report.RowsDrawn);
         writer.WriteNumber("uiDrawCalls", report.UiDrawCalls);
         writer.WriteNumber("hitTests", report.HitTests);
         writer.WriteNumber("focusedWidget", report.FocusedWidget);

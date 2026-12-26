@@ -29,6 +29,7 @@ public partial class GameHostTests
         smoke.SampleSceneView_DrawsOneTintedSpritePerPublishedFigure_AndFollowsTheValuesItPublishes();
         smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: false);
         smoke.SampleSceneInput_InjectedOnEitherSideOfThePump_MarksTheFirstFrameBegunAfterItIsPumped(click: true);
+        smoke.AMomentReported_ByAHostedGame_IsReadBackThroughEconWithTheCellsItDrewAndTheWorldItCopied();
     }
 
     [Test]

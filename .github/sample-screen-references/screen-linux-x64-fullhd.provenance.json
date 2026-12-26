@@ -1,0 +1,25 @@
+{
+  "picture": "screen-linux-x64-fullhd.png",
+  "system": "linux",
+  "architecture": "x64",
+  "case": "fullhd",
+  "gpuBackend": "vulkan",
+  "gpu": "llvmpipe (LLVM 22.1.2, 256 bits), Mesa's software Vulkan driver on the ubuntu-latest runner, which has no graphics card.",
+  "revision": "7360e7b9445bf8b5a3c4aee61bd1db620571d569",
+  "capture": {
+    "helper": ".github/sample-screen-capture.ps1",
+    "arguments": "--tick 120 --size 1920x1080 --display-scale 1 --player-scale 100 --variant base",
+    "tick": 120,
+    "width": 1920,
+    "height": 1080,
+    "displayScale": "1",
+    "playerScale": 100,
+    "scale": "1/1",
+    "variant": "base",
+    "publicationTick": 120
+  },
+  "sha256": "61d617880f33f072089fcee445cda673e3e65dc676451688bbd14162420ecbe3",
+  "bytes": 87291,
+  "obtained": "The ubuntu-latest runner drew this picture in the fullhd capture step of run 51755783928 at revision 7360e7b9, and the file committed here is that step's own uploaded artifact, sha256 61d617880f33f072089fcee445cda673e3e65dc676451688bbd14162420ecbe3 of 87291 bytes. The windows-latest and ubuntu-latest runners drew byte-identical pictures of this case on two different backends, Direct3D 12's WARP and Vulkan's llvmpipe, so these pixels are not one backend's rounding.",
+  "reason": "The committed picture the linux-x64 check compares its fullhd capture with. The picture is read and never written by a run, so a changed picture is a red step in CI and a reviewed change to this file and its reason, never a quiet update."
+}

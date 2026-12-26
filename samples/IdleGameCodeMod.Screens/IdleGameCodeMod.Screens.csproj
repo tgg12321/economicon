@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The simulation never ticks this half: it reads what the other half published and hands a game the
+         screen that shows it. The mod kit reads this, leaves the determinism bans off and stamps no tier on
+         the assembly, which is what tells the engine this code only draws. -->
+    <EconomiconSimTier>P</EconomiconSimTier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The one package a mod installs, the same one the other half installs: it brings the engine to
+         compile against, the rules the code is held to, and the step that lays the pack out beside the build
+         output. This project is the one that lays the pack out, because its build is the one that produces
+         every assembly the pack carries. -->
+    <PackageReference Include="Economicon.ModSdk" Version="0.1.0-alpha" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The mod's own simulation side, for the IDs it registered: the publication this half subscribes to
+         and the store behind it. The reference runs this way only - a simulation assembly never reaches
+         presentation, so the half the simulation ticks names nothing of this one. -->
+    <ProjectReference Include="../IdleGameCodeMod/IdleGameCodeMod.csproj" />
+  </ItemGroup>
+
+</Project>

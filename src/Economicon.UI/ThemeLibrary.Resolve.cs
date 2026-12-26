@@ -168,6 +168,7 @@ public sealed partial class ThemeLibrary
     private static void Record(PackStyle style, Span<PackStyle?> from)
     {
         Set(style.Background, style, from, StyleField.Background);
+        Set(style.Backdrop, style, from, StyleField.Backdrop);
         Set(style.Surface, style, from, StyleField.Surface);
         Set(style.Foreground, style, from, StyleField.Foreground);
         Set(style.Accent, style, from, StyleField.Accent);
@@ -219,6 +220,7 @@ public sealed partial class ThemeLibrary
     private static ResolvedStyle ColoursFrom(ReadOnlySpan<PackStyle?> from) => new()
     {
         Background = from[(int)StyleField.Background]?.Background,
+        Backdrop = from[(int)StyleField.Backdrop]?.Backdrop,
         Surface = from[(int)StyleField.Surface]?.Surface,
         Foreground = from[(int)StyleField.Foreground]?.Foreground,
         Accent = from[(int)StyleField.Accent]?.Accent,

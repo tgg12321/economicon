@@ -679,3 +679,7 @@ Follow-ups noticed, not tasks of this goal:
   `AHostOrderSubmittedToAPlayback_IsRefusedAndLeavesTheRecordingsOwnHashStanding`), each passing in isolation.
   They wait a fixed number of frames, or a fixed time, for the simulation thread to answer. The fix is the one
   A7 describes: wait on the answer and say what the engine must do, not how many tries it must take.
+
+## 2026-12-26 - Orchestrator: main merged in
+- main now holds the moment reports (`goal/report-hotkey`), readable panels and the quicker fast check; read the changed `.claude/skills/work-task` and `tdd`: the fast check runs once a task, in the foreground.
+- `SimulationDriver.AnswerStateCopy` labels its copy with `BoundaryItStandsAt`, as the other answers do, so a report collected after a jump names the tick the world stands at. T6 or T7 should add the test of that: a moment report asked for after a jump carries the jumped-to tick in its manifest and its save.

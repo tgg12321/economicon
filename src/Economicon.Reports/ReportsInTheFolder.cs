@@ -29,7 +29,8 @@ public sealed record ReportsInTheFolder(int Kept, int Removed, int NotTheEngines
 
     /// <summary>
     /// Removes the oldest reports in <paramref name="reportsFolder"/> beyond the number kept and answers what
-    /// it found. Oldest first by the stamp in the folder's name, which is the order the names sort in.
+    /// it found. Oldest first by the stamp in the folder's name, whichever kind of report it is, so the ones
+    /// kept are the ones written most recently (<see cref="ReportFolderName.OldestFirst"/>).
     /// </summary>
     internal static ReportsInTheFolder TheMostRecentIn(string reportsFolder)
     {
@@ -37,21 +38,22 @@ public sealed record ReportsInTheFolder(int Kept, int Removed, int NotTheEngines
         var notTheEngines = 0;
         foreach (var entry in Everything(reportsFolder))
         {
-            if (Directory.Exists(entry) && ReportFolderName.IsOne(Path.GetFileName(entry)))
+            var name = Path.GetFileName(entry);
+            if (Directory.Exists(entry) && ReportFolderName.IsOne(name))
             {
-                reports.Add(entry);
+                reports.Add(name);
             }
-            else if (!RunMarkerFile.IsOne(Path.GetFileName(entry)))
+            else if (!RunMarkerFile.IsOne(name))
             {
                 notTheEngines++;
             }
         }
 
-        reports.Sort(StringComparer.Ordinal);
+        reports.Sort(ReportFolderName.OldestFirst);
         var removed = 0;
         for (var which = 0; which < reports.Count - HowManyAreKept; which++)
         {
-            removed += Remove(reports[which]) ? 1 : 0;
+            removed += Remove(Path.Combine(reportsFolder, reports[which])) ? 1 : 0;
         }
 
         return new ReportsInTheFolder(reports.Count - removed, removed, notTheEngines);

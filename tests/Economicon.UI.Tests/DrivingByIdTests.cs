@@ -22,6 +22,9 @@ internal sealed class DrivingByIdTests
     private const long Frame = 7;
     private const long At = 1_000;
 
+    /// <summary>How long the pointer rests between two frames of it, which a note's delay is read against.</summary>
+    private const long Rested = 250;
+
 
     private WidgetTree _tree = null!;
     private ScreenCopy _copy = null!;
@@ -248,6 +251,54 @@ internal sealed class DrivingByIdTests
         _tree.LayOut(Screen, Screen);
 
         Assert.That(_tree.TypeInto("age", "Anna"), Is.EqualTo(InputRefusal.NoSuchWidget));
+    }
+
+    [Test]
+    public void PointAt_AWidgetById_LeavesThePointerRestingOnItInTheNextTree()
+    {
+        var button = Added(WidgetTree.Button, Button(), "save");
+        _tree.LayOut(Screen, Screen);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_tree.PointAt("save", At), Is.EqualTo(InputRefusal.None));
+            Assert.That(_tree.IsHovered(button), Is.True);
+            Assert.That(
+                TheStateOf(button), Is.EqualTo("pressed=false"), "a pointer that rests presses nothing");
+        });
+    }
+
+    [Test]
+    public void PointAt_TheSameWidgetTwice_RestsThePointerForTheTimeBetweenTheTwoFrames()
+    {
+        Added(WidgetTree.Button, Button(), "save");
+        _tree.LayOut(Screen, Screen);
+
+        _tree.PointAt("save", At);
+        _tree.PointAt("save", At + Rested);
+
+        Assert.That(
+            _tree.MillisecondsHovered,
+            Is.EqualTo(Rested),
+            "what a note's own delay is measured against");
+    }
+
+    [Test]
+    public void PointAt_AWidgetUnderATabThatIsNotChosen_IsRefusedAsHidden()
+    {
+        AddTabs();
+        _tree.LayOut(Screen, Screen);
+
+        Assert.That(_tree.PointAt("second", At), Is.EqualTo(InputRefusal.Hidden));
+    }
+
+    [Test]
+    public void PointAt_AWidgetTheScreenDoesNotKnow_IsRefusedAsNoSuchWidget()
+    {
+        Added(WidgetTree.Button, Button(), "save");
+        _tree.LayOut(Screen, Screen);
+
+        Assert.That(_tree.PointAt("age", At), Is.EqualTo(InputRefusal.NoSuchWidget));
     }
 
     private static ButtonWidget Button() => new("save", new FixedAdvanceFontFace(), PixelSize);

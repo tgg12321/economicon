@@ -22,6 +22,7 @@
     <Project Path="src/Economicon.ModSdk/Economicon.ModSdk.csproj" />
     <Project Path="src/Economicon.Mods/Economicon.Mods.csproj" />
     <Project Path="src/Economicon.Reports/Economicon.Reports.csproj" />
+    <Project Path="src/Economicon.Moments/Economicon.Moments.csproj" />
     <Project Path="src/Economicon.CrashSmoke/Economicon.CrashSmoke.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
@@ -34,11 +35,15 @@
     <Project Path="samples/SampleBasePack/SampleBasePack.csproj" />
     <Project Path="samples/SampleScene.Presentation/SampleScene.Presentation.csproj" />
     <Project Path="samples/SampleScene.Run/SampleScene.Run.csproj" />
+    <Project Path="samples/SampleScreenPack/SampleScreenPack.csproj" />
+    <Project Path="samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
+    <Project Path="samples/SampleScreen.Run/SampleScreen.Run.csproj" />
   </Folder>
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />
     <Project Path="testmods/TestMod.Authority/TestMod.Authority.csproj" />
     <Project Path="testmods/TestMod.BadDeclaration/TestMod.BadDeclaration.csproj" />
+    <Project Path="testmods/TestMod.BadScreens/TestMod.BadScreens.csproj" />
     <Project Path="testmods/TestMod.NoDeclaration/TestMod.NoDeclaration.csproj" />
     <Project Path="testmods/TestMod.Presentation/TestMod.Presentation.csproj" />
     <Project Path="testmods/TestMod.Presentation.Bench/TestMod.Presentation.Bench.csproj" />
@@ -48,6 +53,7 @@
     <Project Path="testmods/TestMod.NeedsWithdrawn/TestMod.NeedsWithdrawn.csproj" />
     <Project Path="testmods/TestMod.LateLibrary/TestMod.LateLibrary.csproj" />
     <Project Path="testmods/TestMod.Throws/TestMod.Throws.csproj" />
+    <Project Path="testmods/TestMod.ScreensThrow/TestMod.ScreensThrow.csproj" />
     <Project Path="testmods/TestMod.Rebuilt.One/TestMod.Rebuilt.One.csproj" />
     <Project Path="testmods/TestMod.Rebuilt.Two/TestMod.Rebuilt.Two.csproj" />
     <Project Path="testmods/TestLibrary.One/TestLibrary.One.csproj" />
@@ -90,7 +96,9 @@
     <Project Path="tests/SampleScene.Run.Tests/SampleScene.Run.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.WithTheModeOff.Tests/SampleScene.Run.WithTheModeOff.Tests.csproj" />
     <Project Path="tests/SampleScene.Run.WithoutTheTools.Tests/SampleScene.Run.WithoutTheTools.Tests.csproj" />
+    <Project Path="tests/Economicon.Moments.Tests/Economicon.Moments.Tests.csproj" />
     <Project Path="tests/Economicon.Reports.Tests/Economicon.Reports.Tests.csproj" />
     <Project Path="tests/SampleScene.Control.Tests/SampleScene.Control.Tests.csproj" />
+    <Project Path="tests/SampleScreen.Run.Tests/SampleScreen.Run.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+using Economicon.Reports;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -9,6 +12,19 @@ namespace Economicon.Cli;
 /// </summary>
 internal static partial class Verbs
 {
+    /// <summary>
+    /// Where <c>econ report</c> reads reports when the command line names no folder, which is what a reader
+    /// with no folder in hand needs to be told to find any at all (.claude/rules/visibility.md).
+    /// </summary>
+    private static readonly string TheDefaultReportsFolder = ReportsFolder.Default(EngineInfo.Name);
+
+    /// <summary>
+    /// Where the two report manifests are written down, named in the one place a reader of the verb's help
+    /// is looking; <c>econ help</c> prints both beside every other format with its version.
+    /// </summary>
+    private const string ReportsAreDocumented =
+        "docs/formats/crash-report-file.md and docs/formats/moment-report-file.md";
+
     private static IReadOnlyList<CommandVerb> TheVerbsThatReadWhatARunLeft { get; } =
     [
         new(
@@ -140,20 +156,34 @@ internal static partial class Verbs
             (options, host) => InspectCommand.Run(options, host)),
         new(
             "report",
-            "Lists and reads the crash reports on this machine: a listing, newest first, of what each run "
-                + "came to with the mod any error was raised in, and one report whole - its manifest, the "
-                + "whole chain of errors, the records of the run's own log and the paths of the other "
-                + "evidence beside them.",
+            "Lists and reads the reports on this machine, the ones a crash left behind and the ones a "
+                + "player asked for at a moment of play alike: a listing, newest first whichever kind each "
+                + "is, of what each one is "
+                + "about - what a run came to with the mod any error was raised in, or the note the player "
+                + "typed with the ticks his picture and his save stand at - and one report whole: its "
+                + "manifest, the whole chain of errors or the note as it was submitted, the records of the "
+                + "run's own log, and the paths of the picture, the save and the rest of the evidence rather "
+                + "than their bytes. Reads no running game and needs none: every answer comes from the "
+                + "files in a report folder, which may be read wherever it has been copied to. The two "
+                + "manifests are "
+                + ReportsAreDocumented
+                + ".",
             "list|read [<id or folder>]",
             [
                 VerbOption.Alone("--json", "Print the listing or the report as JSON instead of as text."),
                 new(
                     "--reports",
                     "folder",
-                    "Where the reports are, over the folder this system keeps the engine's own in; a game "
-                        + "keeps its reports under its own name."),
-                new("--limit", "count", "How many reports to print before the total."),
-                new("--skip", "count", "How many of them, newest first, to pass over."),
+                    "Where the reports are, over the folder this system keeps the engine's own in ("
+                        + TheDefaultReportsFolder
+                        + "); a game keeps its reports under its own name."),
+                new(
+                    "--limit",
+                    "count",
+                    "How many reports to print before the total, the ones written most recently first "
+                        + "whether a crash left them or a player asked for them."),
+                new("--skip", "count", "How many of them, newest first, to pass over, which is how a "
+                        + "listing of more reports than one page holds is read a page at a time."),
                 new("--log-records", "count", "How many of the report's log records to print, the last first."),
             ],
             [

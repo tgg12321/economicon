@@ -35,6 +35,8 @@ public sealed partial class ScreenLibrary
 
     private const string HeightField = "height";
 
+    private const string TurnedOffField = "turnedOff";
+
     /// <summary>
     /// Reads the screen and widget defs of a load into this library, as a loading stage: a value that is no
     /// ID, a widget of a kind nothing registered, a widget on a screen no pack declares, a widget held by one
@@ -191,26 +193,53 @@ public sealed partial class ScreenLibrary
 
         ReportABoxNoTreeCanLayOut(asWritten);
         ReportAWidgetSayingTwoThings(asWritten);
+        ReportAWidgetThatCannotBeTurnedOff(def, named.Kind, written, faults);
 
         // Only the kind knows what it cannot use of what was written for it, and only a kind that is there
         // can be asked. Containers have no kind object at all and read nothing.
-        _types.TypeOf(named.Kind)?.ReportWhatItCannotUse(asWritten);
+        var type = _types.TypeOf(named.Kind);
+        type?.ReportWhatItCannotUse(asWritten);
+        var widget = faults.Count > reported ? null : OneWidgetOfTheScreen(def, written, named);
 
-        return faults.Count > reported
-            ? null
-            : new PackWidget
-            {
-                Id = def.Id,
-                Where = def.Where,
-                Screen = named.Screen,
-                Kind = named.Kind,
-                Holder = named.Holder,
-                BelongsTo = named.BelongsTo,
-                Said = named.Said,
-                Opens = named.Opens,
-                Written = written,
-            };
+        // A value nothing would read says nothing about the widget itself, so the widget stays one of the
+        // screen and whatever it holds is not reported as held by nothing after it: no fault of a layout is
+        // a follow-on of another (design section 7).
+        ReportTheFieldsItsKindReadsNone(asWritten, named.Kind, type);
+        return widget;
     }
+
+    // Whether a widget is on at all is state only some kinds hold: a label and a container are on whenever
+    // the screen shows them, so a file that turned one off asked for something nothing carries out. Reported
+    // beside the kind's own reading of what was written, because only the kind knows which it is.
+    private void ReportAWidgetThatCannotBeTurnedOff(
+        BoundDef def, int kind, WidgetDef written, List<ContentError> faults)
+    {
+        if (written.TurnedOff is null || (_types.TypeOf(kind)?.CanBeTurnedOff ?? false))
+        {
+            return;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(TurnedOffField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.FieldTheWidgetKindHasNot,
+            $"A widget of kind '{_types.IdOfKind(kind)}' is on whenever the screen shows it, so it is "
+                + $"written with no '{TurnedOffField}'."));
+    }
+
+    private static PackWidget OneWidgetOfTheScreen(BoundDef def, WidgetDef written, NamedByTheFile named) =>
+        new()
+        {
+            Id = def.Id,
+            Where = def.Where,
+            Screen = named.Screen,
+            Kind = named.Kind,
+            Holder = named.Holder,
+            BelongsTo = named.BelongsTo,
+            Said = named.Said,
+            Opens = named.Opens,
+            Written = written,
+        };
 
     // Every ID one widget's file named, read in one pass so a file with two wrong names hears about both in
     // the same run. What they name is checked after the whole load is read, where the screens and the widgets

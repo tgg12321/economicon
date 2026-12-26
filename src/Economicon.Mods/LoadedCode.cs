@@ -59,6 +59,15 @@ public sealed class LoadedCode
             {
                 foreach (var assembly in pack.Hashed)
                 {
+                    // A presentation assembly is left out, even where this host loaded one: it takes no part
+                    // in a simulation, and hashing it would leave a game window and a headless run of the
+                    // same packs with two fingerprints, so a save made in the window would refuse to load in
+                    // econ and two players could not share a session because one of them drew it.
+                    if (DrawsIn(pack, assembly.Path))
+                    {
+                        continue;
+                    }
+
                     listed.Add(new FingerprintedCode(pack.Id, assembly.Path, assembly.Hash));
                 }
             }
@@ -79,7 +88,11 @@ public sealed class LoadedCode
     /// The IDs of packs to leave out, usually because a player turned them off. A pack named here is listed
     /// nowhere and none of its files is opened; naming a pack the set does not hold changes nothing.
     /// </param>
-    public static LoadedCode Of(PackSet packs, ImmutableArray<string> without = default)
+    /// <param name="draws">
+    /// Whether this host draws. A host that does loads the presentation assemblies too, because the screens a
+    /// pack brings are its own code; a headless run leaves every one of them closed.
+    /// </param>
+    public static LoadedCode Of(PackSet packs, ImmutableArray<string> without = default, bool draws = false)
     {
         ArgumentNullException.ThrowIfNull(packs);
 
@@ -96,7 +109,7 @@ public sealed class LoadedCode
                 continue;
             }
 
-            if (Loaded(packs.Opened[i], manifest, set, loaded) is { } assemblies)
+            if (Loaded(packs.Opened[i], manifest, set, loaded, draws) is { } assemblies)
             {
                 listed.Add(new CodePack(manifest.Id, manifest.Version, assemblies, []));
                 continue;
@@ -106,6 +119,22 @@ public sealed class LoadedCode
         }
 
         return new LoadedCode(Hashed(listed.DrainToImmutable(), set), loaded.DrainToImmutable(), []);
+    }
+
+    // Whether the pack's manifest named the file at that path as one that runs in the presentation. A
+    // private library a pack carries is in no manifest and is hashed whichever half reads it: it is part of
+    // the simulation code wherever the simulation's own assembly is built on it.
+    private static bool DrawsIn(CodePack pack, string path)
+    {
+        foreach (var assembly in pack.Assemblies)
+        {
+            if (string.Equals(assembly.Path, path, StringComparison.Ordinal))
+            {
+                return assembly.Runs is PackAssemblyRuns.Presentation;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -135,21 +164,22 @@ public sealed class LoadedCode
         ContentPack pack,
         PackManifest manifest,
         PackCodeSet set,
-        ImmutableArray<LoadedAssembly>.Builder loaded)
+        ImmutableArray<LoadedAssembly>.Builder loaded,
+        bool draws)
     {
         PackCode? code = null;
         var listed = ImmutableArray.CreateBuilder<CodeAssembly>(manifest.Assemblies.Length);
         foreach (var assembly in manifest.Assemblies)
         {
-            if (assembly.Runs is not PackAssemblyRuns.Simulation)
+            if (assembly.Runs is PackAssemblyRuns.Presentation && !draws)
             {
                 listed.Add(new CodeAssembly(assembly.Path, assembly.Runs, null, DrawsRatherThanSimulates));
                 continue;
             }
 
             code ??= new PackCode(pack, set);
-            var result = code.Load(assembly.Path);
-            loaded.Add(new LoadedAssembly(pack.Pack, code, result));
+            var result = code.Load(assembly.Path, assembly.Runs);
+            loaded.Add(new LoadedAssembly(pack.Pack, assembly.Runs, code, result));
             if (!result.Ok)
             {
                 return null;
@@ -162,5 +192,6 @@ public sealed class LoadedCode
     }
 
     /// <summary>One assembly a load took, with the loader that took it, so its declaration can be read next.</summary>
-    internal readonly record struct LoadedAssembly(string Pack, PackCode Code, PackAssemblyResult Assembly);
+    internal readonly record struct LoadedAssembly(
+        string Pack, PackAssemblyRuns Runs, PackCode Code, PackAssemblyResult Assembly);
 }

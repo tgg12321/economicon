@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The one file that makes this folder a pack. The sample screen's base pack declares itself exactly as a
+// mod does, and holds the screen itself as layout data rather than as code.
+{
+  "id": "samplescreen",
+  "version": "1.0.0",
+  "gameVersions": "(,)"
+}

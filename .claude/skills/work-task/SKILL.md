@@ -48,7 +48,8 @@ an unattended session stops them ten minutes later and their work is lost.
 
 ## 3. Build
 - Follow the `tdd` skill: red, green, refactor, in small cycles.
-- Commit at each green step that is a meaningful unit (`feat:`/`fix:`/`refactor:`/`test:`), and push right after
+- Commit at each step whose touched projects' fast tests are green and that is a meaningful unit
+  (`feat:`/`fix:`/`refactor:`/`test:`), and push right after
   each commit (`git push -u origin goal/$ARGUMENTS`) so the work is never only local. Never commit red.
 - Settings, CI, golden (`.verified.*`) and declared public API files (`quality/protected-paths.txt` marks them
   `open`): change them when the work needs it, as narrowly as you can, never to get green, with a one-line
@@ -60,7 +61,10 @@ an unattended session stops them ten minutes later and their work is lost.
   significant trade-off (see *Stop for the owner*): decide it.
 
 ## 4. Verify
-- `pwsh -NoProfile -File scripts/check.ps1` (the fast check) must be green. The full check runs on CI, on the
+- `pwsh -NoProfile -File scripts/check.ps1` (the fast check) must be green. Run it once here, when the work is
+  done, and again only after a change it asked for. It builds and tests what changed since it was last green
+  in this checkout. Run it in the foreground with the longest timeout; never start it in the background and
+  sleep, because a sleep goes on after the check has ended. The full check runs on CI, on the
   goal's pull request; run it here only when the task added or changed slow tests, and then run
   just those (`dotnet test tests/<Project> --filter "FullyQualifiedName~<Name>"`). If CI reports a red full
   check from an earlier push, fixing it comes first.

@@ -152,7 +152,7 @@ public static class Program
     {
         // This program is the game of this run, and the only thing it can say about itself truthfully is its
         // own version: a game publishes its content here too, and a report names whatever was published last.
-        guard.Facts = new CrashFacts { Game = VersionOfThisProgram };
+        guard.Facts = new RunFacts { Game = VersionOfThisProgram };
         await SaveTheWayBackAndThenTheBrokenStateAsync(guard, where, save).ConfigureAwait(false);
         guard.LogFile = logFile;
     }

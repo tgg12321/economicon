@@ -87,6 +87,19 @@ public sealed partial class LineChartWidget
     public ChartReport Report => _report;
 
     /// <summary>
+    /// The axis the last frame drew the values against: its ends are the round values enclosing the readings
+    /// the series held, which is what the labels beside the plot name. A chart no frame has drawn has worked
+    /// out no axis and answers one of no ticks.
+    /// </summary>
+    public ChartAxis Values => _plot.Values;
+
+    /// <summary>
+    /// How many labels the last frame kept on the two axes between them, which is fewer than their ticks
+    /// wherever the plot left no room for all of them.
+    /// </summary>
+    public int LabelsDrawn => _plot.LabelsKept;
+
+    /// <summary>
     /// Takes a series into the chart, drawn in this colour, and answers the number it is known by. The chart
     /// reduces the series to its own plot from then on, so the caller only appends points to it.
     /// </summary>

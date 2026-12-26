@@ -22,6 +22,10 @@ public class CiWorkflowTests
     // refuses a pack that carries code: that count comes from the same script.
     private const string CodeTrailsOfTheRun = "${{ needs.machines.outputs.codetrails }}";
 
+    // What each machine of the run uploads the idle game's both-mods trail as, and the file it holds: one
+    // name, so the download that collects them and the reference the rest are compared against find it.
+    private const string BothModsFile = "idlemods-${{ matrix.trail }}";
+
     // What a line has to say to be sending a package somewhere, rather than producing one: the command that
     // uploads to a feed, and the key such a feed needs. A pack and an upload say none of them.
     private static readonly string[] SendingAPackageToAFeed = ["nuget push", "--api-key", "NUGET_API_KEY"];
@@ -230,6 +234,47 @@ public class CiWorkflowTests
         {
             Assert.That(step, Does.Contain($"-Expected {CodeTrailsOfTheRun}"));
             Assert.That(step, Does.Contain($"-Required \"{SampleFingerprintLines.CodePack}\""));
+        });
+    }
+
+    // The same hole once more, on the one trail that moves when a machine runs the game with both of its
+    // sample mods on. The count is the machines that load mod code, as the code pack's is: the build games
+    // ship as runs no mod code and writes no file here, so its missing file cannot be read as a machine that
+    // agreed. Without the required line a job whose script stopped writing anything would be green having
+    // compared nothing about the two mods running together, which is the goal's own proof of it
+    // (work/m7-idle-mods/goal.md, *Done when*, "Together").
+    [Test]
+    public void CheckWorkflow_HoldsTheBothModsComparisonToItsLineOnEveryMachineThatLoadsModCode()
+    {
+        var step = StepNamed("What the idle game printed with both mods is the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Does.Contain($"-Expected {CodeTrailsOfTheRun}"));
+            Assert.That(step, Does.Contain($"-Required \"{IdleGameCodeModLayout.TrailLine}\""));
+        });
+    }
+
+    // The comparison reads a folder, not a list of names: it compares whatever arrived there. So the job that
+    // produces the files, the download that collects them and the file the rest are compared against have to
+    // agree on one name, and a machine that uploaded nothing has to redden its own job rather than quietly
+    // shrink what arrived. A pattern that stopped matching, or a download left unmerged, would hand the
+    // comparison an empty folder.
+    [Test]
+    public void CheckWorkflow_ComparesTheFilesTheBothModsJobUploads_AgainstOneOfThem()
+    {
+        var produced = JobNamed("idle-mods");
+        var downloaded = StepNamed("Download what both mods printed on every machine");
+        var compared = StepNamed("What the idle game printed with both mods is the same bytes");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(produced, Does.Contain($"-Out \"$env:RUNNER_TEMP/{BothModsFile}.txt\""));
+            Assert.That(produced, Does.Contain($"name: {BothModsFile}"));
+            Assert.That(produced, Does.Contain("if-no-files-found: error"));
+            Assert.That(downloaded, Does.Contain("pattern: idlemods-*"));
+            Assert.That(downloaded, Does.Contain("merge-multiple: true"));
+            Assert.That(compared, Does.Contain("-Reference \"idlemods-linux-x64.txt\""));
         });
     }
 

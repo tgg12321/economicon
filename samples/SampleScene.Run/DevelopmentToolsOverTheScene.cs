@@ -9,6 +9,7 @@ using Economicon.DevTools;
 using Economicon.Host;
 using Economicon.HotReload;
 using Economicon.Platform;
+using Economicon.Samples;
 using Economicon.Sim;
 using Economicon.UI;
 using SampleBasePack;
@@ -78,16 +79,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     // A property and not a static field: a presentation assembly keeps no static state of its own, so
     // that two runs in one process never share any (PresentationArchitectureTests).
     private static NamespacedId TheReloadCommand => new(ContentReloads.CommandType);
-
-#if ECONOMICON_ZONES
-    /// <summary>
-    /// What a frame of this run has to pass to be a hitch: twice the 6.9 ms a frame has at 144 fps, which is
-    /// the "no frame over" half of the goal's own budget (work/m5-inspector-profiler/goal.md,
-    /// <i>Performance</i>). A development build watches for them; a shipped one compiles the zones out and
-    /// shows system timing alone.
-    /// </summary>
-    private const double TheHitchBudgetMilliseconds = 13.9;
-#endif
 
     private readonly GameHost _host;
     private readonly ToolsScreen _screen;
@@ -161,12 +152,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// <summary>What those packs call themselves, which is how a load order names them.</summary>
     internal static ImmutableArray<string> ThePackIdsItAdds => ["economicon.devtools", "economicon.ui"];
 
-    /// <summary>
-    /// The def types those packs are read against, registered by whoever draws the screens exactly as the
-    /// scene's own look is (<see cref="SampleLookModule"/>): the tools bring a pack, not code that reads one.
-    /// </summary>
-    internal static IModule TheDefTypesItNeeds => new ToolsDefsModule();
-
     /// <summary>How many sprites one frame of the tools may put on the GPU, on top of the scene's own.</summary>
     internal static int MostSpritesAFrame => MostQuads + MostGlyphs;
 
@@ -223,7 +208,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
 
     /// <summary>
     /// Builds the tools over <paramref name="host"/> out of the screens and the theme the load published,
-    /// hands them to it as its interface step, and answers the composition the caller disposes and then
+    /// and answers the composition the caller disposes, hands to the host as its interface step and then
     /// draws with <see cref="DrawOverWhateverIsShowing"/>. The font is the one the sample's own packs ship,
     /// read again for the tools' own atlas.
     /// </summary>
@@ -247,7 +232,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             throw new InvalidOperationException($"The tools' font could not be found in the packs: {error}.");
         }
 
-        SceneLoadingThread.Once(() => fonts.Load());
+        GlyphWorkThread.Once(() => fonts.Load());
         if (!fonts.TryFace(registered.Font, out var face))
         {
             throw new InvalidOperationException("The tools' font was registered but never read.");
@@ -276,14 +261,6 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             themes,
             texts,
             fonts);
-        host.InputStep = tools.WhatTheToolsTookOfTheFrame;
-#if ECONOMICON_ZONES
-        // A development build watches its own frames: one over the budget keeps the zones it was in and the
-        // profiler panel lists them, with no switch for the developer to find. Compiled out of a shipped
-        // build with the zones themselves (quality/Economicon.props, design section 9).
-        host.Profiler = new Profiler(TimeProvider.System, CapturedHitches.ZonesAHitch);
-        host.CaptureHitchesOver(TimeSpan.FromMilliseconds(TheHitchBudgetMilliseconds));
-#endif
         return tools;
     }
 
@@ -313,7 +290,9 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
     /// folders is taken, the read it is waiting for started, and the screen a finished read built again put
     /// on view, before the tools take the frame's own input and lay themselves out. The host runs it after
     /// the pump and before the bindings resolve (<see cref="GameHost.InputStep"/>), which is the one point
-    /// of a frame on the thread that draws where the tools' tree may be swapped.
+    /// of a frame on the thread that draws where the tools' tree may be swapped. The program hands the host
+    /// one interface step (<c>SampleSceneRun.TheInterfaceOverTheScene</c>), which is where this and the note
+    /// box's own step meet.
     /// </summary>
     /// <param name="input">The frame's input, which the tools answer as they always have.</param>
     internal TakenInput WhatTheToolsTookOfTheFrame(InputState input)

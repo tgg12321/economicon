@@ -9,7 +9,7 @@ architecture. Games live in their own repos and use only the engine's public API
 
 | What | Command |
 |------|---------|
-| The gate (fast: build + fast tests + guard scan, seconds) | `pwsh -NoProfile -File scripts/check.ps1` |
+| The gate (fast: builds and tests what changed since it was last green, + guard scan; once per task) | `pwsh -NoProfile -File scripts/check.ps1` (`-Whole`: every project) |
 | The full gate (Release, slow tests too; CI runs this) | `pwsh -NoProfile -File scripts/check.ps1 -Full` |
 | One test while iterating | `dotnet test tests/<Project> --filter "FullyQualifiedName~<Name>"` |
 | Fix formatting | `dotnet format Economicon.slnx` |

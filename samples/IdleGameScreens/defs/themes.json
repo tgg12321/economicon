@@ -13,6 +13,16 @@
     "font": "idle.screens:body", "fontSize": { "pixels": 14 },
     "gap": { "pixels": 8 }, "mainAlignment": "start", "crossAlignment": "stretch"
   },
+  // The panel a screen's own widgets sit in: the margin that keeps them off its edge and the backdrop that
+  // paints the yard out behind them. A class of the column style and not the plain one, so only a column
+  // written with it is a panel: the yard's own column of buttons shows the workshops through it as before.
+  // The backdrop is the colour this theme already calls a container's background.
+  {
+    "type": "engine:ui-style", "id": "idle.screens:dusk-panel",
+    "theme": "idle.screens:dusk", "widget": "engine:column", "styleClass": "panel",
+    "backdrop": "#14141e",
+    "padding": { "left": 8, "top": 8, "right": 8, "bottom": 8 }
+  },
   {
     "type": "engine:ui-style", "id": "idle.screens:dusk-row",
     "theme": "idle.screens:dusk", "widget": "engine:row",

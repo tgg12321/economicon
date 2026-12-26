@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The window, input and player settings of the Economicon engine, which a mod that draws reaches the display and the keyboard through.</Description>
     <RootNamespace>Economicon.Platform</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

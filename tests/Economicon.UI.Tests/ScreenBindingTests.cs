@@ -335,6 +335,59 @@ public class ScreenBindingTests
 
     // The bindings a game hands the library: the view model's own readers, so a kind this view model holds
     // none of could not be bound even if a file asked for one.
+    /// <summary>
+    /// What a game that knows no view model type drives a screen through: a mod's screens hand a game their
+    /// <see cref="ScreenBindings"/> and nothing else (<c>IPackScreens.Bindings</c>), so refreshing and
+    /// clicking that screen has to go through the same handle the widgets were bound with.
+    /// </summary>
+    [Test]
+    public void Refresh_AScreenDrivenThroughItsBindingsAlone_WritesTheWidgetsWhoseValuesMoved()
+    {
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var load = ScreenPacks.Written(screens, folder, ABoundScreen);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        var bindings = Bound(view, out _);
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, bindings);
+
+        view.Place = "Stonewater";
+        var written = bindings.Refresh(-1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(written, Is.EqualTo(1));
+            Assert.That(
+                tree.StateOf<TextWidget>(tree.ChildOf(WidgetTree.Root, 0)).Text, Is.EqualTo("Stonewater"));
+        });
+    }
+
+    [Test]
+    public void Clicked_AScreenDrivenThroughItsBindingsAlone_GivesTheCommandTheFileNamed()
+    {
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var load = ScreenPacks.Written(screens, folder, ABoundScreen);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        var bindings = Bound(view, out _);
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, bindings);
+
+        var given = bindings.Clicked(tree, tree.ChildOf(WidgetTree.Root, 2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(given, Is.True);
+            Assert.That(view.Warmth, Is.EqualTo(1));
+            Assert.That(
+                bindings.Clicked(tree, tree.ChildOf(WidgetTree.Root, 0)),
+                Is.False,
+                "and a click on a widget the file named no command on gives nothing");
+        });
+    }
+
     private static ScreenBindings Bound(WarmthView view, out BoundValues<WarmthView> bound)
     {
         bound = new BoundValues<WarmthView>(view);

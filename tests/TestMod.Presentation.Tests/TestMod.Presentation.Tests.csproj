@@ -19,6 +19,10 @@
     <!-- The engine's allocation measurement, which the mod's own widget kinds are held to as the engine's
          own are (performance rule). -->
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The save a moment report carries is an ordinary save: this game's program writes it on the copy of
+         its world and a test reads it back into a world of the same modules, through the engine's own
+         persistence path and nothing else (work/report-hotkey/goal.md, "The feature works through mods"). -->
+    <ProjectReference Include="../../src/Economicon.Persistence/Economicon.Persistence.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test helpers the engine's own test projects already own, compiled in rather than copied: a thread of
@@ -29,6 +33,9 @@
     <Compile Include="../Economicon.UI.Tests/TestFonts.cs" Link="TestFonts.cs" />
     <Compile Include="../Economicon.UI.Tests/FixedAdvanceFontFace.cs" Link="FixedAdvanceFontFace.cs" />
     <Compile Include="../Economicon.Render.Tests/Pixels.cs" Link="Pixels.cs" />
+    <!-- The reader that takes a written PNG apart the way the specification says it is laid out, without
+         trusting the encoder that wrote it: a report's picture is read pixel by pixel here. -->
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
     <Compile Include="../Economicon.Render.Tests/PixelBlock.cs" Link="PixelBlock.cs" />
     <!-- Writing, loading and resolving a theme the way the engine's own widget tests do, so the mod's kind is
          styled through the same path a modder's pack takes. -->

@@ -78,6 +78,36 @@ public sealed class CodeFingerprintTests
         });
     }
 
+    /// <summary>
+    /// And the fingerprint of a pack with both halves is the same whether the host draws or not. Presentation
+    /// code takes no part in a simulation, so hashing it would leave a game window and a headless run of the
+    /// same packs with two fingerprints: a save made in the window would refuse to load in econ, and two
+    /// players could not share a session because one of them drew it (goal.md, *Fingerprints differ*).
+    /// </summary>
+    [Test]
+    public void Fingerprinted_OfAPackWhosePresentationHalfAHostThatDrawsLoaded_IsWhatAHeadlessRunHashes()
+    {
+        using var folder = TestFolder.Create();
+        var both = CodePackAt(
+            folder,
+            "testmod",
+            [(Lockstep, PackAssemblyRuns.Simulation), (Presentation, PackAssemblyRuns.Presentation)]);
+
+        using var packs = PackSet.Open([both]);
+        var headless = LoadedCode.Of(packs);
+        var drawing = LoadedCode.Of(packs, draws: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(headless.Ok, Is.True, string.Join("; ", headless.Errors));
+            Assert.That(drawing.Ok, Is.True, string.Join("; ", drawing.Errors));
+            Assert.That(drawing.Fingerprinted, Is.EqualTo(headless.Fingerprinted));
+            Assert.That(
+                headless.Fingerprinted.Select(hashed => hashed.Path),
+                Is.EqualTo(new[] { FileOf(Lockstep) }));
+        });
+    }
+
     // The one call a run makes, over the one load its code came out of: no module is registered, so the def
     // types are empty and the content part is the canonical form of a pack with no defs.
     private static ContentFingerprint FingerprintOf(string pack)

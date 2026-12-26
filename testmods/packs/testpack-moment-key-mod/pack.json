@@ -1,0 +1,10 @@
+// A mod that changes nothing but the key a moment report is collected on: it depends on the engine's own
+// report pack, so it loads after it whatever order the sources arrive in, and its one def patches that
+// pack's binding exactly as a mod patches any other pack's (design principle 3).
+{
+  "id": "testpack.momentkey",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["economicon.moments"],
+  "carriesCode": false
+}

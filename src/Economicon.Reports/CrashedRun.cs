@@ -9,7 +9,7 @@ namespace Economicon.Reports;
 /// about itself, the machine it was on, the save it can be sent back to, and the command log it was
 /// recording. One object rather than four reads, so that every part of a report describes the same moment.
 /// </summary>
-internal sealed record CrashedRun(CrashFacts Facts)
+internal sealed record CrashedRun(RunFacts Facts)
 {
     /// <summary>The machine the run was on, as the guard read it while the process was still well.</summary>
     internal MachineFacts Machine { get; init; } = new();

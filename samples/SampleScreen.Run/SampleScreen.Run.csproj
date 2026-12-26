@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>SampleScreen.Run</AssemblyName>
+    <RootNamespace>SampleScreen.Run</RootNamespace>
+    <!-- No EconomiconSimTier: the program composes the sample's presentation side, where the floating point
+         a frame draws from is allowed and every simulation assembly's is not (design section 5, ECON0100). -->
+    <!-- The report says what a frame drew, read from the host's own frame report. While a background
+         collection runs, a thread's byte count can hold bytes nobody allocated (work/m1-measurement, T2). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt beside the project.
+         The program is a composition, not an API: nothing outside it consumes a type of its own, so those
+         files stay empty and anything that leaks out of the composition fails the build. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- Its own tests drive its command line and its failures from inside, as econ's tests drive econ's. -->
+    <InternalsVisibleTo Include="SampleScreen.Run.Tests" />
+    <!-- And the tests that start a run asking for control and drive its screen with the client that ships:
+         those need a real device, so they live in a project of their own, as the scene sample's do. -->
+    <InternalsVisibleTo Include="SampleScreen.Control.Tests" />
+    <!-- The tests that start this program and read the picture it wrote: they open the same packs and lay
+         the same screen out to learn where each widget's box is, rather than writing those boxes down. -->
+    <InternalsVisibleTo Include="Economicon.Quality.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The control wiring every program serving a game host compiles in rather than sharing as an assembly
+         (src/DrivenHost/DrivenTicks.cs says why): the run's own ticks and pictures, and its screen. -->
+    <!-- The thread a sample program carries its glyphs to the GPU on, linked by both samples rather
+         than written twice: the file itself says why it is not an assembly. -->
+    <Compile Include="../Shared/CaptureClock.cs" Link="CaptureClock.cs" />
+    <Compile Include="../Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
+    <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
+    <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenArguments.cs" Link="ScreenArguments.cs" />
+    <Compile Include="../../src/DrivenHost/ScreenControl.cs" Link="ScreenControl.cs" />
+    <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
+         sim is advanced through, the packs its content comes out of, the renderer the interface is drawn
+         through, and the sample's own two sides. -->
+    <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
+    <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <ProjectReference Include="../../src/Economicon.Render/Economicon.Render.csproj" />
+    <ProjectReference Include="../../src/Economicon.UI/Economicon.UI.csproj" />
+    <ProjectReference Include="../SampleScreenPack/SampleScreenPack.csproj" />
+    <ProjectReference Include="../SampleScreen.Presentation/SampleScreen.Presentation.csproj" />
+  </ItemGroup>
+</Project>

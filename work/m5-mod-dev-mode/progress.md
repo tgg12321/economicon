@@ -1045,3 +1045,13 @@ is the arbiter for the gate as a whole.
 Each has a test that was red without it: `Run_ALineTypedAndClickedWithTheRealPointerAfterTheLayoutWasReadAgain_...` and
 `Plots_AfterTheLayoutWasReadAgain_GoOnGainingPoints`. `ScreenLibrary.Kinds` was the inspector's `ScreenLibrary.Types`
 under another name, so only `Types` stays. The reload members of `ToolsScreen` are in `ToolsScreen.Reload.cs`.
+
+**The first full runs, here and online, were red on three things the merge left:**
+
+- The inspector watches a development build's frames for hitches from the tools' composition, which this goal makes only
+  in the mode, so a controlled run outside it answered `hitches: null`. The watching is now in `WatchedFrames.cs`, for
+  every development run.
+- `Capture_WithTheToolsOpenInTheMode_AllocatesNothingOverItsSteadyFrames` read 1,880 bytes on Linux: a frame over the
+  budget is a new line in the profiler panel (reproduced here with the budget at 0.05 ms). That is not a frame's own cost,
+  and it would also be drawn into the picture, so a run that only takes a picture watches for none.
+- The list of committed layout packs did not know `SampleToolsModPack`.

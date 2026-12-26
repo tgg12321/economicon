@@ -344,6 +344,43 @@ public sealed class SampleSceneArgumentsTests
         Assert.That(arguments?.Crash, Is.Null);
     }
 
+    // The whole report flow, driven from the line so a run that nobody watches leaves the same bundle a
+    // player's press leaves: the key the report's pack binds, the note typed into the box, the submit
+    // control clicked.
+    [Test]
+    public void Parse_AskedToReportAMoment_CarriesTheNoteItWillType()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--reports", "reports", "--report-a-moment", "the figures went red"],
+            out var error);
+
+        Assert.That(error, Is.Empty);
+        Assert.That(arguments?.ReportAMoment, Is.EqualTo("the figures went red"));
+    }
+
+    [Test]
+    public void Parse_AskedToReportAMomentWithNoReportsFolder_IsRefusedAndSaysWhatIsMissing()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--report-a-moment", "a note"], out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--reports"));
+    }
+
+    // The open tools hold the whole keyboard, so the key the report's pack binds would never reach the
+    // report and the run would draw out its patience waiting for a bundle nothing began.
+    [Test]
+    public void Parse_AskedToReportAMomentWithTheToolsOpen_IsRefusedBecauseTheToolsHoldTheKeyboard()
+    {
+        var arguments = SampleSceneArguments.Parse(
+            ["--capture", "scene.png", "--reports", "reports", "--report-a-moment", "a note", "--open-the-tools"],
+            out var error);
+
+        Assert.That(arguments, Is.Null);
+        Assert.That(error, Does.Contain("--open-the-tools"));
+    }
+
     // A content folder of its own is how a run is pointed at a copy of the packs a modder may save over,
     // instead of the ones the build left beside the program.
     [Test]

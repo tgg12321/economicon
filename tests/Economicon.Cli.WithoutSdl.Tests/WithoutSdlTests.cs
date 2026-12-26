@@ -1,7 +1,9 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Benchmarks;
 using Economicon.Platform;
+using Economicon.Reports;
 using NUnit.Framework;
 
 namespace Economicon.Cli.WithoutSdl.Tests;
@@ -64,6 +66,87 @@ public class WithoutSdlTests
     public void ReportRead_WithSdlUnloadable_ReadsInTheReportsFolder() =>
         Assert.That(
             ExitCodeOfTheReportVerb("read", "crash-20261201-000000-0a1b2c"), Is.EqualTo(NothingOfThatName));
+
+    /// <summary>
+    /// A moment report is read on a machine with no working graphics driver at all: the player who asked for
+    /// it was looking at a window, but whoever reads the bundle afterwards may be an agent on a headless PC
+    /// or the owner after the driver that drew it fell over (goal.md, "Listing and reading work after the
+    /// game exits, without starting graphics"). The bundle here holds a real manifest, a picture and a save,
+    /// so the verb parses one and names the other two rather than only finding an empty folder.
+    /// </summary>
+    [Test]
+    public void ReportListAndRead_OfAMomentBundle_WithSdlUnloadable_GiveTheNoteAndTheEvidence()
+    {
+        const string TheNote = "the till jammed when I clicked twice";
+        var reports = Directory.CreateTempSubdirectory("economicon-moment-without-sdl-").FullName;
+        try
+        {
+            var id = Path.GetFileName(AMomentBundleIn(reports, TheNote));
+
+            var listed = TheReportVerb(["list", "--reports", reports, "--json"], out var listing);
+            var read = TheReportVerb(["read", id, "--reports", reports, "--json"], out var bundle);
+
+            using var listingJson = JsonDocument.Parse(listing);
+            using var bundleJson = JsonDocument.Parse(bundle);
+            Assert.Multiple(() =>
+            {
+                Assert.That((listed, read), Is.EqualTo((Ok, Ok)));
+                Assert.That(
+                    listingJson.RootElement.GetProperty("shown")[0].GetProperty("note").GetString(),
+                    Is.EqualTo(TheNote));
+                Assert.That(
+                    bundleJson.RootElement.GetProperty("manifest").GetProperty("note").GetString(),
+                    Is.EqualTo(TheNote));
+                Assert.That(
+                    bundleJson.RootElement.GetProperty("artifacts").EnumerateArray()
+                        .Select(file => file.GetProperty("name").GetString()),
+                    Does.Contain(MomentReport.PictureFileName).And.Contain(MomentReport.SaveFileName),
+                    "the picture and the save are named by their paths, which needs no driver to read");
+            });
+        }
+        finally
+        {
+            Directory.Delete(reports, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// One complete bundle, written by the engine's own writer as a game's threads write one. Writing it
+    /// here rather than copying a file in is what makes this a reading of a real manifest; what a game does
+    /// with the report key is tested where it lives (<c>Economicon.Moments.Tests</c>).
+    /// </summary>
+    private static string AMomentBundleIn(string reports, string note)
+    {
+        var within = new MomentReportLimits();
+        using var requests = new MomentRequests(reports, TimeProvider.System, within, within.NewRecentLog());
+        Assert.That(
+            requests.TryBegin(new RunFacts(), new MachineFacts(), out var request, out var refused),
+            Is.True,
+            refused);
+        request!.PictureSelected(new PictureOfTheMoment(91, ShownTick: 7, Views: [], NotWritten: null));
+        File.WriteAllText(request.Report.Picture, "a picture of the moment");
+        request.PictureWritten(notWritten: null);
+        request.StateCopied(new StateOfTheMoment(9, to => to.Write("the world"u8), NotCopied: null));
+
+        requests.Submit(request, note);
+        MomentThatEnded? ended = null;
+        Assert.That(
+            SpinWait.SpinUntil(() => requests.TryTakeWhatEnded(out ended), 30_000),
+            Is.True,
+            "the report ended");
+        Assert.That(ended!.How, Is.EqualTo(HowAMomentEnded.Published), ended.Why);
+        return ended.Folder;
+    }
+
+    private static int TheReportVerb(string[] arguments, out string printed)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = Program.Run(["report", .. arguments], output, error, TimeProvider.System);
+        printed = output.ToString();
+        Assert.That(error.ToString(), Is.Empty);
+        return exitCode;
+    }
 
     private static int ExitCodeOfTheReportVerb(params string[] arguments)
     {

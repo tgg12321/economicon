@@ -391,6 +391,7 @@ public class CarryingOnFromASaveTests
     /// (.claude/rules/visibility.md).
     /// </summary>
     [Test]
+    [Category("Slow")]
     public void CatchUp_WhileItIsStillRunning_SaysHowFarItHasGotOnTheScreenAndInTheReport()
     {
         ASavedGame();
