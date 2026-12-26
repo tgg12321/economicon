@@ -31,6 +31,15 @@ public sealed partial class GameReadings
     public partial long SecondsAway { get; set; }
 
     /// <summary>
+    /// Whether the game is still carrying the time it was away on. A layout file puts the line about it and
+    /// the button that ends it on the screen only while this reads true (<c>shownWhile</c>), so a new game,
+    /// which was away no time at all, shows neither, and a game picked up from a save shows both until it
+    /// has caught up. Written by whoever runs the missed ticks, beside the two counts above.
+    /// </summary>
+    [Bound]
+    public partial bool CatchingUp { get; set; }
+
+    /// <summary>
     /// Says what a press on the stop button asks the program for, which a program does once, as it opens.
     /// </summary>
     /// <param name="stop">

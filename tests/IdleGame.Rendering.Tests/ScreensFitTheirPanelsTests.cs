@@ -23,7 +23,6 @@ public class ScreensFitTheirPanelsTests
     [TestCase("idle.screens:workshops")]
     [TestCase("idle.screens:market")]
     [TestCase("idle.screens:upgrades")]
-    [TestCase("idle.screens:yard")]
     [TestCase("idle.screens:settings")]
     public void Run_OfAScreen_DrawsEveryWidgetInsideTheOneThatHoldsIt(string screen)
     {

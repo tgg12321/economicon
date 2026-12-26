@@ -188,7 +188,7 @@ dotnet run --project src/Game.Run -- --picture with-the-mod.png --ticks 7 --mods
 
 ```text prints
 "id":"game:boosts"
-"rows":{"total":2,"from":0,"limit":50,"rows":[{"row":0,"cells":["0"]},{"row":1,"cells":["0"]}]
+"rows":{"total":2,"from":0,"limit":50,"rows":[{"row":0,"cells":["0"],"cellsFit":[true]},{"row":1,"cells":["0"],"cellsFit":[true]}]
 ```
 
 Two rows where there was one, in a picture drawn from a layout nobody changed. Both read `0`, because this

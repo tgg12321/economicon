@@ -91,6 +91,87 @@ public sealed class SampleSceneControlTests
     }
 
     [Test]
+    public void ControlledRun_AskedForItsFrame_SaysWhyItsLateFramesWereLate()
+    {
+        // An agent with no window to look at reads the cause of a late frame and what the run's frames were
+        // put down to off the frame it is served, and nothing has to be switched on for it
+        // (work/even-frames/goal.md, *A late frame says why*; docs/formats/late-frames.md).
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        _ = client.Call("world:step");
+        var frame = Result(client.Call("host:frame"));
+
+        var late = frame.GetProperty("lateFrames");
+        var went = frame.GetProperty("whereTheFrameWent");
+        var slowest = frame.GetProperty("slowestView");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                slowest.GetProperty("view").GetString(),
+                Is.EqualTo(SceneView),
+                "the view the frame's drawing went longest into, named as the game named it");
+            Assert.That(
+                slowest.GetProperty("cpuTimeMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "with what that view's own drawing cost the frame");
+            Assert.That(
+                late.GetProperty("budgetMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "the counting is armed, with the budget a frame has to stay inside");
+            Assert.That(late.GetProperty("total").GetInt32(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(late.GetProperty("latestCause").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(
+                late.GetProperty("causes").EnumerateObject().Sum(cause => cause.Value.GetInt32()),
+                Is.EqualTo(late.GetProperty("total").GetInt32()),
+                "every late frame is under exactly one cause");
+            Assert.That(
+                went.GetProperty("cpuTimeMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "and the numbers the cause is judged from are there beside it");
+        });
+    }
+
+    [Test]
+    public void ControlledRun_AskedForItsFrame_SaysHowTheWindowsFirstPictureCameOut()
+    {
+        // An agent with no window to look at reads from the run itself how the opening went, at any point of
+        // it, thousands of frames later (.claude/rules/visibility.md). What that reading promises is the
+        // narrow thing the engine can promise: it is the run's very first submission, with that frame's own
+        // counts, and it is kept unchanged while the frames go on. It does not promise any count is zero.
+        // Whether the simulation had published anything by the time the first frame was begun, and whether
+        // the art of what it published had reached the GPU, are races the engine deliberately does not wait
+        // on - a frame never waits for an upload - so on this machine the first picture holds the whole
+        // scene, nothing of it, or part of it, by how the threads fell out (docs/formats/late-frames.md,
+        // *The first picture*). What the engine does owe the opening is tested where it is race-free, on a
+        // host with no art at all: GameHostTests.NextFrame_TheFirstOfAHost_PutsTheRectangleItsViewDrewInThePicture.
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var opening = Result(client.Call("host:frame"));
+        var first = opening.GetProperty("firstPicture");
+        var settled = opening.GetProperty("render");
+        var later = FirstPictureAfterMoreFrames(client, settled.GetProperty("submittedFrame").GetInt64());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.GetProperty("frame").GetInt64(), Is.EqualTo(1), "the run's own first picture");
+            Assert.That(
+                settled.GetProperty("spritesSkipped").GetInt32(),
+                Is.Zero,
+                "and whatever the opening was missing has arrived by the time a client reaches the run");
+            Assert.That(
+                settled.GetProperty("spritesDrawn").GetInt32(),
+                Is.Positive,
+                "which is a settled frame drawing the scene whole");
+            Assert.That(
+                later,
+                Is.EqualTo(first.GetRawText()),
+                "and the opening's own reading is kept, not written over by the frames after it");
+        });
+    }
+
+    [Test]
     public void ControlledRun_DrivenByTheClientThatShips_StepsTheWorldAndPicturesBothWays()
     {
         using var run = ControlledRun.Start(_folder, Width, Height);
@@ -323,6 +404,24 @@ public sealed class SampleSceneControlTests
     // A picture by its own bytes, so a comparison that fails names two hashes and not two PNGs.
     private static string Fingerprint(string picture) =>
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(picture)));
+
+    // The firstPicture reading taken again once the run has submitted more frames, so what is compared is
+    // the same object a later reader sees and not the same answer read twice.
+    private static string FirstPictureAfterMoreFrames(Economicon.Cli.ControlClient client, long submitted)
+    {
+        var waited = Stopwatch.StartNew();
+        while (waited.Elapsed < Patience)
+        {
+            var frame = Result(client.Call("host:frame"));
+            if (frame.GetProperty("render").GetProperty("submittedFrame").GetInt64() > submitted)
+            {
+                return frame.GetProperty("firstPicture").GetRawText();
+            }
+        }
+
+        Assert.Fail($"The run submitted no frame past {submitted} within {Patience}.");
+        return string.Empty;
+    }
 
     private static long TickOf(string answer) => Result(answer).GetProperty("tick").GetInt64();
 

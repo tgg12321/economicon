@@ -209,6 +209,46 @@ public static class TextLayout
         }
     }
 
+    /// <summary>
+    /// How many of the glyphs <see cref="Of"/> writes come from <paramref name="text"/>, read as the start of
+    /// one line. This is how a character index becomes a glyph index, which a kind drawing part of its text
+    /// in an ink of its own needs: a space and any other character the face draws nothing for writes no
+    /// glyph, so the two indices part company.
+    /// </summary>
+    /// <param name="text">The text, in UTF-16, read from the start of a line.</param>
+    /// <param name="face">The font face, read for glyphs and their coverage.</param>
+    /// <param name="pixelSize">The pixel size the text is laid out at.</param>
+    internal static int GlyphsBefore(ReadOnlySpan<char> text, IFontFace face, int pixelSize)
+    {
+        var glyphs = 0;
+        var index = 0;
+        while (index < text.Length)
+        {
+            var breakLength = LineBreakAt(text, index);
+            if (breakLength > 0)
+            {
+                index += breakLength;
+                continue;
+            }
+
+            // Exactly what TextPen.Place writes a glyph for: never a space, and otherwise only a glyph the
+            // face gives coverage to. The pen's wrapping moves glyphs about without adding or dropping any,
+            // so the count holds whether the text wrapped or not.
+            var decoded = Rune.DecodeFromUtf16(text[index..], out var rune, out var characters);
+            var glyph = decoded == OperationStatus.Done ? face.GlyphFor(rune.Value) : face.MissingGlyph;
+            var space = decoded == OperationStatus.Done && rune.Value == ' ';
+            var metrics = face.MetricsOf(glyph, pixelSize);
+            if (!space && metrics.Width > 0 && metrics.Height > 0)
+            {
+                glyphs++;
+            }
+
+            index += characters;
+        }
+
+        return glyphs;
+    }
+
     private static void Check(IFontFace face, int pixelSize, int wrapWidth, int? lineHeight)
     {
         ArgumentNullException.ThrowIfNull(face);

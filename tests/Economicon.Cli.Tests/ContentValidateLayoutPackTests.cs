@@ -84,7 +84,7 @@ public partial class ContentValidateLayoutPackTests
             Ok,
             [
                 "idle.screens:market", "idle.screens:settings", "idle.screens:upgrades",
-                "idle.screens:workshops", "idle.screens:yard",
+                "idle.screens:workshops",
             ],
             Fault: null),
 

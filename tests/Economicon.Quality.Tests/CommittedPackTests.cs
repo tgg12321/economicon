@@ -70,9 +70,19 @@ public class CommittedPackTests
         "idlegame.doubled-input IdTieBreak -",
         "idlegame.doubled-late-input IdTieBreak -",
         "idlegame.free-restart IdTieBreak -",
+
+        // The pack that gives a good, a kind of workshop and an upgrade a name longer than one cell of a
+        // table holds, so a test can show the column cuts it (work/idle-game-polish/progress.md, T3). Its ID
+        // sorts between the two around it and it depends on idle like them.
+        "idlegame.long-names IdTieBreak -",
         "idlegame.many IdTieBreak -",
         "idlegame.odd-market IdTieBreak -",
         "idlegame.odd-workshops IdTieBreak -",
+
+        // The pack of the mod that binds a key to an action of its own and words that action itself, so a
+        // test can show the settings screen reading the mod's wording (work/idle-game-polish/progress.md,
+        // T6). Its ID sorts between the two around it and it depends on idle like them.
+        "idlegame.own-key IdTieBreak -",
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
 

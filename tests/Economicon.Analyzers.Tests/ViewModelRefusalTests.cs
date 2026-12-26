@@ -111,6 +111,7 @@ public class ViewModelRefusalTests
 
         Assert.That(run.Reported.Single(), Is.EqualTo("ECON0133"));
         Assert.That(run.Messages, Does.Contain("'Reading'").And.Contain("'Count'").And.Contain("'int'"));
+        Assert.That(run.Messages, Does.Contain("long").And.Contain("Fixed64").And.Contain("CellWords"));
         Assert.That(run.Messages, Does.Contain("(9,16)"));
         Assert.That(run.Written, Is.Empty);
     }
@@ -127,6 +128,7 @@ public class ViewModelRefusalTests
     }
 
     [TestCase("public long Entity; public Fixed64 Degrees;", TestName = "Generate_RowFieldsOfBothColumnKinds_AreWritten")]
+    [TestCase("public CellWords Name; public long Entity;", TestName = "Generate_ARowFieldOfCellWords_IsWritten")]
     [TestCase("public long Entity; private const long Most = 12;", TestName = "Generate_ARowConstant_IsLeftOutAndTheRestWritten")]
     [TestCase("public long Entity; public static long Seen;", TestName = "Generate_AStaticRowField_IsLeftOutAndTheRestWritten")]
     public void Generate_ARowWhoseFieldsAreAllColumns_IsWritten(string fields)

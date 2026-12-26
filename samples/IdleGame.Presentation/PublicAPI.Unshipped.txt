@@ -1,11 +1,15 @@
 ﻿#nullable enable
 IdleGame.Presentation.GameReadings
+IdleGame.Presentation.GameReadings.AChangeWasMade.get -> bool
+IdleGame.Presentation.GameReadings.AChangeWasMade.set -> void
 IdleGame.Presentation.GameReadings.ActionInForce.get -> string!
 IdleGame.Presentation.GameReadings.ActionInForce.set -> void
 IdleGame.Presentation.GameReadings.AutoSellOn.get -> bool
 IdleGame.Presentation.GameReadings.BoughtUpgrades.get -> int
 IdleGame.Presentation.GameReadings.BuyUpgrade() -> void
 IdleGame.Presentation.GameReadings.BuyWorkshop() -> void
+IdleGame.Presentation.GameReadings.CatchingUp.get -> bool
+IdleGame.Presentation.GameReadings.CatchingUp.set -> void
 IdleGame.Presentation.GameReadings.ChangesSettingsWith(IdleGame.Presentation.PlayerChoices! choices, Economicon.Platform.InputBindings! bindings) -> void
 IdleGame.Presentation.GameReadings.ChooseTheNextWindowMode() -> void
 IdleGame.Presentation.GameReadings.ChooseTheNextWindowSize() -> void
@@ -18,10 +22,10 @@ IdleGame.Presentation.GameReadings.ChosenRestart.set -> void
 IdleGame.Presentation.GameReadings.ChosenUpgrade.get -> int
 IdleGame.Presentation.GameReadings.ChosenUpgrade.set -> void
 IdleGame.Presentation.GameReadings.FixedPoint(int property) -> Economicon.Core.Fixed64
-IdleGame.Presentation.GameReadings.GameReadings(int bufferCount, int goods, int kinds, System.Collections.Generic.IReadOnlyList<long>! upgradeCosts) -> void
+IdleGame.Presentation.GameReadings.GameReadings(int bufferCount, System.Collections.Generic.IReadOnlyList<string!>! goods, System.Collections.Generic.IReadOnlyList<string!>! kinds, System.Collections.Generic.IReadOnlyList<IdleGame.Presentation.ShownUpgrade>! upgrades) -> void
 IdleGame.Presentation.GameReadings.Give(int command) -> void
 IdleGame.Presentation.GameReadings.Goods.get -> Economicon.UI.RowsOf<IdleGame.Presentation.GoodRow>!
-IdleGame.Presentation.GameReadings.InterfaceScaleInForce.get -> string!
+IdleGame.Presentation.GameReadings.InterfaceScaleInForce.get -> long
 IdleGame.Presentation.GameReadings.InterfaceScaleInForce.set -> void
 IdleGame.Presentation.GameReadings.KeyInForce.get -> string!
 IdleGame.Presentation.GameReadings.KeyInForce.set -> void
@@ -54,6 +58,7 @@ IdleGame.Presentation.GameReadings.StopCatchingUp() -> void
 IdleGame.Presentation.GameReadings.StopsTheCatchUpWith(System.Action! stop) -> void
 IdleGame.Presentation.GameReadings.SwitchAutoSell() -> void
 IdleGame.Presentation.GameReadings.Text(int property) -> string!
+IdleGame.Presentation.GameReadings.Truth(int property) -> bool
 IdleGame.Presentation.GameReadings.UnitsToSell.get -> long
 IdleGame.Presentation.GameReadings.UnitsToSell.set -> void
 IdleGame.Presentation.GameReadings.Upgrades.get -> Economicon.UI.RowsOf<IdleGame.Presentation.UpgradeRow>!
@@ -90,6 +95,7 @@ IdleGame.Presentation.GameScreens.TypeInto(string! id, string! text) -> Economic
 IdleGame.Presentation.GameScreens.Widgets.get -> int
 IdleGame.Presentation.GoodRow
 IdleGame.Presentation.GoodRow.GoodRow() -> void
+IdleGame.Presentation.GoodRow.Name -> Economicon.UI.CellWords
 IdleGame.Presentation.GoodRow.Price -> Economicon.Core.Fixed64
 IdleGame.Presentation.GoodRow.Stock -> long
 IdleGame.Presentation.IdleGameReport
@@ -135,6 +141,7 @@ IdleGame.Presentation.IdleGameReport.Workshops.get -> IdleGame.Presentation.Work
 IdleGame.Presentation.IdleGameReport.Workshops.init -> void
 IdleGame.Presentation.KindRow
 IdleGame.Presentation.KindRow.KindRow() -> void
+IdleGame.Presentation.KindRow.Name -> Economicon.UI.CellWords
 IdleGame.Presentation.KindRow.NextCost -> long
 IdleGame.Presentation.KindRow.Standing -> long
 IdleGame.Presentation.PlayerChoices
@@ -263,6 +270,15 @@ IdleGame.Presentation.ScreensOfAPack.Equals(IdleGame.Presentation.ScreensOfAPack
 IdleGame.Presentation.ScreensOfAPack.ScreensOfAPack(Economicon.Core.NamespacedId View, System.Func<Economicon.UI.ScreenBindings!>! Bindings) -> void
 IdleGame.Presentation.ScreensOfAPack.View.get -> Economicon.Core.NamespacedId
 IdleGame.Presentation.ScreensOfAPack.View.init -> void
+IdleGame.Presentation.ShownUpgrade
+IdleGame.Presentation.ShownUpgrade.Cost.get -> long
+IdleGame.Presentation.ShownUpgrade.Cost.init -> void
+IdleGame.Presentation.ShownUpgrade.Deconstruct(out string! Name, out long Cost) -> void
+IdleGame.Presentation.ShownUpgrade.Equals(IdleGame.Presentation.ShownUpgrade other) -> bool
+IdleGame.Presentation.ShownUpgrade.Name.get -> string!
+IdleGame.Presentation.ShownUpgrade.Name.init -> void
+IdleGame.Presentation.ShownUpgrade.ShownUpgrade() -> void
+IdleGame.Presentation.ShownUpgrade.ShownUpgrade(string! Name, long Cost) -> void
 IdleGame.Presentation.TimeAwayShown
 IdleGame.Presentation.TimeAwayShown.<Clone>$() -> IdleGame.Presentation.TimeAwayShown!
 IdleGame.Presentation.TimeAwayShown.AwaySeconds.get -> double
@@ -292,6 +308,7 @@ IdleGame.Presentation.TimeAwayShown.Write(System.Text.Json.Utf8JsonWriter! json,
 IdleGame.Presentation.UpgradeRow
 IdleGame.Presentation.UpgradeRow.Bought -> long
 IdleGame.Presentation.UpgradeRow.Cost -> long
+IdleGame.Presentation.UpgradeRow.Name -> Economicon.UI.CellWords
 IdleGame.Presentation.UpgradeRow.UpgradeRow() -> void
 IdleGame.Presentation.WorkshopsDrawn
 IdleGame.Presentation.WorkshopsDrawn.<Clone>$() -> IdleGame.Presentation.WorkshopsDrawn!
@@ -354,6 +371,7 @@ override IdleGame.Presentation.ScreenShown.ToString() -> string!
 override IdleGame.Presentation.ScreensOfAPack.Equals(object? obj) -> bool
 override IdleGame.Presentation.ScreensOfAPack.GetHashCode() -> int
 override IdleGame.Presentation.ScreensOfAPack.ToString() -> string!
+override IdleGame.Presentation.ShownUpgrade.GetHashCode() -> int
 override IdleGame.Presentation.TimeAwayShown.Equals(object? obj) -> bool
 override IdleGame.Presentation.TimeAwayShown.GetHashCode() -> int
 override IdleGame.Presentation.TimeAwayShown.ToString() -> string!
@@ -378,7 +396,6 @@ static IdleGame.Presentation.GameScreens.Settings.get -> Economicon.Core.Namespa
 static IdleGame.Presentation.GameScreens.Upgrades.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.GameScreens.View.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.GameScreens.Workshops.get -> Economicon.Core.NamespacedId
-static IdleGame.Presentation.GameScreens.Yard.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.IdleGameReport.operator !=(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.IdleGameReport.operator ==(IdleGame.Presentation.IdleGameReport? left, IdleGame.Presentation.IdleGameReport? right) -> bool
 static IdleGame.Presentation.PlayerChoices.WindowSizeId.get -> Economicon.Core.NamespacedId
@@ -394,6 +411,8 @@ static IdleGame.Presentation.ScreenShown.operator !=(IdleGame.Presentation.Scree
 static IdleGame.Presentation.ScreenShown.operator ==(IdleGame.Presentation.ScreenShown? left, IdleGame.Presentation.ScreenShown? right) -> bool
 static IdleGame.Presentation.ScreensOfAPack.operator !=(IdleGame.Presentation.ScreensOfAPack? left, IdleGame.Presentation.ScreensOfAPack? right) -> bool
 static IdleGame.Presentation.ScreensOfAPack.operator ==(IdleGame.Presentation.ScreensOfAPack? left, IdleGame.Presentation.ScreensOfAPack? right) -> bool
+static IdleGame.Presentation.ShownUpgrade.operator !=(IdleGame.Presentation.ShownUpgrade left, IdleGame.Presentation.ShownUpgrade right) -> bool
+static IdleGame.Presentation.ShownUpgrade.operator ==(IdleGame.Presentation.ShownUpgrade left, IdleGame.Presentation.ShownUpgrade right) -> bool
 static IdleGame.Presentation.TimeAwayShown.operator !=(IdleGame.Presentation.TimeAwayShown? left, IdleGame.Presentation.TimeAwayShown? right) -> bool
 static IdleGame.Presentation.TimeAwayShown.operator ==(IdleGame.Presentation.TimeAwayShown? left, IdleGame.Presentation.TimeAwayShown? right) -> bool
 static IdleGame.Presentation.WorkshopsDrawn.operator !=(IdleGame.Presentation.WorkshopsDrawn? left, IdleGame.Presentation.WorkshopsDrawn? right) -> bool
@@ -404,3 +423,5 @@ static IdleGame.Presentation.WorkshopsView.PictureTexels.get -> int
 static IdleGame.Presentation.WorkshopsView.WorkshopPicture.get -> Economicon.Core.NamespacedId
 static IdleGame.Presentation.WorkshopsView.WorkshopPixels.get -> int
 static IdleGame.Presentation.WorkshopsView.YardMaterial.get -> Economicon.Core.NamespacedId
+~override IdleGame.Presentation.ShownUpgrade.Equals(object obj) -> bool
+~override IdleGame.Presentation.ShownUpgrade.ToString() -> string

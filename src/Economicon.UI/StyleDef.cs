@@ -66,6 +66,13 @@ public sealed record StyleDef
     public string? DisabledForeground { get; init; }
 
     /// <summary>
+    /// The colour the glyphs of a selected row, and of the text a field has selected, are drawn in, over
+    /// the <see cref="Accent"/> each is filled with. A theme that names none leaves both in the ink of every
+    /// other row's text.
+    /// </summary>
+    public string? SelectedForeground { get; init; }
+
+    /// <summary>
     /// The fill of a widget holding a value that is refused, which is how a number field marks a number its
     /// range does not take.
     /// </summary>

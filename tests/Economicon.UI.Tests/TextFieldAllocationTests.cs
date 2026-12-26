@@ -25,11 +25,15 @@ internal sealed class TextFieldAllocationTests
     /// <summary>A point inside the field, which sits at the top of the screen.</summary>
     private const int DownTheField = 10;
 
-    /// <summary>What the theme below sets on a field, as a def file writes it.</summary>
+    /// <summary>
+    /// What the theme below sets on a field, as a def file writes it. It keeps an ink for picked text, so a
+    /// measured frame draws the characters a drag selected in their own run rather than the whole text in one.
+    /// </summary>
     private const string Fields = """
         "background": "#1a1a1a",
         "foreground": "#dedede",
         "accent": "#3a4e6c",
+        "selectedForeground": "#101010",
         "caret": "#dedede",
         "composition": "#dedede",
         "refusedSurface": "#4a2020",

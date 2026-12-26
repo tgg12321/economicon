@@ -14,7 +14,7 @@ internal static partial class ViewModelSource
     [
         "/// <summary>",
         $"/// The rows the bound property {property.Name} holds: one column per field of the row, in the order",
-        "/// they are declared. A row is a plain struct, so no column of it holds text.",
+        "/// they are declared. A row is a plain struct, so a column of text says its characters inline.",
         "/// </summary>",
         $"private sealed class {RowsClassOf(property)} : global::Economicon.UI.RowsOf<{property.Row}>",
         "{",
@@ -68,6 +68,10 @@ internal static partial class ViewModelSource
     private static IEnumerable<string> CellsOf(BoundProperty property, BoundKind kind)
     {
         var read = Reads(kind);
+
+        // A column of text carries its characters in the row, so the cell is the words' characters and not
+        // the field itself; a column of numbers is the field.
+        var characters = kind == BoundKind.Text ? ".Characters" : string.Empty;
         var cells = property.Columns
             .Select((column, index) => (column, index))
             .Where(found => found.column.Kind == kind)
@@ -90,7 +94,7 @@ internal static partial class ViewModelSource
             "{",
             "    return column switch",
             "    {",
-            .. cells.Select(found => $"        {found.index} => Rows[row].{found.column.Field},"),
+            .. cells.Select(found => $"        {found.index} => Rows[row].{found.column.Field}{characters},"),
             $"        _ => throw {ThrownForColumn(property, read.None)},",
             "    };",
         "}",

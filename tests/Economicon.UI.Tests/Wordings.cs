@@ -34,7 +34,8 @@ internal static class Wordings
           {{Wording("warmth", "en", "Warmth {Warmth}.")}},
           {{Wording("warmth", LongLanguage, LongWarmth)}},
           {{Wording("mean", "en", "Mean {average}.")}},
-          {{Wording("longer-than-the-buffer", "en", LongerThanTheBuffer)}}
+          {{Wording("longer-than-the-buffer", "en", LongerThanTheBuffer)}},
+          {{Wording("dig", "en", "Dig a hole")}}
         ]
         """;
 
