@@ -32,11 +32,15 @@ public class SampleSceneContentTests
     private static readonly string[] TheScenesOwnPacks =
         ["economicon.audio", "sample.sound", "sample", "sample.scene"];
 
-    // The engine's own packs a development build of the sample loads after everything else: the development
-    // tools' screens and theme, and the interface pack whose bindings those screens are navigated with. This
-    // test project builds the sample as a development build, so every variant carries them, and they come
-    // last so that what they say about their own screens is not patched by anything the scene loaded.
-    private static readonly string[] ThePacksTheToolsAdd = ["economicon.devtools", "economicon.ui"];
+    // The engine's own packs the sample loads after everything else, in load order: the pack holding the note
+    // box a moment report is written in, then the development tools' screens and theme, then the interface
+    // pack whose bindings those screens are navigated with. The moment report's pack is in every build, and
+    // this test project builds the sample as a development build, so every variant carries all three. They
+    // come last so that what they say about their own screens is not patched by anything the scene loaded -
+    // and the moment report's key is a binding def of its pack, so a later pack of the scene's or a mod's
+    // would be the thing moving that key, never these.
+    private static readonly string[] ThePacksTheEngineAddsLast =
+        ["economicon.moments", "economicon.devtools", "economicon.ui"];
 
     // The tint a figure the simulation has not recoloured carries, which the press moves one step on.
     private const long Untinted = 0;
@@ -120,12 +124,12 @@ public class SampleSceneContentTests
                 Assert.That(
                     packs,
                     Has.Length.EqualTo(
-                        TheScenesOwnPacks.Length + packsOverTheScenesOwn + ThePacksTheToolsAdd.Length),
+                        TheScenesOwnPacks.Length + packsOverTheScenesOwn + ThePacksTheEngineAddsLast.Length),
                     "this variant loaded a different number of packs than it is made of");
                 Assert.That(
-                    packs.TakeLast(ThePacksTheToolsAdd.Length),
-                    Is.EqualTo(ThePacksTheToolsAdd),
-                    "a development build of the program did not load the tools' packs last");
+                    packs.TakeLast(ThePacksTheEngineAddsLast.Length),
+                    Is.EqualTo(ThePacksTheEngineAddsLast),
+                    "the program did not load the engine's own packs last, in the order it names them");
                 Assert.That(scene.GetProperty("variant").GetString(), Is.EqualTo(variant));
                 Assert.That(scene.GetProperty("seed").GetInt32(), Is.EqualTo(CaptureSeed));
                 Assert.That(scene.GetProperty("width").GetInt32(), Is.EqualTo(CaptureWidth));
