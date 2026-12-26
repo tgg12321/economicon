@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace Economicon.UI;
 
@@ -15,4 +15,11 @@ public sealed record ColumnDef
 
     /// <summary>How wide the column is, in logical pixels.</summary>
     public required long Width { get; init; }
+
+    /// <summary>
+    /// How many decimal places a fixed-point value in this column shows, 0 to 10, rounded to the nearest and
+    /// never cut. Nothing written shows every place the value has, which is the ten that tell two values
+    /// apart. A column of whole numbers or of text shows no places and ignores this.
+    /// </summary>
+    public PlacesDef? Places { get; init; }
 }

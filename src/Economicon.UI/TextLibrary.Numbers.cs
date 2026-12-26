@@ -1,7 +1,8 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Economicon.Core;
 
 namespace Economicon.UI;
 
@@ -65,10 +66,11 @@ public sealed partial class TextLibrary
         }
     }
 
-    // The engine's own writing: a whole number in digits and an exact fraction to as many places as tell it
-    // apart from its neighbours, with the trailing zero places left off. Culture-invariant throughout
-    // (determinism rule, "Culture-invariant"), and no float on the way: the digits of a fraction come from
-    // its raw count of steps, which Fixed64.TryFormat works out in integers.
+    // The engine's own writing: a whole number in digits and an exact fraction to the places the wording
+    // asked for, or to as many as tell it apart from its neighbours with the trailing zero places left off
+    // where it asked for none. Culture-invariant throughout (determinism rule, "Culture-invariant"), and no
+    // float on the way: the digits of a fraction come from its raw count of steps, which Fixed64.TryFormat
+    // works out in integers.
     private static bool TheNumberInvariantly(TextNumber number, Span<char> into, out int written)
     {
         if (!number.IsExactFraction)
@@ -76,13 +78,18 @@ public sealed partial class TextLibrary
             return number.Raw.TryFormat(into, out written, default, CultureInfo.InvariantCulture);
         }
 
-        if (!number.ExactFraction.TryFormat(into, out written))
+        if (!number.ExactFraction.TryFormat(into, out written, number.Places))
         {
             written = 0;
             return false;
         }
 
-        written = WithoutTrailingZeroPlaces(into[..written]);
+        // A wording that asked for places asked for exactly those, zeros and all: 1.90 keeps its second place.
+        if (number.Places == Fixed64.EveryPlace)
+        {
+            written = WithoutTrailingZeroPlaces(into[..written]);
+        }
+
         return true;
     }
 

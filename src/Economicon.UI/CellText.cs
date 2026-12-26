@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using Economicon.Core;
 
 namespace Economicon.UI;
 
@@ -33,6 +34,10 @@ internal sealed class CellText
     private const int NotLaidOut = -1;
 
     private readonly RowSource _rows;
+
+    /// <summary>How many decimal places each column shows, <see cref="Fixed64.EveryPlace"/> for all of them.</summary>
+    private readonly int[] _decimalPlaces;
+
     private readonly IFontFace _ownFace;
     private readonly int _ownPixelSize;
     private IFontFace _face;
@@ -60,9 +65,10 @@ internal sealed class CellText
     private int _rowSlots;
     private int _layoutStamp;
 
-    internal CellText(RowSource rows, IFontFace face, int pixelSize)
+    internal CellText(RowSource rows, IFontFace face, int pixelSize, ReadOnlySpan<int> decimalPlaces)
     {
         _rows = rows;
+        _decimalPlaces = PlacesOfEveryColumn(rows.ColumnCount, decimalPlaces);
         _ownFace = face;
         _face = face;
         _ownPixelSize = pixelSize;
@@ -183,7 +189,7 @@ internal sealed class CellText
     internal int Reread(int position, int row, int column)
     {
         var slot = SlotOf(position, column);
-        var length = Written(_rows, row, column, _scratch);
+        var length = Written(_rows, row, column, _scratch, _decimalPlaces[column]);
         var characters = _characters.AsSpan(slot * CharactersPerCell, CharactersPerCell);
         if (_widths[slot] != NotLaidOut
             && length == _lengths[slot]
@@ -232,7 +238,8 @@ internal sealed class CellText
     /// of the screen formats a row past the visible ones through this, so a cell it reports reads exactly as
     /// the same cell drawn on screen does.
     /// </summary>
-    internal static int Written(RowSource rows, int row, int column, Span<char> destination)
+    internal static int Written(
+        RowSource rows, int row, int column, Span<char> destination, int decimalPlaces)
     {
         int written;
         switch (rows.KindOf(column))
@@ -242,7 +249,7 @@ internal sealed class CellText
                     .TryFormat(destination, out written, default, CultureInfo.InvariantCulture);
                 return written;
             case ColumnKind.FixedPoint:
-                _ = rows.FixedPoint(row, column).TryFormat(destination, out written);
+                _ = rows.FixedPoint(row, column).TryFormat(destination, out written, decimalPlaces);
                 return written;
             default:
                 var text = rows.Text(row, column);
@@ -250,6 +257,16 @@ internal sealed class CellText
                 text[..written].CopyTo(destination);
                 return written;
         }
+    }
+
+    // A column the caller wrote no places for shows every place, so the places are held for every column
+    // and a cell reads one array entry rather than asking whether there are any.
+    private static int[] PlacesOfEveryColumn(int columns, ReadOnlySpan<int> decimalPlaces)
+    {
+        var places = new int[columns];
+        places.AsSpan().Fill(Fixed64.EveryPlace);
+        decimalPlaces[..Math.Min(decimalPlaces.Length, columns)].CopyTo(places);
+        return places;
     }
 
     // A layout lays out at most as many positions as there are slots, so no two visible ones ever share one.

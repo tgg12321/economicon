@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
 
@@ -161,18 +161,18 @@ public sealed partial class ScreenCopy
             _rowNumbers[_rowCount++] = sourceRow;
             for (var column = 0; column < columns; column++)
             {
-                TakeACell(source, sourceRow, column);
+                TakeACell(source, sourceRow, column, rows.PlacesOf(column));
             }
         }
     }
 
     // One cell's value, formatted into the copy's own character buffer. Room is taken for the longest a cell
     // can be and given back once the value is written, so a cell costs one run and no scratch of its own.
-    private void TakeACell(RowSource source, int row, int column)
+    private void TakeACell(RowSource source, int row, int column, int decimalPlaces)
     {
         var at = RoomFor(CellText.CharactersPerCell);
         var written = CellText.Written(
-            source, row, column, _text.AsSpan(at, CellText.CharactersPerCell));
+            source, row, column, _text.AsSpan(at, CellText.CharactersPerCell), decimalPlaces);
         _written = at + written;
 
         ref var cell = ref _cells[_cellCount++];

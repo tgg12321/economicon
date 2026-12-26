@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
 using Economicon.Content.Tests;
@@ -382,6 +382,51 @@ public class ScreenWidgetKindTests
             Assert.That(table.Rows.KindOf(0), Is.EqualTo(ColumnKind.Whole), "the kind the row's own field is");
             Assert.That(table.Rows.KindOf(1), Is.EqualTo(ColumnKind.FixedPoint));
             Assert.That(table.HeaderHeight, Is.EqualTo(18), "a header strip, which a click on sorts by");
+        });
+    }
+
+    [Test]
+    public void Build_APackOfATableWhoseColumnWritesPlaces_ShowsThatColumnRoundedToThatMany()
+    {
+        using var folder = TestFolder.Create();
+        var view = new WarmthView();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var aTableOfOnePlace = ATableAndAList.Replace(
+            @"{ ""header"": ""Degrees"", ""width"": 60 }",
+            @"{ ""header"": ""Degrees"", ""width"": 60, ""places"": { ""shown"": 1 } }",
+            StringComparison.Ordinal);
+        var load = ScreenPacks.Written(screens, folder, aTableOfOnePlace);
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var tree = new WidgetTree();
+        screens.Open(tree, new NamespacedId(Screen), new FixedAdvanceFontFace(), PixelSize, Bound(view));
+
+        // 20.75 degrees, which to one place is 20.8 and to every place is 20.7500000000.
+        view.Readings.Take([new Reading { Entity = 3, Degrees = Fixed64.FromRaw(83L << 30) }]);
+        var area = new LaidOutRect(0, 0, 150, 100);
+        var table = tree.StateOf<TableWidget>(tree.ChildOf(WidgetTree.Root, 0));
+        table.LayOut(area, area);
+
+        Assert.That(table.TextOf(table.Cells[1]).ToString(), Is.EqualTo("20.8"));
+    }
+
+    [Test]
+    public void Load_ATableColumnOfMorePlacesThanAValueHas_ReportsThePackTheFileAndTheLine()
+    {
+        using var folder = TestFolder.Create();
+        var screens = new ScreenLibrary(new WidgetTypes(), ScreenPacks.Views());
+        var aTableOfElevenPlaces = ATableAndAList.Replace(
+            @"{ ""header"": ""Degrees"", ""width"": 60 }",
+            @"{ ""header"": ""Degrees"", ""width"": 60, ""places"": { ""shown"": 11 } }",
+            StringComparison.Ordinal);
+
+        var load = ScreenPacks.Written(screens, folder, aTableOfElevenPlaces);
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.FieldOutOfRange));
+            Assert.That(load.Errors[0].Message, Does.Contain("column 1 of this one writes 11"));
+            Assert.That(load.Errors[0].Where.Line, Is.GreaterThan(0), "the line of the file it is on");
         });
     }
 

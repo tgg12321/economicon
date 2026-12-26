@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
 
 namespace Economicon.UI;
 
@@ -13,6 +15,8 @@ namespace Economicon.UI;
 /// </remarks>
 public readonly ref struct WidgetRows
 {
+    private readonly ReadOnlySpan<int> _decimalPlaces;
+
     /// <summary>The rows a widget shows.</summary>
     /// <param name="source">Where the cells read their values.</param>
     /// <param name="order">
@@ -20,8 +24,17 @@ public readonly ref struct WidgetRows
     /// </param>
     /// <param name="firstLaidOut">The first place in <paramref name="order"/> the last layout laid out.</param>
     /// <param name="laidOut">How many places from there the last layout laid out.</param>
+    /// <param name="decimalPlaces">
+    /// How many decimal places each column's fixed-point cells show, in column order; a column this leaves
+    /// out shows every place. Empty for a widget whose cells all show every place.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
-    public WidgetRows(RowSource source, ReadOnlySpan<int> order, int firstLaidOut, int laidOut)
+    public WidgetRows(
+        RowSource source,
+        ReadOnlySpan<int> order,
+        int firstLaidOut,
+        int laidOut,
+        ReadOnlySpan<int> decimalPlaces = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentOutOfRangeException.ThrowIfNegative(firstLaidOut);
@@ -31,7 +44,17 @@ public readonly ref struct WidgetRows
         Order = order;
         FirstLaidOut = firstLaidOut;
         LaidOut = laidOut;
+        _decimalPlaces = decimalPlaces;
     }
+
+    /// <summary>
+    /// How many decimal places a column's fixed-point cells show, or <see cref="Fixed64.EveryPlace"/> where
+    /// the widget shows every place. A reader that formats a cell itself writes it to this many places, so
+    /// what it reports is the text the cell on screen shows.
+    /// </summary>
+    /// <param name="column">A column of the rows.</param>
+    public int PlacesOf(int column) =>
+        column >= 0 && column < _decimalPlaces.Length ? _decimalPlaces[column] : Fixed64.EveryPlace;
 
     /// <summary>Where the cells read their values, or null for a kind whose content is not rows.</summary>
     public RowSource? Source { get; }

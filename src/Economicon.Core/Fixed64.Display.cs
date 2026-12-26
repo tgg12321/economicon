@@ -15,6 +15,12 @@ public readonly partial struct Fixed64
     private const int DecimalPlaces = 10;
 
     /// <summary>
+    /// The most decimal places a value has: the ten below, which is the fewest that gives each of the 2⁶⁴
+    /// values its own text. Whoever checks a count of places a file or a player wrote reads it from here.
+    /// </summary>
+    public const int MostPlaces = DecimalPlaces;
+
+    /// <summary>
     /// The number of places that means every place the value has: the ten below, which is the fewest that
     /// gives each of the 2⁶⁴ values its own text. Pass it where a caller carries "as many places as it takes"
     /// alongside a count of places, such as a table column or a text's placeholder a pack wrote no places on.

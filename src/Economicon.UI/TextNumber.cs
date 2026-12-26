@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
 
@@ -14,7 +14,12 @@ namespace Economicon.UI;
 /// </summary>
 /// <param name="Raw">The whole number itself, or an exact fraction's count of 2⁻³² steps.</param>
 /// <param name="IsExactFraction">Whether <paramref name="Raw"/> counts those steps rather than whole units.</param>
-public readonly record struct TextNumber(long Raw, bool IsExactFraction)
+/// <param name="Places">
+/// How many decimal places the wording asked an exact fraction to show, rounded to the nearest and never cut,
+/// or <see cref="Fixed64.EveryPlace"/> where it asked for every place. A whole number has no places and
+/// ignores it. A writing of a language's own reads it, so its digits round where the wording says they do.
+/// </param>
+public readonly record struct TextNumber(long Raw, bool IsExactFraction, int Places = Fixed64.EveryPlace)
 {
     /// <summary>The exact fraction <see cref="Raw"/> counts the steps of.</summary>
     public Fixed64 ExactFraction => Fixed64.FromRaw(Raw);

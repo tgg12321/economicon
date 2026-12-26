@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
 
 namespace Economicon.UI;
 
@@ -9,4 +11,8 @@ namespace Economicon.UI;
 /// </summary>
 /// <param name="Text">The characters to copy, or the name between the braces when this is a placeholder.</param>
 /// <param name="IsSlot">Whether this is a placeholder rather than characters of the wording itself.</param>
-internal readonly record struct TextPart(string Text, bool IsSlot);
+/// <param name="Places">
+/// How many decimal places a fixed-point value filled in here shows, from the count the wording wrote after
+/// the name (<c>{price:2}</c>), or <see cref="Economicon.Core.Fixed64.EveryPlace"/> where it wrote none.
+/// </param>
+internal readonly record struct TextPart(string Text, bool IsSlot, int Places = Fixed64.EveryPlace);

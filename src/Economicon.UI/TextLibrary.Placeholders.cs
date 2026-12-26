@@ -1,8 +1,10 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Economicon.Content;
+using Economicon.Core;
 
 namespace Economicon.UI;
 
@@ -16,6 +18,10 @@ public sealed partial class TextLibrary
     private const char SlotOpens = '{';
 
     private const char SlotCloses = '}';
+
+    // What separates a placeholder's name from the places it shows, as a .NET format string separates a
+    // value from its format: '{price:2}' is the price to two decimal places.
+    private const char PlacesFollow = ':';
 
     /// <summary>
     /// Writes the text of <paramref name="number"/> into <paramref name="into"/>, with each
@@ -87,7 +93,7 @@ public sealed partial class TextLibrary
                 literal.Clear();
             }
 
-            parts.Add(new TextPart(slot.Name, IsSlot: true));
+            parts.Add(new TextPart(slot.Name, IsSlot: true, slot.Places));
             at = slot.After;
         }
 
@@ -101,7 +107,7 @@ public sealed partial class TextLibrary
 
     // The placeholder that starts at <paramref name="at"/>, or nothing when what starts there is no
     // placeholder: a lone closing brace, one the wording never closes, or one naming nothing.
-    private static (string Name, int After)? TheSlotAt(
+    private static (string Name, int Places, int After)? TheSlotAt(
         BoundDef def, string written, int at, ICollection<ContentError> faults)
     {
         if (written[at] == SlotCloses)
@@ -122,18 +128,53 @@ public sealed partial class TextLibrary
             return null;
         }
 
-        var name = written[(at + 1)..closes];
+        var inside = written[(at + 1)..closes];
+        var splits = inside.IndexOf(PlacesFollow, StringComparison.Ordinal);
+        var name = splits < 0 ? inside : inside[..splits];
         if (name.Length == 0 || name.Contains(SlotOpens, StringComparison.Ordinal))
         {
             faults.Add(MalformedPlaceholder(
                 def,
                 written,
-                $"'{{{name}}}' is no placeholder: a placeholder names a value between its braces, and holds "
+                $"'{{{inside}}}' is no placeholder: a placeholder names a value between its braces, and holds "
                     + "no brace of its own."));
             return null;
         }
 
-        return (name, closes + 1);
+        if (splits < 0)
+        {
+            return (name, Fixed64.EveryPlace, closes + 1);
+        }
+
+        if (ThePlacesOf(def, written, inside, inside[(splits + 1)..], faults) is not { } places)
+        {
+            return null;
+        }
+
+        return (name, places, closes + 1);
+    }
+
+    // The count of places after the colon. A fixed-point value has ten places and no more, so anything else
+    // is a wording the pack got wrong and the load says so rather than the screen showing a stray digit.
+    private static int? ThePlacesOf(
+        BoundDef def,
+        string written,
+        string inside,
+        string after,
+        ICollection<ContentError> faults)
+    {
+        if (int.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out var places)
+            && places <= Fixed64.MostPlaces)
+        {
+            return places;
+        }
+
+        faults.Add(MalformedPlaceholder(
+            def,
+            written,
+            $"'{{{inside}}}' is no placeholder: what follows the colon is how many decimal places a "
+                + $"fixed-point value shows, which is 0 to {Fixed64.MostPlaces}."));
+        return null;
     }
 
     private static ContentError MalformedPlaceholder(BoundDef def, string written, string reason) =>
@@ -166,9 +207,11 @@ public sealed partial class TextLibrary
                 continue;
             }
 
+            // The places are the wording's, not the code's: what fills a slot says what the number is, and
+            // the wording around it says how exact it reads.
             fits &= value.Text is { } text
                 ? Copy(text, into, ref written)
-                : numbers(value.Number, number, out var digits)
+                : numbers(value.Number with { Places = part.Places }, number, out var digits)
                     && Copy(number[..digits], into, ref written);
         }
 

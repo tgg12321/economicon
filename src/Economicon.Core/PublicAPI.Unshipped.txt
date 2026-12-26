@@ -872,3 +872,4 @@ Economicon.Core.StateQueryShape.Systems = 10 -> Economicon.Core.StateQueryShape
 const Economicon.Core.StateQuery.SystemsForm = "systems" -> string!
 Economicon.Core.Fixed64.TryFormat(System.Span<char> destination, out int charsWritten, int decimalPlaces) -> bool
 const Economicon.Core.Fixed64.EveryPlace = -1 -> int
+const Economicon.Core.Fixed64.MostPlaces = 10 -> int

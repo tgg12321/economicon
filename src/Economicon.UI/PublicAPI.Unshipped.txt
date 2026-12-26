@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 Economicon.UI.AtlasGlyph
 Economicon.UI.AtlasGlyph.AtlasGlyph() -> void
 Economicon.UI.AtlasGlyph.AtlasGlyph(int Page, int X, int Y, int Width, int Height, int Left, int Top) -> void
@@ -1116,7 +1116,7 @@ Economicon.UI.TableWidget.SortedColumn.get -> int
 Economicon.UI.TableWidget.SortedDirection.get -> Economicon.UI.SortDirection
 Economicon.UI.TableWidget.SortedRows.get -> System.ReadOnlySpan<int>
 Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize) -> void
-Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize, System.ReadOnlySpan<string!> headers) -> void
+Economicon.UI.TableWidget.TableWidget(Economicon.UI.RowSource! rows, System.ReadOnlySpan<int> columnWidths, int rowHeight, Economicon.UI.IFontFace! face, int pixelSize, System.ReadOnlySpan<string!> headers, System.ReadOnlySpan<int> decimalPlaces = default(System.ReadOnlySpan<int>)) -> void
 Economicon.UI.TableWidget.TextOf(Economicon.UI.LaidOutCell cell) -> System.ReadOnlySpan<char>
 Economicon.UI.TableWidget.TheTopmostRowShown(Economicon.UI.WidgetTree! tree) -> (int Row, Economicon.UI.LaidOutRect Pixels)
 Economicon.UI.TableWidget.WasRebuilt(Economicon.UI.LaidOutCell cell) -> bool
@@ -1190,7 +1190,7 @@ Economicon.UI.TextLibrary.TextLibrary(Economicon.Core.JsonLinesLogger! logger) -
 Economicon.UI.TextLibrary.Texts.get -> System.Collections.Immutable.ImmutableArray<Economicon.UI.PackText!>
 Economicon.UI.TextLibrary.UseTheLanguageSetting(Economicon.Platform.PlayerSettings! settings) -> Economicon.Platform.ChoiceSetting!
 Economicon.UI.TextNumber
-Economicon.UI.TextNumber.Deconstruct(out long Raw, out bool IsExactFraction) -> void
+Economicon.UI.TextNumber.Deconstruct(out long Raw, out bool IsExactFraction, out int Places) -> void
 Economicon.UI.TextNumber.Equals(Economicon.UI.TextNumber other) -> bool
 Economicon.UI.TextNumber.ExactFraction.get -> Economicon.Core.Fixed64
 Economicon.UI.TextNumber.IsExactFraction.get -> bool
@@ -1198,7 +1198,7 @@ Economicon.UI.TextNumber.IsExactFraction.init -> void
 Economicon.UI.TextNumber.Raw.get -> long
 Economicon.UI.TextNumber.Raw.init -> void
 Economicon.UI.TextNumber.TextNumber() -> void
-Economicon.UI.TextNumber.TextNumber(long Raw, bool IsExactFraction) -> void
+Economicon.UI.TextNumber.TextNumber(long Raw, bool IsExactFraction, int Places = -1) -> void
 Economicon.UI.TextValue
 Economicon.UI.TextValue.Equals(Economicon.UI.TextValue other) -> bool
 Economicon.UI.TextValue.Name.get -> string!
@@ -1440,7 +1440,7 @@ Economicon.UI.WidgetRows.LaidOut.get -> int
 Economicon.UI.WidgetRows.Order.get -> System.ReadOnlySpan<int>
 Economicon.UI.WidgetRows.Source.get -> Economicon.UI.RowSource?
 Economicon.UI.WidgetRows.WidgetRows() -> void
-Economicon.UI.WidgetRows.WidgetRows(Economicon.UI.RowSource! source, System.ReadOnlySpan<int> order, int firstLaidOut, int laidOut) -> void
+Economicon.UI.WidgetRows.WidgetRows(Economicon.UI.RowSource! source, System.ReadOnlySpan<int> order, int firstLaidOut, int laidOut, System.ReadOnlySpan<int> decimalPlaces = default(System.ReadOnlySpan<int>)) -> void
 Economicon.UI.WidgetTree
 Economicon.UI.WidgetTree.Add(int parent, int kind, Economicon.UI.WidgetLayout layout, object? state = null, string? styleClass = null, string? id = null) -> int
 Economicon.UI.WidgetTree.BlocksPointer(int widget) -> bool
@@ -2061,3 +2061,19 @@ static Economicon.UI.CellWords.CharactersPerCell.get -> int
 static Economicon.UI.CellWords.Of(System.ReadOnlySpan<char> name) -> Economicon.UI.CellWords
 static Economicon.UI.CellWords.operator !=(Economicon.UI.CellWords left, Economicon.UI.CellWords right) -> bool
 static Economicon.UI.CellWords.operator ==(Economicon.UI.CellWords left, Economicon.UI.CellWords right) -> bool
+Economicon.UI.ColumnDef.Places.get -> Economicon.UI.PlacesDef?
+Economicon.UI.ColumnDef.Places.init -> void
+Economicon.UI.WidgetRows.PlacesOf(int column) -> int
+Economicon.UI.PlacesDef
+Economicon.UI.PlacesDef.<Clone>$() -> Economicon.UI.PlacesDef!
+Economicon.UI.PlacesDef.PlacesDef() -> void
+Economicon.UI.PlacesDef.Equals(Economicon.UI.PlacesDef? other) -> bool
+Economicon.UI.PlacesDef.Shown.get -> long
+Economicon.UI.PlacesDef.Shown.init -> void
+override Economicon.UI.PlacesDef.Equals(object? obj) -> bool
+override Economicon.UI.PlacesDef.GetHashCode() -> int
+override Economicon.UI.PlacesDef.ToString() -> string!
+static Economicon.UI.PlacesDef.operator !=(Economicon.UI.PlacesDef? left, Economicon.UI.PlacesDef? right) -> bool
+static Economicon.UI.PlacesDef.operator ==(Economicon.UI.PlacesDef? left, Economicon.UI.PlacesDef? right) -> bool
+Economicon.UI.TextNumber.Places.get -> int
+Economicon.UI.TextNumber.Places.init -> void

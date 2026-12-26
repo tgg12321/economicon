@@ -1,6 +1,8 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Content;
+using Economicon.Core;
 
 namespace Economicon.UI;
 
@@ -17,6 +19,10 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
     private const string RowHeightField = "rowHeight";
 
     private const string BindingField = "binding";
+
+    private const string PlacesField = "places";
+
+    private const string ShownField = "shown";
 
     protected internal override int LayOut(WidgetTree tree, int widget, LaidOutRect clip)
     {
@@ -75,7 +81,7 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
             table.RowHeight,
             1,
             "A table lays every row out at one height, so it is written with how high a row is.");
-        ReportTheColumnWidthsItCannotUse(written, table.Columns);
+        ReportTheColumnsItCannotUse(written, table.Columns);
     }
 
     protected internal override object StateFrom(
@@ -85,14 +91,16 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
         var columns = written.Columns!;
         var widths = new int[columns.Count];
         var headers = new string[columns.Count];
+        var places = new int[columns.Count];
         for (var column = 0; column < columns.Count; column++)
         {
             widths[column] = (int)columns[column].Width;
             headers[column] = columns[column].Header;
+            places[column] = (int?)columns[column].Places?.Shown ?? Fixed64.EveryPlace;
         }
 
         return new TableWidget(
-            binding.Rows(), widths, (int)written.RowHeight!.Pixels, face, pixelSize, headers);
+            binding.Rows(), widths, (int)written.RowHeight!.Pixels, face, pixelSize, headers, places);
     }
 
     // A click on a header sorts the table by that column, so the table answers the pointer rather than
@@ -152,8 +160,8 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
         return table.MustLayOutAgain();
     }
 
-    // Each column on its own, so a file with two widths wrong hears about both of them in one run.
-    private static void ReportTheColumnWidthsItCannotUse(
+    // Each column on its own, so a file with two of them wrong hears about both in one run.
+    private static void ReportTheColumnsItCannotUse(
         WrittenWidget written, IReadOnlyList<ColumnDef>? columns)
     {
         if (columns is null)
@@ -168,7 +176,29 @@ internal sealed class TableType() : WidgetType(WidgetTree.Table)
                 new PixelsDef { Pixels = columns[column].Width },
                 0,
                 $"A table's column is this wide, and this one is column {column} of it.");
+            ReportThePlacesItCannotShow(written, column, columns[column].Places);
         }
+    }
+
+    // A fixed-point value has ten decimal places and no more, so a column asking for an eleventh asks for a
+    // digit no value has: the file is wrong and the load says so rather than the table showing a zero.
+    private static void ReportThePlacesItCannotShow(WrittenWidget written, int column, PlacesDef? places)
+    {
+        if (places is null || places.Shown is >= 0 and <= Fixed64.MostPlaces)
+        {
+            return;
+        }
+
+        written.Report(
+            $"{ColumnsField}[{column}].{PlacesField}.{ShownField}",
+            ContentErrorKind.FieldOutOfRange,
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "A table's column shows its fixed-point values to 0 to {0} decimal places, or to every place "
+                    + "it has where the column writes none, and column {1} of this one writes {2}.",
+                Fixed64.MostPlaces,
+                column,
+                places.Shown));
     }
 
     protected internal override void WriteShownText(WidgetTree tree, int widget, ShownText into) =>
