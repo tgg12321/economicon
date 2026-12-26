@@ -30,6 +30,10 @@ public sealed class SampleSceneControlTests
     // The action the packs bind a key to, which one press of moves every figure along the pack's colours.
     private const string Recolour = "sample:scene-recolour";
 
+    // One value of the scene a client reads: how far east the scene's first figure stands, which is a
+    // decimal number, so reading it also shows the run printing one.
+    private const string SceneEast = "sample:scene-east/0#1/0";
+
     // Small enough to draw in a moment on any machine, and the shape of the picture a reference is taken at.
     private const int Width = 256;
     private const int Height = 128;
@@ -60,6 +64,30 @@ public sealed class SampleSceneControlTests
         {
             Directory.Delete(_folder, recursive: true);
         }
+    }
+
+    [Test]
+    public void ControlledRun_OfADevelopmentBuild_AnswersTheHitchCaptureItArmedWithTheFrame()
+    {
+        // The program a developer runs watches its own frames for hitches, and what the profiler panel lists
+        // an agent reads as numbers off the same run (.claude/rules/visibility.md).
+        using var run = ControlledRun.Start(_folder, Width, Height);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        // A frame first, so the report is of a run that has drawn one; the run is left to the fixture to
+        // stop, as it is for a test that fails before it gets there.
+        _ = client.Call("world:step");
+        var hitches = Result(client.Call("host:frame")).GetProperty("hitches");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                hitches.GetProperty("budgetMilliseconds").GetDouble(),
+                Is.GreaterThan(0),
+                "a capture is armed, with the budget a frame has to pass to be a hitch");
+            Assert.That(hitches.GetProperty("total").GetInt32(), Is.GreaterThanOrEqualTo(0));
+            Assert.That(hitches.GetProperty("captured").ValueKind, Is.EqualTo(JsonValueKind.Array));
+        });
     }
 
     [Test]
@@ -96,6 +124,38 @@ public sealed class SampleSceneControlTests
         });
 
         Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok), "the run ends where a client stopped it");
+    }
+
+    // What an agent looks at the running game's state with (.claude/rules/visibility.md): the same bounded
+    // page the engine's own tools print, answered by the run's simulation owner at the boundary it is held
+    // at, so what a client reads is of one tick and never of a world half a tick along.
+    [Test]
+    public void ControlledRun_AskedForAPageOfItsState_AnswersItAtTheTickItIsHeldAt()
+    {
+        using var run = ControlledRun.StartAt(_folder, Width, Height, HeldAt);
+        using var client = ControlCaller.ConnectTo(_folder);
+
+        var paused = TickOf(client.Call("world:pause"));
+        var table = Result(client.Call("world:query", id: 2, arguments: """{"query":"ids","limit":4}"""));
+        var value = Result(client.Call("world:query", id: 3, arguments: $$"""{"query":"{{SceneEast}}"}"""));
+        _ = client.Call("host:stop", id: 4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.GetProperty("tick").GetInt64(), Is.EqualTo(paused));
+            Assert.That(table.GetProperty("state").GetProperty("ids").GetArrayLength(),
+                Is.EqualTo(4), "the ID table is answered a bounded page at a time");
+            Assert.That(table.GetProperty("state").GetProperty("next").GetInt32(),
+                Is.EqualTo(4), "and says where the next page of it starts");
+            Assert.That(value.GetProperty("tick").GetInt64(), Is.EqualTo(paused),
+                "every answer is of the boundary the run is held at");
+            Assert.That(value.GetProperty("state").GetProperty("store").GetString(),
+                Is.EqualTo("sample:scene-east"));
+            Assert.That(value.GetProperty("state").GetProperty("value").GetDouble(),
+                Is.Positive, "and holds the one value asked for, printed as a decimal number");
+        });
+
+        Assert.That(run.FinishesWell(), Is.EqualTo(ExitCode.Ok));
     }
 
     [Test]

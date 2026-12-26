@@ -75,6 +75,11 @@ public class CommittedPackTests
         "idlegame.quick IdTieBreak -",
         "sample IdTieBreak -",
 
+        // The pack of the mod that adds a panel of its own to the development tools, built of a widget kind
+        // that mod registered (work/m5-inspector-profiler/progress.md, T9). Its ID sorts ahead of every
+        // testpack, and it depends on the tools' own pack.
+        "testmod.devtools IdTieBreak -",
+
         // The pack of the mod that carries code of its own, whose layout file names a widget kind that mod
         // registered (work/m5-layout-files/progress.md, T7). Its ID sorts ahead of every testpack.
         "testmod.floor IdTieBreak -",

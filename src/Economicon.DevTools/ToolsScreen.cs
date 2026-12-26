@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 using Economicon.UI;
 
@@ -28,6 +29,12 @@ public sealed class ToolsScreen
     /// </summary>
     public const int MostCharactersALineHolds = EditableText.MostCharactersAFieldHolds;
 
+    /// <summary>
+    /// How many plots of a metric series the tools hold at once, which is how many line chart widgets their
+    /// pack declares. A pack that declares fewer has fewer.
+    /// </summary>
+    public const int MostPlots = MetricPlots.MostPlots;
+
     /// <summary>The screen the three tools share, which opens and closes as one.</summary>
     public static NamespacedId Screen => new("economicon.devtools:tools");
 
@@ -46,6 +53,17 @@ public sealed class ToolsScreen
     private const string ConsoleTranscript = "economicon.devtools:console-transcript";
     private const string TunableName = "economicon.devtools:tunable-name";
     private const string TunableValue = "economicon.devtools:tunable-value";
+    private const string InspectorQuery = "economicon.devtools:inspector-query";
+    private const string PlotSeries = "economicon.devtools:plot-series";
+
+    // The profiler's own frame-pass widget, told its characters rather than bound because the frame's passes
+    // move every frame and a frame of the tools allocates nothing, exactly as the transcript is.
+    private const string FramePasses = "economicon.devtools:profiler-frame-passes";
+
+    // What a plot's own chart widget is declared as, the plot's number after it from 1: the tools take each
+    // plot's series off the widget of that name when the screen opens, so a pack that declares fewer plots
+    // has fewer and one that renames a plot renames what the tools draw into (.claude/rules/moddability.md).
+    private const string Plot = "economicon.devtools:plot-";
 
     // Read once, in this instance's own fields: reading an ID from its text splits the text in two and
     // looking a kind up takes an ID, and a frame of the tools pays for neither (progress.md, T7). A
@@ -54,6 +72,7 @@ public sealed class ToolsScreen
     private readonly NamespacedId _screen = Screen;
     private readonly int _textKind;
     private readonly int _fieldKind;
+    private readonly int _chartKind;
 
     private readonly ScreenLibrary _screens;
     private readonly ThemeLibrary _themes;
@@ -70,20 +89,33 @@ public sealed class ToolsScreen
     /// <param name="time">The time controls the tools' buttons go through.</param>
     /// <param name="run">What a line typed into the console is run by.</param>
     /// <param name="change">What a tunable changed from the panel is submitted through.</param>
+    /// <param name="state">What the inspector asks the run for the state it shows through.</param>
     public ToolsScreen(
-        ScreenLibrary screens, ThemeLibrary themes, TimeControls time, ConsoleRun run, TunableChange change)
+        ScreenLibrary screens,
+        ThemeLibrary themes,
+        TimeControls time,
+        ConsoleRun run,
+        TunableChange change,
+        StateQueries state)
     {
         ArgumentNullException.ThrowIfNull(screens);
         ArgumentNullException.ThrowIfNull(themes);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(state);
         _screens = screens;
         _themes = themes;
-        _view = new ToolsView(time, run, change);
+
+        // Over the library's own widget kinds, not the engine's alone: a widget carries the kind its load
+        // resolved against that registry, so a mod's kind in the tools' screen is a kind of this tree too
+        // (work/m5-inspector-profiler/progress.md, T9).
+        this.Tree = new WidgetTree(screens.Types);
+        _view = new ToolsView(time, run, change, state);
         _bound = new BoundValues<ToolsView>(_view);
         _textKind = this.Tree.KindFor(WidgetTree.Text);
         _fieldKind = this.Tree.KindFor(WidgetTree.TextField);
+        _chartKind = this.Tree.KindFor(WidgetTree.LineChart);
     }
 
     /// <summary>Where the tools' pack travels beside the binary, for a game's load order.</summary>
@@ -94,7 +126,7 @@ public sealed class ToolsScreen
     /// The tree the tools are built in, which is theirs alone: a host lays it out and writes its draw list
     /// after the running screen's, so the tools are drawn over the game and the game is drawn as it was.
     /// </summary>
-    public WidgetTree Tree { get; } = new();
+    public WidgetTree Tree { get; }
 
     /// <summary>Whether the tools are open over the running screen.</summary>
     public bool IsOpen => Tree.Screen == _screen;
@@ -122,8 +154,10 @@ public sealed class ToolsScreen
     {
         ArgumentNullException.ThrowIfNull(face);
         _bound = new BoundValues<ToolsView>(_view);
+        _view.ForgetThePlotsCharts();
         _screens.Open(Tree, Screen, face, pixelSize, Bindings());
         Tree.Restyle(_themes.Resolve(Theme));
+        TheChartsThePlotsDrawInto();
     }
 
     /// <summary>
@@ -142,8 +176,15 @@ public sealed class ToolsScreen
     /// </summary>
     public int Refresh(long tick)
     {
+        // Before the answers are read, because reading them is also what writes what the profiler shows into
+        // its values: a frame that captured a hitch shows it on this frame and not the next one.
+        _view.ReadWhatWentOverTheBudget();
         _view.ReadWhatTheRunAnswered();
-        return _bound.Refresh(tick) + (TheTranscriptSaid() ? 1 : 0);
+        _view.ReadWhatTheStateChannelAnswered();
+        _view.ReadTheFramesPasses();
+        return _bound.Refresh(tick)
+            + (TheTranscriptSaid() ? 1 : 0)
+            + (TheFramePassesSaid() ? 1 : 0);
     }
 
     /// <summary>
@@ -200,6 +241,30 @@ public sealed class ToolsScreen
         _view.TypedIntoTheConsole(WhatIsStandingIn(ConsoleEntry));
         _view.TypedAsTheTunable(WhatIsStandingIn(TunableName));
         _view.TypedAsTheValue(WhatIsStandingIn(TunableValue));
+        _view.TypedAsTheQuery(WhatIsStandingIn(InspectorQuery));
+        _view.TypedAsTheSeries(WhatIsStandingIn(PlotSeries));
+    }
+
+    // Each plot's own chart series, taken off the widget the pack declared for that plot. A pack that
+    // declared no widget for a plot, or made it another kind, leaves that plot with nothing to draw into:
+    // the tools still open and adding a plot then says every plot the screen holds is taken.
+    private void TheChartsThePlotsDrawInto()
+    {
+        for (var plot = 0; plot < MetricPlots.MostPlots; plot++)
+        {
+            var widget = Tree.WidgetOf(
+                string.Create(CultureInfo.InvariantCulture, $"{Plot}{plot + 1}"));
+            if (widget == WidgetTree.NoWidget || Tree.KindOf(widget) != _chartKind)
+            {
+                continue;
+            }
+
+            var chart = Tree.StateOf<LineChartWidget>(widget);
+            if (chart.SeriesCount > 0)
+            {
+                _view.PlotDrawsInto(plot, chart.SeriesAt(0));
+            }
+        }
     }
 
     // A pack that removed one of the three fields, or made it another kind, leaves nothing standing in it
@@ -222,6 +287,17 @@ public sealed class ToolsScreen
         return widget != WidgetTree.NoWidget
             && Tree.KindOf(widget) == _textKind
             && Tree.StateOf<TextWidget>(widget).Say(_view.Transcript);
+    }
+
+    // Tells the profiler's own widget the passes of the frame last submitted, and answers whether they
+    // differ from what it was saying. A pack with no such widget is told nothing: the profiler still reads
+    // the passes and whoever asks still reads them off the view.
+    private bool TheFramePassesSaid()
+    {
+        var widget = Tree.WidgetOf(FramePasses);
+        return widget != WidgetTree.NoWidget
+            && Tree.KindOf(widget) == _textKind
+            && Tree.StateOf<TextWidget>(widget).Say(_view.FramePasses);
     }
 
     private ScreenBindings Bindings() => ScreenBindings.Of(

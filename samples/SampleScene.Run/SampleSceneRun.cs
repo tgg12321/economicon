@@ -690,7 +690,13 @@ internal static class SampleSceneRun
                 session.TryAdvance,
                 jobs,
                 () => TheWayBack.SaveIt(world, session, reportsFolder, guard));
-        return new SessionPort(advance, session.Submit, () => session.Tick, world.StateHashNow);
+        return new SessionPort(
+            advance,
+            session.Submit,
+            () => session.Tick,
+            world.StateHashNow,
+            writeState: (query, page, output) =>
+                WorldStateJson.Write(world, query, page, output, DecimalNumberPrinter.Text));
     }
 
     // Reads the look of the scene out of the packs, as any game reads its content: the defs are bound and

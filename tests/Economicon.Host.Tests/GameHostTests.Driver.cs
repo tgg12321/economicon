@@ -194,7 +194,8 @@ public partial class GameHostTests
     }
 
     private static SessionPort Build(JsonLinesLog log, MetricSampler metrics, JobScheduler jobs, ITransport transport,
-        Probe probe, IModule? extra = null, Action<long>? takeEvents = null, NamespacedId? command = null)
+        Probe probe, IModule? extra = null, Action<long>? takeEvents = null, NamespacedId? command = null,
+        WriteState? writeState = null)
     {
         var world = new WorldBuilder(extra is null ? [probe] : [probe, extra])
         {
@@ -216,7 +217,8 @@ public partial class GameHostTests
             TurnDelay = 2,
             CommandTypes = command is null ? [probe.Id] : [probe.Id, command.Value],
         }.Build();
-        return new SessionPort(session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow, takeEvents);
+        return new SessionPort(
+            session.TryAdvance, session.Submit, () => session.Tick, world.StateHashNow, takeEvents, writeState);
     }
 
     private sealed class Probe(ManualResetEventSlim entered, ManualResetEventSlim release) : IModule, ISystem
@@ -245,7 +247,24 @@ public partial class GameHostTests
             builder.AddSystem(new SystemDeclaration(Id, SystemPhase.Update, this));
         }
 
+        // Set while a tick of this world is running, so a test can show what read its stores read them
+        // between two ticks and never while one was changing them.
+        internal volatile bool InTick;
+
         public void Run(in SystemContext context)
+        {
+            InTick = true;
+            try
+            {
+                RunTheTick(context);
+            }
+            finally
+            {
+                InTick = false;
+            }
+        }
+
+        private void RunTheTick(in SystemContext context)
         {
             if (context.Tick != Count++)
             {

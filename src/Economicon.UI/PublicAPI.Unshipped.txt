@@ -964,7 +964,6 @@ Economicon.UI.ScreenReads.ThreadThatWroteTheLastAnswer.get -> int
 Economicon.UI.ScreenReads.WidgetsAnswered.get -> long
 Economicon.UI.SeriesDef
 Economicon.UI.SeriesDef.<Clone>$() -> Economicon.UI.SeriesDef!
-Economicon.UI.SeriesDef.Binding.get -> string!
 Economicon.UI.SeriesDef.Binding.init -> void
 Economicon.UI.SeriesDef.Colour.get -> string?
 Economicon.UI.SeriesDef.Colour.init -> void
@@ -1972,5 +1971,7 @@ virtual Economicon.UI.WidgetType.WriteState(Economicon.UI.WidgetTree! tree, int 
 ~override Economicon.UI.WidgetHandle.ToString() -> string
 ~override Economicon.UI.WidgetLayout.Equals(object obj) -> bool
 ~override Economicon.UI.WidgetLayout.ToString() -> string
+Economicon.UI.ScreenLibrary.Types.get -> Economicon.UI.WidgetTypes!
+Economicon.UI.SeriesDef.Binding.get -> string?
 ~override Economicon.UI.WrittenWidget.Equals(object obj) -> bool
 ~override Economicon.UI.WrittenWidget.ToString() -> string

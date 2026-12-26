@@ -7,12 +7,31 @@
     "shows": [
       { "name": "state", "holds": "text" },
       { "name": "tunables", "holds": "text" },
-      { "name": "answer", "holds": "text" }
+      { "name": "answer", "holds": "text" },
+      { "name": "inspector-state", "holds": "text" },
+      { "name": "inspector-page", "holds": "text" },
+      { "name": "inspector-stores", "holds": "text" },
+      { "name": "inspector-rows", "holds": "text" },
+      { "name": "inspector-entity", "holds": "text" },
+      { "name": "inspector-def", "holds": "text" },
+      { "name": "inspector-metrics", "holds": "text" },
+      { "name": "inspector-views", "holds": "text" },
+      { "name": "inspector-view-rows", "holds": "text" },
+      { "name": "plots", "holds": "text" },
+      { "name": "plots-answer", "holds": "text" },
+      { "name": "profiler-state", "holds": "text" },
+      { "name": "profiler-page", "holds": "text" },
+      { "name": "profiler-systems", "holds": "text" },
+      { "name": "profiler-hitch-state", "holds": "text" },
+      { "name": "profiler-hitches", "holds": "text" }
     ],
     "gives": [
       "pause", "resume", "step",
       "speed-1", "speed-2", "speed-3", "speed-4", "speed-5",
-      "run", "set"
+      "run", "set",
+      "inspect", "inspect-ids", "inspect-metrics", "inspect-views", "page-forward", "page-back",
+      "add-plot", "remove-plot",
+      "profile", "profile-back", "profile-forward"
     ] },
 
   // One screen for all three tools, so they open as one view over the running screen and close again in one
@@ -27,14 +46,37 @@
   // order they were declared, and the order the tools are read in belongs in one place.
   { "type": "engine:widget", "id": "economicon.devtools:panel",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
-    "width": { "pixels": 900 }, "height": { "pixels": 700 } },
+    "width": { "pixels": 2540 }, "height": { "pixels": 712 } },
   { "type": "engine:widget", "id": "economicon.devtools:time",
     "screen": "economicon.devtools:tools", "kind": "engine:row",
     "holder": "economicon.devtools:panel", "height": { "pixels": 32 } },
+
+  // The tools below the time strip, side by side rather than one under the other: every one of them is open
+  // at once and a window of the height a game runs at shows all of them, which a column of four tools would
+  // outgrow (work/m5-inspector-profiler/progress.md, T4).
+  { "type": "engine:widget", "id": "economicon.devtools:tools-below-the-time",
+    "screen": "economicon.devtools:tools", "kind": "engine:row",
+    "holder": "economicon.devtools:panel", "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "economicon.devtools:console-and-tunables",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 880 }, "height": { "pixels": 680 } },
   { "type": "engine:widget", "id": "economicon.devtools:tunables",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
-    "holder": "economicon.devtools:panel", "height": { "pixels": 280 } },
+    "holder": "economicon.devtools:console-and-tunables", "height": { "pixels": 280 } },
   { "type": "engine:widget", "id": "economicon.devtools:console",
     "screen": "economicon.devtools:tools", "kind": "engine:column",
-    "holder": "economicon.devtools:panel", "height": { "pixels": 380 } }
+    "holder": "economicon.devtools:console-and-tunables", "height": { "pixels": 380 } },
+  { "type": "engine:widget", "id": "economicon.devtools:inspector",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 600 }, "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "economicon.devtools:plots",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 620 }, "height": { "pixels": 680 } },
+  { "type": "engine:widget", "id": "economicon.devtools:profiler",
+    "screen": "economicon.devtools:tools", "kind": "engine:column",
+    "holder": "economicon.devtools:tools-below-the-time",
+    "width": { "pixels": 420 }, "height": { "pixels": 680 } }
 ]

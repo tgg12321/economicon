@@ -210,7 +210,8 @@ internal sealed class IdleGameRun : IDisposable
 
     /// <summary>
     /// Whether the run has played what it was asked for: its world has reached <paramref name="ticks"/>, a
-    /// frame has drawn every workshop the game published, each on its own patch of yard, and the screen over
+    /// frame has drawn every workshop the game published at that tick or a later one - the world ticks on
+    /// while a slow frame is still drawing an earlier one - each on its own patch of yard, and the screen over
     /// them has been drawn in its own look with every glyph its words asked for. Reaching the tick is not
     /// enough, because the picture, the yard's geometry and the screen's glyphs all arrive in the background
     /// and no frame waits for them (design section 4.2): a run that stopped on the tick alone would report a
@@ -220,7 +221,8 @@ internal sealed class IdleGameRun : IDisposable
     /// </summary>
     public bool HasPlayed(long ticks) =>
         _host.Tick >= ticks
-        && _workshops.ShownTick is >= FirstPublishedTick
+        && _workshops.ShownTick is { } shown
+        && shown >= Math.Max(ticks, FirstPublishedTick)
         && _workshops.Ready
         && _sprites == _workshops.Drawn
         && _patches == _workshops.Drawn

@@ -26,6 +26,8 @@
          shows read and driven by widget ID. -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />
+    <Compile Include="../../src/DrivenHost/DrivenTicks.Screenshots.cs" Link="DrivenTicks.Screenshots.cs" />
+    <Compile Include="../../src/DrivenHost/AskedState.cs" Link="AskedState.cs" />
     <Compile Include="../../src/DrivenHost/HostControl.cs" Link="HostControl.cs" />
     <Compile Include="../../src/DrivenHost/Screenshotted.cs" Link="Screenshotted.cs" />
     <Compile Include="../../src/DrivenHost/DrivenClick.cs" Link="DrivenClick.cs" />

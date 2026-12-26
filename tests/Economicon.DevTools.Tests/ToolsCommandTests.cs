@@ -151,9 +151,10 @@ public class ToolsCommandTests
                 var tunables = new ListedTunables();
                 var time = new TimeControls(host);
                 var screen = new ToolsScreen(
-                    loaded.Screens, loaded.Themes, time, console.Run, tunables.Change);
+                    loaded.Screens, loaded.Themes, time, console.Run, tunables.Change,
+                    new StateQueries(host));
                 screen.Open(LoadedTools.Face, LoadedTools.PixelSize);
-                screen.Tree.LayOut(900, 700);
+                screen.Tree.LayOut(ToolsOverTheControlApi.PanelWidth, ToolsOverTheControlApi.PanelHeight);
                 return new DrivenTools(log, host, screen, time);
             }
             catch

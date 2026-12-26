@@ -46,6 +46,12 @@ public sealed class BoundDef
     public ImmutableArray<BoundField> Fields => _positions.All(Where);
 
     /// <summary>
+    /// Where the def's values were written, kept so that the database built from this def can say which pack
+    /// set each of them once the load itself is gone (<see cref="DefDatabase.PackOfField"/>).
+    /// </summary>
+    internal FieldPositions Positions => _positions;
+
+    /// <summary>
     /// Every reference the def wrote, with the <c>pack:name</c> it named: the record holds the target's dense
     /// ID, and this is what names that target in a fault and in a printed def.
     /// </summary>

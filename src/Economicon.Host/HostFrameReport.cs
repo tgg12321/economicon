@@ -56,6 +56,31 @@ public sealed class HostFrameReport
     /// </summary>
     public int ViewsShown => Shown.Count;
 
+    /// <summary>
+    /// The boundary the state answer being shown came from, null until a frame has read one. Unlike the
+    /// per-frame numbers it stays until another answer is read, because the interface goes on showing that
+    /// answer while the simulation runs on: it is what ties what a tool displays to the tick it is of.
+    /// </summary>
+    public long? StateAnswerTick { get; internal set; }
+
+    /// <summary>
+    /// The passes of the picture this frame submitted, each with what it drew and what recording it cost the
+    /// frame thread (<see cref="PassReport.CpuTimeToRecord"/>), in the order the frame ran them. Empty before
+    /// the host has submitted a frame. This is what a profiler screen shows beside the systems' times, and it
+    /// is always there: no capture has to be switched on for it (work/m5-inspector-profiler/goal.md,
+    /// <i>Profiler view</i>).
+    /// </summary>
+    public ReadOnlySpan<PassReport> Passes => Render is { } render ? render.Passes : default;
+
+    /// <summary>
+    /// The frames of this run that went over the budget, each with the zones that frame was in, or null
+    /// until a game arms a capture (<see cref="GameHost.CaptureHitchesOver"/>). Unlike the passes beside it
+    /// this is not of one frame: it is the run's own list of slow ones, which is what a profiler screen
+    /// lists and what <see cref="ToJson"/> answers an agent
+    /// (work/m5-inspector-profiler/goal.md, <i>Profiler view</i>).
+    /// </summary>
+    public CapturedHitches? Hitches { get; internal set; }
+
     /// <summary>The frame receiving a key or mouse press, null on other frames.</summary>
     public long? PumpedFrame { get; internal set; }
 
@@ -132,6 +157,7 @@ public sealed class HostFrameReport
 
             json.WriteEndObject();
             WriteFrame(json, "publicationTick", PublicationTick);
+            WriteFrame(json, "stateAnswerTick", StateAnswerTick);
             WriteFrame(json, "pumpedFrame", PumpedFrame);
             WriteFrame(json, "responseFrame", ResponseFrame);
             WriteFrame(json, "responseSubmission", ResponseSubmission);
@@ -145,12 +171,27 @@ public sealed class HostFrameReport
             }
 
             WriteTheSound(json);
+            WriteTheHitches(json);
             json.WritePropertyName("render");
             json.WriteRawValue(Render?.ToJson() ?? "null");
             json.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    // Null where no capture was armed, so a reader tells a run that is not watching for hitches from one
+    // that watched and found none (GameHost.CaptureHitchesOver).
+    private void WriteTheHitches(Utf8JsonWriter json)
+    {
+        if (this.Hitches is not { } hitches)
+        {
+            json.WriteNull("hitches");
+            return;
+        }
+
+        json.WritePropertyName("hitches");
+        hitches.WriteTo(json);
     }
 
     // Null for a host making no sound, so a reader tells a game with the sound off from one whose mixer

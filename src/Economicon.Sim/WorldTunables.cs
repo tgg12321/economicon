@@ -10,7 +10,7 @@ namespace Economicon.Sim;
 /// The tunables of one world: what its modules registered, the store their values live in, and the engine's
 /// set-tunable action, which is the only thing that writes that store (design section 9).
 /// </summary>
-internal sealed class WorldTunables(TunableDefaults defaults)
+internal sealed partial class WorldTunables(TunableDefaults defaults)
 {
     private const int ValueColumn = 0;
 
@@ -131,19 +131,29 @@ internal sealed class WorldTunables(TunableDefaults defaults)
 
     /// <summary>
     /// Adds the tunables to the world being built, once every module has registered: the store their values
-    /// live in, the engine's set-tunable action and command type, and the check that nothing else writes
-    /// that store.
+    /// live in, the engine's set-tunable action and command type, the inspector view that reads them back,
+    /// and the check that nothing else writes that store.
     /// </summary>
     /// <exception cref="WorldLoadException">
     /// Two modules registered one tunable ID, two tunables have one key, or a system or another module's
     /// action declares that it writes the tunables store.
     /// </exception>
     internal void AddToTheWorldBeingBuilt(
-        List<StoreRegistration> stores, List<SystemRegistration> systems, RegisteredCommands commands)
+        List<StoreRegistration> stores,
+        List<SystemRegistration> systems,
+        RegisteredCommands commands,
+        List<InspectorViewRegistration> inspectorViews)
     {
         if (Build() is { } store)
         {
             stores.Add(new StoreRegistration(store, new NamespacedId(Tunables.Module)));
+
+            // Into the same list a module's view goes into, under the same module the store is registered
+            // under: the engine's own view is listed and read exactly as a mod's is, and a second
+            // registration of its ID fails the load as any other does.
+            inspectorViews.Add(new InspectorViewRegistration(
+                new InspectorView(new NamespacedId(Tunables.View), Tunables.ViewTitle, WriteTheTunables),
+                new NamespacedId(Tunables.Module)));
         }
 
         // After the store, so the engine's action declares the write only in a world that has one.

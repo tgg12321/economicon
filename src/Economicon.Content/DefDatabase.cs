@@ -46,15 +46,27 @@ public sealed class DefDatabase
     // a database of no defs, which has no slot to read fields of.
     private readonly JsonSerializerOptions? _reading;
 
+    // Where each def's values were written, in slot order: the def's own place and the positions its load
+    // bound, which together say which pack any one field's value came from. Two references a slot and no
+    // copy of the positions, because the load that bound them holds the same objects (BoundDef). A reader of
+    // a running world has to be able to say which pack set a value (work/m5-inspector-profiler, A3), and a
+    // file and a line are still a load's to tell.
+    private readonly ContentLocation[] _whereBySlot;
+    private readonly FieldPositions[] _positionsBySlot;
+
     private DefDatabase(
         object[] bySlot,
         FrozenDictionary<NamespacedId, int> slotOf,
         NamespacedId[] idBySlot,
+        ContentLocation[] whereBySlot,
+        FieldPositions[] positionsBySlot,
         JsonSerializerOptions? reading)
     {
         _bySlot = bySlot;
         _slotOf = slotOf;
         _idBySlot = idBySlot;
+        _whereBySlot = whereBySlot;
+        _positionsBySlot = positionsBySlot;
         _reading = reading;
     }
 
@@ -64,7 +76,8 @@ public sealed class DefDatabase
     /// it reads rather than where it was built. A new one each call, because a simulation assembly holds no
     /// static a world could reach (.claude/rules/determinism.md); it costs nothing a world is not built with.
     /// </summary>
-    public static DefDatabase None() => new([], FrozenDictionary<NamespacedId, int>.Empty, [], null);
+    public static DefDatabase None() =>
+        new([], FrozenDictionary<NamespacedId, int>.Empty, [], [], [], null);
 
     /// <summary>How many defs the load left: the slots are 0 to this less one.</summary>
     public int Count => _bySlot.Length;
@@ -196,10 +209,10 @@ public sealed class DefDatabase
 
     /// <summary>
     /// Every field of the def at <paramref name="slot"/>, in the order its def type declares them, each
-    /// with its value as text and a reference named by the <c>pack:name</c> of the def it points at. What a
-    /// state query over a running world answers from: the world holds this database and no bound def, so
-    /// nothing here says which file a value was written in - a load tells a reader that
-    /// (<see cref="DefPrinter"/>).
+    /// with its value as text, a reference named by the <c>pack:name</c> of the def it points at, and the
+    /// pack the value was written in. What a state query over a running world answers from. Which file and
+    /// line inside that pack a value was written at is a load's to tell (<see cref="DefPrinter"/>); the pack
+    /// is here, because whether a mod set a value is read off the running world.
     /// </summary>
     /// <param name="slot">The def's slot, as a lookup by ID gave it.</param>
     /// <exception cref="ArgumentOutOfRangeException">No def has that slot.</exception>
@@ -212,6 +225,26 @@ public sealed class DefDatabase
 
         var def = _bySlot[slot];
         return DefWalk.FieldsOf(def.GetType(), def, _reading!, (_, target) => NameOfTarget(target));
+    }
+
+    /// <summary>
+    /// The pack the value of one field of the def at <paramref name="slot"/> was written in, which is what
+    /// says whether a mod set it. A field the def itself never wrote took its value from a parent def, and
+    /// the def's own pack is what a reader is told then, as a printed def tells it
+    /// (<see cref="DefPrinter"/>).
+    /// </summary>
+    /// <param name="slot">The def's slot, as a lookup by ID gave it.</param>
+    /// <param name="path">The field's path, as <see cref="FieldsOf"/> reads it out.</param>
+    /// <exception cref="ArgumentOutOfRangeException">No def has that slot.</exception>
+    internal string PackOfField(int slot, string path)
+    {
+        if ((uint)slot >= (uint)_bySlot.Length)
+        {
+            throw NoDefHasThatSlot(slot);
+        }
+
+        var where = _whereBySlot[slot];
+        return (_positionsBySlot[slot].WhereOf(where, path) ?? where).Pack;
     }
 
     /// <summary>
@@ -252,14 +285,19 @@ public sealed class DefDatabase
     {
         var bySlot = new object[slots.Count];
         var idBySlot = new NamespacedId[slots.Count];
+        var whereBySlot = new ContentLocation[slots.Count];
+        var positionsBySlot = new FieldPositions[slots.Count];
         for (var slot = 0; slot < bySlot.Length; slot++)
         {
             var def = defs[slots.AtInLoadOrder(slot)];
             bySlot[slot] = def.Value;
             idBySlot[slot] = def.Id;
+            whereBySlot[slot] = def.Where;
+            positionsBySlot[slot] = def.Positions;
         }
 
-        return new DefDatabase(bySlot, slots.ByName, idBySlot, defTypes.Reading());
+        return new DefDatabase(
+            bySlot, slots.ByName, idBySlot, whereBySlot, positionsBySlot, defTypes.Reading());
     }
 
     // A reference points at a def of this database by its slot, so the name it stands for is the one this
