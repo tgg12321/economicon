@@ -183,7 +183,13 @@ public sealed partial class WidgetTree
 
         // A kind that shows one child at a time holds the others as widgets the screen does not show: they
         // are laid out, drawn and hit-tested as the tab they belong to is, which is not at all.
-        return holder.ShownChild == EveryChild ? holder.FirstChild : holder.FirstChild + holder.ShownChild;
+        if (holder.ShownChild != EveryChild)
+        {
+            var only = holder.FirstChild + holder.ShownChild;
+            return _widgets[only].HiddenByItsReading ? NoWidget : only;
+        }
+
+        return TheNextShownChild(holder, holder.FirstChild, after: true);
     }
 
     private int TheLastShownChildOf(int widget)
@@ -194,9 +200,13 @@ public sealed partial class WidgetTree
             return NoWidget;
         }
 
-        return holder.ShownChild == EveryChild
-            ? holder.FirstChild + holder.ChildCount - 1
-            : holder.FirstChild + holder.ShownChild;
+        if (holder.ShownChild != EveryChild)
+        {
+            var only = holder.FirstChild + holder.ShownChild;
+            return _widgets[only].HiddenByItsReading ? NoWidget : only;
+        }
+
+        return TheNextShownChild(holder, holder.FirstChild + holder.ChildCount - 1, after: false);
     }
 
     private int TheWidgetBeside(int widget, bool after)
@@ -207,23 +217,45 @@ public sealed partial class WidgetTree
             return NoWidget;
         }
 
-        var beside = after ? widget + 1 : widget - 1;
-        var holder = _widgets[parent];
-        return beside >= holder.FirstChild && beside < holder.FirstChild + holder.ChildCount
-            ? beside
-            : NoWidget;
+        return TheNextShownChild(_widgets[parent], after ? widget + 1 : widget - 1, after);
+    }
+
+    // The first child of this container at or past <paramref name="from"/> whose own reading does not hide
+    // it, walking the way <paramref name="after"/> says: a widget the screen does not show is in no tab
+    // sequence, and neither is the one beyond the container's own children.
+    private int TheNextShownChild(Widget holder, int from, bool after)
+    {
+        var step = after ? 1 : -1;
+        for (var child = from;
+            child >= holder.FirstChild && child < holder.FirstChild + holder.ChildCount;
+            child += step)
+        {
+            if (!_widgets[child].HiddenByItsReading)
+            {
+                return child;
+            }
+        }
+
+        return NoWidget;
     }
 
     /// <summary>
     /// Whether the screen shows a widget at all: a kind that shows one child at a time hides the rest, a
-    /// widget inside one of those is as far out of reach as the tab it belongs to, and a kind that is on the
-    /// screen only at times says so itself (<see cref="WidgetType.ShownNow"/>).
+    /// widget inside one of those is as far out of reach as the tab it belongs to, a widget whose layout file
+    /// put it on the screen only while a reading says so is hidden while that reading is false
+    /// (<see cref="WidgetDef.ShownWhile"/>), and a kind that is on the screen only at times says so itself
+    /// (<see cref="WidgetType.ShownNow"/>).
     /// </summary>
     public bool IsShown(int widget)
     {
         ThrowIfNotAWidget(widget);
         for (var at = widget; at != Root; at = _widgets[at].Parent)
         {
+            if (_widgets[at].HiddenByItsReading)
+            {
+                return false;
+            }
+
             // A container has no kind object of its own and is on the screen whenever its own holder shows it.
             if (_types.TypeOf(_widgets[at].Kind)?.ShownNow(this, at) == false)
             {

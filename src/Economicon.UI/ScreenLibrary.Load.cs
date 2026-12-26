@@ -37,6 +37,8 @@ public sealed partial class ScreenLibrary
 
     private const string TurnedOffField = "turnedOff";
 
+    private const string ShownWhileField = "shownWhile";
+
     /// <summary>
     /// Reads the screen and widget defs of a load into this library, as a loading stage: a value that is no
     /// ID, a widget of a kind nothing registered, a widget on a screen no pack declares, a widget held by one

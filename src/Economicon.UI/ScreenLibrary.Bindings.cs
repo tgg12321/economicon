@@ -24,7 +24,7 @@ public sealed partial class ScreenLibrary
     {
         foreach (var (def, widget) in widgets)
         {
-            if (widget.Written is { Binding: null, Command: null, Series: null })
+            if (widget.Written is { Binding: null, Command: null, Series: null, ShownWhile: null })
             {
                 continue;
             }
@@ -51,7 +51,53 @@ public sealed partial class ScreenLibrary
             {
                 ReportTheSeries(def, widget, on, series, faults);
             }
+
+            if (widget.Written.ShownWhile is { } reading)
+            {
+                ReportTheReadingThatShowsIt(def, widget, on, reading, faults);
+            }
         }
+    }
+
+    // A widget is on the screen only while one of the view model's readings says so, which is a truth: a name
+    // no view model has, or one holding a number or a list, would leave a widget nothing could ever show or
+    // hide. Checked here and not against the widget's kind, because every kind reads this field - a container
+    // too, which is how a pack hides a line and its button together.
+    private static void ReportTheReadingThatShowsIt(
+        BoundDef def,
+        PackWidget widget,
+        BoundScreen on,
+        string reading,
+        List<ContentError> faults)
+    {
+        if (TheViewOf(def, widget, on, ShownWhileField, reading, faults) is not { } view)
+        {
+            return;
+        }
+
+        if (!view.TryPropertyNamed(reading, out var property))
+        {
+            faults.Add(Fault(
+                def.WhereOf(ShownWhileField) ?? def.Where,
+                def.Id,
+                ContentErrorKind.UnknownBinding,
+                $"View model {view.ViewName} has no bound property called {reading}. It has "
+                    + $"{(view.PropertyNames.Length == 0 ? "none" : view.PropertyNames)}."));
+            return;
+        }
+
+        var holds = view.KindOf(property);
+        if (holds == BoundKind.Truth)
+        {
+            return;
+        }
+
+        faults.Add(Fault(
+            def.WhereOf(ShownWhileField) ?? def.Where,
+            def.Id,
+            ContentErrorKind.BindingOfAnotherKind,
+            $"View model {view.ViewName}'s bound property {reading} holds {holds}, and a widget is on the "
+                + $"screen while a reading of {BoundKind.Truth} says so."));
     }
 
     // A series records one number a publication carried, so it binds to a property holding one of the two

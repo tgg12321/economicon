@@ -73,6 +73,14 @@ internal struct Widget
     /// </summary>
     public LaidOutRect LaidOutClip;
 
+    /// <summary>
+    /// Whether the reading a layout file named under <see cref="WidgetDef.ShownWhile"/> is false, so the
+    /// screen is not showing this widget: it is given no space by the container it sits in, laid out,
+    /// drawn and hit-tested as the children of an unchosen tab are, which is not at all. False for a widget
+    /// no file wrote that field on, which is every widget unless a pack says otherwise.
+    /// </summary>
+    public bool HiddenByItsReading;
+
     /// <summary>This widget must be laid out again.</summary>
     public bool Changed;
 

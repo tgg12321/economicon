@@ -141,7 +141,10 @@ public sealed partial class WidgetTree
         {
             var widget = _drawn[drawn];
             var type = _types.TypeOf(_widgets[widget].Kind)!;
-            if (type.DrawnOverEverything)
+
+            // Written from the list of every widget that draws rather than from the descent, so the descent's
+            // own skipping of a widget a reading hides does not reach it: it is asked here instead.
+            if (type.DrawnOverEverything && IsShown(widget))
             {
                 list.ClipTo(_widgets[Root].Rectangle);
                 type.WriteDrawList(this, widget, list);

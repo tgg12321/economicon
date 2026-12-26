@@ -117,6 +117,7 @@ Economicon.UI.BoundValues<TView>.Rows(string! name, Economicon.UI.BoundRows! row
 Economicon.UI.BoundValues<TView>.Says(Economicon.UI.TextWidget! widget, Economicon.UI.TextLibrary! texts, Economicon.Core.NamespacedId text) -> void
 Economicon.UI.BoundValues<TView>.Shows(Economicon.UI.CheckboxWidget! widget, string! name, Economicon.UI.BoundTruth! truth) -> void
 Economicon.UI.BoundValues<TView>.Shows(Economicon.UI.TextWidget! widget, string! name, Economicon.UI.BoundText! text) -> void
+Economicon.UI.BoundValues<TView>.ShowsWhile(Economicon.UI.WidgetTree! tree, int widget, string! name, Economicon.UI.BoundTruth! truth) -> void
 Economicon.UI.BoundWhole
 Economicon.UI.BuiltScreen
 Economicon.UI.BuiltScreen.Bind(Economicon.UI.ScreenBindings? bindings = null) -> void
@@ -1367,6 +1368,8 @@ Economicon.UI.WidgetDef.Screen.get -> string!
 Economicon.UI.WidgetDef.Screen.init -> void
 Economicon.UI.WidgetDef.Series.get -> System.Collections.Generic.IReadOnlyList<Economicon.UI.SeriesDef!>?
 Economicon.UI.WidgetDef.Series.init -> void
+Economicon.UI.WidgetDef.ShownWhile.get -> string?
+Economicon.UI.WidgetDef.ShownWhile.init -> void
 Economicon.UI.WidgetDef.StepRange.get -> Economicon.UI.StepRangeDef?
 Economicon.UI.WidgetDef.StepRange.init -> void
 Economicon.UI.WidgetDef.StyleClass.get -> string?

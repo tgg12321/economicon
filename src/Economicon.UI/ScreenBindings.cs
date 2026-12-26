@@ -22,6 +22,7 @@ public sealed class ScreenBindings
     private readonly ViewModelType _view;
     private readonly Action<TextWidget, string>? _showsText;
     private readonly Action<CheckboxWidget, string>? _showsTruth;
+    private readonly Action<WidgetTree, int, string>? _showsWhile;
     private readonly Func<string, RowSource>? _rowsOf;
     private readonly Action<WidgetTree, int, string>? _gives;
     private readonly Action<ChartSeries, string>? _chartsWhole;
@@ -36,6 +37,7 @@ public sealed class ScreenBindings
         ViewModelType view,
         Action<TextWidget, string>? showsText,
         Action<CheckboxWidget, string>? showsTruth,
+        Action<WidgetTree, int, string>? showsWhile,
         Func<string, RowSource>? rowsOf,
         Action<WidgetTree, int, string>? gives,
         Action<ChartSeries, string>? chartsWhole,
@@ -49,6 +51,7 @@ public sealed class ScreenBindings
         _view = view;
         _showsText = showsText;
         _showsTruth = showsTruth;
+        _showsWhile = showsWhile;
         _rowsOf = rowsOf;
         _gives = gives;
         _chartsWhole = chartsWhole;
@@ -118,6 +121,7 @@ public sealed class ScreenBindings
             view,
             text is null ? null : (widget, name) => bound.Shows(widget, name, text),
             truth is null ? null : (widget, name) => bound.Shows(widget, name, truth),
+            truth is null ? null : (tree, widget, name) => bound.ShowsWhile(tree, widget, name, truth),
             rows is null ? null : name => bound.Rows(name, rows),
             gives is null ? null : (tree, widget, name) => bound.Gives(tree, widget, name, gives),
             whole is null ? null : (series, name) => bound.Charts(series, name, whole),
@@ -136,6 +140,9 @@ public sealed class ScreenBindings
 
     internal void Shows(CheckboxWidget widget, string name) =>
         (_showsTruth ?? throw NoReader(name, "truth")).Invoke(widget, name);
+
+    internal void ShowsWhile(WidgetTree tree, int widget, string name) =>
+        (_showsWhile ?? throw NoReader(name, "truth")).Invoke(tree, widget, name);
 
     internal RowSource RowsOf(string name) =>
         (_rowsOf ?? throw NoReader(name, "rows")).Invoke(name);
