@@ -1,0 +1,113 @@
+{
+  "goal": "speed-test-isolation",
+  "outcomes": [
+    "A suite run measures each scenario in its own process. `econ bench <suite>` starts one child per scenario, one after another and never two at once, and puts their results together in the scenarios' order. The JSON keeps its schema; anything added is additive and documented. A run of one scenario may stay in the process it was started in.",
+    "It means the same. `--only`, `--record`, `--against`, the baselines' comparison, the exit codes and the text output behave as before, shown by the existing tests without weakening one. A mod's scenario handed in by code that has no program of its own to start still runs, in-process, and the report says which way it was measured.",
+    "A child that dies is one failed scenario. Its name and what it printed are in the report, the rest still run, and the exit code says a scenario failed. A stuck child is stopped at a time limit with everything it started, and a parent that is stopped leaves no child behind (tested on Windows).",
+    "It is shown to help. An alternating comparison on the owner's PC of at least three scenarios that read differently in the suite today, alone against in the suite, before and after, is in progress.md; the time a whole suite takes before and after is beside it.",
+    "Old baselines are kept, and the misfits listed. `docs/status/follow-ups.md` item 38 expects the baselines to need recording again, and the owner has not been asked that yet: no existing baseline is recorded again here. Every scenario whose numbers no longer fit its baseline, slower or faster, is listed with both numbers in questions.md as one question for the owner, with a recommendation. How a baseline says which way it was measured is decided here.",
+    "Gates and handoff: checks green, final review passed, `benchmarks/README.md` and the follow-up line updated, summary written."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Read one scenario's whole report back out of a child pass",
+      "acceptance": [
+        "progress.md holds a decision record for how a child is started: the same launch econ itself was started with (econ.exe against dotnet econ.dll) against one fixed launch, with the measured difference between the two that benchmarks/README.md records as the evidence.",
+        "A pass of one scenario in a child answers that scenario's whole report: every field the child printed comes back equal, its last tick's own JSON, its counts, its systems, its baseline and what it was judged by among them.",
+        "A child that exits with neither 0 nor 1, prints no report on standard output, prints something that is not one, or reports a scenario other than the one it was asked for is answered as one failed scenario naming the scenario and carrying what the child printed on both streams.",
+        "A build with no econ.dll beside it (a single-file or ahead-of-time publish) is told apart before anything is measured, so such a build can fall back to measuring in the process it was started in."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Measure a suite one scenario per child, in the suite's order",
+      "acceptance": [
+        "`econ bench <suite>` starts one child per scenario of the suite, one after another and never two at once, and reports the scenarios in the suite's own order.",
+        "The passed and failed counts, the exit codes and the text report read as they did: each scenario's lines are written as its child comes back, and `--json` still prints exactly one object and nothing else on standard output.",
+        "A run that selects exactly one scenario measures it in the process it was started in, so a child never starts a child of its own.",
+        "A scenario handed in by code with no program of its own to start is measured in the process it was started in, and every existing bench test stays green without being weakened."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Give each child the run's own options, and settle what a comparison does",
+      "acceptance": [
+        "`--baselines`, `--pictures`, `--hitch-over`, `--nightly`, `--frames-in-flight`, `--trace-fences` and `--record` reach every child, the baseline file as the absolute path the parent resolved, and a recording run writes the rows it wrote before.",
+        "A child measures one scene of `presentation-acceptance` without that suite's every-scene rule refusing it, while a run of the suite started with a short `--only` is still refused as it is today.",
+        "What `econ bench --against` does about isolation is decided, recorded in progress.md and logged in questions.md as an assumption, including what it means against a base build older than this change; the existing comparison tests stay green."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Say which way each scenario was measured, in the report and in a baseline",
+      "acceptance": [
+        "progress.md and a questions.md assumption hold the decision for how a baseline says which way it was measured: the plain identity for a pass measured in a child, so the committed rows keep their meaning, against marking every row.",
+        "Each scenario of the report says which way it was measured, additively and documented in the JSON and in the text report.",
+        "A pass measured in the process it was started in is stored and looked up under an identity of its own, so it is never read against, nor recorded over, a row measured in a child.",
+        "No committed baseline row is rewritten by this task, and a row with no mark is what a pass measured in a child is read against."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Judge a scenario's limit on another scenario across two processes",
+      "acceptance": [
+        "progress.md holds the decision for how a limit that names another scenario is read when the two are measured in processes of their own: handing the child what that scenario measured earlier in the pass, against measuring the pair in one child.",
+        "A scenario whose median limit names another reads the same ratio whether the pair was measured in one process or in two, and the existing parallel and added-cost tests stay green without being weakened.",
+        "A scenario whose added-cost allowance names another reads the same difference across processes as within one.",
+        "A scenario whose limit names a scenario that did not run in the pass reports no reading, as it does today."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Make a child that dies or sticks one failed scenario",
+      "acceptance": [
+        "A child that crashes, or exits with anything but 0 and 1, is one failed scenario: its name and what it printed are in the report and in the text, the scenarios after it still run, and the run exits with the code that says a scenario failed.",
+        "A child that does not come back is stopped at a time limit read off that one scenario, with everything it started, and is one failed scenario saying so (tested on Windows).",
+        "A suite of three scenarios whose middle one dies reports three scenarios, two of them measured."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Leave no child behind when the parent is stopped",
+      "acceptance": [
+        "progress.md holds the decision for how a child is tied to its parent: a Windows job object against the child watching the parent it was started by, with what each costs to reverse.",
+        "A parent stopped part-way through a suite leaves no child of its own running, tested on Windows.",
+        "Nothing econ did not start is ever stopped, shown by a test that leaves a process of its own running beside the run."
+      ],
+      "depends": ["T6"],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Measure the owner's PC before and after, and list the baselines that no longer fit",
+      "acceptance": [
+        "progress.md holds an alternating comparison on the owner's PC of at least three scenarios that read differently in the suite today, each alone and in the suite, before and after this change, with the time a whole suite takes before and after beside it.",
+        "Every scenario whose numbers no longer fit its stored baseline, slower or faster, is listed with both numbers in questions.md as one question for the owner, with a recommendation; no existing baseline is recorded again.",
+        "benchmarks/README.md says how a row is measured now and what a row of the old way means, and the follow-up 38 line says what this goal settled and what is left."
+      ],
+      "depends": ["T3", "T4", "T5", "T7"],
+      "passes": false,
+      "blocked_by": "Waiting for the quiet window on the owner's PC that the orchestrator arranges: the comparison has to be measured on an otherwise idle machine (goal.md, *How to work here*)."
+    }
+  ]
+}
