@@ -16,6 +16,15 @@
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+    <!-- The moment report a hosted game collects, with its own pack travelling beside this assembly, and the
+         CLI an agent reads the bundle back with. Both are here because a report's picture comes off a GPU
+         device, which macOS makes only on a program's main thread, and this project's entry point is where a
+         host runs on one (GameHostTests.MomentOnTheStartingThread.cs). -->
+    <ProjectReference Include="../../src/Economicon.Moments/Economicon.Moments.csproj" />
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <!-- The reader that takes the written picture apart the way the specification says it is laid out,
+         without trusting the encoder that wrote it, as every other test of a written picture reads one. -->
+    <Compile Include="../Economicon.Core.Tests/PngFile.cs" Link="PngFile.cs" />
     <Compile Include="../Economicon.UI.Tests/ThreadOfItsOwn.cs" Link="ThreadOfItsOwn.cs" />
     <!-- The engine's theme and text def types reach a load through a module with a serializer context of
          its own, as a game's host declares them; these are the ones the theme tests load packs with, linked
