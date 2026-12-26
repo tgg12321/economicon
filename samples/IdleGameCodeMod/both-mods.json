@@ -1,0 +1,41 @@
+{
+  "formatVersion": 3,
+  "name": "idle.code:both-mods",
+  "modules": [
+    { "id": "idle:game", "version": "1.0.0" },
+    { "id": "idle.code:salvage", "version": "1.0.0" }
+  ],
+  "packs": ["pack", "../IdleGame/pack", "../IdleGameMod/pack"],
+  "seed": 7,
+  "ticks": 2000,
+  "slots": 1,
+  "settings": {
+    "checkpointInterval": 100,
+    "checkInterval": 1,
+    "hitchBudgetMicroseconds": 13900,
+    "hitchLimit": 64,
+    "pageSize": 20,
+    "maximumEntities": 512,
+    "workerThreads": 2
+  },
+  "commands": [
+    { "slot": 0, "afterTick": 0, "type": "idle:switch-auto-sell", "payload": "0000000001" },
+    { "slot": 0, "afterTick": 0, "type": "idle:switch-auto-sell", "payload": "0100000001" },
+    { "slot": 0, "afterTick": 0, "type": "idle:switch-auto-sell", "payload": "0200000001" },
+    { "slot": 0, "afterTick": 100, "type": "idle:buy-workshop", "payload": "00000000" },
+    { "slot": 0, "afterTick": 200, "type": "idle:buy-workshop", "payload": "01000000" },
+    { "slot": 0, "afterTick": 400, "type": "idle:buy-upgrade", "payload": "00000000" },
+    { "slot": 0, "afterTick": 600, "type": "idle.code:take-scrap", "payload": "0a00000000000000" },
+    { "slot": 0, "afterTick": 1000, "type": "idle:buy-workshop", "payload": "02000000" },
+    { "slot": 0, "afterTick": 1500, "type": "idle.code:take-scrap", "payload": "6400000000000000" }
+  ],
+  "assertions": [
+    { "select": "idle.code:heap/0/0", "expected": 5890 },
+    { "select": "idle.code:heap/0/1", "expected": 110 },
+    { "select": "idle:kinds/1/0", "expected": 2 },
+    { "select": "idle:kinds/1/1", "expected": 576 },
+    { "select": "idle:stock/2/1", "expected": 564 },
+    { "select": "idle:sales/2/0", "expected": 564 },
+    { "select": "idle:coins/0/0", "expected": 49026 }
+  ]
+}

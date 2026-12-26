@@ -149,7 +149,7 @@ internal sealed class ReportedStateTests
     }
 
     [Test]
-    public void Take_ALineChartHoldingPoints_ReportsItsSeriesAndThePointsTheyHoldBetweenThem()
+    public void Take_ALineChartHoldingPointsItHasNotDrawnYet_ReportsItsPointsAndAnAxisOverNothing()
     {
         var chart = new LineChartWidget(Face, PixelSize);
         var series = new ChartSeries(capacity: 8, plotColumns: 8);
@@ -158,7 +158,33 @@ internal sealed class ReportedStateTests
         chart.Add(series, new Economicon.Render.Rgba(255, 255, 255, 255));
         var widget = Added(WidgetTree.LineChart, chart);
 
-        Assert.That(TheStateOf(widget), Is.EqualTo("series=1 points=2"));
+        Assert.That(
+            TheStateOf(widget),
+            Is.EqualTo("series=1 points=2 lowest=0 highest=0 labels=0"),
+            "a chart that has drawn no frame has worked out no axis to label");
+    }
+
+    /// <summary>
+    /// The axis an agent reads a chart's values against: once a frame has drawn, the value axis's own ends
+    /// and how many of its labels that frame had room for, so a chart can be read without a window
+    /// (.claude/rules/visibility.md, <i>screens are data</i>).
+    /// </summary>
+    [Test]
+    public void Take_ALineChartAFrameHasDrawn_ReportsTheEndsOfItsValueAxisAndTheLabelsItKept()
+    {
+        var chart = new LineChartWidget(Face, PixelSize);
+        var series = new ChartSeries(capacity: 8, plotColumns: 8);
+        series.Append(tick: 1, value: 2);
+        series.Append(tick: 2, value: 4);
+        chart.Add(series, new Economicon.Render.Rgba(255, 255, 255, 255));
+        var widget = Added(WidgetTree.LineChart, chart);
+
+        WriteAFrameAndCopyIt();
+
+        Assert.That(
+            TheStateOf(widget),
+            Is.EqualTo("series=1 points=2 lowest=2 highest=4 labels=8"),
+            "the ends of the value axis the frame drew, and the labels it had room for");
     }
 
     [Test]
@@ -279,6 +305,20 @@ internal sealed class ReportedStateTests
     private string TheStateOf(int widget)
     {
         return Fields.Of(_copy, widget);
+    }
+
+    // One frame drawn and copied again, for the kinds whose state is what the last frame of them came to.
+    private void WriteAFrameAndCopyIt()
+    {
+        var list = new UiDrawList(
+            new DrawQuad[256],
+            new DrawGlyphRun[64],
+            new LaidOutGlyph[4096],
+            new DrawPolyline[8],
+            new System.Numerics.Vector2[1024]);
+        list.StartFrame(new LaidOutRect(0, 0, Screen, Screen));
+        _tree.WriteDrawList(list);
+        _copy.Take(_tree, Frame);
     }
 
     // A kind that reports one field per row of something instead of per widget, which is what the boundary on

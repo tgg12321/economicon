@@ -169,7 +169,7 @@ internal sealed class PresentationReloadOverTheScene : IDisposable
     }
 
     // A read runs on a thread of its own: the thread that draws may read no file, and a pass of the sample's
-    // loading thread is for the glyphs a frame is waiting on (SceneLoadingThread).
+    // loading thread is for the glyphs a frame is waiting on (GlyphWorkThread).
     private static void OnAThreadOfItsOwn(Action read) =>
         new Thread(() => read())
         {

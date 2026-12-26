@@ -169,11 +169,32 @@ public class DefResolvingFuzzTests
         var beside = Path.Combine(AppContext.BaseDirectory, "samplepacks");
         foreach (var folder in Directory.EnumerateDirectories(beside).Order(StringComparer.Ordinal))
         {
-            sources.Add(Path.Combine(folder, "pack"));
+            var pack = Path.Combine(folder, "pack");
+            if (IsAPackOfFilesAlone(pack))
+            {
+                sources.Add(pack);
+            }
         }
 
         Assert.That(sources, Has.Count.GreaterThan(1), $"no sample pack of files alone was copied to '{beside}'");
         return [.. sources];
+    }
+
+    /// <summary>
+    /// Whether the folder is a pack of files alone, which is a pack this test may garble a file of. A pack
+    /// whose manifest names assemblies is laid out by a build: what is committed names files it does not hold
+    /// until that build has run, so it is no loadable pack as it stands
+    /// (<c>CommittedPackTests.IsNotLaidOutByABuild</c>) and garbling a def file of it would measure the fault
+    /// the missing assembly already is. A folder with no manifest in it holds no pack either: a pack
+    /// committed without one is a fault the content tool reports and this file does not. Reading the bytes
+    /// alone is what makes the question answerable here, because it cannot fault on the files a pack is
+    /// missing.
+    /// </summary>
+    private static bool IsAPackOfFilesAlone(string pack)
+    {
+        var manifest = Path.Combine(pack, PackManifest.FileName);
+        return File.Exists(manifest)
+            && PackManifest.Read(pack, File.ReadAllBytes(manifest)) is not { Manifest.Assemblies.Length: > 0 };
     }
 
     [Test]

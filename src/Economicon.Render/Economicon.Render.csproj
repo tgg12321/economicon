@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The renderer of the Economicon engine: the GPU device, sprites and textures a mod draws its own pictures through.</Description>
     <RootNamespace>Economicon.Render</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

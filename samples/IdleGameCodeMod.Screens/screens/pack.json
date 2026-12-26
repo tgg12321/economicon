@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The screen this mod adds, its wording and the button it puts on one of the game's own screens. A pack of
+// its own, and not part of the pack that carries the mod's code, because a load that runs the simulation
+// alone registers the simulation's def types only and would report every def here as being of an unknown
+// type (samples/IdleGameMod/screens/pack.json says the same of the data mod's two packs). The code the
+// screen is bound to rides in the other pack, which is the one a build lays out.
+{
+  "id": "idle.code.screens",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["idle.screens", "idle.code"],
+  "carriesCode": false
+}

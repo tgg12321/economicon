@@ -61,10 +61,13 @@ internal sealed partial class TextFieldType
         WidgetDef written, WidgetBinding binding, IFontFace face, int pixelSize)
     {
         ArgumentNullException.ThrowIfNull(written);
+        var on = written.TurnedOff is not { Truth: true };
         return ReadsANumber
-            ? new NumberFieldWidget(face, pixelSize, TheRange(written))
-            : new TextFieldWidget(face, pixelSize);
+            ? new NumberFieldWidget(face, pixelSize, TheRange(written)) { Enabled = on }
+            : new TextFieldWidget(face, pixelSize) { Enabled = on };
     }
+
+    protected internal override bool CanBeTurnedOff => true;
 
     // Which of the two kinds this instance was registered as, which is the only thing that differs between
     // them: a number field is a text field whose state reads its text as a number.

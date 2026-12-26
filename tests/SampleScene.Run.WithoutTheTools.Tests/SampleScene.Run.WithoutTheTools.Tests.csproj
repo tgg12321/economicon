@@ -17,6 +17,10 @@
     <Compile Include="../../samples/SampleScene.Run/*.cs"
              Exclude="../../samples/SampleScene.Run/Program.cs;../../samples/SampleScene.Run/DevelopmentToolsOverTheScene.cs;../../samples/SampleScene.Run/PresentationReloadOverTheScene.cs;../../samples/SampleScene.Run/ToolsDefs.cs;../../samples/SampleScene.Run/ToolsDefsModule.cs"
              LinkBase="SampleScene.Run" />
+    <!-- The clock and the glyph thread both samples link rather than share as an assembly, which the
+         sample's own project links from the same place. -->
+    <Compile Include="../../samples/Shared/CaptureClock.cs" Link="CaptureClock.cs" />
+    <Compile Include="../../samples/Shared/GlyphWorkThread.cs" Link="GlyphWorkThread.cs" />
     <!-- The control wiring the sample compiles into itself, for the same reason it does. -->
     <Compile Include="../../src/DrivenHost/AskedArguments.cs" Link="AskedArguments.cs" />
     <Compile Include="../../src/DrivenHost/DrivenTicks.cs" Link="DrivenTicks.cs" />

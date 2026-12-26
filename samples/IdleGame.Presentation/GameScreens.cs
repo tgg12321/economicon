@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Text;
 using Economicon.Core;
@@ -22,9 +23,6 @@ namespace IdleGame.Presentation;
 /// </remarks>
 public sealed class GameScreens : IDisposable
 {
-    /// <summary>The code of the language the screens are worded in.</summary>
-    public const string Language = "en";
-
     /// <summary>The size the screens' text is laid out at, in logical pixels.</summary>
     public const int PixelSize = 14;
 
@@ -55,6 +53,10 @@ public sealed class GameScreens : IDisposable
     private readonly ViewModelType _view = ViewModelType.Of<GameReadings>(View);
     private readonly WidgetTree _tree = new();
 
+    // The screens the run's packs brought, by the view model each registered. Empty for a run with no pack
+    // of its own loaded, which is every run of the game alone.
+    private readonly ImmutableArray<ScreensOfAPack> _fromThePacks;
+
     private readonly UiDrawList _list = new(
         new DrawQuad[MostQuads],
         new DrawGlyphRun[MostGlyphRuns],
@@ -67,7 +69,10 @@ public sealed class GameScreens : IDisposable
     // connection stands for every screen the game opens.
     private ScreenInput? _input;
 
-    private BoundValues<GameReadings>? _bound;
+    // What the widgets on view are bound through, or null before a screen was shown. The game's own screens
+    // are bound to the game's readings and a pack's to that pack's own view model, so this is the handle
+    // with the view model's type erased: refreshing, rewording and clicking go the same way for both.
+    private ScreenBindings? _bindings;
     private TextDrawer? _text;
     private UiDrawer? _drawer;
     private PresentationSet? _drawnWith;
@@ -82,16 +87,25 @@ public sealed class GameScreens : IDisposable
     private int _clicked = WidgetTree.NoWidget;
 
     /// <summary>
-    /// Shows the screens of <paramref name="readings"/> out of <paramref name="look"/>. Nothing is on screen
-    /// until <see cref="Show"/> names one.
+    /// Shows the screens of <paramref name="readings"/> out of <paramref name="look"/>, and the screens
+    /// <paramref name="fromThePacks"/> says the run's packs brought. Nothing is on screen until
+    /// <see cref="Show"/> names one.
     /// </summary>
-    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    public GameScreens(ScreenLook look, GameReadings readings)
+    /// <param name="look">Everything the screens are read, styled, worded and drawn from.</param>
+    /// <param name="readings">What the game's own screens show and what their buttons give.</param>
+    /// <param name="fromThePacks">
+    /// The view model each loaded pack registered and new bindings of it, for a screen of that pack's own
+    /// layout. Left out by a run with no pack of its own loaded.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="look"/> or <paramref name="readings"/> is null.</exception>
+    public GameScreens(
+        ScreenLook look, GameReadings readings, ImmutableArray<ScreensOfAPack> fromThePacks = default)
     {
         ArgumentNullException.ThrowIfNull(look);
         ArgumentNullException.ThrowIfNull(readings);
         _look = look;
         _readings = readings;
+        _fromThePacks = fromThePacks.IsDefault ? [] : fromThePacks;
     }
 
     /// <summary>The ID the game registers its view model under, which both layouts name as their view.</summary>
@@ -187,27 +201,79 @@ public sealed class GameScreens : IDisposable
     /// <exception cref="ArgumentException">No load published a screen of that ID.</exception>
     public void Show(NamespacedId screen)
     {
-        var bound = new BoundValues<GameReadings>(_readings);
-        _look.Screens.Open(
-            _tree,
-            screen,
-            _look.Face,
-            PixelSize,
-            ScreenBindings.Of(
-                _view,
-                bound,
-                text: _readings.Text,
-                rows: _readings.Rows,
-                gives: _readings.Give,
-                whole: _readings.Whole,
-                point: _readings.FixedPoint,
-                texts: _look.Texts));
-        FillTheWordingsOfTheScreen(bound, _tree, _readings);
-        _bound = bound;
+        // A screen of a pack's own is bound to that pack's view model and filled by that pack's own code, so
+        // the game builds no bindings of its readings for it and fills none of its wordings: all it does is
+        // open the layout the pack declared with what the pack handed it.
+        if (this.WhatAPackBindsTheScreenThrough(screen) is { } brought)
+        {
+            _look.Screens.Open(_tree, screen, _look.Face, PixelSize, brought);
+            _bindings = brought;
+            this.ScreenIsNew();
+            return;
+        }
 
-        // The widgets are new, so the look in use has reached none of them and none of them has a place yet:
-        // the next frame styles, words and lays out the whole screen rather than leaving it in the plain
-        // style every widget opens in.
+        var bound = new BoundValues<GameReadings>(_readings);
+        var bindings = ScreenBindings.Of(
+            _view,
+            bound,
+            text: _readings.Text,
+            rows: _readings.Rows,
+            gives: _readings.Give,
+            whole: _readings.Whole,
+            point: _readings.FixedPoint,
+            texts: _look.Texts);
+        _look.Screens.Open(_tree, screen, _look.Face, PixelSize, bindings);
+        FillTheWordingsOfTheScreen(bound, _tree, _readings);
+        _bindings = bindings;
+        this.ScreenIsNew();
+    }
+
+    // Which pack's bindings a screen is opened with, or null for a screen of the game's own view model and
+    // for one that names no view model at all. The view a screen names is the pack's word for it, read off
+    // the load rather than guessed from the screen's ID, so a pack that adds a screen to the game's own view
+    // model is still the game's to bind.
+    private ScreenBindings? WhatAPackBindsTheScreenThrough(NamespacedId screen)
+    {
+        if (TheViewNamedBy(_look.Screens, screen) is not { } view || view == View)
+        {
+            return null;
+        }
+
+        foreach (var brought in _fromThePacks)
+        {
+            if (brought.View == view)
+            {
+                return brought.Bindings();
+            }
+        }
+
+        throw new ArgumentException(
+            $"Screen '{screen}' reads view model '{view}', and no pack of this run brought screens of it. "
+            + $"The packs brought {(_fromThePacks.Length == 0 ? "none" : TheViewsBrought(_fromThePacks))}.",
+            nameof(screen));
+    }
+
+    private static NamespacedId? TheViewNamedBy(ScreenLibrary screens, NamespacedId screen)
+    {
+        foreach (var published in screens.Screens)
+        {
+            if (published.Id == screen)
+            {
+                return published.View;
+            }
+        }
+
+        return null;
+    }
+
+    private static string TheViewsBrought(ImmutableArray<ScreensOfAPack> fromThePacks) =>
+        string.Join(", ", fromThePacks.Select(brought => brought.View.ToString()));
+
+    // The widgets are new, so the look in use has reached none of them and none of them has a place yet: the
+    // next frame styles, words and lays out the whole screen rather than leaving it in the plain style every
+    // widget opens in.
+    private void ScreenIsNew()
+    {
         _drawnWith = null;
         _laidOut = false;
     }
@@ -402,7 +468,7 @@ public sealed class GameScreens : IDisposable
     private void WhatAPressOnItAsksFor(int widget)
     {
         this.TakeWhatTheScreenPicked();
-        _bound!.Clicked(_tree, widget);
+        _bindings!.Clicked(_tree, widget);
         if (_tree.ScreenOpenedBy(widget) is { } screen)
         {
             this.Show(screen);
@@ -538,9 +604,9 @@ public sealed class GameScreens : IDisposable
         _text.StartFrame();
         this.TakeWhatWasTypedIn();
         var changed = this.TookANewLook();
-        if (_bound is { } bound && _readings.ShownTick > GameReadings.NothingPublished)
+        if (_bindings is { } bindings && _readings.ShownTick > GameReadings.NothingPublished)
         {
-            changed += bound.Refresh(_readings.ShownTick);
+            changed += bindings.Refresh(_readings.ShownTick);
         }
 
         // The player's own scale multiplies the display's, so a screen laid out here is the size the player
@@ -580,7 +646,7 @@ public sealed class GameScreens : IDisposable
 
         _drawnWith = set;
         _tree.Restyle(set.Theme);
-        var reworded = _bound?.Reword() ?? 0;
+        var reworded = _bindings?.Reword() ?? 0;
 
         // One font for the whole screen: a draw list is drawn from one font's pages, and every style of this
         // theme names the same font. It is read from the style of the screen's own panel, which is the one

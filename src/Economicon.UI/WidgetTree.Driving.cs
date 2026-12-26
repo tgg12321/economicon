@@ -38,6 +38,33 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
+    /// Rests the pointer on the widget <paramref name="id"/> names, with no button down and no wheel turned:
+    /// the pointer is put where a click by ID would put it, so the widget's own answer to being pointed at -
+    /// a chart filling its note with the reading under the pointer, a tooltip counting out its delay - is the
+    /// answer a player's pointer gets, and it shows in the tree read next. Call it again at a later time to
+    /// let the pointer rest: what a note's delay is measured against is the time between two frames of it
+    /// (<see cref="MillisecondsHovered"/>).
+    /// </summary>
+    /// <param name="id">The widget to point at, as <see cref="IdOf"/> writes it.</param>
+    /// <param name="atMilliseconds">When this frame is, on the clock the screen's frames are timed by.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">This screen has not been laid out.</exception>
+    public InputRefusal PointAt(string id, long atMilliseconds)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ThrowIfThereAreNoPixelsYet();
+
+        var refusal = WhyThePointerCannotReach(WidgetOf(id), out var x, out var y);
+        if (refusal != InputRefusal.None)
+        {
+            return refusal;
+        }
+
+        ReportPointer(new PointerFrame(x, y) { AtMilliseconds = atMilliseconds });
+        return InputRefusal.None;
+    }
+
+    /// <summary>
     /// Gives the keyboard to the widget <paramref name="id"/> names, as <see cref="Focus(int)"/> does, and
     /// refuses a widget the keyboard cannot reach rather than throwing: an agent driving a screen it cannot
     /// see is told which reason it was.
@@ -123,17 +150,18 @@ public sealed partial class WidgetTree
     }
 
     /// <summary>
-    /// Sorts the widget <paramref name="id"/> names by one of its columns, by clicking that column's header:
-    /// the press goes through the pointer, so the table sorts itself exactly as it does under a player's
-    /// click, and a second call on the same column turns the order round. The new column, direction and row
-    /// order are in the tree read after this one.
+    /// Presses one of the headers the widget <paramref name="id"/> names shows along its top, by clicking the
+    /// middle of that header: the press goes through the pointer, so the widget answers it exactly as it does
+    /// under a player's click. What the press means is the widget's own - a table sorts by that column and a
+    /// second call on the same one turns the order round, a tabs widget chooses that tab - and the answer is
+    /// in the tree read after this one.
     /// </summary>
-    /// <param name="id">The widget to sort, as <see cref="IdOf"/> writes it.</param>
-    /// <param name="column">The column to sort by, below what the widget's kind says can be sorted.</param>
+    /// <param name="id">The widget whose header to press, as <see cref="IdOf"/> writes it.</param>
+    /// <param name="column">The header to press, below what the widget's kind says it shows.</param>
     /// <param name="atMilliseconds">When this frame is, on the clock the screen's frames are timed by.</param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// The widget shows no such column, which names the widget and how many columns it does show.
+    /// The widget shows no such header, which names the widget and how many it does show.
     /// </exception>
     /// <exception cref="InvalidOperationException">This screen has not been laid out.</exception>
     public InputRefusal SortBy(string id, int column, long atMilliseconds)
@@ -261,8 +289,8 @@ public sealed partial class WidgetTree
         throw new ArgumentOutOfRangeException(
             nameof(column),
             column,
-            $"Widget '{id}' shows {columns} columns a click can sort, so it cannot be sorted by column "
-            + $"{column}.");
+            $"Widget '{id}' shows {columns} headers a press can reach, so its header {column} cannot be "
+            + "pressed.");
     }
 
     // Why a pointer put on this widget would not be a click of its own, and where on it the pointer goes when

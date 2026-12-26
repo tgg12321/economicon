@@ -115,6 +115,16 @@ internal sealed class TabsType() : WidgetType(WidgetTree.Tabs)
     protected internal override void Clicked(WidgetTree tree, int widget, PointerFrame frame) =>
         tree.StateOf<TabsWidget>(widget).ChooseTheHeaderAt(tree, frame.XInPixels, frame.YInPixels);
 
+    // A tab is chosen by pressing its header, which is the same input a table's column header takes
+    // (WidgetTree.SortBy): a press by index lands on the middle of the header and the widget's own Clicked
+    // above answers it. Without these two a screen's tabs could be reached only by a pointer at coordinates,
+    // which an agent driving a screen it cannot see has none of (work/m5-sample-screen/progress.md, T2).
+    protected internal override int SortableColumns(WidgetTree tree, int widget) =>
+        tree.StateOf<TabsWidget>(widget).TabCount;
+
+    protected internal override LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) =>
+        tree.StateOf<TabsWidget>(widget).HeaderOf(column);
+
     protected internal override bool Navigate(WidgetTree tree, int widget, NavigationAction action) =>
         tree.StateOf<TabsWidget>(widget).Navigate(action);
 

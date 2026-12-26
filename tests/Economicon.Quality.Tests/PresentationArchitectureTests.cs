@@ -32,6 +32,10 @@ public class PresentationArchitectureTests
     // game's (work/m7-idle-game/progress.md, T1) are held to them too: the reader's side a game writes and the
     // program that composes it are the shape a real game ships in, so what the engine forbids itself is
     // forbidden there as well.
+    // testmods/TestMod.BadScreens and testmods/TestMod.ScreensThrow are deliberately not here. They are
+    // presentation assemblies, but they exist only to be refused by the loader, and the rules below read an
+    // assembly the test project loaded by name: referencing them would put them in the default context,
+    // which is the very thing Economicon.Mods.Tests keeps every stand-in mod out of.
     private static readonly string[] PresentationProjects =
     [
         "src/Economicon.Platform",
@@ -45,6 +49,8 @@ public class PresentationArchitectureTests
         "samples/SampleScene.Run",
         "samples/IdleGame.Presentation",
         "samples/IdleGame.Run",
+        "samples/SampleScreen.Presentation",
+        "samples/SampleScreen.Run",
     ];
 
     // The presentation assemblies that read a def type of their own out of a pack and so carry a reader a
@@ -54,9 +60,22 @@ public class PresentationArchitectureTests
     // metadata the mod's own assembly carries, or the engine would have to name it. And this assembly, read
     // by the test that proves what that exemption is.
     private static readonly string[] AssembliesThatReadADefTypeOfTheirOwn =
-        ["SampleScene.Run", "IdleGame.Run", "TestMod.Presentation"];
+        ["SampleScene.Run", "IdleGame.Run", "SampleScreen.Run", "TestMod.Presentation"];
 
     private const string ThisAssembly = "Economicon.Quality.Tests";
+
+    // The projects that carry the renderer and the window system behind it, which the sample screen's own
+    // interface code reaches neither of. One name a line: the guard scan reads a bracket followed by the
+    // word Platform as a test marked for one operating system, which on one line this would be.
+    private static readonly string[] TheRendererProjects =
+    [
+        "Economicon.Render",
+        "Economicon.Platform",
+    ];
+
+    // What a project file writes to stop a reference arriving through another project, read back as the one
+    // setting it is: a list, because a project file may write a property more than once.
+    private static readonly string[] TrueAlone = ["true"];
 
     // The in-game development tools, named here because the rule below is about what may reach them.
     private const string TheDevelopmentTools = "Economicon.DevTools";
@@ -134,7 +153,7 @@ public class PresentationArchitectureTests
                 "Economicon.Authority", "Economicon.Content", "Economicon.Core", "Economicon.CrashSmoke",
                 "Economicon.FloatMath", "Economicon.HotReload", "Economicon.Persistence",
                 "Economicon.Reports", "Economicon.Session", "Economicon.Sim", "Economicon.Testing",
-                "IdleGame", "SampleBasePack",
+                "IdleGame", "IdleGameCodeMod", "SampleBasePack", "SampleScreenPack",
                 "TestMod", "TestMod.Authority", "TestMod.BadDeclaration", "TestMod.LateLibrary",
                 "TestMod.NeedsLibrary", "TestMod.NeedsWithdrawn", "TestMod.NoDeclaration",
                 "TestMod.Rebuilt.One", "TestMod.Rebuilt.Two", "TestMod.Shelf", "TestMod.Throws",
@@ -202,6 +221,45 @@ public class PresentationArchitectureTests
             .Select(project => project.Attribute("Path")!.Value.Split('/')[0]);
 
         Assert.That(solution.Distinct(StringComparer.Ordinal), Is.SubsetOf(ProjectFolders));
+    }
+
+    /// <summary>
+    /// The sample screen's own interface code draws through the engine's and never through a renderer of its
+    /// own (work/m5-sample-screen/goal.md, <i>Only engine UI</i>): it names no renderer project and takes
+    /// none through another either, which is what the property below settles. A game's own screens are
+    /// written this way, so a renderer call there does not compile
+    /// (<see cref="SampleScreenRendererBuildTests"/>).
+    /// </summary>
+    [Test]
+    public void TheSampleScreensInterfaceCode_NamesNoRendererProject_AndTakesNoneThroughAnother()
+    {
+        var project = Path.Combine(
+            Worktree.Root, "samples/SampleScreen.Presentation/SampleScreen.Presentation.csproj");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ProjectReferences.DirectlyFrom(project),
+                Has.None.AnyOf(TheRendererProjects),
+                "the sample screen's interface code names a renderer project of its own");
+            Assert.That(
+                XDocument.Load(project).Descendants("DisableTransitiveProjectReferences").Select(set => set.Value),
+                Is.EqualTo(TrueAlone),
+                "a renderer reached through Economicon.UI would compile there");
+        });
+    }
+
+    /// <summary>
+    /// And the program that composes the host keeps its renderer reference: the draw list the screen writes
+    /// is given to the renderer there, so the split above is a split and not a screen nothing draws.
+    /// </summary>
+    [Test]
+    public void TheSampleScreensProgram_KeepsItsRendererReference()
+    {
+        var reached = ProjectReferences.DirectlyFrom(
+            Path.Combine(Worktree.Root, "samples/SampleScreen.Run/SampleScreen.Run.csproj"));
+
+        Assert.That(reached, Contains.Item("Economicon.Render"));
     }
 
     /// <summary>
@@ -344,8 +402,13 @@ public class PresentationArchitectureTests
                 Path.Combine(Worktree.Root, folder), "*.csproj", SearchOption.AllDirectories))
             .Select(project => Path.GetRelativePath(Worktree.Root, project).Replace('\\', '/'))
             .Where(project => !project.Split('/').Any(folder => folder is "bin" or "obj"))
+            // Tier P is the mod kit's word for presentation: a mod says which of the three tiers it is, and
+            // the sim never ticks that one, so a project naming it is held to the presentation rules above
+            // and not to these. The engine's own presentation projects name no tier at all
+            // (quality/Economicon.props), so this excludes nothing of ours.
             .Where(project => XDocument.Load(Path.Combine(Worktree.Root, project))
-                .Descendants("EconomiconSimTier").Any());
+                .Descendants("EconomiconSimTier")
+                .Any(tier => !string.Equals(tier.Value, "P", StringComparison.Ordinal)));
 
         return simulation
             .Concat(HeadlessProjects.Select(project => $"src/{project}/{project}.csproj"))

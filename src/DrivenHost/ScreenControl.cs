@@ -32,6 +32,9 @@ internal static class ScreenControl
     /// <summary>Gives the keyboard to one widget by ID.</summary>
     public const string Focus = "ui:focus";
 
+    /// <summary>Fires one navigation action, which is what a key of the keyboard does to a screen.</summary>
+    public const string Navigate = "ui:navigate";
+
     /// <summary>Types text into one widget by ID.</summary>
     public const string Type = "ui:type";
 
@@ -86,6 +89,7 @@ internal static class ScreenControl
                 clickTheWidget(screen, asked.Widget, at))),
             (Focus, Driving(openScreen, drawAFrame, Focus, static (asked, screen, _) =>
                 screen.Focus(asked.Widget))),
+            (Navigate, Navigating(openScreen, drawAFrame)),
             (Type, Driving(openScreen, drawAFrame, Type, static (asked, screen, _) =>
                 screen.TypeInto(asked.Widget, asked.Text))),
             (Scroll, Driving(openScreen, drawAFrame, Scroll, static (asked, screen, at) =>
@@ -115,6 +119,45 @@ internal static class ScreenControl
                 result.WriteEndObject();
             };
     }
+
+    // A navigation action is the one input that names no widget: the keyboard goes wherever the focus is, so
+    // what a client asks for is the action and what it is told is which widget answered. An answer of its own
+    // shape and not Driving's, because nothing was refused by name: an action nothing answered still reached
+    // the screen, and the screen simply had nothing to do with it.
+    private static ControlMethod Navigating(Func<ScreenReads?> openScreen, Action drawAFrame) =>
+        (in ControlRequest request, Utf8JsonWriter result) =>
+        {
+            var asked = ScreenArguments.Of(request, Navigate);
+            var action = asked.Action;
+            var reads = ScreenThatIsOpen(openScreen, Navigate);
+            string? answeredBy = null;
+            var answer = OffTheFrameThread(
+                () => reads.Drive(screen =>
+                {
+                    var answered = screen.Navigate(action);
+
+                    // Read on the frame thread, where the screen stands still: the widget that answered is an
+                    // index into that frame's tree and means nothing once the next frame has run.
+                    answeredBy = answered == WidgetTree.NoWidget ? null : screen.IdOf(answered);
+                    return InputRefusal.None;
+                }),
+                drawAFrame,
+                Navigate);
+
+            result.WriteStartObject();
+            result.WriteString("action", asked.NamedAction);
+            if (answeredBy is { } widget)
+            {
+                result.WriteString("widget", widget);
+            }
+            else
+            {
+                result.WriteNull("widget");
+            }
+
+            result.WriteNumber("frame", answer.Frame);
+            result.WriteEndObject();
+        };
 
     /// <summary>
     /// What a refusal is called in an answer: the reason's own name with its first letter lowered, as every

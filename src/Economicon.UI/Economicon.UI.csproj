@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <Description>The interface of the Economicon engine: widgets, layout, themes, fonts and the bindings a screen written in a content pack is built with.</Description>
     <RootNamespace>Economicon.UI</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

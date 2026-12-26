@@ -14,15 +14,24 @@ public sealed partial class WidgetTree
     private const int QuadsOfABackdrop = 1;
 
     /// <summary>
+    /// How many rows the last draw list written from this screen holds, added up over every widget whose
+    /// content is rows: the rows the last layout laid out and no others, however many the sources hold. A
+    /// screen that stood still lays no row out again (<see cref="RowsLaidOut"/>) and still draws these.
+    /// </summary>
+    public int RowsDrawn { get; private set; }
+
+    /// <summary>
     /// Writes this screen into a frame of a draw list: every widget whose kind draws and every container
     /// whose style names a backdrop, in the order the widgets were added, each under the clip of the scroll
-    /// containers above it, so a child is drawn over its parent. Every colour and size comes from the style the theme in use resolved for each widget's
+    /// containers above it, so a child is drawn over its parent. Every colour and size comes from the style
+    /// the theme in use resolved for each widget's
     /// kind and class; no kind holds one, and nothing is passed in per frame.
     /// </summary>
     public void WriteDrawList(UiDrawList list)
     {
         ArgumentNullException.ThrowIfNull(list);
         ThrowIfWaitingToBeBound();
+        RowsDrawn = 0;
         // Asked once a frame and not once a container: a theme that names no backdrop leaves every container
         // of the screen drawing nothing, and reading each one's style to find that out costs a screen of
         // containers half as much again as the whole descent (work/panel-look/progress.md, T5).
@@ -47,6 +56,7 @@ public sealed partial class WidgetTree
             {
                 list.ClipTo(clip);
                 type.WriteDrawList(this, widget, list);
+                RowsDrawn += type.RowsOf(this, widget).LaidOut;
             }
 
             waiting = WithTheChildrenOf(widget, waiting, ClipForTheChildrenOf(widget, clip));
@@ -135,6 +145,7 @@ public sealed partial class WidgetTree
             {
                 list.ClipTo(_widgets[Root].Rectangle);
                 type.WriteDrawList(this, widget, list);
+                RowsDrawn += type.RowsOf(this, widget).LaidOut;
             }
         }
     }

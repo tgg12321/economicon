@@ -176,6 +176,10 @@ jobs:
         if: ${{ matrix.captures && !cancelled() }}
         shell: pwsh
         run: dotnet build samples/SampleScene.Run -c Release --nologo
+      - name: Build the sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        shell: pwsh
+        run: dotnet build samples/SampleScreen.Run -c Release --nologo
       # One step per variant, each run whatever the step before it did: the two pictures are what the two
       # comparisons need, and a base capture that fails must not take the modded one with it. The helper
       # stops a sample that hangs after five minutes; the step bound ends a run that never got that far.
@@ -243,6 +247,23 @@ jobs:
           -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
           -Variant modded -Into "$env:RUNNER_TEMP/sample-control"
           -RunFolder "$env:RUNNER_TEMP/sample-control-runs/modded"
+      # The sample screen's own program, served the same way and driven by the same client
+      # (.github/sample-screen-control.ps1): a client holds it at a tick, drives the five inputs the goal
+      # names - a click on a button, a click on a table header, Tab, an arrow key and typed text - reading the
+      # tree after each and holding the frame it came from against the frame the input's answer named, then
+      # lets the run go and drives all five again (work/m5-sample-screen/goal.md, "Input on the next frame").
+      # Run whatever the steps before it did, so a platform where injected input is broken is a red step and
+      # never a quiet skip, and out of a run folder of its own.
+      - name: Drive the sample screen's five inputs over the control API
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-control.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Econ dotnet -EconAssembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Into "$env:RUNNER_TEMP/screen-control"
+          -RunFolder "$env:RUNNER_TEMP/screen-control-runs/inputs"
       # A data mod's layout file saved over while that same sample runs, with the engine's development tools
       # open and its packs read out of a copy of them (.github/sample-reload.ps1): the heading the mod patches
       # is read over the control API before and after each save, a mistake saved into the file has to be
@@ -333,6 +354,149 @@ jobs:
           path: |
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-control-modded.*
             ${{ runner.temp }}/sample-control/sample-${{ matrix.trail }}-controlview-modded.*
+          if-no-files-found: error
+      # Everything the driven run of the sample screen left: every tree the client read, every request with
+      # the reply it got, the report the run printed and both streams. Uploaded after a failed run too, which
+      # is when an input that did not land is read out of the trees beside it.
+      - name: Upload the driven sample screen run
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-control
+          path: ${{ runner.temp }}/screen-control/screen-${{ matrix.trail }}-control.*
+          if-no-files-found: error
+      # The sample screen at each of the goal's cases, drawn at the one recorded specification each reference
+      # picture is taken at (.github/sample-screen-capture.ps1), on the machines whose references are
+      # committed. One step per case, each run whatever the step before it did: the five pictures are what
+      # the five comparisons need, and one case failing must not take the others with it. The helper
+      # stops a sample that hangs after ten minutes; the step bound ends a run that never got that far.
+      - name: Capture the full HD sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case fullhd -Into "$env:RUNNER_TEMP/screen-captures"
+      - name: Capture the quad HD sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case quadhd -Into "$env:RUNNER_TEMP/screen-captures"
+      - name: Capture the ultra HD sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case ultrahd -Into "$env:RUNNER_TEMP/screen-captures"
+      - name: Capture the player-scaled sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case playerscaled -Into "$env:RUNNER_TEMP/screen-captures"
+      # The same screen with the sample's data mod loaded over its base pack: the mod's colours, its font,
+      # the widget it moved and the widgets it added are all in this picture and in none of the others, so
+      # this comparison is the one a change to the mod turns red.
+      - name: Capture the modded sample screen
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-capture.ps1
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case modded -Into "$env:RUNNER_TEMP/screen-captures"
+      # Each picture against this machine's own committed reference (.github/sample-screen-references), one
+      # step per case, after every capture and before the uploads: the comparison report, and the difference
+      # picture a failure leaves, are written beside the capture, so the case's artifact carries them. The
+      # helper finds this machine's references itself and no step may point it elsewhere, so no job can be
+      # held to another system's pictures; it reads them and never writes them, so a changed picture is a red
+      # step here and a reference change with a reason in the repository, never a quiet update.
+      - name: Compare the full HD screen capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case fullhd -Captures "$env:RUNNER_TEMP/screen-captures"
+      - name: Compare the quad HD screen capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case quadhd -Captures "$env:RUNNER_TEMP/screen-captures"
+      - name: Compare the ultra HD screen capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case ultrahd -Captures "$env:RUNNER_TEMP/screen-captures"
+      - name: Compare the player-scaled screen capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case playerscaled -Captures "$env:RUNNER_TEMP/screen-captures"
+      - name: Compare the modded screen capture with its reference
+        if: ${{ matrix.captures && !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case modded -Captures "$env:RUNNER_TEMP/screen-captures"
+      # The picture, the report beside it, both streams and the comparison the case was held to, one
+      # artifact per case so a failed capture's evidence downloads on its own. The names are the helper's,
+      # which are the system, the architecture and the case. `error` because an upload that found nothing
+      # only warns by default, and a run that captured nothing would say so where nobody reads it.
+      - name: Upload the full HD screen capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-fullhd
+          path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-fullhd.*
+          if-no-files-found: error
+      - name: Upload the quad HD screen capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-quadhd
+          path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-quadhd.*
+          if-no-files-found: error
+      - name: Upload the ultra HD screen capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-ultrahd
+          path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-ultrahd.*
+          if-no-files-found: error
+      - name: Upload the player-scaled screen capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-playerscaled
+          path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-playerscaled.*
+          if-no-files-found: error
+      - name: Upload the modded screen capture
+        if: ${{ matrix.captures && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-${{ matrix.trail }}-modded
+          path: ${{ runner.temp }}/screen-captures/screen-${{ matrix.trail }}-modded.*
           if-no-files-found: error
       # The idle game played from a new game to a saved game carried on, by widget ID alone, behind a hidden
       # window and over the control API with the client that ships (.github/idle-control.ps1), on the three
@@ -918,11 +1082,112 @@ jobs:
             ${{ runner.temp }}/sample-captures/sample-linux-x64-aot-modded.*
             ${{ runner.temp }}/sample-captures/sample-linux-x64-modded.*
           if-no-files-found: error
+      # The sample screen as a game ships it (work/m5-sample-screen/goal.md, *Done when*, "The native build
+      # works"). Publication with NativeAOT holds it to the trimming and ahead-of-time warnings every warning
+      # in this repository is held to, and the capture below runs the published binary itself, so a publish
+      # that builds and cannot draw the screen is a red job and not a surprise in a game. One of the goal's
+      # five cases: the other four are drawn by the check job on every machine, and what this job is for is
+      # the build, not the fifth size.
+      - name: Build the sample screen for the regular runtime
+        run: dotnet build samples/SampleScreen.Run -c Release --nologo
+      - name: Publish the sample screen with NativeAOT
+        run: |
+          dotnet publish samples/SampleScreen.Run -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/sample-screen-aot"
+          ls -l "$RUNNER_TEMP/sample-screen-aot"
+      # Both builds draw the full HD case into one folder, at the helper's own specification - the one that
+      # case's reference picture is taken at - and the published binary's four files carry the word `aot`
+      # before the case, so the two builds' pictures and reports sit side by side for the comparisons and the
+      # upload. Each step runs whatever the one before it did, as in the check job: a build that cannot draw
+      # must be reported even when the other failed first.
+      - name: Capture the full HD sample screen on the regular runtime
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-screen-capture.ps1"
+          -Sample dotnet -Assembly samples/SampleScreen.Run/bin/Release/net10.0/SampleScreen.Run.dll
+          -Case fullhd -Into "$RUNNER_TEMP/screen-captures"
+      # Run from the published output, which is also the working directory: the sample looks for its packs,
+      # fonts and notices beside itself, so a file publication did not copy cannot be taken from the checkout
+      # instead, and the native libraries the run loads are the published ones.
+      - name: Capture the full HD sample screen as a native binary
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        working-directory: ${{ runner.temp }}/sample-screen-aot
+        run: >
+          pwsh -NoProfile -File "$GITHUB_WORKSPACE/.github/sample-screen-capture.ps1"
+          -Sample "$RUNNER_TEMP/sample-screen-aot/SampleScreen.Run"
+          -Case fullhd -Build aot -Into "$RUNNER_TEMP/screen-captures"
+      # The native picture against this machine's own committed reference, through the helper the check job
+      # uses: the build games ship as is held to the same stored bytes as every other build on this system.
+      - name: Compare the native screen capture with its reference
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-comparison.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case fullhd -Build aot -Captures "$RUNNER_TEMP/screen-captures"
+      # And against what the regular runtime drew in this same run, picture and report: the fields a picture
+      # cannot show - the backend, the screen and packs it opened, the widgets it laid out, the tick shown,
+      # what the frame drew and what its text drawing did - have to agree too, while times, paths, how many
+      # frames the run drew and what its last frame laid out again are allowed to differ.
+      - name: The two builds drew and reported the same screen
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: >
+          pwsh -NoProfile -File .github/sample-screen-builds.ps1
+          -Econ dotnet -Assembly src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Case fullhd -Build aot -Captures "$RUNNER_TEMP/screen-captures"
+      # One artifact holding both builds' pictures, both reports, what the runs printed and every comparison
+      # result. The name carries the build, so this download sits beside the check job's capture of this same
+      # system and case rather than over it.
+      - name: Upload the screen captures of both builds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screen-linux-x64-aot-fullhd
+          path: |
+            ${{ runner.temp }}/screen-captures/screen-linux-x64-aot-fullhd.*
+            ${{ runner.temp }}/screen-captures/screen-linux-x64-fullhd.*
+          if-no-files-found: error
+
+  # The idle game's two sample mods run together, on every machine of the run: the data mod and the C# mod
+  # over the game's pack, from the scenario the C# mod ships beside it. A job of its own because the C# mod is
+  # built the way a modder builds it - the committed folder copied out and the engine restored from a feed
+  # this checkout's packages make - which is a pack of the solution and a restore no other job needs
+  # (work/m7-idle-mods/goal.md, *Done when*, "Together"). What it writes is compared byte for byte by the
+  # comparing job below.
+  idle-mods:
+    needs: machines
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.machines.outputs.check) }}
+    runs-on: ${{ matrix.os }}
+    # The limit only stops a run that hangs: the pack builds the solution from cold and the restore reaches
+    # nuget.org for the packages the engine itself depends on.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build econ for the run
+        shell: pwsh
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      - name: Run the idle game with both mods and write what it printed
+        shell: pwsh
+        run: >
+          pwsh -NoProfile -File .github/idle-mods-trail.ps1
+          -Econ src/Economicon.Cli/bin/Release/net10.0/econ.dll
+          -Work "$env:RUNNER_TEMP/idle-mods" -Out "$env:RUNNER_TEMP/idlemods-${{ matrix.trail }}.txt"
+      - name: Upload what both mods printed
+        uses: actions/upload-artifact@v7
+        with:
+          name: idlemods-${{ matrix.trail }}
+          path: ${{ runner.temp }}/idlemods-${{ matrix.trail }}.txt
+          if-no-files-found: error
 
   # Design section 12's cross-platform hash comparison: the one job that puts every machine's bytes side by
   # side. Every machine of the run and the native build must have written the same trail to the byte.
   compare-trails:
-    needs: [machines, check, native-aot]
+    needs: [machines, check, native-aot, idle-mods]
     # Not a skip, and no step of it is allowed to fail: when a producing job fails, this job still runs and
     # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
     if: ${{ !cancelled() }}
@@ -987,3 +1252,22 @@ jobs:
           ./.github/compare-trails.ps1
           -Folder "$env:RUNNER_TEMP/codefingerprints" -Expected ${{ needs.machines.outputs.codetrails }}
           -Reference "codefingerprint-linux-x64.txt" -Required "testmods:code-pack"
+      # What the idle game printed with both of its sample mods on, the same way: one file a machine, holding
+      # the hash of every checkpoint the run took and what each of the scenario's claims found. The count is
+      # the machines' own, as the code pack's is - the native build runs no mod code and writes no file here.
+      # -Required names the trail's own line: files that never had a line appended compare equal, so without
+      # it the job would be green having said nothing about the run with both mods in it.
+      - name: Download what both mods printed on every machine
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/idlemods
+          pattern: idlemods-*
+          merge-multiple: true
+      - name: What the idle game printed with both mods is the same bytes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/idlemods" -Expected ${{ needs.machines.outputs.codetrails }}
+          -Reference "idlemods-linux-x64.txt" -Required "idle:both-mods"

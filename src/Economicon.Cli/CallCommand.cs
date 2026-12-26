@@ -14,7 +14,7 @@ namespace Economicon.Cli;
 /// thing and prints the response as the host wrote it. This is how an agent drives a world from a shell
 /// (.claude/rules/visibility.md). <see cref="Program"/> dispatches to it.
 /// </summary>
-internal static class CallCommand
+internal static partial class CallCommand
 {
     internal static int Run(string[] options, TextWriter output, TextWriter error)
     {
@@ -24,8 +24,8 @@ internal static class CallCommand
             return ExitCode.UsageError;
         }
 
-        // The list is this binary's own, so it is an answer with nothing being served, and a method it does
-        // not name is a mistake in the command line rather than a request a world would refuse.
+        // The list is this binary's own, so it is an answer with nothing being served. A name it does not hold
+        // may still be a console command of the served world's modules, which only that world can say.
         if (asked.Method.Length == 0)
         {
             if (asked.Arguments.Count > 0)
@@ -41,21 +41,12 @@ internal static class CallCommand
 
         if (ServedMethods.Named(asked.Method) is not { } method)
         {
-            error.WriteLine(
-                $"No served world answers '{asked.Method}'. The methods are: {string.Join(", ", ServedMethods.Names)}.");
-            return ExitCode.UsageError;
+            return AskAModulesCommand(asked, output, error);
         }
 
-        if (!TheRequestsArguments(method, asked.Arguments, error, out var arguments))
+        if (!TheRequestsArguments(method, asked.Arguments, error, out var arguments)
+            || NamesARunFolderThatIsNotThere(asked, error))
         {
-            return ExitCode.UsageError;
-        }
-
-        // A run folder that was named and is not there is a mistake in the command line; every other way of
-        // finding no world is a world that is not being served.
-        if (asked.Run is { } named && !Directory.Exists(named))
-        {
-            error.WriteLine($"There is no run folder at '{named}'.");
             return ExitCode.UsageError;
         }
 
@@ -66,6 +57,19 @@ internal static class CallCommand
         }
 
         return AskIt(folder, served, method.Name, arguments, output, error);
+    }
+
+    // A run folder that was named and is not there is a mistake in the command line; every other way of
+    // finding no world is a world that is not being served.
+    private static bool NamesARunFolderThatIsNotThere(CallOptions asked, TextWriter error)
+    {
+        if (asked.Run is not { } named || Directory.Exists(named))
+        {
+            return false;
+        }
+
+        error.WriteLine($"There is no run folder at '{named}'.");
+        return true;
     }
 
     private static int ListTheMethods(bool asJson, TextWriter output)
@@ -141,7 +145,7 @@ internal static class CallCommand
                 return false;
             }
 
-            if (!WriteTheValue(writer, argument, value, error))
+            if (!WriteTheValue(writer, method, argument, value, error))
             {
                 return false;
             }
@@ -168,7 +172,7 @@ internal static class CallCommand
     }
 
     private static bool WriteTheValue(
-        Utf8JsonWriter writer, ConsoleArgument argument, string value, TextWriter error)
+        Utf8JsonWriter writer, ConsoleEntry method, ConsoleArgument argument, string value, TextWriter error)
     {
         if (argument.Kind == ConsoleArgumentKind.Text)
         {
@@ -178,7 +182,8 @@ internal static class CallCommand
 
         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
         {
-            error.WriteLine($"'--{argument.Name}' takes a whole number, and '{value}' is not one.");
+            error.WriteLine(
+                $"'{method.Name}' was not asked: '--{argument.Name}' takes a whole number, and '{value}' is not one.");
             return false;
         }
 
@@ -207,12 +212,12 @@ internal static class CallCommand
         }
 
         JsonAnswer.Write(output, response);
-        return TheAnswersCode(response, error);
+        return TheAnswersCode(method, response, error);
     }
 
     // A response carrying an error is an answer, not a failure of the call: the shell is told what went
     // wrong as well, because what a verb prints to its output is the JSON a tool reads.
-    private static int TheAnswersCode(string response, TextWriter error)
+    private static int TheAnswersCode(string method, string response, TextWriter error)
     {
         using var answer = JsonDocument.Parse(response);
         if (!answer.RootElement.TryGetProperty("error", out var refused))
@@ -222,7 +227,7 @@ internal static class CallCommand
 
         var code = refused.GetProperty("code").GetInt32();
         var said = refused.GetProperty("message").GetString();
-        error.WriteLine(FormattableString.Invariant($"The world refused the request ({code}): {said}"));
+        error.WriteLine(FormattableString.Invariant($"The world refused '{method}' ({code}): {said}"));
         return ExitCode.EngineError;
     }
 

@@ -1,0 +1,25 @@
+{
+  "picture": "screen-macos-arm64-modded.png",
+  "system": "macos",
+  "architecture": "arm64",
+  "case": "modded",
+  "gpuBackend": "metal",
+  "gpu": "The Apple Paravirtual device, the virtualised Apple GPU of the macos-latest runner, drawing through Metal. Unlike the other two runners this is a real graphics card and not a software rasterizer.",
+  "revision": "af7740f42c1487df44f4842d36ba51a1a26cb003",
+  "capture": {
+    "helper": ".github/sample-screen-capture.ps1",
+    "arguments": "--tick 120 --size 1920x1080 --display-scale 1 --player-scale 100 --variant modded",
+    "tick": 120,
+    "width": 1920,
+    "height": 1080,
+    "displayScale": "1",
+    "playerScale": 100,
+    "scale": "1/1",
+    "variant": "modded",
+    "publicationTick": 120
+  },
+  "sha256": "c60fb6a75470f88e0f99de446a33ddc3dd11fe98413eb5b40375cf988c3041e2",
+  "bytes": 93754,
+  "obtained": "The macos-latest runner drew this picture in the modded capture step of run 51786546928 at revision af7740f4, in job 160107886084, and the file committed here is that step's own uploaded artifact, sha256 c60fb6a75470f88e0f99de446a33ddc3dd11fe98413eb5b40375cf988c3041e2 of 93754 bytes. It is this machine's own picture and no other's: a Metal GPU draws the modded screen differently from the Direct3D and Vulkan software rasterizers the other two runners use, whose modded pictures are byte-identical to each other and not to this one. That is why a reference is per system.",
+  "reason": "The committed picture the macos-arm64 check compares its modded capture with: the sample screen with the data mod loaded over its base pack, so the mod's colours, its font, the widget it moved and the widgets it added are in this picture and in none of the other four. The picture is read and never written by a run, so a changed picture is a red step in CI and a reviewed change to this file and its reason, never a quiet update."
+}

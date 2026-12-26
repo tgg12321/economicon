@@ -11,6 +11,7 @@ using Economicon.Net;
 using Economicon.Platform;
 using Economicon.Render;
 using Economicon.Reports;
+using Economicon.Samples;
 using Economicon.Session;
 using Economicon.Sim;
 using Economicon.UI;
@@ -195,11 +196,11 @@ internal static class SampleSceneRun
 #if ECONOMICON_DEVELOPMENT_TOOLS
         using var tools = TheToolsOverTheScene(inModDevelopment, arguments, content, host, packs, log, ui);
         var served = TheToolsScreenMethodsOf(tools);
-        using var loading = new SceneLoadingThread(() => GlyphsToTheGpu(view, tools));
+        using var loading = new GlyphWorkThread(() => GlyphsToTheGpu(view, tools));
 #else
         // After the host, so it stops before the renderer whose atlas pages its passes write to goes.
         Func<DrivenTicks, IReadOnlyList<(string Name, ControlMethod Method)>>? served = null;
-        using var loading = new SceneLoadingThread(() => view.SendGlyphsToTheGpu());
+        using var loading = new GlyphWorkThread(() => view.SendGlyphsToTheGpu());
 #endif
         TheCrashGuardOfTheSample.WhatThisRunIs(guard, ticks, packs, host, loaded.Fingerprint);
         var crash = arguments.Crash is { } kind ? new CrashOnPurpose(kind) : null;
@@ -306,7 +307,7 @@ internal static class SampleSceneRun
     private static FrameReport TheFrameTheRunKeeps(
         GameHost host,
         SceneView view,
-        SceneLoadingThread loading,
+        GlyphWorkThread loading,
         SampleSceneArguments arguments,
         CaptureClock? clock,
         FrameReport frame,
@@ -625,7 +626,7 @@ internal static class SampleSceneRun
             throw new InvalidOperationException($"The sample's font could not be found in its packs: {error}.");
         }
 
-        SceneLoadingThread.Once(() => fonts.Load());
+        GlyphWorkThread.Once(() => fonts.Load());
         if (!fonts.TryFace(registered.Font, out var face))
         {
             throw new InvalidOperationException("The sample's font was registered but never read.");
@@ -658,7 +659,7 @@ internal static class SampleSceneRun
     private static FrameReport TheCapturedFrame(
         GameHost host,
         SceneView view,
-        SceneLoadingThread loading,
+        GlyphWorkThread loading,
         CaptureClock clock,
         FrameReport frame,
         SampleSceneArguments arguments,
@@ -693,7 +694,7 @@ internal static class SampleSceneRun
     // one frame its key arrived in, so one press cannot both be marked and have been ticked in the same
     // picture.
     private static void DrawUntilTheBoundKeysCommandHasRun(
-        GameHost host, SceneView view, SceneLoadingThread loading, CaptureClock clock, TimeSpan longestWait)
+        GameHost host, SceneView view, GlyphWorkThread loading, CaptureClock clock, TimeSpan longestWait)
     {
         var key = TheBoundKey(host);
         host.Injection.PressKey(key);
@@ -749,7 +750,7 @@ internal static class SampleSceneRun
     // is the policy a windowed run keeps too (design section 4.2). The wait is bounded by the clock, and a
     // resource that failed ends it at once rather than after the whole wait.
     private static FrameReport DrawUntilTheSceneIsReady(
-        GameHost host, SceneView view, SceneLoadingThread loading, int frames, long tick, TimeSpan longestWait)
+        GameHost host, SceneView view, GlyphWorkThread loading, int frames, long tick, TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
         FrameReport report;
@@ -847,7 +848,7 @@ internal static class SampleSceneRun
     private static FrameReport ServeUntilStopped(
         GameHost host,
         SceneView view,
-        SceneLoadingThread loading,
+        GlyphWorkThread loading,
         string runFolder,
         TextWriter error,
         FrameReport drawn,
@@ -890,7 +891,7 @@ internal static class SampleSceneRun
     // ended: the world stays where the client left it, no tick runs, and only what was already asked for
     // arrives. Without them a run stopped on a tick whose digits were new reads as a scene it never drew.
     private static FrameReport SettleWhatTheLastFrameAskedFor(
-        GameHost host, SceneView view, SceneLoadingThread loading, FrameReport drawn, TimeSpan longestWait)
+        GameHost host, SceneView view, GlyphWorkThread loading, FrameReport drawn, TimeSpan longestWait)
     {
         var waited = Stopwatch.StartNew();
         while ((view.TextReport.GlyphsPending > 0 || view.TextReport.GlyphsDrawn == 0)
@@ -963,7 +964,7 @@ internal static class SampleSceneRun
         WhatTheToolsShowed(
         GameHost host,
         DevelopmentToolsOverTheScene? tools,
-        SceneLoadingThread loading,
+        GlyphWorkThread loading,
         SampleSceneArguments arguments,
         TimeSpan longestWait,
         FrameReport frame)
@@ -986,7 +987,7 @@ internal static class SampleSceneRun
     private static FrameReport OpenTheToolsAndDrawUntilTheyAre(
         GameHost host,
         DevelopmentToolsOverTheScene tools,
-        SceneLoadingThread loading,
+        GlyphWorkThread loading,
         TimeSpan longestWait)
     {
         if (!host.Bindings.TryKey(DevelopmentTools.OpenAction, out var key))
@@ -1024,7 +1025,7 @@ internal static class SampleSceneRun
 #endif
     // A windowed run draws on until the window is closed. NextFrame pumps the events, so closing and resizing
     // are the host's own lifetime handling and nothing this program repeats.
-    private static FrameReport DrawUntilClosed(GameHost host, SceneLoadingThread loading, FrameReport drawn)
+    private static FrameReport DrawUntilClosed(GameHost host, GlyphWorkThread loading, FrameReport drawn)
     {
         while (!host.StopRequested)
         {

@@ -204,18 +204,20 @@ public abstract class WidgetType
     protected internal virtual WidgetRows RowsOf(WidgetTree tree, int widget) => default;
 
     /// <summary>
-    /// How many of this kind's columns show a header a click sorts by, which is none for every kind but a
-    /// table built with a header strip. An agent sorting by widget ID is refused a widget that answers none.
+    /// How many headers this kind shows along its top for a press by index to reach, which is none for every
+    /// kind that shows no strip of them. What such a press means is the kind's own: a table sorts by that
+    /// column, a tabs widget chooses that tab. An agent pressing a header by widget ID is refused a widget
+    /// that answers none.
     /// </summary>
     protected internal virtual int SortableColumns(WidgetTree tree, int widget) => 0;
 
     /// <summary>
-    /// Where the last layout put the header of one column, in logical units, for a kind that answers more
-    /// than none to <see cref="SortableColumns"/>. The point a sort by widget ID presses is the middle of it.
+    /// Where the last layout put one of those headers, in logical units, for a kind that answers more than
+    /// none to <see cref="SortableColumns"/>. The point a press by widget ID lands on is the middle of it.
     /// </summary>
     /// <param name="tree">The screen the widget is on.</param>
     /// <param name="widget">The widget whose header is asked for.</param>
-    /// <param name="column">A column below <see cref="SortableColumns"/>.</param>
+    /// <param name="column">A header below <see cref="SortableColumns"/>.</param>
     protected internal virtual LaidOutRect HeaderOfColumn(WidgetTree tree, int widget, int column) => default;
 
     /// <summary>
@@ -238,6 +240,13 @@ public abstract class WidgetType
     /// scroll container the widget it belongs to sits in, nor drawn under a widget written after it.
     /// </summary>
     protected internal virtual bool DrawnOverEverything => false;
+
+    /// <summary>
+    /// Whether a kind that is on the screen only at times is on it now, which a tooltip answers: it is on the
+    /// screen only while it is open. Every other kind is on the screen whenever whatever holds it shows it,
+    /// so it answers true and <see cref="WidgetTree.IsShown"/> is the holders' question alone.
+    /// </summary>
+    protected internal virtual bool ShownNow(WidgetTree tree, int widget) => true;
 
     /// <summary>
     /// Told to every widget of this kind as a layout of the screen starts, whether or not that layout reaches
@@ -299,11 +308,29 @@ public abstract class WidgetType
     protected internal virtual bool BelongsToAnotherWidget => false;
 
     /// <summary>
+    /// Whether a widget of this kind holds whether it is on at all, which a layout file sets on it
+    /// (<see cref="WidgetDef.TurnedOff"/>). A file turning off a kind that answers false is a fault of the
+    /// pack: a label and a container are on whenever the screen shows them, so turning one off would be an
+    /// order nothing carries out.
+    /// </summary>
+    protected internal virtual bool CanBeTurnedOff => false;
+
+    /// <summary>
     /// Told which widget of the screen this one is about, as the screen is built. Called once per widget of
     /// this kind whose file named one, after a load that reported nothing, so the widget named is one of the
     /// same screen and is already in the tree. A kind that is about nothing but itself leaves this alone.
     /// </summary>
     protected internal virtual void BelongsTo(WidgetTree tree, int widget, int another)
+    {
+    }
+
+    /// <summary>
+    /// Told that <paramref name="note"/> is the note about this widget, as the screen is built, so a kind
+    /// that fills a note itself has one to fill. Called once for each tooltip whose file named a widget of
+    /// this kind, from <see cref="BelongsTo"/>'s own pass. A kind whose note says only what the file wrote
+    /// leaves this alone: the tooltip already knows the widget it opens over.
+    /// </summary>
+    protected internal virtual void Noted(WidgetTree tree, int widget, TooltipWidget note)
     {
     }
 
