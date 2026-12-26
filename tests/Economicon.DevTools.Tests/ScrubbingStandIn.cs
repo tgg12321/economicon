@@ -42,6 +42,7 @@ internal sealed class ScrubbingStandIn
         LastTick = ScrubbedPlayback.BeforeTheFirstTick,
         GoingTo = ScrubbedPlayback.BeforeTheFirstTick,
         Jumping = false,
+        OrdersCarried = 0,
         Stopped = null,
         StoppedAt = ScrubbedPlayback.BeforeTheFirstTick,
     };

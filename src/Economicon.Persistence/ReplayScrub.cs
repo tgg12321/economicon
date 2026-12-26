@@ -132,6 +132,18 @@ public sealed partial class ReplayScrub : IDisposable
     public bool Jumping => Volatile.Read(ref _ordered) != Volatile.Read(ref _carried);
 
     /// <summary>
+    /// How many orders this scrub has carried, which only ever grows: a caller that reads it twice and finds
+    /// it larger knows the world has been replayed somewhere else since, whoever asked for it. A screen open
+    /// over the playback follows it with that, where the tick alone would not say it - a jump to the tick the
+    /// playback already stands at moves nothing, and a playback left running moves the tick every tick.
+    /// </summary>
+    /// <remarks>
+    /// An order abandoned for a newer one is counted with the newer one: the thread carries the newest and
+    /// publishes the number it was given, so two orders one frame apart may move this by two.
+    /// </remarks>
+    public long OrdersCarried => Volatile.Read(ref _carried);
+
+    /// <summary>
     /// The recording's last checkpoint tick the playback has compared its own hash at, which is where its
     /// hash trail ends: a jump landing between two checkpoints ends its trail at the one before it.
     /// <see cref="BeforeTheFirstTick"/> before it has compared one.

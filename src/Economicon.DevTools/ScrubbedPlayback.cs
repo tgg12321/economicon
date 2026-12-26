@@ -37,6 +37,14 @@ public readonly record struct ScrubbedPlayback
     public required bool Jumping { get; init; }
 
     /// <summary>
+    /// How many orders the playback has carried, which only ever grows (<c>ReplayScrub.OrdersCarried</c>).
+    /// The tools follow the world a jump left behind with this: a screen reading it twice and finding it
+    /// larger knows the playback has been replayed somewhere else since, and that whatever it is showing of
+    /// the world is of a tick the playback has left.
+    /// </summary>
+    public required long OrdersCarried { get; init; }
+
+    /// <summary>
     /// Why the playback stopped short of the tick it was asked for - a state that differs from the
     /// recording's, a recording made on something this build is not, or a recorded content reload - or null
     /// while nothing stopped it.

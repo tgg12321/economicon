@@ -82,6 +82,27 @@ internal sealed partial class ToolsView
     {
         _scrubber.ReadWhereItStands();
         ShowWhatTheScrubberMoved();
+        if (!_scrubber.ThePlaybackMoved)
+        {
+            return;
+        }
+
+        _scrubber.TakeThatItMoved();
+        FollowTheWorldThePlaybackNowHolds();
+    }
+
+    // The other three tools over a world the playback has replayed to another tick: each drops what it is
+    // showing of the world before the jump and asks the run for that page again, because a page, a history
+    // and a systems listing are each of one tick boundary of one world and the playback has left it
+    // (work/m5-replay-scrubber/plan.json, T5). The one state channel carries them in the turns it always
+    // does, so nothing here waits for the simulation and a tool nobody has asked anything of asks nothing.
+    private void FollowTheWorldThePlaybackNowHolds()
+    {
+        _inspector.AskTheWorldItNowHoldsAgain();
+        _plots.DrawTheHistoriesAgain();
+        _profiler.AskTheWorldItNowHoldsAgain();
+        ShowWhatTheInspectorMoved();
+        ShowWhatTheProfilerMoved();
     }
 
     // What the panel's two values say before a recording has been opened, so a pack's layout shows why each

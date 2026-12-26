@@ -25,6 +25,13 @@ internal sealed partial class Inspector
     /// <summary>What the inspector says before anything has been asked of the run.</summary>
     internal const string NothingAskedYet = "Nothing asked yet.";
 
+    /// <summary>
+    /// What the inspector says between a playback being replayed to another tick and the run answering the
+    /// page again: every listing it held was of the world as the playback left it, so it says that rather
+    /// than leaving a tick line standing over rows that are no longer of any world.
+    /// </summary>
+    internal const string ThePlaybackMoved = "The playback moved; asking that page of the world it now holds.";
+
     // The listings as they start: a pack may lay them out wherever it likes, and an empty one says why it is
     // empty rather than standing blank.
     private const string NothingShown = "Nothing shown yet.";
@@ -88,6 +95,34 @@ internal sealed partial class Inspector
 
     /// <summary>Takes what moved, so the next frame writes nothing until something moves again.</summary>
     internal void TakeWhatMoved() => Moved = false;
+
+    /// <summary>
+    /// Drops every listing on show and asks the run for the page the inspector was showing again, for a
+    /// world a playback has replayed to another tick (<see cref="ReplayScrubber"/>). Every listing it held
+    /// was answered of the world as the playback left it - a store's rows, an entity, a def - and a world
+    /// that has been replayed elsewhere holds none of them any more, so they go rather than standing under a
+    /// tick line of the world that followed. An inspector that has asked the run nothing has nothing to ask
+    /// again and says what it said before.
+    /// </summary>
+    internal void AskTheWorldItNowHoldsAgain()
+    {
+        if (_asked.Length == 0)
+        {
+            return;
+        }
+
+        Stores = NothingShown;
+        Rows = NothingShown;
+        Entity = NothingShown;
+        Def = NothingShown;
+        Metrics = NothingShown;
+        Views = NothingShown;
+        ViewRows = NothingShown;
+        Showing = ThePlaybackMoved;
+        Next = null;
+        Moved = true;
+        Wants(_asked, _from);
+    }
 
     /// <summary>
     /// Asks the run for <paramref name="query"/> from its first page. An empty query asks nothing; a query

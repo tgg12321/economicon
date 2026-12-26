@@ -76,6 +76,8 @@ Economicon.DevTools.ScrubbedPlayback.Jumping.get -> bool
 Economicon.DevTools.ScrubbedPlayback.Jumping.init -> void
 Economicon.DevTools.ScrubbedPlayback.LastTick.get -> long
 Economicon.DevTools.ScrubbedPlayback.LastTick.init -> void
+Economicon.DevTools.ScrubbedPlayback.OrdersCarried.get -> long
+Economicon.DevTools.ScrubbedPlayback.OrdersCarried.init -> void
 Economicon.DevTools.ScrubbedPlayback.ScrubbedPlayback() -> void
 Economicon.DevTools.ScrubbedPlayback.Stopped.get -> string?
 Economicon.DevTools.ScrubbedPlayback.Stopped.init -> void

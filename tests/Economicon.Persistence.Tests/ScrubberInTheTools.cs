@@ -6,6 +6,7 @@ using Economicon.Core;
 using Economicon.DevTools;
 using Economicon.DevTools.Tests;
 using Economicon.Sim;
+using Economicon.UI;
 using NUnit.Framework;
 
 namespace Economicon.Persistence.Tests;
@@ -46,6 +47,45 @@ internal sealed class ScrubberInTheTools : IDisposable
 
     /// <summary>The time strip, which says where the run the playback is stands.</summary>
     internal const string TimeState = "economicon.devtools:time-state";
+
+    /// <summary>The field a state query is typed into.</summary>
+    internal const string Query = "economicon.devtools:inspector-query";
+
+    /// <summary>The button that asks the run for whatever the field names.</summary>
+    internal const string OpenTheQuery = "economicon.devtools:inspector-open";
+
+    /// <summary>The button that asks what the world holds, which is every store and def of it.</summary>
+    internal const string WhatItHolds = "economicon.devtools:inspector-what-it-holds";
+
+    /// <summary>Which tick boundary the state the inspector shows came from.</summary>
+    internal const string InspectorState = "economicon.devtools:inspector-state";
+
+    /// <summary>A page of the chosen store's rows.</summary>
+    internal const string InspectorRows = "economicon.devtools:inspector-rows";
+
+    /// <summary>Every store and def the world holds.</summary>
+    internal const string InspectorStores = "economicon.devtools:inspector-stores";
+
+    /// <summary>The field a metric series is typed into.</summary>
+    internal const string PlotSeries = "economicon.devtools:plot-series";
+
+    /// <summary>The button that adds a plot of that series.</summary>
+    internal const string AddThePlot = "economicon.devtools:plot-add";
+
+    /// <summary>The button that asks the run which systems it runs and what they cost.</summary>
+    internal const string ProfileTheSystems = "economicon.devtools:profiler-systems-button";
+
+    /// <summary>Which tick boundary the systems the profiler shows came from.</summary>
+    internal const string ProfilerState = "economicon.devtools:profiler-state";
+
+    /// <summary>The world's systems under the module that brought each.</summary>
+    internal const string ProfilerSystems = "economicon.devtools:profiler-systems";
+
+    /// <summary>What the inspector's own state line starts with once the run has answered it.</summary>
+    internal const string ShowingTheWorld = "Showing the world at tick ";
+
+    /// <summary>What the profiler's own state line starts with once the run has answered it.</summary>
+    internal const string SystemsOfTheWorld = "Systems of the world at tick ";
 
     /// <summary>How long a step the tools asked for is given before the test says the run never answered.</summary>
     private const long SecondsAnAnswerIsGiven = 60;
@@ -156,6 +196,37 @@ internal sealed class ScrubberInTheTools : IDisposable
     internal void FramesUntilTheRunHasAnswered() =>
         this.FramesUntil(() => !_playback.Controls.Waiting, "the run answered the control the click queued");
 
+    /// <summary>
+    /// Types <paramref name="query"/> into the inspector's field and asks the run for it, then draws frames
+    /// until it has answered, which is what a developer who has clicked Open waits for.
+    /// </summary>
+    internal void Inspect(string query)
+    {
+        this.Type(Query, query);
+        this.Click(OpenTheQuery);
+        this.FramesUntil(
+            () => this.Shown(InspectorState).StartsWith(ShowingTheWorld, StringComparison.Ordinal),
+            $"the inspector showed what the run answered for '{query}'");
+    }
+
+    /// <summary>
+    /// Draws frames until the inspector shows a world other than the one <paramref name="was"/> says, which
+    /// is the tools following the playback somewhere else. A jump nothing followed leaves that line standing
+    /// and fails here.
+    /// </summary>
+    internal void FramesUntilTheInspectorShowsAnotherWorld(string was) =>
+        this.FramesUntil(
+            () => this.Shown(InspectorState).StartsWith(ShowingTheWorld, StringComparison.Ordinal)
+                && !string.Equals(this.Shown(InspectorState), was, StringComparison.Ordinal),
+            "the inspector showed the world the playback now holds");
+
+    /// <summary>The same for the profiler's systems, which are of a world and of a tick as the state is.</summary>
+    internal void FramesUntilTheProfilerShowsAnotherWorld(string was) =>
+        this.FramesUntil(
+            () => this.Shown(ProfilerState).StartsWith(SystemsOfTheWorld, StringComparison.Ordinal)
+                && !string.Equals(this.Shown(ProfilerState), was, StringComparison.Ordinal),
+            "the profiler showed the systems of the world the playback now holds");
+
     /// <summary>Draws frames until the playback stands where its last order sent it.</summary>
     internal void FramesUntilThePlaybackStands() =>
         this.FramesUntil(() => !this.Scrub.Jumping, "the playback carried the order it was given");
@@ -168,6 +239,20 @@ internal sealed class ScrubberInTheTools : IDisposable
             .Single(widget => string.Equals(widget.GetProperty("id").GetString(), id, StringComparison.Ordinal))
             .GetProperty("text")
             .GetString() ?? string.Empty;
+    }
+
+    /// <summary>
+    /// The ticks the points of plot <paramref name="plot"/> are drawn at, read off the chart widget the
+    /// tools' own pack declared for it: a chart's points are not text and so are not in the widget tree,
+    /// which is how every other test of the plots reads them too (<c>WorldUnderTheTools.TicksOfPlot</c>).
+    /// </summary>
+    internal long[] TicksOfPlot(int plot)
+    {
+        var widget = _screen.Tree.WidgetOf($"economicon.devtools:plot-{plot}");
+        var series = _screen.Tree.StateOf<LineChartWidget>(widget).SeriesAt(0);
+        var points = new ChartPoint[series.PointsHeld];
+        _ = series.CopyPointsTo(points);
+        return Array.ConvertAll(points, point => point.Tick);
     }
 
     public void Dispose()
@@ -218,6 +303,7 @@ internal sealed class ScrubberInTheTools : IDisposable
             LastTick = scrub.LastTick,
             GoingTo = scrub.GoingTo,
             Jumping = scrub.Jumping,
+            OrdersCarried = scrub.OrdersCarried,
             Stopped = stop?.Reason,
             StoppedAt = stop?.Tick ?? ReplayScrub.BeforeTheFirstTick,
         };

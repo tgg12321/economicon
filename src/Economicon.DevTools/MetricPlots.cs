@@ -222,6 +222,29 @@ internal sealed partial class MetricPlots
     }
 
     /// <summary>
+    /// Empties every plot's chart and walks its series from the first page again, for a world a playback has
+    /// replayed to another tick (<see cref="ReplayScrubber"/>). A chart takes only a sample newer than the
+    /// ones it holds (<see cref="TookTheSamples"/>), so a history taken of the world before the jump would
+    /// stand over the one that followed for ever, and every sample of it is at a tick the new world may never
+    /// reach. The answer outstanding is dropped with them: it is of that same world.
+    /// </summary>
+    internal void DrawTheHistoriesAgain()
+    {
+        for (var plot = 0; plot < MostPlots; plot++)
+        {
+            if (_plots[plot].Series is null)
+            {
+                continue;
+            }
+
+            _plots[plot].From = 0;
+            _plots[plot].Points?.Fill([]);
+        }
+
+        _wasted |= _waitingOn != NoPlot;
+    }
+
+    /// <summary>
     /// Asks the run for the next plot's series, where a plot has a series and the channel is free. Nothing
     /// is asked where no plot has one.
     /// </summary>

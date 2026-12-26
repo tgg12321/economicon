@@ -26,6 +26,12 @@ internal sealed class ProfilerPanel
     /// <summary>What the profiler says before the run has been asked for its systems.</summary>
     internal const string NothingAskedYet = "Nothing asked yet.";
 
+    /// <summary>
+    /// What the profiler says between a playback being replayed to another tick and the run answering its
+    /// systems again: the systems it showed were of the world as the playback left it, timed over its ticks.
+    /// </summary>
+    internal const string ThePlaybackMoved = "The playback moved; asking the systems of the world it now holds.";
+
     /// <summary>What it says where the run is not watching for hitches, a shipped build among them.</summary>
     internal const string NoCaptureArmed = "No hitch capture armed.";
 
@@ -34,6 +40,9 @@ internal sealed class ProfilerPanel
 
     // The one query the profiler asks. Written here rather than built, so a click costs no string.
     private const string TheSystems = "systems";
+
+    // What the systems listing says while it holds none, as the inspector's own listings say it.
+    private const string NothingShown = "Nothing shown yet.";
 
     // What one line of the frame's passes holds at the widest: the pass's name, a space, and the time, which
     // is a frame of milliseconds and so never long. One line a pass, each ended by a newline.
@@ -51,6 +60,7 @@ internal sealed class ProfilerPanel
     private int _passesLength;
     private int _from;
     private int? _wantedFrom;
+    private bool _answered;
     private int _hitchesShown = -1;
     private int _overTheBudgetShown = -1;
 
@@ -73,7 +83,7 @@ internal sealed class ProfilerPanel
     /// The world's systems, grouped under the module that brought each, with the latest, middle and worst
     /// tick of every one of them in microseconds.
     /// </summary>
-    internal string Systems { get; private set; } = "Nothing shown yet.";
+    internal string Systems { get; private set; } = NothingShown;
 
     /// <summary>
     /// The passes of the frame last submitted, one to a line with what recording it cost, as characters: what
@@ -110,6 +120,27 @@ internal sealed class ProfilerPanel
 
     /// <summary>Asks the run for its systems from the first page.</summary>
     internal void Ask() => _wantedFrom = 0;
+
+    /// <summary>
+    /// Asks the run for the page of systems on show again, for a world a playback has replayed to another
+    /// tick (<see cref="ReplayScrubber"/>): what it shows is the systems of the world as the playback left
+    /// it, timed over the ticks it played there. A profiler the run has answered nothing to has nothing to
+    /// ask again. The frame's own passes and the hitches stand: those are of the host's frames and not of
+    /// its world.
+    /// </summary>
+    internal void AskTheWorldItNowHoldsAgain()
+    {
+        if (!_answered)
+        {
+            return;
+        }
+
+        Systems = NothingShown;
+        Showing = ThePlaybackMoved;
+        Next = null;
+        Moved = true;
+        _wantedFrom = _from;
+    }
 
     /// <summary>
     /// Asks for the next page of systems. A page that reached the end is asked again rather than walked
@@ -173,6 +204,7 @@ internal sealed class ProfilerPanel
         }
 
         Waiting = false;
+        _answered = true;
         using var answer = JsonDocument.Parse(_queries.Answer);
         Read(answer.RootElement);
         Moved = true;

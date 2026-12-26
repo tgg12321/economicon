@@ -41,6 +41,11 @@ internal sealed class ReplayScrubber
     private int _stateLength;
     private int _recordingLength;
 
+    // How many orders the playback had carried when the tools last followed it. It only grows, so a frame
+    // that reads a larger number knows the playback has been replayed to another tick since, whoever asked
+    // for it: the panel's own buttons, a game's own program, or anything else holding the same playback.
+    private long _ordersFollowed;
+
     // The stop the panel has already shown, by reference: a playback makes another string for each stop, so
     // a reason that is the same object is the same stop and is not shown again. It is taken as shown when a
     // developer opens a recording or asks for a jump, which is what clears the line.
@@ -58,6 +63,9 @@ internal sealed class ReplayScrubber
             return;
         }
 
+        // Whatever the playback has carried before the tools were open is not a jump they have anything on
+        // show from, so the panel starts from it rather than following it.
+        _ordersFollowed = scrubbing.WhereItStands().OrdersCarried;
         this.ReadWhereItStands();
     }
 
@@ -75,6 +83,17 @@ internal sealed class ReplayScrubber
 
     /// <summary>Whether <see cref="Answer"/> or <see cref="Stopped"/> moved since the tools last wrote them.</summary>
     internal bool Moved { get; private set; }
+
+    /// <summary>
+    /// Whether the playback has been replayed to another tick since the tools last followed it, which is
+    /// what has the other tools ask the run again for whatever they show of its world
+    /// (<see cref="ToolsView.ReadWhereTheScrubStands"/>). False on every frame of a jump in progress and on
+    /// every frame of a program that scrubs nothing.
+    /// </summary>
+    internal bool ThePlaybackMoved { get; private set; }
+
+    /// <summary>Takes that the playback moved, so the tools follow one jump once.</summary>
+    internal void TakeThatItMoved() => this.ThePlaybackMoved = false;
 
     /// <summary>
     /// Whether the name standing in the panel's field was opened, and the tick standing in its own field was
@@ -196,6 +215,12 @@ internal sealed class ReplayScrubber
 
         var where = scrubbing.WhereItStands();
         WriteTheState(where);
+        if (where.OrdersCarried != _ordersFollowed)
+        {
+            _ordersFollowed = where.OrdersCarried;
+            this.ThePlaybackMoved = true;
+        }
+
         if (!ReferenceEquals(where.Stopped, _stopShown))
         {
             ShowTheStop(where);
