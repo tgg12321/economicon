@@ -112,6 +112,17 @@ public class ContentValidateLayoutPackTests
             ["economicon.devtools:tools"],
             Fault: null),
 
+        // The sample's own data mod over those same tools, which a modder edits while the sample draws: it
+        // patches the text of one widget of their console, so it is a layout pack of the same shape as the
+        // restyle above and is read with the pack the tools arrive in. What the tool makes of a broken edit
+        // of it, pack, file and line, is held to by ContentValidateSampleToolsModTests.
+        new(
+            "samplepacks/SampleToolsModPack",
+            ["packs/economicon.devtools", "samplepacks/SampleToolsModPack"],
+            Ok,
+            ["economicon.devtools:tools"],
+            Fault: null),
+
         // The C# mod's own panel in the tools' screen: its warmth bar is written under the def type that
         // mod's assembly declares, so the tool stops at that def type exactly as it does for the mod's own
         // screen above, and the game that loads the mod is what reads the panel.
