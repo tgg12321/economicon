@@ -65,77 +65,67 @@ public class EngineUpdateTests
     [Test]
     public async Task AGamePinnedToOneEngineCommit_MovedToALaterOne_BuildsAndPassesItsTestsAgainstBoth()
     {
-        using var engine = await RepoCopy.CreateAsync();
         using var beside = ScratchFolder.CreateOutsideTheRepository();
-        string? asTheGameLooksForIt = null;
-        try
+
+        // The engine under the name a created game walks up for, so the game finds it the way a reader's
+        // folder does and no -p:EngineRoot stands in for its own build props (NewGameBuildsTests).
+        using var engine = await RepoCopy.CreateAtAsync(
+            Path.Combine(beside.Root, TheEnginesFolderName));
+        var engineAsCreatedBeside = await HeadOfAsync(engine.Root);
+        var game = Path.Combine(beside.Root, "my-game");
+
+        var written = await Command.RunAsync(
+            beside.Root, WriteTimeout, "dotnet", Econ, "new-game", game, "--json");
+
+        Assert.That(written.ExitCode, Is.Zero, written.Output);
+        Assert.That(
+            await PinnedInAsync(game),
+            Is.EqualTo(engineAsCreatedBeside),
+            "the created game is pinned to a commit other than the engine it was created beside.");
+
+        var beforeTheMove = await BuiltTestedAndPlayedAsync(game, "the engine it was created beside");
+        Assert.That(
+            VersionOfTheEngineBuiltInto(game),
+            Is.EqualTo(TheVersionOfAnAssemblyGivenNone),
+            "the engine the game was created beside already names a version of its own, so this test "
+            + "cannot tell the two engines apart by the one the later engine names.");
+
+        // A later engine: one commit changing the shared settings every game on this engine imports.
+        // Those settings are the half of an engine update a game cannot see in its own files - the
+        // analyzers, the warnings, the package versions and the target framework all arrive through them.
+        engine.Replace(
+            Path.Combine("quality", "Economicon.props"),
+            TheSharedSettingsLanguageLine,
+            $"{TheSharedSettingsLanguageLine}\n    <Version>{TheLaterEnginesVersion}</Version>");
+        var laterEngine = await engine.CommitAsync("a later engine, whose shared settings name a version");
+
+        Assert.That(laterEngine, Is.Not.EqualTo(engineAsCreatedBeside));
+
+        // The move itself, which the guide's page says is this one file: the checkout beside the game is
+        // already at the later commit, and the pin is what the game's CI reads to agree with it.
+        await File.WriteAllTextAsync(Path.Combine(game, ThePinFile), laterEngine + "\n");
+
+        var afterTheMove = await BuiltTestedAndPlayedAsync(game, "the later engine");
+
+        Assert.Multiple(() =>
         {
-            // The engine under the name a created game walks up for, so the game finds it the way a reader's
-            // folder does and no -p:EngineRoot stands in for its own build props (NewGameBuildsTests).
-            asTheGameLooksForIt = await LinkedFolder.AtAsync(
-                Path.Combine(beside.Root, TheEnginesFolderName), engine.Root);
-            var engineAsCreatedBeside = await HeadOfAsync(engine.Root);
-            var game = Path.Combine(beside.Root, "my-game");
-
-            var written = await Command.RunAsync(
-                beside.Root, WriteTimeout, "dotnet", Econ, "new-game", game, "--json");
-
-            Assert.That(written.ExitCode, Is.Zero, written.Output);
-            Assert.That(
-                await PinnedInAsync(game),
-                Is.EqualTo(engineAsCreatedBeside),
-                "the created game is pinned to a commit other than the engine it was created beside.");
-
-            var beforeTheMove = await BuiltTestedAndPlayedAsync(game, "the engine it was created beside");
+            // The later engine's shared settings really reached both halves of the build: the engine
+            // assembly the game compiled against, and the game's own simulation, which imports them too.
             Assert.That(
                 VersionOfTheEngineBuiltInto(game),
-                Is.EqualTo(TheVersionOfAnAssemblyGivenNone),
-                "the engine the game was created beside already names a version of its own, so this test "
-                + "cannot tell the two engines apart by the one the later engine names.");
+                Is.EqualTo(TheLaterEnginesAssemblyVersion),
+                "the game was rebuilt against an engine that is not the one its pin now names.");
+            Assert.That(
+                VersionOfTheGameBuiltIn(game),
+                Is.EqualTo(TheLaterEnginesAssemblyVersion),
+                "the game's own code did not take the later engine's shared settings.");
 
-            // A later engine: one commit changing the shared settings every game on this engine imports.
-            // Those settings are the half of an engine update a game cannot see in its own files - the
-            // analyzers, the warnings, the package versions and the target framework all arrive through them.
-            engine.Replace(
-                Path.Combine("quality", "Economicon.props"),
-                TheSharedSettingsLanguageLine,
-                $"{TheSharedSettingsLanguageLine}\n    <Version>{TheLaterEnginesVersion}</Version>");
-            var laterEngine = await engine.CommitAsync("a later engine, whose shared settings name a version");
-
-            Assert.That(laterEngine, Is.Not.EqualTo(engineAsCreatedBeside));
-
-            // The move itself, which the guide's page says is this one file: the checkout beside the game is
-            // already at the later commit, and the pin is what the game's CI reads to agree with it.
-            await File.WriteAllTextAsync(Path.Combine(game, ThePinFile), laterEngine + "\n");
-
-            var afterTheMove = await BuiltTestedAndPlayedAsync(game, "the later engine");
-
-            Assert.Multiple(() =>
-            {
-                // The later engine's shared settings really reached both halves of the build: the engine
-                // assembly the game compiled against, and the game's own simulation, which imports them too.
-                Assert.That(
-                    VersionOfTheEngineBuiltInto(game),
-                    Is.EqualTo(TheLaterEnginesAssemblyVersion),
-                    "the game was rebuilt against an engine that is not the one its pin now names.");
-                Assert.That(
-                    VersionOfTheGameBuiltIn(game),
-                    Is.EqualTo(TheLaterEnginesAssemblyVersion),
-                    "the game's own code did not take the later engine's shared settings.");
-
-                // And the move changed nothing about what the game does: the same ticks and the same counts.
-                Assert.That(
-                    afterTheMove,
-                    Is.EqualTo(beforeTheMove),
-                    "the game played a different world after the engine moved under it.");
-            });
-        }
-        finally
-        {
-            // Before the scratch folder goes: the link is one entry, and the folder it leads to is the engine
-            // copy, which has its own disposal.
-            LinkedFolder.Delete(asTheGameLooksForIt);
-        }
+            // And the move changed nothing about what the game does: the same ticks and the same counts.
+            Assert.That(
+                afterTheMove,
+                Is.EqualTo(beforeTheMove),
+                "the game played a different world after the engine moved under it.");
+        });
     }
 
     // Builds the game, runs its own tests and plays it, and answers the one line the run printed, so the

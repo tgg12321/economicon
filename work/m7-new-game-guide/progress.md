@@ -1084,3 +1084,8 @@ renamed or loosened, no suppression, budget, golden, package or CI change, goal.
 
 None of round 1's seven follow-ups or three recorded risks was made worse by the fixes, and none is re-opened
 here. *Done when* item 6 stays half-evidenced locally; the pull request's three-system run settles it.
+
+## 2026-12-26 - Orchestrator: the tests put a real engine folder beside the game
+- Pull request run 51931703031, `quality (ubuntu-latest)`: `GuideTests`, `NewGameBuildsTests` and `EngineUpdateTests` could not build `Economicon.Host` in the created game. The engine stood beside the game as a link; the log shows the restore writing each engine project under the link's path and the real one. Windows junctions did not show it.
+- `RepoCopy.CreateAtAsync` and `CreateFilesOnlyAtAsync` now make the copy itself at `<folder>/economicon`, as a reader's checkout is. No assertion changed. `LinkedFolder` is back to what `main` has.
+- Follow-up, not covered: a game beside a linked engine checkout on Linux does not build.
