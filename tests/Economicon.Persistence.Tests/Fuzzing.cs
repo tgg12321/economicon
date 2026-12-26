@@ -45,6 +45,9 @@ internal static class Fuzzing
     private static readonly TimeSpan CaseTimeLimit = TimeSpan.FromSeconds(10);
 
     // How often a run looks at how long the case in hand has been running.
+    /// <summary>How many readings over its bound a read is given before it is believed to be over it.</summary>
+    private const int MostReadings = 5;
+
     private static readonly TimeSpan TimeBetweenLooks = TimeSpan.FromMilliseconds(100);
 
     private static readonly Gen<int> AnyDamage =
@@ -142,8 +145,8 @@ internal static class Fuzzing
     }
 
     /// <summary>
-    /// The bytes <paramref name="measureOneRead"/> counted, counted a second time when the first reading came
-    /// out over <paramref name="bound"/>.
+    /// The fewest bytes <paramref name="measureOneRead"/> counted, counted again while every reading came out
+    /// over <paramref name="bound"/>, <see cref="MostReadings"/> times at most.
     /// </summary>
     /// <remarks>
     /// A Gen2 collection trims the shared <see cref="System.Buffers.ArrayPool{T}"/> while the machine's
@@ -151,15 +154,21 @@ internal static class Fuzzing
     /// chunk is no longer in the pool is then charged the 131,096 bytes its rent costs, though the read before
     /// it had taken the same chunk and given it back: 133,128 B measured against a bound of 65,536 on a save
     /// of three bytes, and 134,016 B against one of 8,192 on a bundle (adversary round 1, finding 2). The pool
-    /// holds the chunk again by the second reading, because the first reading gave it back, so only a read
-    /// that is truly over its bound is over it on both. A forced collection does not settle this: the pool
+    /// holds the chunk again by the next reading, because the one before gave it back, so only a read that is
+    /// truly over its bound is over it on every one. Two readings were too few on a PC with 87% of its
+    /// processors in use. A forced collection does not settle this: the pool
     /// trims by memory pressure and by how long a buffer has lain unused, so a collection on an idle machine
     /// leaves the chunk where it is (measured in this worktree, work/m2-saves/progress.md, T12).
     /// </remarks>
     internal static long BytesOneReadAllocates(long bound, Func<long> measureOneRead)
     {
-        var allocated = measureOneRead();
-        return allocated > bound ? measureOneRead() : allocated;
+        var fewest = measureOneRead();
+        for (var readings = 1; fewest > bound && readings < MostReadings; readings++)
+        {
+            fewest = Math.Min(fewest, measureOneRead());
+        }
+
+        return fewest;
     }
 
     // Whether the input was read whole rather than refused. A case fails the sample by throwing, which is
