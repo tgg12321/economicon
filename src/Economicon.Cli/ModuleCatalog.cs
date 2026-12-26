@@ -155,8 +155,12 @@ public sealed class ModuleCatalog
     /// </summary>
     internal RuleValueCatalogue RuleValues() => ModuleRuleValues.Of(OneOfEach());
 
-    /// <summary>One fresh instance of every module of the catalog, in the catalog's order.</summary>
-    private IModule[] OneOfEach()
+    /// <summary>
+    /// One fresh instance of every module of the catalog, in the catalog's order. A verb that reads content
+    /// asks for these rather than for the two registries above, because the packs it reads bring modules of
+    /// their own to register beside them (<c>ContentCommand.ModulesOf</c>).
+    /// </summary>
+    internal IModule[] OneOfEach()
     {
         var modules = new IModule[_modules.Length];
         for (var i = 0; i < modules.Length; i++)

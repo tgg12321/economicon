@@ -8,7 +8,7 @@
 
 **Before you merge:**
 - A greyed-out button lets a click through to the game behind it; say if it should block it
-- Speed on your own quiet PC is still unmeasured, by your own pause; the runs are listed below
+- Speed measured on your quiet PC on 2026-12-26: inside every limit
 
 ## Details
 
@@ -123,6 +123,10 @@ completes: at `origin/main` the engine half is `GREEN in 713.9s` and the quality
 time, and the halves' own numbers swing further than the difference while the PC is busy.
 
 ### Held measurements, still open (goal.md, *Performance*; the goal merges with these open)
+
+**Measured 2026-12-26: `widgets-load` is inside every limit and its first record is stored (progress.md). Its
+entries below are closed.**
+
 - `dotnet run --project src/Economicon.Cli -- bench engine --only engine:widgets-load --json` on the owner's
   quiet PC in Release at 2560x1440, 2,000 widgets: median <= 1 ms, p99 <= 6.9 ms, max <= 13.9 ms, 0 bytes per
   frame. Never run; T9 is blocked for exactly this.

@@ -28,6 +28,12 @@ public class ContentDefCommandTests
     private const string Things = "defs/things.json";
     private const string Groups = "defs/groups.json";
     private const string Thing = "sample:thing-001";
+
+    /// <summary>The pack a mod's code is carried in, named for the namespace that code's module is in.</summary>
+    private const string TheModsPack = "testmod";
+
+    private const string Widgets = "defs/widgets.json";
+    private const string Widget = "testmod:widget-001";
     private const string Group = "sample:group-001";
 
     /// <summary>How much of a list one page holds where the command line asks for no other size.</summary>
@@ -264,6 +270,32 @@ public class ContentDefCommandTests
         Assert.That(run.Output, Is.EqualTo(invariant.Output));
     }
 
+    /// <summary>
+    /// A pack that carries code brings its own def types with it, so a def of a type only that pack's code
+    /// registers is read and printed with the pack it came from, with nothing of the mod in the catalog the
+    /// verb was started with (work/m6-sample-mod/goal.md, *Done when*). Until this, a modder checking their
+    /// own pack was told its every def was of a type nobody registered.
+    /// </summary>
+    [Test]
+    public void ContentDef_ADefOfATypeThePacksOwnCodeBrings_PrintsItWithThatPack()
+    {
+        using var folder = PackFolder.Create();
+        var pack = folder.PackCarrying(TheModsPack, TheModsAssembly, (Widgets, $"[{AWidget()}]"));
+
+        var run = Run(pack, Widget);
+
+        using var report = JsonDocument.Parse(run.Output);
+        var def = report.RootElement.GetProperty("def");
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(def.GetProperty("type").GetString(), Is.EqualTo("testmod:widget"));
+            Assert.That(def.GetProperty("id").GetString(), Is.EqualTo(Widget));
+            Assert.That(def.GetProperty("pack").GetString(), Is.EqualTo(TheModsPack));
+            Assert.That(def.GetProperty("file").GetString(), Is.EqualTo(Widgets));
+        });
+    }
+
     /// <summary>One printed field of a def, by its path, which is what the verb's own JSON holds it under.</summary>
     private static JsonElement Field(JsonElement def, string path)
     {
@@ -312,6 +344,26 @@ public class ContentDefCommandTests
           }
         ]
         """;
+
+    /// <summary>A def of the def type the mod's own code registers, referring to itself.</summary>
+    private static string AWidget() => $$"""
+        {
+          "type": "testmod:widget",
+          "id": "{{Widget}}",
+          "batch": 1,
+          "price": 0.5,
+          "sold": true,
+          "name": "one",
+          "madeIn": "{{Widget}}",
+          "trail": [1, 2],
+          "grade": { "weight": 0.25, "limit": 4 }
+        }
+        """;
+
+    // The mod's assembly as any pack's bytes: read off the disk beside these tests and written into a pack
+    // folder, so the verb reaches it the way it reaches a modder's.
+    private static byte[] TheModsAssembly =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestMod.dll"));
 
     /// <summary>
     /// A catalog of the one module that brings the sample pack's def types, which is how a mod's def types

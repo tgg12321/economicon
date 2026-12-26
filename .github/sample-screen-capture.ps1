@@ -5,15 +5,22 @@
 # (work/m5-sample-screen/goal.md, T7). The reference pictures every machine is compared against are taken at
 # these same specifications, so they live here and nowhere else.
 #
-# The five cases are the goal's own: one layout at three display sizes, the reflow a player who scales the
-# interface up gets, and the same screen with the sample's data mod loaded over its base pack. Each is one
-# documented command anybody can run by hand, in this checkout, on any machine:
+# The six cases are the goals' own: one layout at three display sizes, the reflow a player who scales the
+# interface up gets, the same screen with the sample's data mod loaded over its base pack, and the screen the
+# sample C# mod brings, drawn with that mod's two packs named on the line as a player would name them
+# (work/m6-sample-mod/goal.md, *Screen*). Each is one documented command anybody can run by hand, in this
+# checkout, on any machine:
 #
-#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100 --variant base
-#   SampleScreen.Run --capture <picture> --tick 120 --size 2560x1440 --display-scale 4/3 --player-scale 100 --variant base
-#   SampleScreen.Run --capture <picture> --tick 120 --size 3840x2160 --display-scale 2   --player-scale 100 --variant base
-#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 125 --variant base
-#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100 --variant modded
+#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100 --variant base   --screen samplescreen:main
+#   SampleScreen.Run --capture <picture> --tick 120 --size 2560x1440 --display-scale 4/3 --player-scale 100 --variant base   --screen samplescreen:main
+#   SampleScreen.Run --capture <picture> --tick 120 --size 3840x2160 --display-scale 2   --player-scale 100 --variant base   --screen samplescreen:main
+#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 125 --variant base   --screen samplescreen:main
+#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100 --variant modded --screen samplescreen:main
+#   SampleScreen.Run --capture <picture> --tick 120 --size 1920x1080 --display-scale 1   --player-scale 100 --variant base   --screen sample.code:tally --mod <its pack> --mod <its screens pack>
+#
+# The last one needs the mod built first (.github/sample-mod-screen.ps1), which is why its pack folders are
+# named on this script's own command line and in no case's specification: a built pack has no path until a
+# build has laid it out.
 #
 # The run holds its simulation on the tick asked for and is let through the ticks before it one at a time, so
 # every publication the screen reads is that tick's and the chart's history is the whole published history:
@@ -60,7 +67,12 @@ param(
     # Which of the goal's cases to draw. The case decides the picture's size, the two scales and the packs
     # the run loads; nothing on the command line can move them, because the committed reference is the
     # picture of that case.
-    [Parameter(Mandatory)][ValidateSet('fullhd', 'quadhd', 'ultrahd', 'playerscaled', 'modded')][string]$Case,
+    [Parameter(Mandatory)][ValidateSet('fullhd', 'quadhd', 'ultrahd', 'playerscaled', 'modded', 'codemod')][string]$Case,
+
+    # The pack folders of a mod the case is drawn with, comma separated, which the run loads after the
+    # sample's own packs. One string and not an array, because pwsh -File hands a script every argument as one
+    # string. Only the codemod case takes any; every other case is drawn with no mod of anybody's.
+    [string]$Mods = '',
 
     # Which build drew it, added to the capture's name: the regular runtime passes none, and the published
     # binary passes 'aot', so the two builds' captures of one case sit in one folder without one overwriting
@@ -96,12 +108,14 @@ $PSNativeCommandUseErrorActionPreference = $false
 # scale the screen is laid out at is the two scales multiplied, which is one of the two fields the report
 # answers with and these are checked by; the variant is the other. The modded case is drawn at the full HD
 # specification, so what differs between its picture and the full HD one is the mod and nothing else.
+$theSamplesOwnScreen = 'samplescreen:main'
 $specifications = @{
-    fullhd       = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1'; Variant = 'base' }
-    quadhd       = @{ Width = 2560; Height = 1440; DisplayScale = '4/3'; PlayerScale = 100; Scale = '4/3'; Variant = 'base' }
-    ultrahd      = @{ Width = 3840; Height = 2160; DisplayScale = '2';   PlayerScale = 100; Scale = '2/1'; Variant = 'base' }
-    playerscaled = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 125; Scale = '5/4'; Variant = 'base' }
-    modded       = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1'; Variant = 'modded' }
+    fullhd       = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1'; Variant = 'base';   Screen = $theSamplesOwnScreen }
+    quadhd       = @{ Width = 2560; Height = 1440; DisplayScale = '4/3'; PlayerScale = 100; Scale = '4/3'; Variant = 'base';   Screen = $theSamplesOwnScreen }
+    ultrahd      = @{ Width = 3840; Height = 2160; DisplayScale = '2';   PlayerScale = 100; Scale = '2/1'; Variant = 'base';   Screen = $theSamplesOwnScreen }
+    playerscaled = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 125; Scale = '5/4'; Variant = 'base';   Screen = $theSamplesOwnScreen }
+    modded       = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1'; Variant = 'modded'; Screen = $theSamplesOwnScreen }
+    codemod      = @{ Width = 1920; Height = 1080; DisplayScale = '1';   PlayerScale = 100; Scale = '1/1'; Variant = 'base';   Screen = 'sample.code:tally' }
 }
 
 $specification = $specifications[$Case]
@@ -134,7 +148,14 @@ $line = $beforeTheArguments + @(
     '--display-scale', $specification.DisplayScale
     '--player-scale', "$($specification.PlayerScale)"
     '--variant', $specification.Variant
+    '--screen', $specification.Screen
 )
+
+# The mod's pack folders, one --mod each, in the order they were named: a pack that patches another loads
+# after it. Nothing is added for a case drawn with no mod.
+foreach ($mod in @($Mods -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    $line += @('--mod', $mod)
+}
 
 # Start-Process is not used: its argument list is joined into one string, and ProcessStartInfo.ArgumentList
 # escapes each argument for the platform it is on, which a capture path has to rely on.
@@ -207,6 +228,12 @@ else {
     # wrong one draws the other variant's picture at the same size and scale as this one.
     if ($report.variant -ne $specification.Variant) {
         $problems.Add("$name reported variant $($report.variant), not the $($specification.Variant) the $Case case is drawn with.")
+    }
+
+    # Which screen was drawn, which is the field that tells the mod's own screen from the sample's at the
+    # same size, scale and variant.
+    if ($report.screen -ne $specification.Screen) {
+        $problems.Add("$name drew screen $($report.screen), not the $($specification.Screen) the $Case case is of.")
     }
 
     if ($report.requestedTick -ne $Tick) {

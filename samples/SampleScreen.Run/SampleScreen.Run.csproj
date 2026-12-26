@@ -42,9 +42,10 @@
   </ItemGroup>
   <ItemGroup>
     <!-- What a game's own executable composes: the host that owns the window and the frame, the session the
-         sim is advanced through, the packs its content comes out of, the renderer the interface is drawn
-         through, and the sample's own two sides. -->
+         sim is advanced through, the packs its content comes out of, the loader that reads the code a pack
+         carries, the renderer the interface is drawn through, and the sample's own two sides. -->
     <ProjectReference Include="../../src/Economicon.Host/Economicon.Host.csproj" />
+    <ProjectReference Include="../../src/Economicon.Mods/Economicon.Mods.csproj" />
     <ProjectReference Include="../../src/Economicon.Session/Economicon.Session.csproj" />
     <ProjectReference Include="../../src/Economicon.Net/Economicon.Net.csproj" />
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />

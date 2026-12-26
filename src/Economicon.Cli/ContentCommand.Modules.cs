@@ -6,65 +6,68 @@ using Economicon.Sim;
 
 namespace Economicon.Cli;
 
-// The half of econ content that reads the modules a pack set's own code declares. A def type reaches a load
-// through a module and nowhere else, so a pack set carrying its own code is read against the def types that
-// code registers; without this the one pack a game ships of itself would be a pack full of defs of types
-// nobody registered, and every def file of a created game a fault (work/m7-new-game-guide/progress.md, T2).
-// econ run and econ inspect read a pack set in this same order already (ScenarioCode, NamedPacks).
+// Where econ content's def types and rule values come from: the host's own modules and the ones the packs
+// being read carry. Apart from ContentCommand.cs so neither file outgrows the length the guard scan allows.
 internal static partial class ContentCommand
 {
-    /// <summary>No pack of the set brought a module, so what the host handed in stands unchanged.</summary>
-    private static readonly PacksOwnCode NoModuleOfTheirOwn = new(null, null, null, null);
+    /// <summary>What a load over a pack set is read against once the packs' own code is counted in.</summary>
+    /// <param name="Modules">The host's modules, then the ones the packs' code brings.</param>
+    /// <param name="Fingerprinted">The same modules with their versions, as a run's fingerprint has them.</param>
+    /// <param name="Loaded">The assemblies of the set, loaded, or null where the verb read none.</param>
+    private readonly record struct ReadWith(
+        IReadOnlyList<IModule> Modules, IReadOnlyList<FingerprintedModule> Fingerprinted, LoadedCode? Loaded);
 
     /// <summary>
-    /// What the packs' own code adds to the run: the assemblies loaded, and the def types, rule values and
-    /// module list a load over these packs has with them. The three are null where no pack brought a module.
+    /// The host's modules with every module the packs' own code declares added to them, in the packs'
+    /// resolved load order. A pack that carries a mod brings that mod's def types and rule values with it,
+    /// and they are what its own defs are checked against: a modder running this verb on the pack they just
+    /// built has the mod in no catalog, and a run, a replay and <c>econ inspect</c> over the same packs read
+    /// them against exactly this list (<see cref="NamedPacks"/>).
     /// </summary>
-    /// <param name="Loaded">The assemblies of the set, loaded, or null where none were read.</param>
-    /// <param name="DefTypes">The def types the host's and the packs' modules register together.</param>
-    /// <param name="Values">The rule values those same modules register.</param>
-    /// <param name="Modules">Every module a run over these packs would be made with, with its version.</param>
-    private readonly record struct PacksOwnCode(
-        LoadedCode? Loaded,
-        DefTypeRegistry? DefTypes,
-        RuleValueCatalogue? Values,
-        IReadOnlyList<FingerprintedModule>? Modules);
-
-    /// <summary>
-    /// The code these packs carry, loaded, and the modules it declares added to <paramref name="catalog"/>.
-    /// A set that would not open carries nothing to load, and neither does the verb that asks about a pack's
-    /// files alone or a caller that named its own def types instead of a catalog.
-    /// </summary>
-    private static PacksOwnCode TheirOwnCode(ContentOptions asked, PackSet packs, ModuleCatalog? catalog)
+    /// <param name="hostModules">The modules of the host running the verb.</param>
+    /// <param name="fingerprinted">That host's modules with their versions.</param>
+    /// <param name="packs">The set being read, already opened.</param>
+    /// <param name="verb">What was asked for: the layered answer for one path needs no pack's code.</param>
+    private static ReadWith ModulesOf(
+        IReadOnlyList<IModule> hostModules,
+        IReadOnlyList<FingerprintedModule> fingerprinted,
+        PackSet packs,
+        ContentVerb verb)
     {
-        if (catalog is null || !packs.Ok || asked.Verb == ContentVerb.File)
+        if (verb is ContentVerb.File || !packs.Ok)
         {
-            return NoModuleOfTheirOwn;
+            return new(hostModules, fingerprinted, null);
         }
 
+        // Code that could not be read brings no module, and its faults are told with the rest of the set's
+        // where the verb reports them (TheCodeOf).
         var loaded = LoadedCode.Of(packs);
-        if (!loaded.Ok)
-        {
-            // The assemblies are the fault, told once by the verbs that report code; no module is made out
-            // of a set that was not wholly loaded.
-            return NoModuleOfTheirOwn with { Loaded = loaded };
-        }
-
-        // A module the loader refuses, and one this binary already has (no world could tell two modules of
-        // one ID apart), bring no def type: the set is then read against the host's own def types exactly as
-        // it was before this, and a def of a type nothing registered stays the fault it has always been.
-        // Naming the refused module itself as a fault of its pack is an answer this verb does not give yet
-        // (work/m7-new-game-guide/progress.md, T2, follow-ups).
         var brought = PackModules.Of(loaded);
-        if (!brought.Ok
-            || brought.Modules.IsEmpty
-            || !ScenarioCode.AlreadyHeldBy(catalog, brought.Modules).IsEmpty)
+        if (!brought.Ok || brought.Modules.IsEmpty)
         {
-            return NoModuleOfTheirOwn with { Loaded = loaded };
+            return new(hostModules, fingerprinted, loaded);
         }
 
-        var withTheirCode = catalog.With([.. brought.Modules.Select(module => module.New)]);
-        return new PacksOwnCode(
-            loaded, withTheirCode.DefTypes(), withTheirCode.RuleValues(), withTheirCode.IdsWithVersions);
+        var modules = new List<IModule>(hostModules);
+        var versions = new List<FingerprintedModule>(fingerprinted);
+        foreach (var module in brought.Modules)
+        {
+            // A pack declaring a module the host already has is a fault of that pack where a world is built
+            // from it (ScenarioCode.AlreadyHeldBy). Here there is no world: the host's module stays, and the
+            // pack's own is left out rather than registering one module's def types twice.
+            if (modules.Exists(held => held.Id == module.Id))
+            {
+                continue;
+            }
+
+            var made = module.New();
+            modules.Add(made);
+            if (!versions.Exists(held => held.Id == made.Id))
+            {
+                versions.Add(new FingerprintedModule(made.Id, made.Version));
+            }
+        }
+
+        return new(modules, versions, loaded);
     }
 }

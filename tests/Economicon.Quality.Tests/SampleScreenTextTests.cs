@@ -170,7 +170,7 @@ public class SampleScreenTextTests
     {
         using var log = new JsonLinesLog(Stream.Null, 0, LogLevel.Information);
         using var packs = SampleScreenRun.OpenPacks(modded: false, SampleScreenRun.BesideTheProgram);
-        var (screens, themes) = SampleScreenRun.TheScreensOf(packs);
+        var (screens, themes, _) = SampleScreenRun.TheScreensOf(packs);
         var fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, log.CreateLogger("engine:text"));
         var font = SampleScreenRun.TheFontOf(packs, fonts);
