@@ -16,6 +16,12 @@ internal static class SampleCodeModBuild
     /// <summary>The sample's project, as a path within the scratch folder.</summary>
     public const string Project = ModFolder + "/SampleCodeMod.csproj";
 
+    /// <summary>The folder the sample's drawing half is copied into, beside the half the simulation ticks.</summary>
+    public const string ScreensFolder = ModFolder + ".Screens";
+
+    /// <summary>That half's project, as a path within the scratch folder.</summary>
+    public const string ScreensProject = ScreensFolder + "/" + ScreensFolder + ".csproj";
+
     // Restoring and compiling one small project against a local feed takes seconds; three minutes is the
     // allowance for a PC the owner is gaming on.
     private static readonly TimeSpan BuildTimeout = ChildProcessTimeout.Of(TimeSpan.FromMinutes(3));
@@ -46,6 +52,23 @@ internal static class SampleCodeModBuild
         return await DotnetBuild.RunAsync(folder.PathOf(Project), BuildTimeout);
     }
 
+    /// <summary>
+    /// Copies both committed halves of the sample into <paramref name="folder"/> and builds the one that
+    /// draws, which builds the other with it: what comes out is the two packs a player installs, the mod's
+    /// own and the one that carries its screen. The half that draws is built and not the other, because a
+    /// pack with no assembly in it is a pack no program can load.
+    /// </summary>
+    public static async Task<BuildResult> BothHalvesInAsync(ScratchFolder folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        var feed = await PackedFeed.OfThisCheckoutAsync();
+        folder.Write(ModRestoreSettings.FileName, ModRestoreSettings.OnlyFrom(feed));
+        CopyTheSampleInto(folder.PathOf(ModFolder));
+        CopyTheDrawingHalfInto(folder.PathOf(ScreensFolder));
+
+        return await DotnetBuild.RunAsync(folder.PathOf(ScreensProject), BuildTimeout);
+    }
+
     /// <summary>Where the build lays the pack: beside the assembly, under a plain <c>dotnet build</c>.</summary>
     public static string PackIn(ScratchFolder folder)
     {
@@ -53,12 +76,25 @@ internal static class SampleCodeModBuild
         return Path.Combine(folder.PathOf(ModFolder), "bin", "Debug", "net10.0", "pack");
     }
 
+    /// <summary>Where that same build lays the pack the mod's drawing half carries.</summary>
+    public static string ScreensPackIn(ScratchFolder folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return Path.Combine(folder.PathOf(ScreensFolder), "bin", "Debug", "net10.0", "pack");
+    }
+
     // The committed folder as a modder would have it: its own files, and none of the output of a build that
     // may have been run on it in the checkout.
-    private static void CopyTheSampleInto(string destination)
+    private static void CopyTheSampleInto(string destination) =>
+        CopyTheCommittedFolder("samples/SampleCodeMod", destination);
+
+    private static void CopyTheDrawingHalfInto(string destination) =>
+        CopyTheCommittedFolder("samples/" + ScreensFolder, destination);
+
+    private static void CopyTheCommittedFolder(string inTheCheckout, string destination)
     {
-        var source = Path.Combine(Worktree.Root, "samples/SampleCodeMod");
-        foreach (var file in SampleCodeModTests.SourceFiles())
+        var source = Path.Combine(Worktree.Root, inTheCheckout);
+        foreach (var file in SampleCodeModTests.SourceFilesOf(source))
         {
             var copy = Path.Combine(destination, Path.GetRelativePath(source, file));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);

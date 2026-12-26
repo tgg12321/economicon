@@ -117,10 +117,13 @@ public class SampleCodeModTests
     }
 
     /// <summary>The sample's own files, bin and obj of an earlier build left out.</summary>
-    internal static IEnumerable<string> SourceFiles() =>
+    internal static IEnumerable<string> SourceFiles() => SourceFilesOf(FolderPath);
+
+    /// <summary>The committed files of one folder of the sample, bin and obj of an earlier build left out.</summary>
+    internal static IEnumerable<string> SourceFilesOf(string folder) =>
         Directory
-            .EnumerateFiles(FolderPath, "*", SearchOption.AllDirectories)
-            .Where(file => !IsBuiltOutput(Path.GetRelativePath(FolderPath, file)));
+            .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Where(file => !IsBuiltOutput(Path.GetRelativePath(folder, file)));
 
     private static bool IsBuiltOutput(string pathInTheMod) =>
         pathInTheMod

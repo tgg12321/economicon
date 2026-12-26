@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The mod's drawing half: the screen it adds, the button it puts on the screen it is reached from, and the
+// code those widgets are bound to. A pack of its own over the pack that carries the mod's simulation code,
+// because a run that only simulates registers no screen def type and would report every def here as being of
+// an unknown kind - so a headless run loads the mod's other pack and never this one.
+//
+// Only the drawing assembly is named. The build lays the mod's simulation assembly into code/ beside it, as
+// the half this one is compiled against, and the loader makes modules from the assemblies a manifest names:
+// the mod's module is registered once, by the pack that declares it.
+{
+  "id": "sample.code.screens",
+  "version": "1.0.0",
+  "gameVersions": "(,)",
+  "dependencies": ["sample.code"],
+  "carriesCode": true,
+  "assemblies": [{ "path": "code/SampleCodeMod.Screens.dll", "runs": "presentation" }]
+}

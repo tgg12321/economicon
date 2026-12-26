@@ -60,7 +60,7 @@ internal sealed class SampleScreenCommandTests
         _metrics = new MetricSampler(8);
         _jobs = new JobScheduler(1);
         _packs = SampleScreenRun.OpenPacks(modded: false, SampleScreenRun.BesideTheProgram);
-        (_screens, _themes) = SampleScreenRun.TheScreensOf(_packs);
+        (_screens, _themes, _) = SampleScreenRun.TheScreensOf(_packs);
         _fonts = new FontLibrary(
             TrueTypeFonts.Read, SampleScreenRun.LargestFontBytes, _log.CreateLogger("engine:text"));
         _font = SampleScreenRun.TheFontOf(_packs, _fonts);

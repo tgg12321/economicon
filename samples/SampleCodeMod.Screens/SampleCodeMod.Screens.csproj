@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The simulation never ticks this half: it reads what the other half published and hands a game the
+         screen that shows it. The mod kit reads this, leaves the determinism bans off and stamps no tier on
+         the assembly, which is what tells the engine this code only draws. -->
+    <EconomiconSimTier>P</EconomiconSimTier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The same one package the other half installs: it brings the engine to compile against, the rules the
+         code is held to, and the step that lays out the pack folder beside this build. -->
+    <PackageReference Include="Economicon.ModSdk" Version="0.1.0-alpha" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The mod's own simulation half, for the one thing this half needs of it: the ID its tally is
+         published under. A reference and not a copy of that string, so renaming the publication breaks the
+         build rather than leaving a screen that opens empty. The reference runs this way only - a simulation
+         assembly never reaches presentation, so the half the simulation ticks names nothing of this one. -->
+    <ProjectReference Include="../SampleCodeMod/SampleCodeMod.csproj" />
+  </ItemGroup>
+
+</Project>

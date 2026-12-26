@@ -22,8 +22,14 @@ namespace SampleScreen.Run;
 /// run: a game works it out from the window it drew into and the player's settings, which neither change
 /// between the frames of a capture.
 /// </param>
+/// <param name="code">
+/// The code the run's packs carry, whose own screens are handed their newest publication at the start of
+/// every frame, where the sample's own views are handed theirs. A run with no pack of its own loaded reads
+/// one length there and leaves.
+/// </param>
 internal sealed class DrawnScreen(
-    ScreenView view, UiDrawList list, GlyphSupply glyphs, int font, UiScale scale) : IDisposable
+    ScreenView view, UiDrawList list, GlyphSupply glyphs, int font, UiScale scale, PacksOwnCode code)
+    : IDisposable
 {
     // Built on the first frame and read by the thread that carries the glyphs, so both go through Volatile.
     private TextDrawer? _text;
@@ -65,6 +71,10 @@ internal sealed class DrawnScreen(
             _drawer = new UiDrawer(frame.Renderer, text);
             Volatile.Write(ref _text, text);
         }
+
+        // Before the screen is laid out: a screen a pack brought shows the numbers of the newest publication
+        // that pack's own simulation side handed over, as the sample's own view shows the lease below.
+        code.TakeTheNewest();
 
         var (width, height) = frame.SizeInPixels;
         frame.Renderer.UseCamera(RenderPass.Ui, OrthographicCamera.OverPixels(width, height));
