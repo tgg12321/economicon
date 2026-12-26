@@ -160,6 +160,9 @@ the diff over `quality/protected-paths.txt`, `quality/approved-exceptions.txt`, 
   real run on Linux, and the macOS half not until the nightly.
 - `BaseBuildCacheTests` (not this goal's code) runs eight tests in 5 m 48 s against a 6-minute cap on one of
   its builds - thin margin on a machine the owner is also using.
+- `MixerMusicTests` (not this goal's code either, and new with this session's merge) judges a byte budget
+  while the machine may be busy: it went red at 395,512 bytes against 262,144 with other programs using 82%
+  of this PC, and passes in 2 s alone.
 
 ### Checks
 

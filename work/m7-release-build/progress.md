@@ -1038,3 +1038,13 @@ Follow-ups round 2 added to round 1's list (none is a task: the goal's own use d
   build-written file sharing a package file's name would be skipped. Nothing in the repository writes one.
 - T10 and T11's fixes are proved here only by transposition on Windows; the pull request's CI is their first
   real run on Linux, and the macOS half not until the nightly.
+
+**A second load-induced red, after the pull request was opened.** The stop gate's own `check.ps1` run came
+back `RED in 392.9s` on `Economicon.Audio.Tests`'
+`Render_ToTheEndOfATrackOfAWholeMinute_PlaysEveryFrameAndHoldsOnlyItsBuffers`, which held 395,512 bytes over
+the short track against a 262,144 budget, with other programs using 82% of this PC during the tests. That
+test arrived with this session's `origin/main` merge (`tests/Economicon.Audio.Tests/MixerMusicTests.cs`, from
+the audio timing work) and nothing in this goal touches audio. Run alone it passes in 2 s, and the whole fast
+check re-run on a quieter PC is `GREEN in 103.6s`. Recorded as a follow-up for the goal that owns the mixer:
+a byte budget judged while the machine is busy is a check that only holds on an idle PC, which the workflow
+doc calls wrong. No change made here.
