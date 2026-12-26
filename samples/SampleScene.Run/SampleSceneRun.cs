@@ -433,7 +433,7 @@ internal static class SampleSceneRun
         PackSet packs,
         bool windowed,
         bool inModDevelopment) =>
-        new(
+        WatchedFrames.Of(new(
             log,
             new RendererSettings(
                 FramesInFlight: 2,
@@ -446,7 +446,7 @@ internal static class SampleSceneRun
             windowTitle: windowed ? WindowTitle : null,
             visible: arguments.Window,
             art: new PackArt(packs.Lookup).Open,
-            playsSound: arguments.Sound);
+            playsSound: arguments.Sound), onlyTakesAPicture: arguments.Capture is not null);
 
     // The packs the run draws from, or a failure naming where they were looked for and what was wrong with
     // them: nothing else the run does makes sense without its content.
