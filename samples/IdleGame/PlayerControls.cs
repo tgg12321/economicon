@@ -12,7 +12,15 @@ namespace IdleGame;
 /// </summary>
 public sealed class PlayerControls
 {
-    private readonly World _world;
+    /// <summary>
+    /// How much room the payload of one command is written in. The largest the game sends is a sale, a
+    /// good's row and a count, which the byte format writes in twelve bytes; the buffer is a little wider so
+    /// that the writer is made once and never grown.
+    /// </summary>
+    private const int MostPayloadBytes = 16;
+
+    private readonly PlayerCommandSink _send;
+    private readonly ByteWriter _payload = new(MostPayloadBytes);
     private readonly int _playerSlot;
     private long _sequence;
 
@@ -22,29 +30,33 @@ public sealed class PlayerControls
     public PlayerControls(World world, int playerSlot = 0)
     {
         ArgumentNullException.ThrowIfNull(world);
-        _world = world;
+        _playerSlot = playerSlot;
+
+        // A game of one machine numbers and times its own commands: the next tick applies them, in the order
+        // the player sent them.
+        _send = (type, slot, payload) =>
+            world.Submit(new Command(type, slot, world.Tick, _sequence++, payload));
+    }
+
+    /// <summary>
+    /// Hands <paramref name="playerSlot"/>'s commands to <paramref name="send"/>: the session of the peer
+    /// that holds the slot in a shared game, which numbers and times them itself.
+    /// </summary>
+    /// <param name="send">Where the commands go.</param>
+    /// <param name="playerSlot">Which player sends them.</param>
+    public PlayerControls(PlayerCommandSink send, int playerSlot = 0)
+    {
+        ArgumentNullException.ThrowIfNull(send);
+        _send = send;
         _playerSlot = playerSlot;
     }
 
     /// <summary>Sells <paramref name="count"/> units of the good in row <paramref name="good"/>.</summary>
-    public void Sell(int good, long count) =>
-        _world.Submit(
-            IdleModule.Sell,
-            _playerSlot,
-            _world.Tick,
-            _sequence++,
-            new Sale(good, count),
-            Sale.Write);
+    public void Sell(int good, long count) => Send(IdleModule.Sell, new Sale(good, count), Sale.Write);
 
     /// <summary>Has every unit of the good in row <paramref name="good"/> sold as it is made, or stops that.</summary>
     public void AutoSell(int good, bool on) =>
-        _world.Submit(
-            IdleModule.SwitchAutoSell,
-            _playerSlot,
-            _world.Tick,
-            _sequence++,
-            new StandingOrder(good, on),
-            StandingOrder.Write);
+        Send(IdleModule.SwitchAutoSell, new StandingOrder(good, on), StandingOrder.Write);
 
     /// <summary>Buys one more workshop of the kind in row <paramref name="kind"/>.</summary>
     public void BuyWorkshop(int kind) => Buy(IdleModule.BuyWorkshop, kind);
@@ -55,6 +67,13 @@ public sealed class PlayerControls
     /// <summary>Clears the run away and starts again on the restart in row <paramref name="restart"/>.</summary>
     public void Restart(int restart) => Buy(IdleModule.Restart, restart);
 
-    private void Buy(NamespacedId command, int row) =>
-        _world.Submit(command, _playerSlot, _world.Tick, _sequence++, new Purchase(row), Purchase.Write);
+    private void Buy(NamespacedId command, int row) => Send(command, new Purchase(row), Purchase.Write);
+
+    private void Send<TInput>(NamespacedId type, in TInput input, CommandPayloadWriter<TInput> write)
+        where TInput : unmanaged
+    {
+        _payload.Clear();
+        write(_payload, in input);
+        _send(type, _playerSlot, _payload.Written);
+    }
 }

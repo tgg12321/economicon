@@ -47,7 +47,7 @@
         "The test holds the fast tier's time limit, or is marked slow with its measured time and the reason in progress.md."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

@@ -31,12 +31,25 @@ public sealed class RandomBot
     /// <param name="world">The world the bot sends its commands to.</param>
     /// <param name="defs">The content that world holds, whose rows the bot draws from.</param>
     public RandomBot(World world, DefDatabase defs)
+        : this(world, defs, new PlayerControls(world))
+    {
+    }
+
+    /// <summary>
+    /// Hands the bot a world to read, the content it was loaded with, and the controls it plays through:
+    /// a peer's own in a shared game, where a command goes to the session rather than into the world.
+    /// </summary>
+    /// <param name="world">The world the bot draws from, by its seed and its tick.</param>
+    /// <param name="defs">The content that world holds, whose rows the bot draws from.</param>
+    /// <param name="controls">The player the bot plays as.</param>
+    public RandomBot(World world, DefDatabase defs, PlayerControls controls)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(defs);
+        ArgumentNullException.ThrowIfNull(controls);
 
         _world = world;
-        _controls = new PlayerControls(world);
+        _controls = controls;
         _goods = defs.AllOf<GoodDef>().Length;
         _kinds = defs.AllOf<WorkshopKindDef>().Length;
         _upgrades = defs.AllOf<UpgradeDef>().Length;

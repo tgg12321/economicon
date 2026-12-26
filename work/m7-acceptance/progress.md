@@ -211,3 +211,92 @@ that row's words), `Economicon.Authority` under Simulation runtime, `Economicon.
 - The readme is linked from nowhere: the guide's map page and the repository's readme both describe the
   engine, not the sample. A link from `docs/guide/parts-of-the-engine.md` to the game's own table would give
   a reader the other side of the same ground; the readme already links the page.
+
+## 2026-12-26 - T3: four peers play the idle game with its own bots, with and without the mods
+
+`IdleGamePeers` (`tests/Economicon.Quality.Tests`) is four peers of one idle game in one process: each opens
+the packs for itself, builds its own world through `ModdedWorld`, and is driven by one of the game's own bots
+playing the player slot that peer holds (`PeerGroup.PeerOwning(p) == p`). Greedy bots sit on peers 0 and 2 and
+random bots on 1 and 3, so the peers have to agree on what the game refuses as well as on what it does.
+
+`IdleGamePeersTests` (3 tests) plays the game's own pack; `IdleGameCodeModBuildTests.AsFourPeers.cs` plays it
+with the data mod and the built C# mod, in the fixture that already builds that mod once.
+
+What the tests hold:
+
+- **One state on all four, over counted checkpoints.** 1,000 ticks, 1,000 checkpoints compared, no mismatch,
+  one hash over the four peers (`FourPeersWithBots_PlayingTheGameTogether_EndOnOneStateWithNoMismatch`). It
+  also holds that the bots' commands really went round the group: every peer refused the same number of
+  commands (2,075 of them) and the run earned coins (113), so a run whose commands never left their own peer
+  cannot pass it.
+- **Both mods, one state, and a state of their own.** The same run with `samples/IdleGameMod` and the built C#
+  mod ends on `a596651db4e08ea2` on all four peers where the game alone ends on `dd9f04959a44222f`, and the
+  C# mod's heap holds the 3,000 units its system salvaged on peer 3 as well as on peer 0
+  (`FourPeersWithBots_PlayingTheGameAndBothMods_EndOnOneStateOfTheirOwn`).
+- **The drift is caught and named.** A standing order submitted straight into peer 2's world - a player's
+  command that reached one machine and not the rest - is reported at tick 2, peer 2, store `idle:auto-sell`,
+  with the three other peers still on one hash
+  (`ACommandThatReachedOnePeerOnly_IsCaughtAtItsTick_AndNamesThePeerAndTheStore`).
+- **Nothing allocates per tick.** A warmed tick of four peers with their bots allocates zero bytes
+  (`AWarmedTickOfFourPeersWithBots_AllocatesNothing`).
+
+### The probe, both ways
+
+Planted, run and reverted; the repository is clean of it. Giving each bot `new PlayerControls(world, slot)`
+instead of the peer's session - commands into its own world rather than round the group - reddens all three
+unmodded cases at once: "PeerHashMismatch { Tick = 0, Peer = 1, Store = idle:auto-sell, Expected =
+4217098621699756246, Found = 663339243924384686 }" and the same for peer 3, the drift case names two peers
+where it should name one, and the allocation case reports 1 tick run of 1,500 because the group stops
+advancing. That is the hole the refusal and earnings assertions close: without them a run that dropped every
+command would have agreed.
+
+### What was looked at, not only the tests
+
+`econ run <scenario> --peers 4 --json` over a scratch scenario of the game's own pack, four slots, 300 ticks:
+`"peers":4,"turnDelay":2,"ticksRun":300,"systems":8,"checkpointsCompared":6,"checkpointsAgreed":true,
+"mismatches":[],"errors":[]`. So the agreement the tests hold is a thing an agent can ask the CLI for on any
+scenario of the game, not only something a test asserts. `dotnet run --project samples/IdleGame.Run --
+--ticks 300` still plays the game after the controls changed: 3 workshops, the workshops screen drawn with 13
+widgets, 0 refused orders.
+
+### Decisions
+
+**The bots play through a command sink, not a world** (`samples/IdleGame/PlayerCommandSink.cs`). A peer of a
+lockstep game submits through its session, which numbers and times the command and hands every peer the same
+turn; `PlayerControls` submitted straight into a `World`, so the bots could not drive a peer at all. Options
+were (a) a second set of controls for peers, (b) `PlayerControls` taking `PlaySession`, which would make the
+game's simulation project depend on `Economicon.Session`, and (c) one delegate seam. Chose (c): the game
+writes the payload once, and the single-machine constructor is the same class with a sink of its own. The
+engine has no typed submit for a session - `PlaySession.Submit` and `PeerGroup.Submit` take bytes - so a game
+writes its own payload either way, and this is the smallest place to do it.
+
+Chose a planted *command* over a planted module: a drift module per peer, as `PeerHashCheckTests` uses, would
+name a store of its own rather than one of the game's, and the goal asks for a drift in one peer's store. The
+order switches ore's auto-sell to whatever that peer does not hold it at, so it always changes state, and the
+test first asserts that peer holds no ore (nothing has been dug by tick 2), because a switch that set off a
+sale would name `idle:stock` instead.
+
+Chose 1,000 ticks over the 120 the first draft had: at 120 the game had earned nothing, so the test could not
+tell a run that played from one that dropped every command.
+
+The allocation case warms up for 1,000 ticks rather than the 50 the other allocation cases use. Measured here:
+at 50 warm-up ticks the four peers read 608 bytes over 50 measured ticks and the greedy bot alone 152, at 500
+measured ticks 1,888 and 576, and at 2,000 warm-up ticks both read zero. The command path itself is already
+zero at 50 ticks of warm-up (500 measured ticks of a world submitting one standing order a tick, through both
+the old call and the new sink: 0 bytes either way), as is the group's own tick with no commands, so what the
+long warm-up covers is the runtime recompiling the bots' decision code, not an allocation of the work.
+
+**Timing.** The unmodded fixture is in the fast tier: 588 ms, 136 ms and 82 ms per case on a PC the owner was
+using 51% of (the 3-second limit was not judged for that reason). The modded case is slow only because it
+lives in `IdleGameCodeModBuildTests`, which restores and builds the C# mod from the kit once for every case in
+it; the case itself takes 453 ms.
+
+`pwsh -NoProfile -File scripts/check.ps1`: GREEN in 156.7s (19 of 40 test projects), no notes for review.
+
+### Follow-ups
+
+- Both random bots draw from their own world's seed and tick, which is the same seed and tick on every peer,
+  so peers 1 and 3 send identical commands. A bot keyed by its player slot as well would have the four peers
+  sending four different streams; nothing in the goal asks for it.
+- No `econ` verb drives a bot, so the four-peer run with bots exists only as a test. T4 settles how a bot is
+  driven from the command line for the soak; if it gives the CLI a bot, a peered bot run becomes a verb too.
