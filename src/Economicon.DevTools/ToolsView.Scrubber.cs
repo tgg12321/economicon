@@ -37,6 +37,13 @@ internal sealed partial class ToolsView
     public partial string ScrubStop { get; set; }
 
     /// <summary>
+    /// What the playback's own thread failed the last jump with, and nothing at all while nothing failed it:
+    /// a jump fails where it plays and not where the panel asked for it (.claude/rules/visibility.md).
+    /// </summary>
+    [Bound("scrub-failure")]
+    public partial string ScrubFailure { get; set; }
+
+    /// <summary>
     /// Where the playback stands, as characters: what the scrubber's own widget is told to say every frame,
     /// because the tick moves on every frame of a jump and a frame allocates nothing.
     /// </summary>
@@ -105,16 +112,17 @@ internal sealed partial class ToolsView
         ShowWhatTheProfilerMoved();
     }
 
-    // What the panel's two values say before a recording has been opened, so a pack's layout shows why each
-    // of them is empty rather than standing blank.
+    // What the panel's three values say before a recording has been opened, so a pack's layout shows why
+    // each of them is empty rather than standing blank.
     private void ShowTheScrubberBeforeARecordingIsOpened()
     {
         ScrubAnswer = _scrubber.Answer;
         ScrubStop = _scrubber.Stopped;
+        ScrubFailure = _scrubber.Failed;
         _scrubber.TakeWhatMoved();
     }
 
-    // Writes what the panel's two values say into them, where either moved.
+    // Writes what the panel's three values say into them, where any of them moved.
     private void ShowWhatTheScrubberMoved()
     {
         if (!_scrubber.Moved)
@@ -125,5 +133,6 @@ internal sealed partial class ToolsView
         _scrubber.TakeWhatMoved();
         ScrubAnswer = _scrubber.Answer;
         ScrubStop = _scrubber.Stopped;
+        ScrubFailure = _scrubber.Failed;
     }
 }

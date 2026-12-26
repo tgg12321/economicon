@@ -41,5 +41,13 @@
   { "type": "engine:widget", "id": "economicon.devtools:scrub-stop",
     "screen": "economicon.devtools:tools", "kind": "engine:text",
     "holder": "economicon.devtools:scrubber", "binding": "scrub-stop",
+    "height": { "pixels": 24 } },
+
+  // And what the playback's own thread failed a jump with, which a jump fails on and not the thread that
+  // asked for it: without this line a playback left standing stuck says nothing at all
+  // (.claude/rules/visibility.md).
+  { "type": "engine:widget", "id": "economicon.devtools:scrub-failure",
+    "screen": "economicon.devtools:tools", "kind": "engine:text",
+    "holder": "economicon.devtools:scrubber", "binding": "scrub-failure",
     "height": { "pixels": 24 } }
 ]

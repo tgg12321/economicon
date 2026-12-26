@@ -237,6 +237,43 @@ public class ScrubberPanelTests
             Is.EqualTo("Stopped at tick 42. The playback reached a different state."));
     }
 
+    /// <summary>
+    /// What the playback's own thread failed a jump with is shown as a stop is: a jump fails where it plays
+    /// and not where the panel asked for it, so a playback left standing stuck would otherwise say nothing
+    /// at all (work/m5-replay-scrubber/plan.json, T9; .claude/rules/visibility.md).
+    /// </summary>
+    [Test]
+    public void TheScrubber_WhenAJumpFailedOnThePlaybacksOwnThread_ShowsWhatItFailedWith()
+    {
+        var scrubbing = new ScrubbingStandIn();
+        using var tools = OpenedOn(scrubbing);
+        scrubbing.Where = scrubbing.Where with { Failure = "The recording could not be read." };
+
+        tools.Frame();
+
+        Assert.That(
+            tools.Shown(ScrubberDriven.Failure),
+            Is.EqualTo("The playback failed: The recording could not be read."));
+    }
+
+    /// <summary>
+    /// And the line goes once the playback clears the failure, which it does as it carries the next order:
+    /// the panel shows what stands and never a failure the playback is past.
+    /// </summary>
+    [Test]
+    public void TheScrubber_WhenThePlaybackClearedTheFailure_SaysNothingOfItAnyMore()
+    {
+        var scrubbing = new ScrubbingStandIn();
+        using var tools = OpenedOn(scrubbing);
+        scrubbing.Where = scrubbing.Where with { Failure = "The recording could not be read." };
+        tools.Frame();
+
+        scrubbing.Where = scrubbing.Where with { Failure = null };
+        tools.Frame();
+
+        Assert.That(tools.Shown(ScrubberDriven.Failure), Is.Empty);
+    }
+
     [Test]
     public void JumpToTheTick_WithAStopOnShow_ClearsItRatherThanLeavingItOverTheNewJump()
     {

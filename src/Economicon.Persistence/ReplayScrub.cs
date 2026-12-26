@@ -74,6 +74,7 @@ public sealed partial class ReplayScrub : IDisposable
     private string? _commandRefusal;
     private ReplayScrubStop? _stop;
     private Exception? _failure;
+    private string? _whyItFailed;
 
     // The recording being played, which is the thread's own and touched by nothing else.
     private Replay? _recording;
@@ -168,6 +169,13 @@ public sealed partial class ReplayScrub : IDisposable
     /// jump it came from would be rethrown over a playback standing correctly somewhere else for ever.
     /// </summary>
     public Exception? Failure => Volatile.Read(ref _failure);
+
+    /// <summary>
+    /// The sentence of <see cref="Failure"/>, or null. Made where the jump failed and not where it is read,
+    /// so a panel showing it on every frame of a run builds no string on any of them, as the sentence of a
+    /// <see cref="Stop"/> is made once with the stop (.claude/rules/performance.md).
+    /// </summary>
+    public string? WhyItFailed => Volatile.Read(ref _whyItFailed);
 
     /// <summary>
     /// Opens <paramref name="replay"/>, leaving the playback before its first tick, and abandons any jump in

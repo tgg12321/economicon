@@ -54,6 +54,7 @@ internal sealed class ScrubbingStandIn
         OrdersCarried = 0,
         Stopped = null,
         StoppedAt = ScrubbedPlayback.BeforeTheFirstTick,
+        Failure = null,
         TakesNoCommand = WhyNoCommandIsTaken,
     };
 

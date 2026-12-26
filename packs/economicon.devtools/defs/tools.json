@@ -27,7 +27,8 @@
       { "name": "profiler-hitch-state", "holds": "text" },
       { "name": "profiler-hitches", "holds": "text" },
       { "name": "scrub-answer", "holds": "text" },
-      { "name": "scrub-stop", "holds": "text" }
+      { "name": "scrub-stop", "holds": "text" },
+      { "name": "scrub-failure", "holds": "text" }
     ],
     "gives": [
       "pause", "resume", "step",

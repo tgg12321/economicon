@@ -526,3 +526,4 @@ static Economicon.Persistence.WorldSnapshot.Of(Economicon.Sim.World! world) -> E
 ~override Economicon.Persistence.SavedModule.ToString() -> string
 ~override Economicon.Persistence.SavedStoreVersion.Equals(object obj) -> bool
 ~override Economicon.Persistence.SavedStoreVersion.ToString() -> string
+Economicon.Persistence.ReplayScrub.WhyItFailed.get -> string?

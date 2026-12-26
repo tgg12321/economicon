@@ -364,7 +364,28 @@ internal sealed class ReplayScrubTests
         scrub.Open(_recorded);
         scrub.WaitUntilItStands();
 
-        Assert.That(scrub.Failure, Is.Null, "the order carried after it cleared the failure");
+        Assert.Multiple(() =>
+        {
+            Assert.That(scrub.Failure, Is.Null, "the order carried after it cleared the failure");
+            Assert.That(scrub.WhyItFailed, Is.Null, "and the sentence a panel shows with it");
+        });
+    }
+
+    /// <summary>
+    /// What the scrub's thread failed with is published as a sentence as well as an exception, made once
+    /// where it failed: a panel reading where the playback stands every frame shows it without building a
+    /// string of its own on any frame (.claude/rules/performance.md).
+    /// </summary>
+    [Test]
+    public void WhyItFailed_AfterABuildThatFailed_IsTheSentenceOfWhatItThrew()
+    {
+        using var scrub = new ReplayScrub(
+            _ => throw new InvalidOperationException("this world could not be built"));
+
+        scrub.Open(_recorded);
+        Assert.That(scrub.WaitUntilItStands, Throws.InvalidOperationException);
+
+        Assert.That(scrub.WhyItFailed, Is.EqualTo("this world could not be built"));
     }
 
     /// <summary>

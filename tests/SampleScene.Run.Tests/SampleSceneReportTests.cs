@@ -128,6 +128,52 @@ public sealed class SampleSceneReportTests
         Assert.That(missing.Complete, Is.False);
     }
 
+    /// <summary>
+    /// What a scrubbing run says about a jump its playback failed. A jump fails on the playback's own
+    /// thread and not on the one that asked for it, so a run whose playback stands stuck would otherwise
+    /// report nothing stopped and nothing refused over it (work/m5-replay-scrubber/plan.json, T9).
+    /// </summary>
+    [Test]
+    public void ToJson_OfAScrubbingRunWhoseJumpFailed_NamesWhatItFailedWith()
+    {
+        var scrubbing = new ScrubbedRecording(
+            Recording: "runs/scrubbed",
+            Tick: 7,
+            LastTick: 31,
+            GoingTo: 40,
+            Jumping: false,
+            Stopped: null,
+            StoppedAt: -1,
+            Refusal: null,
+            Failure: "The recording could not be read.");
+
+        var json = JsonDocument.Parse((Report("scene.png", "vulkan") with { Scrubbing = scrubbing }).ToJson())
+            .RootElement.GetProperty("scrubbing");
+
+        Assert.That(json.GetProperty("failure").GetString(), Is.EqualTo("The recording could not be read."));
+    }
+
+    /// <summary>And a scrubbing run nothing failed names that too, rather than leaving the key out.</summary>
+    [Test]
+    public void ToJson_OfAScrubbingRunNothingFailed_SaysSoRatherThanLeavingTheKeyOut()
+    {
+        var scrubbing = new ScrubbedRecording(
+            Recording: "runs/scrubbed",
+            Tick: 7,
+            LastTick: 31,
+            GoingTo: 7,
+            Jumping: false,
+            Stopped: null,
+            StoppedAt: -1,
+            Refusal: null,
+            Failure: null);
+
+        var json = JsonDocument.Parse((Report("scene.png", "vulkan") with { Scrubbing = scrubbing }).ToJson())
+            .RootElement.GetProperty("scrubbing");
+
+        Assert.That(json.GetProperty("failure").ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
     private static SampleSceneReport Report(string? capture, string? backend) =>
         new(
             ContentRoot: "packs",

@@ -383,6 +383,7 @@ internal sealed class DevelopmentToolsOverTheScene : IDisposable
             OrdersCarried = scrubbed.OrdersCarried,
             Stopped = where.Stopped,
             StoppedAt = where.StoppedAt,
+            Failure = where.Failure,
             TakesNoCommand = ReplayScrub.TakesNoCommand,
         };
     }

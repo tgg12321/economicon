@@ -103,8 +103,9 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
 
     /// <summary>
     /// Where the playback stands, as the run reports it with no window open: the recording it opened, the
-    /// tick it stands at, the tick it is going to, whether a jump is still running, why it stopped and
-    /// whatever the last opening was refused with (.claude/rules/visibility.md).
+    /// tick it stands at, the tick it is going to, whether a jump is still running, why it stopped, whatever
+    /// the last opening was refused with and whatever a jump failed on its own thread with
+    /// (.claude/rules/visibility.md).
     /// </summary>
     internal ScrubbedRecording Report
     {
@@ -119,7 +120,8 @@ internal sealed class TheRecordingTheSampleScrubs : IDisposable
                 _scrub.Jumping,
                 stop?.Reason,
                 stop?.Tick ?? ReplayScrub.BeforeTheFirstTick,
-                _refusal);
+                _refusal,
+                _scrub.WhyItFailed);
         }
     }
 

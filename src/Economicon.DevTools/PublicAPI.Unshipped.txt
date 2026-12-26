@@ -99,3 +99,5 @@ static Economicon.DevTools.ScrubbedPlayback.operator ==(Economicon.DevTools.Scru
 virtual Economicon.DevTools.RecordingToScrub.Invoke(System.ReadOnlySpan<char> named, System.Span<char> answer) -> int
 ~override Economicon.DevTools.ScrubbedPlayback.Equals(object obj) -> bool
 ~override Economicon.DevTools.ScrubbedPlayback.ToString() -> string
+Economicon.DevTools.ScrubbedPlayback.Failure.get -> string?
+Economicon.DevTools.ScrubbedPlayback.Failure.init -> void

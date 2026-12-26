@@ -15,6 +15,10 @@ namespace SampleScene.Run;
 /// <param name="Stopped">Why it stopped short of the tick it was asked for, or null while nothing did.</param>
 /// <param name="StoppedAt">The tick that stop is at.</param>
 /// <param name="Refusal">What the last opening of a recording was refused with, or null where none was.</param>
+/// <param name="Failure">
+/// What the playback's own thread failed a jump with, or null while nothing failed it. A jump fails where it
+/// plays, so a run whose playback stands stuck says why here and nowhere else.
+/// </param>
 internal readonly record struct ScrubbedRecording(
     string Recording,
     long Tick,
@@ -23,4 +27,5 @@ internal readonly record struct ScrubbedRecording(
     bool Jumping,
     string? Stopped,
     long StoppedAt,
-    string? Refusal);
+    string? Refusal,
+    string? Failure);

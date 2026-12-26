@@ -64,7 +64,13 @@ public sealed partial class ReplayScrub
         }
     }
 
-    private void TheFailure(Exception? failure) => Volatile.Write(ref _failure, failure);
+    // The sentence is taken here, where the failure is, so that nothing reading it per frame builds one
+    // (WhyItFailed): an argument exception makes its message afresh on every read.
+    private void TheFailure(Exception? failure)
+    {
+        Volatile.Write(ref _whyItFailed, failure?.Message);
+        Volatile.Write(ref _failure, failure);
+    }
 
     private void TheStop(ReplayScrubStop? stop) => Volatile.Write(ref _stop, stop);
 

@@ -45,6 +45,9 @@ internal sealed class ScrubberInTheTools : IDisposable
     /// <summary>Why the playback stopped short of the tick it was asked for, with its tick.</summary>
     internal const string Stop = "economicon.devtools:scrub-stop";
 
+    /// <summary>And what its own thread failed a jump with.</summary>
+    internal const string Failure = "economicon.devtools:scrub-failure";
+
     /// <summary>The time strip, which says where the run the playback is stands.</summary>
     internal const string TimeState = "economicon.devtools:time-state";
 
@@ -325,6 +328,7 @@ internal sealed class ScrubberInTheTools : IDisposable
             OrdersCarried = scrub.OrdersCarried,
             Stopped = stop?.Reason,
             StoppedAt = stop?.Tick ?? ReplayScrub.BeforeTheFirstTick,
+            Failure = scrub.WhyItFailed,
             TakesNoCommand = ReplayScrub.TakesNoCommand,
         };
     }

@@ -197,6 +197,7 @@ internal sealed record SampleSceneReport(
         json.WriteString("stopped", where.Stopped);
         json.WriteNumber("stoppedAt", where.StoppedAt);
         json.WriteString("refusal", where.Refusal);
+        json.WriteString("failure", where.Failure);
         json.WriteEndObject();
     }
 

@@ -36,6 +36,9 @@ internal sealed class ScrubberDriven : IDisposable
     /// <summary>Why the playback stopped short of the tick it was asked for, with its tick.</summary>
     internal const string Stop = "economicon.devtools:scrub-stop";
 
+    /// <summary>What the playback's own thread failed a jump with.</summary>
+    internal const string Failure = "economicon.devtools:scrub-failure";
+
     private readonly JsonLinesLog _log;
     private readonly Economicon.Host.GameHost _host;
     private readonly ToolsScreen _screen;

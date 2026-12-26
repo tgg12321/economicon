@@ -51,6 +51,10 @@ internal sealed class ReplayScrubber
     // developer opens a recording or asks for a jump, which is what clears the line.
     private string? _stopShown;
 
+    // And the failure it has shown, by reference for the same reason: the playback makes the sentence of a
+    // failure once, where it failed (ReplayScrub.WhyItFailed).
+    private string? _failureShown;
+
     /// <summary>The panel over <paramref name="scrubbing"/>, or over nothing where a program handed none.</summary>
     internal ReplayScrubber(ReplayScrubbing? scrubbing)
     {
@@ -81,7 +85,13 @@ internal sealed class ReplayScrubber
     /// </summary>
     internal string Stopped { get; private set; } = string.Empty;
 
-    /// <summary>Whether <see cref="Answer"/> or <see cref="Stopped"/> moved since the tools last wrote them.</summary>
+    /// <summary>
+    /// What the playback's own thread failed the last jump with, and nothing at all while nothing failed it.
+    /// A jump fails where it plays, so this is the only place a developer reads it without a debugger.
+    /// </summary>
+    internal string Failed { get; private set; } = string.Empty;
+
+    /// <summary>Whether any of the three lines the panel says moved since the tools last wrote them.</summary>
     internal bool Moved { get; private set; }
 
     /// <summary>
@@ -233,6 +243,11 @@ internal sealed class ReplayScrubber
         {
             ShowTheStop(where);
         }
+
+        if (!ReferenceEquals(where.Failure, _failureShown))
+        {
+            ShowTheFailure(where);
+        }
     }
 
     // As many characters as fit, and how many that was, as the tools' other lines are copied.
@@ -266,6 +281,15 @@ internal sealed class ReplayScrubber
         }
 
         this.Stopped = string.Empty;
+    }
+
+    // A failure is not cleared by a click, as a stop is: the playback itself clears it as it carries the
+    // next order, and until then the jump a developer asked for has not been played at all.
+    private void ShowTheFailure(in ScrubbedPlayback where)
+    {
+        _failureShown = where.Failure;
+        this.Failed = where.Failure is { } why ? "The playback failed: " + why : string.Empty;
+        this.Moved = true;
     }
 
     private void ShowTheStop(in ScrubbedPlayback where)

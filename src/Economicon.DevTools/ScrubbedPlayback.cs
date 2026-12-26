@@ -65,4 +65,12 @@ public readonly record struct ScrubbedPlayback
     /// a tick of it ran.
     /// </summary>
     public required long StoppedAt { get; init; }
+
+    /// <summary>
+    /// What the playback's own thread failed a jump with (<c>ReplayScrub.WhyItFailed</c>), or null while
+    /// nothing failed it. A jump fails where it plays and not where it was asked for, so a playback standing
+    /// stuck would say nothing at all without this: the panel shows it as it shows a stop
+    /// (.claude/rules/visibility.md).
+    /// </summary>
+    public required string? Failure { get; init; }
 }
